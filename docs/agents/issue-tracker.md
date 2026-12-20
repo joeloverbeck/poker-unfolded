@@ -14,7 +14,9 @@ Verify the deliverable the owner selected. Run `scripts/check` on the final cand
 - **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
 - **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
 
-Carry out every authorized stage without asking again. The owner can include publication, merge and pull in the same request. For local work, report the branch, verified revision and remaining decisions. Keep live client use and owner judgments within their own scope.
+Carry out every authorized stage without asking again. The owner can include publication, merge and pull in the same request. For local work, report the branch and verified revision. When owner acceptance is due, state the concrete decision, the evidence already established, the artifact or action to inspect, and the expected owner effort. Link directly to the reviewable result, recommend a decision, and identify any unresolved source ruling separately with its consequences. Keep live client use and owner judgments within their own scope.
+
+Bind acceptance to the accepted revision in the existing verification record or tracker, and link that record from the PR or issue. Keep approval and publication status there. Use stable wording in rules, examples and navigation links so the accepted decision-bearing content retains its exact identity through publication.
 
 Use plain references such as `For #N` while work or acceptance remains. Use a closing reference only when closure is authorized and merging will satisfy all remaining criteria for that issue. Check the spec separately from each ticket. Before merging, verify the PR’s `closingIssuesReferences` against that set. Leave an issue open when a reading, playtest or owner decision is still due.
 

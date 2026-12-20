@@ -29,9 +29,9 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
    - implements and verifies the ticket per the tracker guide, using the [test-first loop](../tdd/SKILL.md) for executable changes;
-   - merges the integration branch tip into its own branch and rechecks the result before reporting done.
+   - checks whether the current integration branch tip is already an ancestor of its ticket branch. Merge the integration tip only if that check fails. Recheck the result and report the exact verified commit.
 
-5. Once an **implementer subagent** completes, merge its work to the integration branch with a **merger subagent**.
+5. Once an **implementer subagent** completes, confirm the integration worktree is clean and its expected tip is current. If the verified ticket commit contains that tip, the coordinating agent can use `git merge --ff-only <verified-ticket-commit>` and recheck the integrated result. Otherwise, use an approved **merger subagent** to integrate the diverged branches, resolve any conflicts and verify the resulting revision before advancing.
 
 6. Recheck the frontier and start newly unblocked work within scope. If work is blocked, report the remaining dependency and preserve the integration branch.
 
