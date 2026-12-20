@@ -2,13 +2,13 @@
 
 Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
 
-**Foundations only.** There is no playable build, game dependency, or runtime setup yet. This public repository defines the intended Ubuntu desktop game. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues). Publishing these decisions starts no implementation.
+**Foundations and cash-game rules.** A playable build, game dependencies and runtime setup are future work. This public repository defines the intended Ubuntu desktop game. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues). Publishing these decisions starts no implementation.
 
 ## Where decisions live
 
 - [The club](docs/foundation/club.md) covers the experience, fictional stakes and how the owner will judge it.
 - [Reading a hand](docs/foundation/play.md) walks through a hand where your nine stops counting. It sets the limits of the help.
-- [Cash-game rules candidate and worked hand](docs/rules/verification.md) provides the proposed rules, staged reading and verification awaiting owner acceptance.
+- [Cash-game rules and worked hand](docs/rules/verification.md) provides the accepted rules, staged reading and verification.
 - [People at the table](docs/foundation/people.md) covers introductions, character play, conversation, knowledge and returning to the club.
 - [Engineering](docs/foundation/engineering.md) covers shared code and tooling, evidence, and the order in which changes land.
 - [Art direction](art/README.md) governs studies, editable sources and the owner's choice before a spec or ticket.

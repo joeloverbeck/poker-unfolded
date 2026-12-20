@@ -1,6 +1,6 @@
-# House rules candidate and worked results
+# House rules and worked results
 
-For [spec #3](https://github.com/joeloverbeck/poker-unfolded/issues/3) and [ticket #4](https://github.com/joeloverbeck/poker-unfolded/issues/4). The owner's decision is whether to accept the exact rules and worked results as the prerequisite for later implementation. Read the [rules](house-rules.md) and the short explanation below in one reading of up to 15 minutes. To solve the hand first, use [the staged questions](first-hand.md) before reading the explanation. The detailed [key](worked-answers.md) and recorded observations are available for inspection.
+For [spec #3](https://github.com/joeloverbeck/poker-unfolded/issues/3) and [ticket #4](https://github.com/joeloverbeck/poker-unfolded/issues/4). The owner accepted the exact rules and worked results on 2026-12-20 as the prerequisite for later implementation. Read the [rules](house-rules.md) and the short explanation below. To solve the hand first, use [the staged questions](first-hand.md) before reading the explanation. The detailed [key](worked-answers.md) and recorded observations are available for inspection.
 
 ## Why your nine stopped playing
 
@@ -25,11 +25,13 @@ The coordinating agent gave a fresh reasoning-agent reader (`blind_reader`, GPT-
 
 These SHA-256 values bind what was tested and what changed after the reading.
 
-| File | Blind draft (or key before reading) | Final candidate |
+| File | Blind draft (or key before reading) | Accepted candidate at `c87ff1d` |
 | --- | --- | --- |
 | `house-rules.md` | `5292622f2d94caeca7ce27ab60d7b39d19a3c5364f3d462e25498fabe2d24c0c` | `73de88e8d078a3c68e3345d35a70034f3111495f4744cda95cc1ec61c0868bb5` |
 | `first-hand.md` | `72eb4d32f31cb30e02965936144d27bcc0e3e7f74f3efb6a593bc1adc4daa44b` | `d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd` |
 | `worked-answers.md` | `6d21409360723bd41f23919a8e0fc451760ffa753e713e2cac042b249564d846` | `9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e` |
+
+For publication, the acceptance sentence in `house-rules.md` was updated to record the owner's decision. Its published SHA-256 is `6f57ccd21b3b4f41b7ded7e89ac474d12c44d31e9d9fe4da8a5197c6e4ba7c8b`. The staged questions and answer key retain their accepted-candidate digests.
 
 ### Recorded observations
 
@@ -81,6 +83,6 @@ The repair author rechecked all three external source digests. The original stag
 
 The source order, diagnostic interactions (rounds, turn rights, short and cumulative raises, private observations and disclosure, multi-pot settlement, odd chips, movement and account history), source identities and challenged examples are now documented. No unresolved material ruling arose in this scope. The expected seat-view comparisons are hand-derived, with causal variation in B's disclosure and invariance of other seats' inputs for the hidden D change. Future actual game execution still needs to demonstrate rule fidelity and the private observation boundary, including refusal and historical help after recovery. Physical dealing irregularities and other exclusions remain outside the selected promise. Continued use after source changes requires reconciliation of those affected rules and examples.
 
-Rules accuracy for these examples has separate evidence from the owner's readability judgment. The latter remains pending. In the single authorized owner reading, the owner can judge whether the reason the nine vanished, what A could legally do and why different members won separate pots is understandable without redoing the calculations. Exact-candidate acceptance, publication and later implementation remain separate owner decisions. This change contains no runtime code, actual provider play, shared adoption, or visual study. It does not assert interactive usability or opponent quality. If a reader encounters a consequential unresolved source ruling, pause the affected work and return to the owner with evidence and the recommended resolution.
+Rules accuracy for these examples has separate evidence from the owner's judgment of the worked explanation. On 2026-12-20, after discussing that acceptance question, the owner explicitly approved commit `c87ff1d677d1754ed0aac5be66614408d2a9c11e` and authorized PR creation, merge, pull and warranted issue closure. The approval is recorded as the owner's acceptance of the documentation. A reading duration or separate readability rating was not recorded. Later game implementation and its play evidence require their own activation and acceptance. The scope of this decision is the documented cash-game rules, worked hands and their verification. If a reader encounters a consequential unresolved source ruling, pause the affected work and return to the owner with evidence and the recommended resolution.
 
 Constitution consulted at revision 2026-11-28.1 — AUTH-1–3, PURP-3 and 5–6, WORK-1–3 and 5, EVID-1–6 and 8, SEM-1–2, REP-1–3, AGENT-3–5, OPS-1–7 (including OPS-3 and OPS-5 in review repair), PUB-1, GOV-2, FID-1–4, SIM-2 and 4, EVAL-2 and INT-1–4. This documented rules prerequisite is an implementation specification for a later poker consumer. The actual consumer handoff and implementation evidence remain due.
