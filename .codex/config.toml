@@ -13,3 +13,23 @@ args = ["mcp", "--automation-read-root", "art", "--automation-write-root", "art"
 [mcp_servers.anicraft-poker]
 command = "anicraft-cli"
 args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-write-root", "art"]
+
+# Poker development uses the four art editors above.
+[mcp_servers.blender]
+enabled = false
+
+[mcp_servers.filmcraft]
+enabled = false
+
+[mcp_servers.soundcraft]
+enabled = false
+
+[mcp_servers.openaiDeveloperDocs]
+enabled = false
+
+# Keep unrelated app and plugin integrations out of Poker startup context.
+[apps._default]
+enabled = false
+
+[plugins._default]
+enabled = false
