@@ -2,6 +2,8 @@
 
 Target Ubuntu desktop first, with Rust and Bevy. Keep poker rules independent of rendering and client processes. A fixed view can use shared card and chip presentation without requiring a navigable 3D room. Poker owns hand evaluation, betting, side pots, visibility, explanations, character policy and table layout. The [shared repository](https://github.com/joeloverbeck/unfolded-tabletop) supplies reusable mechanisms. A fresh checkout must work from declared dependencies without adjacent source trees.
 
+Rust is the only general-purpose language for code we write here, including tools, checks, tests and prototypes. Bash scripts and GPU-specific code are also allowed. This rules out project scripts in Python, TypeScript and similar languages. It leaves external tools, dependency internals and data formats unrestricted by language.
+
 ## Before settling a spec or ticket
 
 Apply this to **every feature spec and every implementation ticket**, including developer tools, checks, native testing and asset workflows. For a new visual direction, finish the [owner's design review and merge](../../art/README.md) before drafting either. The owner chooses among at least three alternatives made in both VectorCraft and FigCraft. Merge the visual decision by PR, pull main and verify it locally first.
