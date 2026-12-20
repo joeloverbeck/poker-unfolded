@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "disableWorkflows": true,
+  "skillOverrides": {
+    "claude-api": "off",
+    "claude-approvals": "off",
+    "dataviz": "off",
+    "eval-builder": "off",
+    "init": "off",
+    "plugin-authoring": "off",
+    "workflow-authoring": "off",
+    "fewer-permission-prompts": "user-invocable-only",
+    "keybindings-help": "user-invocable-only",
+    "loop": "user-invocable-only",
+    "run": "user-invocable-only",
+    "schedule": "user-invocable-only",
+    "security-review": "user-invocable-only"
+  }
+}
