@@ -4,6 +4,14 @@ Issues and specs live in GitHub Issues for `joeloverbeck/poker-unfolded`. Use th
 
 GitHub Issues and pull requests own active work, readiness, priority and closure. The owner selects and activates bounded work. Read the [club foundation](../foundation/club.md) and follow the [engineering procedure](../foundation/engineering.md) and [art direction procedure](../../art/README.md) when applicable. Follow the repository constitution and the owner's authorization for tracker writes, implementation, publication and acceptance.
 
+## Local handoffs
+
+When an interview pauses or an agreed proposal awaits synthesis, keep one short Markdown note per topic in `local/handoffs/`. Create the directory on demand in this checkout. Git ignores it. Give the owner the absolute path. A fresh clone will not contain the note.
+
+Include the base revision, relevant local changes, confirmed choices, agreed tests, remaining question and safe next step. Distinguish proposals from approvals. Keep private inputs, credentials and player data outside the checkout.
+
+On resumption, check the relevant note against the current branch, changes and GitHub state. Revisit only decisions affected by drift. Once published, use the GitHub issue for the current spec and status. Replace the local draft with a link if a local reminder is useful.
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use `--body-file` for multiline bodies.
@@ -35,6 +43,17 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue when the owner authorizes publication.
+
+Confirm the target repository and check for an existing issue before creating one. If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
+
+For a byte comparison, extract the body from JSON with `jq -j`. The CLI's `--jq .body` adds a newline to the output. This example uses Bash with the issue number and original body file in `number` and `body_file`.
+
+```bash
+set -o pipefail
+gh issue view "$number" --json body | jq -ej '.body' | cmp - "$body_file"
+```
+
+For a child ticket using an existing family investigation, check the [scope and revisions](../foundation/engineering.md#before-settling-a-spec-or-ticket) and follow up on changed or newly relevant sources. Link from the child to the applicable evidence in the parent.
 
 ## When a skill says "fetch the relevant ticket"
 

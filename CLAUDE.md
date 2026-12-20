@@ -13,7 +13,7 @@ GitHub Issues and pull requests in `joeloverbeck/poker-unfolded` own active work
 
 ### Issue tracker
 
-Issues and specs are tracked in GitHub Issues for `joeloverbeck/poker-unfolded`. See `docs/agents/issue-tracker.md`.
+For tracker operations and resuming unfinished interviews or pending specs, see [GitHub Issues and local handoffs](docs/agents/issue-tracker.md).
 
 ### Triage labels
 

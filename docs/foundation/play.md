@@ -38,4 +38,6 @@ The [Hold’em overview](https://www.pokerstars.com/poker/games/texas-holdem/) e
 
 Derive hard examples independently of implementation. Include an ace-low straight, a board everyone plays, a counterfeit pair or displaced kicker, and a short all-in with unequal stacks where raising rights and pot eligibility differ. Trace one interacting case through legal controls, private observations, public explanation and settlement. Check chip conservation including uncalled excess. Check the owner can follow the change without pausing to do hand arithmetic. Correct payouts and useful explanations need separate evidence.
 
+For a worked hand with the answers withheld, follow the [independent reading procedure](../agents/domain.md#checking-a-worked-hand).
+
 Applies `FID-1` through `FID-4`, `REP-1`, `REP-2`, `SEM-1`, `EVID-3` and `EVID-4`.

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Run from any directory. Check the working tree, including new non-ignored files.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+fail() { printf 'check: %s\n' "$*" >&2; exit 1; }
+for tool in git jq lychee; do
+    command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
+done
+
+[[ $(readlink AGENTS.md) == CLAUDE.md ]] || fail 'AGENTS.md must link to CLAUDE.md'
+[[ $(readlink .agents/skills) == ../.claude/skills ]] || fail 'broken .agents/skills link'
+[[ $(readlink .agents/mcp_config.json) == ../.mcp.json ]] || fail 'broken MCP link'
+for file in CLAUDE.md GLOSSARY.md art/README.md docs/foundation/{club,engineering,people,play}.md \
+    docs/principles/{principles-for-repos,agency-simulation,evaluators-scores,fidelity,integration,longitudinal,search-adaptation}.md \
+    .agents/skills/{setup-matt-pocock-skills,grill-with-docs,grilling,domain-modeling,to-spec,to-tickets,implement,implement-spec,handoff}/SKILL.md; do
+    [[ -s $file ]] || fail "missing or empty $file"
+done
+
+# Check the four art commands and their read/write scope, then compare the
+# corresponding literal Codex blocks. Unrelated disabled servers stay separate.
+jq -e '.mcpServers == (["anicraft","effectcraft","figcraft","vectorcraft"] |
+    map({key: (. + "-poker"), value: {command: (. + "-cli"),
+         args: (["mcp"] + (if . == "effectcraft" then [] else ["--headless"] end) +
+                ["--automation-read-root","art","--automation-write-root","art"])}}) |
+    from_entries)' .mcp.json >/dev/null || fail 'unexpected art server, command or permissions in .mcp.json'
+expected=$(jq -r '.mcpServers | to_entries[] |
+    "[mcp_servers.\(.key)]", "command = \(.value.command | @json)",
+    "args = [\(.value.args | map(@json) | join(", "))]"' .mcp.json)
+actual=$(sed -n '/^\[mcp_servers\..*-poker\]$/,/^$/ { /^$/!p; }' .codex/config.toml)
+diff -u --label .mcp.json --label .codex/config.toml <(echo "$expected") <(echo "$actual") ||
+    fail 'keep the four art registrations in sync'
+
+# Check tracked and new text without rewriting upstream constitutional files.
+if git grep --untracked -nI -E '[[:blank:]]+$' -- . ':(exclude)docs/principles/'; then
+    fail 'trailing whitespace'
+else
+    [[ $? == 1 ]] || fail 'could not check whitespace'
+fi
+git diff --check HEAD
+git fsck --full --no-dangling
+
+mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
+wait "$!"
+docs=()
+bash_shebang='^#![[:space:]]*(/usr/bin/env[[:space:]]+(-S[[:space:]]+)?)?(/usr/bin/|/bin/)?bash([[:space:]]|$)'
+for file in "${files[@]}"; do
+    [[ -f $file && ! -L $file ]] || continue
+    case ${file,,} in
+        *.md) docs+=("$file") ;;
+        *.py|*.pyi|*.pyw|*.pyx|*.ipynb|*.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.mts|*.cts|\
+        *.rb|*.lua|*.pl|*.php|*.go|*.java|*.kt|*.swift|*.cs|*.c|*.cpp|*.cxx|*.cc|*.zig|*.ps1|*.zsh|*.fish)
+            fail "$file: use Rust, Bash or GPU-specific code" ;;
+    esac
+    IFS= read -r -n 200 first < "$file" || true
+    # Rust inner attributes such as #![allow(...)] are not interpreter lines.
+    if [[ $first == '#!'* && $first != '#!['* && ! $first =~ $bash_shebang ]]; then
+        fail "$file: use Bash for scripts"
+    fi
+done
+
+lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"

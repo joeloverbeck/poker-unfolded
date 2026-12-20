@@ -15,17 +15,13 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 
 ## Checking a fresh checkout
 
-From the repository root on Linux, run these checks for the two instruction paths, skill discovery and project MCP registration. No account, private input, sibling checkout or art program is needed to read the foundations.
+Run `scripts/check` on Ubuntu with Bash, Git, jq and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. GitHub Actions runs the same check on pull requests and pushes to main.
 
-```sh
-test "$(readlink AGENTS.md)" = CLAUDE.md &&
-test "$(readlink .agents/skills)" = ../.claude/skills &&
-test -f .agents/skills/setup-matt-pocock-skills/SKILL.md &&
-cmp .mcp.json .agents/mcp_config.json &&
-git fsck --full
-```
+The check runs offline. It verifies Git integrity, instruction and skill links, required foundations and constitutional files, the four art server registrations, local Markdown links and whitespace. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 
 [Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
+
+For an unfinished interview or a pending spec, see [local handoffs](docs/agents/issue-tracker.md#local-handoffs).
 
 ## Sources and licenses
 
