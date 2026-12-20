@@ -1,0 +1,15 @@
+[mcp_servers.vectorcraft-poker]
+command = "vectorcraft-cli"
+args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-write-root", "art"]
+
+[mcp_servers.figcraft-poker]
+command = "figcraft-cli"
+args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-write-root", "art"]
+
+[mcp_servers.effectcraft-poker]
+command = "effectcraft-cli"
+args = ["mcp", "--automation-read-root", "art", "--automation-write-root", "art"]
+
+[mcp_servers.anicraft-poker]
+command = "anicraft-cli"
+args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-write-root", "art"]

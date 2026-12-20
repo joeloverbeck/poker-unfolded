@@ -1,0 +1,29 @@
+# Choosing a visual direction
+
+The target is a fixed, illustrated desktop table with expressive anime portraits. Keep the human hand, shared cards, stakes, speaker, bets, stacks, pot, turn and decisions readable from the normal playing position. Use depth or motion only where it helps the owner follow events. The owner should never have to orbit a camera to read a bet. The look of The Side Pot is still open.
+
+## Before any dependent spec or ticket
+
+Check the accepted design on main. If it covers the work, cite it and identify what carries over. If a new visual direction needs a decision, follow this sequence before drafting a dependent spec, ticket or implementation plan. This applies to later changes of direction too.
+
+1. Choose the same representative play moment for **at least three competent, materially different alternatives**. Give each a credible composition, type, color, hierarchy and finish at playing size. Recoloring one layout gives the owner only one option. For a table study, try a crowded decision with an amount to call, a changing best five and an unacknowledged line.
+2. Author **each** alternative using the VectorCraft MCP for artwork and the FigCraft MCP to compose the playable context. Work in the editors themselves. Saving externally scripted drawings through an editor does not satisfy this step. When timing or animation affects the choice, include comparable motion studies using EffectCraft for effects and compositing and/or AniCraft for complex animation.
+3. Keep editable sources and comparable previews. Check the actual exports. Present the alternatives together, explain the tradeoffs for play, and recommend one. Give the owner filenames, rendered dimensions, absolute paths and shell-quoted `xdg-open` commands privately. The owner can pick, ask for revisions or decline all of them.
+4. Record the owner's selection with the studies. Submit the design and decision in a dedicated PR, merge it under the repository's authority, pull main locally and verify the selected files there. Only then draft the affected spec or tickets, linking the merged direction. A chat selection or open PR leaves this step unfinished.
+
+## Portraits and sources
+
+For generated portrait references, prepare briefs for the owner. The owner requests the images in Gemini's Nano Banana 3 web app and supplies chosen PNGs. Plan consistent identity, framing, costume, eyeline and lighting across expressions. Trace and refine the chosen PNGs in VectorCraft, then check recognition and expression changes in FigCraft at actual seat size. A cast idea, source image or mockup alone grants no permission to publish it. Keep private inputs out of Git and use only material cleared for the public PR. Check that committed projects reopen without personal paths or missing links.
+
+## Project MCPs
+
+Launch a fresh development session from the checkout root with the four CLI binaries on PATH. Trust this project where appropriate and approve its servers if prompted. Claude Code uses [the project JSON](../.mcp.json), also linked under `.agents`. Codex uses [the project TOML](../.codex/config.toml). These headless stdio servers read and write inside `art/`. Keep them out of player sessions.
+
+| Registration | Executable | Version checked at founding |
+| --- | --- | --- |
+| vectorcraft-poker | vectorcraft-cli | 0.25.3 |
+| figcraft-poker | figcraft-cli | 0.20.0 |
+| effectcraft-poker | effectcraft-cli | 0.26.0 |
+| anicraft-poker | anicraft-cli | 0.3.0 |
+
+If a required editor is missing, restore the CLI on PATH, restart the development session and check its tool list before proceeding with the study. A server handshake establishes availability only. The owner judges the rendered alternatives. This procedure applies `AUTH-2`, `EVID-3`, `EVID-7`, `EVID-8` and `PUB-1`.

@@ -1,0 +1,32 @@
+# Poker Unfolded
+
+Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
+
+**Foundations only.** There is no playable build, game dependency, or runtime setup yet. This public repository defines the intended Ubuntu desktop game. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues). Publishing these decisions starts no implementation.
+
+## Where decisions live
+
+- [The club](docs/foundation/club.md) covers the experience, fictional stakes and how the owner will judge it.
+- [Reading a hand](docs/foundation/play.md) walks through a hand where your nine stops counting. It sets the limits of the help.
+- [People at the table](docs/foundation/people.md) covers introductions, character play, conversation, knowledge and returning to the club.
+- [Engineering](docs/foundation/engineering.md) covers shared code and tooling, evidence, and the order in which changes land.
+- [Art direction](art/README.md) governs studies, editable sources and the owner's choice before a spec or ticket.
+- [Root instructions](CLAUDE.md) route contributors to the relevant decisions and the [constitution](docs/principles/principles-for-repos.md).
+
+## Checking a fresh checkout
+
+From the repository root on Linux, run these checks for the two instruction paths, skill discovery and project MCP registration. No account, private input, sibling checkout or art program is needed to read the foundations.
+
+```sh
+test "$(readlink AGENTS.md)" = CLAUDE.md &&
+test "$(readlink .agents/skills)" = ../.claude/skills &&
+test -f .agents/skills/setup-matt-pocock-skills/SKILL.md &&
+cmp .mcp.json .agents/mcp_config.json &&
+git fsck --full
+```
+
+[Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
+
+## Sources and licenses
+
+[MIT](LICENSE). The core and all six modules come from [principles-for-repos, revision 2026-11-28.1](https://github.com/joeloverbeck/principles-for-repos/tree/d46a230a7b0da7519df20d6c8b56e4942c4be2ca/docs/principles). The [engineering and productivity skills](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills) are Matt Pocock's, under [their MIT license](LICENSE-mattpocock-skills). Each skill directory is copied intact into `.claude/skills` and visible through `.agents/skills`. Repository setup remains for the owner to invoke.
