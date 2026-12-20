@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Exercise the real check without modifying the contributor's checkout.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+checkout=$scratch/checkout
+git clone --quiet --local --no-hardlinks -- "$repo" "$checkout"
+cp -- "$repo/scripts/check" "$checkout/scripts/check"
+cp -- "$repo/.codex/config.toml" "$scratch/original.toml"
+cp -- "$repo/.mcp.json" "$checkout/.mcp.json"
+config=$checkout/.codex/config.toml
+log=$scratch/check.log
+cd -- "$scratch"
+
+restore_config() { cp -- "$scratch/original.toml" "$config"; }
+failures=0
+expect_check() {
+    local label=$1 expected=$2 diagnostic=${3:-} status=0
+    "$checkout/scripts/check" > "$log" 2>&1 || status=$?
+    if [[ $status != "$expected" ]] || { [[ -n $diagnostic ]] && ! grep -Fq -- "$diagnostic" "$log"; }; then
+        printf 'FAIL %s (expected exit %s, got %s)\n' "$label" "$expected" "$status" >&2
+        cat "$log" >&2
+        failures=$((failures + 1))
+    else
+        printf 'PASS %s\n' "$label"
+    fi
+}
+
+restore_config
+expect_check 'original configuration' 0
+
+for editor in vectorcraft figcraft effectcraft anicraft; do
+    for placement in immediately after-blank; do
+        restore_config
+        insertion='\nenabled = false'
+        if [[ $placement == after-blank ]]; then
+            insertion='\n\nenabled = false'
+        fi
+        sed -i "/^\[mcp_servers\.$editor-poker\]$/,+2 s/^args = .*/&$insertion/" "$config"
+        expect_check "$editor disabled $placement" 1 '+enabled = false'
+    done
+done
+
+restore_config
+sed -i '/^\[mcp_servers\.vectorcraft-poker\]$/,+2 s/^args = .*/&\n\n# Disable this editor\nenabled = false/' "$config"
+expect_check 'VectorCraft disabled after blank and comment' 1 '+enabled = false'
+
+restore_config
+sed -i 's/^command = "vectorcraft-cli"$/command = "other-cli"/' "$config"
+expect_check 'command drift' 1 '+command = "other-cli"'
+
+for permission in read write; do
+    restore_config
+    sed -i "/^\[mcp_servers\.vectorcraft-poker\]$/,+2 s/\"--automation-$permission-root\", \"art\"/\"--automation-$permission-root\", \"outside\"/" "$config"
+    expect_check "$permission root drift" 1 "\"--automation-$permission-root\", \"outside\""
+done
+
+restore_config
+expect_check 'restored original configuration' 0
+[[ $failures == 0 ]]
