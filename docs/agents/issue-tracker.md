@@ -8,6 +8,8 @@ GitHub Issues and pull requests own active work, readiness, priority and closure
 
 An explicit owner request to implement a bounded ticket or spec activates that scope. Carry forward its limits, evidence and stop conditions. A whole-spec request covers its tickets as their dependencies clear. Ticket publication, a ready label and an empty blocker list describe readiness only.
 
+Use the root's constitutional reading triggers to locate rule headings by ID and read each complete section in bounded batches. Split reads before tool output truncation. Read the complete adopted text whenever required by the root instructions.
+
 Verify the deliverable the owner selected. Run `scripts/check` on the final candidate.
 
 - **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite.

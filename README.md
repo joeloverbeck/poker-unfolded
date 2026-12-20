@@ -16,7 +16,7 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 
 ## Checking a fresh checkout
 
-Run `scripts/check` on Ubuntu with Bash, Git, jq and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. GitHub Actions runs the same check on pull requests and pushes to main.
+Run `scripts/check` on Ubuntu with Bash, Git, jq and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. Run `scripts/test-check-art-registrations` to exercise disabled editors and command and permission drift in a disposable checkout. GitHub Actions runs both commands on pull requests and pushes to main.
 
 The check runs offline. It verifies Git integrity, instruction and skill links, required foundations and constitutional files, the four art server registrations, local Markdown links and whitespace. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 

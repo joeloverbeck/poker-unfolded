@@ -5,7 +5,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 checkout=$scratch/checkout
-git clone --quiet --local --no-hardlinks -- "$repo" "$checkout"
+git clone --quiet --no-local -- "$repo" "$checkout"
 cp -- "$repo/scripts/check" "$checkout/scripts/check"
 cp -- "$repo/.codex/config.toml" "$scratch/original.toml"
 cp -- "$repo/.mcp.json" "$checkout/.mcp.json"
