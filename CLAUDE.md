@@ -9,6 +9,20 @@ Two decisions precede feature work.
 
 GitHub Issues and pull requests in `joeloverbeck/poker-unfolded` own active work. Keep implementation, live provider use, publication and owner acceptance within their separately authorized scopes. Follow the owner's current subagent instructions. Keep development sessions and tools isolated from player sessions.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues for `joeloverbeck/poker-unfolded`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default triage roles. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
 <!-- BEGIN PRINCIPLES-FOR-REPOS BOOTSTRAP 2026-11-28.1 -->
 ## Repository constitution
 
