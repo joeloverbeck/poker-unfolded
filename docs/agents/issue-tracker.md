@@ -4,6 +4,20 @@ Issues and specs live in GitHub Issues for `joeloverbeck/poker-unfolded`. Use th
 
 GitHub Issues and pull requests own active work, readiness, priority and closure. The owner selects and activates bounded work. Read the [club foundation](../foundation/club.md) and follow the [engineering procedure](../foundation/engineering.md) and [art direction procedure](../../art/README.md) when applicable. Follow the repository constitution and the owner's authorization for tracker writes, implementation, publication and acceptance.
 
+## Implementing a ticket or spec
+
+An explicit owner request to implement a bounded ticket or spec activates that scope. Carry forward its limits, evidence and stop conditions. A whole-spec request covers its tickets as their dependencies clear. Ticket publication, a ready label and an empty blocker list describe readiness only.
+
+Verify the deliverable the owner selected. Run `scripts/check` on the final candidate.
+
+- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite.
+- **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
+- **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
+
+Carry out every authorized stage without asking again. The owner can include publication, merge and pull in the same request. For local work, report the branch, verified revision and remaining decisions. Keep live client use and owner judgments within their own scope.
+
+Use plain references such as `For #N` while work or acceptance remains. Use a closing reference only when closure is authorized and merging will satisfy all remaining criteria for that issue. Check the spec separately from each ticket. Before merging, verify the PR’s `closingIssuesReferences` against that set. Leave an issue open when a reading, playtest or owner decision is still due.
+
 ## Local handoffs
 
 When an interview pauses or an agreed proposal awaits synthesis, keep one short Markdown note per topic in `local/handoffs/`. Create the directory on demand in this checkout. Git ignores it. Give the owner the absolute path. A fresh clone will not contain the note.
