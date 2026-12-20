@@ -60,7 +60,11 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Create a GitHub issue when the owner authorizes publication.
 
-Confirm the target repository and check for an existing issue before creating one. If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
+Confirm the target repository and check for an existing issue before creating one.
+
+**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
+
+If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
 
 For a byte comparison, extract the body from JSON with `jq -j`. The CLI's `--jq .body` adds a newline to the output. This example uses Bash with the issue number and original body file in `number` and `body_file`.
 

@@ -1,6 +1,6 @@
 # HTML Report Format
 
-The architectural review is rendered as a single self-contained HTML file in the OS temp directory. Tailwind and Mermaid both come from CDNs. Mermaid handles graph-shaped diagrams reliably; hand-built divs and inline SVG handle the more editorial visuals (mass diagrams, cross-sections). Mix the two: don't lean on Mermaid for everything, it'll start to look generic.
+Write one HTML file in the OS temp directory. Keep all findings and diagram relationships readable offline. Tailwind and Mermaid load from CDNs. Use Mermaid for graphs and inline HTML or SVG for other visuals such as cross-sections.
 
 ## Scaffold
 
@@ -9,15 +9,18 @@ The architectural review is rendered as a single self-contained HTML file in the
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Architecture review for {{repo name}}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for {{repo name}} · {{revision}}</title>
+    <script defer src="https://cdn.tailwindcss.com"></script>
     <script type="module">
       import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
       mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
     </script>
     <style>
-      /* small custom layer for things Tailwind doesn't cover cleanly:
-         dashed seam lines, hand-drawn-feeling arrow heads, etc. */
+      /* Keep the report readable when either CDN is unavailable. */
+      main { max-width: 64rem; margin: auto; padding: 1.5rem; overflow-wrap: anywhere; }
+      .mermaid:not(:has(svg)) { position: absolute; visibility: hidden; }
+      .mermaid:has(svg .node) + .fallback { display: none; }
       .seam { stroke-dasharray: 4 4; }
       .leak { stroke: #dc2626; }
       .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
@@ -35,7 +38,7 @@ The architectural review is rendered as a single self-contained HTML file in the
 
 ## Header
 
-Repo name, date, and a compact legend: solid box = module, dashed line = seam, red arrow = leakage, thick dark box = deep module. No introduction paragraph. Straight into the candidates.
+Give the repo name, reviewed revision and date. Include a compact legend for the diagrams used. A solid box is a module, a dashed line a seam, a red arrow leakage and a thick dark box a deep module.
 
 ## Candidate card
 
@@ -46,6 +49,7 @@ Each candidate is one `<article>`:
 - **Title**: short, names the deepening (e.g. "Collapse the Order intake pipeline").
 - **Badge row**: recommendation strength (`Strong` = emerald, `Worth exploring` = amber, `Speculative` = slate), plus a tag for the dependency category (`in-process`, `local-substitutable`, `ports & adapters`, `mock`).
 - **Files**: monospaced list, `font-mono text-sm`.
+- **Evidence** — name the caller, expected behavior, baseline and observed result. Distinguish source inspection from execution and label the proposed outcome.
 - **Before / After diagram**: the centrepiece. Two columns, side by side. See patterns below.
 - **Problem**: one sentence. What hurts.
 - **Solution**: one sentence. What changes.
@@ -60,7 +64,7 @@ Pick the pattern that fits the candidate. Mix them. Don't make every diagram loo
 
 ### Mermaid graph (the workhorse for dependencies / call flow)
 
-Use a Mermaid `flowchart` or `graph` when the point is "X calls Y calls Z, and look at the mess." Wrap it in a Tailwind-styled card so it doesn't feel parachuted in. Style with classDef to colour leakage edges red and the deep module dark. Sequence diagrams work well for "before: 6 round-trips; after: 1."
+Use a Mermaid `flowchart` or `graph` for dependencies. Use `linkStyle` to colour leakage edges red and `classDef` to make the deep module dark. Sequence diagrams work well for comparing round trips.
 
 ```html
 <div class="rounded-lg border border-slate-200 bg-white p-4">
@@ -69,9 +73,12 @@ Use a Mermaid `flowchart` or `graph` when the point is "X calls Y calls Z, and l
       A[OrderHandler] --> B[OrderValidator]
       B --> C[OrderRepo]
       C -.leak.-> D[PricingClient]
-      classDef leak stroke:#dc2626,stroke-width:2px;
-      class C,D leak
+      linkStyle 2 stroke:#dc2626,stroke-width:2px
   </pre>
+  <div class="fallback">
+    OrderHandler → OrderValidator → OrderRepo<br />
+    OrderRepo calls PricingClient across the seam.
+  </div>
 </div>
 ```
 
@@ -101,7 +108,14 @@ Before: a tree of function calls rendered as nested boxes. After: the same tree 
 
 ## Top recommendation section
 
-One larger card. Candidate name, one sentence on why, anchor link to its card. That's it.
+Link the recommended candidate to its card and give one sentence on why. When no refactor is warranted, summarize what already works and keep any defects or missing checks in their own section.
+
+## Delivery checks
+
+1. Give each Mermaid diagram an adjacent HTML or inline SVG fallback showing the same relationships. The scaffold hides it once a flowchart renders. Adapt the selector for other diagram types. Open the saved file in a browser with and without network access. Check that the labels, both sides of each comparison and the recommendation remain readable without raw diagram source.
+2. Open the report for the owner with `xdg-open` on Linux, `open` on macOS or `start ""` on Windows. Verify the report title or content in the resulting window. A successful launcher exit or a headless render alone cannot establish that the owner’s browser displayed it.
+3. On Ubuntu, Snap Chromium can deny reads under a hidden temp directory even when `test -r` succeeds. If the file cannot open there, try an installed browser that can read the same file, such as `google-chrome`, and verify again. Keep the report in place.
+4. Give the absolute path and a shell-quoted command to reopen that file with the working launcher, such as `xdg-open '/tmp/architecture-review-20261220-162126.html'`. Use the actual path and launcher. State explicitly if you could verify only the render or launch.
 
 ## Tone
 
