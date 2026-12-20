@@ -4,42 +4,122 @@ Members play no-limit Texas Hold’em for fictional chips. Their results follow 
 
 ## Language
 
+### The club
+
 **Member**:
-The person playing at the club, whether the human or a recurring character. The same person can return to a different seat.
+The person playing at the club, whether the human or a recurring character. The same person can return to a different **seat**.
 _Avoid_: Account, client
 
+**Seat**:
+One of the four positions at the table, in clockwise order. A seat can stand empty after a **member** leaves.
+_Avoid_: Player, slot
+
+**Evening**:
+One visit to the club by the human **member**, from sitting down to leaving. **Buy-ins** and results are totalled per evening.
+_Avoid_: Session, match
+
 **Buy-in**:
-Chips a **member** brings into play before a hand. Each addition counts toward that member’s cost for the evening.
+Chips a **member** brings into play before a **hand**. Each addition counts toward that member’s cost for the **evening**.
 _Avoid_: Reset, refill
 
 **Stack**:
-The chips a **member** has in play and has yet to commit. A stack can change from hand to hand.
+The chips a **member** has in play and has yet to commit. A stack can change from **hand** to **hand**.
 _Avoid_: Bankroll, lifetime balance
 
 **Top-up**:
-A **buy-in** that brings a positive **stack** below 200 back to 200 between hands.
+A **buy-in** that brings a positive **stack** below 200 back to 200 between **hands**.
 _Avoid_: Free refill
 
 **Rebuy**:
 A new **buy-in** of 200 chips after a **member** has lost their whole **stack**.
 _Avoid_: Restart
 
+### A hand
+
+**Hand**:
+One deal played out, from posting the blinds to the last **award**.
+_Avoid_: Round, game
+
+**Private cards**:
+The two cards dealt face down to a **member**, known only to them unless a **showdown** reveals them.
+_Avoid_: Hole cards, pocket, hand
+
 **Board**:
-The shared cards dealt face up in the current hand.
+The shared cards dealt face up in the current **hand**.
 _Avoid_: Table
 
 **Best five**:
-The strongest five-card hand a **member** can make from their two private cards and the **board** so far, starting on the flop. The **board** alone can supply all five on the river.
+The strongest five cards a **member** can make from their **private cards** and the **board** so far, starting on the flop. The **board** alone can supply all five on the river.
 _Avoid_: Hand strength score
 
 **Kicker**:
 A side card in the **best five** that can decide a tie after the matching groups of cards are compared.
 _Avoid_: Spare card
 
+**Betting round**:
+One turn of wagering around the table: before the flop, on the flop, on the turn or on the river.
+_Avoid_: Street, phase
+
+**Decision**:
+The moment when one **member** must choose a legal action. It stays pending until that member commits one.
+_Avoid_: Turn, prompt
+
 **Showdown**:
-The comparison after betting ends with at least two **members** still in the hand and the **board** complete. Both private cards of each remaining **member** become public together.
+The comparison after betting ends with at least two **members** still in the **hand** and the **board** complete. Both **private cards** of each remaining **member** become public together.
 _Avoid_: End of hand
 
+### Betting
+
+**Target**:
+The total a **member** must have committed in the current **betting round** to stay in the **hand**.
+_Avoid_: Price, current bet
+
+**Commitment**:
+Chips a **member** has put in during the current **betting round**.
+_Avoid_: Contribution for one round
+
+**Contribution**:
+Chips a **member** has put in over the whole **hand**.
+_Avoid_: Commitment for the whole hand, investment
+
+**Full increment**:
+The least a raise must add to the **target** in the current **betting round**, unless the raiser goes all-in.
+_Avoid_: Minimum raise
+
+### Pots and settlement
+
+**Main pot**:
+The pot every **member** still in the **hand** can win. A short all-in caps it, and the rest goes to a **side pot**.
+_Avoid_: The pot, once a side pot exists
+
 **Side pot**:
-A separate pool of chips contested only by **members** who contributed to that pool and stayed in the hand. A **member** who went all-in for less can still win the main pot.
+A separate pool of chips contested only by **members** who contributed to that pool and stayed in the **hand**. A **member** who went all-in for less can still win the **main pot**.
 _Avoid_: Extra winnings
+
+**Return**:
+Chips given back to a **member** because no rival matched them. A return is never an **award**.
+_Avoid_: Refund, winnings
+
+**Award**:
+Chips a **member** receives from a pot at **settlement**.
+_Avoid_: Winnings, payout
+
+**Settlement**:
+The end of a **hand**: **returns** first, then each pot’s eligible **members** and **awards**.
+_Avoid_: Payout, resolution
+
+### What a member knows
+
+**View**:
+Everything one **member** may know at a given moment: the public facts and their own **private cards**.
+_Avoid_: Observation, perspective
+
+**Help**:
+The human **member**’s private, factual account of their cards, choices and costs, worked out from their **view** alone.
+_Avoid_: Advice, coaching, hint
+
+### Checking the rules
+
+**Staged hand**:
+A **hand** whose cards and other **members**’ actions are fixed in advance to check rulings.
+_Avoid_: Scenario, tutorial
