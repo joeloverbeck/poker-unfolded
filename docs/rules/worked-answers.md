@@ -1,6 +1,6 @@
 # Worked answers (spoilers)
 
-The full diagnostic inputs and independently derived answers are here. Try the staged hand first. The hand comes from [spec #3](https://github.com/joeloverbeck/poker-unfolded/issues/3) and [ticket #4](https://github.com/joeloverbeck/poker-unfolded/issues/4). These calculations were derived from the accepted choices, the RRoP provisions cited below and Pagat's high-hand rankings before submitting the candidate rules to the independent reader.
+The full diagnostic inputs and independently derived answers are here. Try the staged hand first. The hand comes from [spec #3](https://github.com/joeloverbeck/poker-unfolded/issues/3) and [ticket #4](https://github.com/joeloverbeck/poker-unfolded/issues/4). The original hand and short cases were derived from the accepted choices, the RRoP provisions cited below and Pagat's high-hand rankings before submitting the candidate rules to the independent reader. The additional fold branch records a later author-derived check.
 
 ## Complete diagnostic deal
 
@@ -69,6 +69,31 @@ The side-pot tie is exact: A♣ A♥ 6♣ 6♠ K♦ versus A♦ A♥ 6♣ 6♠ K
 | C | 100 | 100 | 68 | 68 | 117 |
 | D | 200 | 2 | 0 | 198 | 198 |
 | Total | 532 | 234 | 234 | 532 | 532 |
+
+## If A folds instead
+
+This additional author-derived projection starts from stage 4, with C having called and D having folded. Keep the same deal and public events to this point. Let A fold while facing the extra 10. A adds zero chips, retains 178, and gives up all pot eligibility. The 20 from A's flop bet stays committed. Since B is all-in and C has already matched B's wager, no further betting decision is needed. Deal K♦ and then 6♠ and reveal B and C together. By RRoP §3 Showdown 7, §14 table stakes and the house runout and settlement rules, the whole pot belongs to the B/C contest.
+
+| Seat | Committed in hand | Stack after fold | Award | Final | Alternate B final |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 22 | 178 | 0 | 178 | 178 |
+| B | 32 | 0 | 88 | 88 | 0 |
+| C | 32 | 68 | 0 | 68 | 156 |
+| D | 2 | 198 | 0 | 198 | 198 |
+| Total | 88 | 444 | 88 | 532 | 532 |
+
+Contribution layers are 8 (2 each), 60 (20 each from A, B and C), and 20 (10 each from B and C). All three have B and C as their eligible members, forming one pot of 88. There is no unmatched excess. B wins with three sixes against C's two pair. With B's alternate Q♥ 5♥, C wins all 88 with two pair against one pair. Replacing D's cards with Q♣ T♣ leaves the pot, awards and closing stacks unchanged.
+
+Compare A's private help in this fold branch for the original deal, the alternate B deal and the alternate D deal. A's A♣ 9♦, the public actions (including D's boast), board, round commitments and stacks are identical within each of the following moments across all three deals. B, C and D's cards are concealed throughout these moments.
+
+| Moment | A's expected private help in all three deals |
+| --- | --- |
+| Before folding on the flop | Pair A A J 9 6, 20 committed this round, pot 88, call for 10 leaving 168 or fold keeping 178, no raising right. D's boast establishes no card. |
+| Immediately after folding | Same board and best five. Pot 88 and stacks 178/0/68/198. A has folded, has no wagering choices or eligibility, and can watch. |
+| Turn before disclosure | Pair A A K J 9, six displaced. A rival with Q and T could make a straight, but no holding has been established. A remains folded. |
+| River before disclosure | Two pair A A 6 6 K, with nine and jack displaced. Everyone can use the sixes, the board is complete and the award is still unknown. A remains folded. |
+
+After disclosure A's current help can explain B's win in the original deal or C's win in the alternate B deal, using the newly public private cards and awards. A's two pair cannot win because A folded. The alternate D cards never become public, so A's current explanation is identical to that of the original deal. Revisiting the flop decision, the moment just after folding or the river before reveal uses the facts and statuses from that moment, yielding the same corresponding explanation across all three deals even after settlement. Only A sees A's private cards and help. Only D sees D's private cards; A's and D's cards stay concealed from all other seats through disclosure and subsequent reviews. These are expected projections under the rules and play and people foundations, derived after the independent reading.
 
 ## Short cases
 

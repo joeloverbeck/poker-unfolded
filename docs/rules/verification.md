@@ -27,9 +27,9 @@ These SHA-256 values bind what was tested and what changed after the reading.
 
 | File | Blind draft (or key before reading) | Final candidate |
 | --- | --- | --- |
-| `house-rules.md` | `5292622f2d94caeca7ce27ab60d7b39d19a3c5364f3d462e25498fabe2d24c0c` | `a3e1558bc6579ff689210548a435f4bacc6893e4d4eb48e13a4ddbfe4a1c464c` |
+| `house-rules.md` | `5292622f2d94caeca7ce27ab60d7b39d19a3c5364f3d462e25498fabe2d24c0c` | `73de88e8d078a3c68e3345d35a70034f3111495f4744cda95cc1ec61c0868bb5` |
 | `first-hand.md` | `72eb4d32f31cb30e02965936144d27bcc0e3e7f74f3efb6a593bc1adc4daa44b` | `d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd` |
-| `worked-answers.md` | `6d21409360723bd41f23919a8e0fc451760ffa753e713e2cac042b249564d846` | `e00095c4c172baeb7bdb9d64693935d409faa87e1f6d96236959dfa83c521f5f` |
+| `worked-answers.md` | `6d21409360723bd41f23919a8e0fc451760ffa753e713e2cac042b249564d846` | `9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e` |
 
 ### Recorded observations
 
@@ -67,10 +67,20 @@ Two express play-foundation constraints are also repeated beside the relevant ru
 
 These bounded changes were rechecked by the author against the controlling provisions and calculations. The independent reading is of the earlier exact draft, with the clarifications and their effects recorded above. It supplies positive evidence of an answer from the supplied prose and a valid counterexample if the prose leaves a premise missing. It establishes no general evaluator competence or coverage beyond these cases.
 
+### Review findings and subsequent checks
+
+Two reasoning-agent reviewers (both GPT-6.2 Sol, high effort) reviewed commit `1cd207fba381107543d57ab583172e28abf0ae72`. `review_standards` checked source attribution, digests, constitutional requirements and evidence limits. It found no hard violations and flagged one imprecise attribution. `review_spec` checked #3 and #4 against the candidate and confirmed the original, cumulative and short-case arithmetic, button and ranking rulings, privacy limits and scope. It found two partially satisfied requirements and no incorrect rulings or scope creep. Their findings are revision-bound review judgments for the owner. The repair addresses two specified missing cases and one attribution defect.
+
+- Story 9 now explicitly distinguishes the raise by 20, raise to 50 at a target of 30, and addition of 40 from a prior contribution of 10. The repair author checked RRoP §14 rules 2–5 and these amounts. Existing raise ranges still use resulting round totals.
+- The explanation of RRoP §5 rule 9 now specifies the declaration before discarding private cards when playing the board and explains the house's simultaneous reveal. The repair author checked the pinned provision and §3 Showdown 1–2 and 8. The board-only example still reveals both competing hands and divides 15 into 8 and 7.
+- The original reader saw D fold, leaving the owner's help active only for A, who stayed in the hand. To address #4's missing after-fold comparison, the repair author derived [the alternative where A folds](worked-answers.md#if-a-folds-instead) from the stage 4 ledger and source rules. One 88-chip pot contested by B and C yields finals 178/88/68/198 or 178/0/156/198 with B's alternate cards. The author compared the projected help just before and after the fold, during the runout, after public disclosure and on historical revisits. Varying D's concealed cards changes no other seat's information. A and D are ineligible and their private cards remain concealed from other seats throughout settlement.
+
+The repair author rechecked all three external source digests. The original staged questions and blind-reading observations retain their identities. The added branch and clarifications were checked by source reconciliation and explicit arithmetic and visibility projections. They were outside the earlier blind reading, and actual seat-view and recovery behavior remains to be demonstrated in the later implementation.
+
 ## Owner decision and limits
 
 The source order, diagnostic interactions (rounds, turn rights, short and cumulative raises, private observations and disclosure, multi-pot settlement, odd chips, movement and account history), source identities and challenged examples are now documented. No unresolved material ruling arose in this scope. The expected seat-view comparisons are hand-derived, with causal variation in B's disclosure and invariance of other seats' inputs for the hidden D change. Future actual game execution still needs to demonstrate rule fidelity and the private observation boundary, including refusal and historical help after recovery. Physical dealing irregularities and other exclusions remain outside the selected promise. Continued use after source changes requires reconciliation of those affected rules and examples.
 
 Rules accuracy for these examples has separate evidence from the owner's readability judgment. The latter remains pending. In the single authorized owner reading, the owner can judge whether the reason the nine vanished, what A could legally do and why different members won separate pots is understandable without redoing the calculations. Exact-candidate acceptance, publication and later implementation remain separate owner decisions. This change contains no runtime code, actual provider play, shared adoption, or visual study. It does not assert interactive usability or opponent quality. If a reader encounters a consequential unresolved source ruling, pause the affected work and return to the owner with evidence and the recommended resolution.
 
-Constitution consulted at revision 2026-11-28.1 — AUTH-1–3, PURP-3 and 5–6, WORK-1–3 and 5, EVID-1–6 and 8, SEM-1–2, REP-1–3, AGENT-3–5, OPS-1–7, PUB-1, GOV-2, FID-1–4, SIM-2 and 4, EVAL-2 and INT-1–4. This documented rules prerequisite is an implementation specification for a later poker consumer. The actual consumer handoff and implementation evidence remain due.
+Constitution consulted at revision 2026-11-28.1 — AUTH-1–3, PURP-3 and 5–6, WORK-1–3 and 5, EVID-1–6 and 8, SEM-1–2, REP-1–3, AGENT-3–5, OPS-1–7 (including OPS-3 and OPS-5 in review repair), PUB-1, GOV-2, FID-1–4, SIM-2 and 4, EVAL-2 and INT-1–4. This documented rules prerequisite is an implementation specification for a later poker consumer. The actual consumer handoff and implementation evidence remain due.
