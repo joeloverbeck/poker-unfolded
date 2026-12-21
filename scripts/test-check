@@ -73,6 +73,10 @@ printf '\nThe notes are at %s/someone/notes.md.\n' "$mac" >> "$checkout/README.m
 expect_check 'personal path in a tracked file outside art' 1 'README.md: holds a personal path or a file link'
 git -C "$checkout" checkout --quiet -- README.md
 
+ln -s -- "$linux/someone/notes.md" "$checkout/docs/notes.md"
+expect_check 'symbolic link to a personal path' 1 'docs/notes.md: links to a personal path'
+rm -- "$checkout/docs/notes.md"
+
 # Repeat the line so that zip compresses it and the path is absent from the raw bytes.
 command -v zip >/dev/null || { echo 'install zip to run this test' >&2; exit 1; }
 mkdir -- "$scratch/archive"

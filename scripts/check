@@ -74,6 +74,9 @@ bash_shebang='^#![[:space:]]*(/usr/bin/env[[:space:]]+(-S[[:space:]]+)?)?(/usr/b
 # Written so that this line does not match itself.
 private_reference='/(home|Users)/|file:/{2}'
 for file in "${files[@]}"; do
+    if [[ -L $file && $(readlink -- "$file") =~ $private_reference ]]; then
+        fail "$file: links to a personal path"
+    fi
     [[ -f $file && ! -L $file ]] || continue
     case ${file,,} in
         *.md) docs+=("$file") ;;
