@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blinds, Call, Card, Category,
-    Choice, ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName,
-    PotTotal, Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status,
-    TargetSetter, View, Wager, WholeStackCall,
+    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blinds, Call, Category, Choice,
+    ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName, PotTotal,
+    Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status, TargetSetter,
+    View, Wager, WholeStackCall,
 };
 
 use crate::support::{
@@ -539,35 +539,6 @@ fn at_the_showdown_the_private_cards_of_a_b_and_c_become_public_together() {
         for (other, member) in &after.members {
             assert_eq!(member.revealed_cards, shown.get(other).copied());
             assert!(!member.holds_concealed_cards);
-        }
-    }
-}
-
-/// Key, "The hand as each member can see it": "Before the simultaneous reveal, every other
-/// seat's hole cards remain concealed", and in "Settlement", "Folded D's hand is never
-/// revealed".
-#[test]
-fn no_view_holds_a_card_its_member_may_not_see() {
-    let evening = settled();
-    let last = view(&evening, Seat::A).moment.position;
-    let river = Event::BoardDealt {
-        round: BettingRound::River,
-        cards: cards::<1>("6♠").to_vec(),
-    };
-    let river = view_after(&evening, Seat::A, &river).moment.position;
-    let holds = |view: &View, card: Card| format!("{view:?}").contains(&format!("{card:?}"));
-
-    for view in everything_readable(&evening) {
-        for (owner, private_cards) in key_deal().private_cards {
-            let concealed_until = if owner == Seat::D { last } else { river };
-            for card in private_cards {
-                if owner == view.seat {
-                    // The search finds a card that is there.
-                    assert_eq!(holds(&view, card), view.private_cards.is_some());
-                } else if view.moment.position <= concealed_until {
-                    assert!(!holds(&view, card), "{owner:?}'s {card:?} in {view:?}");
-                }
-            }
         }
     }
 }

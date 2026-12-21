@@ -8,5 +8,6 @@
 mod detector;
 mod key_hands;
 mod order_of_hands;
+mod own_view;
 mod staged_hand;
 mod support;
