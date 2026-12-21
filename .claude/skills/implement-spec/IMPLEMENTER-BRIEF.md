@@ -11,21 +11,22 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
   - the accepted rules give no ruling: name the competing outcomes, the evidence and the ruling you recommend;
   - the ticket's promise would have to change, or an accepted rule file would;
   - the work needs something the spec leaves out, or a change in shared code;
-  - the work heads for double its expected size, a third repair of one failure fails, or two active hours pass with nothing to inspect.
+  - a stop of `OPS-4` is reached.
 
 ## Read first
 
-1. `CLAUDE.md` in your worktree, and with `rule` the constitution rules that your work triggers.
-2. The spec and your ticket with their comments, and the accepted documents under `docs/foundation/` and `docs/rules/` that the ticket touches. If the ticket and spec both miss a requirement of theirs, report it.
+1. `CLAUDE.md` in your worktree, and with `rule` the constitution rules that your work triggers, `OPS-4` among them.
+2. The spec and your ticket with their comments, and the accepted documents under `docs/foundation/` and `docs/rules/` whose requirements cover it. If the ticket and spec both miss one of those requirements, report it.
 3. `GLOSSARY.md`, the [test-first loop](../tdd/SKILL.md) and [implementing a ticket or spec](../../../docs/agents/issue-tracker.md#implementing-a-ticket-or-spec).
 4. The notes that earlier implementers left, and the commits on the integration branch.
 
 ## Working
 
-- Test first, one slice at a time, through the public interface that the spec names. Take each expected value from the accepted rules or their answer key and cite the place. The game's own output is never the source.
+- Before the first change, confirm that your worktree is based on the integration branch. If it is not and holds no commits of its own, reset it onto that branch.
+- For executable changes, test first, one slice at a time, through the public interface that the spec names. Take each expected value from the accepted rules or their answer key and cite the place. The game's own output is never the source.
 - Name types, functions and tests in the glossary's words.
 - Build what the ticket needs and no hook for a later one.
-- Implementers share one memory limit, so a hook refuses a build while another runs. Wait and try again. Wrap a long command in `timeout`.
+- Implementers share one memory limit, so the owner's setup refuses a build while another runs. Wait and try again. Wrap a long command in `timeout`.
 - Change files with Edit or Write, each in a call of its own.
 - Put scratch work in one folder from `mktemp -d`, and at the end delete that folder by its name. Others keep files in the same temporary folder.
 - Commit in steps that can be reviewed, with messages that say what changed and why.

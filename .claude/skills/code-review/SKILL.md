@@ -31,7 +31,7 @@ Look for the originating spec, in this order:
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
 4. If nothing is found, ask the user where the spec is. If they say there isn't one, the final report says "no spec available".
 
-Then list the accepted documents under `docs/foundation/` and `docs/rules/` that the change touches. A spec can lose one of their requirements, and a reviewer who reads only the spec cannot see that. They go to the **Spec** sub-agent with the spec, or alone when there is no spec.
+Then list the accepted documents under `docs/foundation/` and `docs/rules/` whose requirements cover the changed behaviour. The diff usually edits none of them. A spec can lose one of their requirements, and a reviewer who reads only the spec cannot see that. They go to the **Spec** sub-agent with the spec, or alone when there is no spec.
 
 ### 3. Identify the standards sources
 
@@ -73,7 +73,7 @@ The owner's standing choice in Claude Code (2026-12-20) is Opus 5.5 at its usual
 
 - Both diff commands and the commit list.
 - The path or fetched contents of the spec, and the paths of the accepted documents from step 2.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that the change touches and that neither the diff delivers nor the spec defers. Quote the line of the spec or document for each finding."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item. Quote the line of the spec or document for each finding."
 
 If there is neither a spec nor an accepted document to compare with, skip the Spec sub-agent and note this in the final report.
 
