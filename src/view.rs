@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
+use crate::pots::{Pot, Return};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 
 /// Everything one member may know at one moment: the public facts and their own private
@@ -38,6 +39,12 @@ pub struct View {
     pub full_increment: Chips,
     /// All the chips in the middle, by when they came in.
     pub pot: PotTotal,
+    /// The matched chips, from the main pot up, each with the members who can win it. There
+    /// is more than one pot once a short all-in splits the chips.
+    pub pots: Vec<Pot>,
+    /// The rest of the chips in the middle: what one member has put in that nobody has
+    /// matched. They go back unless a rival matches them.
+    pub unmatched: Option<Return>,
     /// Everything that has happened in the hand up to this moment.
     pub history: Vec<Event>,
 }
@@ -116,4 +123,5 @@ pub enum Event {
         round: BettingRound,
         cards: Vec<Card>,
     },
+    Returned(Return),
 }

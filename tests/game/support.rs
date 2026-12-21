@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Call, Card, Choice, Cost, Evening, Moment, Rank, Seat, Sizes, StagedDeal, StagedMember,
-    StagedTable, Submission, Suit, View,
+    Action, Call, Card, Choice, Cost, Evening, Event, Moment, Rank, Seat, Sizes, StagedDeal,
+    StagedMember, StagedTable, Submission, Suit, View,
 };
 
 /// Cards written as the answer key writes them, such as "A♣ 9♦".
@@ -120,7 +120,10 @@ pub fn cost(already_in: u32, to_add: u32, total: u32, left: u32) -> Cost {
 
 /// An offered call that leaves the member chips.
 pub fn call_for(cost: Cost) -> Choice<Call> {
-    Choice::Offered(Call { cost })
+    Choice::Offered(Call {
+        cost,
+        whole_stack: None,
+    })
 }
 
 /// An offered bet or raise, from its least to its most.
@@ -140,4 +143,22 @@ pub fn everything_readable(evening: &Evening) -> Vec<View> {
         }
     }
     views
+}
+
+/// The view the member at `seat` had right after `event`, which must have happened once.
+pub fn view_after(evening: &Evening, seat: Seat, event: &Event) -> View {
+    let now = view(evening, seat);
+    let entries = now.history.iter().enumerate();
+    let positions: Vec<usize> = entries
+        .filter(|(_, entry)| *entry == event)
+        .map(|(index, _)| index + 1)
+        .collect();
+    let [position] = positions[..] else {
+        panic!("{event:?} happened {} times", positions.len());
+    };
+    let moment = Moment {
+        position,
+        ..now.moment
+    };
+    evening.view_at(seat, moment).expect("a past moment")
 }

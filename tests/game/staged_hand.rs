@@ -1,12 +1,15 @@
 //! The answer key's staged hand, from the blinds to the last award.
 
+use std::collections::BTreeMap;
+
 use poker_unfolded::{
-    Action, BettingRound, Blinds, Choice, ClosedBy, Evening, Member, Moment, PotTotal, Refusal,
-    Seat, Status, TargetSetter, View, Wager,
+    Action, BettingRound, Blinds, Call, Choice, ClosedBy, Evening, Event, Member, Moment, Pot,
+    PotName, PotTotal, Refusal, Return, Seat, Status, TargetSetter, View, Wager, WholeStackCall,
 };
 
 use crate::support::{
     act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_hand, view,
+    view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -26,6 +29,13 @@ fn back_to_a() -> Evening {
     act(&mut evening, Seat::B, Action::Raise { to: 30 });
     act(&mut evening, Seat::C, Action::Call);
     act(&mut evening, Seat::D, Action::Fold);
+    evening
+}
+
+/// The key's hand after A calls 10 and K♦ arrives: A's turn decision.
+fn on_the_turn() -> Evening {
+    let mut evening = back_to_a();
+    act(&mut evening, Seat::A, Action::Call);
     evening
 }
 
@@ -288,6 +298,16 @@ fn the_view_carries_what_the_selected_table_shows() {
         this_round: 80,
     };
     assert_eq!(view.pot, pot);
+    // Author-derived from "Ending the hand" in the rules: B's all-in stake caps the main pot
+    // at 32 each, and A can still call, so nothing is a side pot yet.
+    let main_pot = Pot {
+        name: PotName::Main,
+        amount: 88,
+        contributions: BTreeMap::from([(Seat::A, 22), (Seat::B, 32), (Seat::C, 32), (Seat::D, 2)]),
+        eligible: vec![Seat::A, Seat::B, Seat::C],
+    };
+    assert_eq!(view.pots, [main_pot]);
+    assert_eq!(view.unmatched, None);
     assert_eq!(view.target, 30);
     assert_eq!(view.full_increment, 20);
     let all_in_to_30 = TargetSetter {
@@ -330,4 +350,139 @@ fn before_any_raise_the_big_blind_sets_the_target() {
     };
     assert_eq!(view.target_set_by, Some(big_blind));
     assert_eq!(view.target, 2);
+}
+
+/// The key's main pot: 32 each from A, B and C with D's folded 2.
+fn key_main_pot() -> Pot {
+    Pot {
+        name: PotName::Main,
+        amount: 98,
+        contributions: BTreeMap::from([(Seat::A, 32), (Seat::B, 32), (Seat::C, 32), (Seat::D, 2)]),
+        eligible: vec![Seat::A, Seat::B, Seat::C],
+    }
+}
+
+/// The key's side pot: 68 each from A and C.
+fn key_side_pot() -> Pot {
+    Pot {
+        name: PotName::Side(1),
+        amount: 136,
+        contributions: BTreeMap::from([(Seat::A, 68), (Seat::C, 68)]),
+        eligible: vec![Seat::A, Seat::C],
+    }
+}
+
+/// Key, "Turn order and amounts", last bullet: "On the turn all round totals reset. A can
+/// check, fold or open for 2–168".
+#[test]
+fn on_the_turn_the_commitments_start_again_from_zero() {
+    let evening = on_the_turn();
+    let view = view(&evening, Seat::A);
+
+    assert_eq!(view.round, BettingRound::Turn);
+    assert_eq!(view.board, cards::<4>("A♥ J♠ 6♣ K♦"));
+    assert!(view.members.values().all(|m| m.commitment == 0));
+    let pot = PotTotal {
+        earlier_rounds: 98,
+        this_round: 0,
+    };
+    assert_eq!(view.pot, pot);
+    assert_eq!((view.target, view.target_set_by), (0, None));
+
+    assert_eq!(deciding(&evening), Some(Seat::A));
+    let choices = view.choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 168));
+    assert_eq!(choices.check, Choice::Offered(cost(0, 0, 0, 168)));
+    assert_eq!(
+        choices.bet,
+        from_to(cost(0, 2, 2, 166), cost(0, 168, 168, 0))
+    );
+}
+
+/// Key, "Turn order and amounts", last bullet: C "may call all-in for 68 or fold, with no
+/// raise available", and "only 12 of A's total goes unmatched". The pots are those of the
+/// key's "Settlement".
+#[test]
+fn an_all_in_call_names_the_pots_it_can_win_and_the_chips_that_go_back() {
+    let mut evening = on_the_turn();
+    act(&mut evening, Seat::A, Action::Bet { to: 80 });
+
+    assert_eq!(deciding(&evening), Some(Seat::C));
+    let facing = view(&evening, Seat::C);
+    let choices = facing.choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 68));
+    let whole_stack = WholeStackCall {
+        can_win: vec![key_main_pot(), key_side_pot()],
+        returned: Some(Return {
+            seat: Seat::A,
+            amount: 12,
+        }),
+    };
+    let all_in = Call {
+        cost: cost(0, 68, 68, 0),
+        whole_stack: Some(whole_stack),
+    };
+    assert_eq!(choices.call, Choice::Offered(all_in));
+    let too_short = ClosedBy::StackWithinTarget {
+        whole_stack_to: 68,
+        target: 80,
+    };
+    assert_eq!(choices.raise, Choice::Closed(too_short));
+
+    // Author-derived from "Ending the hand" in the rules: chips only one member has put in
+    // are unmatched, and belong to no pot unless a rival matches them.
+    assert_eq!(facing.pots, [key_main_pot()]);
+    let unmatched = Return {
+        seat: Seat::A,
+        amount: 80,
+    };
+    assert_eq!(facing.unmatched, Some(unmatched));
+}
+
+/// Key, "Turn order and amounts": the rows for C's all-in call, A's unmatched 12 and the
+/// river, and "No meaningless check by A on the river".
+#[test]
+fn the_unmatched_chips_go_back_and_the_river_asks_nobody() {
+    let mut evening = on_the_turn();
+    act(&mut evening, Seat::A, Action::Bet { to: 80 });
+    let called = view(&evening, Seat::C).moment.position;
+    act(&mut evening, Seat::C, Action::Call);
+
+    let history = view(&evening, Seat::A).history;
+    let call = Event::Acted {
+        seat: Seat::C,
+        action: Action::Call,
+        cost: cost(0, 68, 68, 0),
+    };
+    let returned = Event::Returned(Return {
+        seat: Seat::A,
+        amount: 12,
+    });
+    let river = Event::BoardDealt {
+        round: BettingRound::River,
+        cards: cards::<1>("6♠").to_vec(),
+    };
+    assert_eq!(
+        history[called..called + 3],
+        [call.clone(), returned.clone(), river.clone()]
+    );
+
+    let before = view_after(&evening, Seat::A, &call);
+    assert_eq!(before.members[&Seat::A].stack, 88);
+    assert_eq!(before.pot.total(), 246);
+    assert_eq!(before.decision, None);
+
+    let after = view_after(&evening, Seat::A, &returned);
+    let a = &after.members[&Seat::A];
+    assert_eq!((a.stack, a.commitment, a.contribution), (100, 68, 100));
+    assert_eq!(after.pot.total(), 234);
+    assert_eq!(after.pots, [key_main_pot(), key_side_pot()]);
+    assert_eq!(after.unmatched, None);
+    assert_eq!(after.decision, None);
+
+    let river = view_after(&evening, Seat::A, &river);
+    assert_eq!(river.board, cards::<5>("A♥ J♠ 6♣ K♦ 6♠"));
+    assert_eq!(river.pot.total(), 234);
+    assert_eq!(river.decision, None);
+    assert_eq!(deciding(&evening), None);
 }

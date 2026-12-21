@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::cards::Card;
-use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes};
+use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes, WholeStackCall};
+use crate::pots::{self, Pot, Return};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
 use crate::view::{Event, Member, PotTotal, Status, TargetSetter, Wager};
 
@@ -96,6 +97,14 @@ impl PublicFacts {
                 self.acted_on.clear();
                 self.turn_after = self.button;
             }
+            Event::Returned(Return { seat, amount }) => {
+                let member = self.member_mut(*seat);
+                member.stack += amount;
+                member.commitment -= amount;
+                member.contribution -= amount;
+                // Even a member who bet the whole stack has chips behind again.
+                member.status = Status::In;
+            }
         }
     }
 
@@ -148,6 +157,15 @@ impl PublicFacts {
             earlier_rounds: contributions - this_round,
             this_round,
         }
+    }
+
+    /// The matched chips as pots, from the main pot up.
+    pub(crate) fn pots(&self) -> Vec<Pot> {
+        pots::pots(&self.members)
+    }
+
+    pub(crate) fn unmatched(&self) -> Option<Return> {
+        pots::unmatched(&self.members)
     }
 
     /// The members still in the hand who have chips left to wager.
@@ -206,9 +224,7 @@ impl PublicFacts {
                 Choice::Closed(ClosedBy::RoundAlreadyOpen { target })
             },
             call: if owes {
-                Choice::Offered(Call {
-                    cost: cost(whole_stack_to.min(target)),
-                })
+                Choice::Offered(self.call(seat, cost(whole_stack_to.min(target))))
             } else {
                 Choice::Closed(ClosedBy::NothingToCall { target })
             },
@@ -218,6 +234,26 @@ impl PublicFacts {
             },
             fold: cost(already_in),
         }
+    }
+
+    fn call(&self, seat: Seat, cost: Cost) -> Call {
+        let whole_stack = (cost.left == 0).then(|| {
+            let mut called = self.clone();
+            called.apply(&Event::Acted {
+                seat,
+                action: Action::Call,
+                cost,
+            });
+            // While someone can still answer, the rival's extra chips may yet be matched.
+            let settled = called.to_act().is_none();
+            let mut can_win = called.pots();
+            can_win.retain(|pot| pot.eligible.contains(&seat));
+            WholeStackCall {
+                can_win,
+                returned: called.unmatched().filter(|_| settled),
+            }
+        });
+        Call { cost, whole_stack }
     }
 
     fn raise_closed_by(&self, seat: Seat, whole_stack_to: Chips) -> Option<ClosedBy> {

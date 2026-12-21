@@ -85,6 +85,8 @@ impl Hand {
             target_set_by: facts.target_set_by,
             full_increment: facts.full_increment,
             pot: facts.pot(),
+            pots: facts.pots(),
+            unmatched: facts.unmatched(),
             board: facts.board,
             members: facts.members,
             history: history.to_vec(),
@@ -146,6 +148,9 @@ impl Hand {
         }
         if facts.to_act().is_some() {
             return None;
+        }
+        if let Some(excess) = facts.unmatched() {
+            return Some(Event::Returned(excess));
         }
         let (round, cards): (_, &[Card]) = match facts.round {
             BettingRound::BeforeTheFlop => (BettingRound::Flop, &self.deal.board[..3]),

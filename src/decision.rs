@@ -1,3 +1,4 @@
+use crate::pots::{Pot, Return};
 use crate::table::{Chips, Moment, Seat};
 
 /// The one decision that is pending, and whose it is.
@@ -69,6 +70,19 @@ pub struct Sizes {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub cost: Cost,
+    /// What the member calls for, when the call takes their whole stack.
+    pub whole_stack: Option<WholeStackCall>,
+}
+
+/// What an all-in call would leave to win. The amounts are those right after the call. They
+/// can still grow while others have to answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WholeStackCall {
+    /// The pots the caller could win, from the main pot up.
+    pub can_win: Vec<Pot>,
+    /// The rival's chips that would go back at once, because nobody could match them any
+    /// more.
+    pub returned: Option<Return>,
 }
 
 /// The rule that closes an action, with its numbers.
