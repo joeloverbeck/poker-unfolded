@@ -28,7 +28,9 @@ mod view;
 
 pub use account::Account;
 pub use best_five::{BestFive, Category, Difference};
-pub use between_hands::{BetweenHands, ChoicesBetweenHands, SubmissionBetweenHands};
+pub use between_hands::{
+    BetweenHands, ChoicesBetweenHands, ClosedBetweenHands, SubmissionBetweenHands,
+};
 pub use cards::{Card, Rank, Suit};
 pub use decision::{
     Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,

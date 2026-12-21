@@ -62,8 +62,9 @@ impl PlayedEvening {
     /// Finds everything in a view of this hand that its member may not know.
     fn detector(&self, hand: u32) -> Detector {
         let views = everything_readable(&self.evening);
-        let of_this_hand = views.into_iter().filter(|view| view.moment.hand == hand);
-        let last = of_this_hand.last().expect("the hand was played");
+        let mut views = views.into_iter();
+        let last = views.rfind(|view| view.moment.hand == hand);
+        let last = last.expect("the hand was played");
         let deal = self.deals[hand as usize - 1].clone();
         Detector::new(deal, last.history, ALL_BUY_INS)
     }
@@ -240,8 +241,8 @@ fn no_card_concealed_in_one_hand_changes_a_view_of_any_hand() {
         let views = views_of(&played.evening, seat);
         for (at, deal) in played.deals.iter().enumerate() {
             let hand = at as u32 + 1;
-            let of_this_hand = views.iter().filter(|view| view.moment.hand == hand);
-            let Some(last) = of_this_hand.last() else {
+            // A member who has left has no view of the later hands.
+            let Some(last) = views.iter().rfind(|view| view.moment.hand == hand) else {
                 continue;
             };
             let known = played.detector(hand).known_cards(seat, last.moment);

@@ -1,4 +1,4 @@
-use crate::decision::{Choice, ClosedBy, Refusal};
+use crate::decision::{Choice, Refusal};
 use crate::table::{BUY_IN, Chips, Seat};
 
 /// What a member may do between hands, when no decision is pending. Nobody has to do anything,
@@ -28,24 +28,41 @@ pub struct SubmissionBetweenHands {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChoicesBetweenHands {
     /// The chips a top-up buys.
-    pub top_up: Choice<Chips>,
+    pub top_up: Choice<Chips, ClosedBetweenHands>,
     /// The chips a rebuy buys.
-    pub rebuy: Choice<Chips>,
+    pub rebuy: Choice<Chips, ClosedBetweenHands>,
     /// The whole stack, which the member takes away. The rules never close a departure.
     pub leave: Chips,
+}
+
+/// The rule that closes a choice between hands, with the numbers behind it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosedBetweenHands {
+    /// No top-up: the stack is already 200 or more.
+    StackAtBuyIn { stack: Chips },
+    /// No top-up: the whole stack is gone, so only a rebuy brings in new chips.
+    NoChipsLeft,
+    /// No rebuy: the member still has chips.
+    ChipsLeft { stack: Chips },
+}
+
+impl From<ClosedBetweenHands> for Refusal {
+    fn from(rule: ClosedBetweenHands) -> Self {
+        Refusal::ClosedBetweenHands(rule)
+    }
 }
 
 impl ChoicesBetweenHands {
     pub(crate) fn with(stack: Chips) -> Self {
         ChoicesBetweenHands {
             top_up: match stack {
-                0 => Choice::Closed(ClosedBy::NoChipsLeft),
+                0 => Choice::Closed(ClosedBetweenHands::NoChipsLeft),
                 1..BUY_IN => Choice::Offered(BUY_IN - stack),
-                _ => Choice::Closed(ClosedBy::StackAtBuyIn { stack }),
+                _ => Choice::Closed(ClosedBetweenHands::StackAtBuyIn { stack }),
             },
             rebuy: match stack {
                 0 => Choice::Offered(BUY_IN),
-                _ => Choice::Closed(ClosedBy::ChipsLeft { stack }),
+                _ => Choice::Closed(ClosedBetweenHands::ChipsLeft { stack }),
             },
             leave: stack,
         }

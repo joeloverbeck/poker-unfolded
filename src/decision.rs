@@ -1,3 +1,4 @@
+use crate::between_hands::ClosedBetweenHands;
 use crate::pots::{Pot, Return};
 use crate::table::{Chips, Moment, Seat};
 
@@ -53,10 +54,11 @@ pub struct Choices {
     pub fold: Cost,
 }
 
+/// Something a member may do now, or the rule that closes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Choice<T> {
+pub enum Choice<T, Rule = ClosedBy> {
     Offered(T),
-    Closed(ClosedBy),
+    Closed(Rule),
 }
 
 /// The least and the most a member may bet or raise to. Every whole total between them is
@@ -85,7 +87,7 @@ pub struct WholeStackCall {
     pub returned: Option<Return>,
 }
 
-/// The rule that closes an action or a choice between hands, with its numbers.
+/// The rule that closes an action, with its numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosedBy {
     /// No check: the target is above what the member has in.
@@ -109,12 +111,6 @@ pub enum ClosedBy {
         risen_by: Chips,
         full_increment: Chips,
     },
-    /// No top-up: the stack is already 200 or more.
-    StackAtBuyIn { stack: Chips },
-    /// No top-up: the whole stack is gone, so only a rebuy brings in new chips.
-    NoChipsLeft,
-    /// No rebuy: the member still has chips.
-    ChipsLeft { stack: Chips },
 }
 
 /// Why a submission was refused. A refusal changes nothing.
@@ -133,6 +129,8 @@ pub enum Refusal {
     AboveTheStack { most: Chips },
     /// A betting action, but no hand is being played.
     BetweenHands,
+    /// The rules do not let this member make this choice between hands.
+    ClosedBetweenHands(ClosedBetweenHands),
     /// A top-up, a rebuy or a departure, but a hand is being played.
     HandBeingPlayed,
     /// A choice between hands that names another hand than the last one. It came late.
@@ -155,12 +153,18 @@ impl Choices {
     }
 }
 
-impl<T> Choice<T> {
+impl<T, Rule: Copy + Into<Refusal>> Choice<T, Rule> {
     pub(crate) fn offered(&self) -> Result<&T, Refusal> {
         match self {
             Choice::Offered(offer) => Ok(offer),
-            Choice::Closed(rule) => Err(Refusal::ClosedAction(*rule)),
+            Choice::Closed(rule) => Err((*rule).into()),
         }
+    }
+}
+
+impl From<ClosedBy> for Refusal {
+    fn from(rule: ClosedBy) -> Self {
+        Refusal::ClosedAction(rule)
     }
 }
 

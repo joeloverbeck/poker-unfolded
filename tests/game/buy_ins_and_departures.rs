@@ -5,8 +5,9 @@
 //! the rules, unless another section is named.
 
 use poker_unfolded::{
-    Account, Action, BetweenHands, Choice, ChoicesBetweenHands, ClosedBy, Evening, Moment,
-    NoNextHand, Refusal, Seat, StagedTable, StagingError, Submission, SubmissionBetweenHands, View,
+    Account, Action, BetweenHands, Choice, ChoicesBetweenHands, ClosedBetweenHands, Evening,
+    Moment, NoNextHand, Refusal, Seat, StagedTable, StagingError, Submission,
+    SubmissionBetweenHands, View,
 };
 
 use crate::evenings::{
@@ -245,9 +246,9 @@ fn between_hands_each_member_sees_what_their_stack_lets_them_do() {
     act(&mut evening, Seat::A, Action::Raise { to: 200 });
     act(&mut evening, Seat::B, Action::Call);
 
-    let no_chips_left = Choice::Closed(ClosedBy::NoChipsLeft);
-    let at_buy_in = |stack| Choice::Closed(ClosedBy::StackAtBuyIn { stack });
-    let chips_left = |stack| Choice::Closed(ClosedBy::ChipsLeft { stack });
+    let no_chips_left = Choice::Closed(ClosedBetweenHands::NoChipsLeft);
+    let at_buy_in = |stack| Choice::Closed(ClosedBetweenHands::StackAtBuyIn { stack });
+    let chips_left = |stack| Choice::Closed(ClosedBetweenHands::ChipsLeft { stack });
     let expected = [
         (Seat::A, no_chips_left, Choice::Offered(200), 0),
         (Seat::B, at_buy_in(400), chips_left(400), 400),
@@ -275,7 +276,8 @@ fn between_hands_each_member_sees_what_their_stack_lets_them_do() {
                     assert_eq!(evening.check_between_hands(submission), Ok(chips));
                 }
                 Choice::Closed(rule) => {
-                    assert_refused(&mut evening, submission, Refusal::ClosedAction(rule));
+                    let refusal = Refusal::ClosedBetweenHands(rule);
+                    assert_refused(&mut evening, submission, refusal);
                 }
             }
         }
@@ -304,7 +306,7 @@ fn a_late_or_repeated_choice_between_hands_does_nothing() {
     // A had the button and no blind to lose, so 2 chips are still missing.
     let top_up = choose(&evening, Seat::A, BetweenHands::TopUp);
     assert_eq!(evening.submit_between_hands(top_up), Ok(2));
-    let closed = Refusal::ClosedAction(ClosedBy::StackAtBuyIn { stack: 200 });
+    let closed = Refusal::ClosedBetweenHands(ClosedBetweenHands::StackAtBuyIn { stack: 200 });
     assert_refused(&mut evening, top_up, closed);
 
     leave(&mut evening, Seat::D);
@@ -316,7 +318,7 @@ fn a_late_or_repeated_choice_between_hands_does_nothing() {
     let mut evening = a_loses_everything(Seat::A);
     let rebuy = choose(&evening, Seat::A, BetweenHands::Rebuy);
     assert_eq!(evening.submit_between_hands(rebuy), Ok(200));
-    let closed = Refusal::ClosedAction(ClosedBy::ChipsLeft { stack: 200 });
+    let closed = Refusal::ClosedBetweenHands(ClosedBetweenHands::ChipsLeft { stack: 200 });
     assert_refused(&mut evening, rebuy, closed);
 }
 
