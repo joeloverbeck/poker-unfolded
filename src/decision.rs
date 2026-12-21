@@ -1,6 +1,6 @@
 use crate::between_hands::ClosedBetweenHands;
 use crate::pots::{Pot, Return};
-use crate::table::{Chips, Moment, Seat};
+use crate::table::{BettingRound, Chips, Moment, Seat};
 
 /// The one decision that is pending, and whose it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +88,40 @@ pub struct WholeStackCall {
     /// The rival's chips that would go back at once, because nobody could match them any
     /// more.
     pub returned: Option<Return>,
+}
+
+/// Where the betting of a hand stands: who still has a decision in this betting round, or what
+/// comes once nobody has. Everyone's view holds the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Betting {
+    /// Everyone who still has a decision in this betting round, in the order they decide, with
+    /// the pending decision first. Each has the choices that would be theirs if nothing changed
+    /// before their turn. These are rights as things stand, and no promise: a raise can give a
+    /// member another decision, and a fold or a call can leave nobody to answer them.
+    Decisions(Vec<Outstanding>),
+    /// Nobody has a decision left in this betting round. The board cards of `next` come, and
+    /// there is betting on them.
+    RoundOver { next: BettingRound },
+    /// Nobody can bet any more in this hand. Any board cards still to come are dealt, and
+    /// everyone still in shows their cards.
+    Over,
+    /// Everyone else has folded. This member takes the chips without showing any card.
+    Uncontested { seat: Seat },
+}
+
+/// A member who still has a decision in this betting round.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outstanding {
+    pub seat: Seat,
+    /// What they could do if their decision came with nothing changed before it.
+    pub choices: Choices,
+}
+
+/// What an action would cost, and where the betting would stand after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    pub cost: Cost,
+    pub betting: Betting,
 }
 
 /// The rule that closes an action, with its numbers.

@@ -40,8 +40,8 @@ pub use between_hands::{
 };
 pub use cards::{Card, Rank, Suit};
 pub use decision::{
-    Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,
-    WholeStackCall,
+    Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Decision, Outstanding, Preview,
+    Refusal, Sizes, Submission, WholeStackCall,
 };
 pub use evening::Evening;
 pub use help::{

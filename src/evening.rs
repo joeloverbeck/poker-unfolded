@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::account::Account;
 use crate::between_hands::{BetweenHands, ChoicesBetweenHands, SubmissionBetweenHands};
-use crate::decision::{Cost, Refusal, Submission};
+use crate::decision::{Cost, Preview, Refusal, Submission};
 use crate::hand::Hand;
 use crate::positions::Positions;
 use crate::seed::Seed;
@@ -114,6 +114,18 @@ impl Evening {
             });
         }
         choices.cost_of(submission.action)
+    }
+
+    /// What committing the submission would cost and where the betting would stand after it, or
+    /// the refusal it would get. Changes nothing.
+    ///
+    /// It works from the public facts alone, so it is the same for every member who could ask.
+    pub fn preview(&self, submission: Submission) -> Result<Preview, Refusal> {
+        let cost = self.check(submission)?;
+        let betting = self
+            .last()
+            .betting_after(submission.seat, submission.action, cost);
+        Ok(Preview { cost, betting })
     }
 
     /// Commits an action for the pending decision, with everything that follows from it up to

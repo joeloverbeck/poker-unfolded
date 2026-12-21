@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
-use crate::decision::{Action, Choices, Cost, Decision};
+use crate::decision::{Action, Betting, Choices, Cost, Decision};
 use crate::pots::{Pot, Return};
 use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
@@ -24,6 +24,9 @@ pub struct View {
     pub choices_between_hands: Option<ChoicesBetweenHands>,
 
     pub decision: Option<Decision>,
+    /// Who still has a decision in this betting round, or what comes once nobody has. None
+    /// before the blinds are in and once the hand is settled.
+    pub betting: Option<Betting>,
     pub blinds: Blinds,
     /// The seat with the button, which stands empty when its member has left.
     pub button: Seat,

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
-use crate::decision::{Action, Choices, Cost, Decision};
+use crate::decision::{Action, Betting, Choices, Cost, Decision};
 use crate::facts::PublicFacts;
 use crate::positions::Positions;
 use crate::settlement::award;
@@ -68,6 +68,7 @@ impl Hand {
                 .as_ref()
                 .map(|_| ChoicesBetweenHands::with(members[&seat].stack)),
             decision: to_act.map(|seat| Decision { moment, seat }),
+            betting: facts.betting(),
             blinds: Blinds::HOUSE,
             button: facts.button,
             small_blind: facts.small_blind,
@@ -126,6 +127,11 @@ impl Hand {
         let seat = facts.to_act()?;
         let moment = self.now();
         Some((Decision { moment, seat }, facts.choices(seat)))
+    }
+
+    /// Where the betting would stand if the member at `seat` took `action` for `cost` now.
+    pub(crate) fn betting_after(&self, seat: Seat, action: Action, cost: Cost) -> Betting {
+        self.facts(&self.history).betting_after(seat, action, cost)
     }
 
     /// Records the action and everything that follows from it, up to the next decision.
