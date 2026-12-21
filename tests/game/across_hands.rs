@@ -7,22 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use poker_unfolded::{
-    Action, BetweenHands, Evening, Event, Moment, Seat, StagedDeal, Submission,
-    SubmissionBetweenHands, View,
-};
+use poker_unfolded::{Action, BetweenHands, Evening, Event, Moment, Seat, StagedDeal, View};
 
 use crate::detector::{Detector, Objection, moved_deals};
-use crate::evenings::{choose, table_for_four};
+use crate::evenings::{Step, choose, table_for_four, take_step};
 use crate::support::{SEATS, answer, cards, everything_readable};
-
-/// Something that a member submitted, or the start of the next hand.
-#[derive(Clone, Copy)]
-enum Step {
-    Acted(Submission),
-    BetweenHands(SubmissionBetweenHands),
-    NextHand,
-}
 
 /// An evening that keeps its cards and its steps, so that a test can play it again.
 pub struct PlayedEvening {
@@ -79,21 +68,9 @@ fn start(human: Seat, deals: &[StagedDeal]) -> Evening {
 }
 
 fn take(evening: &mut Evening, step: Step, deals: &[StagedDeal]) {
-    match step {
-        Step::Acted(submission) => {
-            evening.submit(submission).expect("a legal action");
-        }
-        Step::BetweenHands(submission) => {
-            let submitted = evening.submit_between_hands(submission);
-            submitted.expect("a legal choice");
-        }
-        Step::NextHand => {
-            let views = everything_readable(evening);
-            let played = views.last().unwrap().moment.hand as usize;
-            let started = evening.next_staged_hand(deals[played].clone());
-            started.expect("nothing keeps the next hand from starting");
-        }
-    }
+    take_step(evening, step, |evening, hand| {
+        evening.next_staged_hand(deals[hand as usize - 1].clone())
+    });
 }
 
 /// The evening of this module.
@@ -136,23 +113,23 @@ pub fn an_evening(human: Seat) -> PlayedEvening {
     played.act(&[(C, Fold), (D, Fold), (A, Raise { to: 163 }), (B, Call)]);
     played.act(&[(A, Check), (B, Check)].repeat(3));
     played.between_hands(A, BetweenHands::TopUp);
-    played.take(Step::NextHand);
+    played.take(Step::NextHand(2));
 
     // A has the button, goes all-in and loses 200 to B. C folds the big blind of 2 and leaves.
     played.act(&[(D, Fold), (A, Raise { to: 200 }), (B, Call), (C, Fold)]);
     played.between_hands(C, BetweenHands::Leave);
     played.between_hands(A, BetweenHands::Rebuy);
-    played.take(Step::NextHand);
+    played.take(Step::NextHand(3));
 
     // B has the button, nobody posts the small blind and D posts 2, which A wins on the flop.
     played.act(&[(A, Call), (B, Fold), (D, Check)]);
     played.act(&[(D, Check), (A, Bet { to: 10 }), (D, Fold)]);
-    played.take(Step::NextHand);
+    played.take(Step::NextHand(4));
 
     // The button stands at C's empty seat. D posts 1, which A wins with the big blind.
     played.act(&[(B, Fold), (D, Fold)]);
     played.between_hands(D, BetweenHands::Leave);
-    played.take(Step::NextHand);
+    played.take(Step::NextHand(5));
 
     // A has the button and wins 2 from B at the showdown. That ends with A's departure.
     played.act(&[(A, Call), (B, Check)]);

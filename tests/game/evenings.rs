@@ -2,7 +2,8 @@
 //! from one hand to the next.
 
 use poker_unfolded::{
-    Action, BetweenHands, Evening, Seat, StagedDeal, StagedTable, SubmissionBetweenHands,
+    Action, BetweenHands, Evening, NoNextHand, Seat, StagedDeal, StagedTable, Submission,
+    SubmissionBetweenHands,
 };
 
 use crate::support::{SEATS, act, cards, deciding, views};
@@ -86,4 +87,35 @@ pub fn between_hands(evening: &mut Evening, seat: Seat, choice: BetweenHands) {
 /// The member at `seat` leaves between hands.
 pub fn leave(evening: &mut Evening, seat: Seat) {
     between_hands(evening, seat, BetweenHands::Leave);
+}
+
+/// Something that a member submitted, or the start of the next hand. The accepted steps of an
+/// evening are enough to play it again.
+#[derive(Clone, Copy, Debug)]
+pub enum Step {
+    Acted(Submission),
+    BetweenHands(SubmissionBetweenHands),
+    /// The start of the hand with this number.
+    NextHand(u32),
+}
+
+/// Takes a step that the rules allow. `next_hand` starts the hand with the number it is given.
+pub fn take_step(
+    evening: &mut Evening,
+    step: Step,
+    next_hand: impl FnOnce(&mut Evening, u32) -> Result<(), NoNextHand>,
+) {
+    match step {
+        Step::Acted(submission) => {
+            evening.submit(submission).expect("a legal action");
+        }
+        Step::BetweenHands(submission) => {
+            let submitted = evening.submit_between_hands(submission);
+            submitted.expect("a legal choice");
+        }
+        Step::NextHand(hand) => {
+            let started = next_hand(evening, hand);
+            started.expect("nothing keeps the next hand from starting");
+        }
+    }
 }

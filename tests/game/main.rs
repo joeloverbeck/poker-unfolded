@@ -22,6 +22,7 @@ mod live_deal;
 mod live_evenings;
 mod order_of_hands;
 mod own_view;
+mod random_play;
 mod short_cases;
 mod staged_after_a_hand;
 mod staged_hand;
