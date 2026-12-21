@@ -28,7 +28,11 @@ pub fn a_bet_that_everyone_folds_to_ends_the_hand(desk: &mut Desk) {
         &back,
         "The pot, 8, goes to you, because everyone else folded.",
     );
-    end.expect("No cards are shown.").expect_no("shows");
+    end.expect("No cards are shown.");
+    // Dorn's waiting sentence says that "the board shows" a six. Nobody shows cards.
+    for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
+        end.expect_no(member);
+    }
     end.expect("You end with 206, Bram with 30, Calla with 98 and Dorn with 198.");
     assert_eq!(end.control("continue"), None);
     // The turn and the river never come, and nobody's cards are turned.

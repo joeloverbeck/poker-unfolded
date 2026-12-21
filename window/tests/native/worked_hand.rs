@@ -133,7 +133,11 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
         .expect("Two pair")
         .expect("the sixes came in, the jack and the nine dropped out");
     river.expect("The board is complete. The cards are shown next.");
-    river.expect_no("shows").expect_no("three sixes");
+    // Table Talk can hold Dorn's "the board shows me its twin". Nobody shows cards yet.
+    for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
+        river.expect_no(member);
+    }
+    river.expect_no("three sixes");
     desk.keep(&river, "river-before-the-reveal");
     let help = help_opens_and_closes(desk, &river, "placed");
     help.expect("Of your own cards, the ace plays and the nine sits out.");
