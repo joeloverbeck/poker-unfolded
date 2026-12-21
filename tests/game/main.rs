@@ -6,5 +6,6 @@
 //! from. None is taken from the game.
 
 mod order_of_hands;
+mod short_cases;
 mod staged_hand;
 mod support;

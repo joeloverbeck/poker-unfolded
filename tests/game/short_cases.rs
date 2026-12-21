@@ -1,0 +1,331 @@
+//! The answer key's six short cases that happen inside one hand.
+//!
+//! The key gives most of them as one betting round. Each is reached here by legal play from
+//! opening stacks chosen for it, with the arithmetic beside them, and is then played to the
+//! last award. What the key does not state is labelled author-derived.
+
+use std::collections::BTreeMap;
+
+use poker_unfolded::{
+    Action, Choice, ClosedBy, Evening, Event, Pot, PotName, PotTotal, Refusal, Seat, StagedDeal,
+    StagedMember, StagedTable,
+};
+
+use crate::support::{
+    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, view, view_after,
+};
+
+/// A staged hand. Each member has a seat, an opening stack and two private cards.
+fn staged(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
+    let member = |seat: Seat, stack| StagedMember {
+        name: format!("Member {seat:?}"),
+        stack,
+    };
+    let table = StagedTable {
+        members: members
+            .iter()
+            .map(|(seat, stack, _)| (*seat, member(*seat, *stack)))
+            .collect(),
+        button,
+    };
+    let deal = StagedDeal {
+        private_cards: members
+            .iter()
+            .map(|(seat, _, private_cards)| (*seat, cards(private_cards)))
+            .collect(),
+        board: cards(board),
+    };
+    Evening::staged(table, deal).expect("a legal staged hand")
+}
+
+/// Four members with these opening stacks, and D with the button, so that A posts the small
+/// blind, B the big blind, and A acts first after the flop.
+///
+/// The cards are author-chosen: B's three kings beat D's three nines, which beat the high
+/// cards of A and C.
+fn four_members([a, b, c, d]: [u32; 4]) -> Evening {
+    let members = [
+        (Seat::A, a, "A♣ Q♦"),
+        (Seat::B, b, "K♥ K♦"),
+        (Seat::C, c, "J♥ T♦"),
+        (Seat::D, d, "9♣ 9♠"),
+    ];
+    staged(Seat::D, &members, "K♠ 9♥ 7♦ 4♣ 2♠")
+}
+
+/// The same four on a fresh flop, each with 2 in: C and D call, A adds 1 and B checks.
+fn four_members_on_the_flop(opening_stacks: [u32; 4]) -> Evening {
+    let mut evening = four_members(opening_stacks);
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Call);
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Check);
+    let eight_in = PotTotal {
+        earlier_rounds: 8,
+        this_round: 0,
+    };
+    assert_eq!(view(&evening, Seat::A).pot, eight_in);
+    evening
+}
+
+/// Every stack now, clockwise from seat A.
+fn stacks(evening: &Evening) -> Vec<u32> {
+    let members = view(evening, Seat::A).members;
+    members.values().map(|member| member.stack).collect()
+}
+
+/// Every decision left in the hand is a check.
+fn check_to_the_showdown(evening: &mut Evening) {
+    while let Some(seat) = deciding(evening) {
+        act(evening, seat, Action::Check);
+    }
+}
+
+/// The pots in the order they were settled: the amount, who could win it, and the awards.
+fn settled_pots(evening: &Evening) -> Vec<(u32, Vec<Seat>, Vec<(Seat, u32)>)> {
+    let settlement = view(evening, Seat::A).settlement.expect("the hand is over");
+    settlement
+        .pots
+        .into_iter()
+        .map(|settled| {
+            let awards = settled.awards.iter().map(|a| (a.seat, a.amount)).collect();
+            (settled.pot.amount, settled.pot.eligible, awards)
+        })
+        .collect()
+}
+
+/// The hand is over with these closing stacks. They total the opening stacks, and so did all
+/// the chips at every moment on the way.
+fn assert_closes(evening: &Evening, opening_stacks: &[u32], closing_stacks: &[(Seat, u32)]) {
+    let opening_total: u32 = opening_stacks.iter().sum();
+    let closing_total: u32 = closing_stacks.iter().map(|(_, stack)| stack).sum();
+    assert_eq!(closing_total, opening_total);
+
+    let settlement = view(evening, Seat::A).settlement.expect("the hand is over");
+    let expected: BTreeMap<Seat, u32> = closing_stacks.iter().copied().collect();
+    assert_eq!(settlement.closing_stacks, expected);
+    for view in everything_readable(evening) {
+        let stacks: u32 = view.members.values().map(|member| member.stack).sum();
+        assert_eq!(stacks + view.pot.total(), opening_total);
+    }
+}
+
+/// Key, "Short cases", "Cumulative increases".
+///
+/// The key's fresh round has 100, 30, 100 and 40 behind. With 2 each in before the flop, the
+/// opening stacks are 102, 32, 102 and 42.
+#[test]
+fn several_short_all_ins_together_reopen_a_raise() {
+    let opening_stacks = [102, 32, 102, 42];
+    let mut evening = four_members_on_the_flop(opening_stacks);
+    assert_eq!(stacks(&evening), [100, 30, 100, 40]);
+
+    act(&mut evening, Seat::A, Action::Bet { to: 20 });
+    act(&mut evening, Seat::B, Action::Raise { to: 30 });
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Raise { to: 40 });
+
+    // "A faces 20 more since acting, a full original increment."
+    assert_eq!(deciding(&evening), Some(Seat::A));
+    let choices = view(&evening, Seat::A).choices.unwrap();
+    assert_eq!(choices.fold, cost(20, 0, 20, 80));
+    assert_eq!(choices.call, call_for(cost(20, 20, 40, 60)));
+    assert_eq!(
+        choices.raise,
+        from_to(cost(20, 40, 60, 40), cost(20, 80, 100, 0))
+    );
+
+    // "If A calls, C owes 10 [...] and may not raise."
+    act(&mut evening, Seat::A, Action::Call);
+    assert_eq!(deciding(&evening), Some(Seat::C));
+    let choices = view(&evening, Seat::C).choices.unwrap();
+    assert_eq!(choices.fold, cost(30, 0, 30, 70));
+    assert_eq!(choices.call, call_for(cost(30, 10, 40, 60)));
+    let not_reopened = ClosedBy::NotReopened {
+        risen_by: 10,
+        full_increment: 20,
+    };
+    assert_eq!(choices.raise, Choice::Closed(not_reopened));
+
+    // "After both call, new chips total 150": 120 in the first layer and 30 in the next. The
+    // first layer joins the 8 from before the flop in the main pot, 2 + 30 from each member.
+    act(&mut evening, Seat::C, Action::Call);
+    let last_call = Event::Acted {
+        seat: Seat::C,
+        action: Action::Call,
+        cost: cost(30, 10, 40, 60),
+    };
+    let called = view_after(&evening, Seat::A, &last_call);
+    let new_chips = PotTotal {
+        earlier_rounds: 8,
+        this_round: 150,
+    };
+    assert_eq!(called.pot, new_chips);
+    let everyone = vec![Seat::A, Seat::B, Seat::C, Seat::D];
+    let main_pot = Pot {
+        name: PotName::Main,
+        amount: 8 + 120,
+        contributions: everyone.iter().map(|seat| (*seat, 2 + 30)).collect(),
+        eligible: everyone.clone(),
+    };
+    let without_b = vec![Seat::A, Seat::C, Seat::D];
+    let side_pot = Pot {
+        name: PotName::Side(1),
+        amount: 30,
+        contributions: without_b.iter().map(|seat| (*seat, 10)).collect(),
+        eligible: without_b.clone(),
+    };
+    assert_eq!(called.pots, [main_pot, side_pot]);
+
+    // Author-derived from "Ending the hand" in the rules: B is all-in for 32 in the hand and
+    // can win no more than the main pot, and D's nines take the side pot.
+    check_to_the_showdown(&mut evening);
+    let side = (30, without_b, vec![(Seat::D, 30)]);
+    let main = (128, everyone, vec![(Seat::B, 128)]);
+    assert_eq!(settled_pots(&evening), [side, main]);
+    let closing_stacks = [(Seat::A, 60), (Seat::B, 128), (Seat::C, 60), (Seat::D, 30)];
+    assert_closes(&evening, &opening_stacks, &closing_stacks);
+}
+
+/// Key, "Short cases", "Cumulative increases", the variant: "If D instead has 39 and goes
+/// all-in, A owes 19 and has no raise; C owes 9 after A calls. The new chips total 147."
+///
+/// D's opening stack is 41: 2 before the flop and 39 on it.
+#[test]
+fn short_all_ins_one_chip_under_the_full_increment_leave_a_raise_closed() {
+    let opening_stacks = [102, 32, 102, 41];
+    let mut evening = four_members_on_the_flop(opening_stacks);
+    assert_eq!(stacks(&evening), [100, 30, 100, 39]);
+
+    act(&mut evening, Seat::A, Action::Bet { to: 20 });
+    act(&mut evening, Seat::B, Action::Raise { to: 30 });
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Raise { to: 39 });
+
+    let choices = view(&evening, Seat::A).choices.unwrap();
+    assert_eq!(choices.fold, cost(20, 0, 20, 80));
+    assert_eq!(choices.call, call_for(cost(20, 19, 39, 61)));
+    let not_reopened = |risen_by| {
+        Choice::Closed(ClosedBy::NotReopened {
+            risen_by,
+            full_increment: 20,
+        })
+    };
+    assert_eq!(choices.raise, not_reopened(19));
+
+    act(&mut evening, Seat::A, Action::Call);
+    let choices = view(&evening, Seat::C).choices.unwrap();
+    assert_eq!(choices.fold, cost(30, 0, 30, 70));
+    assert_eq!(choices.call, call_for(cost(30, 9, 39, 61)));
+    assert_eq!(choices.raise, not_reopened(9));
+
+    act(&mut evening, Seat::C, Action::Call);
+    let last_call = Event::Acted {
+        seat: Seat::C,
+        action: Action::Call,
+        cost: cost(30, 9, 39, 61),
+    };
+    let called = view_after(&evening, Seat::A, &last_call);
+    assert_eq!(called.pot.this_round, 147);
+
+    // The key: "147 (120 + 27)". Author-derived from "Ending the hand" in the rules: the 8
+    // from before the flop join the 120, and the same hands win as with 40.
+    check_to_the_showdown(&mut evening);
+    let side = (27, vec![Seat::A, Seat::C, Seat::D], vec![(Seat::D, 27)]);
+    let everyone = vec![Seat::A, Seat::B, Seat::C, Seat::D];
+    let main = (128, everyone, vec![(Seat::B, 128)]);
+    assert_eq!(settled_pots(&evening), [side, main]);
+    let closing_stacks = [(Seat::A, 61), (Seat::B, 128), (Seat::C, 61), (Seat::D, 27)];
+    assert_closes(&evening, &opening_stacks, &closing_stacks);
+}
+
+/// The key's incomplete opening has 50 behind for A, C and D, and 1 for B. With 2 each in
+/// before the flop, the opening stacks are 52, 3, 52 and 52.
+const INCOMPLETE_OPENING: [u32; 4] = [52, 3, 52, 52];
+
+/// Key, "Short cases", "Incomplete opening": "A checks, B has only 1 and opens all-in for 1".
+fn b_opens_all_in_for_1() -> Evening {
+    let mut evening = four_members_on_the_flop(INCOMPLETE_OPENING);
+    assert_eq!(stacks(&evening), [50, 1, 50, 50]);
+    act(&mut evening, Seat::A, Action::Check);
+    let choices = view(&evening, Seat::B).choices.unwrap();
+    assert_eq!(choices.bet, from_to(cost(0, 1, 1, 0), cost(0, 1, 1, 0)));
+    act(&mut evening, Seat::B, Action::Bet { to: 1 });
+    evening
+}
+
+/// Key, "Short cases", "Incomplete opening": the call of a short opening bet.
+#[test]
+fn a_short_opening_bet_is_called_for_its_amount_and_reopens_no_raise() {
+    let mut evening = b_opens_all_in_for_1();
+
+    // "C may call 1 (49 left), fold or raise to 3–50."
+    assert_eq!(deciding(&evening), Some(Seat::C));
+    let choices = view(&evening, Seat::C).choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 50));
+    assert_eq!(choices.call, call_for(cost(0, 1, 1, 49)));
+    assert_eq!(
+        choices.raise,
+        from_to(cost(0, 3, 3, 47), cost(0, 50, 50, 0))
+    );
+
+    // "Cannot complete the short opener to 2 as a non-all-in raise."
+    let before = everything_readable(&evening);
+    let to_2 = answer(&evening, Seat::C, Action::Raise { to: 2 });
+    let below = Refusal::BelowTheLeast { least: 3 };
+    assert_eq!(evening.submit(to_2), Err(below));
+    assert_eq!(everything_readable(&evening), before);
+
+    // "A call followed by D's call leaves A facing 1 [...] A may call 1 or fold, with no
+    // raise."
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Call);
+    assert_eq!(deciding(&evening), Some(Seat::A));
+    let choices = view(&evening, Seat::A).choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 50));
+    assert_eq!(choices.call, call_for(cost(0, 1, 1, 49)));
+    let not_reopened = ClosedBy::NotReopened {
+        risen_by: 1,
+        full_increment: 2,
+    };
+    assert_eq!(choices.raise, Choice::Closed(not_reopened));
+
+    // Author-derived from "Ending the hand" in the rules: all four have 2 + 1 in, one pot of
+    // 12, and B's kings win it.
+    act(&mut evening, Seat::A, Action::Call);
+    check_to_the_showdown(&mut evening);
+    let everyone = vec![Seat::A, Seat::B, Seat::C, Seat::D];
+    let main = (12, everyone, vec![(Seat::B, 12)]);
+    assert_eq!(settled_pots(&evening), [main]);
+    let closing_stacks = [(Seat::A, 49), (Seat::B, 12), (Seat::C, 49), (Seat::D, 49)];
+    assert_closes(&evening, &INCOMPLETE_OPENING, &closing_stacks);
+}
+
+/// Key, "Short cases", "Incomplete opening": the raise of a short opening bet.
+#[test]
+fn a_full_raise_of_a_short_opening_bet_reopens_the_raise_of_a_member_who_checked() {
+    let mut evening = b_opens_all_in_for_1();
+
+    // "If C raises to 3 and D calls, A may fold, call for 3 (47 left) or raise to 5–50."
+    act(&mut evening, Seat::C, Action::Raise { to: 3 });
+    act(&mut evening, Seat::D, Action::Call);
+    assert_eq!(deciding(&evening), Some(Seat::A));
+    let choices = view(&evening, Seat::A).choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 50));
+    assert_eq!(choices.call, call_for(cost(0, 3, 3, 47)));
+    assert_eq!(
+        choices.raise,
+        from_to(cost(0, 5, 5, 45), cost(0, 50, 50, 0))
+    );
+
+    // Author-derived from "Ending the hand" in the rules: B's 2 + 1 cap the main pot at 3
+    // each, and A, C and D have 2 more each in a side pot, which D's nines take.
+    act(&mut evening, Seat::A, Action::Call);
+    check_to_the_showdown(&mut evening);
+    let side = (6, vec![Seat::A, Seat::C, Seat::D], vec![(Seat::D, 6)]);
+    let everyone = vec![Seat::A, Seat::B, Seat::C, Seat::D];
+    let main = (12, everyone, vec![(Seat::B, 12)]);
+    assert_eq!(settled_pots(&evening), [side, main]);
+    let closing_stacks = [(Seat::A, 47), (Seat::B, 12), (Seat::C, 47), (Seat::D, 53)];
+    assert_closes(&evening, &INCOMPLETE_OPENING, &closing_stacks);
+}
