@@ -1,10 +1,17 @@
 //! The game, tested only through its public interface: start a hand, read a member's view,
 //! check and submit actions, and read the settlement.
 //!
-//! Every expected value cites a section of the answer key, `docs/rules/worked-answers.md`,
-//! or is labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows
-//! from. None is taken from the game. Only the shared generator can say how it shuffles a deck, so
-//! [`live_evenings`] asks the pinned package itself.
+//! An expected value cites a section of the answer key, `docs/rules/worked-answers.md`, or is
+//! labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows from. These
+//! tests are the exceptions:
+//!
+//! - Two agreement checks in [`help_possibilities`] compare what help lists with the game's own
+//!   showdowns and best fives. They show that two parts of the game agree, and not that either
+//!   is right.
+//! - [`random_play`] checks invariants: what the rules keep true whatever happens. So do the
+//!   tests that play a hand twice, such as with other concealed cards, and compare the two.
+//! - Only the shared generator can say how it shuffles a deck, so [`live_evenings`] asks the
+//!   pinned package itself.
 
 mod across_hands;
 mod button_and_blinds;

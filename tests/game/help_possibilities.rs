@@ -328,8 +328,9 @@ fn a_holding_is_listed_exactly_when_it_would_win_the_showdown() {
     }
 }
 
-/// Every card that could come on the turn, dealt. A card is listed exactly when the best five it
-/// gives is stronger by "compare the listed ranks in order".
+/// Help's list against the game's own best fives, for every card that could come on the turn. A
+/// card is listed exactly when the best five it gives is stronger by "compare the listed ranks in
+/// order". This too checks only that two parts of the game agree.
 #[test]
 fn a_card_is_listed_exactly_when_it_would_improve_the_best_five() {
     for (own, board) in DEALS {
