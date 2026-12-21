@@ -14,10 +14,11 @@ use poker_unfolded::{
 };
 
 use crate::evenings::{between_hands, everyone_folds, leave, stacks};
+use crate::key_hands::CARDS_DEALT;
 use crate::live_evenings::{
-    ShuffledDeck, button_from, call_down, evening_seed_for, live_evening, next_live_hand, seed,
+    ShuffledDeck, button_from, evening_seed_for, live_evening, next_live_hand, seed,
 };
-use crate::support::{SEATS, act, everything_readable, view, views};
+use crate::support::{SEATS, act, call_down, everything_readable, names, view, views};
 
 /// "Choose the first button fairly at random."
 #[test]
@@ -149,13 +150,14 @@ fn both_blinds_of_a_live_hand_are_posted_before_anyone_has_a_card() {
         assert_eq!(view.private_cards, None);
         assert!(view.members.values().all(|m| !m.holds_concealed_cards));
     }
-    for view in after(2) {
+    for view in after(CARDS_DEALT) {
         let blinds = (view.small_blind, view.big_blind);
         assert_eq!(blinds, (Some(Seat::A), Some(Seat::B)));
         assert!(view.private_cards.is_some());
         assert!(view.members.values().all(|m| m.holds_concealed_cards));
     }
-    assert_eq!(evening.view(Seat::C).unwrap().moment.position, 2);
+    let now = evening.view(Seat::C).unwrap().moment;
+    assert_eq!(now.position, CARDS_DEALT);
 }
 
 /// #25: "The same seed gives the same deal, and with the same actions the same hand." The
@@ -166,8 +168,7 @@ fn a_hand_started_from_fresh_seeds_replays_from_their_numbers() {
     let (evening_seed, hand_seed) = (fresh(), fresh());
     let numbers = (evening_seed.number(), hand_seed.number());
     assert_ne!(numbers.0, numbers.1);
-    let names = SEATS.map(|seat| format!("Member {seat:?}"));
-    let mut played = Evening::live(names, Seat::A, evening_seed, hand_seed);
+    let mut played = Evening::live(names(), Seat::A, evening_seed, hand_seed);
     let mut replayed = live_evening(Seat::A, numbers.0, numbers.1);
     assert_eq!(everything_readable(&replayed), everything_readable(&played));
     call_down(&mut played);

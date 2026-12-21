@@ -7,9 +7,8 @@ use poker_unfolded::{
     RivalHand, Seat, StagedDeal, Suit, Unseen,
 };
 
-use crate::help::{a_holding, help_on, made, name};
-use crate::key_hands::{PlayedHand, a_calls};
-use crate::support::{cards, key_deal, view};
+use crate::key_hands::{PlayedHand, a_calls, a_holding, help_on, made, name};
+use crate::support::{cards, deck, key_deal, view};
 
 use Category::*;
 use Rank::*;
@@ -271,12 +270,8 @@ const DEALS: [(&str, &str); 5] = [
 ];
 
 fn unseen(own: [Card; 2], board: &[Card]) -> Vec<Card> {
-    let ranks = "23456789TJQKA".chars();
-    let named = ranks.flat_map(|rank| "♣♦♥♠".chars().map(move |suit| format!("{rank}{suit}")));
-    named
-        .map(|name| cards::<1>(&name)[0])
-        .filter(|card| !own.contains(card) && !board.contains(card))
-        .collect()
+    let known = |card: &Card| own.contains(card) || board.contains(card);
+    deck().filter(|card| !known(card)).collect()
 }
 
 /// Help's list against the game's own showdowns, for every holding C could have at the river.
@@ -300,15 +295,21 @@ fn a_holding_is_listed_exactly_when_it_would_win_the_showdown() {
                 deal.private_cards.insert(Seat::D, two());
                 let shown = a_calls(deal);
 
-                // The side pot is between A and C alone.
+                // The side pot is settled first. It is between A and C alone.
                 let settlement = view(&shown.evening, Seat::A).settlement.unwrap();
-                let [award, ..] = &settlement.pots[0].awards[..] else {
-                    panic!("a pot is awarded");
+                let [side_pot, _main_pot] = &settlement.pots[..] else {
+                    panic!("there are two pots");
                 };
-                let AwardReason::StrongestBestFive { best_five, against } = &award.reason else {
+                let AwardReason::StrongestBestFive { best_five, against } =
+                    &side_pot.awards[0].reason
+                else {
                     panic!("A and C compare their cards");
                 };
-                let c_wins = award.seat == Seat::C && against[0].first_difference.is_some();
+                let [other] = against[..] else {
+                    panic!("A and C are alone");
+                };
+                let to_c = side_pot.awards[0].seat == Seat::C;
+                let c_wins = to_c && other.first_difference.is_some();
                 let listed: Vec<&HandName> = beaten_by
                     .iter()
                     .filter(|rival| rival.holdings.iter().any(|h| held_by(*h, theirs)))

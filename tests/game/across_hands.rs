@@ -1,142 +1,27 @@
 //! What holds over a whole evening: earlier views, concealed cards and every chip.
 //!
-//! One evening of five hands serves every test here. It has two showdowns, an all-in, wins by
-//! folds, a top-up, a rebuy, departures, a missing small blind, a dead button and the switch
-//! to two members. Its cards and actions are author-chosen. What the tests expect of it is
-//! author-derived from the rules they quote.
+//! One evening of five hands, [`an_evening`], serves every test here. What the tests expect of
+//! it is author-derived from the rules they quote.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use poker_unfolded::{Action, BetweenHands, Evening, Event, Moment, Seat, StagedDeal, View};
+use poker_unfolded::{Event, Moment, Seat, View};
 
 use crate::detector::{Detector, Objection, moved_deals};
-use crate::evenings::{Step, choose, table_for_four, take_step};
-use crate::support::{SEATS, answer, cards, everything_readable};
-
-/// An evening that keeps its cards and its steps, so that a test can play it again.
-pub struct PlayedEvening {
-    /// The cards of each hand.
-    deals: Vec<StagedDeal>,
-    steps: Vec<Step>,
-    pub evening: Evening,
-}
-
-impl PlayedEvening {
-    fn act(&mut self, actions: &[(Seat, Action)]) {
-        for (seat, action) in actions {
-            let submission = answer(&self.evening, *seat, *action);
-            self.take(Step::Acted(submission));
-        }
-    }
-
-    fn between_hands(&mut self, seat: Seat, choice: BetweenHands) {
-        let submission = choose(&self.evening, seat, choice);
-        self.take(Step::BetweenHands(submission));
-    }
-
-    fn take(&mut self, step: Step) {
-        take(&mut self.evening, step, &self.deals);
-        self.steps.push(step);
-    }
-
-    /// The same steps over other cards.
-    fn replayed_with(&self, deals: &[StagedDeal]) -> Evening {
-        let mut evening = start(Seat::A, deals);
-        for step in &self.steps {
-            take(&mut evening, *step, deals);
-        }
-        evening
-    }
-
-    /// Finds everything in a view of this hand that its member may not know.
-    fn detector(&self, hand: u32) -> Detector {
-        let views = everything_readable(&self.evening);
-        let mut views = views.into_iter();
-        let last = views.rfind(|view| view.moment.hand == hand);
-        let last = last.expect("the hand was played");
-        let deal = self.deals[hand as usize - 1].clone();
-        Detector::new(deal, last.history, ALL_BUY_INS)
-    }
-}
+use crate::evenings::{PlayedEvening, an_evening, start, take};
+use crate::support::{SEATS, accounts, cards, everything_readable, views_of};
 
 /// 200 from each of four members, 163 for A's top-up and 200 for A's rebuy.
 const ALL_BUY_INS: u32 = 1163;
 
-fn start(human: Seat, deals: &[StagedDeal]) -> Evening {
-    let table = table_for_four(human, [200; 4]);
-    Evening::staged(table, deals[0].clone()).expect("a legal staged evening")
-}
-
-fn take(evening: &mut Evening, step: Step, deals: &[StagedDeal]) {
-    take_step(evening, step, |evening, hand| {
-        evening.next_staged_hand(deals[hand as usize - 1].clone())
-    });
-}
-
-/// The evening of this module.
-pub fn an_evening(human: Seat) -> PlayedEvening {
-    use Action::{Bet, Call, Check, Fold, Raise};
-    use Seat::{A, B, C, D};
-    let deal = |private_cards: &[(Seat, &str)], board| StagedDeal {
-        private_cards: private_cards
-            .iter()
-            .map(|(s, two)| (*s, cards(two)))
-            .collect(),
-        board: cards(board),
-    };
-    let deals = vec![
-        deal(
-            &[(A, "A♣ Q♦"), (B, "K♥ K♦"), (C, "J♥ T♦"), (D, "8♣ 8♠")],
-            "K♠ 9♥ 7♦ 4♣ 2♠",
-        ),
-        deal(
-            &[(A, "A♥ 5♦"), (B, "Q♥ Q♠"), (C, "3♣ 3♦"), (D, "J♠ T♠")],
-            "Q♣ 9♦ 6♣ 4♠ 2♥",
-        ),
-        deal(
-            &[(A, "7♣ 7♥"), (B, "K♣ J♦"), (D, "T♥ 5♠")],
-            "7♠ 8♦ 2♣ A♦ 3♥",
-        ),
-        deal(
-            &[(A, "6♥ 6♦"), (B, "9♠ 4♥"), (D, "A♠ 5♣")],
-            "J♣ T♣ 3♠ 2♦ 8♥",
-        ),
-        deal(&[(A, "9♣ 4♦"), (B, "K♥ 7♦")], "9♥ Q♦ 5♥ 6♠ 2♠"),
-    ];
-    let mut played = PlayedEvening {
-        evening: start(human, &deals),
-        deals,
-        steps: Vec::new(),
-    };
-
-    // D has the button. A loses 163 to B at the showdown and tops up.
-    played.act(&[(C, Fold), (D, Fold), (A, Raise { to: 163 }), (B, Call)]);
-    played.act(&[(A, Check), (B, Check)].repeat(3));
-    played.between_hands(A, BetweenHands::TopUp);
-    played.take(Step::NextHand(2));
-
-    // A has the button, goes all-in and loses 200 to B. C folds the big blind of 2 and leaves.
-    played.act(&[(D, Fold), (A, Raise { to: 200 }), (B, Call), (C, Fold)]);
-    played.between_hands(C, BetweenHands::Leave);
-    played.between_hands(A, BetweenHands::Rebuy);
-    played.take(Step::NextHand(3));
-
-    // B has the button, nobody posts the small blind and D posts 2, which A wins on the flop.
-    played.act(&[(A, Call), (B, Fold), (D, Check)]);
-    played.act(&[(D, Check), (A, Bet { to: 10 }), (D, Fold)]);
-    played.take(Step::NextHand(4));
-
-    // The button stands at C's empty seat. D posts 1, which A wins with the big blind.
-    played.act(&[(B, Fold), (D, Fold)]);
-    played.between_hands(D, BetweenHands::Leave);
-    played.take(Step::NextHand(5));
-
-    // A has the button and wins 2 from B at the showdown. That ends with A's departure.
-    played.act(&[(A, Call), (B, Check)]);
-    played.act(&[(B, Check), (A, Check)].repeat(3));
-    played.between_hands(A, BetweenHands::Leave);
-    assert!(played.evening.is_over());
-    played
+/// Finds everything in a view of this hand that its member may not know.
+fn detector(played: &PlayedEvening, hand: u32) -> Detector {
+    let views = everything_readable(&played.evening);
+    let mut views = views.into_iter();
+    let last = views.rfind(|view| view.moment.hand == hand);
+    let last = last.expect("the hand was played");
+    let deal = played.deals[hand as usize - 1].clone();
+    Detector::new(deal, last.history, ALL_BUY_INS)
 }
 
 /// Author-derived from "House information boundary" in the rules: what a member sees at a
@@ -179,7 +64,7 @@ fn every_view_of_an_earlier_hand_reads_later_as_it_did_at_the_time() {
 #[test]
 fn a_hands_concealed_cards_stay_concealed_in_every_later_hand() {
     let played = an_evening(Seat::A);
-    let detectors: Vec<Detector> = (1..=5).map(|hand| played.detector(hand)).collect();
+    let detectors: Vec<Detector> = (1..=5).map(|hand| detector(&played, hand)).collect();
     let views = everything_readable(&played.evening);
     for view in &views {
         let detector = &detectors[view.moment.hand as usize - 1];
@@ -193,7 +78,7 @@ fn a_hands_concealed_cards_stay_concealed_in_every_later_hand() {
     leaking.history.push(Event::Showdown { private_cards });
     let [ten, jack] = cards("T♦ J♥");
     assert_eq!(
-        detectors[2].concealed_in(leaking.seat, leaking.moment, &leaking),
+        detector(&played, 3).concealed_in(leaking.seat, leaking.moment, &leaking),
         [Objection::Concealed(ten), Objection::Concealed(jack)]
     );
 }
@@ -206,13 +91,6 @@ fn a_hands_concealed_cards_stay_concealed_in_every_later_hand() {
 #[test]
 fn no_card_concealed_in_one_hand_changes_a_view_of_any_hand() {
     let played = an_evening(Seat::A);
-    let views_of = |evening: &Evening, seat: Seat| -> Vec<View> {
-        let mut views = everything_readable(evening);
-        views.retain(|view| view.seat == seat);
-        views
-    };
-    let accounts_of = |evening: &Evening| SEATS.map(|seat| evening.account(seat));
-    let accounts = accounts_of(&played.evening);
     let mut twins = 0;
     for seat in SEATS {
         let views = views_of(&played.evening, seat);
@@ -222,14 +100,14 @@ fn no_card_concealed_in_one_hand_changes_a_view_of_any_hand() {
             let Some(last) = views.iter().rfind(|view| view.moment.hand == hand) else {
                 continue;
             };
-            let known = played.detector(hand).known_cards(seat, last.moment);
+            let known = detector(&played, hand).known_cards(seat, last.moment);
             // Every seventh is enough: each of them changes every concealed card.
             for moved in moved_deals(deal, &known).into_iter().step_by(7) {
                 let mut deals = played.deals.clone();
                 deals[at] = moved;
                 let twin = played.replayed_with(&deals);
                 assert_eq!(views_of(&twin, seat), views, "{seat:?}, hand {hand}");
-                assert_eq!(accounts_of(&twin), accounts);
+                assert_eq!(accounts(&twin), accounts(&played.evening));
                 twins += 1;
             }
         }

@@ -15,57 +15,17 @@
 
 use std::collections::BTreeMap;
 
-use poker_unfolded::{Action, BettingRound, Blind, Evening, Event, Return, Seat, Settlement};
+use poker_unfolded::{Action, Evening, Return, Seat, Settlement};
 
-use crate::evenings::{deal_to, everyone_folds, four_members, leave, next_hand, occupied, stacks};
-use crate::support::{SEATS, act, cards, check_to_the_showdown, deciding, view, views};
-
-/// Who has the button, who posted the small blind if anyone did, and who posted the big blind.
-pub type Posts = (Seat, Option<Seat>, Seat);
-
-/// The button and the blinds of the hand now being played, on which every view agrees with the
-/// public history.
-pub fn posts(evening: &Evening) -> Posts {
-    let views = views(evening);
-    let posted = |wanted: Blind| {
-        views[0].history.iter().find_map(|event| match event {
-            Event::BlindPosted { seat, blind, .. } if *blind == wanted => Some(*seat),
-            _ => None,
-        })
-    };
-    let (small, big) = (posted(Blind::Small), posted(Blind::Big));
-    for view in &views {
-        assert_eq!((view.small_blind, view.big_blind), (small, big));
-        assert_eq!(view.button, views[0].button);
-    }
-    let big = big.expect("somebody always posts the big blind");
-    (views[0].button, small, big)
-}
-
-/// Finishes the hand being played, plays so many more and says who posts in each of them.
-pub fn next_posts(evening: &mut Evening, hands: usize) -> Vec<Posts> {
-    let next = |_| {
-        everyone_folds(evening);
-        next_hand(evening);
-        posts(evening)
-    };
-    (0..hands).map(next).collect()
-}
+use crate::evenings::{
+    after_a_first_hand_with, deal_to, everyone_folds, four_members, leave, next_hand, next_posts,
+    occupied, order_of_play, posts, stacks,
+};
+use crate::support::{act, cards, check_to_the_showdown, deciding, view, views};
 
 /// The key's first hand, played out, after which the members at `leaving` leave.
 fn after_the_first_hand(leaving: &[Seat]) -> Evening {
     after_a_first_hand_with([200; 4], leaving)
-}
-
-/// The same with these opening stacks. Everyone folds to B, who wins 1 from A.
-pub fn after_a_first_hand_with(opening_stacks: [u32; 4], leaving: &[Seat]) -> Evening {
-    let human = SEATS.into_iter().find(|seat| !leaving.contains(seat));
-    let mut evening = four_members(human.expect("somebody stays"), opening_stacks);
-    everyone_folds(&mut evening);
-    for seat in leaving {
-        leave(&mut evening, *seat);
-    }
-    evening
 }
 
 /// The first line is the key's: "D button, A small blind, B big blind". The hands after it are
@@ -236,23 +196,6 @@ fn the_more_recent_big_blind_has_the_button_however_long_ago_it_was() {
         let expected = (button, Some(button), other);
         assert_eq!(posts(&evening), expected, "{first:?}, then {second:?}");
     }
-}
-
-/// Who decides before the flop and on the flop, in order, while nobody bets or folds.
-pub fn order_of_play(evening: &mut Evening) -> [Vec<Seat>; 2] {
-    let mut order = [vec![], vec![]];
-    while let Some(seat) = deciding(evening) {
-        let view = view(evening, seat);
-        match view.round {
-            BettingRound::BeforeTheFlop => order[0].push(seat),
-            BettingRound::Flop => order[1].push(seat),
-            BettingRound::Turn | BettingRound::River => {}
-        }
-        let owes = view.members[&seat].commitment < view.target;
-        let action = if owes { Action::Call } else { Action::Check };
-        act(evening, seat, action);
-    }
-    order
 }
 
 /// Author-derived from "The button and deal" in the rules: "Preflop betting starts clockwise

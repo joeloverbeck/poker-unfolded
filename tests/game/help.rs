@@ -1,46 +1,16 @@
 //! Help about a member's own cards: before the flop, on every board of the answer key, and in
 //! the cases the key does not reach. Help is worked out from a view and compared as facts.
 
-use std::collections::BTreeMap;
-
 use poker_unfolded::{
-    BestFive, BettingRound, Card, Category, Event, HandName, Help, MadeHand, MatchingRank, Part,
-    PlaceOnBoard, Rank, Seat, StagedDeal,
+    BettingRound, Card, Category, HandName, Help, MatchingRank, Part, PlaceOnBoard, Rank, Seat,
+    StagedDeal,
 };
 
-use crate::key_hands::{PlayedHand, a_calls, deal_with_b_changed, deal_with_d_changed, key_hands};
-use crate::support::{SEATS, cards, key_deal, view};
-
-/// The help for the member at `seat` on the betting round `round`, just after its cards came.
-pub fn help_on(hand: &PlayedHand, seat: Seat, round: BettingRound) -> Help {
-    let opens = |event: &Event| match event {
-        Event::BoardDealt { round: dealt, .. } => *dealt == round,
-        _ => false,
-    };
-    let now = view(&hand.evening, seat);
-    let position = match round {
-        // The cards are dealt after the two blinds.
-        BettingRound::BeforeTheFlop => 2,
-        _ => 1 + now.history.iter().position(opens).expect("a dealt round"),
-    };
-    let moment = poker_unfolded::Moment {
-        position,
-        ..now.moment
-    };
-    Help::of(&hand.evening.view_at(seat, moment).unwrap())
-}
-
-/// The facts about the best five, which exist from the flop on.
-pub fn made(help: &Help) -> &MadeHand {
-    help.made_hand.as_ref().expect("a board of three or more")
-}
-
-pub fn name(category: Category, ranks: &[Rank]) -> HandName {
-    HandName {
-        category,
-        ranks: ranks.to_vec(),
-    }
-}
+use crate::key_hands::{
+    CARDS_DEALT, a_calls, a_holding, deal_with_b_changed, deal_with_d_changed, help_on, key_hands,
+    made, name,
+};
+use crate::support::{SEATS, best_five, cards, key_deal};
 
 /// Ranks written as the answer key writes them, such as "A A J 9 6".
 fn ranks(text: &str) -> Vec<Rank> {
@@ -91,7 +61,7 @@ fn deal_with_a_pair() -> StagedDeal {
 #[test]
 fn before_the_deal_help_describes_no_cards() {
     let hand = a_calls(key_deal());
-    for moment in hand.moments().take(2) {
+    for moment in hand.moments().take(CARDS_DEALT) {
         let help = Help::of(&hand.evening.view_at(Seat::A, moment).unwrap());
         assert_eq!(help.private_cards, None);
         assert_eq!(help.made_hand, None);
@@ -302,28 +272,6 @@ fn help_gives_the_nine_categories_from_strongest_to_weakest_at_every_moment() {
     }
 }
 
-/// A holds `own` on `board`, with the key's betting. Everyone else's cards are of no account, so
-/// they are the lowest ones left.
-pub fn a_holding(own: &str, board: &str) -> PlayedHand {
-    let own = cards::<2>(own);
-    let board = cards::<5>(board);
-    let ranks = "23456789TJQKA".chars();
-    let named = ranks.flat_map(|rank| "♣♦♥♠".chars().map(move |suit| format!("{rank}{suit}")));
-    let mut others = named
-        .map(|name| cards::<1>(&name)[0])
-        .filter(|card| !own.contains(card) && !board.contains(card));
-    let mut two = || [others.next().unwrap(), others.next().unwrap()];
-    a_calls(StagedDeal {
-        private_cards: BTreeMap::from([
-            (Seat::A, own),
-            (Seat::B, two()),
-            (Seat::C, two()),
-            (Seat::D, two()),
-        ]),
-        board,
-    })
-}
-
 /// Author-derived from "indicate exactly which cards count, including interchangeable cards when
 /// several equal best fives exist". Either queen is the kicker beside aces and kings.
 #[test]
@@ -331,10 +279,7 @@ fn help_lists_every_equally_good_choice_of_five() {
     let hand = a_holding("A♣ Q♦", "A♥ K♠ K♣ 2♦ Q♥");
     let help = help_on(&hand, Seat::A, BettingRound::River);
     let made = made(&help);
-    let two_pair = |five: &str| BestFive {
-        category: Category::TwoPair,
-        cards: cards(five),
-    };
+    let two_pair = |five| best_five(Category::TwoPair, five);
     assert_eq!(made.best_five, two_pair("A♣ A♥ K♠ K♣ Q♦"));
     assert_eq!(made.equally_good, [two_pair("A♣ A♥ K♠ K♣ Q♥")]);
     let parts = made.private_cards.map(|own| own.part);

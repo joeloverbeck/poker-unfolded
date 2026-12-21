@@ -3,36 +3,17 @@
 
 use std::collections::BTreeSet;
 
-use poker_unfolded::{Action, BettingRound, Help, Seat, View};
+use poker_unfolded::{BettingRound, Help, View};
 
-use crate::help::{a_holding, help_on};
-use crate::key_hands::{PlayedHand, key_hands};
-use crate::support::{SEATS, everything_readable, key_deal};
+use crate::key_hands::{a_holding, everyone_folds_to_b, help_on, key_hands};
+use crate::support::{SEATS, everything_readable, numbers_in};
 
 /// Every view of the key's hands, and of one that everybody folds to B.
 fn every_view() -> Vec<View> {
-    let folds = [Seat::C, Seat::D, Seat::A].map(|seat| (seat, Action::Fold));
     let mut hands = key_hands();
-    hands.push(PlayedHand::new(key_deal(), &folds));
+    hands.push(everyone_folds_to_b());
     let views = hands.iter().map(|hand| everything_readable(&hand.evening));
     views.flatten().collect()
-}
-
-/// The numbers in `text`, apart from the ranks of cards such as "9♦" and "10♣".
-fn numbers_in(text: &str) -> BTreeSet<u32> {
-    let mut numbers = BTreeSet::new();
-    let mut digits = String::new();
-    for letter in text.chars().chain([' ']) {
-        if letter.is_ascii_digit() {
-            digits.push(letter);
-            continue;
-        }
-        if !"♣♦♥♠".contains(letter) {
-            numbers.extend(digits.parse::<u32>());
-        }
-        digits.clear();
-    }
-    numbers
 }
 
 /// #22: help holds no "counts of cards or holdings". The text about the cards has no number in

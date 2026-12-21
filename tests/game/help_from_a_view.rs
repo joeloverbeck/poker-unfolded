@@ -3,26 +3,27 @@
 
 use std::collections::BTreeSet;
 
-use poker_unfolded::{Action, BettingRound, Help, Moment, Seat, View};
+use poker_unfolded::{BettingRound, Help, Moment, Seat, View};
 
 use crate::detector::{Detector, twins};
-use crate::help::help_on;
-use crate::key_hands::{PlayedHand, a_calls, a_folds, key_deals, key_hands, start};
-use crate::support::{SEATS, everything_readable, key_deal, views};
+use crate::key_hands::{
+    PlayedHand, a_calls, a_folds, everyone_folds_to_b, help_on, key_deals, key_hands, start,
+};
+use crate::support::{
+    SEATS, digits_in, everything_readable, help_without_possibilities, key_deal, numbers_in, views,
+};
 
 fn help_at(hand: &PlayedHand, seat: Seat, moment: Moment) -> Help {
     Help::of(&hand.evening.view_at(seat, moment).expect("a past moment"))
 }
 
 /// Each way to play the key's table: to the showdown, to a showdown A has folded before, and to
-/// B's uncontested win. Author-derived from "an uncontested winner's cards stay private": the
-/// last one shows nobody's cards.
+/// B's uncontested win.
 fn every_line_of_play() -> [PlayedHand; 3] {
-    let folds = [Seat::C, Seat::D, Seat::A].map(|seat| (seat, Action::Fold));
     [
         a_calls(key_deal()),
         a_folds(key_deal()),
-        PlayedHand::new(key_deal(), &folds),
+        everyone_folds_to_b(),
     ]
 }
 
@@ -113,11 +114,8 @@ fn help_names_no_concealed_card_outside_its_possibilities() {
         let detector = Detector::of(&hand);
         for moment in hand.moments() {
             for seat in SEATS {
-                let mut help = help_at(&hand, seat, moment);
-                if let Some(made) = &mut help.made_hand {
-                    made.improved_by = None;
-                    made.beaten_by = None;
-                }
+                let view = hand.evening.view_at(seat, moment).unwrap();
+                let help = help_without_possibilities(&view);
                 assert_eq!(detector.concealed_in(seat, moment, &help), []);
             }
         }
@@ -152,7 +150,7 @@ fn help_holds_no_number_of_its_own() {
                     shown,
                 } = Help::of(&view);
                 let cards = format!("{board:?} {private_cards:?} {made_hand:?} {order_of_hands:?}");
-                assert_eq!(numbers_in(&cards), BTreeSet::new(), "{cards}");
+                assert_eq!(digits_in(&cards).next(), None, "{cards}");
                 let chips = format!(
                     "{answering:?} {pot:?} {commitment:?} {stacks:?} {standing:?} {returns:?} \
                      {awarded:?}"
@@ -165,9 +163,4 @@ fn help_holds_no_number_of_its_own() {
             }
         }
     }
-}
-
-fn numbers_in(text: &str) -> BTreeSet<u32> {
-    let digits = text.split(|c: char| !c.is_ascii_digit());
-    digits.filter_map(|digits| digits.parse().ok()).collect()
 }

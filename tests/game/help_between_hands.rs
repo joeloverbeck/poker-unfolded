@@ -8,8 +8,7 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{Action, BetweenHands, Evening, Help, Moment, Seat};
 
-use crate::across_hands::an_evening;
-use crate::evenings::{between_hands, four_members, leave, stacks};
+use crate::evenings::{a_loses_everything, an_evening, between_hands, four_members, leave, stacks};
 use crate::support::{SEATS, act, everything_readable, views};
 
 /// The help of everyone at the table now, by seat. Its text is made as well.
@@ -20,17 +19,6 @@ fn help_for_everyone(evening: &Evening) -> BTreeMap<Seat, Help> {
         (view.seat, help)
     });
     helps.collect()
-}
-
-/// The first hand, up to its last award: A and B show their cards for 200 each, and C and D
-/// have folded.
-fn a_hand_with_a_showdown(human: Seat) -> Evening {
-    let mut evening = four_members(human, [200; 4]);
-    act(&mut evening, Seat::C, Action::Fold);
-    act(&mut evening, Seat::D, Action::Fold);
-    act(&mut evening, Seat::A, Action::Raise { to: 200 });
-    act(&mut evening, Seat::B, Action::Call);
-    evening
 }
 
 /// The first hand, up to its last award: everyone sees the flop, B bets and the others fold.
@@ -62,8 +50,8 @@ fn between_hands_help_keeps_the_finished_hand_and_follows_the_stacks() {
     // The two who showed their cards leave, or the two who folded, or a winner who showed
     // nothing. A departure does not show those cards.
     let hands = [
-        (a_hand_with_a_showdown(C), B, A),
-        (a_hand_with_a_showdown(B), C, D),
+        (a_loses_everything(C), B, A),
+        (a_loses_everything(B), C, D),
         (a_hand_won_on_the_flop(C), B, A),
     ];
     for (mut evening, first, second) in hands {

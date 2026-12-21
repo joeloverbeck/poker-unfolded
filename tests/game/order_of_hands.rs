@@ -2,35 +2,15 @@
 //! "High-hand order" in the rules: its table of categories, and "compare the listed ranks in
 //! order, stopping at the first difference".
 
-use std::collections::BTreeMap;
+use poker_unfolded::{AwardReason, BestFive, Category, Difference, Rank, Seat};
 
-use poker_unfolded::{
-    Action, AwardReason, BestFive, Category, Choice, Difference, Evening, Rank, Seat, StagedDeal,
-};
-
-use crate::support::{act, cards, deciding, key_table, view};
+use crate::support::{best_five, call_down, staged, view};
 
 /// The winner's best five, the loser's, and what decided it, when A and B check to the
 /// showdown. A must win.
 fn a_beats_b(a: &str, b: &str, board: &str) -> (BestFive, BestFive, Option<Difference>) {
-    let mut table = key_table();
-    table
-        .members
-        .retain(|seat, _| [Seat::A, Seat::B].contains(seat));
-    table.button = Seat::A;
-    let deal = StagedDeal {
-        private_cards: BTreeMap::from([(Seat::A, cards(a)), (Seat::B, cards(b))]),
-        board: cards(board),
-    };
-    let mut evening = Evening::staged(table, deal).unwrap();
-    while let Some(seat) = deciding(&evening) {
-        let choices = view(&evening, seat).choices.unwrap();
-        let action = match choices.check {
-            Choice::Offered(_) => Action::Check,
-            Choice::Closed(_) => Action::Call,
-        };
-        act(&mut evening, seat, action);
-    }
+    let mut evening = staged(Seat::A, &[(Seat::A, 200, a), (Seat::B, 32, b)], board);
+    call_down(&mut evening);
     let settlement = view(&evening, Seat::A).settlement.unwrap();
     let [award] = &settlement.pots[0].awards[..] else {
         panic!("the pot was split");
@@ -93,14 +73,8 @@ fn each_category_beats_the_next() {
     ];
     for ((a, b, board), (stronger, winning), (weaker, losing)) in showdowns {
         let expected = (
-            BestFive {
-                category: stronger,
-                cards: cards(winning),
-            },
-            BestFive {
-                category: weaker,
-                cards: cards(losing),
-            },
+            best_five(stronger, winning),
+            best_five(weaker, losing),
             Some(Difference::Category { stronger, weaker }),
         );
         assert_eq!(a_beats_b(a, b, board), expected);

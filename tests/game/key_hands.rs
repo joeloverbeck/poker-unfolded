@@ -1,9 +1,17 @@
 //! The answer key's staged hand and fold branch, each with the three deals the key compares,
-//! played to the end and kept so that a test can play them again.
+//! played to the end and kept so that a test can play them again. Help on them is read here too.
 
-use poker_unfolded::{Action, Evening, Event, Moment, Seat, StagedDeal, Submission};
+use std::collections::BTreeMap;
 
-use crate::support::{act, answer, cards, key_deal, key_table, view};
+use poker_unfolded::{
+    Action, BettingRound, Category, Evening, Event, HandName, Help, MadeHand, Moment, Pot, PotName,
+    Rank, Return, Seat, StagedDeal, Submission,
+};
+
+use crate::support::{act, answer, cards, deck, key_deal, key_table, view};
+
+/// The position at which the private cards are dealt: right after the two blinds.
+pub const CARDS_DEALT: usize = 2;
 
 /// One staged hand at the key's table, played to the end.
 pub struct PlayedHand {
@@ -83,6 +91,12 @@ pub fn deal_with_d_changed() -> StagedDeal {
     deal
 }
 
+/// The place in [`PlayedHand::submissions`] of A's answer at stage 4, a call or a fold.
+pub const STAGE_4: usize = TO_STAGE_4.len();
+
+/// The place of C's all-in call on the turn, when A has called at stage 4 and then bet.
+pub const CS_ALL_IN_CALL: usize = STAGE_4 + 2;
+
 /// Key, "Turn order and amounts": the public actions up to stage 4, where A faces 10 more.
 const TO_STAGE_4: [(Seat, Action); 8] = [
     (Seat::C, Action::Call),
@@ -123,4 +137,87 @@ pub fn key_hands() -> Vec<PlayedHand> {
     let calls = key_deals().map(a_calls);
     let folds = key_deals().map(a_folds);
     calls.into_iter().chain(folds).collect()
+}
+
+/// The key's deal, in which everybody folds to B before the flop. Author-derived from "an
+/// uncontested winner's cards stay private" in the rules: it shows nobody's cards.
+pub fn everyone_folds_to_b() -> PlayedHand {
+    let folds = [Seat::C, Seat::D, Seat::A].map(|seat| (seat, Action::Fold));
+    PlayedHand::new(key_deal(), &folds)
+}
+
+/// Key, "Settlement": the main pot, 32 each from A, B and C with D's folded 2.
+pub fn key_main_pot() -> Pot {
+    Pot {
+        name: PotName::Main,
+        amount: 98,
+        contributions: BTreeMap::from([(Seat::A, 32), (Seat::B, 32), (Seat::C, 32), (Seat::D, 2)]),
+        eligible: vec![Seat::A, Seat::B, Seat::C],
+    }
+}
+
+/// Key, "Settlement": the side pot, 68 each from A and C.
+pub fn key_side_pot() -> Pot {
+    Pot {
+        name: PotName::Side(1),
+        amount: 136,
+        contributions: BTreeMap::from([(Seat::A, 68), (Seat::C, 68)]),
+        eligible: vec![Seat::A, Seat::C],
+    }
+}
+
+/// Key, "Turn order and amounts": the 12 of A's turn bet that go unmatched.
+pub const KEY_RETURN: Return = Return {
+    seat: Seat::A,
+    amount: 12,
+};
+
+/// A holds `own` on `board`, with the key's betting. Everyone else's cards are of no account, so
+/// they are the lowest ones left.
+pub fn a_holding(own: &str, board: &str) -> PlayedHand {
+    let own = cards::<2>(own);
+    let board = cards::<5>(board);
+    let mut others = deck().filter(|card| !own.contains(card) && !board.contains(card));
+    let mut two = || [others.next().unwrap(), others.next().unwrap()];
+    let private_cards = BTreeMap::from([
+        (Seat::A, own),
+        (Seat::B, two()),
+        (Seat::C, two()),
+        (Seat::D, two()),
+    ]);
+    a_calls(StagedDeal {
+        private_cards,
+        board,
+    })
+}
+
+/// The help for the member at `seat` on the betting round `round`, just after its cards came.
+pub fn help_on(hand: &PlayedHand, seat: Seat, round: BettingRound) -> Help {
+    let opens = |event: &Event| match event {
+        Event::BoardDealt { round: dealt, .. } => *dealt == round,
+        _ => false,
+    };
+    let now = view(&hand.evening, seat);
+    let position = match round {
+        BettingRound::BeforeTheFlop => CARDS_DEALT,
+        _ => 1 + now.history.iter().position(opens).expect("a dealt round"),
+    };
+    let moment = Moment {
+        position,
+        ..now.moment
+    };
+    Help::of(&hand.evening.view_at(seat, moment).unwrap())
+}
+
+/// The facts about the best five, which exist from the flop on.
+pub fn made(help: &Help) -> &MadeHand {
+    help.made_hand.as_ref().expect("a board of three or more")
+}
+
+/// What a best five of this category is called, by the ranks that match or the highest rank.
+pub fn name(category: Category, ranks: &[Rank]) -> HandName {
+    HandName {
+        category,
+        ranks: ranks.to_vec(),
+    }
 }

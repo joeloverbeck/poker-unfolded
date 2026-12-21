@@ -1,13 +1,20 @@
 //! Helpers that every test of the game shares. They use only the public interface.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use poker_unfolded::{
-    Action, Call, Card, Choice, Cost, Evening, Event, Moment, Rank, Seat, Sizes, StagedDeal,
-    StagedMember, StagedTable, Submission, Suit, View,
+    Account, Action, BestFive, Call, Card, Category, Choice, Cost, Evening, Event, Help, Moment,
+    Rank, Seat, Sizes, StagedDeal, StagedMember, StagedTable, Submission, Suit, View,
 };
 
 pub const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
+const SUITS: [char; 4] = ['♣', '♦', '♥', '♠'];
+
+/// One value for each seat, clockwise from seat A.
+pub fn by_seat<T>([a, b, c, d]: [T; 4]) -> [(Seat, T); 4] {
+    [(Seat::A, a), (Seat::B, b), (Seat::C, c), (Seat::D, d)]
+}
 
 /// Cards written as the answer key writes them, such as "A♣ 9♦".
 pub fn cards<const N: usize>(text: &str) -> [Card; N] {
@@ -44,38 +51,77 @@ fn card(text: &str) -> Card {
     Card { rank, suit }
 }
 
-/// The key, "Complete diagnostic deal": who sits where, the opening stacks and the button.
-/// The key names seats only, so each member here is named after their seat.
-pub fn key_table() -> StagedTable {
-    let member = |name: &str, stack| StagedMember {
-        name: name.to_owned(),
-        stack,
+/// The 52 cards, from the twos up to the aces.
+pub fn deck() -> impl Iterator<Item = Card> {
+    cards_of("23456789TJQKA")
+}
+
+/// The clubs, diamonds, hearts and spades of each of these ranks, rank by rank.
+pub fn cards_of(ranks: &str) -> impl Iterator<Item = Card> {
+    let four_of = |rank| SUITS.map(|suit| card(&format!("{rank}{suit}")));
+    ranks.chars().flat_map(four_of)
+}
+
+/// Five cards of this category, in the order they are compared.
+pub fn best_five(category: Category, five: &str) -> BestFive {
+    BestFive {
+        category,
+        cards: cards(five),
+    }
+}
+
+/// A member's name. The key names seats only, so each member here is named after their seat.
+fn name(seat: Seat) -> String {
+    format!("Member {seat:?}")
+}
+
+/// The four members, clockwise from seat A.
+pub fn names() -> [String; 4] {
+    SEATS.map(name)
+}
+
+/// The members at these seats with these opening stacks, in the first hand of an evening. The
+/// first of them is the human.
+pub fn table_of(members: &[(Seat, u32)], button: Seat) -> StagedTable {
+    let member = |&(seat, stack): &(Seat, u32)| {
+        let name = name(seat);
+        (seat, StagedMember { name, stack })
     };
     StagedTable {
-        members: BTreeMap::from([
-            (Seat::A, member("Member A", 200)),
-            (Seat::B, member("Member B", 32)),
-            (Seat::C, member("Member C", 100)),
-            (Seat::D, member("Member D", 200)),
-        ]),
-        // The key: "Only A has the owner's private help."
-        human: Seat::A,
-        button: Seat::D,
+        members: members.iter().map(member).collect(),
+        human: members[0].0,
+        button,
         previous_big_blind: None,
     }
 }
 
+/// Two private cards for the member at each of these seats, and the five cards of the board.
+pub fn deal_of(private_cards: &[(Seat, &str)], board: &str) -> StagedDeal {
+    let two = |(seat, own): &(Seat, &str)| (*seat, cards(own));
+    StagedDeal {
+        private_cards: private_cards.iter().map(two).collect(),
+        board: cards(board),
+    }
+}
+
+/// A staged first hand. Each member has a seat, an opening stack and two private cards.
+pub fn staged(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
+    let stacks: Vec<(Seat, u32)> = members.iter().map(|m| (m.0, m.1)).collect();
+    let private_cards: Vec<(Seat, &str)> = members.iter().map(|m| (m.0, m.2)).collect();
+    let table = table_of(&stacks, button);
+    Evening::staged(table, deal_of(&private_cards, board)).expect("a legal staged hand")
+}
+
+/// The key, "Complete diagnostic deal": who sits where, the opening stacks and the button. The
+/// human is A: "Only A has the owner's private help."
+pub fn key_table() -> StagedTable {
+    table_of(&by_seat([200, 32, 100, 200]), Seat::D)
+}
+
 /// The key, "Complete diagnostic deal": the thirteen cards.
 pub fn key_deal() -> StagedDeal {
-    StagedDeal {
-        private_cards: BTreeMap::from([
-            (Seat::A, cards("A♣ 9♦")),
-            (Seat::B, cards("6♥ 5♥")),
-            (Seat::C, cards("A♦ 8♣")),
-            (Seat::D, cards("7♣ 2♠")),
-        ]),
-        board: cards("A♥ J♠ 6♣ K♦ 6♠"),
-    }
+    let private_cards = by_seat(["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"]);
+    deal_of(&private_cards, "A♥ J♠ 6♣ K♦ 6♠")
 }
 
 /// The key's staged hand, with the blinds posted and the first decision pending.
@@ -128,6 +174,37 @@ pub fn check_to_the_showdown(evening: &mut Evening) {
     }
 }
 
+/// The member at `seat` calls what they owe, or checks when they owe nothing.
+pub fn check_or_call(evening: &mut Evening, seat: Seat) {
+    let view = view(evening, seat);
+    let owes = view.members[&seat].commitment < view.target;
+    let action = if owes { Action::Call } else { Action::Check };
+    act(evening, seat, action);
+}
+
+/// Everyone checks or calls to the showdown.
+pub fn call_down(evening: &mut Evening) {
+    while let Some(seat) = deciding(evening) {
+        check_or_call(evening, seat);
+    }
+}
+
+/// The hand is over with these closing stacks. They total the opening stacks, and so did all
+/// the chips at every moment on the way.
+pub fn assert_closes(evening: &Evening, opening_stacks: &[u32], closing_stacks: &[(Seat, u32)]) {
+    let opening_total: u32 = opening_stacks.iter().sum();
+    let closing_total: u32 = closing_stacks.iter().map(|(_, stack)| stack).sum();
+    assert_eq!(closing_total, opening_total);
+
+    let settlement = view(evening, Seat::A).settlement.expect("the hand is over");
+    let expected: BTreeMap<Seat, u32> = closing_stacks.iter().copied().collect();
+    assert_eq!(settlement.closing_stacks, expected);
+    for view in everything_readable(evening) {
+        let stacks: u32 = view.members.values().map(|member| member.stack).sum();
+        assert_eq!(stacks + view.pot.total(), opening_total);
+    }
+}
+
 /// The four numbers in the order the rules list them.
 pub fn cost(already_in: u32, to_add: u32, total: u32, left: u32) -> Cost {
     Cost {
@@ -171,6 +248,18 @@ pub fn everything_readable(evening: &Evening) -> Vec<View> {
         .collect()
 }
 
+/// Every view that the member at `seat` has had.
+pub fn views_of(evening: &Evening, seat: Seat) -> Vec<View> {
+    let mut views = everything_readable(evening);
+    views.retain(|view| view.seat == seat);
+    views
+}
+
+/// The account of whoever sat down at each seat.
+pub fn accounts(evening: &Evening) -> [Option<Account>; 4] {
+    SEATS.map(|seat| evening.account(seat))
+}
+
 /// The view the member at `seat` had right after `event`, which must have happened once.
 pub fn view_after(evening: &Evening, seat: Seat, event: &Event) -> View {
     let now = view(evening, seat);
@@ -187,4 +276,32 @@ pub fn view_after(evening: &Evening, seat: Seat, event: &Event) -> View {
         ..now.moment
     };
     evening.view_at(seat, moment).expect("a past moment")
+}
+
+/// Help without the two lists that name unseen cards on purpose. `help_possibilities` covers
+/// those.
+pub fn help_without_possibilities(view: &View) -> Help {
+    let mut help = Help::of(view);
+    if let Some(made) = &mut help.made_hand {
+        made.improved_by = None;
+        made.beaten_by = None;
+    }
+    help
+}
+
+/// Every run of digits in `text`, such as "200".
+pub fn digits_in(text: &str) -> impl Iterator<Item = &str> {
+    let digits = text.split(|c: char| !c.is_ascii_digit());
+    digits.filter(|digits| !digits.is_empty())
+}
+
+/// The numbers in `text`, apart from the ranks of cards such as "9♦" and "10♣".
+pub fn numbers_in(text: &str) -> BTreeSet<u32> {
+    let mut parts: Vec<&str> = text.split(SUITS).collect();
+    let last = parts.pop().into_iter();
+    let before_suits = parts.into_iter();
+    let before_suits = before_suits.map(|part| part.trim_end_matches(|c: char| c.is_ascii_digit()));
+    let digits = before_suits.chain(last).flat_map(digits_in);
+    let numbers = digits.map(|digits| digits.parse().expect("a number of chips fits"));
+    numbers.collect()
 }

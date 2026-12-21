@@ -13,11 +13,12 @@ use poker_unfolded::{
 };
 
 use crate::evenings::{
-    between_hands, choose, deal_to, everyone_folds, four_members, leave, next_hand, occupied,
-    stacks,
+    a_loses_everything, between_hands, choose, deal_to, everyone_folds, four_members, leave,
+    next_hand, occupied, stacks,
 };
 use crate::support::{
-    SEATS, act, answer, cards, check_to_the_showdown, deciding, everything_readable, view, views,
+    SEATS, accounts, act, answer, cards, check_to_the_showdown, deciding, everything_readable,
+    names, view, views,
 };
 
 const CHOICES: [BetweenHands; 3] = [
@@ -35,8 +36,7 @@ fn account(evening: &Evening, seat: Seat) -> (Vec<u32>, Option<u32>, Option<i64>
 
 /// Everything that anyone can read of an evening: every view of every moment and every account.
 fn everything(evening: &Evening) -> (Vec<View>, [Option<Account>; 4]) {
-    let accounts = SEATS.map(|seat| evening.account(seat));
-    (everything_readable(evening), accounts)
+    (everything_readable(evening), accounts(evening))
 }
 
 /// The choice is refused for this reason, by a check as by a commitment, and changes nothing.
@@ -45,18 +45,6 @@ fn assert_refused(evening: &mut Evening, submission: SubmissionBetweenHands, ref
     assert_eq!(evening.check_between_hands(submission), Err(refusal));
     assert_eq!(evening.submit_between_hands(submission), Err(refusal));
     assert_eq!(everything(evening), before);
-}
-
-/// The first hand, in which A goes all-in for 200, B calls and wins, and C and D fold.
-fn a_loses_everything(human: Seat) -> Evening {
-    let mut evening = four_members(human, [200; 4]);
-    act(&mut evening, Seat::C, Action::Fold);
-    act(&mut evening, Seat::D, Action::Fold);
-    act(&mut evening, Seat::A, Action::Raise { to: 200 });
-    act(&mut evening, Seat::B, Action::Call);
-    let [a, b, c, d] = SEATS;
-    assert_eq!(stacks(&evening), [(a, 0), (b, 400), (c, 200), (d, 200)]);
-    evening
 }
 
 /// Author-derived: "The owner and three independently played opponents start at four seats with
@@ -90,8 +78,7 @@ fn an_evening_starts_with_four_members_who_each_buy_in_for_200() {
 /// first buy-in. A seat that nobody took has no account.
 #[test]
 fn a_staged_stack_counts_as_the_first_buy_in() {
-    let names = SEATS.map(|seat| format!("Member {seat:?}"));
-    let mut table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
+    let mut table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
     table.members.remove(&Seat::C);
     table.members.get_mut(&Seat::B).unwrap().stack = 32;
     let evening = Evening::staged(table, deal_to([Seat::A, Seat::B, Seat::D])).unwrap();
@@ -503,8 +490,7 @@ fn a_member_at_zero_keeps_the_evening_open_until_they_decide() {
 /// and somebody must sit there.
 #[test]
 fn the_human_cannot_be_staged_at_an_empty_seat() {
-    let names = SEATS.map(|seat| format!("Member {seat:?}"));
-    let mut table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
+    let mut table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
     table.members.remove(&Seat::A);
     let refused = Evening::staged(table, deal_to([Seat::B, Seat::C, Seat::D]));
     assert_eq!(refused.err(), Some(StagingError::HumanAtEmptySeat));

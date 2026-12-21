@@ -14,20 +14,12 @@ use poker_unfolded::{Action, Card, Evening, Event, Help, Seat, View};
 use crate::detector::{Detector, Objection, moved_deals};
 use crate::evenings::{deal_to, everyone_folds};
 use crate::live_evenings::{
-    ShuffledDeck, button_from, call_down, evening_seed_for, live_evening, next_live_hand, seed,
+    ShuffledDeck, button_from, evening_seed_for, live_evening, next_live_hand, seed,
 };
-use crate::random_play::RandomEvening;
-use crate::support::{SEATS, act, everything_readable};
-
-/// Help without the two lists that name unseen cards on purpose. Other tests cover those.
-fn help_without_possibilities(view: &View) -> Help {
-    let mut help = Help::of(view);
-    if let Some(made) = &mut help.made_hand {
-        made.improved_by = None;
-        made.beaten_by = None;
-    }
-    help
-}
+use crate::random_evenings::RandomEvening;
+use crate::support::{
+    SEATS, accounts, act, call_down, everything_readable, help_without_possibilities, views_of,
+};
 
 /// Everything that `views` say, with help worked out from each, in values and in print.
 fn views_and_help(views: Vec<View>) -> Vec<(View, Help, String)> {
@@ -110,7 +102,6 @@ fn live_evenings_read_exactly_like_staged_evenings_with_the_same_cards() {
         let staged = played.staged_with(&deals);
         let live = views_and_help(everything_readable(&played.evening));
         assert_eq!(views_and_help(everything_readable(&staged)), live);
-        let accounts = |evening: &Evening| SEATS.map(|seat| evening.account(seat));
         assert_eq!(accounts(&staged), accounts(&played.evening));
     }
 }
@@ -124,12 +115,8 @@ fn no_concealed_card_of_a_live_hand_changes_what_a_member_is_shown() {
     for number in 0..3 {
         let played = RandomEvening::play(number);
         let deals: Vec<_> = played.dealt().into_iter().map(|dealt| dealt.deal).collect();
-        let shown_to = |seat, evening: &Evening| -> Vec<View> {
-            let views = everything_readable(evening).into_iter();
-            views.filter(|view| view.seat == seat).collect()
-        };
         for seat in SEATS {
-            let expected = shown_to(seat, &played.evening);
+            let expected = views_of(&played.evening, seat);
             for (at, deal) in deals.iter().enumerate() {
                 let hand = at as u32 + 1;
                 let Some(last) = expected.iter().rfind(|view| view.moment.hand == hand) else {
@@ -147,7 +134,7 @@ fn no_concealed_card_of_a_live_hand_changes_what_a_member_is_shown() {
                     continue;
                 }
                 let twin = played.staged_with(&changed);
-                assert_eq!(shown_to(seat, &twin), expected);
+                assert_eq!(views_of(&twin, seat), expected);
                 compared += 1;
             }
         }
@@ -195,9 +182,7 @@ fn a_member_cannot_tell_apart_two_seeds_that_deal_them_the_same_cards() {
         assert!(evening.view(Seat::A).unwrap().settlement.is_some());
         next_live_hand(&mut evening, seed(2));
 
-        let mut views = everything_readable(&evening);
-        views.retain(|view| view.seat == Seat::A);
-        shown_to_a.push(views_and_help(views));
+        shown_to_a.push(views_and_help(views_of(&evening, Seat::A)));
         let dealt = ShuffledDeck::of(hand_seed).dealt(Seat::D, &SEATS);
         concealed.push((dealt.deal.private_cards[&Seat::B], dealt.burned[0]));
     }

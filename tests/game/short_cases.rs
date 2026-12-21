@@ -7,59 +7,20 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blind, Category, Choice,
-    ClosedBy, Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal,
-    Return, Seat, StagedDeal, StagedMember, StagedTable,
+    Action, Award, AwardReason, AwardedPot, BettingRound, Blind, Category, Choice, ClosedBy,
+    Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal, Return, Seat,
 };
 
+use crate::evenings::four_members;
 use crate::support::{
-    act, answer, call_for, cards, check_to_the_showdown, cost, deciding, everything_readable,
-    from_to, view, view_after,
+    act, answer, assert_closes, best_five, call_for, cards, check_to_the_showdown, cost, deciding,
+    everything_readable, from_to, staged, view, view_after,
 };
 
-/// A staged hand. Each member has a seat, an opening stack and two private cards.
-fn staged(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
-    let member = |seat: Seat, stack| StagedMember {
-        name: format!("Member {seat:?}"),
-        stack,
-    };
-    let table = StagedTable {
-        members: members
-            .iter()
-            .map(|(seat, stack, _)| (*seat, member(*seat, *stack)))
-            .collect(),
-        human: members[0].0,
-        button,
-        previous_big_blind: None,
-    };
-    let deal = StagedDeal {
-        private_cards: members
-            .iter()
-            .map(|(seat, _, private_cards)| (*seat, cards(private_cards)))
-            .collect(),
-        board: cards(board),
-    };
-    Evening::staged(table, deal).expect("a legal staged hand")
-}
-
-/// Four members with these opening stacks, and D with the button, so that A posts the small
-/// blind, B the big blind, and A acts first after the flop.
-///
-/// The cards are author-chosen: B's three kings beat D's three nines, which beat the high
-/// cards of A and C.
-fn four_members([a, b, c, d]: [u32; 4]) -> Evening {
-    let members = [
-        (Seat::A, a, "A♣ Q♦"),
-        (Seat::B, b, "K♥ K♦"),
-        (Seat::C, c, "J♥ T♦"),
-        (Seat::D, d, "9♣ 9♠"),
-    ];
-    staged(Seat::D, &members, "K♠ 9♥ 7♦ 4♣ 2♠")
-}
-
-/// The same four on a fresh flop, each with 2 in: C and D call, A adds 1 and B checks.
+/// Four members on a fresh flop, each with 2 in: C and D call, A adds 1 and B checks. A acts
+/// first after the flop.
 fn four_members_on_the_flop(opening_stacks: [u32; 4]) -> Evening {
-    let mut evening = four_members(opening_stacks);
+    let mut evening = four_members(Seat::A, opening_stacks);
     act(&mut evening, Seat::C, Action::Call);
     act(&mut evening, Seat::D, Action::Call);
     act(&mut evening, Seat::A, Action::Call);
@@ -92,22 +53,6 @@ fn settled_pots(evening: &Evening) -> Vec<SettledPot> {
             (settled.pot.amount, settled.pot.eligible, awards)
         })
         .collect()
-}
-
-/// The hand is over with these closing stacks. They total the opening stacks, and so did all
-/// the chips at every moment on the way.
-fn assert_closes(evening: &Evening, opening_stacks: &[u32], closing_stacks: &[(Seat, u32)]) {
-    let opening_total: u32 = opening_stacks.iter().sum();
-    let closing_total: u32 = closing_stacks.iter().map(|(_, stack)| stack).sum();
-    assert_eq!(closing_total, opening_total);
-
-    let settlement = view(evening, Seat::A).settlement.expect("the hand is over");
-    let expected: BTreeMap<Seat, u32> = closing_stacks.iter().copied().collect();
-    assert_eq!(settlement.closing_stacks, expected);
-    for view in everything_readable(evening) {
-        let stacks: u32 = view.members.values().map(|member| member.stack).sum();
-        assert_eq!(stacks + view.pot.total(), opening_total);
-    }
 }
 
 /// Key, "Short cases", "Cumulative increases".
@@ -337,7 +282,7 @@ fn a_full_raise_of_a_short_opening_bet_reopens_the_raise_of_a_member_who_checked
 #[test]
 fn a_short_big_blind_leaves_the_target_at_2_and_is_asked_for_no_decision() {
     let opening_stacks = [20, 1, 20, 20];
-    let mut evening = four_members(opening_stacks);
+    let mut evening = four_members(Seat::A, opening_stacks);
     // "A posts 1 and B posts the available 1."
     assert_eq!(stacks(&evening), [19, 0, 20, 20]);
 
@@ -409,7 +354,7 @@ fn a_short_big_blind_leaves_the_target_at_2_and_is_asked_for_no_decision() {
 #[test]
 fn the_last_funded_member_answers_only_the_chips_a_short_big_blind_put_in() {
     let opening_stacks = [1, 1, 20, 20];
-    let mut evening = four_members(opening_stacks);
+    let mut evening = four_members(Seat::A, opening_stacks);
     act(&mut evening, Seat::C, Action::Fold);
 
     assert_eq!(deciding(&evening), Some(Seat::D));
@@ -432,7 +377,7 @@ fn the_last_funded_member_answers_only_the_chips_a_short_big_blind_put_in() {
 #[test]
 fn a_small_blind_that_matches_a_short_big_blind_owes_nothing_once_the_others_fold() {
     let opening_stacks = [20, 1, 20, 20];
-    let mut evening = four_members(opening_stacks);
+    let mut evening = four_members(Seat::A, opening_stacks);
     act(&mut evening, Seat::C, Action::Fold);
     act(&mut evening, Seat::D, Action::Fold);
 
@@ -458,10 +403,7 @@ fn a_and_b_check_down(a: &str, b: &str, board: &str) -> Evening {
 #[test]
 fn an_ace_low_straight_loses_to_a_six_high_straight() {
     let evening = a_and_b_check_down("5♦ 9♥", "5♣ 6♥", "A♠ 2♦ 3♥ 4♣ K♦");
-    let straight = |five| BestFive {
-        category: Category::Straight,
-        cards: cards(five),
-    };
+    let straight = |five| best_five(Category::Straight, five);
     let six_over_five = Difference::Rank {
         position: 0,
         stronger: Rank::Six,
@@ -544,10 +486,7 @@ fn when_the_board_plays_the_pot_is_split_and_the_odd_chip_goes_clockwise_after_t
 
     // "Each receives 7 from the pot of 15, with the remaining 1 going to A clockwise after
     // C."
-    let royal_flush = BestFive {
-        category: Category::StraightFlush,
-        cards: cards("A♠ K♠ Q♠ J♠ T♠"),
-    };
+    let royal_flush = best_five(Category::StraightFlush, "A♠ K♠ Q♠ J♠ T♠");
     let half = |seat, amount, rival| Award {
         seat,
         amount,

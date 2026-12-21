@@ -3,15 +3,16 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blinds, Call, Category, Choice,
-    ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName, PotTotal,
-    Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status, TargetSetter,
-    View, Wager, WholeStackCall,
+    Action, Award, AwardReason, AwardedPot, BettingRound, Blinds, Call, Category, Choice, ClosedBy,
+    Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName, PotTotal, Refusal,
+    Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status, TargetSetter, View,
+    Wager, WholeStackCall,
 };
 
+use crate::key_hands::{KEY_RETURN, key_main_pot, key_side_pot};
 use crate::support::{
-    SEATS, act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_deal,
-    key_hand, key_table, view, view_after,
+    SEATS, act, answer, best_five, by_seat, call_for, cards, cost, deciding, everything_readable,
+    from_to, key_deal, key_hand, key_table, view, view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -366,26 +367,6 @@ fn before_any_raise_the_big_blind_sets_the_target() {
     assert_eq!(view.target, 2);
 }
 
-/// The key's main pot: 32 each from A, B and C with D's folded 2.
-fn key_main_pot() -> Pot {
-    Pot {
-        name: PotName::Main,
-        amount: 98,
-        contributions: BTreeMap::from([(Seat::A, 32), (Seat::B, 32), (Seat::C, 32), (Seat::D, 2)]),
-        eligible: vec![Seat::A, Seat::B, Seat::C],
-    }
-}
-
-/// The key's side pot: 68 each from A and C.
-fn key_side_pot() -> Pot {
-    Pot {
-        name: PotName::Side(1),
-        amount: 136,
-        contributions: BTreeMap::from([(Seat::A, 68), (Seat::C, 68)]),
-        eligible: vec![Seat::A, Seat::C],
-    }
-}
-
 /// Key, "Turn order and amounts", last bullet: "On the turn all round totals reset. A can
 /// check, fold or open for 2–168".
 #[test]
@@ -427,10 +408,7 @@ fn an_all_in_call_names_the_pots_it_can_win_and_the_chips_that_go_back() {
     assert_eq!(choices.fold, cost(0, 0, 0, 68));
     let whole_stack = WholeStackCall {
         can_win: vec![key_main_pot(), key_side_pot()],
-        returned: Some(Return {
-            seat: Seat::A,
-            amount: 12,
-        }),
+        returned: Some(KEY_RETURN),
     };
     let all_in = Call {
         cost: cost(0, 68, 68, 0),
@@ -468,10 +446,7 @@ fn the_unmatched_chips_go_back_and_the_river_asks_nobody() {
         action: Action::Call,
         cost: cost(0, 68, 68, 0),
     };
-    let returned = Event::Returned(Return {
-        seat: Seat::A,
-        amount: 12,
-    });
+    let returned = Event::Returned(KEY_RETURN);
     let river = Event::BoardDealt {
         round: BettingRound::River,
         cards: cards::<1>("6♠").to_vec(),
@@ -548,13 +523,9 @@ fn at_the_showdown_the_private_cards_of_a_b_and_c_become_public_together() {
 #[test]
 fn the_settlement_gives_the_keys_return_pots_awards_and_closing_stacks() {
     let evening = settled();
-    let hand = |category, five| BestFive {
-        category,
-        cards: cards(five),
-    };
-    let a = hand(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
-    let b = hand(Category::ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
-    let c = hand(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
+    let a = best_five(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
+    let b = best_five(Category::ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
+    let c = best_five(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
     let against = |rival, best_five, first_difference| Comparison {
         rival,
         best_five,
@@ -600,17 +571,9 @@ fn the_settlement_gives_the_keys_return_pots_awards_and_closing_stacks() {
         }],
     };
     let expected = Settlement {
-        returns: vec![Return {
-            seat: Seat::A,
-            amount: 12,
-        }],
+        returns: vec![KEY_RETURN],
         pots: vec![side, main],
-        closing_stacks: BTreeMap::from([
-            (Seat::A, 168),
-            (Seat::B, 98),
-            (Seat::C, 68),
-            (Seat::D, 198),
-        ]),
+        closing_stacks: by_seat([168, 98, 68, 198]).into(),
     };
     for seat in SEATS {
         let view = view(&evening, seat);

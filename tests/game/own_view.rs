@@ -10,11 +10,12 @@ use poker_unfolded::{
 
 use crate::detector::{Detector, twins};
 use crate::key_hands::{
-    PlayedHand, a_calls, a_folds, deal_with_b_changed, deal_with_d_changed, key_deals, key_hands,
-    start,
+    CARDS_DEALT, PlayedHand, a_calls, a_folds, deal_with_b_changed, deal_with_d_changed,
+    everyone_folds_to_b, key_deals, key_hands, start,
 };
 use crate::support::{
-    SEATS, call_for, cards, cost, everything_readable, key_deal, view, view_after, views,
+    SEATS, best_five, by_seat, call_for, cards, cost, everything_readable, key_deal, view,
+    view_after, views,
 };
 
 /// The view the member at `seat` had at `moment`, read after the settlement.
@@ -62,8 +63,7 @@ fn with_bs_cards_changed_nobody_else_sees_a_difference_before_the_reveal() {
         }
         let mut b = view_at(&changed, Seat::B, moment);
         let expected = view_at(&original, Seat::B, moment);
-        // The blinds come before the cards.
-        let dealt = moment.position >= 2;
+        let dealt = moment.position >= CARDS_DEALT;
         assert_eq!(b.private_cards, dealt.then(|| cards("Q♥ 5♥")));
         b.private_cards = expected.private_cards;
         assert_eq!(b, expected);
@@ -98,7 +98,10 @@ fn with_bs_cards_changed_a_and_c_split_the_main_pot() {
     }
 
     let settlement = view(&hand.evening, Seat::A).settlement.unwrap();
-    for award in &settlement.pots[1].awards {
+    let [_side_pot, main_pot] = &settlement.pots[..] else {
+        panic!("there are two pots");
+    };
+    for award in &main_pot.awards {
         let AwardReason::StrongestBestFive { against, .. } = &award.reason else {
             panic!("three members showed their cards for the main pot");
         };
@@ -130,7 +133,7 @@ fn with_ds_cards_changed_nobody_else_ever_sees_a_difference() {
             }
             let mut d = view_at(&changed, Seat::D, moment);
             let expected = view_at(&original, Seat::D, moment);
-            let dealt = moment.position >= 2;
+            let dealt = moment.position >= CARDS_DEALT;
             assert_eq!(d.private_cards, dealt.then(|| cards("Q♣ T♣")));
             d.private_cards = expected.private_cards;
             assert_eq!(d, expected);
@@ -140,17 +143,21 @@ fn with_ds_cards_changed_nobody_else_ever_sees_a_difference() {
 
 /// The closing stacks of A, B, C and D.
 fn stacks(chips: [u32; 4]) -> BTreeMap<Seat, u32> {
-    let stacks: BTreeMap<Seat, u32> = SEATS.into_iter().zip(chips).collect();
-    assert_eq!(stacks.values().sum::<u32>(), 532);
-    stacks
+    assert_eq!(chips.iter().sum::<u32>(), 532);
+    by_seat(chips).into()
 }
 
 /// Key, "The hand as each member can see it": B's river hand with Q♥ 5♥. The board's sixes,
 /// ace and king are those of the "Complete diagnostic deal".
 fn pair_of_sixes() -> BestFive {
-    BestFive {
-        category: Category::OnePair,
-        cards: cards("6♣ 6♠ A♥ K♦ Q♥"),
+    best_five(Category::OnePair, "6♣ 6♠ A♥ K♦ Q♥")
+}
+
+/// The turn or the river, as the public history records it.
+fn dealt(round: BettingRound, card: &str) -> Event {
+    Event::BoardDealt {
+        round,
+        cards: cards::<1>(card).to_vec(),
     }
 }
 
@@ -169,10 +176,6 @@ fn as_fold() -> Event {
 /// One submission carries the hand from the fold to the last award, so the last three moments
 /// cannot be read before the settlement exists.
 fn key_moments(hand: &PlayedHand) -> [View; 4] {
-    let dealt = |round, card| Event::BoardDealt {
-        round,
-        cards: cards::<1>(card).to_vec(),
-    };
     let after = |event| view_after(&hand.evening, Seat::A, &event);
     let folded = after(as_fold());
     let deciding = Moment {
@@ -273,10 +276,6 @@ fn when_a_folds_nobody_decides_again_and_b_and_c_show_together() {
     let hand = a_folds(key_deal());
     let folded = view_after(&hand.evening, Seat::A, &as_fold());
     let fold = folded.moment.position - 1;
-    let dealt = |round, card| Event::BoardDealt {
-        round,
-        cards: cards::<1>(card).to_vec(),
-    };
     let shown = BTreeMap::from([(Seat::B, cards("6♥ 5♥")), (Seat::C, cards("A♦ 8♣"))]);
     for seat in SEATS {
         let last = view(&hand.evening, seat);
@@ -311,14 +310,8 @@ fn when_a_folds_nobody_decides_again_and_b_and_c_show_together() {
 /// Q♥ 5♥, C wins all 88 with two pair against one pair."
 #[test]
 fn when_a_folds_one_pot_of_88_goes_to_b_or_with_bs_cards_changed_to_c() {
-    let trips = BestFive {
-        category: Category::ThreeOfAKind,
-        cards: cards("6♥ 6♣ 6♠ A♥ K♦"),
-    };
-    let two_pair = BestFive {
-        category: Category::TwoPair,
-        cards: cards("A♦ A♥ 6♣ 6♠ K♦"),
-    };
+    let trips = best_five(Category::ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
+    let two_pair = best_five(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
     let settled = |winner, best_five: BestFive, rival, theirs: BestFive, closing| Settlement {
         returns: vec![],
         pots: vec![AwardedPot {
@@ -374,12 +367,10 @@ fn when_a_folds_one_pot_of_88_goes_to_b_or_with_bs_cards_changed_to_c() {
     }
 }
 
-/// The key's six hands, and one that everybody folds to B. Author-derived from "an uncontested
-/// winner's cards stay private" in the rules: that one shows nobody's cards.
+/// The key's six hands, and one that everybody folds to B.
 fn every_hand() -> Vec<PlayedHand> {
-    let folds = [Seat::C, Seat::D, Seat::A].map(|seat| (seat, Action::Fold));
     let mut hands = key_hands();
-    hands.push(PlayedHand::new(key_deal(), &folds));
+    hands.push(everyone_folds_to_b());
     hands
 }
 

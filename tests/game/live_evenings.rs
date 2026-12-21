@@ -4,20 +4,15 @@
 //! rules. Which card lies there has only one possible source, the shared generator, so
 //! [`ShuffledDeck`] uses the pinned package directly. It never asks the game.
 
-use poker_unfolded::{Action, Card, Evening, Seat, Seed, StagedDeal};
+use poker_unfolded::{Card, Evening, Seat, Seed, StagedDeal};
 use unfolded_random::SeededRandom;
 
-use crate::support::{SEATS, act, cards, deciding, view};
+use crate::support::{SEATS, cards_of, names};
 
 /// One of many seeds, each far above every number of chips, so that the detector can tell a
 /// seed from a stack.
 pub fn seed(place: u64) -> u64 {
     7_000_000_000_000_000_000 + place
-}
-
-/// The four members, clockwise from seat A.
-pub fn names() -> [String; 4] {
-    SEATS.map(|seat| format!("Member {seat:?}"))
 }
 
 /// An evening with its first hand dealt from `hand_seed`.
@@ -46,16 +41,6 @@ pub fn evening_seed_for(button: Seat) -> u64 {
     found.expect("every seat is picked by some seed")
 }
 
-/// Everyone checks or calls to the showdown.
-pub fn call_down(evening: &mut Evening) {
-    while let Some(seat) = deciding(evening) {
-        let view = view(evening, seat);
-        let owes = view.members[&seat].commitment < view.target;
-        let action = if owes { Action::Call } else { Action::Check };
-        act(evening, seat, action);
-    }
-}
-
 /// The whole deck of one live hand, from the top.
 pub struct ShuffledDeck {
     pub cards: Vec<Card>,
@@ -67,12 +52,7 @@ impl ShuffledDeck {
     /// [`Seed`] says in which order the cards lie before the shuffle: from the aces down to
     /// the twos, and of each rank clubs, diamonds, hearts and spades.
     pub fn of(hand_seed: u64) -> Self {
-        let ranks = "AKQJT98765432".chars();
-        let suits = |rank| "♣♦♥♠".chars().map(move |suit| format!("{rank}{suit}"));
-        let mut deck: Vec<Card> = ranks
-            .flat_map(suits)
-            .map(|name| cards::<1>(&name)[0])
-            .collect();
+        let mut deck: Vec<Card> = cards_of("AKQJT98765432").collect();
         let mut random = SeededRandom::new(hand_seed);
         random.shuffle(&mut deck);
         ShuffledDeck {

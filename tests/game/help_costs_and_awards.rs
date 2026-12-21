@@ -4,15 +4,15 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Ahead, AwardReason, BestFive, BettingRound, Category, Choice, ClosedBy, Compared, Difference,
-    Event, Help, Moment, Pot, PotName, Rank, Return, Seat, Standing, TargetSetter, View, Wager,
+    Ahead, AwardReason, BettingRound, Category, Choice, ClosedBy, Compared, Difference, Event,
+    Help, Moment, Pot, PotName, Rank, Seat, Standing, TargetSetter, View, Wager,
 };
 
-use crate::help::{help_on, made, name};
 use crate::key_hands::{
-    PlayedHand, a_calls, a_folds, deal_with_b_changed, deal_with_d_changed, key_deals, key_hands,
+    CS_ALL_IN_CALL, KEY_RETURN, PlayedHand, STAGE_4, a_calls, a_folds, deal_with_b_changed,
+    deal_with_d_changed, help_on, key_deals, key_hands, key_main_pot, key_side_pot, made, name,
 };
-use crate::support::{SEATS, call_for, cards, cost, key_deal, view};
+use crate::support::{SEATS, best_five, by_seat, call_for, cards, cost, key_deal, view};
 
 fn help_now(hand: &PlayedHand, seat: Seat) -> Help {
     Help::of(&view(&hand.evening, seat))
@@ -50,7 +50,7 @@ fn help_repeats_the_choices_and_costs_of_the_view_at_every_decision() {
 #[test]
 fn a_call_for_the_whole_stack_names_the_pots_and_the_return() {
     let hand = a_calls(key_deal());
-    let help = Help::of(&decision_view(&hand, 10));
+    let help = Help::of(&decision_view(&hand, CS_ALL_IN_CALL));
     assert_eq!(help.seat, Seat::C);
     let Standing::InTheHand {
         choices: Some(choices),
@@ -66,16 +66,12 @@ fn a_call_for_the_whole_stack_names_the_pots_and_the_return() {
     let pots = whole_stack.can_win.iter().map(|pot| (pot.name, pot.amount));
     let expected = [(PotName::Main, 98), (PotName::Side(1), 136)];
     assert_eq!(pots.collect::<Vec<_>>(), expected);
-    let to_a = Return {
-        seat: Seat::A,
-        amount: 12,
-    };
-    assert_eq!(whole_stack.returned, Some(to_a));
+    assert_eq!(whole_stack.returned, Some(KEY_RETURN));
 }
 
 /// A's help at the four moments of the key's fold branch.
 fn fold_branch(hand: &PlayedHand) -> [Help; 4] {
-    let deciding = hand.submissions[8].decision;
+    let deciding = hand.submissions[STAGE_4].decision;
     let folded = Moment {
         position: deciding.position + 1,
         ..deciding
@@ -128,7 +124,7 @@ fn in_the_fold_branch_as_help_is_what_the_key_gives_at_its_four_moments() {
     for help in [&folded, &turn, &river] {
         assert_eq!(help.standing, Standing::Folded);
         assert_eq!(help.pot.total(), 88);
-        assert_eq!(help.stacks, stacks([178, 0, 68, 198]));
+        assert_eq!(help.stacks, BTreeMap::from(by_seat([178, 0, 68, 198])));
         // "The award is still unknown."
         assert_eq!(help.awarded, []);
         assert_eq!(help.shown, []);
@@ -136,23 +132,20 @@ fn in_the_fold_branch_as_help_is_what_the_key_gives_at_its_four_moments() {
 
     // The best fives of the table, beside the cards that dropped out.
     let five = |help: &Help| made(help).best_five;
-    let pair = |five: &str| BestFive {
-        category: Category::OnePair,
-        cards: cards(five),
-    };
+    let pair = |five| best_five(Category::OnePair, five);
     assert_eq!(five(&deciding), pair("A♣ A♥ J♠ 9♦ 6♣"));
     assert_eq!(folded.made_hand, deciding.made_hand);
     assert_eq!(five(&turn), pair("A♣ A♥ K♦ J♠ 9♦"));
     let dropped = |help: &Help| made(help).change.clone().unwrap().dropped_out;
     assert_eq!(dropped(&turn), cards::<1>("6♣"));
-    let two_pair = BestFive {
-        category: Category::TwoPair,
-        cards: cards("A♣ A♥ 6♣ 6♠ K♦"),
-    };
+    let two_pair = best_five(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
     assert_eq!(five(&river), two_pair);
     assert_eq!(dropped(&river), cards::<2>("J♠ 9♦"));
     // "Everyone can use the sixes."
-    assert!(made(&river).matching_ranks[1].shared);
+    let [_aces, sixes] = made(&river).matching_ranks[..] else {
+        panic!("A has two pair");
+    };
+    assert!(sixes.shared);
 }
 
 /// Author-derived from "Fold gives up eligibility for every pot and all later decisions on that
@@ -170,17 +163,6 @@ fn folding_changes_nothing_that_help_says_about_the_cards() {
     }
 }
 
-fn stacks(chips: [u32; 4]) -> BTreeMap<Seat, u32> {
-    SEATS.into_iter().zip(chips).collect()
-}
-
-fn five(category: Category, five: &str) -> BestFive {
-    BestFive {
-        category,
-        cards: cards(five),
-    }
-}
-
 fn category_decides(stronger: Category, weaker: Category) -> Option<Difference> {
     Some(Difference::Category { stronger, weaker })
 }
@@ -191,31 +173,14 @@ fn category_decides(stronger: Category, weaker: Category) -> Option<Difference> 
 fn after_the_reveal_help_accounts_for_each_pot_and_lists_returns_apart() {
     use Category::{ThreeOfAKind, TwoPair};
     let hand = a_calls(key_deal());
-    let to_a = Return {
-        seat: Seat::A,
-        amount: 12,
-    };
-    let paid = |chips: &[(Seat, u32)]| chips.iter().copied().collect::<BTreeMap<_, _>>();
-    let side = Pot {
-        name: PotName::Side(1),
-        amount: 136,
-        contributions: paid(&[(Seat::A, 68), (Seat::C, 68)]),
-        eligible: vec![Seat::A, Seat::C],
-    };
-    let main = Pot {
-        name: PotName::Main,
-        amount: 98,
-        contributions: paid(&[(Seat::A, 32), (Seat::B, 32), (Seat::C, 32), (Seat::D, 2)]),
-        eligible: vec![Seat::A, Seat::B, Seat::C],
-    };
-    let as_two_pair = five(TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
-    let cs_two_pair = five(TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
-    let bs_sixes = five(ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
+    let as_two_pair = best_five(TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
+    let cs_two_pair = best_five(TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
+    let bs_sixes = best_five(ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
     for seat in SEATS {
         let help = help_now(&hand, seat);
-        assert_eq!(help.returns, [to_a]);
+        assert_eq!(help.returns, [KEY_RETURN]);
         let pots: Vec<&Pot> = help.awarded.iter().map(|awarded| &awarded.pot).collect();
-        assert_eq!(pots, [&side, &main]);
+        assert_eq!(pots, [&key_side_pot(), &key_main_pot()]);
 
         // Who was awarded what, with which five, against whom, and what decided it.
         let mut awards = Vec::new();
@@ -246,7 +211,7 @@ fn after_the_reveal_help_accounts_for_each_pot_and_lists_returns_apart() {
             ),
         ];
         assert_eq!(awards, expected);
-        assert_eq!(help.stacks, stacks([168, 98, 68, 198]));
+        assert_eq!(help.stacks, BTreeMap::from(by_seat([168, 98, 68, 198])));
     }
 }
 
@@ -291,28 +256,30 @@ fn help_compares_a_and_c_on_the_board_as_it_lay_on_the_turn() {
     let expected = [
         Compared {
             round: BettingRound::Flop,
-            own: five(Category::OnePair, "A♣ A♥ J♠ 9♦ 6♣"),
-            theirs: five(Category::OnePair, "A♦ A♥ J♠ 8♣ 6♣"),
+            own: best_five(Category::OnePair, "A♣ A♥ J♠ 9♦ 6♣"),
+            theirs: best_five(Category::OnePair, "A♦ A♥ J♠ 8♣ 6♣"),
             ahead: nine_over_eight(3),
         },
         Compared {
             round: BettingRound::Turn,
-            own: five(Category::OnePair, "A♣ A♥ K♦ J♠ 9♦"),
-            theirs: five(Category::OnePair, "A♦ A♥ K♦ J♠ 8♣"),
+            own: best_five(Category::OnePair, "A♣ A♥ K♦ J♠ 9♦"),
+            theirs: best_five(Category::OnePair, "A♦ A♥ K♦ J♠ 8♣"),
             ahead: nine_over_eight(4),
         },
         Compared {
             round: BettingRound::River,
-            own: five(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦"),
-            theirs: five(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦"),
+            own: best_five(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦"),
+            theirs: best_five(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦"),
             ahead: None,
         },
     ];
     assert_eq!(c.boards, expected);
     // B fell behind until the third six. D's cards stay concealed, so nothing compares them.
-    let seats: Vec<Seat> = help.shown.iter().map(|shown| shown.seat).collect();
-    assert_eq!(seats, [Seat::B, Seat::C]);
-    let ahead: Vec<Option<Seat>> = help.shown[0]
+    let [b, c_again] = &help.shown[..] else {
+        panic!("two rivals showed their cards");
+    };
+    assert_eq!([b.seat, c_again.seat], [Seat::B, Seat::C]);
+    let ahead: Vec<Option<Seat>> = b
         .boards
         .iter()
         .map(|compared| compared.ahead.map(|ahead| ahead.seat))
@@ -353,9 +320,12 @@ fn after_folding_as_help_explains_who_took_the_pot() {
             panic!("B and C compare their cards");
         };
         assert_eq!(best_five.category, stronger);
-        assert_eq!(against[0].rival, loser);
+        let [other] = against[..] else {
+            panic!("B and C are alone");
+        };
+        assert_eq!(other.rival, loser);
         let decided = category_decides(stronger, weaker);
-        assert_eq!(against[0].first_difference, decided);
+        assert_eq!(other.first_difference, decided);
         // A's own cards are still described, and still win nothing.
         assert_eq!(help.standing, Standing::Folded);
         let own = made(&help).best_five.name();

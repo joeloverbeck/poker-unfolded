@@ -7,11 +7,13 @@
 
 use std::collections::BTreeSet;
 
-use poker_unfolded::{Evening, Seat, StagedMember, StagedTable, StagingError, View};
+use poker_unfolded::{Evening, Seat, StagedTable, StagingError, View};
 
-use crate::button_and_blinds::{Posts, after_a_first_hand_with, next_posts, order_of_play, posts};
-use crate::evenings::{deal_to, everyone_folds, four_members, leave, next_hand, occupied, stacks};
-use crate::support::{SEATS, everything_readable, view, views};
+use crate::evenings::{
+    Posts, after_a_first_hand_with, deal_to, everyone_folds, four_members, leave, next_hand,
+    next_posts, occupied, order_of_play, posts, stacks,
+};
+use crate::support::{SEATS, everything_readable, names, table_of, view, views};
 
 /// Stages a hand between the members at these seats, with these stacks.
 fn staged(
@@ -19,18 +21,9 @@ fn staged(
     button: Seat,
     previous_big_blind: Option<Seat>,
 ) -> Result<Evening, StagingError> {
-    let member = |seat, stack| StagedMember {
-        name: format!("Member {seat:?}"),
-        stack,
-    };
     let table = StagedTable {
-        members: members
-            .iter()
-            .map(|(seat, stack)| (*seat, member(*seat, *stack)))
-            .collect(),
-        human: members[0].0,
-        button,
         previous_big_blind,
+        ..table_of(members, button)
     };
     let deal = deal_to(table.members.keys().copied());
     Evening::staged(table, deal)
@@ -214,8 +207,7 @@ fn what_can_be_staged_after_a_big_blind_is_what_play_and_departures_lead_to() {
     let mut reached = BTreeSet::new();
     for button in SEATS {
         for staying in every_table() {
-            let names = SEATS.map(|seat| format!("Member {seat:?}"));
-            let table = StagedTable::for_a_new_evening(names, staying[0], button);
+            let table = StagedTable::for_a_new_evening(names(), staying[0], button);
             let mut evening = Evening::staged(table, deal_to(SEATS)).unwrap();
             let mut previous_big_blind = posts(&evening).2;
             everyone_folds(&mut evening);

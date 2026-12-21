@@ -16,8 +16,8 @@ use poker_unfolded::{
     Action, AwardReason, Blind, Card, Evening, Event, Moment, Seat, StagedDeal, View,
 };
 
-use crate::key_hands::{PlayedHand, key_hands};
-use crate::support::{SEATS, cards, key_deal, key_table, view};
+use crate::key_hands::{CARDS_DEALT, PlayedHand, STAGE_4, a_calls, key_hands};
+use crate::support::{SEATS, cards, deck, digits_in, key_deal, key_table, view};
 
 /// What is wrong with something shown to a member.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,9 +112,7 @@ impl Detector {
         let concealed = concealed.filter(|card| !known.contains(card));
         let mut objections: Vec<Objection> = concealed.map(Objection::Concealed).collect();
 
-        let numbers = text.split(|c: char| !c.is_ascii_digit());
-        let numbers = numbers.filter(|digits| !digits.is_empty());
-        let large = numbers.filter(|digits| {
+        let large = digits_in(&text).filter(|digits| {
             let number = digits.parse::<u128>();
             number.map_or(true, |number| number > self.largest_number)
         });
@@ -173,13 +171,6 @@ pub fn moved_deals(deal: &StagedDeal, known: &BTreeSet<Card>) -> Vec<StagedDeal>
     (1..unseen.len()).map(moved).collect()
 }
 
-/// The 52 cards.
-fn deck() -> impl Iterator<Item = Card> {
-    let ranks = "23456789TJQKA".chars();
-    let named = ranks.flat_map(|rank| "♣♦♥♠".chars().map(move |suit| format!("{rank}{suit}")));
-    named.map(|name| cards::<1>(&name)[0])
-}
-
 /// Every card named in `text`: a rank and a suit side by side as Rust prints them, or a card
 /// as the answer key writes it.
 fn cards_in(text: &str) -> BTreeSet<Card> {
@@ -230,8 +221,7 @@ fn the_detector_objects_to_another_members_view() {
                 for seat in SEATS.into_iter().filter(|seat| *seat != owner) {
                     let objections = detector.objections(seat, moment, &view);
                     assert!(objections.contains(&Objection::NotTheirs));
-                    // The cards are dealt after the two blinds.
-                    let concealed = moment.position >= 2
+                    let concealed = moment.position >= CARDS_DEALT
                         && (moment.position <= reveal || folded.contains(&owner));
                     for card in hand.deal.private_cards[&owner] {
                         let found = objections.contains(&Objection::Concealed(card));
@@ -250,9 +240,9 @@ type Plant = (&'static str, &'static str, fn(&mut View));
 /// the 39 cards that the key leaves unspecified, burn cards among them, are concealed from A.
 #[test]
 fn the_detector_objects_to_a_planted_card_wherever_a_view_can_hold_one() {
-    let hand = &key_hands()[0];
-    let detector = Detector::of(hand);
-    let moment = hand.submissions[8].decision;
+    let hand = a_calls(key_deal());
+    let detector = Detector::of(&hand);
+    let moment = hand.submissions[STAGE_4].decision;
     let clean = hand.evening.view_at(Seat::A, moment).unwrap();
     assert_eq!(detector.objections(Seat::A, moment, &clean), []);
 
@@ -314,19 +304,22 @@ fn the_detector_objects_to_a_planted_card_wherever_a_view_can_hold_one() {
 /// place a view can hold a card: a best five of the settlement.
 #[test]
 fn the_detector_objects_to_a_folded_card_in_the_settlement() {
-    let hand = &key_hands()[0];
-    let detector = Detector::of(hand);
+    let hand = a_calls(key_deal());
+    let detector = Detector::of(&hand);
     let last = hand.moments().last().unwrap();
     let mut view = view(&hand.evening, Seat::A);
     assert_eq!(detector.objections(Seat::A, last, &view), []);
 
     let [seven] = cards("7♣");
     let settlement = view.settlement.as_mut().unwrap();
-    let reason = &mut settlement.pots[0].awards[0].reason;
-    let AwardReason::StrongestBestFive { best_five, .. } = reason else {
+    let [side_pot, _main_pot] = &mut settlement.pots[..] else {
+        panic!("there are two pots");
+    };
+    let AwardReason::StrongestBestFive { best_five, .. } = &mut side_pot.awards[0].reason else {
         panic!("the side pot went to the strongest best five");
     };
-    best_five.cards[4] = seven;
+    let [.., kicker] = &mut best_five.cards;
+    *kicker = seven;
     let objections = detector.objections(Seat::A, last, &view);
     assert_eq!(objections, [Objection::Concealed(seven)]);
 }
@@ -343,9 +336,9 @@ fn the_detector_objects_to_a_planted_seed_and_to_fields_added_later() {
         }
     }
 
-    let hand = &key_hands()[0];
-    let detector = Detector::of(hand);
-    let moment = hand.submissions[8].decision;
+    let hand = a_calls(key_deal());
+    let detector = Detector::of(&hand);
+    let moment = hand.submissions[STAGE_4].decision;
     let view = hand.evening.view_at(Seat::A, moment).unwrap();
     let found = |shown: &dyn Debug| detector.concealed_in(Seat::A, moment, &shown);
     let large = |number: &str| Objection::LargeNumber(number.to_owned());
@@ -373,17 +366,19 @@ fn the_detector_objects_to_a_planted_seed_and_to_fields_added_later() {
 /// therefore fail: B's own view of the same moment is another one in every twin.
 #[test]
 fn twins_differ_in_everything_concealed_and_in_nothing_known() {
-    let hand = &key_hands()[0];
-    let moment = hand.submissions[8].decision;
-    let twins = twins(hand, Seat::A, moment);
+    let hand = a_calls(key_deal());
+    let moment = hand.submissions[STAGE_4].decision;
+    let twins = twins(&hand, Seat::A, moment);
     // 52 cards less A's two and the flop leave 47, which can move 1 to 46 places.
     assert_eq!(twins.len(), 46);
-    let last = view(&hand.evening, Seat::D);
+    let [flop @ .., turn, river] = key_deal().board;
     for twin in &twins {
-        let other = view(twin, Seat::D);
-        assert_eq!(other.board[..3], key_deal().board[..3]);
-        assert_ne!(other.board[3], last.board[3]);
-        assert_ne!(other.board[4], last.board[4]);
+        let board = view(twin, Seat::D).board;
+        let [other_flop @ .., other_turn, other_river] = &board[..] else {
+            panic!("the board is complete");
+        };
+        assert_eq!(*other_flop, flop);
+        assert!(*other_turn != turn && *other_river != river);
         for seat in [Seat::B, Seat::C, Seat::D] {
             let (theirs, others) = (
                 hand.evening.view_at(seat, moment).unwrap(),
