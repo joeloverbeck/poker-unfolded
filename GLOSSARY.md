@@ -44,6 +44,14 @@ _Avoid_: Balance, bankroll
 One deal played out, from posting the blinds to the last **award**.
 _Avoid_: Round, game
 
+**Live hand**:
+A **hand** dealt from a deck shuffled for it alone, as opposed to a **staged hand**.
+_Avoid_: Random hand, real hand
+
+**Seed**:
+The number that a **live hand**'s shuffle or an **evening**'s first button is drawn from. Whoever starts the hand can keep it for a replay, and no **member** ever sees it.
+_Avoid_: Shuffle code, deck number
+
 **Private cards**:
 The two cards dealt face down to a **member**, known only to them unless a **showdown** reveals them.
 _Avoid_: Hole cards, pocket, hand
