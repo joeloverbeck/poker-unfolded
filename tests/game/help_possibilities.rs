@@ -209,9 +209,9 @@ fn nothing_beats_or_improves_the_strongest_hand() {
     assert_eq!(made(&help).beaten_by, Some(vec![]));
 }
 
-/// "Once the river arrives, stop proposing future draws", and the house's "An unshown hand stays
-/// unshown". After the reveal every rival in the hand has shown, so no holding is left to guess
-/// at. The same is true once everyone else has folded, and then no card is still to come.
+/// "Once the river arrives, stop proposing future draws", and the play foundation's "An unshown
+/// hand stays unshown". After the reveal every rival in the hand has shown, so no holding is left
+/// to guess at. The same is true once everyone else has folded, and then no card is still to come.
 #[test]
 fn possibilities_stop_when_nothing_is_left_open() {
     let hand = a_calls(key_deal());

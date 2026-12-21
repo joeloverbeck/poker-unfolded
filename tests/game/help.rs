@@ -302,8 +302,8 @@ fn help_gives_the_nine_categories_from_strongest_to_weakest_at_every_moment() {
     }
 }
 
-/// A holds `own` on `board`, at the key's table. Everyone else's cards are of no account, so
-/// they are the first ones left in `deck_order`.
+/// A holds `own` on `board`, with the key's betting. Everyone else's cards are of no account, so
+/// they are the lowest ones left.
 pub fn a_holding(own: &str, board: &str) -> PlayedHand {
     let own = cards::<2>(own);
     let board = cards::<5>(board);

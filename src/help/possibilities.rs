@@ -26,7 +26,11 @@ pub enum Holding {
     Two(Unseen, Unseen),
 }
 
-/// A hand a rival could have on this board that is stronger than the member's best five.
+/// A hand a rival could have on this board that beats the member's best five.
+///
+/// Any two cards the member cannot see are a possible holding. It beats the best five when the
+/// strongest five it makes with the board as it lies is stronger in the order of hands. A
+/// holding that only ties is left out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RivalHand {
     /// The least that each of the holdings makes. A holding that can also make a stronger
@@ -35,8 +39,9 @@ pub struct RivalHand {
     pub holdings: Vec<Holding>,
 }
 
-/// Unseen cards, any one of which would make the best five stronger if it came next. That
-/// includes a card that only gives it a higher side card.
+/// Unseen cards, any one of which would make the best five stronger if it came next: a better
+/// category, higher matching ranks or a higher side card. A card that would help everyone
+/// alike counts too, because the best five would change, and it is marked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Improvement {
     /// The least that each of the cards would make. A card that can make a stronger category
@@ -48,12 +53,8 @@ pub struct Improvement {
     pub everyone_can_use: bool,
 }
 
-/// Every holding that would beat `best_five` on this board as it lies, grouped by the hand it
+/// Every holding that would beat `best_five`, as [`RivalHand`] defines it, grouped by the hand it
 /// makes, from the strongest hand to the weakest.
-///
-/// Any two cards the member cannot see are a possible holding. One beats the best five when the
-/// strongest five it makes with the board is stronger in the order of hands. One that only ties
-/// is not listed.
 pub(super) fn beaten_by(best_five: &BestFive, own: [Card; 2], board: &[Card]) -> Vec<RivalHand> {
     // A rival adds two cards to the board.
     let unseen = UnseenCards::beside(own, board, flush_suit(board, 3));
