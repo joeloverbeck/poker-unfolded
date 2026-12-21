@@ -61,7 +61,7 @@ One turn of wagering around the table: before the flop, on the flop, on the turn
 _Avoid_: Street, phase
 
 **Decision**:
-The moment when one **member** must choose a legal action. It stays pending until that member commits one.
+The **moment** when one **member** must choose a legal action. It stays pending until that member commits one.
 _Avoid_: Turn, prompt
 
 **Showdown**:
@@ -85,6 +85,10 @@ _Avoid_: Commitment for the whole hand, investment
 **Full increment**:
 The least a raise must add to the **target** in the current **betting round**, unless the raiser goes all-in.
 _Avoid_: Minimum raise
+
+**Closed**:
+Said of an action the rules bar a **member** from taking at their **decision**, as opposed to the actions offered. Their **view** still names it, with the rule that closes it.
+_Avoid_: Disabled, unavailable, locked
 
 ### Pots and settlement
 
@@ -110,8 +114,16 @@ _Avoid_: Payout, resolution
 
 ### What a member knows
 
+**Public history**:
+The ordered record of what every **member** may know happened in a **hand**: blinds, actions, **board** cards, revealed **private cards**, **returns** and **awards**.
+_Avoid_: Action record, log, hand history
+
+**Moment**:
+One position in a **hand**’s **public history**.
+_Avoid_: Step, snapshot, point in time
+
 **View**:
-Everything one **member** may know at a given moment: the public facts and their own **private cards**.
+Everything one **member** may know at a given **moment**: the public facts and their own **private cards**.
 _Avoid_: Observation, perspective
 
 **Help**:
