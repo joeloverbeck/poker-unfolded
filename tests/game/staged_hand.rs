@@ -410,6 +410,8 @@ fn an_all_in_call_names_the_pots_it_can_win_and_the_chips_that_go_back() {
     assert_eq!(choices.fold, cost(0, 0, 0, 68));
     let whole_stack = WholeStackCall {
         can_win: vec![key_main_pot(), key_side_pot()],
+        // Nobody is left to answer: B is all-in, D has folded, and A made the bet.
+        can_still_add: vec![],
         returned: Some(KEY_RETURN),
     };
     let all_in = Call {

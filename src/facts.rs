@@ -333,8 +333,17 @@ impl PublicFacts {
             let settled = called.to_act().is_none();
             let mut can_win = called.pots();
             can_win.retain(|pot| pot.eligible.contains(&seat));
+            // Whoever has chips left and less in than the caller has to answer the target.
+            let at_stake = called.members[&seat].contribution;
+            let mut can_still_add = seat.clockwise().to_vec();
+            can_still_add.retain(|other| {
+                called.members.get(other).is_some_and(|member| {
+                    member.status == Status::In && member.contribution < at_stake
+                })
+            });
             WholeStackCall {
                 can_win,
+                can_still_add,
                 returned: called.unmatched().filter(|_| settled),
             }
         });

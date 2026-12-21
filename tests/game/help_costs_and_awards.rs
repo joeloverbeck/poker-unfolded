@@ -4,15 +4,16 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Ahead, AwardReason, BettingRound, Category, Choice, ClosedBy, Compared, Difference, Event,
-    Help, Moment, Pot, PotName, Rank, Seat, Standing, TargetSetter, View, Wager,
+    Action, Ahead, AwardReason, BettingRound, Call, Category, Choice, ClosedBy, Compared,
+    Difference, Event, Help, Moment, Pot, PotName, Rank, Seat, Standing, TargetSetter, View, Wager,
 };
 
+use crate::evenings::{c_faces_an_all_in_call, four_members};
 use crate::key_hands::{
     CS_ALL_IN_CALL, KEY_RETURN, PlayedHand, STAGE_4, a_calls, a_folds, deal_with_b_changed,
     deal_with_d_changed, help_on, key_deals, key_hands, key_main_pot, key_side_pot, made, name,
 };
-use crate::support::{SEATS, best_five, by_seat, call_for, cards, cost, key_deal, view};
+use crate::support::{SEATS, act, best_five, by_seat, call_for, cards, cost, key_deal, view};
 
 fn help_now(hand: &PlayedHand, seat: Seat) -> Help {
     Help::of(&view(&hand.evening, seat))
@@ -22,6 +23,24 @@ fn decision_view(hand: &PlayedHand, place: usize) -> View {
     let submission = hand.submissions[place];
     let view = hand.evening.view_at(submission.seat, submission.decision);
     view.expect("the decision was made")
+}
+
+/// The call that help offers the member whose decision is pending.
+fn offered_call(help: &Help) -> &Call {
+    let Standing::InTheHand {
+        choices: Some(choices),
+    } = &help.standing
+    else {
+        panic!("the decision is theirs");
+    };
+    let Choice::Offered(call) = &choices.call else {
+        panic!("they can call");
+    };
+    call
+}
+
+fn amounts(pots: &[Pot]) -> Vec<(PotName, u32)> {
+    pots.iter().map(|pot| (pot.name, pot.amount)).collect()
 }
 
 /// #22: "Help repeats the choices and costs of the view." The view's own numbers are checked
@@ -52,21 +71,74 @@ fn a_call_for_the_whole_stack_names_the_pots_and_the_return() {
     let hand = a_calls(key_deal());
     let help = Help::of(&decision_view(&hand, CS_ALL_IN_CALL));
     assert_eq!(help.seat, Seat::C);
-    let Standing::InTheHand {
-        choices: Some(choices),
-    } = help.standing
-    else {
-        panic!("C decides");
-    };
-    let Choice::Offered(call) = choices.call else {
-        panic!("C can call");
-    };
+    let call = offered_call(&help);
     assert_eq!(call.cost, cost(0, 68, 68, 0));
-    let whole_stack = call.whole_stack.unwrap();
-    let pots = whole_stack.can_win.iter().map(|pot| (pot.name, pot.amount));
+    let whole_stack = call.whole_stack.as_ref().unwrap();
     let expected = [(PotName::Main, 98), (PotName::Side(1), 136)];
-    assert_eq!(pots.collect::<Vec<_>>(), expected);
+    assert_eq!(amounts(&whole_stack.can_win), expected);
+    assert_eq!(whole_stack.can_still_add, []);
     assert_eq!(whole_stack.returned, Some(KEY_RETURN));
+}
+
+/// Author-derived from "Ending the hand" in the rules. An all-in member can win from each
+/// rival no more than they put in themselves, and D and A can still answer B's bet.
+///
+/// Everyone puts in 2 before the flop. B bets 100, and C has 30 left. After C's call A has 2
+/// in, B 102, C 32 and D 2, so C could win 2 + 32 + 32 + 2 = 68. D's call then adds the 30 that
+/// C can still win from D and makes it 98. The other 70 each from B and D are a side pot. A
+/// folds and adds nothing.
+#[test]
+fn a_call_for_the_whole_stack_says_who_can_still_add_to_what_it_could_win() {
+    let mut evening = c_faces_an_all_in_call();
+    let help = Help::of(&view(&evening, Seat::C));
+    let call = offered_call(&help);
+    assert_eq!(call.cost, cost(0, 30, 30, 0));
+    let whole_stack = call.whole_stack.as_ref().unwrap();
+    assert_eq!(amounts(&whole_stack.can_win), [(PotName::Main, 68)]);
+    assert_eq!(whole_stack.can_still_add, [Seat::D, Seat::A]);
+    assert_eq!(whole_stack.returned, None);
+
+    act(&mut evening, Seat::C, Action::Call);
+    assert_eq!(
+        amounts(&view(&evening, Seat::C).pots),
+        [(PotName::Main, 68)]
+    );
+    act(&mut evening, Seat::D, Action::Call);
+    act(&mut evening, Seat::A, Action::Fold);
+    let pots = view(&evening, Seat::C).pots;
+    let expected = [(PotName::Main, 98), (PotName::Side(1), 140)];
+    assert_eq!(amounts(&pots), expected);
+}
+
+/// Author-derived from the same rule. The big blind may still raise when its turn comes, but it
+/// already has as much in as a caller whose whole stack is 2.
+///
+/// With 2 at C, D and A can add to 1 + 2 + 2 = 5 and B cannot. With 2 at A, D has folded and C
+/// has called, so 2 + 2 + 2 = 6 is all that A can win, although B still decides and C may have
+/// to again.
+#[test]
+fn a_member_with_as_much_in_as_the_caller_can_add_nothing_to_what_the_call_could_win() {
+    let evening = four_members(Seat::A, [200, 200, 2, 200]);
+    let help = Help::of(&view(&evening, Seat::C));
+    let whole_stack = offered_call(&help).whole_stack.as_ref().unwrap();
+    assert_eq!(amounts(&whole_stack.can_win), [(PotName::Main, 5)]);
+    assert_eq!(whole_stack.can_still_add, [Seat::D, Seat::A]);
+
+    let mut evening = four_members(Seat::A, [2, 200, 200, 200]);
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Fold);
+    let help = Help::of(&view(&evening, Seat::A));
+    let whole_stack = offered_call(&help).whole_stack.as_ref().unwrap();
+    assert_eq!(amounts(&whole_stack.can_win), [(PotName::Main, 6)]);
+    assert_eq!(whole_stack.can_still_add, []);
+    assert_eq!(whole_stack.returned, None);
+
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Raise { to: 10 });
+    act(&mut evening, Seat::C, Action::Call);
+    let pots = view(&evening, Seat::A).pots;
+    let expected = [(PotName::Main, 6), (PotName::Side(1), 16)];
+    assert_eq!(amounts(&pots), expected);
 }
 
 /// A's help at the four moments of the key's fold branch.

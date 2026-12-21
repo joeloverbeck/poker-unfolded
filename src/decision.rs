@@ -76,12 +76,15 @@ pub struct Call {
     pub whole_stack: Option<WholeStackCall>,
 }
 
-/// What an all-in call would leave to win. The amounts are those right after the call. They
-/// can still grow while others have to answer.
+/// What an all-in call would leave to win.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WholeStackCall {
-    /// The pots the caller could win, from the main pot up.
+    /// The pots the caller could win, from the main pot up, as they are right after the call.
     pub can_win: Vec<Pot>,
+    /// Whose answer to come can still add chips to those pots, in the order they decide. The
+    /// amounts are final when this is empty. A member who already has as much in as the caller
+    /// is not here, even if they still have a decision: the caller can win no more from them.
+    pub can_still_add: Vec<Seat>,
     /// The rival's chips that would go back at once, because nobody could match them any
     /// more.
     pub returned: Option<Return>,

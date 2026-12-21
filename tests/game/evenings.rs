@@ -63,6 +63,19 @@ pub fn everyone_folds(evening: &mut Evening) {
     }
 }
 
+/// Everyone puts in 2 before the flop. There A checks and B bets 100, so C can only call with
+/// the 30 they have left, and D and A have yet to answer.
+pub fn c_faces_an_all_in_call() -> Evening {
+    let mut evening = four_members(Seat::A, [200, 200, 32, 200]);
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Call);
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Check);
+    act(&mut evening, Seat::A, Action::Check);
+    act(&mut evening, Seat::B, Action::Bet { to: 100 });
+    evening
+}
+
 /// The first hand, in which A goes all-in for 200, B calls and wins, and C and D fold.
 pub fn a_loses_everything(human: Seat) -> Evening {
     let mut evening = four_members(human, [200; 4]);

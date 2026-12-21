@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 
-use poker_unfolded::{BettingRound, Help, View};
+use poker_unfolded::{BettingRound, Choice, Help, Seat, Standing, View};
 
+use crate::evenings::c_faces_an_all_in_call;
 use crate::key_hands::{a_holding, everyone_folds_to_b, help_on, key_hands};
-use crate::support::{SEATS, everything_readable, numbers_in};
+use crate::support::{SEATS, everything_readable, numbers_in, view};
 
 /// Every view of the key's hands, and of one that everybody folds to B.
 fn every_view() -> Vec<View> {
@@ -43,6 +44,32 @@ fn the_text_about_the_cards_holds_no_number() {
             numbers_in(&help.order_of_hands.to_string()),
             BTreeSet::new()
         );
+    }
+}
+
+/// Someone who calls all-in while others can still add to what they could win is told so, and
+/// told who. Without that fact the text does not mention them there.
+#[test]
+fn the_text_says_who_can_still_add_to_what_an_all_in_call_could_win() {
+    let evening = c_faces_an_all_in_call();
+    let help = Help::of(&view(&evening, Seat::C));
+    let mut final_amount = help.clone();
+    let Standing::InTheHand {
+        choices: Some(choices),
+    } = &mut final_amount.standing
+    else {
+        panic!("C decides");
+    };
+    let Choice::Offered(call) = &mut choices.call else {
+        panic!("C can call");
+    };
+    let can_still_add = &mut call.whole_stack.as_mut().unwrap().can_still_add;
+    assert_eq!(std::mem::take(can_still_add), [Seat::D, Seat::A]);
+
+    let mentions = |help: &Help, name: &str| help.to_string().matches(name).count();
+    for name in ["Member D", "Member A"] {
+        assert_eq!(mentions(&final_amount, name), 0);
+        assert_eq!(mentions(&help, name), 1);
     }
 }
 

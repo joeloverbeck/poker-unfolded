@@ -126,6 +126,11 @@ impl Help {
         if let Some(whole_stack) = &call.whole_stack {
             let pots: Vec<String> = whole_stack.can_win.iter().map(pot).collect();
             text += &format!(". You could win {}", all_of(&pots));
+            let adding = whole_stack.can_still_add.iter();
+            let adding: Vec<String> = adding.map(|seat| self.who(*seat)).collect();
+            if !adding.is_empty() {
+                text += &format!(", and more if {} puts in chips", one_of(&adding));
+            }
             if let Some(returned) = whole_stack.returned {
                 let (amount, owner) = (returned.amount, self.who(returned.seat));
                 text += &format!(", and {amount} would go back to {owner}");
