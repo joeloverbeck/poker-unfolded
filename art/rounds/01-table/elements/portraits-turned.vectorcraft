@@ -1,0 +1,6143 @@
+{
+  "format": "vectorcraft",
+  "version": 5,
+  "generator": "VectorCraft 0.25.3",
+  "pdfCompatible": true,
+  "pdf": {
+    "mime": "application/pdf",
+    "data": "JVBERi0xLjcKJYCAgIAKCjEgMCBvYmoKPDwvVHlwZS9QYWdlcy9Db3VudCAyL0tpZHNbNyAwIFIgOCAwIFJdPj4KZW5kb2JqCjIgMCBvYmoKPDwvVHlwZS9FeHRHU3RhdGUvY2EgMC42L0NBIDAuNj4+CmVuZG9iagozIDAgb2JqCjw8L1Byb2NTZXRbL1BERi9UZXh0L0ltYWdlQy9JbWFnZUJdPj4KZW5kb2JqCjQgMCBvYmoKPDwvUHJvY1NldFsvUERGL1RleHQvSW1hZ2VDL0ltYWdlQl0+PgplbmRvYmoKNSAwIG9iago8PC9Qcm9jU2V0Wy9QREYvVGV4dC9JbWFnZUMvSW1hZ2VCXT4+CmVuZG9iago2IDAgb2JqCjw8L1Byb2NTZXRbL1BERi9UZXh0L0ltYWdlQy9JbWFnZUJdL0V4dEdTdGF0ZTw8L2cwIDIgMCBSPj4vWE9iamVjdDw8L3gwIDExIDAgUi94MSAxMiAwIFI+Pj4+CmVuZG9iago3IDAgb2JqCjw8L1R5cGUvUGFnZS9SZXNvdXJjZXMgNSAwIFIvTWVkaWFCb3hbMCAwIDEyMDAgMTQ0MF0vQmxlZWRCb3hbMCAwIDEyMDAgMTQ0MF0vVHJpbUJveFswIDAgMTIwMCAxNDQwXS9QYXJlbnQgMSAwIFIvQ29udGVudHMgOSAwIFI+PgplbmRvYmoKOCAwIG9iago8PC9UeXBlL1BhZ2UvUmVzb3VyY2VzIDYgMCBSL01lZGlhQm94WzAgMCAxMjAwIDE0NDBdL0JsZWVkQm94WzAgMCAxMjAwIDE0NDBdL1RyaW1Cb3hbMCAwIDEyMDAgMTQ0MF0vUGFyZW50IDEgMCBSL0NvbnRlbnRzIDEwIDAgUj4+CmVuZG9iago5IDAgb2JqCjw8L0xlbmd0aCAxNzkxL0ZpbHRlci9GbGF0ZURlY29kZT4+CnN0cmVhbQp4nN1ZS25lNw6dexXcQF+QFH9aQYDMklrCA7qCht8gNentNw6le/3c6NiF2A1UAg8eryR+xD/l30mIiekf+BEzptud+Aiv0uFOfGgyPgBKGD4mfftKlkzFTHcaMyiT6ZlsKMUENDQoorDGSt5rWkHOjt2pZK5Ym0FjNK4xDTNAUiQz6JnclHTiXDCTONYisQaMnEpSWMtSGoa1Kmvez1RqLc8z1TDy5gF5IfczhTGZNt9k8jghnHh++u3pn0+/PP3+v1UzXKeJQh0qHhWD+ODQNBf69SdK+vffXDlf/lg52g5S0I7JDM565ULfvpKMff6+QBVukYXLyQoAiFHqBp+pEmAyTQAymeY8mb7Qe8dsD8ZS2IpnYdVEMqxOw/1fpXtLb68c6xLw29dWunBBoqlOIsY0IYgWgCKxUXSjCtAb8KoGBzPVAEIxJRCEIdFF7x19PZpvssyQTgAFR49OALwZ3tvBZXlliZJoK8b1kug6+w5THTJSO+1cluGD6yW6AtH1Zzm/YYBaPIiP5Fk8phEfnuo2uf0WNMthBueCwRGriA0RYYoTyHPzRslK85IHuO+pPMuggNcqbzPYOC//WXK8oYvE/VUgxyoDCBrDkmerQmZ7/Z0cPmhO4XB/XawC7phsJCxnOhHWlUkQGy5Oc0C0k9J7KXeZBGIgLHhMGGqcHrKrkTAb3cnGDtfRvoHMKUEioXRb51RsCQXHgcgiA5vZyiujCqxV0FRgOjYrdWsWmZVDKc1ozujLgmUEeV817UWe22dkpR/6dt/nSHHd8zLmt68UCQnGoPsGpQ6uGhS1ARHGLTZwo5Q8pkjuDWjjQlpfY+BYg7bPPiAFb2qBZPjAJniLcCJdst0+kih31P5lLvqGNWd3fxPJUrtWwaz7xjsEQ2v7aEgQihkSkqlRSjvogGMVmQdlKBlyhuG6J/ZnpMjPk+QD2gjteLmTua+OCkEVyH4rCd9WPlTu3RnegbazZ69UlzecQFSiqqN8F5U4lazdgnOo78IOCjmDorBjnZdvXRnRI+IsSgC6AWtq4DOKe3c49y4q5q17HWjPYvU9531un2Gfv7Fu3vKYlfiQFzu/I2P4Us1qqCKa2b0FgLjtlAW16KkWc6qp5Ok0JSiEaXb/1zsQk32pEldc4m6674TWd4x8rm2X+4qRwDzimGCi55GButNQKnlPMAHtOs4FcHsXFwvDbo6lt2fKDArtNVyuZ48SI+/5BvZckwl22ybONLQaG7ZZNkFJtI5pvmS9fcIw9xe99lvdbvcX+V/VayUyx73FMQzRz8vrRVG3EAfd4624QIQhi97+mJH0HzpGQwSDikOFaRTqFIAdU7GhRKlTSvUJjFcnzu3pN0pdp+6Uo3rKzVz4OY1idn+TwLc+kYLI35S/v7e8wvIaYyF7BcWM7naRPfTI1vL0o2zmaHGCl1i4Bh/irKirSoECdKL0R7dUgJLnoW71gIFrgxJ+bw8cWh0VLyinTB/uLg0TxQ9+wS8fMF46JELb1VChLKVReh4hItuHAnfpnJ9xjKra62UPKPiY3XKVUbIfyRoPGO1zgR6s27eLQ687P6BsmT7FeD/6Bd8w3jXW41ZXs8DnyInxgGV7JqBkPYCBuuaHZeeiohBsoQSGxOGqtZb1FYYuSnBfoah54J0hXlACtxdsdS46GfQyv8LYMnVaCjmV39A8OF0GZdjhhX6cjTJm/0L54zBB/47lzEeM/mrlA6o4plrlC0oUOqTZv7cXBmtZHjG2TLfvf2mB6jkrXpc+4bMEIKH28OlhK2kjzgF7nckXvUhbKgceN+E31Wdy4gwq0pc/X4bFrnJUzf1OAVv002QxMk/zlr32Fq/valHBS+hf7UkoJLjXihdUctxK3+JyFT50AZi3760DNHqgU1aUHlTeDe2IfprtE8h7G+eDrUuPnR9k/wGTwWJ45K5oyxiIjrct8/IGdyUGmzutoxA7fL2biIbsyECz5L6DLbJ7H/xigLAdbL1cDwj9Aa9tyOehA6/vF4JvOt50LvJYBuMLYcuDTOCJkaNraEO1WZVs5JJV4Eq68PFmheVpDwj9gTy1oLFZXQi56WTTuchjuRmfCFuelm0gufdzXUO6WY08ZfP+ZwJ+MUfEKZuTI61fCP3RhRtQ5mZ1IeSm06+OL+SxDMYXwpanM2jrsD2koa2GdD9kGK8Lp8994Qw9KnyuGwPxBaU/ujI1tBXxgBGbUjSlFw69rg8oW6aWb09g9w1tVWTa0S4PJSHTLd1lydGppZdRRS+E/ugKXA+qeEFA89o2azoX+V7WB4Qtzzu5IVc9RUxdKe7McPifQk8leCCpbOeiQrZWTJnajx83KvyTCiuYN3Bi47yblfrlq4MYb+dIEOe08etPhLHio9y/PP3yH12ApB8KZW5kc3RyZWFtCmVuZG9iagoxMCAwIG9iago8PC9MZW5ndGggMTUwNi9GaWx0ZXIvRmxhdGVEZWNvZGU+PgpzdHJlYW0KeJztWMuOHDcMvO9X8AfcJvWgqHuAALkl/oQB4iAYI3B8cD4/qKK6p/eQzBi7MWA4XsDgtCSyRFFFih/FREXljckbq6piralcPohuI7TOYkN0c+seXkW3qhOfq/z5XopWlVCVD1I0mgxXKWYh3iCoSleVSw7WUCmqKjQyVaUEBi1cpRWVa+rrfohQfX367enXp5+fPv4zzlatjtL7GZ1ulmKRX36UIZ+/Gth3d8COIF4grPzXRLdCd9axZn5YcjGVgv9Mo0vRAgmaxEYs+SrmFTIWdEg2Idlu9aT3AWeWmzN1QYVspbepN2d+Fah3XAmcbSoOW2czG06kbapNN3jUBhZoAKb10cWswSDA4UCtWxFrNQATcUD5umRac8cqzB1YhTi5nPQ+4NHoiEScsveIUunbUkbDdzjUinwWk5/EZgewSbgB1yB+0zAlJ3APudzzzc0f6xBhvyoBOF0DSFa90xblNrYYNDhx4BpiiE4bo6aEjfe+JuVQK88W8qd3zqQcZWk6LZy+65zOmTdzGEowx8ID5+W+q/ux60bCKvE8dB2O/iY3fue4Y8W8bp4nD37peUF42jNUojOwJrDo6IjziTg33L84pLGPE2EI5lxvGh4h5BvHlQOYTSehHOfwupDuOGjw5oEqesLAfWjJcG15yCRGwikqs3UxKJ+DgREyce8guhgI/5rZgMyWqBVYZ7jgHl9uKh9w2VxnpVuEgxuAGRE8Gq/rItQ9fUFm/gJdWgH1gjrMSaIFqkvFOAljIJmBblcSI1guwAaN05G+zBI3UmN+Jc8VTE/qyfEO++R65D8jiE77leO+M+XiSQwNuHKe8oHvRhVEF3Yj13l8xQFz+W37X8YCSbisW1ZaO6qB//15+PPe3Skk08xgpFLd2p5glj+RvjLaEEOI0bnSO8ojxgaz8IrDcrrq687xu/F7ZtrK74wgzEFWpp6kjIyx6HK9nwrJQc9IgFeMJQIBIVEA21Bxc1ywEMf90uEyrLAs9JDRQoo2FI8FIYQvYPJDyWuR4+ujeqmTQnpWe9p6lsz4RqbAtQaRLGYBe5IZJ0onXPGdOfkNKbGuWUNDMBOcMYuEdTGPIgOM4rPJKMn5qsJAGNrEQQo+XRAOWAm3sFSbTVjaIX5aqoVNFPMkldoXp7RV6WMeaFJrl8aSf+3z8nrn+P057m4qvvusbIWeWk4b6bR8YqXT/OY05mnmYWWi7pCyZGuxf7WsGeiPGGXffYB06DewFTyJzEu/5RGBjEwl6Bwg4EPAu0zjPB5SXQhm6ekulO6A1/N4bUbP5yYIN51/7PFV3rcZat+Z1176Aio6AHckx4aMHtuwPvDLthKtyOggVK8UYL43TIk10J4twi8fiTJkjA4d9bwodm2R2g4zHBjPFi1sl9cIj87w+EZ2++7h13RusJ47AckenbSGjaJb08+tHETWqmJBdig4WErkW7+qZB/CvBZpJNOejSFzT5LEINSOdTGwgGy5VrJDxCcBhL2PhEKZxNkYytcbzFdscH17G3/38KsIKaPzVctXEQtP60fjpKnULBi5URIOCJAMFZnBLl9Q6J5eiaUNssbxcKXBkU5h5dqk9QLLTRoaSsjCDWx6z+C9foXVw57rIncDYTrMxNiF1gRHyLdViqicsYSvZ/gegs9gPXgX16kJaITYAEzzZWpEpjsy+R3oXJAHgK4XQbGB8r64IHgsRlsCqGKlGVx5BquhbHWWN2UXFPoOoG/fq7z/9PYvlR/+OP+29fulnYh9G2gzAAMwDRX4EqlsumDk+oLWLrt5YVSNtgZ4kDaict8uodkSghgY9JBpbAOlgBuGNzS/Rc9Zu9oH0sT9M83u2H8P9F/daPyjy4ZLlEYktQtix8YoEqhdRm0SaWzU4CCOanQJ97UAkYT2SzCdHfoeadmuvtCze3mIBNeaxExwEKNv5pVVVfFtwnYMOsUp8Gr2Ta2WHIDbTqv4c+bNgEO1bFG9Y2RfNtkTU6eA/eyGcqC186od3wqMvwEivQqhCmVuZHN0cmVhbQplbmRvYmoKMTEgMCBvYmoKPDwvTGVuZ3RoIDEzMi9UeXBlL1hPYmplY3QvU3VidHlwZS9Gb3JtL0ZpbHRlci9GbGF0ZURlY29kZS9SZXNvdXJjZXMgMyAwIFIvQkJveFs1OTYgNjYwIDY4MCA2OTZdL0dyb3VwPDwvVHlwZS9Hcm91cC9TL1RyYW5zcGFyZW5jeS9JIHRydWUvQ1MvRGV2aWNlUkdCPj4+PgpzdHJlYW0KeJxNjrsNwzAMRHtNcQtYuLMpihwjMxhI0rhI9i8CK0Li7oj78L0gEMQiLNpIyIzYD7CmSd0bWN06W4SBtTl72GZ4P6AMovuKY8q2VrZIKF1V2RLdDMothtihlNWg6WtE+qU0Ll/P2JBdA+FaCs614Fj7vRnGifAvTba9PMu93D7xFi3jCmVuZHN0cmVhbQplbmRvYmoKMTIgMCBvYmoKPDwvTGVuZ3RoIDEzNS9UeXBlL1hPYmplY3QvU3VidHlwZS9Gb3JtL0ZpbHRlci9GbGF0ZURlY29kZS9SZXNvdXJjZXMgNCAwIFIvQkJveFs0MDIgNjY4IDQ0NiA3MDBdL0dyb3VwPDwvVHlwZS9Hcm91cC9TL1RyYW5zcGFyZW5jeS9JIHRydWUvQ1MvRGV2aWNlUkdCPj4+PgpzdHJlYW0KeJxVjrENAzEMA/ufggu8IdqU5IyRGR5I0nyR7F8ENoxH0h1BUuIbhMGwEzubGSgZjhNWbiIzHFZCad67YMXDsqsJnyeYCqQHzoXKwmhyMFsUujWkDMyqCQeYZOm65TKs/rWG9Ji5gaHSW/hwrlrWdS/rzF2PpjFW/LTWvmN7bY/t/gWS8i5/CmVuZHN0cmVhbQplbmRvYmoKMTMgMCBvYmoKPDwvVGl0bGUocG9ydHJhaXRzLXR1cm5lZCkvQ3JlYXRvcihWZWN0b3JDcmFmdCkvUHJvZHVjZXIoVmVjdG9yQ3JhZnQpL01vZERhdGUoRDoyMDI2MTIyMDE5MDkyNlopL0NyZWF0aW9uRGF0ZShEOjIwMjYxMjIwMTkwODA1Wik+PgplbmRvYmoKMTQgMCBvYmoKPDwvTGVuZ3RoIDExMzQvVHlwZS9NZXRhZGF0YS9TdWJ0eXBlL1hNTD4+CnN0cmVhbQo8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/Pjx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9InhtcC13cml0ZXIiPjxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+PHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIiAgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiAgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iICB4bWxuczp4bXBUUGc9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC90L3BnLyIgIHhtbG5zOnBkZj0iaHR0cDovL25zLmFkb2JlLmNvbS9wZGYvMS4zLyIgPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSJ4LWRlZmF1bHQiPnBvcnRyYWl0cy10dXJuZWQ8L3JkZjpsaT48L3JkZjpBbHQ+PC9kYzp0aXRsZT48eG1wOkNyZWF0b3JUb29sPlZlY3RvckNyYWZ0PC94bXA6Q3JlYXRvclRvb2w+PHBkZjpQcm9kdWNlcj5WZWN0b3JDcmFmdDwvcGRmOlByb2R1Y2VyPjxkYzpsYW5ndWFnZT48cmRmOkJhZz48cmRmOmxpPmVuLVVTPC9yZGY6bGk+PC9yZGY6QmFnPjwvZGM6bGFuZ3VhZ2U+PHhtcDpNb2RpZnlEYXRlPjIwMjYtMTItMjBUMTk6MDk6MjYrMDA6MDA8L3htcDpNb2RpZnlEYXRlPjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTIwVDE5OjA4OjA1KzAwOjAwPC94bXA6Q3JlYXRlRGF0ZT48eG1wVFBnOk5QYWdlcz4yPC94bXBUUGc6TlBhZ2VzPjxkYzpmb3JtYXQ+YXBwbGljYXRpb24vcGRmPC9kYzpmb3JtYXQ+PHhtcE1NOkluc3RhbmNlSUQ+ZW44Yi9yZVM0RFRudWtBNzJnaHVnZz09PC94bXBNTTpJbnN0YW5jZUlEPjx4bXBNTTpEb2N1bWVudElEPmVuOGIvcmVTNERUbnVrQTcyZ2h1Z2c9PTwveG1wTU06RG9jdW1lbnRJRD48eG1wTU06UmVuZGl0aW9uQ2xhc3M+ZGVmYXVsdDwveG1wTU06UmVuZGl0aW9uQ2xhc3M+PHBkZjpQREZWZXJzaW9uPjEuNzwvcGRmOlBERlZlcnNpb24+PC9yZGY6RGVzY3JpcHRpb24+PC9yZGY6UkRGPjwveDp4bXBtZXRhPjw/eHBhY2tldCBlbmQ9InIiPz4KZW5kc3RyZWFtCmVuZG9iagoxNSAwIG9iago8PC9WaWV3ZXJQcmVmZXJlbmNlczw8L0Rpc3BsYXlEb2NUaXRsZSB0cnVlPj4vVHlwZS9DYXRhbG9nL1BhZ2VzIDEgMCBSL01ldGFkYXRhIDE0IDAgUi9MYW5nKGVuLVVTKT4+CmVuZG9iagp4cmVmCjAgMTYKMDAwMDAwMDAwMCA2NTUzNSBmDQowMDAwMDAwMDE2IDAwMDAwIG4NCjAwMDAwMDAwNzMgMDAwMDAgbg0KMDAwMDAwMDEyMiAwMDAwMCBuDQowMDAwMDAwMTc1IDAwMDAwIG4NCjAwMDAwMDAyMjggMDAwMDAgbg0KMDAwMDAwMDI4MSAwMDAwMCBuDQowMDAwMDAwMzg5IDAwMDAwIG4NCjAwMDAwMDA1MzQgMDAwMDAgbg0KMDAwMDAwMDY4MCAwMDAwMCBuDQowMDAwMDAyNTQwIDAwMDAwIG4NCjAwMDAwMDQxMTYgMDAwMDAgbg0KMDAwMDAwNDQzNyAwMDAwMCBuDQowMDAwMDA0NzYxIDAwMDAwIG4NCjAwMDAwMDQ5MDggMDAwMDAgbg0KMDAwMDAwNjExOSAwMDAwMCBuDQp0cmFpbGVyCjw8L1NpemUgMTYvUm9vdCAxNSAwIFIvSW5mbyAxMyAwIFIvSURbKGVuOGIvcmVTNERUbnVrQTcyZ2h1Z2c9PSkoZW44Yi9yZVM0RFRudWtBNzJnaHVnZz09KV0+PgpzdGFydHhyZWYKNjIzNgolJUVPRg=="
+  },
+  "document": {
+    "version": 3,
+    "title": "portraits-turned",
+    "units": "Points",
+    "rulers": "artboard",
+    "color_mode": "Rgb",
+    "artboards": [
+      {
+        "id": 1,
+        "name": "bram-turned",
+        "rect": {
+          "x0": 0.0,
+          "y0": 0.0,
+          "x1": 1200.0,
+          "y1": 1440.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      },
+      {
+        "id": 2,
+        "name": "dorn-turned",
+        "rect": {
+          "x0": 1300.0,
+          "y0": 0.0,
+          "x1": 2500.0,
+          "y1": 1440.0
+        },
+        "show_center_mark": false,
+        "show_cross_hairs": false
+      }
+    ],
+    "layers": [
+      {
+        "id": 1,
+        "name": "Layer 1",
+        "kind": {
+          "type": "layer",
+          "color": {
+            "Preset": 0
+          },
+          "template": false,
+          "printable": true,
+          "children": [
+            {
+              "id": 2,
+              "name": "bram hair back",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.65882355,
+                        "g": 0.27058825,
+                        "b": 0.16470589
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.3529412,
+                        "g": 0.12156863,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            470.0,
+                            800.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            396.0,
+                            770.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            432.0,
+                            690.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            326.0,
+                            668.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            402.0,
+                            590.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            286.0,
+                            505.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            392.0,
+                            452.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            296.0,
+                            330.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            440.0,
+                            344.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            418.0,
+                            196.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            542.0,
+                            292.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            600.0,
+                            156.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            672.0,
+                            290.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            792.0,
+                            186.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            782.0,
+                            340.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            884.0,
+                            326.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            824.0,
+                            432.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            834.0,
+                            530.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            800.0,
+                            470.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            640.0,
+                            420.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            470.0,
+                            560.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 3,
+              "name": "bram cloak",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.24705882,
+                        "g": 0.41960785,
+                        "b": 0.27058825
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.12156863,
+                        "g": 0.22745098,
+                        "b": 0.14117648
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            130.0,
+                            1440.0
+                          ],
+                          "out": [
+                            130.0,
+                            1210.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            480.0,
+                            1040.0
+                          ],
+                          "in": [
+                            290.0,
+                            1085.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            720.0,
+                            1040.0
+                          ],
+                          "out": [
+                            870.0,
+                            1070.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            990.0,
+                            1440.0
+                          ],
+                          "in": [
+                            970.0,
+                            1190.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 4,
+              "name": "bram cloak shade",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.2,
+                        "g": 0.3529412,
+                        "b": 0.22745098
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            800.0,
+                            1080.0
+                          ],
+                          "out": [
+                            925.0,
+                            1140.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            988.0,
+                            1438.0
+                          ],
+                          "in": [
+                            980.0,
+                            1280.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            860.0,
+                            1438.0
+                          ],
+                          "out": [
+                            860.0,
+                            1300.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            780.0,
+                            1100.0
+                          ],
+                          "in": [
+                            835.0,
+                            1180.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 5,
+              "name": "bram strap",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.41960785,
+                        "g": 0.2901961,
+                        "b": 0.16862746
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.23137255,
+                        "g": 0.14117648,
+                        "b": 0.08627451
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            400.0,
+                            1438.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            770.0,
+                            1196.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            812.0,
+                            1240.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            520.0,
+                            1438.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 6,
+              "name": "bram neck",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8862745,
+                        "g": 0.70980394,
+                        "b": 0.57254905
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            520.0,
+                            850.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            508.0,
+                            1075.0
+                          ],
+                          "out": [
+                            560.0,
+                            1110.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            708.0,
+                            1075.0
+                          ],
+                          "in": [
+                            660.0,
+                            1110.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            702.0,
+                            940.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 7,
+              "name": "bram neck shadow",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.78039217,
+                        "g": 0.5882353,
+                        "b": 0.4392157
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            519.0,
+                            870.0
+                          ],
+                          "out": [
+                            580.0,
+                            945.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            702.0,
+                            968.0
+                          ],
+                          "in": [
+                            650.0,
+                            972.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            704.0,
+                            1010.0
+                          ],
+                          "out": [
+                            640.0,
+                            1020.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            515.0,
+                            935.0
+                          ],
+                          "in": [
+                            560.0,
+                            990.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 8,
+              "name": "bram collar",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.30980393,
+                        "g": 0.50980395,
+                        "b": 0.34117648
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.12156863,
+                        "g": 0.22745098,
+                        "b": 0.14117648
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            470.0,
+                            1004.0
+                          ],
+                          "in": [
+                            540.0,
+                            1074.0
+                          ],
+                          "out": [
+                            430.0,
+                            1085.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            316.0,
+                            1162.0
+                          ],
+                          "in": [
+                            370.0,
+                            1140.0
+                          ],
+                          "out": [
+                            470.0,
+                            1214.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            702.0,
+                            1132.0
+                          ],
+                          "in": [
+                            640.0,
+                            1196.0
+                          ],
+                          "out": [
+                            760.0,
+                            1184.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            926.0,
+                            1152.0
+                          ],
+                          "in": [
+                            862.0,
+                            1186.0
+                          ],
+                          "out": [
+                            872.0,
+                            1110.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            744.0,
+                            996.0
+                          ],
+                          "in": [
+                            792.0,
+                            1062.0
+                          ],
+                          "out": [
+                            700.0,
+                            1066.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 9,
+              "name": "bram clasp",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.78039217,
+                        "g": 0.6156863,
+                        "b": 0.30980393
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.41960785,
+                        "g": 0.2901961,
+                        "b": 0.16862746
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            676.0,
+                            1133.0
+                          ],
+                          "in": [
+                            676.0,
+                            1147.9116882454314
+                          ],
+                          "out": [
+                            676.0,
+                            1118.0883117545686
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            703.0,
+                            1106.0
+                          ],
+                          "in": [
+                            688.0883117545686,
+                            1106.0
+                          ],
+                          "out": [
+                            717.9116882454314,
+                            1106.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            730.0,
+                            1133.0
+                          ],
+                          "in": [
+                            730.0,
+                            1118.0883117545686
+                          ],
+                          "out": [
+                            730.0,
+                            1147.9116882454314
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            703.0,
+                            1160.0
+                          ],
+                          "in": [
+                            717.9116882454314,
+                            1160.0
+                          ],
+                          "out": [
+                            688.0883117545686,
+                            1160.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 54.0,
+                  "h": 54.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    676.0,
+                    1106.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 10,
+              "name": "bram ear",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9647059,
+                        "g": 0.8235294,
+                        "b": 0.6901961
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            470.0,
+                            628.0
+                          ],
+                          "out": [
+                            430.0,
+                            616.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            424.0,
+                            712.0
+                          ],
+                          "in": [
+                            412.0,
+                            660.0
+                          ],
+                          "out": [
+                            432.0,
+                            748.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            472.0,
+                            746.0
+                          ],
+                          "in": [
+                            456.0,
+                            762.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 11,
+              "name": "bram face",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9647059,
+                        "g": 0.8235294,
+                        "b": 0.6901961
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            462.0,
+                            540.0
+                          ],
+                          "in": [
+                            465.0,
+                            480.0
+                          ],
+                          "out": [
+                            455.0,
+                            640.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            510.0,
+                            850.0
+                          ],
+                          "in": [
+                            462.0,
+                            760.0
+                          ],
+                          "out": [
+                            560.0,
+                            920.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            700.0,
+                            968.0
+                          ],
+                          "in": [
+                            640.0,
+                            965.0
+                          ],
+                          "out": [
+                            740.0,
+                            968.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            792.0,
+                            860.0
+                          ],
+                          "in": [
+                            770.0,
+                            920.0
+                          ],
+                          "out": [
+                            808.0,
+                            815.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            806.0,
+                            725.0
+                          ],
+                          "in": [
+                            818.0,
+                            770.0
+                          ],
+                          "out": [
+                            800.0,
+                            700.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            804.0,
+                            650.0
+                          ],
+                          "in": [
+                            796.0,
+                            680.0
+                          ],
+                          "out": [
+                            812.0,
+                            600.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            780.0,
+                            460.0
+                          ],
+                          "in": [
+                            806.0,
+                            520.0
+                          ],
+                          "out": [
+                            740.0,
+                            380.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            520.0,
+                            400.0
+                          ],
+                          "in": [
+                            600.0,
+                            350.0
+                          ],
+                          "out": [
+                            480.0,
+                            430.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 12,
+              "name": "bram face shade",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9098039,
+                        "g": 0.7411765,
+                        "b": 0.59607846
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            466.0,
+                            600.0
+                          ],
+                          "out": [
+                            460.0,
+                            700.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            512.0,
+                            850.0
+                          ],
+                          "in": [
+                            472.0,
+                            780.0
+                          ],
+                          "out": [
+                            545.0,
+                            892.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            610.0,
+                            938.0
+                          ],
+                          "in": [
+                            575.0,
+                            916.0
+                          ],
+                          "out": [
+                            545.0,
+                            850.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            504.0,
+                            600.0
+                          ],
+                          "in": [
+                            505.0,
+                            760.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 13,
+              "name": "bram fringe",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.65882355,
+                        "g": 0.27058825,
+                        "b": 0.16470589
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.3529412,
+                        "g": 0.12156863,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            452.0,
+                            560.0
+                          ],
+                          "in": [
+                            448.0,
+                            450.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            470.0,
+                            664.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            502.0,
+                            566.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            534.0,
+                            646.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            572.0,
+                            552.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            612.0,
+                            654.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            652.0,
+                            546.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            700.0,
+                            642.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            732.0,
+                            540.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            776.0,
+                            622.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            792.0,
+                            520.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            814.0,
+                            592.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            818.0,
+                            470.0
+                          ],
+                          "out": [
+                            792.0,
+                            380.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            540.0,
+                            350.0
+                          ],
+                          "in": [
+                            650.0,
+                            328.0
+                          ],
+                          "out": [
+                            480.0,
+                            370.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 14,
+              "name": "bram hair light",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8117647,
+                        "g": 0.41960785,
+                        "b": 0.28235295
+                      }
+                    },
+                    "width": 15.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            520.0,
+                            412.0
+                          ],
+                          "out": [
+                            600.0,
+                            372.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            770.0,
+                            432.0
+                          ],
+                          "in": [
+                            700.0,
+                            380.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 15,
+              "name": "bram eye whites",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 1.0,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            545.0,
+                            702.0
+                          ],
+                          "in": [
+                            570.0,
+                            720.0
+                          ],
+                          "out": [
+                            570.0,
+                            674.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            652.0,
+                            694.0
+                          ],
+                          "in": [
+                            625.0,
+                            670.0
+                          ],
+                          "out": [
+                            625.0,
+                            718.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            722.0,
+                            694.0
+                          ],
+                          "in": [
+                            738.0,
+                            716.0
+                          ],
+                          "out": [
+                            738.0,
+                            672.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            794.0,
+                            692.0
+                          ],
+                          "in": [
+                            775.0,
+                            670.0
+                          ],
+                          "out": [
+                            775.0,
+                            714.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 16,
+              "name": "bram iris near",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.30980393,
+                        "g": 0.5411765,
+                        "b": 0.24705882
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.12156863,
+                        "g": 0.22745098,
+                        "b": 0.14117648
+                      }
+                    },
+                    "width": 4.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            586.0,
+                            696.0
+                          ],
+                          "in": [
+                            586.0,
+                            709.2548339959391
+                          ],
+                          "out": [
+                            586.0,
+                            682.7451660040609
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            608.0,
+                            672.0
+                          ],
+                          "in": [
+                            595.8497355037225,
+                            672.0
+                          ],
+                          "out": [
+                            620.1502644962775,
+                            672.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            630.0,
+                            696.0
+                          ],
+                          "in": [
+                            630.0,
+                            682.7451660040609
+                          ],
+                          "out": [
+                            630.0,
+                            709.2548339959391
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            608.0,
+                            720.0
+                          ],
+                          "in": [
+                            620.1502644962775,
+                            720.0
+                          ],
+                          "out": [
+                            595.8497355037225,
+                            720.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 44.0,
+                  "h": 48.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    586.0,
+                    672.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 17,
+              "name": "bram iris far",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.30980393,
+                        "g": 0.5411765,
+                        "b": 0.24705882
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.12156863,
+                        "g": 0.22745098,
+                        "b": 0.14117648
+                      }
+                    },
+                    "width": 4.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            750.0,
+                            693.0
+                          ],
+                          "in": [
+                            750.0,
+                            705.7025492461082
+                          ],
+                          "out": [
+                            750.0,
+                            680.2974507538918
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            767.0,
+                            670.0
+                          ],
+                          "in": [
+                            757.6111592528765,
+                            670.0
+                          ],
+                          "out": [
+                            776.3888407471235,
+                            670.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            784.0,
+                            693.0
+                          ],
+                          "in": [
+                            784.0,
+                            680.2974507538918
+                          ],
+                          "out": [
+                            784.0,
+                            705.7025492461082
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            767.0,
+                            716.0
+                          ],
+                          "in": [
+                            776.3888407471235,
+                            716.0
+                          ],
+                          "out": [
+                            757.6111592528765,
+                            716.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 34.0,
+                  "h": 46.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    750.0,
+                    670.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 18,
+              "name": "bram pupils",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.08627451,
+                        "g": 0.14901961,
+                        "b": 0.05882353
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            601.0,
+                            696.0
+                          ],
+                          "in": [
+                            601.0,
+                            689.3725830020305
+                          ],
+                          "out": [
+                            601.0,
+                            702.6274169979695
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            611.0,
+                            708.0
+                          ],
+                          "in": [
+                            605.4771525016921,
+                            708.0
+                          ],
+                          "out": [
+                            616.5228474983079,
+                            708.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            621.0,
+                            696.0
+                          ],
+                          "in": [
+                            621.0,
+                            702.6274169979695
+                          ],
+                          "out": [
+                            621.0,
+                            689.3725830020305
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            611.0,
+                            684.0
+                          ],
+                          "in": [
+                            616.5228474983079,
+                            684.0
+                          ],
+                          "out": [
+                            605.4771525016921,
+                            684.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            761.0,
+                            693.0
+                          ],
+                          "in": [
+                            761.0,
+                            686.9248677518613
+                          ],
+                          "out": [
+                            761.0,
+                            699.0751322481387
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            769.0,
+                            704.0
+                          ],
+                          "in": [
+                            764.5817220013537,
+                            704.0
+                          ],
+                          "out": [
+                            773.4182779986463,
+                            704.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            777.0,
+                            693.0
+                          ],
+                          "in": [
+                            777.0,
+                            699.0751322481387
+                          ],
+                          "out": [
+                            777.0,
+                            686.9248677518613
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            769.0,
+                            682.0
+                          ],
+                          "in": [
+                            773.4182779986463,
+                            682.0
+                          ],
+                          "out": [
+                            764.5817220013537,
+                            682.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 19,
+              "name": "bram lashes",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.23137255,
+                        "g": 0.101960786,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 10.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            538.0,
+                            704.0
+                          ],
+                          "out": [
+                            564.0,
+                            670.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            658.0,
+                            692.0
+                          ],
+                          "in": [
+                            630.0,
+                            664.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            716.0,
+                            696.0
+                          ],
+                          "out": [
+                            736.0,
+                            666.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            798.0,
+                            690.0
+                          ],
+                          "in": [
+                            778.0,
+                            664.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 20,
+              "name": "bram brows",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.3529412,
+                        "g": 0.12156863,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 14.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            528.0,
+                            630.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            656.0,
+                            660.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            802.0,
+                            636.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            716.0,
+                            660.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 21,
+              "name": "bram nose",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0,
+                    "cap": "Round",
+                    "join": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            708.0,
+                            722.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            730.0,
+                            784.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            704.0,
+                            792.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 22,
+              "name": "bram mouth",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 1.0,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.3529412,
+                        "g": 0.12156863,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            654.0,
+                            862.0
+                          ],
+                          "in": [
+                            690.0,
+                            886.0
+                          ],
+                          "out": [
+                            690.0,
+                            846.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            756.0,
+                            858.0
+                          ],
+                          "in": [
+                            730.0,
+                            848.0
+                          ],
+                          "out": [
+                            736.0,
+                            884.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 23,
+              "name": "bram teeth line",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.3529412,
+                        "g": 0.12156863,
+                        "b": 0.0627451
+                      }
+                    },
+                    "width": 4.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            668.0,
+                            866.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            744.0,
+                            863.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 24,
+              "name": "bram freckles",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8862745,
+                        "g": 0.627451,
+                        "b": 0.49411765
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            552.0,
+                            762.0
+                          ],
+                          "in": [
+                            552.0,
+                            759.238576250846
+                          ],
+                          "out": [
+                            552.0,
+                            764.761423749154
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            560.0,
+                            767.0
+                          ],
+                          "in": [
+                            555.5817220013537,
+                            767.0
+                          ],
+                          "out": [
+                            564.4182779986463,
+                            767.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            568.0,
+                            762.0
+                          ],
+                          "in": [
+                            568.0,
+                            764.761423749154
+                          ],
+                          "out": [
+                            568.0,
+                            759.238576250846
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            560.0,
+                            757.0
+                          ],
+                          "in": [
+                            564.4182779986463,
+                            757.0
+                          ],
+                          "out": [
+                            555.5817220013537,
+                            757.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            578.0,
+                            776.0
+                          ],
+                          "in": [
+                            578.0,
+                            773.238576250846
+                          ],
+                          "out": [
+                            578.0,
+                            778.761423749154
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            586.0,
+                            781.0
+                          ],
+                          "in": [
+                            581.5817220013537,
+                            781.0
+                          ],
+                          "out": [
+                            590.4182779986463,
+                            781.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            594.0,
+                            776.0
+                          ],
+                          "in": [
+                            594.0,
+                            778.761423749154
+                          ],
+                          "out": [
+                            594.0,
+                            773.238576250846
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            586.0,
+                            771.0
+                          ],
+                          "in": [
+                            590.4182779986463,
+                            771.0
+                          ],
+                          "out": [
+                            581.5817220013537,
+                            771.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            534.0,
+                            780.0
+                          ],
+                          "in": [
+                            534.0,
+                            777.238576250846
+                          ],
+                          "out": [
+                            534.0,
+                            782.761423749154
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            542.0,
+                            785.0
+                          ],
+                          "in": [
+                            537.5817220013537,
+                            785.0
+                          ],
+                          "out": [
+                            546.4182779986463,
+                            785.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            550.0,
+                            780.0
+                          ],
+                          "in": [
+                            550.0,
+                            782.761423749154
+                          ],
+                          "out": [
+                            550.0,
+                            777.238576250846
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            542.0,
+                            775.0
+                          ],
+                          "in": [
+                            546.4182779986463,
+                            775.0
+                          ],
+                          "out": [
+                            537.5817220013537,
+                            775.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            752.0,
+                            766.0
+                          ],
+                          "in": [
+                            752.0,
+                            763.238576250846
+                          ],
+                          "out": [
+                            752.0,
+                            768.761423749154
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            759.0,
+                            771.0
+                          ],
+                          "in": [
+                            755.1340067511844,
+                            771.0
+                          ],
+                          "out": [
+                            762.8659932488156,
+                            771.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            766.0,
+                            766.0
+                          ],
+                          "in": [
+                            766.0,
+                            768.761423749154
+                          ],
+                          "out": [
+                            766.0,
+                            763.238576250846
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            759.0,
+                            761.0
+                          ],
+                          "in": [
+                            762.8659932488156,
+                            761.0
+                          ],
+                          "out": [
+                            755.1340067511844,
+                            761.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            772.0,
+                            780.0
+                          ],
+                          "in": [
+                            772.0,
+                            777.238576250846
+                          ],
+                          "out": [
+                            772.0,
+                            782.761423749154
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            778.0,
+                            785.0
+                          ],
+                          "in": [
+                            774.6862915010153,
+                            785.0
+                          ],
+                          "out": [
+                            781.3137084989847,
+                            785.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            784.0,
+                            780.0
+                          ],
+                          "in": [
+                            784.0,
+                            782.761423749154
+                          ],
+                          "out": [
+                            784.0,
+                            777.238576250846
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            778.0,
+                            775.0
+                          ],
+                          "in": [
+                            781.3137084989847,
+                            775.0
+                          ],
+                          "out": [
+                            774.6862915010153,
+                            775.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 25,
+              "name": "bram sweat",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.7490196,
+                        "g": 0.8901961,
+                        "b": 0.9607843
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.35686275,
+                        "g": 0.654902,
+                        "b": 0.8117647
+                      }
+                    },
+                    "width": 5.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            852.0,
+                            548.0
+                          ],
+                          "in": [
+                            828.0,
+                            590.0
+                          ],
+                          "out": [
+                            876.0,
+                            590.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            852.0,
+                            628.0
+                          ],
+                          "in": [
+                            878.0,
+                            622.0
+                          ],
+                          "out": [
+                            826.0,
+                            622.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": 26,
+              "name": "dorn hair back",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.78039217,
+                        "g": 0.6156863,
+                        "b": 0.30980393
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.43137255,
+                        "g": 0.30980393,
+                        "b": 0.10980392
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2030.0,
+                            800.0
+                          ],
+                          "out": [
+                            2084.0,
+                            760.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2100.0,
+                            500.0
+                          ],
+                          "in": [
+                            2118.0,
+                            640.0
+                          ],
+                          "out": [
+                            2084.0,
+                            380.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1900.0,
+                            280.0
+                          ],
+                          "in": [
+                            2000.0,
+                            300.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1860.0,
+                            420.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2030.0,
+                            560.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 27,
+              "name": "dorn coat",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.13333334,
+                        "b": 0.2
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.23137255,
+                        "g": 0.078431375,
+                        "b": 0.1254902
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2370.0,
+                            1440.0
+                          ],
+                          "out": [
+                            2370.0,
+                            1210.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2020.0,
+                            1040.0
+                          ],
+                          "in": [
+                            2210.0,
+                            1085.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1780.0,
+                            1040.0
+                          ],
+                          "out": [
+                            1630.0,
+                            1070.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1510.0,
+                            1440.0
+                          ],
+                          "in": [
+                            1530.0,
+                            1190.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 28,
+              "name": "dorn coat shade",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.37254903,
+                        "g": 0.09411765,
+                        "b": 0.14901961
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1700.0,
+                            1080.0
+                          ],
+                          "out": [
+                            1575.0,
+                            1140.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1512.0,
+                            1438.0
+                          ],
+                          "in": [
+                            1520.0,
+                            1280.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1640.0,
+                            1438.0
+                          ],
+                          "out": [
+                            1640.0,
+                            1300.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1720.0,
+                            1100.0
+                          ],
+                          "in": [
+                            1665.0,
+                            1180.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 29,
+              "name": "dorn chain",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8509804,
+                        "g": 0.65882355,
+                        "b": 0.22745098
+                      }
+                    },
+                    "width": 12.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1950.0,
+                            1290.0
+                          ],
+                          "out": [
+                            1890.0,
+                            1392.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1620.0,
+                            1268.0
+                          ],
+                          "in": [
+                            1720.0,
+                            1392.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 30,
+              "name": "dorn pendant",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9411765,
+                        "g": 0.78431374,
+                        "b": 0.30588236
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.5411765,
+                        "g": 0.41568628,
+                        "b": 0.1254902
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1804.0,
+                            1365.0
+                          ],
+                          "in": [
+                            1804.0,
+                            1382.1208272447545
+                          ],
+                          "out": [
+                            1804.0,
+                            1347.8791727552455
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1773.0,
+                            1334.0
+                          ],
+                          "in": [
+                            1790.1208272447545,
+                            1334.0
+                          ],
+                          "out": [
+                            1755.8791727552455,
+                            1334.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1742.0,
+                            1365.0
+                          ],
+                          "in": [
+                            1742.0,
+                            1347.8791727552455
+                          ],
+                          "out": [
+                            1742.0,
+                            1382.1208272447545
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1773.0,
+                            1396.0
+                          ],
+                          "in": [
+                            1755.8791727552455,
+                            1396.0
+                          ],
+                          "out": [
+                            1790.1208272447545,
+                            1396.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 62.0,
+                  "h": 62.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1804.0,
+                    1334.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 31,
+              "name": "dorn neck",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8901961,
+                        "g": 0.69411767,
+                        "b": 0.5372549
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1980.0,
+                            850.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1992.0,
+                            1075.0
+                          ],
+                          "out": [
+                            1940.0,
+                            1110.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1792.0,
+                            1075.0
+                          ],
+                          "in": [
+                            1840.0,
+                            1110.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1798.0,
+                            940.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 32,
+              "name": "dorn neck shadow",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.7882353,
+                        "g": 0.56078434,
+                        "b": 0.40784314
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1981.0,
+                            870.0
+                          ],
+                          "out": [
+                            1920.0,
+                            945.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1798.0,
+                            968.0
+                          ],
+                          "in": [
+                            1850.0,
+                            972.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1796.0,
+                            1030.0
+                          ],
+                          "out": [
+                            1860.0,
+                            1040.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1986.0,
+                            950.0
+                          ],
+                          "in": [
+                            1940.0,
+                            1010.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 33,
+              "name": "dorn fur collar",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9372549,
+                        "g": 0.8862745,
+                        "b": 0.76862746
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.5411765,
+                        "g": 0.45882353,
+                        "b": 0.3137255
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2020.0,
+                            1000.0
+                          ],
+                          "in": [
+                            1980.0,
+                            1050.0
+                          ],
+                          "out": [
+                            2080.0,
+                            1060.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2250.0,
+                            1160.0
+                          ],
+                          "in": [
+                            2170.0,
+                            1120.0
+                          ],
+                          "out": [
+                            2200.0,
+                            1230.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2030.0,
+                            1280.0
+                          ],
+                          "in": [
+                            2120.0,
+                            1270.0
+                          ],
+                          "out": [
+                            1940.0,
+                            1250.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1800.0,
+                            1150.0
+                          ],
+                          "in": [
+                            1850.0,
+                            1200.0
+                          ],
+                          "out": [
+                            1760.0,
+                            1200.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1620.0,
+                            1250.0
+                          ],
+                          "in": [
+                            1700.0,
+                            1240.0
+                          ],
+                          "out": [
+                            1580.0,
+                            1210.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1550.0,
+                            1130.0
+                          ],
+                          "in": [
+                            1560.0,
+                            1170.0
+                          ],
+                          "out": [
+                            1620.0,
+                            1100.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1750.0,
+                            990.0
+                          ],
+                          "in": [
+                            1700.0,
+                            1050.0
+                          ],
+                          "out": [
+                            1780.0,
+                            1060.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1810.0,
+                            1100.0
+                          ],
+                          "in": [
+                            1800.0,
+                            1090.0
+                          ],
+                          "out": [
+                            1900.0,
+                            1090.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 34,
+              "name": "dorn fur ticks",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.72156864,
+                        "g": 0.654902,
+                        "b": 0.49411765
+                      }
+                    },
+                    "width": 7.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2120.0,
+                            1150.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2090.0,
+                            1190.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2050.0,
+                            1180.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2030.0,
+                            1225.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1940.0,
+                            1170.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1930.0,
+                            1215.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1720.0,
+                            1130.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1700.0,
+                            1170.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1650.0,
+                            1150.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1620.0,
+                            1185.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 35,
+              "name": "dorn ear",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9490196,
+                        "g": 0.7882353,
+                        "b": 0.627451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2030.0,
+                            628.0
+                          ],
+                          "out": [
+                            2070.0,
+                            616.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2076.0,
+                            712.0
+                          ],
+                          "in": [
+                            2088.0,
+                            660.0
+                          ],
+                          "out": [
+                            2068.0,
+                            748.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2028.0,
+                            746.0
+                          ],
+                          "in": [
+                            2044.0,
+                            762.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 36,
+              "name": "dorn face",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9490196,
+                        "g": 0.7882353,
+                        "b": 0.627451
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2038.0,
+                            540.0
+                          ],
+                          "in": [
+                            2035.0,
+                            480.0
+                          ],
+                          "out": [
+                            2045.0,
+                            640.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1990.0,
+                            850.0
+                          ],
+                          "in": [
+                            2038.0,
+                            760.0
+                          ],
+                          "out": [
+                            1940.0,
+                            920.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1800.0,
+                            968.0
+                          ],
+                          "in": [
+                            1860.0,
+                            965.0
+                          ],
+                          "out": [
+                            1760.0,
+                            968.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1708.0,
+                            860.0
+                          ],
+                          "in": [
+                            1730.0,
+                            920.0
+                          ],
+                          "out": [
+                            1692.0,
+                            815.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1694.0,
+                            725.0
+                          ],
+                          "in": [
+                            1682.0,
+                            770.0
+                          ],
+                          "out": [
+                            1700.0,
+                            700.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1696.0,
+                            650.0
+                          ],
+                          "in": [
+                            1704.0,
+                            680.0
+                          ],
+                          "out": [
+                            1688.0,
+                            600.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1720.0,
+                            460.0
+                          ],
+                          "in": [
+                            1694.0,
+                            520.0
+                          ],
+                          "out": [
+                            1760.0,
+                            380.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1980.0,
+                            400.0
+                          ],
+                          "in": [
+                            1900.0,
+                            350.0
+                          ],
+                          "out": [
+                            2020.0,
+                            430.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 37,
+              "name": "dorn beard",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.78039217,
+                        "g": 0.6156863,
+                        "b": 0.30980393
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.43137255,
+                        "g": 0.30980393,
+                        "b": 0.10980392
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2042.0,
+                            640.0
+                          ],
+                          "out": [
+                            2045.0,
+                            740.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1990.0,
+                            860.0
+                          ],
+                          "in": [
+                            2030.0,
+                            800.0
+                          ],
+                          "out": [
+                            1940.0,
+                            945.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1795.0,
+                            1004.0
+                          ],
+                          "in": [
+                            1860.0,
+                            1002.0
+                          ],
+                          "out": [
+                            1748.0,
+                            1002.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1700.0,
+                            872.0
+                          ],
+                          "in": [
+                            1718.0,
+                            940.0
+                          ],
+                          "out": [
+                            1688.0,
+                            830.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1692.0,
+                            745.0
+                          ],
+                          "in": [
+                            1682.0,
+                            790.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1708.0,
+                            760.0
+                          ],
+                          "out": [
+                            1710.0,
+                            820.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1765.0,
+                            915.0
+                          ],
+                          "in": [
+                            1730.0,
+                            880.0
+                          ],
+                          "out": [
+                            1800.0,
+                            935.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1900.0,
+                            890.0
+                          ],
+                          "in": [
+                            1860.0,
+                            925.0
+                          ],
+                          "out": [
+                            1950.0,
+                            850.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2000.0,
+                            650.0
+                          ],
+                          "in": [
+                            1985.0,
+                            760.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 38,
+              "name": "dorn earring",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9411765,
+                        "g": 0.78431374,
+                        "b": 0.30588236
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.43137255,
+                        "g": 0.30980393,
+                        "b": 0.10980392
+                      }
+                    },
+                    "width": 5.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2078.0,
+                            767.0
+                          ],
+                          "in": [
+                            2078.0,
+                            775.2842712474619
+                          ],
+                          "out": [
+                            2078.0,
+                            758.7157287525381
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            2063.0,
+                            752.0
+                          ],
+                          "in": [
+                            2071.284271247462,
+                            752.0
+                          ],
+                          "out": [
+                            2054.715728752538,
+                            752.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            2048.0,
+                            767.0
+                          ],
+                          "in": [
+                            2048.0,
+                            758.7157287525381
+                          ],
+                          "out": [
+                            2048.0,
+                            775.2842712474619
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            2063.0,
+                            782.0
+                          ],
+                          "in": [
+                            2054.715728752538,
+                            782.0
+                          ],
+                          "out": [
+                            2071.284271247462,
+                            782.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 30.0,
+                  "h": 30.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    2078.0,
+                    752.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 39,
+              "name": "dorn quiff",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8509804,
+                        "g": 0.69803923,
+                        "b": 0.37254903
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.43137255,
+                        "g": 0.30980393,
+                        "b": 0.10980392
+                      }
+                    },
+                    "width": 7.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            2045.0,
+                            600.0
+                          ],
+                          "out": [
+                            2060.0,
+                            450.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1850.0,
+                            250.0
+                          ],
+                          "in": [
+                            2000.0,
+                            300.0
+                          ],
+                          "out": [
+                            1720.0,
+                            215.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1630.0,
+                            440.0
+                          ],
+                          "in": [
+                            1620.0,
+                            300.0
+                          ],
+                          "out": [
+                            1632.0,
+                            470.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1664.0,
+                            520.0
+                          ],
+                          "in": [
+                            1650.0,
+                            500.0
+                          ],
+                          "out": [
+                            1660.0,
+                            470.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1760.0,
+                            440.0
+                          ],
+                          "in": [
+                            1700.0,
+                            440.0
+                          ],
+                          "out": [
+                            1860.0,
+                            440.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            2000.0,
+                            560.0
+                          ],
+                          "in": [
+                            1960.0,
+                            480.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            2024.0,
+                            650.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 40,
+              "name": "dorn hair light",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9372549,
+                        "g": 0.8392157,
+                        "b": 0.5686275
+                      }
+                    },
+                    "width": 15.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1940.0,
+                            330.0
+                          ],
+                          "out": [
+                            1850.0,
+                            280.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1680.0,
+                            350.0
+                          ],
+                          "in": [
+                            1740.0,
+                            290.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 41,
+              "name": "dorn hair strand",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.72156864,
+                        "g": 0.56078434,
+                        "b": 0.24705882
+                      }
+                    },
+                    "width": 6.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1974.0,
+                            520.0
+                          ],
+                          "out": [
+                            1934.0,
+                            452.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1770.0,
+                            404.0
+                          ],
+                          "in": [
+                            1854.0,
+                            412.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 42,
+              "name": "dorn brows",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.5411765,
+                        "g": 0.41568628,
+                        "b": 0.1254902
+                      }
+                    },
+                    "width": 13.0,
+                    "cap": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1960.0,
+                            640.0
+                          ],
+                          "out": [
+                            1925.0,
+                            612.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1844.0,
+                            630.0
+                          ],
+                          "in": [
+                            1875.0,
+                            612.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1784.0,
+                            630.0
+                          ],
+                          "out": [
+                            1760.0,
+                            610.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1698.0,
+                            628.0
+                          ],
+                          "in": [
+                            1724.0,
+                            610.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 43,
+              "name": "dorn eyes",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.23137255,
+                        "g": 0.14117648,
+                        "b": 0.08627451
+                      }
+                    },
+                    "width": 10.0,
+                    "cap": "Round",
+                    "join": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1966.0,
+                            692.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1952.0,
+                            704.0
+                          ],
+                          "out": [
+                            1926.0,
+                            664.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1848.0,
+                            704.0
+                          ],
+                          "in": [
+                            1874.0,
+                            664.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    },
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1778.0,
+                            700.0
+                          ],
+                          "out": [
+                            1762.0,
+                            668.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1706.0,
+                            698.0
+                          ],
+                          "in": [
+                            1722.0,
+                            668.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 44,
+              "name": "dorn blush near",
+              "opacity": 0.6,
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9411765,
+                        "g": 0.64705884,
+                        "b": 0.56078434
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1980.0,
+                            762.0
+                          ],
+                          "in": [
+                            1980.0,
+                            771.9411254969543
+                          ],
+                          "out": [
+                            1980.0,
+                            752.0588745030457
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1938.0,
+                            744.0
+                          ],
+                          "in": [
+                            1961.1959594928933,
+                            744.0
+                          ],
+                          "out": [
+                            1914.8040405071067,
+                            744.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1896.0,
+                            762.0
+                          ],
+                          "in": [
+                            1896.0,
+                            752.0588745030457
+                          ],
+                          "out": [
+                            1896.0,
+                            771.9411254969543
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1938.0,
+                            780.0
+                          ],
+                          "in": [
+                            1914.8040405071067,
+                            780.0
+                          ],
+                          "out": [
+                            1961.1959594928933,
+                            780.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 84.0,
+                  "h": 36.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1980.0,
+                    744.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 45,
+              "name": "dorn blush far",
+              "opacity": 0.6,
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.9411765,
+                        "g": 0.64705884,
+                        "b": 0.56078434
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1746.0,
+                            756.0
+                          ],
+                          "in": [
+                            1746.0,
+                            764.8365559972927
+                          ],
+                          "out": [
+                            1746.0,
+                            747.1634440027073
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1724.0,
+                            740.0
+                          ],
+                          "in": [
+                            1736.1502644962775,
+                            740.0
+                          ],
+                          "out": [
+                            1711.8497355037225,
+                            740.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1702.0,
+                            756.0
+                          ],
+                          "in": [
+                            1702.0,
+                            747.1634440027073
+                          ],
+                          "out": [
+                            1702.0,
+                            764.8365559972927
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1724.0,
+                            772.0
+                          ],
+                          "in": [
+                            1711.8497355037225,
+                            772.0
+                          ],
+                          "out": [
+                            1736.1502644962775,
+                            772.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 44.0,
+                  "h": 32.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1746.0,
+                    740.0
+                  ]
+                }
+              }
+            },
+            {
+              "id": 46,
+              "name": "dorn nose",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "none"
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.2901961,
+                        "b": 0.19607843
+                      }
+                    },
+                    "width": 6.0,
+                    "cap": "Round",
+                    "join": "Round"
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1792.0,
+                            722.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1770.0,
+                            784.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1796.0,
+                            792.0
+                          ]
+                        }
+                      ],
+                      "closed": false
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 47,
+              "name": "dorn mouth",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.47843137,
+                        "g": 0.13333334,
+                        "b": 0.2
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.23137255,
+                        "g": 0.14117648,
+                        "b": 0.08627451
+                      }
+                    },
+                    "width": 6.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1890.0,
+                            812.0
+                          ],
+                          "in": [
+                            1885.0,
+                            882.0
+                          ],
+                          "out": [
+                            1840.0,
+                            842.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1726.0,
+                            806.0
+                          ],
+                          "in": [
+                            1770.0,
+                            838.0
+                          ],
+                          "out": [
+                            1726.0,
+                            882.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1808.0,
+                            918.0
+                          ],
+                          "in": [
+                            1768.0,
+                            918.0
+                          ],
+                          "out": [
+                            1850.0,
+                            918.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 48,
+              "name": "dorn teeth",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 1.0,
+                        "g": 1.0,
+                        "b": 1.0
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1876.0,
+                            824.0
+                          ],
+                          "out": [
+                            1835.0,
+                            848.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1734.0,
+                            818.0
+                          ],
+                          "in": [
+                            1772.0,
+                            845.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1738.0,
+                            848.0
+                          ],
+                          "out": [
+                            1775.0,
+                            866.0
+                          ]
+                        },
+                        {
+                          "p": [
+                            1870.0,
+                            852.0
+                          ],
+                          "in": [
+                            1835.0,
+                            868.0
+                          ]
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                }
+              },
+              "port_frame": [
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "id": 49,
+              "name": "dorn tongue",
+              "appearance": {
+                "items": [
+                  {
+                    "kind": "fill",
+                    "paint": {
+                      "type": "solid",
+                      "color": {
+                        "model": "rgb",
+                        "r": 0.8784314,
+                        "g": 0.41568628,
+                        "b": 0.41568628
+                      }
+                    }
+                  },
+                  {
+                    "kind": "stroke",
+                    "paint": {
+                      "type": "none"
+                    },
+                    "width": 0.0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "path",
+                "path": {
+                  "subpaths": [
+                    {
+                      "anchors": [
+                        {
+                          "p": [
+                            1844.0,
+                            894.0
+                          ],
+                          "in": [
+                            1844.0,
+                            902.8365559972927
+                          ],
+                          "out": [
+                            1844.0,
+                            885.1634440027073
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1806.0,
+                            878.0
+                          ],
+                          "in": [
+                            1826.9868204935701,
+                            878.0
+                          ],
+                          "out": [
+                            1785.0131795064299,
+                            878.0
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1768.0,
+                            894.0
+                          ],
+                          "in": [
+                            1768.0,
+                            885.1634440027073
+                          ],
+                          "out": [
+                            1768.0,
+                            902.8365559972927
+                          ],
+                          "kind": "Smooth"
+                        },
+                        {
+                          "p": [
+                            1806.0,
+                            910.0
+                          ],
+                          "in": [
+                            1785.0131795064299,
+                            910.0
+                          ],
+                          "out": [
+                            1826.9868204935701,
+                            910.0
+                          ],
+                          "kind": "Smooth"
+                        }
+                      ],
+                      "closed": true
+                    }
+                  ]
+                },
+                "live": {
+                  "shape": "ellipse",
+                  "w": 76.0,
+                  "h": 32.0,
+                  "pie": [
+                    0.0,
+                    360.0
+                  ],
+                  "xf": [
+                    -1.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    1844.0,
+                    878.0
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "swatches": [
+      {
+        "name": "[None]",
+        "paint": {
+          "type": "none"
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "White",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Black",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.0,
+            "g": 0.0,
+            "b": 0.0
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Red",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.92941177,
+            "g": 0.10980392,
+            "b": 0.14117648
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Orange Red",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.94509804,
+            "g": 0.3529412,
+            "b": 0.14117648
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Orange",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.96862745,
+            "g": 0.5764706,
+            "b": 0.11764706
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Amber",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.9843137,
+            "g": 0.6901961,
+            "b": 0.23137255
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Yellow",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.9882353,
+            "g": 0.93333334,
+            "b": 0.12941177
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Yellow Green",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.8509804,
+            "g": 0.8784314,
+            "b": 0.12941177
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Lime",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.54901963,
+            "g": 0.7764706,
+            "b": 0.24705882
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Green",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.22352941,
+            "g": 0.70980394,
+            "b": 0.2901961
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Emerald",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.0,
+            "g": 0.57254905,
+            "b": 0.27058825
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Teal",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.0,
+            "g": 0.40784314,
+            "b": 0.21568628
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Aqua",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.13333334,
+            "g": 0.70980394,
+            "b": 0.4509804
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Cyan Green",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.0,
+            "g": 0.6627451,
+            "b": 0.6156863
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Cyan",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.16078432,
+            "g": 0.67058825,
+            "b": 0.8862745
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Azure",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.0,
+            "g": 0.44313726,
+            "b": 0.7372549
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Blue",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.18039216,
+            "g": 0.19215687,
+            "b": 0.57254905
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Indigo",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.105882354,
+            "g": 0.078431375,
+            "b": 0.39215687
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Violet",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.4,
+            "g": 0.1764706,
+            "b": 0.5686275
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Purple",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.5764706,
+            "g": 0.15294118,
+            "b": 0.56078434
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Magenta",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.61960787,
+            "g": 0.0,
+            "b": 0.3647059
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Rose",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.83137256,
+            "g": 0.078431375,
+            "b": 0.3529412
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Pink",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.92941177,
+            "g": 0.11764706,
+            "b": 0.4745098
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Brown",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.78039217,
+            "g": 0.69803923,
+            "b": 0.6
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Tan",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.6,
+            "g": 0.5254902,
+            "b": 0.45882353
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Coffee",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.4509804,
+            "g": 0.3882353,
+            "b": 0.34117648
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Chocolate",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.3254902,
+            "g": 0.2784314,
+            "b": 0.25490198
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Sand",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.7764706,
+            "g": 0.6117647,
+            "b": 0.42745098
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Copper",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.6509804,
+            "g": 0.4862745,
+            "b": 0.32156864
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Rust",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.54901963,
+            "g": 0.38431373,
+            "b": 0.22352941
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Walnut",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.45882353,
+            "g": 0.29803923,
+            "b": 0.14117648
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Espresso",
+        "paint": {
+          "type": "solid",
+          "color": {
+            "model": "rgb",
+            "r": 0.3764706,
+            "g": 0.21960784,
+            "b": 0.07450981
+          }
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "White, Black",
+        "paint": {
+          "type": "gradient",
+          "gradient": {
+            "kind": "Linear",
+            "stops": [
+              {
+                "offset": 0.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              },
+              {
+                "offset": 1.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.0,
+                  "g": 0.0,
+                  "b": 0.0
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              }
+            ]
+          },
+          "angle": 0.0
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Radial White, Black",
+        "paint": {
+          "type": "gradient",
+          "gradient": {
+            "kind": "Radial",
+            "stops": [
+              {
+                "offset": 0.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              },
+              {
+                "offset": 1.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.0,
+                  "g": 0.0,
+                  "b": 0.0
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              }
+            ]
+          },
+          "angle": 0.0
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Sunset",
+        "paint": {
+          "type": "gradient",
+          "gradient": {
+            "kind": "Linear",
+            "stops": [
+              {
+                "offset": 0.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.9843137,
+                  "g": 0.6901961,
+                  "b": 0.23137255
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              },
+              {
+                "offset": 1.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.83137256,
+                  "g": 0.078431375,
+                  "b": 0.3529412
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              }
+            ]
+          },
+          "angle": 0.0
+        },
+        "global": false,
+        "spot": false
+      },
+      {
+        "name": "Ocean",
+        "paint": {
+          "type": "gradient",
+          "gradient": {
+            "kind": "Linear",
+            "stops": [
+              {
+                "offset": 0.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.16078432,
+                  "g": 0.67058825,
+                  "b": 0.8862745
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              },
+              {
+                "offset": 1.0,
+                "color": {
+                  "model": "rgb",
+                  "r": 0.18039216,
+                  "g": 0.19215687,
+                  "b": 0.57254905
+                },
+                "opacity": 1.0,
+                "midpoint": 0.5
+              }
+            ]
+          },
+          "angle": 0.0
+        },
+        "global": false,
+        "spot": false
+      }
+    ],
+    "swatch_groups": [
+      {
+        "name": "Grays",
+        "swatches": [
+          {
+            "name": "K=90",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.9
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=80",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.8
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=70",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.7
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=60",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.6
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=50",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.5
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=40",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.4
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=30",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.3
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=20",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.2
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "K=10",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "gray",
+                "k": 0.1
+              }
+            },
+            "global": false,
+            "spot": false
+          }
+        ]
+      },
+      {
+        "name": "Brights",
+        "swatches": [
+          {
+            "name": "Bright Red",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "rgb",
+                "r": 1.0,
+                "g": 0.11372549,
+                "b": 0.14509805
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "Bright Yellow",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "rgb",
+                "r": 1.0,
+                "g": 0.9019608,
+                "b": 0.0
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "Bright Green",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "rgb",
+                "r": 0.0,
+                "g": 0.9019608,
+                "b": 0.4627451
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "Bright Blue",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "rgb",
+                "r": 0.16078432,
+                "g": 0.4745098,
+                "b": 1.0
+              }
+            },
+            "global": false,
+            "spot": false
+          },
+          {
+            "name": "Bright Violet",
+            "paint": {
+              "type": "solid",
+              "color": {
+                "model": "rgb",
+                "r": 0.8352941,
+                "g": 0.0,
+                "b": 0.9764706
+              }
+            },
+            "global": false,
+            "spot": false
+          }
+        ]
+      }
+    ],
+    "graphic_styles": [
+      {
+        "name": "Default Graphic Style",
+        "appearance": {
+          "items": [
+            {
+              "kind": "fill",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0
+                }
+              }
+            },
+            {
+              "kind": "stroke",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.0,
+                  "g": 0.0,
+                  "b": 0.0
+                }
+              },
+              "width": 1.0
+            }
+          ]
+        },
+        "id": 1,
+        "unit_box": true
+      },
+      {
+        "name": "Black Outline",
+        "appearance": {
+          "items": [
+            {
+              "kind": "fill",
+              "paint": {
+                "type": "none"
+              }
+            },
+            {
+              "kind": "stroke",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.0,
+                  "g": 0.0,
+                  "b": 0.0
+                }
+              },
+              "width": 1.0
+            }
+          ]
+        },
+        "id": 2,
+        "unit_box": true
+      },
+      {
+        "name": "Heavy Ink",
+        "appearance": {
+          "items": [
+            {
+              "kind": "fill",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.105882354,
+                  "g": 0.078431375,
+                  "b": 0.39215687
+                }
+              }
+            },
+            {
+              "kind": "stroke",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.0,
+                  "g": 0.0,
+                  "b": 0.0
+                }
+              },
+              "width": 4.0
+            }
+          ]
+        },
+        "id": 3,
+        "unit_box": true
+      },
+      {
+        "name": "Sunshine",
+        "appearance": {
+          "items": [
+            {
+              "kind": "fill",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.9843137,
+                  "g": 0.6901961,
+                  "b": 0.23137255
+                }
+              }
+            },
+            {
+              "kind": "stroke",
+              "paint": {
+                "type": "solid",
+                "color": {
+                  "model": "rgb",
+                  "r": 0.94509804,
+                  "g": 0.3529412,
+                  "b": 0.14117648
+                }
+              },
+              "width": 2.0
+            }
+          ]
+        },
+        "id": 4,
+        "unit_box": true
+      }
+    ],
+    "symbols": [],
+    "guides": [],
+    "grid": {
+      "spacing": 72.0,
+      "subdivisions": 8
+    },
+    "raster_effects_ppi": 72.0,
+    "images": {},
+    "next_id": 50,
+    "metadata": {
+      "author": "",
+      "authorTitle": "",
+      "description": "",
+      "keywords": [],
+      "rating": 0,
+      "copyrightStatus": "unknown",
+      "copyrightNotice": "",
+      "copyrightUrl": "",
+      "created": 1797793685,
+      "modified": 1797793766
+    }
+  },
+  "images": {}
+}
