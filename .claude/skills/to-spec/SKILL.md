@@ -20,7 +20,9 @@ Check with the user that these seams match their expectations.
 
 4. Match the draft against every accepted requirement that covers the feature, from the documents under `docs/foundation/` and `docs/rules/`. Go item by item: "how a card could help or hurt" is two requirements, and a story about help delivers one of them. Each item gets the user story that delivers it, or a place in Out of Scope with its source and the issue or later work that takes it. The draft is ready when no item is unmatched.
 
-5. Publish the spec to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
+5. [Publish and verify the spec](../../../docs/agents/issue-tracker.md#when-a-skill-says-publish-to-the-issue-tracker) with the `ready-for-agent` label. Compare the published body with the final draft.
+
+6. If there is a [local handoff](../../../docs/agents/issue-tracker.md#local-handoffs), shorten it after verification. Check that the issue link, private evidence and any unpublished glossary references survived.
 
 <spec-template>
 
