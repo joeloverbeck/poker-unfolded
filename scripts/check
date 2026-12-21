@@ -46,8 +46,10 @@ actual=$(
 diff -u --label .mcp.json --label .codex/config.toml <(echo "$expected") <(echo "$actual") ||
     fail 'keep the four art registrations in sync'
 
-# Check tracked and new text without rewriting upstream constitutional files.
-if git grep --untracked -nI -E '[[:blank:]]+$' -- . ':(exclude)docs/principles/'; then
+# Check tracked and new text without rewriting upstream constitutional files
+# or the verbatim licence texts that travel with the study typefaces.
+if git grep --untracked -nI -E '[[:blank:]]+$' -- . ':(exclude)docs/principles/' \
+    ':(exclude)art/fonts/*-OFL.txt'; then
     fail 'trailing whitespace'
 else
     [[ $? == 1 ]] || fail 'could not check whitespace'

@@ -1,6 +1,6 @@
 # Choosing a visual direction
 
-The target is a fixed, illustrated desktop table with expressive anime portraits. Keep the human hand, shared cards, stakes, speaker, bets, stacks, pot, turn and decisions readable from the normal playing position. Use depth or motion only where it helps the owner follow events. The owner should never have to orbit a camera to read a bet. The look of The Side Pot is still open.
+The target is a fixed, illustrated desktop table with expressive anime portraits. Keep the human hand, shared cards, stakes, speaker, bets, stacks, pot, turn and decisions readable from the normal playing position. Use depth or motion only where it helps the owner follow events. The owner should never have to orbit a camera to read a bet. The accepted direction for the table is alternative G of [round 1](rounds/01-table/README.md), which the owner selected on 21 December 2026. The look of every other screen is still open.
 
 ## Before any dependent spec or ticket
 

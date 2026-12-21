@@ -1,0 +1,6 @@
+# The editors write these projects. They are not text to review line by line.
+*.vectorcraft binary
+*.figcraft binary
+
+# Licence texts are verbatim upstream copies. Keep their whitespace as published.
+art/fonts/*-OFL.txt -whitespace
