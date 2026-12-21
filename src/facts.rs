@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::cards::Card;
 use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
-use crate::view::{Event, Member, PotTotal, Status};
+use crate::view::{Event, Member, PotTotal, Status, TargetSetter, Wager};
 
 /// What everyone at the table may know of a hand at one moment, and the betting rules that
 /// follow from it.
@@ -19,6 +19,7 @@ pub(crate) struct PublicFacts {
     pub(crate) board: Vec<Card>,
     pub(crate) members: BTreeMap<Seat, Member>,
     pub(crate) full_increment: Chips,
+    pub(crate) target_set_by: Option<TargetSetter>,
     /// The target before asking who is left to match it. Read it through [`Self::target`].
     nominal_target: Chips,
     /// The target each member last acted on in this betting round.
@@ -39,6 +40,7 @@ impl PublicFacts {
             members,
             full_increment: Blinds::HOUSE.big,
             nominal_target: 0,
+            target_set_by: None,
             acted_on: BTreeMap::new(),
             turn_after: button,
         }
@@ -57,22 +59,26 @@ impl PublicFacts {
                     Blind::Small => self.small_blind = Some(*seat),
                     Blind::Big => {
                         self.big_blind = Some(*seat);
-                        // Even when the big blind is short, the others play for a full one.
-                        self.nominal_target = Blinds::HOUSE.big;
                         self.turn_after = *seat;
+                        // Even when the big blind is short, the others play for a full one.
+                        self.set_target(*seat, Wager::BigBlind, Blinds::HOUSE.big);
+                        // The big blind is the last to post, so the private cards come now.
+                        for member in self.members.values_mut() {
+                            member.holds_concealed_cards = true;
+                        }
                     }
                 }
             }
             Event::Acted { seat, action, cost } => {
                 self.put_in(*seat, cost.to_add);
                 match action {
-                    Action::Bet { to } | Action::Raise { to } => {
-                        // A short all-in raises the target and leaves the full increment.
-                        let increase = to - self.nominal_target;
-                        self.full_increment = self.full_increment.max(increase);
-                        self.nominal_target = *to;
+                    Action::Bet { to } => self.set_target(*seat, Wager::Bet, *to),
+                    Action::Raise { to } => self.set_target(*seat, Wager::Raise, *to),
+                    Action::Fold => {
+                        let member = self.member_mut(*seat);
+                        member.status = Status::Folded;
+                        member.holds_concealed_cards = false;
                     }
-                    Action::Fold => self.member_mut(*seat).status = Status::Folded,
                     Action::Check | Action::Call => {}
                 }
                 self.acted_on.insert(*seat, self.nominal_target);
@@ -86,6 +92,7 @@ impl PublicFacts {
                 }
                 self.full_increment = Blinds::HOUSE.big;
                 self.nominal_target = 0;
+                self.target_set_by = None;
                 self.acted_on.clear();
                 self.turn_after = self.button;
             }
@@ -100,6 +107,21 @@ impl PublicFacts {
         if member.stack == 0 {
             member.status = Status::AllIn;
         }
+    }
+
+    /// Raises the target to `target`, by a wager whose chips are already in.
+    fn set_target(&mut self, seat: Seat, by: Wager, target: Chips) {
+        // A smaller increase, which only an all-in can make, leaves the full increment.
+        let increase = target - self.nominal_target;
+        self.full_increment = self.full_increment.max(increase);
+        self.nominal_target = target;
+        let member = &self.members[&seat];
+        self.target_set_by = Some(TargetSetter {
+            seat,
+            by,
+            total: member.commitment,
+            all_in: member.status == Status::AllIn,
+        });
     }
 
     fn member_mut(&mut self, seat: Seat) -> &mut Member {

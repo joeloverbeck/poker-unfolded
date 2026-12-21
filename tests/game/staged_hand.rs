@@ -1,9 +1,12 @@
 //! The answer key's staged hand, from the blinds to the last award.
 
-use poker_unfolded::{Action, Choice, ClosedBy, Evening, Refusal, Seat};
+use poker_unfolded::{
+    Action, BettingRound, Blinds, Choice, ClosedBy, Evening, Member, Moment, PotTotal, Refusal,
+    Seat, Status, TargetSetter, View, Wager,
+};
 
 use crate::support::{
-    act, answer, call_for, cost, deciding, everything_readable, from_to, key_hand, view,
+    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_hand, view,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -226,4 +229,105 @@ fn an_amount_outside_the_offered_sizes_is_refused() {
     assert_eq!(everything_readable(&evening), before);
     let least = answer(&evening, Seat::C, Action::Raise { to: 50 });
     assert_eq!(evening.check(least), Ok(cost(0, 50, 50, 48)));
+}
+
+/// Key, "Complete diagnostic deal": D has the button, A the small blind and B the big blind,
+/// with stacks 200, 32, 100, 200. Key, "Turn order and amounts": the pot is 1, then 3.
+/// Author-derived from "The button and deal" in the rules: the blinds are 1 and 2, and both
+/// are posted before any private card is seen.
+#[test]
+fn a_staged_hand_posts_the_blinds_and_then_deals_the_private_cards() {
+    let evening = key_hand();
+    let now = view(&evening, Seat::A).moment;
+    assert_eq!(now.hand, 1);
+
+    let [before, small, big] = [0, 1, 2].map(|position| {
+        let moment = Moment { position, ..now };
+        evening.view_at(Seat::A, moment).unwrap()
+    });
+    let stacks = |view: &View| view.members.values().map(|m| m.stack).collect::<Vec<_>>();
+    assert_eq!(stacks(&before), [200, 32, 100, 200]);
+    assert_eq!((before.small_blind, before.big_blind), (None, None));
+    assert_eq!(before.pot.total(), 0);
+
+    assert_eq!(stacks(&small), [199, 32, 100, 200]);
+    assert_eq!((small.small_blind, small.big_blind), (Some(Seat::A), None));
+    assert_eq!(small.pot.total(), 1);
+
+    assert_eq!(stacks(&big), [199, 30, 100, 200]);
+    assert_eq!(big.big_blind, Some(Seat::B));
+    assert_eq!(big.pot.total(), 3);
+
+    for undealt in [before, small] {
+        assert_eq!(undealt.private_cards, None);
+        assert!(undealt.members.values().all(|m| !m.holds_concealed_cards));
+        assert_eq!(undealt.decision, None);
+    }
+    assert_eq!(big.private_cards, Some(cards("A♣ 9♦")));
+    assert!(big.members.values().all(|m| m.holds_concealed_cards));
+
+    assert_eq!(big, view(&evening, Seat::A));
+    assert_eq!(big.button, Seat::D);
+    assert_eq!(big.blinds, Blinds { small: 1, big: 2 });
+    assert_eq!(big.round, BettingRound::BeforeTheFlop);
+    assert_eq!(big.board, []);
+    let names: Vec<&str> = big.members.values().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Member A", "Member B", "Member C", "Member D"]);
+}
+
+/// The table the owner selected shows A's flop decision. Key, "Turn order and amounts": the
+/// pot is 8 before the flop and 88 now, and the stacks are 178, 0, 68 and 198. A hand's
+/// contributions are each member's 2 before the flop and their commitment on it.
+#[test]
+fn the_view_carries_what_the_selected_table_shows() {
+    let evening = back_to_a();
+    let view = view(&evening, Seat::A);
+
+    let pot = PotTotal {
+        earlier_rounds: 8,
+        this_round: 80,
+    };
+    assert_eq!(view.pot, pot);
+    assert_eq!(view.target, 30);
+    assert_eq!(view.full_increment, 20);
+    let all_in_to_30 = TargetSetter {
+        seat: Seat::B,
+        by: Wager::Raise,
+        total: 30,
+        all_in: true,
+    };
+    assert_eq!(view.target_set_by, Some(all_in_to_30));
+
+    let place = |seat| {
+        let m: &Member = &view.members[&seat];
+        (
+            m.stack,
+            m.commitment,
+            m.contribution,
+            m.status,
+            m.holds_concealed_cards,
+        )
+    };
+    assert_eq!(place(Seat::A), (178, 20, 22, Status::In, true));
+    assert_eq!(place(Seat::B), (0, 30, 32, Status::AllIn, true));
+    assert_eq!(place(Seat::C), (68, 30, 32, Status::In, true));
+    assert_eq!(place(Seat::D), (198, 0, 2, Status::Folded, false));
+    assert_eq!(view.button, Seat::D);
+    assert_eq!(view.round, BettingRound::Flop);
+    assert_eq!(view.board, cards::<3>("A♥ J♠ 6♣"));
+}
+
+/// Author-derived from "The target before the first preflop action is 2" in the rules: the
+/// big blind is what the first member to act answers.
+#[test]
+fn before_any_raise_the_big_blind_sets_the_target() {
+    let view = view(&key_hand(), Seat::C);
+    let big_blind = TargetSetter {
+        seat: Seat::B,
+        by: Wager::BigBlind,
+        total: 2,
+        all_in: false,
+    };
+    assert_eq!(view.target_set_by, Some(big_blind));
+    assert_eq!(view.target, 2);
 }

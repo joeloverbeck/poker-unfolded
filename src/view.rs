@@ -31,6 +31,9 @@ pub struct View {
     pub members: BTreeMap<Seat, Member>,
     /// What a member must have in for this betting round to stay in the hand.
     pub target: Chips,
+    /// The action that set the target, which is what the next member answers. None while
+    /// nobody has bet in this betting round.
+    pub target_set_by: Option<TargetSetter>,
     /// The least a raise must add to the target, unless it is all-in.
     pub full_increment: Chips,
     /// All the chips in the middle, by when they came in.
@@ -49,6 +52,8 @@ pub struct Member {
     /// Chips put in over the whole hand.
     pub contribution: Chips,
     pub status: Status,
+    /// Whether the member holds private cards that nobody else may see.
+    pub holds_concealed_cards: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +63,25 @@ pub enum Status {
     /// In the hand, with the whole stack put in.
     AllIn,
     Folded,
+}
+
+/// The action that set the target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TargetSetter {
+    pub seat: Seat,
+    pub by: Wager,
+    /// The member's total for the betting round after it. A big blind that could not be
+    /// posted in full is below the target it sets.
+    pub total: Chips,
+    pub all_in: bool,
+}
+
+/// The actions that set a target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wager {
+    BigBlind,
+    Bet,
+    Raise,
 }
 
 /// All the chips put in and not yet returned or awarded.

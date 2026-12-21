@@ -24,4 +24,4 @@ pub use decision::{
 pub use evening::Evening;
 pub use staging::{StagedDeal, StagedMember, StagedTable, StagingError};
 pub use table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
-pub use view::{Event, Member, PotTotal, Status, View};
+pub use view::{Event, Member, PotTotal, Status, TargetSetter, View, Wager};

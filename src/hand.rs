@@ -82,6 +82,7 @@ impl Hand {
             big_blind: facts.big_blind,
             round: facts.round,
             target: facts.target(),
+            target_set_by: facts.target_set_by,
             full_increment: facts.full_increment,
             pot: facts.pot(),
             board: facts.board,
