@@ -5,3 +5,5 @@ disable-model-invocation: true
 ---
 
 Call the Skill tool twice, for "grilling" and "domain-modeling".
+
+Write glossary entries on a branch as each term is settled. Every other change waits for the user to confirm the shared understanding.

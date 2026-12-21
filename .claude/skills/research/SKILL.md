@@ -5,6 +5,8 @@ description: Investigate a question against high-trust primary sources and captu
 
 Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window.
 
+The owner's standing choice in Claude Code (2026-12-21) is Opus 5.5 at its usual effort for the research agent. Launch it with that choice and say so. Ask first only to recommend a different model or effort.
+
 Its job:
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
