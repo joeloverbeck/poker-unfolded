@@ -10,9 +10,15 @@ use crate::table::{Chips, Moment, Seat};
 use crate::view::{Event, Member, View};
 
 /// One evening at The Side Pot, and the only way to play it.
+///
+/// A hand is being played while a decision is pending. Otherwise the last hand is over, and
+/// the members may top up, rebuy or leave until the next one starts. The evening is over once
+/// nobody is left at the table.
 pub struct Evening {
-    /// Every hand so far, each with everything that can be read of it. The last one is being
-    /// played or has just been.
+    /// Where the human member sits, or sat.
+    human: Seat,
+    /// Every hand so far, each with everything that can be read of it. What members do between
+    /// hands is recorded with the hand before.
     hands: Vec<Hand>,
 }
 
@@ -29,27 +35,26 @@ impl Evening {
             .collect();
         let positions = Positions::first(table.button, &members);
         Ok(Evening {
+            human: table.human,
             hands: vec![Hand::start(1, positions, members, deal)],
         })
     }
 
-    /// Starts the next hand between everyone still at the table, with their stacks as they
-    /// are. The rules place the button and the blinds, so only the cards are named.
+    /// Starts the next hand between everyone still at the table.
+    ///
+    /// Only the cards are named. The stacks are those of the evening so far, and the rules
+    /// place the button and the blinds.
     pub fn next_staged_hand(&mut self, deal: StagedDeal) -> Result<(), NoNextHand> {
-        let last = self.last();
-        if last.pending().is_some() {
-            return Err(NoNextHand::HandBeingPlayed);
-        }
-        let members = last.members_afterwards();
-        if let Some((seat, _)) = members.iter().find(|(_, member)| member.stack == 0) {
-            return Err(NoNextHand::RebuyOrDeparturePending(*seat));
-        }
+        let members = self.ready_for_the_next_hand()?;
         staging::check_deal(members.keys(), &deal).map_err(NoNextHand::Staging)?;
-        let number = last.now().hand + 1;
-        let positions = last.positions().next(&members);
-        self.hands
-            .push(Hand::start(number, positions, members, deal));
+        self.deal_the_next_hand(members, deal);
         Ok(())
+    }
+
+    /// Whether the evening is over, because the human has left or fewer than two members
+    /// remained. Everyone still there then left with their stack as well.
+    pub fn is_over(&self) -> bool {
+        self.last().members_afterwards().is_empty()
     }
 
     /// The view that the member at `seat` has now. An empty seat has none.
@@ -69,6 +74,9 @@ impl Evening {
     /// What committing the submission would cost, or the refusal it would get. Changes
     /// nothing.
     pub fn check(&self, submission: Submission) -> Result<Cost, Refusal> {
+        if self.is_over() {
+            return Err(Refusal::EveningOver);
+        }
         let (decision, choices) = self.last().pending().ok_or(Refusal::BetweenHands)?;
         if decision.moment != submission.decision {
             return Err(Refusal::NotThePendingDecision);
@@ -96,16 +104,18 @@ impl Evening {
         &self,
         submission: SubmissionBetweenHands,
     ) -> Result<Chips, Refusal> {
-        let last = self.last();
-        if last.pending().is_some() {
+        if self.is_over() {
+            return Err(Refusal::EveningOver);
+        }
+        let hand = self.last();
+        if hand.pending().is_some() {
             return Err(Refusal::HandBeingPlayed);
         }
-        if submission.after_hand != last.now().hand {
-            return Err(Refusal::NotTheLastHand {
-                last: last.now().hand,
-            });
+        let last = hand.now().hand;
+        if submission.after_hand != last {
+            return Err(Refusal::NotTheLastHand { last });
         }
-        let members = last.members_afterwards();
+        let members = hand.members_afterwards();
         let member = members
             .get(&submission.seat)
             .ok_or(Refusal::NotAtTheTable)?;
@@ -119,14 +129,14 @@ impl Evening {
     ) -> Result<Chips, Refusal> {
         let amount = self.check_between_hands(submission)?;
         let seat = submission.seat;
-        self.last_mut()
-            .record_between_hands(match submission.choice {
-                BetweenHands::TopUp => Event::ToppedUp { seat, amount },
-                BetweenHands::Rebuy => Event::Rebought { seat, amount },
-                BetweenHands::Leave => Event::Left {
-                    taken_away: BTreeMap::from([(seat, amount)]),
-                },
-            });
+        let event = match submission.choice {
+            BetweenHands::TopUp => Event::ToppedUp { seat, amount },
+            BetweenHands::Rebuy => Event::Rebought { seat, amount },
+            BetweenHands::Leave => Event::Left {
+                taken_away: self.departure_of(seat),
+            },
+        };
+        self.last_mut().record_between_hands(event);
         Ok(amount)
     }
 
@@ -139,8 +149,8 @@ impl Evening {
         };
         for event in self.hands.iter().flat_map(Hand::history) {
             match event {
-                Event::ToppedUp { seat: s, amount } | Event::Rebought { seat: s, amount }
-                    if *s == seat =>
+                Event::ToppedUp { seat: who, amount } | Event::Rebought { seat: who, amount }
+                    if *who == seat =>
                 {
                     account.buy_ins.push(*amount);
                 }
@@ -151,6 +161,41 @@ impl Evening {
             }
         }
         Some(account)
+    }
+
+    /// Who leaves when the member at `seat` does, with their stacks. When that ends the
+    /// evening, everyone does.
+    fn departure_of(&self, seat: Seat) -> BTreeMap<Seat, Chips> {
+        let members = self.last().members_afterwards();
+        let ends_the_evening = seat == self.human || members.len() <= 2;
+        members
+            .into_iter()
+            .filter(|(other, _)| *other == seat || ends_the_evening)
+            .map(|(seat, member)| (seat, member.stack))
+            .collect()
+    }
+
+    /// Everyone who plays the next hand, or what keeps it from starting.
+    fn ready_for_the_next_hand(&self) -> Result<BTreeMap<Seat, Member>, NoNextHand> {
+        if self.is_over() {
+            return Err(NoNextHand::EveningOver);
+        }
+        if self.last().pending().is_some() {
+            return Err(NoNextHand::HandBeingPlayed);
+        }
+        let members = self.last().members_afterwards();
+        match members.iter().find(|(_, member)| member.stack == 0) {
+            Some((seat, _)) => Err(NoNextHand::RebuyOrDeparturePending(*seat)),
+            None => Ok(members),
+        }
+    }
+
+    fn deal_the_next_hand(&mut self, members: BTreeMap<Seat, Member>, deal: StagedDeal) {
+        let last = self.last();
+        let number = last.now().hand + 1;
+        let positions = last.positions().next(&members);
+        self.hands
+            .push(Hand::start(number, positions, members, deal));
     }
 
     fn last(&self) -> &Hand {

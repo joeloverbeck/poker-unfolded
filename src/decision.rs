@@ -139,6 +139,8 @@ pub enum Refusal {
     NotTheLastHand { last: u32 },
     /// A choice between hands for a seat that stands empty.
     NotAtTheTable,
+    /// Anything at all, once the evening is over.
+    EveningOver,
 }
 
 impl Choices {

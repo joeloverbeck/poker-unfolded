@@ -58,6 +58,8 @@ pub fn key_table() -> StagedTable {
             (Seat::C, member("Member C", 100)),
             (Seat::D, member("Member D", 200)),
         ]),
+        // The key: "Only A has the owner's private help."
+        human: Seat::A,
         button: Seat::D,
     }
 }
@@ -116,6 +118,13 @@ pub fn act(evening: &mut Evening, seat: Seat, action: Action) {
     evening
         .submit(answer(evening, seat, action))
         .expect("the action is legal");
+}
+
+/// Every decision left in the hand is a check.
+pub fn check_to_the_showdown(evening: &mut Evening) {
+    while let Some(seat) = deciding(evening) {
+        act(evening, seat, Action::Check);
+    }
 }
 
 /// The four numbers in the order the rules list them.

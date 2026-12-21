@@ -13,7 +13,8 @@ use poker_unfolded::{
 };
 
 use crate::support::{
-    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, view, view_after,
+    act, answer, call_for, cards, check_to_the_showdown, cost, deciding, everything_readable,
+    from_to, view, view_after,
 };
 
 /// A staged hand. Each member has a seat, an opening stack and two private cards.
@@ -27,6 +28,7 @@ fn staged(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
             .iter()
             .map(|(seat, stack, _)| (*seat, member(*seat, *stack)))
             .collect(),
+        human: members[0].0,
         button,
     };
     let deal = StagedDeal {
@@ -73,13 +75,6 @@ fn four_members_on_the_flop(opening_stacks: [u32; 4]) -> Evening {
 fn stacks(evening: &Evening) -> Vec<u32> {
     let members = view(evening, Seat::A).members;
     members.values().map(|member| member.stack).collect()
-}
-
-/// Every decision left in the hand is a check.
-fn check_to_the_showdown(evening: &mut Evening) {
-    while let Some(seat) = deciding(evening) {
-        act(evening, seat, Action::Check);
-    }
 }
 
 /// One pot as it was settled: the amount, who could win it, and the awards.

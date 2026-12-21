@@ -5,6 +5,8 @@
 //! or is labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows
 //! from. None is taken from the game.
 
+mod button_and_blinds;
+mod buy_ins_and_departures;
 mod detector;
 mod evenings;
 mod key_hands;
