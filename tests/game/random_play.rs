@@ -629,7 +629,7 @@ fn whole_evenings_of_random_legal_play_lose_no_chip_and_double_no_decision() {
 /// Run it by hand after a change to betting, pots or the deal, with
 /// `cargo test --release --test game larger_sweep -- --ignored --nocapture`.
 #[test]
-#[ignore = "takes minutes"]
+#[ignore = "takes about six minutes in a release build"]
 fn a_larger_sweep_of_random_evenings() {
     play_evenings(1_000..101_000);
 }
