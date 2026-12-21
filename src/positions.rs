@@ -32,10 +32,24 @@ impl Positions {
 
     /// The hand after this one, between the members who are still at the table.
     pub(crate) fn next(self, members: &BTreeMap<Seat, Member>) -> Self {
+        let big_blind = next_member(self.big_blind, members);
+        // Of two members, the one who posted a big blind more recently takes the button and
+        // the small blind. The big blind has gone clockwise from member to member all evening,
+        // so the one it comes to now is the one it left longer ago or never came to. That
+        // makes it always the other one, also when neither has posted, and from then on the
+        // two exchange the blinds.
+        if members.len() == 2 {
+            let small_blind = next_member(big_blind, members);
+            return Positions {
+                button: small_blind,
+                small_blind,
+                big_blind,
+            };
+        }
         Positions {
             button: self.small_blind,
             small_blind: self.big_blind,
-            big_blind: next_member(self.big_blind, members),
+            big_blind,
         }
     }
 }

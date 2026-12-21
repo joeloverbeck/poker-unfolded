@@ -12,7 +12,7 @@ use poker_unfolded::{
     StagedMember, StagedTable, StagingError, SubmissionBetweenHands,
 };
 
-use crate::support::{act, cards, deciding, everything_readable, views};
+use crate::support::{act, cards, deciding, everything_readable, view, views};
 
 /// Four members with these opening stacks and D on the button, so that A posts the first small
 /// blind and B the first big blind, as in the key's "Button movement".
@@ -223,4 +223,141 @@ fn with_no_small_blind_a_big_blind_that_nobody_calls_goes_back_and_wins_nothing(
         assert_eq!(view.settlement.as_ref(), Some(&expected));
         assert_eq!((view.pot.total(), view.decision), (0, None));
     }
+}
+
+/// Key, "Button movement": "If A leaves instead, C is due the big blind, B posts the small
+/// blind and A's former seat holds the dead button."
+///
+/// The hands after it are author-derived from the same sentences of the rules.
+#[test]
+fn when_the_small_blind_leaves_the_button_stands_at_the_empty_seat() {
+    let mut evening = after_the_first_hand(&[Seat::A]);
+    let expected = [
+        (Seat::A, Some(Seat::B), Seat::C),
+        (Seat::B, Some(Seat::C), Seat::D),
+        (Seat::C, Some(Seat::D), Seat::B),
+        (Seat::D, Some(Seat::B), Seat::C),
+    ];
+    assert_eq!(next_posts(&mut evening, 4), expected);
+}
+
+/// Author-derived from "The button and deal" in the rules. Neither C nor D has a blind to take
+/// over after the first hand, so their empty seats are only passed by. If C leaves, the big
+/// blind goes on to D. If D leaves, it goes to C, and then past D to A.
+#[test]
+fn the_empty_seat_of_a_member_who_posted_no_blind_is_passed_by() {
+    let mut evening = after_the_first_hand(&[Seat::C]);
+    let expected = [
+        (Seat::A, Some(Seat::B), Seat::D),
+        (Seat::B, Some(Seat::D), Seat::A),
+        (Seat::D, Some(Seat::A), Seat::B),
+    ];
+    assert_eq!(next_posts(&mut evening, 3), expected);
+
+    let mut evening = after_the_first_hand(&[Seat::D]);
+    let expected = [
+        (Seat::A, Some(Seat::B), Seat::C),
+        (Seat::B, Some(Seat::C), Seat::A),
+        (Seat::C, Some(Seat::A), Seat::B),
+    ];
+    assert_eq!(next_posts(&mut evening, 3), expected);
+}
+
+/// Key, "Button movement": "If C and D leave, B had the most recent big blind and takes the
+/// button and small blind, A the big blind. With funded stacks of 20 each, after posting B has
+/// 19, A 18, pot 3. B acts first preflop and the other way round after the flop." "The
+/// following heads-up hand swaps the blinds."
+///
+/// In the first hand everyone folds to B, who wins A's small blind of 1. So A starts with 21
+/// and B with 19 to have 20 each afterwards.
+#[test]
+fn when_four_members_become_two_the_last_big_blind_takes_the_button_and_small_blind() {
+    let mut evening = four_members([21, 19, 50, 50]);
+    everyone_folds(&mut evening);
+    leave(&mut evening, Seat::C);
+    leave(&mut evening, Seat::D);
+    assert_eq!(stacks(&evening), [(Seat::A, 20), (Seat::B, 20)]);
+
+    next_hand(&mut evening);
+    assert_eq!(posts(&evening), (Seat::B, Some(Seat::B), Seat::A));
+    assert_eq!(stacks(&evening), [(Seat::A, 18), (Seat::B, 19)]);
+    assert_eq!(view(&evening, Seat::A).pot.total(), 3);
+    act(&mut evening, Seat::B, Action::Call);
+    act(&mut evening, Seat::A, Action::Check);
+    act(&mut evening, Seat::A, Action::Check);
+    act(&mut evening, Seat::B, Action::Check);
+
+    let exchanged = [
+        (Seat::A, Some(Seat::A), Seat::B),
+        (Seat::B, Some(Seat::B), Seat::A),
+    ];
+    assert_eq!(next_posts(&mut evening, 2), exchanged);
+}
+
+/// Key, "Button movement": "If A and D remained after the first hand, neither had yet posted
+/// the big blind: D takes the big blind as next clockwise from B, A takes button/small blind.
+/// The following heads-up hand swaps the blinds."
+#[test]
+fn when_neither_of_two_members_has_posted_a_big_blind_the_next_one_clockwise_does() {
+    let mut evening = after_the_first_hand(&[Seat::B, Seat::C]);
+    let expected = [
+        (Seat::A, Some(Seat::A), Seat::D),
+        (Seat::D, Some(Seat::D), Seat::A),
+    ];
+    assert_eq!(next_posts(&mut evening, 2), expected);
+}
+
+/// Every stack at the table now, by seat.
+fn stacks(evening: &Evening) -> Vec<(Seat, u32)> {
+    let members = views(evening)[0].members.clone();
+    members.iter().map(|(seat, m)| (*seat, m.stack)).collect()
+}
+
+/// Author-derived from "The button and deal" in the rules: "give the button and small blind to
+/// the one who posted a big blind more recently", and "if neither has posted one, assign the
+/// big blind to the next member clockwise from the last big blind". The big blinds of the
+/// evening so far are written beside each case.
+#[test]
+fn a_departure_later_in_the_evening_leaves_the_more_recent_big_blind_on_the_button() {
+    let after = |hands: usize, leaving: [&[Seat]; 2]| {
+        let mut evening = four_members([200; 4]);
+        for _ in 1..hands {
+            everyone_folds(&mut evening);
+            next_hand(&mut evening);
+        }
+        for seats in leaving {
+            everyone_folds(&mut evening);
+            for seat in seats {
+                leave(&mut evening, *seat);
+            }
+            if !seats.is_empty() {
+                next_hand(&mut evening);
+            }
+        }
+        posts(&evening)
+    };
+    let heads_up = |button, other| (button, Some(button), other);
+    use Seat::{A, B, C, D};
+
+    // One hand with four members, one with three, and then a second member leaves.
+    // B, C. A and D have posted none, and D is the next clockwise from C.
+    assert_eq!(after(1, [&[B], &[C]]), heads_up(A, D));
+    // B, C.
+    assert_eq!(after(1, [&[B], &[A]]), heads_up(C, D));
+    assert_eq!(after(1, [&[B], &[D]]), heads_up(C, A));
+    assert_eq!(after(1, [&[A], &[B]]), heads_up(C, D));
+    assert_eq!(after(1, [&[A], &[C]]), heads_up(B, D));
+    assert_eq!(after(1, [&[A], &[D]]), heads_up(C, B));
+    // B, D.
+    assert_eq!(after(1, [&[C], &[B]]), heads_up(D, A));
+    assert_eq!(after(1, [&[C], &[D]]), heads_up(B, A));
+
+    // Two members leave together after several hands. B, C.
+    assert_eq!(after(2, [&[A, D], &[]]), heads_up(C, B));
+    assert_eq!(after(2, [&[C, D], &[]]), heads_up(B, A));
+    // B, C, D, A. Neither blind of the last hand is still at the table in the first of these.
+    assert_eq!(after(4, [&[A, D], &[]]), heads_up(C, B));
+    assert_eq!(after(4, [&[A, C], &[]]), heads_up(D, B));
+    assert_eq!(after(4, [&[A, B], &[]]), heads_up(D, C));
+    assert_eq!(after(4, [&[B, C], &[]]), heads_up(A, D));
 }
