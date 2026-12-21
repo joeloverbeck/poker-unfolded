@@ -34,6 +34,10 @@ _Avoid_: Free refill
 A new **buy-in** of 200 chips after a **member** has lost their whole **stack**.
 _Avoid_: Restart
 
+**Account**:
+One **member**’s **buy-ins** for the **evening** and the chips they took away on leaving. The second less the first is their net result.
+_Avoid_: Balance, bankroll
+
 ### A hand
 
 **Hand**:
@@ -55,6 +59,10 @@ _Avoid_: Hand strength score
 **Kicker**:
 A side card in the **best five** that can decide a tie after the matching groups of cards are compared.
 _Avoid_: Spare card
+
+**Dead button**:
+The button at a **seat** that a **member** has left. The order of play still runs clockwise from there.
+_Avoid_: Missing button
 
 **Betting round**:
 One turn of wagering around the table: before the flop, on the flop, on the turn or on the river.
@@ -115,7 +123,7 @@ _Avoid_: Payout, resolution
 ### What a member knows
 
 **Public history**:
-The ordered record of what every **member** may know happened in a **hand**: blinds, actions, **board** cards, revealed **private cards**, **returns** and **awards**.
+The ordered record of what every **member** may know happened in a **hand**: blinds, actions, **board** cards, revealed **private cards**, **returns** and **awards**. The **top-ups**, **rebuys** and departures before the next **hand** close it.
 _Avoid_: Action record, log, hand history
 
 **Moment**:

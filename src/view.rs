@@ -25,8 +25,9 @@ pub struct View {
 
     pub decision: Option<Decision>,
     pub blinds: Blinds,
+    /// The seat with the button, which stands empty when its member has left.
     pub button: Seat,
-    /// Who has posted the small blind in this hand.
+    /// Who has posted the small blind in this hand. Nobody does when it falls to an empty seat.
     pub small_blind: Option<Seat>,
     /// Who has posted the big blind in this hand.
     pub big_blind: Option<Seat>,
@@ -50,9 +51,10 @@ pub struct View {
     /// The rest of the chips in the middle: what one member has put in that nobody has
     /// matched. They go back unless a rival matches them.
     pub unmatched: Option<Return>,
-    /// How the hand ended, once its last pot is awarded.
+    /// How the hand ended, once nothing is left in the middle. It stays as it was while the
+    /// members buy in or leave before the next hand.
     pub settlement: Option<Settlement>,
-    /// Everything that has happened in the hand up to this moment.
+    /// Everything that has happened in the hand up to this moment, and between it and the next.
     pub history: Vec<Event>,
 }
 

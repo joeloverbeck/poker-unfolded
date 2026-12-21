@@ -6,6 +6,9 @@
 //! it posts the blinds, deals the board, returns unmatched chips and settles the pots, and
 //! stops at the next decision or at the end of the hand.
 //!
+//! Between hands nobody has a decision. Submit what a member does there as [`BetweenHands`],
+//! read their [`Account`], and start the next hand. The rules move the button and the blinds.
+//!
 //! The words are those of `GLOSSARY.md`.
 
 mod account;

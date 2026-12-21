@@ -2,7 +2,7 @@
 
 Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
 
-**The rules have code. Nothing is playable yet.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules and the first part of the game that applies them. The game is a Rust library with no screen and no dependencies. It runs one hand with chosen cards, from the blinds to the last award. The window, live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
+**The rules have code. Nothing is playable yet.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules and the first part of the game that applies them. The game is a Rust library with no screen and no dependencies. It runs an evening of hands with chosen cards. Between hands the button and the blinds move on, and members top up, rebuy or leave. The window, live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
 
 ## Where decisions live
 

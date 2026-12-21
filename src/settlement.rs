@@ -10,7 +10,10 @@ use crate::table::{Chips, Seat};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settlement {
     pub returns: Vec<Return>,
+    /// None when the whole big blind went back, because nobody called it and nobody had posted
+    /// the small blind.
     pub pots: Vec<AwardedPot>,
+    /// The stacks right after the last award, before anyone buys in or leaves.
     pub closing_stacks: BTreeMap<Seat, Chips>,
 }
 
