@@ -339,6 +339,18 @@ fn the_view_carries_what_the_selected_table_shows() {
     assert_eq!(view.board, cards::<3>("A♥ J♠ 6♣"));
 }
 
+/// Key, "Turn order and amounts", third bullet: after D folds the decision is A's. Everyone
+/// is told whose it is, and only A is told what A may do.
+#[test]
+fn only_the_deciding_member_sees_choices() {
+    let evening = back_to_a();
+    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let view = view(&evening, seat);
+        assert_eq!(view.decision.unwrap().seat, Seat::A);
+        assert_eq!(view.choices.is_some(), seat == Seat::A);
+    }
+}
+
 /// Author-derived from "The target before the first preflop action is 2" in the rules: the
 /// big blind is what the first member to act answers.
 #[test]

@@ -27,6 +27,8 @@ expect_check() {
     fi
 }
 
+# The check compiles the game last, so only the passing checks reach it. The first of them
+# builds the disposable checkout from nothing. The last one reuses that build.
 restore_config
 expect_check 'original configuration' 0
 
@@ -80,6 +82,17 @@ git -C "$checkout" checkout --quiet -- art/fonts/Nunito-OFL.txt
 cp -- "$checkout/art/fonts/Nunito-wght.ttf" "$checkout/art/fonts/Extra.ttf"
 expect_check 'typeface without a digest' 1 'art/fonts/Extra.ttf: add its digest to art/fonts/SHA256SUMS'
 rm -- "$checkout/art/fonts/Extra.ttf"
+
+for rules in house-rules worked-answers first-hand; do
+    printf '\nOne more sentence.\n' >> "$checkout/docs/rules/$rules.md"
+    expect_check "changed $rules" 1 "docs/rules/$rules.md: FAILED"
+    git -C "$checkout" checkout --quiet -- "docs/rules/$rules.md"
+done
+
+# A fault in the game reaches the end of the check. This one stops before anything compiles.
+printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
+expect_check 'unformatted game' 1 'pub  fn unformatted() {}'
+git -C "$checkout" checkout --quiet -- src/lib.rs
 
 expect_check 'restored original configuration' 0
 [[ $failures == 0 ]]
