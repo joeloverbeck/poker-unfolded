@@ -3,7 +3,8 @@
 //!
 //! Every expected value cites a section of the answer key, `docs/rules/worked-answers.md`,
 //! or is labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows
-//! from. None is taken from the game.
+//! from. None is taken from the game. Only the shared generator can say how it shuffles a deck, so
+//! [`live_evenings`] asks the pinned package itself.
 
 mod across_hands;
 mod button_and_blinds;
@@ -17,6 +18,8 @@ mod help_from_a_view;
 mod help_possibilities;
 mod help_text;
 mod key_hands;
+mod live_deal;
+mod live_evenings;
 mod order_of_hands;
 mod own_view;
 mod short_cases;

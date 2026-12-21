@@ -16,6 +16,8 @@ pub enum Seat {
 }
 
 impl Seat {
+    pub(crate) const ALL: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
     /// The four seats clockwise, starting after this one and ending with it.
     pub(crate) fn clockwise(self) -> [Seat; 4] {
         match self {

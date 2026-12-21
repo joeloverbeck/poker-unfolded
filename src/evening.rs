@@ -5,6 +5,7 @@ use crate::between_hands::{BetweenHands, ChoicesBetweenHands, SubmissionBetweenH
 use crate::decision::{Cost, Refusal, Submission};
 use crate::hand::Hand;
 use crate::positions::Positions;
+use crate::seed::Seed;
 use crate::staging::{self, NoNextHand, StagedDeal, StagedTable, StagingError};
 use crate::table::{Chips, Moment, Seat};
 use crate::view::{Event, Member, View};
@@ -23,6 +24,19 @@ pub struct Evening {
 }
 
 impl Evening {
+    /// Starts an evening as every live evening begins, with four members and 200 for each. The
+    /// first button is at a random seat, the blinds are posted, a shuffled deck is dealt and the
+    /// first decision is pending.
+    ///
+    /// `names` go clockwise from seat A. `evening_seed` picks the button and nothing else, and
+    /// `hand_seed` shuffles the first hand. Take both from [`Seed::fresh`].
+    pub fn live(names: [String; 4], human: Seat, evening_seed: Seed, hand_seed: Seed) -> Self {
+        let button = evening_seed.first_button();
+        let table = StagedTable::for_a_new_evening(names, human, button);
+        let deal = hand_seed.deal(button, &Seat::ALL);
+        Self::staged(table, deal).expect("a new evening's table and one deck can be staged")
+    }
+
     /// Starts an evening at a staged first hand. The blinds are posted, the cards are dealt
     /// and the first decision is pending.
     pub fn staged(table: StagedTable, deal: StagedDeal) -> Result<Self, StagingError> {
@@ -43,14 +57,24 @@ impl Evening {
         })
     }
 
-    /// Starts the next hand between everyone still at the table.
+    /// Starts the next hand between everyone still at the table, with a deck shuffled from
+    /// `hand_seed`. Take a new one for each hand from [`Seed::fresh`].
     ///
-    /// Only the cards are named. The stacks are those of the evening so far, and the rules
-    /// place the button and the blinds.
+    /// The stacks are those of the evening so far, and the rules place the button and the
+    /// blinds. An evening can hold live and staged hands in any order.
+    pub fn next_live_hand(&mut self, hand_seed: Seed) -> Result<(), NoNextHand> {
+        let (positions, members) = self.ready_for_the_next_hand()?;
+        let seats: Vec<Seat> = members.keys().copied().collect();
+        let deal = hand_seed.deal(positions.button, &seats);
+        self.deal_the_next_hand(positions, members, deal);
+        Ok(())
+    }
+
+    /// Starts the next hand as [`Self::next_live_hand`] does, but with these cards.
     pub fn next_staged_hand(&mut self, deal: StagedDeal) -> Result<(), NoNextHand> {
-        let members = self.ready_for_the_next_hand()?;
+        let (positions, members) = self.ready_for_the_next_hand()?;
         staging::check_deal(members.keys(), &deal).map_err(NoNextHand::Staging)?;
-        self.deal_the_next_hand(members, deal);
+        self.deal_the_next_hand(positions, members, deal);
         Ok(())
     }
 
@@ -178,8 +202,9 @@ impl Evening {
             .collect()
     }
 
-    /// Everyone who plays the next hand, or what keeps it from starting.
-    fn ready_for_the_next_hand(&self) -> Result<BTreeMap<Seat, Member>, NoNextHand> {
+    /// Where the button and the blinds stand in the next hand and who plays it, or what keeps it
+    /// from starting.
+    fn ready_for_the_next_hand(&self) -> Result<(Positions, BTreeMap<Seat, Member>), NoNextHand> {
         if self.is_over() {
             return Err(NoNextHand::EveningOver);
         }
@@ -189,14 +214,17 @@ impl Evening {
         let members = self.last().members_afterwards();
         match members.iter().find(|(_, member)| member.stack == 0) {
             Some((seat, _)) => Err(NoNextHand::RebuyOrDeparturePending(*seat)),
-            None => Ok(members),
+            None => Ok((self.last().positions().next(&members), members)),
         }
     }
 
-    fn deal_the_next_hand(&mut self, members: BTreeMap<Seat, Member>, deal: StagedDeal) {
-        let last = self.last();
-        let number = last.now().hand + 1;
-        let positions = last.positions().next(&members);
+    fn deal_the_next_hand(
+        &mut self,
+        positions: Positions,
+        members: BTreeMap<Seat, Member>,
+        deal: StagedDeal,
+    ) {
+        let number = self.last().now().hand + 1;
         self.hands
             .push(Hand::start(number, positions, members, deal));
     }

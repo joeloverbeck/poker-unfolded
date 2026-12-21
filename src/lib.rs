@@ -1,10 +1,10 @@
 //! The game at The Side Pot: the part of Poker Unfolded that knows the rules of
 //! `docs/rules/house-rules.md` and has no screen.
 //!
-//! Everything goes through one [`Evening`]. Start it at a staged hand, read one member's
-//! [`View`], and submit an [`Action`] for the pending [`Decision`]. The game does the rest:
-//! it posts the blinds, deals the board, returns unmatched chips and settles the pots, and
-//! stops at the next decision or at the end of the hand.
+//! Everything goes through one [`Evening`]. Start it live, from a [`Seed`] of your own, or at a
+//! staged hand. Read one member's [`View`], and submit an [`Action`] for the pending
+//! [`Decision`]. The game does the rest: it posts the blinds, deals the cards, returns unmatched
+//! chips and settles the pots, and stops at the next decision or at the end of the hand.
 //!
 //! Between hands nobody has a decision. Submit what a member does there as [`BetweenHands`],
 //! read their [`Account`], and start the next hand. The rules move the button and the blinds.
@@ -25,6 +25,7 @@ mod hand;
 mod help;
 mod positions;
 mod pots;
+mod seed;
 mod settlement;
 mod staging;
 mod table;
@@ -46,6 +47,7 @@ pub use help::{
     Part, PlaceOnBoard, PrivateCard, PrivateCards, RivalHand, ShownRival, Standing, Unseen,
 };
 pub use pots::{Pot, PotName, Return};
+pub use seed::{NoFreshSeed, Seed};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
 pub use staging::{NoNextHand, StagedDeal, StagedMember, StagedTable, StagingError};
 pub use table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};

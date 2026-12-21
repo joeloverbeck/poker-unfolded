@@ -32,7 +32,7 @@ impl StagedTable {
     /// The table as every evening begins: four members, each with a buy-in of 200. `names` go
     /// clockwise from seat A.
     pub fn for_a_new_evening(names: [String; 4], human: Seat, button: Seat) -> Self {
-        let members = [Seat::A, Seat::B, Seat::C, Seat::D].into_iter().zip(names);
+        let members = Seat::ALL.into_iter().zip(names);
         StagedTable {
             members: members
                 .map(|(seat, name)| {
