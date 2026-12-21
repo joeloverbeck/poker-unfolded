@@ -118,7 +118,18 @@ fn on_the_flop_each_deciding_member_sees_the_keys_choices() {
     // "A full raise would require 40. B's raise of just 10 is permitted solely because it
     // exhausts the stack."
     act(&mut evening, Seat::A, Action::Bet { to: 20 });
-    let choices = view(&evening, Seat::B).choices.unwrap();
+    // First hand, the flop: "You bet 20. What are B's legal choices?" What B answers is a
+    // bet by A with a total of 20, which leaves A chips behind.
+    let facing = view(&evening, Seat::B);
+    let bet_of_20 = TargetSetter {
+        seat: Seat::A,
+        by: Wager::Bet,
+        total: 20,
+        all_in: false,
+    };
+    assert_eq!(facing.target, 20);
+    assert_eq!(facing.target_set_by, Some(bet_of_20));
+    let choices = facing.choices.unwrap();
     assert_eq!(choices.fold, cost(0, 0, 0, 30));
     assert_eq!(choices.call, call_for(cost(0, 20, 20, 10)));
     assert_eq!(

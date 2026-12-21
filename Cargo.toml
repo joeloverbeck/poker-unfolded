@@ -9,9 +9,15 @@ license = "MIT"
 publish = false
 
 # The shuffle that the family of games shares, pinned at one full revision. It is the only
-# shared package here.
+# shared package the game itself uses.
 [dependencies]
-unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c56ee74666ad2ca05d1d5fe9ad9ed2437eeb470e" }
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+
+# The family's development tools, at the same revision, for `plant-fault` alone: the
+# example `plant-fault` runs it, to show that a test fails when what it guards is broken.
+# No test and nothing in `src/` uses them.
+[dev-dependencies]
+unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
 
 # A sum of chips that does not fit stops the game, as it does in a debug build. Without this a
 # release build would wrap it round and carry on with the wrong number of chips.

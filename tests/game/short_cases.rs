@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use poker_unfolded::{
     Action, Award, AwardReason, AwardedPot, BettingRound, Blind, Category, Choice, ClosedBy,
     Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal, Return, Seat,
+    TargetSetter, Wager,
 };
 
 use crate::evenings::four_members;
@@ -290,6 +291,14 @@ fn a_short_big_blind_leaves_the_target_at_2_and_is_asked_for_no_decision() {
     assert_eq!(deciding(&evening), Some(Seat::C));
     let facing = view(&evening, Seat::C);
     assert_eq!(facing.target, 2);
+    // What C answers is B's big blind, whose total is the 1 that B had and put all in.
+    let the_available_1 = TargetSetter {
+        seat: Seat::B,
+        by: Wager::BigBlind,
+        total: 1,
+        all_in: true,
+    };
+    assert_eq!(facing.target_set_by, Some(the_available_1));
     let choices = facing.choices.unwrap();
     assert_eq!(choices.fold, cost(0, 0, 0, 20));
     assert_eq!(choices.call, call_for(cost(0, 2, 2, 18)));
