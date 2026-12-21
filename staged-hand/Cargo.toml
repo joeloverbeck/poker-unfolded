@@ -1,0 +1,14 @@
+# The staged hand that the window plays: its deal, and the prepared responses of Bram, Calla
+# and Dorn. It uses the game as any client does and draws nothing. Nothing in the game or in an
+# ordinary evening depends on it, so deleting this package and the window that shows it leaves
+# the game whole.
+[package]
+name = "staged-hand"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }

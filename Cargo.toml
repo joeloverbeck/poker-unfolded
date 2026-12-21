@@ -19,6 +19,12 @@ unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", r
 [dev-dependencies]
 unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
 
+# The game's clients are packages of their own, and the game depends on none of them. Without
+# `--workspace`, Cargo builds and tests the packages without a screen.
+[workspace]
+members = ["staged-hand"]
+default-members = [".", "staged-hand"]
+
 # A sum of chips that does not fit stops the game, as it does in a debug build. Without this a
 # release build would wrap it round and carry on with the wrong number of chips.
 [profile.release]
