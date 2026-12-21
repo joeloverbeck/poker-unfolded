@@ -22,13 +22,15 @@ use possibilities::{beaten_by, improved_by};
 ///
 /// Everything here is a fact, apart from the two lists of possibilities in [`MadeHand`]. They
 /// are grouped by the hand they would make, and never counted, weighed or turned into advice.
+///
+/// These facts are the interface. Printing them gives plain text whose wording is provisional
+/// until there is a window to settle it, so a client words the facts in its own way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Help {
     /// The member this help is for.
     pub seat: Seat,
     /// Everyone who played this hand, by name, also those who have left since.
     pub names: BTreeMap<Seat, String>,
-    pub round: BettingRound,
     /// The board so far, in the order it was dealt.
     pub board: Vec<Card>,
     /// The member's private cards, once they are dealt. A member who folds keeps seeing them.
@@ -191,6 +193,13 @@ pub struct OrderOfHands {
 
 impl Help {
     /// Works out help from a view, which is all it is ever given.
+    ///
+    /// # Panics
+    ///
+    /// Help expects a view just as an [`Evening`](crate::Evening) gives it, and never panics on
+    /// one. A view that was put together or changed by hand can lack what every hand has, such
+    /// as a member at the view's own seat, and then this can panic. So can printing help that
+    /// was changed by hand.
     pub fn of(view: &View) -> Help {
         let own = view.private_cards;
         let made_hand = own.and_then(|own| MadeHand::of(own, view));
@@ -203,7 +212,6 @@ impl Help {
                 .into_iter()
                 .map(|(seat, member)| (seat, member.name.clone()))
                 .collect(),
-            round: view.round,
             board: view.board.clone(),
             private_cards: own.map(PrivateCards::of),
             order_of_hands: OrderOfHands {

@@ -10,7 +10,8 @@
 //! read their [`Account`], and start the next hand. The rules move the button and the blinds.
 //!
 //! [`Help::of`] works out from a view, and from nothing else, what its member can be told about
-//! their cards, choices and costs.
+//! their cards, choices and costs. Its facts are the interface. The text it prints is
+//! provisional until there is a window to word them.
 //!
 //! The words are those of `GLOSSARY.md`.
 

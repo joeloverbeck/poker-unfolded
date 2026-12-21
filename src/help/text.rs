@@ -1,5 +1,4 @@
 //! Help as plain text. Every sentence is made from the facts in [`Help`] and from nothing else.
-//! A client is free to word the same facts in its own way.
 
 use std::fmt::{self, Display, Formatter};
 
@@ -17,15 +16,20 @@ use super::{
 };
 
 /// The help as sentences and short lists, one fact after another.
+///
+/// The wording is provisional until there is a window to settle it, and can change at any time.
+/// The facts are the interface: build on the fields of [`Help`] and never on this text.
 impl Display for Help {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match (&self.private_cards, &self.made_hand) {
             (None, _) => writeln!(f, "Your private cards are not dealt yet.")?,
-            (Some(own), None) => writeln!(f, "{own} Your best five starts on the flop.")?,
+            (Some(own), None) => {
+                writeln!(f, "{} Your best five starts on the flop.", described(own))?;
+            }
             (Some(own), Some(made)) => {
                 let (own, board) = (listed(&own.cards), listed(&self.board));
                 writeln!(f, "Your private cards are {own}. The board is {board}.")?;
-                write!(f, "{made}")?;
+                made.write(f)?;
             }
         }
         for returned in &self.returns {
@@ -42,7 +46,7 @@ impl Display for Help {
             writeln!(f, "{}", self.award(awarded))?;
         }
         self.costs(f)?;
-        writeln!(f, "{}", self.order_of_hands)
+        writeln!(f, "{}", in_order(&self.order_of_hands))
     }
 }
 
@@ -89,34 +93,25 @@ impl Help {
     }
 
     fn choices(&self, choices: &Choices, f: &mut Formatter<'_>) -> fmt::Result {
-        let mut open = Vec::new();
-        let mut closed = Vec::new();
-        match &choices.check {
-            Choice::Offered(cost) => open.push(format!("Check: {}.", spent(cost))),
-            Choice::Closed(rule) => closed.push(("Check", rule)),
-        }
-        match &choices.bet {
-            Choice::Offered(sizes) => open.push(format!("Bet: {}.", from_to(sizes))),
-            Choice::Closed(rule) => closed.push(("Bet", rule)),
-        }
-        match &choices.call {
-            Choice::Offered(call) => open.push(format!("Call: {}.", self.call(call))),
-            Choice::Closed(rule) => closed.push(("Call", rule)),
-        }
-        match &choices.raise {
-            Choice::Offered(sizes) => open.push(format!("Raise: {}.", from_to(sizes))),
-            Choice::Closed(rule) => closed.push(("Raise", rule)),
+        let actions = [
+            ("Check", offered(&choices.check, spent)),
+            ("Bet", offered(&choices.bet, from_to)),
+            ("Call", offered(&choices.call, |call| self.call(call))),
+            ("Raise", offered(&choices.raise, from_to)),
+        ];
+        writeln!(f, "It is your decision. You can choose one of these:")?;
+        for (action, offered) in &actions {
+            if let Ok(costs) = offered {
+                writeln!(f, "- {action}: {costs}.")?;
+            }
         }
         let fold = spent(&choices.fold);
-        open.push(format!("Fold: {fold}. That gives up every pot."));
-
-        writeln!(f, "It is your decision. You can choose one of these:")?;
-        for line in open {
-            writeln!(f, "- {line}")?;
-        }
+        writeln!(f, "- Fold: {fold}. That gives up every pot.")?;
         writeln!(f, "The rules close these to you now:")?;
-        for (action, rule) in closed {
-            writeln!(f, "- {action}: {}.", why_closed(rule))?;
+        for (action, offered) in &actions {
+            if let Err(rule) = offered {
+                writeln!(f, "- {action}: {}.", why_closed(rule))?;
+            }
         }
         Ok(())
     }
@@ -264,27 +259,26 @@ impl Help {
     }
 }
 
-impl Display for PrivateCards {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let [one, other] = self.cards;
-        let suits = if self.one_suit {
-            format!("both {}s", suit(one.suit))
-        } else {
-            "of two suits".to_owned()
-        };
-        write!(f, "Your private cards are {}: ", listed(&self.cards))?;
-        if self.pair {
-            write!(f, "a pair of {}, {suits}.", plural(one.rank))
-        } else {
-            let (one, other) = (a(singular(one.rank)), a(singular(other.rank)));
-            write!(f, "{one} and {other}, {suits}. They are not a pair.")
-        }
-    }
+/// The private cards before the flop.
+fn described(own: &PrivateCards) -> String {
+    let [one, other] = own.cards;
+    let suits = if own.one_suit {
+        format!("both {}s", suit(one.suit))
+    } else {
+        "of two suits".to_owned()
+    };
+    let ranks = if own.pair {
+        format!("a pair of {}, {suits}.", plural(one.rank))
+    } else {
+        let (one, other) = (a(singular(one.rank)), a(singular(other.rank)));
+        format!("{one} and {other}, {suits}. They are not a pair.")
+    };
+    format!("Your private cards are {}: {ranks}", listed(&own.cards))
 }
 
-/// Everything help says about the cards on the board. It holds no number.
-impl Display for MadeHand {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+impl MadeHand {
+    /// Everything help says about the cards on the board. It holds no number.
+    fn write(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let name = self.best_five.name();
         let cards = listed(&self.best_five.cards);
         write!(f, "Your best five make {}: {cards}.", called(&name))?;
@@ -349,9 +343,7 @@ impl Display for MadeHand {
         }
         Ok(())
     }
-}
 
-impl MadeHand {
     fn changed(&self, change: &Change) -> String {
         let effect = if change.came_in.is_empty() {
             "It changed nothing in your best five.".to_owned()
@@ -376,18 +368,24 @@ impl MadeHand {
     }
 }
 
-impl Display for OrderOfHands {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let named = self.strongest_first.map(|this| {
-            let mark = if self.current == Some(this) {
-                " (yours)"
-            } else {
-                ""
-            };
-            format!("{}{mark}", category(this))
-        });
-        let order = named.join(", ");
-        write!(f, "The order of hands, strongest first: {order}.")
+fn in_order(hands: &OrderOfHands) -> String {
+    let named = hands.strongest_first.map(|this| {
+        let mark = if hands.current == Some(this) {
+            " (yours)"
+        } else {
+            ""
+        };
+        format!("{}{mark}", category(this))
+    });
+    let order = named.join(", ");
+    format!("The order of hands, strongest first: {order}.")
+}
+
+/// What an action costs in words, or the rule that closes it.
+fn offered<T>(choice: &Choice<T>, costs: impl FnOnce(&T) -> String) -> Result<String, ClosedBy> {
+    match choice {
+        Choice::Offered(offer) => Ok(costs(offer)),
+        Choice::Closed(rule) => Err(*rule),
     }
 }
 

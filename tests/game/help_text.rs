@@ -1,9 +1,9 @@
 //! Help as plain text. No test here compares a sentence: the wording is the window's to settle.
 //! These read the text for what it must never hold.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use poker_unfolded::{BettingRound, Choice, Help, Seat, Standing, View};
+use poker_unfolded::{BettingRound, Choice, Help, PotTotal, Seat, Standing, View};
 
 use crate::evenings::c_faces_an_all_in_call;
 use crate::key_hands::{a_holding, everyone_folds_to_b, help_on, key_hands};
@@ -17,8 +17,8 @@ fn every_view() -> Vec<View> {
     views.flatten().collect()
 }
 
-/// #22: help holds no "counts of cards or holdings". The text about the cards has no number in
-/// it at all.
+/// #22: help holds no "counts of cards or holdings". Without the chips on the table all that the
+/// text still tells is about the cards, and it has no number in it at all.
 #[test]
 fn the_text_about_the_cards_holds_no_number() {
     let own_and_board = [
@@ -35,15 +35,18 @@ fn the_text_about_the_cards_holds_no_number() {
         }
     }
     for help in helps {
-        let private_cards = help.private_cards.iter().map(ToString::to_string);
-        let made_hand = help.made_hand.iter().map(ToString::to_string);
-        for text in private_cards.chain(made_hand) {
-            assert_eq!(numbers_in(&text), BTreeSet::new(), "{text}");
-        }
-        assert_eq!(
-            numbers_in(&help.order_of_hands.to_string()),
-            BTreeSet::new()
-        );
+        let without_chips = Help {
+            pot: PotTotal {
+                earlier_rounds: 0,
+                this_round: 0,
+            },
+            stacks: BTreeMap::new(),
+            returns: vec![],
+            awarded: vec![],
+            ..help
+        };
+        let text = without_chips.to_string();
+        assert_eq!(numbers_in(&text), BTreeSet::new(), "{text}");
     }
 }
 

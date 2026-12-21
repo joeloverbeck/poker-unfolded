@@ -135,7 +135,6 @@ fn help_holds_no_number_of_its_own() {
                 let Help {
                     seat: _,
                     names: _,
-                    round: _,
                     board,
                     private_cards,
                     made_hand,

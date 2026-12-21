@@ -27,7 +27,7 @@ pub enum Category {
 
 impl Category {
     /// The order of hands, as the rules list it.
-    pub const STRONGEST_FIRST: [Category; 9] = [
+    pub(crate) const STRONGEST_FIRST: [Category; 9] = [
         Category::StraightFlush,
         Category::FourOfAKind,
         Category::FullHouse,
