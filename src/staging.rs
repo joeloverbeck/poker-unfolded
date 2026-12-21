@@ -39,7 +39,15 @@ pub enum StagingError {
     CardTwice(Card),
 }
 
-pub(crate) fn check(table: &StagedTable, deal: &StagedDeal) -> Result<(), StagingError> {
+/// Why the next hand cannot start. Nothing has changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoNextHand {
+    /// Its cards cannot be staged.
+    Staging(StagingError),
+}
+
+/// Whether the first hand of an evening can start at this table.
+pub(crate) fn check_table(table: &StagedTable) -> Result<(), StagingError> {
     if table.members.len() < 2 {
         return Err(StagingError::TooFewMembers);
     }
@@ -49,7 +57,15 @@ pub(crate) fn check(table: &StagedTable, deal: &StagedDeal) -> Result<(), Stagin
     if !table.members.contains_key(&table.button) {
         return Err(StagingError::ButtonAtEmptySeat);
     }
-    if !table.members.keys().eq(deal.private_cards.keys()) {
+    Ok(())
+}
+
+/// Whether these cards can be dealt to the members at `seats`.
+pub(crate) fn check_deal<'a>(
+    seats: impl Iterator<Item = &'a Seat>,
+    deal: &StagedDeal,
+) -> Result<(), StagingError> {
+    if !seats.eq(deal.private_cards.keys()) {
         return Err(StagingError::PrivateCardsDoNotMatchMembers);
     }
     let mut dealt = BTreeSet::new();

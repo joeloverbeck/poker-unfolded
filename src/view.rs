@@ -68,6 +68,21 @@ pub struct Member {
     pub revealed_cards: Option<[Card; 2]>,
 }
 
+impl Member {
+    /// A member with this stack who has not been dealt into a hand yet.
+    pub(crate) fn before_a_hand(name: String, stack: Chips) -> Self {
+        Member {
+            name,
+            stack,
+            commitment: 0,
+            contribution: 0,
+            status: Status::In,
+            holds_concealed_cards: false,
+            revealed_cards: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     /// In the hand, with chips left to wager.

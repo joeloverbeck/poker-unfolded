@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
 use crate::facts::PublicFacts;
+use crate::positions::Positions;
 use crate::settlement::award;
 use crate::staging::StagedDeal;
 use crate::table::{BettingRound, Blind, Blinds, Moment, Seat};
@@ -15,10 +16,7 @@ use crate::view::{Event, Member, View};
 pub(crate) struct Hand {
     number: u32,
     opening: PublicFacts,
-    /// Who must post the small blind.
-    small_blind: Seat,
-    /// Who must post the big blind.
-    big_blind: Seat,
+    positions: Positions,
     deal: StagedDeal,
     history: Vec<Event>,
 }
@@ -26,31 +24,17 @@ pub(crate) struct Hand {
 impl Hand {
     /// Starts a hand, posts the blinds and stops at the first decision.
     ///
-    /// `members` have their opening stacks, and the button is at an occupied seat.
+    /// `members` have their opening stacks.
     pub(crate) fn start(
         number: u32,
-        button: Seat,
+        positions: Positions,
         members: BTreeMap<Seat, Member>,
         deal: StagedDeal,
     ) -> Self {
-        let after = |seat: Seat| {
-            seat.clockwise()
-                .into_iter()
-                .find(|next| members.contains_key(next))
-                .expect("a hand has members")
-        };
-        // With two members the button posts the small blind.
-        let small_blind = if members.len() == 2 {
-            button
-        } else {
-            after(button)
-        };
-        let big_blind = after(small_blind);
         let mut hand = Hand {
             number,
-            opening: PublicFacts::opening(button, members),
-            small_blind,
-            big_blind,
+            opening: PublicFacts::opening(positions.button, members),
+            positions,
             deal,
             history: Vec::new(),
         };
@@ -102,6 +86,18 @@ impl Hand {
         }
     }
 
+    pub(crate) fn positions(&self) -> Positions {
+        self.positions
+    }
+
+    /// Everyone at the table now, ready for another hand.
+    pub(crate) fn members_afterwards(&self) -> BTreeMap<Seat, Member> {
+        let members = self.facts(&self.history).members.into_iter();
+        members
+            .map(|(seat, member)| (seat, Member::before_a_hand(member.name, member.stack)))
+            .collect()
+    }
+
     /// The pending decision with its choices.
     pub(crate) fn pending(&self) -> Option<(Decision, Choices)> {
         let facts = self.facts(&self.history);
@@ -137,9 +133,13 @@ impl Hand {
     fn next_event(&self, facts: &PublicFacts) -> Option<Event> {
         if facts.big_blind.is_none() {
             let (seat, blind, full) = if facts.small_blind.is_none() {
-                (self.small_blind, Blind::Small, Blinds::HOUSE.small)
+                (
+                    self.positions.small_blind,
+                    Blind::Small,
+                    Blinds::HOUSE.small,
+                )
             } else {
-                (self.big_blind, Blind::Big, Blinds::HOUSE.big)
+                (self.positions.big_blind, Blind::Big, Blinds::HOUSE.big)
             };
             let amount = full.min(facts.members[&seat].stack);
             return Some(Event::BlindPosted {

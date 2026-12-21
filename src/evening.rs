@@ -1,59 +1,66 @@
 use crate::decision::{Cost, Refusal, Submission};
 use crate::hand::Hand;
-use crate::staging::{self, StagedDeal, StagedTable, StagingError};
+use crate::positions::Positions;
+use crate::staging::{self, NoNextHand, StagedDeal, StagedTable, StagingError};
 use crate::table::{Moment, Seat};
-use crate::view::{Member, Status, View};
+use crate::view::{Member, View};
 
 /// One evening at The Side Pot, and the only way to play it.
 pub struct Evening {
-    hand: Hand,
+    /// Every hand so far, each with everything that can be read of it. The last one is being
+    /// played or has just been.
+    hands: Vec<Hand>,
 }
 
 impl Evening {
     /// Starts an evening at a staged first hand. The blinds are posted, the cards are dealt
     /// and the first decision is pending.
     pub fn staged(table: StagedTable, deal: StagedDeal) -> Result<Self, StagingError> {
-        staging::check(&table, &deal)?;
+        staging::check_table(&table)?;
+        staging::check_deal(table.members.keys(), &deal)?;
         let members = table
             .members
             .into_iter()
-            .map(|(seat, staged)| {
-                let member = Member {
-                    name: staged.name,
-                    stack: staged.stack,
-                    commitment: 0,
-                    contribution: 0,
-                    status: Status::In,
-                    holds_concealed_cards: false,
-                    revealed_cards: None,
-                };
-                (seat, member)
-            })
+            .map(|(seat, staged)| (seat, Member::before_a_hand(staged.name, staged.stack)))
             .collect();
+        let positions = Positions::first(table.button, &members);
         Ok(Evening {
-            hand: Hand::start(1, table.button, members, deal),
+            hands: vec![Hand::start(1, positions, members, deal)],
         })
+    }
+
+    /// Starts the next hand between everyone still at the table, with their stacks as they
+    /// are. The rules place the button and the blinds, so only the cards are named.
+    pub fn next_staged_hand(&mut self, deal: StagedDeal) -> Result<(), NoNextHand> {
+        let last = self.last();
+        let members = last.members_afterwards();
+        staging::check_deal(members.keys(), &deal).map_err(NoNextHand::Staging)?;
+        let number = last.now().hand + 1;
+        let positions = last.positions().next(&members);
+        self.hands
+            .push(Hand::start(number, positions, members, deal));
+        Ok(())
     }
 
     /// The view that the member at `seat` has now. An empty seat has none.
     pub fn view(&self, seat: Seat) -> Option<View> {
-        self.view_at(seat, self.hand.now())
+        self.view_at(seat, self.last().now())
     }
 
-    /// The view that the member at `seat` had at an earlier moment. There is none for an
-    /// empty seat or for a moment that has not come.
+    /// The view that the member at `seat` had at an earlier moment of the evening. There is
+    /// none for a seat that was empty then or for a moment that has not come.
     ///
     /// One submission can pass several moments, such as a return, the river and the
     /// showdown. Read them here, from the last moment seen up to the one of [`Self::view`].
     pub fn view_at(&self, seat: Seat, moment: Moment) -> Option<View> {
-        self.hand.view(seat, moment)
+        self.hands.iter().find_map(|hand| hand.view(seat, moment))
     }
 
     /// What committing the submission would cost, or the refusal it would get. Changes
     /// nothing.
     pub fn check(&self, submission: Submission) -> Result<Cost, Refusal> {
         let (decision, choices) = self
-            .hand
+            .last()
             .pending()
             .filter(|(decision, _)| decision.moment == submission.decision)
             .ok_or(Refusal::NotThePendingDecision)?;
@@ -69,7 +76,18 @@ impl Evening {
     /// the next decision. Returns what the action cost.
     pub fn submit(&mut self, submission: Submission) -> Result<Cost, Refusal> {
         let cost = self.check(submission)?;
-        self.hand.commit(submission.seat, submission.action, cost);
+        self.last_mut()
+            .commit(submission.seat, submission.action, cost);
         Ok(cost)
+    }
+
+    fn last(&self) -> &Hand {
+        self.hands.last().expect("an evening starts with a hand")
+    }
+
+    fn last_mut(&mut self) -> &mut Hand {
+        self.hands
+            .last_mut()
+            .expect("an evening starts with a hand")
     }
 }

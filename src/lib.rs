@@ -14,6 +14,7 @@ mod decision;
 mod evening;
 mod facts;
 mod hand;
+mod positions;
 mod pots;
 mod settlement;
 mod staging;
@@ -29,6 +30,6 @@ pub use decision::{
 pub use evening::Evening;
 pub use pots::{Pot, PotName, Return};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
-pub use staging::{StagedDeal, StagedMember, StagedTable, StagingError};
+pub use staging::{NoNextHand, StagedDeal, StagedMember, StagedTable, StagingError};
 pub use table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 pub use view::{Event, Member, PotTotal, Status, TargetSetter, View, Wager};

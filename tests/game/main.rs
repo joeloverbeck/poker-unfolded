@@ -6,6 +6,7 @@
 //! from. None is taken from the game.
 
 mod detector;
+mod evenings;
 mod key_hands;
 mod order_of_hands;
 mod own_view;
