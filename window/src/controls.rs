@@ -1,15 +1,20 @@
 //! The owner's action area: Fold, Check or Call, Bet or Raise, and the amount of a wager.
 //! Nothing here places a wager but a press of one of the three buttons.
+//!
+//! The buttons stay where they are for the whole hand. At the owner's decision each one submits
+//! its action, a closed raise too. While someone else decides they show which action was placed,
+//! and a press on them still goes to the game, which refuses it. So a press that comes twice,
+//! late or out of turn is answered where the owner is looking.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Moment, Status};
+use poker_unfolded::{Action, Choice, Choices, Event, Moment, Status};
 use staged_hand::{Next, YOU};
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
-use crate::play::{Press, Table, Wager, pressed};
+use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::words as say;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
@@ -19,7 +24,7 @@ pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 pub fn controls(parent: &mut Parent, table: &Table) {
     let view = table.view();
     let (line, ink) = match &table.refusal {
-        Some(why) => (format!("Not placed. {why} Nothing changed."), CORAL_WORDS),
+        Some(why) => (why.clone(), CORAL_WORDS),
         None => (say::situation(view, table.next()), WHITE),
     };
     let bold = set(32.0, 700, ink);
@@ -32,6 +37,7 @@ pub fn controls(parent: &mut Parent, table: &Table) {
 
     match (table.next(), table.choices(), view.decision) {
         (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
+        (Next::HandOver, ..) => over(parent, table),
         (_, Some(choices), Some(decision)) => {
             let to_decide = ToDecide {
                 table,
@@ -40,36 +46,125 @@ pub fn controls(parent: &mut Parent, table: &Table) {
             };
             to_decide.draw(parent);
         }
-        (next, ..) => aside(parent, &watching(table, next)),
+        _ => watching(parent, table),
     }
 }
 
-/// What the owner is told while they have nothing to decide.
-fn watching(table: &Table, next: Next) -> String {
-    let you = &table.view().members[&YOU];
-    if next == Next::HandOver {
-        return "Close the window to leave. Opening it again deals the same hand afresh."
-            .to_owned();
+// ---- While the owner decides nothing ----
+
+fn watching(parent: &mut Parent, table: &Table) {
+    let view = table.view();
+    let own = &view.members[&YOU];
+    let done = match own.status {
+        Status::Folded => Some(say::folded(view)),
+        Status::AllIn => {
+            Some("All your chips are in. You have no more choices in this hand.".to_owned())
+        }
+        Status::In if say::betting_is_over(view) => {
+            Some("There is no more betting, so you have no more choices in this hand.".to_owned())
+        }
+        Status::In => None,
+    };
+    let last = table.placed();
+    if let Some(done) = done {
+        let x = match last {
+            Some(last) => {
+                already_placed(parent, 2064.0, &last);
+                2436.0
+            }
+            None => 2068.0,
+        };
+        let place = Node {
+            height: Val::Auto,
+            ..at(x, 1504.0, 3030.0 - x, 0.0)
+        };
+        let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
+        let text = format!("{done} Continue to watch it.");
+        paragraph(parent, place, set_, gold, None, &text);
+        return;
     }
-    match you.status {
-        Status::Folded => format!(
-            "You have folded. You keep *{}*, and the *{}* you put in stays in the pot. Continue \
-             to watch the hand.",
-            you.stack, you.contribution
-        ),
-        _ => {
-            "Your choices come here at your decision. Continue to see what happens next.".to_owned()
+
+    // An action shown as placed belongs to this betting round. A new round starts afresh.
+    let last = last.filter(|last| {
+        let since = view.history[last.decision.position..].iter();
+        !since
+            .into_iter()
+            .any(|event| matches!(event, Event::BoardDealt { .. }))
+    });
+    // Before the flop the big blind is the price, also while nobody has posted it.
+    let opened = view.target > 0 || view.board.is_empty();
+    let raise = usual_raise(table);
+    let not_now = [
+        (Slot::Fold, "Fold", Action::Fold),
+        match opened {
+            true => (Slot::Middle, "Call", Action::Call),
+            false => (Slot::Middle, "Check", Action::Check),
+        },
+        match opened {
+            true => (Slot::Wager, "Raise", raise),
+            false => (Slot::Wager, "Bet", raise),
+        },
+    ];
+    for (slot, title, action) in not_now {
+        match &last {
+            Some(last) if Slot::of(last.action) == slot => {
+                already_placed(parent, slot.place().0, last);
+            }
+            _ => {
+                // The decision on show is someone else's, or nobody's.
+                let decision = view.decision.map_or(view.moment, |it| it.moment);
+                let press = pressed(slot.not_now(), Press::Act { decision, action });
+                button(parent, slot.place(), &closed(), (title, "not now"), press);
+            }
         }
     }
+    let text = match view.big_blind {
+        Some(_) => "This is not your decision. Continue to see what happens next.",
+        None => "Your choices open at your decision. Continue to see what happens next.",
+    };
+    under(parent, text);
 }
 
-fn aside(parent: &mut Parent, text: &str) {
+/// The button of an action that the game has taken. It still submits that action for that
+/// decision, so the game can say that it counts once.
+fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
+    let (_, width) = Slot::of(last.action).place();
+    let look = Look {
+        fill: NAVY,
+        stroke: 4.0,
+        line: GOLD,
+        title: WHITE,
+        note: set(28.0, 800, GOLD),
+        glows: false,
+    };
+    let (title, note) = match last.action {
+        Action::Fold => ("Fold".to_owned(), "placed".to_owned()),
+        Action::Check => ("Check".to_owned(), "placed".to_owned()),
+        Action::Call => (
+            format!("Call {}", last.cost.to_add),
+            format!("{} in \u{b7} placed", last.cost.total),
+        ),
+        Action::Bet { to } => ("Bet".to_owned(), format!("to {to} \u{b7} placed")),
+        Action::Raise { to } => ("Raise".to_owned(), format!("to {to} \u{b7} placed")),
+    };
+    let press = Press::Act {
+        decision: last.decision,
+        action: last.action,
+    };
+    let press = pressed("placed", press);
+    button(parent, (x, width), &look, (&title, &note), press);
+}
+
+fn over(parent: &mut Parent, table: &Table) {
     let place = Node {
         height: Val::Auto,
-        ..at(2068.0, 1512.0, 900.0, 0.0)
+        ..at(2068.0, 1512.0, 950.0, 0.0)
     };
     let (set_, gold) = (set(28.0, 600, LILAC).line(40.0), set(28.0, 900, GOLD));
-    paragraph(parent, place, set_, gold, None, text);
+    let stacks = say::closing_stacks(table.view()).unwrap_or_default();
+    let text =
+        format!("{stacks} Close the window to leave. Opening it again deals the same hand afresh.");
+    paragraph(parent, place, set_, gold, None, &text);
 }
 
 fn stop(parent: &mut Parent, text: &str) {
@@ -91,15 +186,7 @@ fn stop(parent: &mut Parent, text: &str) {
         });
 }
 
-/// The look of one of the three buttons.
-struct Look {
-    fill: Color,
-    stroke: f32,
-    line: Color,
-    title: Color,
-    note: Type,
-    glows: bool,
-}
+// ---- At the owner's decision ----
 
 struct ToDecide<'a> {
     table: &'a Table,
@@ -108,11 +195,14 @@ struct ToDecide<'a> {
 }
 
 impl ToDecide<'_> {
-    fn draw(&self, parent: &mut Parent) {
-        let act = |action| Press::Act {
+    fn act(&self, action: Action) -> Press {
+        Press::Act {
             decision: self.decision,
             action,
-        };
+        }
+    }
+
+    fn draw(&self, parent: &mut Parent) {
         let fold = Look {
             fill: WHITE,
             stroke: 4.0,
@@ -122,9 +212,10 @@ impl ToDecide<'_> {
             glows: false,
         };
         let keep = format!("keep {}", self.choices.fold.left);
-        let press = Some(act(Action::Fold));
-        button(parent, "fold", 2064.0, 270.0, &fold, ("Fold", &keep), press);
+        let press = pressed("fold", self.act(Action::Fold));
+        button(parent, Slot::Fold.place(), &fold, ("Fold", &keep), press);
 
+        // One of the two is always open: a member owes something or owes nothing.
         let coral = Look {
             fill: CORAL,
             stroke: 4.0,
@@ -133,40 +224,24 @@ impl ToDecide<'_> {
             note: set(28.0, 800, WHITE),
             glows: true,
         };
-        let (name, title, note, press) = match (&self.choices.call, &self.choices.check) {
-            (Choice::Offered(call), _) => (
-                "call",
-                format!("Call {}", call.cost.to_add),
-                format!("{} in \u{b7} {} left", call.cost.total, call.cost.left),
-                Some(act(Action::Call)),
-            ),
-            (_, Choice::Offered(cost)) => (
-                "check",
-                "Check".to_owned(),
-                format!("free \u{b7} {} left", cost.left),
-                Some(act(Action::Check)),
-            ),
-            _ => ("call", "Call".to_owned(), "not open".to_owned(), None),
-        };
-        let look = if press.is_some() { coral } else { closed() };
-        button(parent, name, 2350.0, 350.0, &look, (&title, &note), press);
+        let place = Slot::Middle.place();
+        if let Choice::Offered(call) = &self.choices.call {
+            let title = format!("Call {}", call.cost.to_add);
+            let note = format!("{} in \u{b7} {} left", call.cost.total, call.cost.left);
+            let press = pressed("call", self.act(Action::Call));
+            button(parent, place, &coral, (&title, &note), press);
+        }
+        if let Choice::Offered(cost) = &self.choices.check {
+            let note = format!("free \u{b7} {} left", cost.left);
+            let press = pressed("check", self.act(Action::Check));
+            button(parent, place, &coral, ("Check", &note), press);
+        }
         self.wager(parent);
     }
 
     fn wager(&self, parent: &mut Parent) {
         let Some((wager, sizes)) = self.table.wager() else {
-            let not_open = ("Raise", "not open");
-            button(parent, "raise", 2716.0, 300.0, &closed(), not_open, None);
-            if let Choice::Closed(rule) = &self.choices.raise {
-                let place = Node {
-                    height: Val::Auto,
-                    ..at(2068.0, 1652.0, 950.0, 0.0)
-                };
-                let set_ = set(25.0, 600, LILAC).line(32.0);
-                let gold = set(25.0, 900, GOLD);
-                let why = format!("No raise. {}", say::why_closed(self.table.view(), *rule));
-                paragraph(parent, place, set_, gold, None, &why);
-            }
+            self.no_raise(parent);
             return;
         };
         // The still draws an open raise nowhere: coral acts, so it has the coral line, and only
@@ -195,15 +270,16 @@ impl ToDecide<'_> {
             }
             Some(Err(refusal)) => (
                 "not this amount".to_owned(),
-                crate::paint::plain(&say::refused(self.table.view(), refusal)),
+                crate::paint::plain(&say::judged(self.table.view(), YOU, refusal)),
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let press = Some(Press::Wager {
+        let press = Press::Wager {
             decision: self.decision,
             wager,
-        });
-        button(parent, name, 2716.0, 300.0, &open, (title, &note), press);
+        };
+        let press = pressed(name, press);
+        button(parent, Slot::Wager.place(), &open, (title, &note), press);
 
         let (least, most) = (sizes.least.total, sizes.most.total);
         let now = self.table.total().unwrap_or(least);
@@ -251,6 +327,92 @@ impl ToDecide<'_> {
         );
         words(parent, 2724.0, y + 12.0, set(25.0, 700, LILAC), told);
     }
+
+    /// A raise that the rules close, with the reason, or with what a call for the whole stack
+    /// is for, which leaves nothing to raise with.
+    fn no_raise(&self, parent: &mut Parent) {
+        let press = pressed("closed raise", self.act(usual_raise(self.table)));
+        let words = ("Raise", "not open");
+        button(parent, Slot::Wager.place(), &closed(), words, press);
+        let view = self.table.view();
+        let whole_stack = match &self.choices.call {
+            Choice::Offered(call) => call.whole_stack.as_ref(),
+            Choice::Closed(_) => None,
+        };
+        match (whole_stack, &self.choices.raise) {
+            (Some(all_in), _) => {
+                let text = format!("This call is all-in. {}", say::all_in_for(view, all_in));
+                under(parent, &text);
+            }
+            (None, Choice::Closed(rule)) => {
+                under(
+                    parent,
+                    &format!("No raise. {}", say::why_closed(view, YOU, *rule)),
+                );
+            }
+            (None, Choice::Offered(_)) => {}
+        }
+    }
+}
+
+/// The bet or the raise that a press asks for where no size is offered: the target and a full
+/// increment more. Whether anything is open is for the game to say.
+fn usual_raise(table: &Table) -> Action {
+    let view = table.view();
+    let to = view.target + view.full_increment;
+    match view.target {
+        0 => Action::Bet { to },
+        _ => Action::Raise { to },
+    }
+}
+
+// ---- The buttons ----
+
+/// Where one of the three buttons stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slot {
+    Fold,
+    /// Check or Call.
+    Middle,
+    /// Bet or Raise.
+    Wager,
+}
+
+impl Slot {
+    fn of(action: Action) -> Self {
+        match action {
+            Action::Fold => Slot::Fold,
+            Action::Check | Action::Call => Slot::Middle,
+            Action::Bet { .. } | Action::Raise { .. } => Slot::Wager,
+        }
+    }
+
+    /// Its left edge and its width.
+    fn place(self) -> (f32, f32) {
+        match self {
+            Slot::Fold => (2064.0, 270.0),
+            Slot::Middle => (2350.0, 350.0),
+            Slot::Wager => (2716.0, 300.0),
+        }
+    }
+
+    fn not_now(self) -> &'static str {
+        match self {
+            Slot::Fold => "fold, not now",
+            Slot::Middle => "check or call, not now",
+            Slot::Wager => "bet or raise, not now",
+        }
+    }
+}
+
+/// The look of one of the three buttons.
+struct Look {
+    fill: Color,
+    stroke: f32,
+    line: Color,
+    title: Color,
+    note: Type,
+    glows: bool,
 }
 
 fn closed() -> Look {
@@ -265,36 +427,43 @@ fn closed() -> Look {
     }
 }
 
+/// At most two lines under the buttons.
+fn under(parent: &mut Parent, text: &str) {
+    let place = Node {
+        height: Val::Auto,
+        ..at(2068.0, 1652.0, 950.0, 0.0)
+    };
+    let set_ = set(25.0, 600, LILAC).line(32.0);
+    paragraph(parent, place, set_, set(25.0, 900, GOLD), None, text);
+}
+
 fn button(
     parent: &mut Parent,
-    name: &'static str,
-    x: f32,
-    width: f32,
+    (x, width): (f32, f32),
     look: &Look,
     (title, note): (&str, &str),
-    press: Option<Press>,
+    press: impl Bundle,
 ) {
     let glow = match look.glows {
         true => vec![glow(28.0, CORAL)],
         false => Vec::new(),
     };
     let node = at(x, 1504.0, width, 136.0);
-    let mut button = parent.spawn((
-        shape(node, 30.0, look.fill, look.stroke, look.line),
-        BoxShadow(glow),
-    ));
-    if let Some(press) = press {
-        button.insert(pressed(name, press));
-    }
-    button.with_children(|button| {
-        let inset = 32.0 - look.stroke;
-        words(
-            button,
-            inset,
-            8.0 - look.stroke,
-            set(56.0, 900, look.title),
-            title,
-        );
-        words(button, inset + 2.0, 84.0 - look.stroke, look.note, note);
-    });
+    parent
+        .spawn((
+            shape(node, 30.0, look.fill, look.stroke, look.line),
+            BoxShadow(glow),
+        ))
+        .insert(press)
+        .with_children(|button| {
+            let inset = 32.0 - look.stroke;
+            words(
+                button,
+                inset,
+                8.0 - look.stroke,
+                set(56.0, 900, look.title),
+                title,
+            );
+            words(button, inset + 2.0, 84.0 - look.stroke, look.note, note);
+        });
 }

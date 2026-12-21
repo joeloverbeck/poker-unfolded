@@ -1,0 +1,12 @@
+//! What the window says, tried on hands and tables that the staged deal does not have as well as
+//! on the staged one. The staged deal's own words are also read in the real window. These tests
+//! look for the facts in a sentence, and never for the whole of it.
+//!
+//! Every expected fact cites the answer key, `docs/rules/worked-answers.md`, or is labelled
+//! "author-derived" with the rule of `docs/rules/house-rules.md` it follows from.
+
+mod choices;
+mod finish;
+mod made_hand;
+mod private_cards;
+mod support;

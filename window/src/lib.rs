@@ -3,8 +3,8 @@
 //! The window draws what the game says the owner at seat A may know, in the words of
 //! [`words`], and sends their presses back to the game. It decides nothing by the rules of
 //! poker. The modules follow what is on screen: [`table`] for the room, the members, the board
-//! and the public history, [`controls`] for the action area and [`sheet`] for Help. [`play`]
-//! holds what the owner has set, and what each press does.
+//! and the public history, [`controls`] for the action area, [`talk`] for Table Talk and
+//! [`sheet`] for Help. [`play`] holds what the owner has set, and what each press does.
 
 mod art;
 mod controls;
@@ -13,6 +13,7 @@ mod play;
 mod report;
 mod sheet;
 mod table;
+mod talk;
 pub mod words;
 
 use std::path::PathBuf;
@@ -33,6 +34,7 @@ use bevy::winit::{UpdateMode, WinitSettings};
 use art::{Art, GOLD};
 use paint::{STILL, at, set};
 use play::{Press, Table};
+use staged_hand::StagedHand;
 
 const USAGE: &str = "usage: poker-window [--report FILE]
 
@@ -61,8 +63,8 @@ impl Options {
     }
 }
 
-/// Opens the window and plays until it is closed.
-pub fn run(options: Options) -> AppExit {
+/// Opens the window on `hand` and plays it until the window is closed.
+pub fn run(options: Options, hand: StagedHand) -> AppExit {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -82,7 +84,7 @@ pub fn run(options: Options) -> AppExit {
     });
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(&mut app);
-    app.insert_resource(Table::start());
+    app.insert_resource(Table::with(hand));
     app.add_observer(pressed);
     app.add_observer(table::scroll);
     app.add_systems(Startup, open);
@@ -198,7 +200,7 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                sheet::talk(parent);
+                talk::panel(parent);
                 controls::controls(parent, &table);
             }
             Layer::Sheet if table.help_open => sheet::sheet(parent, &art, &table),

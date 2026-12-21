@@ -7,8 +7,8 @@ use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, RAISE_LILAC, WHITE,
 };
 use crate::paint::{
-    self, Parent, STILL, Type, at, centred, edge, glass, paragraph, picture, placed, set, shadow,
-    shape, words,
+    self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
+    words,
 };
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
@@ -28,27 +28,10 @@ pub fn help_button(parent: &mut Parent) {
         });
 }
 
-/// The area for Table Talk. Nobody has anything to say in the staged hand yet, and it says so.
-pub fn talk(parent: &mut Parent) {
-    let panel = at(1400.0, 1516.0, 620.0, 190.0);
-    parent
-        .spawn(glass(panel, 24.0, (art::NEAR_EDGE, 0.9), (2.0, 0.2)))
-        .with_children(|panel| {
-            let heading = set(20.0, 900, MINT).spaced(3.0);
-            words(panel, 24.0, 12.0, heading, "TABLE TALK");
-            words(
-                panel,
-                24.0,
-                42.0,
-                set(28.0, 600, GREY_LILAC),
-                "Nobody has spoken yet.",
-            );
-        });
-}
-
 const HEADING: Type = set(24.0, 900, MINT).spaced(3.0);
-const BODY: Type = set(33.0, 600, WHITE).line(48.0);
-const NUMBER: Type = set(33.0, 900, GOLD);
+// Set to fit the longest that Help says, at the river and at a call for the whole stack.
+const BODY: Type = set(30.0, 600, WHITE).line(42.0);
+const NUMBER: Type = set(30.0, 900, GOLD);
 
 /// The sheet. The veil behind it takes every press, so nothing on the table can be pressed
 /// through it.
@@ -142,10 +125,10 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
             for choice in choices {
                 let ink = match choice.action {
                     "Call" | "Check" => CORAL_WORDS,
-                    "Raise" | "Bet" => RAISE_LILAC,
+                    "Raise" | "Bet" | "Call, Raise" => RAISE_LILAC,
                     _ => WHITE,
                 };
-                let name = (choice.action, set(33.0, 900, ink));
+                let name = (choice.action, set(30.0, 900, ink));
                 let text = format!(": {}", choice.text);
                 paragraph(column, Node::default(), BODY, NUMBER, Some(name), &text);
             }
@@ -154,7 +137,7 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
 
 fn heading(column: &mut Parent, text: &str) {
     let node = Node {
-        margin: UiRect::new(px(0), px(0), px(48), px(9)),
+        margin: UiRect::new(px(0), px(0), px(36), px(8)),
         ..default()
     };
     column.spawn((node, Text::new(text), HEADING.font(), Pickable::IGNORE));

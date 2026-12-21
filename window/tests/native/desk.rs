@@ -1,10 +1,11 @@
-//! What a test does at the real window: open the real program on an X11 display, find its
-//! window, read what it shows and use the mouse and the keyboard. It knows nothing of poker.
+//! What a test does at the real window: open the real program on an X11 display of its own, find
+//! its window, read what it shows and use the mouse and the keyboard. It knows nothing of poker.
 //!
 //! What is on show comes from two places that check each other: the program's own report of its
 //! words and controls with their rectangles, and the pixels that the X server holds.
 
 use std::fmt;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -16,7 +17,7 @@ use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
 /// How long the window may take to open, or to show what was asked of it.
-const PATIENCE: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(90);
 
 /// How long the window must stay the same to count as drawn, for each of its pixels that
 /// stands for one of the still's. The X server of the test copies every frame: at the owner's size even an empty
@@ -83,6 +84,18 @@ impl Area {
             height: 1.0,
         };
         other.holds(&start)
+    }
+
+    fn has_middle_of(&self, other: &Area) -> bool {
+        let (x, y) = other.middle();
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
+
+    /// Whether the two overlap by more than the pixels that round them.
+    fn meets(&self, other: &Area) -> bool {
+        let across = (self.x + self.width).min(other.x + other.width) - self.x.max(other.x);
+        let down = (self.y + self.height).min(other.y + other.height) - self.y.max(other.y);
+        across > 2.0 && down > 2.0
     }
 
     /// Every pixel of `frame` in this area.
@@ -200,9 +213,22 @@ impl Screen {
         let window = self.still(0.0, 0.0, 3072.0, 1728.0);
         // The veil of an open sheet dims what is beside it on purpose.
         let sheet = self.control("help sheet");
+        let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
         // The public history scrolls, so an entry can be cut by the edge of its panel.
         let history = self.control("history");
         let scrolls = |line: &Shown| history.is_some_and(|history| line.area.starts_in(&history));
+        // Two controls or named parts lie apart, or one of them wholly in the other.
+        for (index, one) in self.controls.iter().enumerate() {
+            for other in &self.controls[index + 1..] {
+                if behind(&one.area) || behind(&other.area) {
+                    continue;
+                }
+                let apart = !one.area.meets(&other.area);
+                let nested = one.area.holds(&other.area) || other.area.holds(&one.area);
+                let (one, other) = (&one.words, &other.words);
+                assert!(apart || nested, "{one:?} and {other:?} overlap");
+            }
+        }
         let lines = &self.lines;
         assert!(!lines.is_empty(), "the window shows no words");
         for (index, line) in lines.iter().enumerate() {
@@ -212,7 +238,11 @@ impl Screen {
                 continue;
             }
             for control in &self.controls {
-                let leaves = line.area.starts_in(&control.area) && !control.area.holds(&line.area);
+                // Nothing written crosses the edge of a control, and so nothing covers one.
+                let leaves = !behind(&line.area)
+                    && !behind(&control.area)
+                    && line.area.meets(&control.area)
+                    && !control.area.holds(&line.area);
                 assert!(!leaves, "{words:?} leaves {:?}", control.words);
             }
             for other in &lines[index + 1..] {
@@ -248,9 +278,52 @@ fn differing(one: &RgbImage, other: &RgbImage, area: Area, allowed: u8) -> f32 {
     differ as f32 / all as f32
 }
 
+/// An X server without a screen, for one window. Every journey has one to itself, so that a
+/// click or a key of one never reaches the window of another.
+struct Server {
+    xvfb: Child,
+    /// The display's name, such as `:99`.
+    name: String,
+}
+
+impl Server {
+    fn start(size: Size) -> Self {
+        let screen = format!("{}x{}x24", size.width, size.height);
+        // The server picks a free number and writes it. It stays when its last client leaves.
+        let xvfb = Command::new("Xvfb")
+            .args(["-displayfd", "1", "-screen", "0", &screen])
+            .args(["-noreset", "-nolisten", "tcp"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let mut xvfb = xvfb.unwrap_or_else(|error| panic!("install Xvfb: {error}"));
+        let mut number = String::new();
+        let written = xvfb.stdout.take().expect("the server's output");
+        let read = BufReader::new(written).read_line(&mut number);
+        let mut server = Server {
+            xvfb,
+            name: format!(":{}", number.trim()),
+        };
+        if read.is_err() || number.trim().is_empty() {
+            panic!("Xvfb opens no display: {:?}", server.xvfb.wait());
+        }
+        server
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.xvfb.kill();
+        let _ = self.xvfb.wait();
+    }
+}
+
 /// The program at work, with its window open.
 pub struct Desk {
+    /// The connection closes before its server does.
     display: RustConnection,
+    server: Server,
     program: Child,
     window: Window,
     size: Size,
@@ -260,19 +333,38 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// Opens the program from a folder outside the checkout, and makes sure of its window:
-    /// that it is this program's, with the right title, size and scale, and has the keyboard.
+    /// Opens the program that the owner plays.
     pub fn open(journey: &'static str, size: Size) -> Self {
-        let name = std::env::var("DISPLAY");
-        let name = name.expect("DISPLAY names no display: run scripts/check-window");
-        let (display, _) = x11rb::connect(Some(&name)).expect("the X11 display answers");
-        let folder = format!("poker-window-{}-{journey}-{size}", std::process::id());
+        let program = Command::new(env!("CARGO_BIN_EXE_poker-window"));
+        Desk::with(program, journey, size)
+    }
+
+    /// Opens the same window on another staged hand of `other_staged_hands.rs`.
+    pub fn open_on(hand: &str, journey: &'static str, size: Size) -> Self {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_other-staged-hands"));
+        program.arg(hand);
+        Desk::with(program, journey, size)
+    }
+
+    /// Starts `program` from a folder outside the checkout, on a display of its own, and makes
+    /// sure of its window: that it is this program's, with the right title, size and scale, and
+    /// has the keyboard.
+    fn with(mut program: Command, journey: &'static str, size: Size) -> Self {
+        let server = Server::start(size);
+        let connected = x11rb::connect(Some(&server.name));
+        let (display, _) = connected.expect("the X11 display answers");
+        let folder = format!(
+            "poker-window-{}-{journey}-{size}{}",
+            std::process::id(),
+            server.name
+        );
         let folder = std::env::temp_dir().join(folder);
         std::fs::create_dir_all(&folder).expect("a folder for the report");
         let log = std::fs::File::create(folder.join("log")).expect("a file for the log");
-        let program = Command::new(env!("CARGO_BIN_EXE_poker-window"))
+        let program = program
             .current_dir(&folder)
             .args(["--report", "report"])
+            .env("DISPLAY", &server.name)
             .env_remove("WAYLAND_DISPLAY")
             .env("WINIT_X11_SCALE_FACTOR", size.scale.to_string())
             .stdin(Stdio::null())
@@ -282,6 +374,7 @@ impl Desk {
             .expect("the program starts");
         let mut desk = Desk {
             display,
+            server,
             program,
             window: 0,
             size,
@@ -303,8 +396,8 @@ impl Desk {
         // The program asks for the full screen. No window manager runs on the display to grant
         // it, so the test gives the window that size instead.
         let (id, width) = (desk.window.to_string(), size.width.to_string());
-        xdotool(&["windowmove", &id, "0", "0"]);
-        xdotool(&["windowsize", &id, &width, &size.height.to_string()]);
+        desk.xdotool(&["windowmove", &id, "0", "0"]);
+        desk.xdotool(&["windowsize", &id, &width, &size.height.to_string()]);
         while desk.geometry() != (size.width, size.height) {
             assert!(started.elapsed() < PATIENCE, "it keeps its first size");
             std::thread::sleep(EVERY);
@@ -359,7 +452,7 @@ impl Desk {
 
     /// Gives the window the keyboard, as clicking on it does under a window manager.
     fn focus(&self) {
-        xdotool(&["windowfocus", "--sync", &self.window.to_string()]);
+        self.xdotool(&["windowfocus", "--sync", &self.window.to_string()]);
         let focus = self.display.get_input_focus().expect("the display");
         let focus = focus.reply().expect("the focus").focus;
         assert_eq!(focus, self.window, "the window has the keyboard");
@@ -442,16 +535,16 @@ impl Desk {
         self.point(x - 6.0, y - 3.0);
         self.point(x, y);
         for _ in 0..times {
-            xdotool(&["mousedown", "1"]);
+            self.xdotool(&["mousedown", "1"]);
             std::thread::sleep(Duration::from_millis(90));
-            xdotool(&["mouseup", "1"]);
+            self.xdotool(&["mouseup", "1"]);
             std::thread::sleep(Duration::from_millis(90));
         }
     }
 
     fn point(&self, x: f32, y: f32) {
         let (x, y) = ((x as i32).to_string(), (y as i32).to_string());
-        xdotool(&["mousemove", "--window", &self.window.to_string(), &x, &y]);
+        self.xdotool(&["mousemove", "--window", &self.window.to_string(), &x, &y]);
         std::thread::sleep(Duration::from_millis(150));
     }
 
@@ -461,7 +554,7 @@ impl Desk {
         self.point(x - 6.0, y);
         self.point(x, y);
         for _ in 0..times {
-            xdotool(&["click", "4"]);
+            self.xdotool(&["click", "4"]);
             std::thread::sleep(Duration::from_millis(60));
         }
         self.after(screen)
@@ -471,7 +564,7 @@ impl Desk {
     pub fn keys(&mut self, keys: &[&str]) {
         self.focus();
         for key in keys {
-            xdotool(&["key", "--delay", "60", key]);
+            self.xdotool(&["key", "--delay", "60", key]);
         }
     }
 
@@ -480,7 +573,7 @@ impl Desk {
         self.click(screen, field, 1);
         self.keys(&["End"]);
         self.keys(&["BackSpace"; 9]);
-        xdotool(&["type", "--delay", "60", text]);
+        self.xdotool(&["type", "--delay", "60", "--", text]);
         self.after(screen)
     }
 
@@ -499,6 +592,17 @@ impl Desk {
     pub fn press(&mut self, before: &Screen, name: &str) -> Screen {
         self.click(before, name, 1);
         self.after(before)
+    }
+
+    /// Sends real input through the X server.
+    fn xdotool(&self, arguments: &[&str]) {
+        let mut xdotool = Command::new("xdotool");
+        let done = xdotool
+            .env("DISPLAY", &self.server.name)
+            .args(arguments)
+            .status();
+        let done = done.unwrap_or_else(|error| panic!("install xdotool: {error}"));
+        assert!(done.success(), "xdotool {arguments:?} failed");
     }
 
     /// Keeps the picture of a consequential step where `POKER_WINDOW_CAPTURES` says.
@@ -539,11 +643,4 @@ fn reported(line: &str) -> Shown {
         },
         words: words.to_owned(),
     }
-}
-
-/// Sends real input through the X server.
-fn xdotool(arguments: &[&str]) {
-    let done = Command::new("xdotool").args(arguments).status();
-    let done = done.unwrap_or_else(|error| panic!("install xdotool: {error}"));
-    assert!(done.success(), "xdotool {arguments:?} failed");
 }

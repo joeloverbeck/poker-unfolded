@@ -73,6 +73,8 @@ struct Place {
     /// The lowest chip of the commitment.
     chips: Vec2,
     committed: Vec2,
+    /// The line with their chips from the whole hand, under the chips of this round.
+    this_hand: Vec2,
 }
 
 /// Bram's and Calla's places are the still's. It shows Dorn folded, with nothing before him, so
@@ -85,6 +87,7 @@ const RIVALS: [Place; 3] = [
         cards: [Vec2::new(610.0, 1092.0), Vec2::new(708.0, 1092.0)],
         chips: Vec2::new(838.0, 1142.0),
         committed: Vec2::new(948.0, 1112.0),
+        this_hand: Vec2::new(838.0, 1200.0),
     },
     Place {
         seat: Seat::C,
@@ -93,6 +96,7 @@ const RIVALS: [Place; 3] = [
         cards: [Vec2::new(1366.0, 884.0), Vec2::new(1464.0, 884.0)],
         chips: Vec2::new(1596.0, 938.0),
         committed: Vec2::new(1706.0, 910.0),
+        this_hand: Vec2::new(1596.0, 996.0),
     },
     Place {
         seat: Seat::D,
@@ -101,6 +105,7 @@ const RIVALS: [Place; 3] = [
         cards: [Vec2::new(2408.0, 1080.0), Vec2::new(2506.0, 1080.0)],
         chips: Vec2::new(2636.0, 1130.0),
         committed: Vec2::new(2746.0, 1100.0),
+        this_hand: Vec2::new(2636.0, 1184.0),
     },
 ];
 
@@ -144,6 +149,14 @@ fn rival(parent: &mut Parent, art: &Art, view: &View, place: &Place) {
         paint::chips(parent, art, x, y, member.commitment);
         let Vec2 { x, y } = place.committed;
         number(parent, x, y, 60.0, member.commitment);
+    }
+    if let Some(this_hand) = say::this_hand(member.commitment, member.contribution) {
+        // Where the chips of this round would stand, when there are none.
+        let Vec2 { x, y } = match member.commitment {
+            0 => place.chips + Vec2::new(0.0, 6.0),
+            _ => place.this_hand,
+        };
+        words(parent, x, y, set(24.0, 600, MINT), this_hand);
     }
 }
 
@@ -236,6 +249,9 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     paint::pot_chips(parent, art, total);
     number(parent, 2242.0, 1220.0, 92.0, total);
     let small = set(24.0, 600, MINT);
+    if let Some(pots) = say::pots(view) {
+        words(parent, 2150.0, 1181.0, small, pots);
+    }
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
         words(parent, 2060.0, 1404.0, small, unmatched);
@@ -260,13 +276,24 @@ fn you(parent: &mut Parent, art: &Art, view: &View, help: &Help) {
     picture(parent, at(256.0, 1312.0, 58.0, 44.0), chip);
     let stack = member.stack.to_string();
     words(parent, 328.0, 1300.0, set(46.0, 900, GOLD), stack);
+    let mint = set(26.0, 600, MINT);
+    let this_hand = say::this_hand(member.commitment, member.contribution);
     if member.commitment > 0 {
+        let earlier = this_hand.map(|this_hand| format!(" \u{b7} {this_hand}"));
+        let earlier = earlier.unwrap_or_default();
         paint::chips(parent, art, 1404.0, 1436.0, member.commitment);
         number(parent, 1514.0, 1416.0, 60.0, member.commitment);
         let digits = member.commitment.to_string().len() as f32;
         let x = 1526.0 + 35.0 * digits;
-        let mint = set(26.0, 600, MINT);
-        words(parent, x, 1440.0, mint, "yours, this round");
+        words(
+            parent,
+            x,
+            1440.0,
+            mint,
+            format!("yours, this round{earlier}"),
+        );
+    } else if let Some(this_hand) = this_hand {
+        words(parent, 1404.0, 1440.0, mint, format!("yours: {this_hand}"));
     }
 
     for (index, x) in [100.0, 346.0].into_iter().enumerate() {

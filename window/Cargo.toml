@@ -7,6 +7,7 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT"
 publish = false
+default-run = "poker-window"
 
 [dependencies]
 poker-unfolded = { path = ".." }
@@ -17,6 +18,13 @@ bevy = { version = "=0.20.1", default-features = false, features = [
   "std", "bevy_asset", "bevy_log", "ui_bevy_render", "bevy_ui_widgets", "bevy_picking",
   "ui_picking", "bevy_winit", "x11", "png",
 ] }
+
+# The same window on other staged hands, which the native test opens by name. Nobody plays it.
+[[bin]]
+name = "other-staged-hands"
+path = "tests/native/other_staged_hands.rs"
+test = false
+doc = false
 
 # The native test reads the real window's bounds and pixels through the family's own calls.
 [dev-dependencies]

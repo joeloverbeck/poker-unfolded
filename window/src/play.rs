@@ -2,8 +2,8 @@
 //! game behind it decide what follows.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Help, Moment, Refusal, Sizes, View};
-use staged_hand::{Next, StagedHand};
+use poker_unfolded::{Action, Choice, Choices, Cost, Event, Help, Moment, Refusal, Sizes, View};
+use staged_hand::{Next, StagedHand, YOU};
 
 use crate::report::Control;
 use crate::words;
@@ -16,7 +16,7 @@ pub struct Table {
     pub amount: String,
     /// The amount was set by a control, so the field has to follow it.
     pub amount_set: bool,
-    /// Why the last action was not placed.
+    /// The line that says why the last press placed nothing.
     pub refusal: Option<String>,
     pub help_open: bool,
     /// How far the public history is scrolled down.
@@ -53,6 +53,13 @@ pub fn pressed(name: &'static str, press: Press) -> impl Bundle {
     (Pickable::default(), Control(name), press)
 }
 
+/// An action of the owner's that the game has taken, and the decision it answered.
+pub struct Placed {
+    pub decision: Moment,
+    pub action: Action,
+    pub cost: Cost,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wager {
     Bet,
@@ -69,9 +76,9 @@ impl Wager {
 }
 
 impl Table {
-    pub fn start() -> Self {
+    pub fn with(hand: StagedHand) -> Self {
         Table {
-            hand: StagedHand::start(),
+            hand,
             amount: String::new(),
             amount_set: false,
             refusal: None,
@@ -97,6 +104,28 @@ impl Table {
         self.view().choices.as_ref()
     }
 
+    /// The owner's last action, once they have made one in this hand.
+    pub fn placed(&self) -> Option<Placed> {
+        let view = self.view();
+        let mut events = view.history.iter().enumerate().rev();
+        events.find_map(|(position, event)| match event {
+            // An event follows the moment of the decision it answers.
+            Event::Acted {
+                seat: YOU,
+                action,
+                cost,
+            } => Some(Placed {
+                decision: Moment {
+                    position,
+                    ..view.moment
+                },
+                action: *action,
+                cost: *cost,
+            }),
+            _ => None,
+        })
+    }
+
     /// The bet or the raise that is open to the owner, whichever it is, with its sizes.
     pub fn wager(&self) -> Option<(Wager, Sizes)> {
         let choices = self.choices()?;
@@ -113,7 +142,7 @@ impl Table {
     }
 
     /// What the game says of the wager on show, without placing it.
-    pub fn preview(&self) -> Option<Result<poker_unfolded::Cost, Refusal>> {
+    pub fn preview(&self) -> Option<Result<Cost, Refusal>> {
         let (wager, _) = self.wager()?;
         let decision = self.view().decision?.moment;
         Some(self.hand.check(decision, wager.to(self.total()?)))
@@ -126,10 +155,13 @@ impl Table {
                 self.new_moment();
             }
             Press::Act { decision, action } => self.submit(decision, action),
-            Press::Wager { decision, wager } => match self.total() {
-                Some(to) => self.submit(decision, wager.to(to)),
-                None => self.refusal = Some("Type a whole number of chips.".to_owned()),
-            },
+            Press::Wager { decision, wager } => {
+                let pending = self.view().decision.is_some_and(|it| it.moment == decision);
+                match self.total() {
+                    None if pending => self.refusal = Some(words::NO_AMOUNT.to_owned()),
+                    total => self.submit(decision, wager.to(total.unwrap_or(0))),
+                }
+            }
             Press::Amount(total) => {
                 self.amount = total.to_string();
                 self.amount_set = true;
@@ -146,12 +178,15 @@ impl Table {
         self.refusal = None;
     }
 
+    /// Every press on an action comes here, one that is late, out of turn or closed included,
+    /// and the game judges it. What it refuses changes only the line that says so.
     fn submit(&mut self, decision: Moment, action: Action) {
         match self.hand.submit(decision, action) {
             Ok(_) => self.new_moment(),
-            // A second click on what was just placed. The table on show says that it was.
-            Err(Refusal::NotThePendingDecision) => {}
-            Err(refusal) => self.refusal = Some(words::refused(self.view(), refusal)),
+            Err(refusal) => {
+                let said = words::not_placed(self.view(), decision, action, refusal);
+                self.refusal = Some(said);
+            }
         }
     }
 
