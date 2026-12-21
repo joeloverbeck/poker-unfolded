@@ -49,7 +49,7 @@ struct Playing {
 
 impl Playing {
     fn start(number: u64) -> Self {
-        let mut chance = Chance(number * 7919 + 13);
+        let mut chance = Chance::new(number);
         let mut seats = SEATS.to_vec();
         for _ in 0..chance.one_of(&[0, 0, 0, 1, 2]) {
             let empty = chance.one_of(&seats);
@@ -126,7 +126,7 @@ impl Playing {
         let decision = view.decision.expect("the game waits for somebody");
         assert_eq!(decision.seat, seat);
         assert_eq!(view.board.len(), board);
-        assert_eq!(view.target, hand.price_for(seat));
+        assert_eq!(view.target, hand.target_for(seat));
         for (seat, member) in &hand.members {
             let shown = &view.members[seat];
             let shown = (shown.stack, shown.commitment, shown.contribution);
@@ -196,7 +196,7 @@ impl Playing {
         let returns = settlement.returns.iter();
         let returns: Vec<_> = returns.map(|back| (back.seat, back.amount)).collect();
         assert_eq!(returns, returned);
-        compare_pots(&settlement, hand, &shown, tally);
+        compare_and_pay_pots(&settlement, hand, &shown, tally);
     }
 
     /// Lets members leave, rebuy or top up at random. Says whether that ended the evening.
@@ -252,24 +252,24 @@ impl Playing {
 
 fn compare_choices(choices: &Choices, hand: &Hand, seat: Seat) {
     let member = &hand.members[&seat];
-    let price = hand.price_for(seat);
+    let target = hand.target_for(seat);
     let nothing = member.cost_of(member.commitment);
     assert_eq!(choices.fold, nothing);
     match &choices.check {
-        Choice::Offered(cost) => assert_eq!((member.commitment >= price, *cost), (true, nothing)),
-        Choice::Closed(_) => assert!(member.commitment < price),
+        Choice::Offered(cost) => assert_eq!((member.commitment >= target, *cost), (true, nothing)),
+        Choice::Closed(_) => assert!(member.commitment < target),
     }
     match &choices.call {
         Choice::Offered(call) => {
-            assert!(member.commitment < price);
+            assert!(member.commitment < target);
             let whole_stack = member.whole_stack();
-            assert_eq!(call.cost, member.cost_of(price.min(whole_stack)));
-            assert_eq!(call.whole_stack.is_some(), price >= whole_stack);
+            assert_eq!(call.cost, member.cost_of(target.min(whole_stack)));
+            assert_eq!(call.whole_stack.is_some(), target >= whole_stack);
             if let Some(call) = &call.whole_stack {
                 compare_whole_stack_call(call, hand, seat);
             }
         }
-        Choice::Closed(_) => assert!(member.commitment >= price),
+        Choice::Closed(_) => assert!(member.commitment >= target),
     }
     let totals = |sizes: &Choice<Sizes>| -> Totals {
         let Choice::Offered(sizes) = sizes else {
@@ -284,8 +284,8 @@ fn compare_choices(choices: &Choices, hand: &Hand, seat: Seat) {
     assert_eq!(totals(&choices.raise), hand.raise(seat));
 }
 
-/// What a call for the whole stack would leave to win. The pots are compared when nobody has to
-/// act after the call, because the rules settle them only then.
+/// What a call for the whole stack would leave to win. The pots are compared only when nobody has
+/// to act after the call, because the rules say how to work them out at the end of the betting.
 fn compare_whole_stack_call(call: &WholeStackCall, hand: &Hand, seat: Seat) {
     let mut called = hand.clone();
     called.act(seat, Action::Call);
@@ -306,7 +306,7 @@ fn compare_whole_stack_call(call: &WholeStackCall, hand: &Hand, seat: Seat) {
     assert_eq!(returned.map(|back| (back.seat, back.amount)), excess);
 }
 
-fn compare_pots(
+fn compare_and_pay_pots(
     settlement: &Settlement,
     hand: &mut Hand,
     shown: &BTreeMap<Seat, Strength>,

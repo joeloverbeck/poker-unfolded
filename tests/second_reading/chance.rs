@@ -1,27 +1,24 @@
-//! Random numbers and decks of the test's own. One number always gives the same evening.
+//! Random numbers and decks for the comparison. One number always gives the same evening.
 
 use poker_unfolded::{Card, Seat, StagedDeal};
+use unfolded_random::SeededRandom;
 
 use crate::rules::{RANKS, SUITS, rank};
 
-pub struct Chance(pub u64);
+pub struct Chance(SeededRandom);
 
 impl Chance {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        mixed ^ (mixed >> 31)
+    pub fn new(number: u64) -> Self {
+        Chance(SeededRandom::new(number))
     }
 
     /// A number from 0 up to and without `end`.
     pub fn below(&mut self, end: u32) -> u32 {
-        u32::try_from(self.next() % u64::from(end)).expect("it is below a u32")
+        self.0.index(end as usize) as u32
     }
 
     pub fn one_of<T: Copy>(&mut self, all: &[T]) -> T {
-        all[self.below(all.len() as u32) as usize]
+        all[self.0.index(all.len())]
     }
 
     /// Two private cards for each of `seats`, and a board.
@@ -44,10 +41,7 @@ impl Chance {
         } else if self.below(4) == 0 {
             deck.retain(|card| SUITS[..2].contains(&card.suit));
         }
-        for last in (1..deck.len()).rev() {
-            let other = self.below(last as u32 + 1) as usize;
-            deck.swap(last, other);
-        }
+        self.0.shuffle(&mut deck);
         deck
     }
 }

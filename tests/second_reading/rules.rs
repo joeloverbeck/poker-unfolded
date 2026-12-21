@@ -1,5 +1,5 @@
-//! The rules of `docs/rules/house-rules.md` as this reading has them. Nothing here asks the game
-//! for a ruling.
+//! The rules of `docs/rules/house-rules.md` as this reading has them. Nothing here calls the game
+//! for a ruling, and only [`Hand::can_still_add`] takes one from its documentation.
 
 use std::collections::BTreeMap;
 
@@ -267,7 +267,7 @@ impl Hand {
 
     /// What a member has to match. The last one with chips answers only "the actual opposing
     /// commitments".
-    pub fn price_for(&self, seat: Seat) -> u32 {
+    pub fn target_for(&self, seat: Seat) -> u32 {
         if self.funded().len() > 1 {
             return self.target;
         }
@@ -284,7 +284,7 @@ impl Hand {
         clockwise_after(self.last).into_iter().find(|seat| {
             funded.contains(seat) && {
                 let member = &self.members[seat];
-                let owes = member.commitment < self.price_for(*seat);
+                let owes = member.commitment < self.target_for(*seat);
                 owes || (member.acted_on.is_none() && funded.len() > 1)
             }
         })
@@ -293,20 +293,20 @@ impl Hand {
     /// The totals of an opening bet, when nobody has bet in this round.
     pub fn bet(&self, seat: Seat) -> Totals {
         let whole_stack = self.members[&seat].whole_stack();
-        (self.price_for(seat) == 0).then(|| (whole_stack.min(2), whole_stack))
+        (self.target_for(seat) == 0).then(|| (whole_stack.min(2), whole_stack))
     }
 
     /// The totals of a raise. It needs a bet to raise, more chips than a call takes, a rival who
     /// can answer, and a target that has risen by the full increment since the member acted.
     pub fn raise(&self, seat: Seat) -> Totals {
-        let (member, price) = (&self.members[&seat], self.price_for(seat));
+        let (member, target) = (&self.members[&seat], self.target_for(seat));
         let whole_stack = member.whole_stack();
         let open = match member.acted_on {
-            Some(target) => price - target >= self.full_increment,
+            Some(acted_on) => target - acted_on >= self.full_increment,
             None => true,
         };
-        let raises = price > 0 && whole_stack > price && self.funded().len() > 1 && open;
-        raises.then(|| (whole_stack.min(price + self.full_increment), whole_stack))
+        let raises = target > 0 && whole_stack > target && self.funded().len() > 1 && open;
+        raises.then(|| (whole_stack.min(target + self.full_increment), whole_stack))
     }
 
     /// Commits an action and gives what it costs.
@@ -314,7 +314,7 @@ impl Hand {
         let member = &self.members[&seat];
         let total = match action {
             Action::Check | Action::Fold => member.commitment,
-            Action::Call => self.price_for(seat).min(member.whole_stack()),
+            Action::Call => self.target_for(seat).min(member.whole_stack()),
             Action::Bet { to } | Action::Raise { to } => to,
         };
         let cost = member.cost_of(total);
@@ -333,7 +333,8 @@ impl Hand {
     }
 
     /// The rivals who can still put in chips that a member who is all-in could win: those with
-    /// chips left and less in, clockwise from the member.
+    /// chips left and less in, clockwise from the member. The rules do not name them, so this
+    /// follows the game's documentation of `WholeStackCall::can_still_add`.
     pub fn can_still_add(&self, all_in: Seat) -> Vec<Seat> {
         let funded = self.funded();
         let most = self.members[&all_in].commitment;

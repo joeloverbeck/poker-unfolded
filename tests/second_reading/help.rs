@@ -1,4 +1,8 @@
 //! What help says of a member's cards, against every holding and every next card there is.
+//!
+//! The strengths are this reading's own. That an entry names the least that a holding or a card
+//! makes, and may name one again below what it makes, comes from the game's documentation of
+//! `RivalHand` and `Improvement`, because the rules do not say.
 
 use std::collections::BTreeMap;
 
@@ -33,7 +37,7 @@ fn names(holding: Holding, [one, other]: [Card; 2]) -> bool {
 fn help_and_a_second_reading_of_the_rules_agree_on_random_boards() {
     let mut boards = BTreeMap::new();
     for number in 0..1_500 {
-        let mut chance = Chance(number * 104_729 + 5);
+        let mut chance = Chance::new(number);
         let deal = chance.deal(&[Seat::A, Seat::B]);
         let own = deal.private_cards[&Seat::A];
         let member = || StagedMember {
