@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, BettingRound, Choice, ClosedBy, Evening, Event, Pot, PotName, PotTotal, Refusal, Seat,
+    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Category, Choice, ClosedBy,
+    Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal, Seat,
     StagedDeal, StagedMember, StagedTable,
 };
 
@@ -439,4 +440,172 @@ fn a_small_blind_that_matches_a_short_big_blind_owes_nothing_once_the_others_fol
     assert_eq!(settled_pots(&evening), [main]);
     let closing_stacks = [(Seat::A, 19), (Seat::B, 2), (Seat::C, 20), (Seat::D, 20)];
     assert_closes(&evening, &opening_stacks, &closing_stacks);
+}
+
+/// A and B with 20 each, A on the button, commit 2 each and check to the showdown.
+fn a_and_b_check_down(a: &str, b: &str, board: &str) -> Evening {
+    let members = [(Seat::A, 20, a), (Seat::B, 20, b)];
+    let mut evening = staged(Seat::A, &members, board);
+    act(&mut evening, Seat::A, Action::Call);
+    check_to_the_showdown(&mut evening);
+    evening
+}
+
+/// Key, "Short cases", "Ace-low versus six-high": "A makes 5 4 3 2 A, B makes 6 5 4 3 2. B
+/// wins despite A's ace."
+#[test]
+fn an_ace_low_straight_loses_to_a_six_high_straight() {
+    let evening = a_and_b_check_down("5♦ 9♥", "5♣ 6♥", "A♠ 2♦ 3♥ 4♣ K♦");
+    let straight = |five| BestFive {
+        category: Category::Straight,
+        cards: cards(five),
+    };
+    let six_over_five = Difference::Rank {
+        position: 0,
+        stronger: Rank::Six,
+        weaker: Rank::Five,
+    };
+    let to_b = AwardedPot {
+        pot: Pot {
+            name: PotName::Main,
+            amount: 4,
+            contributions: BTreeMap::from([(Seat::A, 2), (Seat::B, 2)]),
+            eligible: vec![Seat::A, Seat::B],
+        },
+        awards: vec![Award {
+            seat: Seat::B,
+            amount: 4,
+            reason: AwardReason::StrongestBestFive {
+                best_five: straight("6♥ 5♣ 4♣ 3♥ 2♦"),
+                against: vec![Comparison {
+                    rival: Seat::A,
+                    best_five: straight("5♦ 4♣ 3♥ 2♦ A♠"),
+                    first_difference: Some(six_over_five),
+                }],
+            },
+        }],
+    };
+    let settlement = view(&evening, Seat::A).settlement.unwrap();
+    assert_eq!(settlement.returns, []);
+    assert_eq!(settlement.pots, [to_b]);
+    assert_closes(&evening, &[20, 20], &[(Seat::A, 18), (Seat::B, 22)]);
+}
+
+/// Author-derived from "High-hand order" in the rules: an ace "cannot wrap between king and
+/// two", so A's Q K A 2 3 is only ace high and loses to a pair of eights.
+#[test]
+fn an_ace_does_not_wrap_between_king_and_two() {
+    let evening = a_and_b_check_down("Q♣ 9♥", "8♦ 5♣", "A♠ 2♦ 3♥ K♦ 8♣");
+    let main = (4, vec![Seat::A, Seat::B], vec![(Seat::B, 4)]);
+    assert_eq!(settled_pots(&evening), [main]);
+}
+
+/// Key, "Short cases", "Board alone and odd split": "Three members A, B, C clockwise, C
+/// button, starting 20 each."
+#[test]
+fn when_the_board_plays_the_pot_is_split_and_the_odd_chip_goes_clockwise_after_the_button() {
+    let members = [
+        (Seat::A, 20, "2♥ 3♦"),
+        (Seat::B, 20, "4♥ 5♣"),
+        (Seat::C, 20, "6♦ 7♥"),
+    ];
+    let mut evening = staged(Seat::C, &members, "A♠ K♠ Q♠ J♠ T♠");
+    // "A posts 1 and B 2; C raises to 5, both call."
+    assert_eq!(stacks(&evening), [19, 18, 20]);
+    act(&mut evening, Seat::C, Action::Raise { to: 5 });
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Call);
+    assert_eq!(stacks(&evening), [15, 15, 15]);
+
+    // "Flop A♠ K♠ Q♠, A checks, B checks, C folds." C's check is free all the same.
+    act(&mut evening, Seat::A, Action::Check);
+    act(&mut evening, Seat::B, Action::Check);
+    let choices = view(&evening, Seat::C).choices.unwrap();
+    assert_eq!(choices.check, Choice::Offered(cost(0, 0, 0, 15)));
+    assert_eq!(choices.fold, cost(0, 0, 0, 15));
+    act(&mut evening, Seat::C, Action::Fold);
+
+    // "A and B check through J♠ and T♠."
+    for _turn_and_river in 0..2 {
+        act(&mut evening, Seat::A, Action::Check);
+        act(&mut evening, Seat::B, Action::Check);
+    }
+
+    // "Both reveal at showdown even though the board alone supplies the winning cards", and
+    // C's cards are shown to nobody.
+    for seat in [Seat::A, Seat::B, Seat::C] {
+        let members = view(&evening, seat).members;
+        assert_eq!(members[&Seat::A].revealed_cards, Some(cards("2♥ 3♦")));
+        assert_eq!(members[&Seat::B].revealed_cards, Some(cards("4♥ 5♣")));
+        assert_eq!(members[&Seat::C].revealed_cards, None);
+    }
+
+    // "Each receives 7 from the pot of 15, with the remaining 1 going to A clockwise after
+    // C."
+    let royal_flush = BestFive {
+        category: Category::StraightFlush,
+        cards: cards("A♠ K♠ Q♠ J♠ T♠"),
+    };
+    let half = |seat, amount, rival| Award {
+        seat,
+        amount,
+        reason: AwardReason::StrongestBestFive {
+            best_five: royal_flush,
+            against: vec![Comparison {
+                rival,
+                best_five: royal_flush,
+                first_difference: None,
+            }],
+        },
+    };
+    let split = AwardedPot {
+        pot: Pot {
+            name: PotName::Main,
+            amount: 15,
+            contributions: BTreeMap::from([(Seat::A, 5), (Seat::B, 5), (Seat::C, 5)]),
+            eligible: vec![Seat::A, Seat::B],
+        },
+        awards: vec![half(Seat::A, 8, Seat::B), half(Seat::B, 7, Seat::A)],
+    };
+    let settlement = view(&evening, Seat::A).settlement.unwrap();
+    assert_eq!(settlement.returns, []);
+    assert_eq!(settlement.pots, [split]);
+    let closing_stacks = [(Seat::A, 23), (Seat::B, 22), (Seat::C, 15)];
+    assert_closes(&evening, &[20, 20, 20], &closing_stacks);
+}
+
+/// Author-derived from "Ending the hand" in the rules: leftovers go "one apiece to tied
+/// winners clockwise after the button (counted separately in each pot)".
+///
+/// B has the button, so the order is C, D, A, B and not that of the seats. A has 5 and is
+/// all-in, the others put in 6, D folds, and the board plays for A, B and C. The main pot is
+/// 4 × 5 = 20: 6 each and one more for C and for A. The side pot is 3 × 1 = 3 for B and C: 1
+/// each and one more for C.
+#[test]
+fn odd_chips_go_one_apiece_clockwise_after_the_button_in_each_pot() {
+    let members = [
+        (Seat::A, 5, "2♥ 3♦"),
+        (Seat::B, 20, "4♥ 5♣"),
+        (Seat::C, 20, "6♦ 7♥"),
+        (Seat::D, 20, "8♦ 9♥"),
+    ];
+    let mut evening = staged(Seat::B, &members, "A♠ K♠ Q♠ J♠ T♠");
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Call);
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Check);
+    act(&mut evening, Seat::C, Action::Bet { to: 4 });
+    act(&mut evening, Seat::D, Action::Call);
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Call);
+    act(&mut evening, Seat::C, Action::Check);
+    act(&mut evening, Seat::D, Action::Fold);
+    check_to_the_showdown(&mut evening);
+
+    let side = (3, vec![Seat::B, Seat::C], vec![(Seat::C, 2), (Seat::B, 1)]);
+    let tied = vec![Seat::A, Seat::B, Seat::C];
+    let main = (20, tied, vec![(Seat::C, 7), (Seat::A, 7), (Seat::B, 6)]);
+    assert_eq!(settled_pots(&evening), [side, main]);
+    let closing_stacks = [(Seat::A, 7), (Seat::B, 21), (Seat::C, 23), (Seat::D, 14)];
+    assert_closes(&evening, &[5, 20, 20, 20], &closing_stacks);
 }
