@@ -103,6 +103,13 @@ for rules in house-rules worked-answers first-hand; do
     git -C "$checkout" checkout --quiet -- "docs/rules/$rules.md"
 done
 
+# The game must not come to depend on a client of its own. The lockfile follows the planted
+# manifest here, so that the check and not `--locked` refuses it.
+printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package poker-unfolded > /dev/null 2>&1)
+expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
+git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
+
 # A fault in the game reaches the end of the check. This one stops before anything compiles.
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'

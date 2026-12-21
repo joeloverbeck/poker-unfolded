@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Lint and test the window, which scripts/check and hosted CI leave out: its build does not
+# fit in the hosted check's five minutes. Run it after a change to window/ or to what it uses.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+cargo clippy --locked --package poker-window --all-targets -- -D warnings
+cargo test --locked --package poker-window

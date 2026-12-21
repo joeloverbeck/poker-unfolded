@@ -22,7 +22,7 @@ unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop"
 # The game's clients are packages of their own, and the game depends on none of them. Without
 # `--workspace`, Cargo builds and tests the packages without a screen.
 [workspace]
-members = ["staged-hand"]
+members = ["staged-hand", "window"]
 default-members = [".", "staged-hand"]
 
 # A sum of chips that does not fit stops the game, as it does in a debug build. Without this a

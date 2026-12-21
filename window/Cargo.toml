@@ -1,0 +1,13 @@
+# The window at the illustrated table: it draws what the game says A may know, and sends A's
+# clicks back to the game. It decides nothing by the rules of poker.
+[package]
+name = "poker-window"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }
+staged-hand = { path = "../staged-hand" }
