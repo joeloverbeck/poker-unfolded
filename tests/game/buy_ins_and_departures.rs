@@ -4,6 +4,8 @@
 //! the key does not state is labelled author-derived. It follows from "Sit down and leave" in
 //! the rules, unless another section is named.
 
+use std::collections::BTreeMap;
+
 use poker_unfolded::{
     Account, Action, BetweenHands, Choice, ChoicesBetweenHands, ClosedBetweenHands, Evening,
     Moment, NoNextHand, Refusal, Seat, StagedTable, StagingError, Submission,
@@ -320,6 +322,28 @@ fn a_late_or_repeated_choice_between_hands_does_nothing() {
     assert_eq!(evening.submit_between_hands(rebuy), Ok(200));
     let closed = Refusal::ClosedBetweenHands(ClosedBetweenHands::ChipsLeft { stack: 200 });
     assert_refused(&mut evening, rebuy, closed);
+}
+
+/// Author-derived from "Finish by reconciling all awards and returns with the total chips
+/// committed and the opening/closing stacks" in the rules. Those are the closing stacks of the
+/// hand, so what the members do before the next one leaves its settlement as it was.
+#[test]
+fn the_settlement_keeps_the_closing_stacks_of_the_hand() {
+    let mut evening = a_loses_everything(Seat::C);
+    let settlement_seen_by_c = |evening: &Evening| {
+        let view = evening.view(Seat::C).unwrap();
+        view.settlement.expect("the hand is over")
+    };
+    let settlement = settlement_seen_by_c(&evening);
+    let [a, b, c, d] = SEATS;
+    let closing_stacks = [(a, 0), (b, 400), (c, 200), (d, 200)];
+    assert_eq!(settlement.closing_stacks, BTreeMap::from(closing_stacks));
+
+    between_hands(&mut evening, Seat::A, BetweenHands::Rebuy);
+    assert_eq!(settlement_seen_by_c(&evening), settlement);
+    leave(&mut evening, Seat::B);
+    assert_eq!(settlement_seen_by_c(&evening), settlement);
+    assert_eq!(stacks(&evening), [(a, 200), (c, 200), (d, 200)]);
 }
 
 /// Author-derived: one hand follows another, between all the members still at the table. "The

@@ -25,11 +25,11 @@ enum Step {
 }
 
 /// An evening that keeps its cards and its steps, so that a test can play it again.
-struct PlayedEvening {
+pub struct PlayedEvening {
     /// The cards of each hand.
     deals: Vec<StagedDeal>,
     steps: Vec<Step>,
-    evening: Evening,
+    pub evening: Evening,
 }
 
 impl PlayedEvening {
@@ -97,7 +97,7 @@ fn take(evening: &mut Evening, step: Step, deals: &[StagedDeal]) {
 }
 
 /// The evening of this module.
-fn an_evening(human: Seat) -> PlayedEvening {
+pub fn an_evening(human: Seat) -> PlayedEvening {
     use Action::{Bet, Call, Check, Fold, Raise};
     use Seat::{A, B, C, D};
     let deal = |private_cards: &[(Seat, &str)], board| StagedDeal {

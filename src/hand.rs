@@ -55,6 +55,7 @@ impl Hand {
         if !members.contains_key(&seat) {
             return None;
         }
+        let departed = facts.departed();
         let to_act = facts.to_act();
         Some(View {
             seat,
@@ -81,6 +82,7 @@ impl Hand {
             settlement: facts.settlement,
             board: facts.board,
             members,
+            departed,
             history: history.to_vec(),
         })
     }

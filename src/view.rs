@@ -36,6 +36,8 @@ pub struct View {
     pub board: Vec<Card>,
     /// Everyone at the table. A seat that is missing here stands empty.
     pub members: BTreeMap<Seat, Member>,
+    /// Those who played this hand and have left since it ended. Their stacks went with them.
+    pub departed: BTreeMap<Seat, Member>,
     /// What a member must have in for this betting round to stay in the hand.
     pub target: Chips,
     /// The action that set the target, which is what the next member answers. None while
@@ -72,6 +74,14 @@ pub struct Member {
     pub holds_concealed_cards: bool,
     /// Both private cards, once a showdown has revealed them.
     pub revealed_cards: Option<[Card; 2]>,
+}
+
+impl View {
+    /// Everyone who played this hand, also those who have left since.
+    pub(crate) fn players(&self) -> BTreeMap<Seat, &Member> {
+        let everyone = self.members.iter().chain(&self.departed);
+        everyone.map(|(seat, member)| (*seat, member)).collect()
+    }
 }
 
 impl Member {

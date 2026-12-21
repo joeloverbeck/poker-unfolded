@@ -9,6 +9,9 @@
 //! Between hands nobody has a decision. Submit what a member does there as [`BetweenHands`],
 //! read their [`Account`], and start the next hand. The rules move the button and the blinds.
 //!
+//! [`Help::of`] works out from a view, and from nothing else, what its member can be told about
+//! their cards, choices and costs.
+//!
 //! The words are those of `GLOSSARY.md`.
 
 mod account;
@@ -19,6 +22,7 @@ mod decision;
 mod evening;
 mod facts;
 mod hand;
+mod help;
 mod positions;
 mod pots;
 mod settlement;
@@ -27,7 +31,7 @@ mod table;
 mod view;
 
 pub use account::Account;
-pub use best_five::{BestFive, Category, Difference};
+pub use best_five::{BestFive, Category, Difference, HandName};
 pub use between_hands::{
     BetweenHands, ChoicesBetweenHands, ClosedBetweenHands, SubmissionBetweenHands,
 };
@@ -37,6 +41,10 @@ pub use decision::{
     WholeStackCall,
 };
 pub use evening::Evening;
+pub use help::{
+    Ahead, Change, Compared, Help, Holding, Improvement, MadeHand, MatchingRank, OrderOfHands,
+    Part, PlaceOnBoard, PrivateCard, PrivateCards, RivalHand, ShownRival, Standing, Unseen,
+};
 pub use pots::{Pot, PotName, Return};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
 pub use staging::{NoNextHand, StagedDeal, StagedMember, StagedTable, StagingError};

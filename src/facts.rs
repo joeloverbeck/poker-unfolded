@@ -165,6 +165,13 @@ impl PublicFacts {
         members
     }
 
+    /// Everyone who played this hand and has left since.
+    pub(crate) fn departed(&self) -> BTreeMap<Seat, Member> {
+        let mut members = self.members.clone();
+        members.retain(|seat, _| self.gone.contains(seat));
+        members
+    }
+
     /// Moves everyone's commitments into the middle.
     fn close_betting_round(&mut self) {
         for member in self.members.values_mut() {
