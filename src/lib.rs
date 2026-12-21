@@ -8,16 +8,19 @@
 //!
 //! The words are those of `GLOSSARY.md`.
 
+mod best_five;
 mod cards;
 mod decision;
 mod evening;
 mod facts;
 mod hand;
 mod pots;
+mod settlement;
 mod staging;
 mod table;
 mod view;
 
+pub use best_five::{BestFive, Category, Difference};
 pub use cards::{Card, Rank, Suit};
 pub use decision::{
     Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,
@@ -25,6 +28,7 @@ pub use decision::{
 };
 pub use evening::Evening;
 pub use pots::{Pot, PotName, Return};
+pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
 pub use staging::{StagedDeal, StagedMember, StagedTable, StagingError};
 pub use table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 pub use view::{Event, Member, PotTotal, Status, TargetSetter, View, Wager};

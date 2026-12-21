@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
 use crate::facts::PublicFacts;
+use crate::settlement::award;
 use crate::staging::StagedDeal;
 use crate::table::{BettingRound, Blind, Blinds, Moment, Seat};
 use crate::view::{Event, Member, View};
@@ -87,6 +88,7 @@ impl Hand {
             pot: facts.pot(),
             pots: facts.pots(),
             unmatched: facts.unmatched(),
+            settlement: facts.settlement(),
             board: facts.board,
             members: facts.members,
             history: history.to_vec(),
@@ -152,13 +154,33 @@ impl Hand {
         if let Some(excess) = facts.unmatched() {
             return Some(Event::Returned(excess));
         }
-        let (round, cards): (_, &[Card]) = match facts.round {
-            BettingRound::BeforeTheFlop => (BettingRound::Flop, &self.deal.board[..3]),
-            BettingRound::Flop => (BettingRound::Turn, &self.deal.board[3..4]),
-            BettingRound::Turn => (BettingRound::River, &self.deal.board[4..]),
-            BettingRound::River => return None,
-        };
-        let cards = cards.to_vec();
-        Some(Event::BoardDealt { round, cards })
+        // The last member left takes the chips at once. Otherwise the board is finished and
+        // everyone still in shows both cards before any pot is awarded.
+        if facts.still_in().count() > 1 {
+            if let Some((round, cards)) = self.next_cards(facts.round) {
+                let cards = cards.to_vec();
+                return Some(Event::BoardDealt { round, cards });
+            }
+            if facts.still_in().any(|(_, m)| m.holds_concealed_cards) {
+                let private_cards = facts
+                    .still_in()
+                    .map(|(seat, _)| (seat, self.deal.private_cards[&seat]))
+                    .collect();
+                return Some(Event::Showdown { private_cards });
+            }
+        }
+        let highest = facts.pots().pop()?;
+        Some(Event::PotAwarded(award(highest, facts)))
+    }
+
+    /// The board cards that follow `round`, with the betting round they open.
+    fn next_cards(&self, round: BettingRound) -> Option<(BettingRound, &[Card])> {
+        let board = &self.deal.board;
+        match round {
+            BettingRound::BeforeTheFlop => Some((BettingRound::Flop, &board[..3])),
+            BettingRound::Flop => Some((BettingRound::Turn, &board[3..4])),
+            BettingRound::Turn => Some((BettingRound::River, &board[4..])),
+            BettingRound::River => None,
+        }
     }
 }

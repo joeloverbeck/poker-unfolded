@@ -5,5 +5,6 @@
 //! or is labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows
 //! from. None is taken from the game.
 
+mod order_of_hands;
 mod staged_hand;
 mod support;

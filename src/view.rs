@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
 use crate::pots::{Pot, Return};
+use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 
 /// Everything one member may know at one moment: the public facts and their own private
@@ -45,6 +46,8 @@ pub struct View {
     /// The rest of the chips in the middle: what one member has put in that nobody has
     /// matched. They go back unless a rival matches them.
     pub unmatched: Option<Return>,
+    /// How the hand ended, once its last pot is awarded.
+    pub settlement: Option<Settlement>,
     /// Everything that has happened in the hand up to this moment.
     pub history: Vec<Event>,
 }
@@ -61,6 +64,8 @@ pub struct Member {
     pub status: Status,
     /// Whether the member holds private cards that nobody else may see.
     pub holds_concealed_cards: bool,
+    /// Both private cards, once a showdown has revealed them.
+    pub revealed_cards: Option<[Card; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,4 +129,9 @@ pub enum Event {
         cards: Vec<Card>,
     },
     Returned(Return),
+    /// Both private cards of everyone still in the hand become public together.
+    Showdown {
+        private_cards: BTreeMap<Seat, [Card; 2]>,
+    },
+    PotAwarded(AwardedPot),
 }

@@ -24,6 +24,7 @@ impl Evening {
                     contribution: 0,
                     status: Status::In,
                     holds_concealed_cards: false,
+                    revealed_cards: None,
                 };
                 (seat, member)
             })

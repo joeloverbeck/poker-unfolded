@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, BettingRound, Blinds, Call, Choice, ClosedBy, Evening, Event, Member, Moment, Pot,
-    PotName, PotTotal, Refusal, Return, Seat, Status, TargetSetter, View, Wager, WholeStackCall,
+    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blinds, Call, Card, Category,
+    Choice, ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName,
+    PotTotal, Refusal, Return, Seat, Settlement, Status, TargetSetter, View, Wager, WholeStackCall,
 };
 
 use crate::support::{
-    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_hand, view,
-    view_after,
+    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_deal, key_hand,
+    view, view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -485,4 +486,207 @@ fn the_unmatched_chips_go_back_and_the_river_asks_nobody() {
     assert_eq!(river.pot.total(), 234);
     assert_eq!(river.decision, None);
     assert_eq!(deciding(&evening), None);
+}
+
+/// The key's staged hand played to the last award.
+fn settled() -> Evening {
+    let mut evening = on_the_turn();
+    act(&mut evening, Seat::A, Action::Bet { to: 80 });
+    act(&mut evening, Seat::C, Action::Call);
+    evening
+}
+
+/// Key, "Turn order and amounts", last bullet: "finish the board and reveal A, B, C
+/// simultaneously". The cards are those of the "Complete diagnostic deal".
+#[test]
+fn at_the_showdown_the_private_cards_of_a_b_and_c_become_public_together() {
+    let evening = settled();
+    let shown = BTreeMap::from([
+        (Seat::A, cards("A♣ 9♦")),
+        (Seat::B, cards("6♥ 5♥")),
+        (Seat::C, cards("A♦ 8♣")),
+    ]);
+    let showdown = Event::Showdown {
+        private_cards: shown.clone(),
+    };
+    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let after = view_after(&evening, seat, &showdown);
+        let before = Moment {
+            position: after.moment.position - 1,
+            ..after.moment
+        };
+        let before = evening.view_at(seat, before).unwrap();
+        // The river has been dealt, and the pots are still to be awarded.
+        assert_eq!(before.board.len(), 5);
+        assert_eq!(after.pot.total(), 234);
+        for (other, member) in &before.members {
+            assert_eq!(member.revealed_cards, None);
+            assert_eq!(member.holds_concealed_cards, *other != Seat::D);
+        }
+        for (other, member) in &after.members {
+            assert_eq!(member.revealed_cards, shown.get(other).copied());
+            assert!(!member.holds_concealed_cards);
+        }
+    }
+}
+
+/// Key, "The hand as each member can see it": "Before the simultaneous reveal, every other
+/// seat's hole cards remain concealed", and in "Settlement", "Folded D's hand is never
+/// revealed".
+#[test]
+fn no_view_holds_a_card_its_member_may_not_see() {
+    let evening = settled();
+    let last = view(&evening, Seat::A).moment.position;
+    let river = Event::BoardDealt {
+        round: BettingRound::River,
+        cards: cards::<1>("6♠").to_vec(),
+    };
+    let river = view_after(&evening, Seat::A, &river).moment.position;
+    let holds = |view: &View, card: Card| format!("{view:?}").contains(&format!("{card:?}"));
+
+    for view in everything_readable(&evening) {
+        for (owner, private_cards) in key_deal().private_cards {
+            let concealed_until = if owner == Seat::D { last } else { river };
+            for card in private_cards {
+                if owner == view.seat {
+                    // The search finds a card that is there.
+                    assert_eq!(holds(&view, card), view.private_cards.is_some());
+                } else if view.moment.position <= concealed_until {
+                    assert!(!holds(&view, card), "{owner:?}'s {card:?} in {view:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Key, "Settlement": the table of pools, the tied best fives card by card, "trips rank above
+/// two pair", and the table of final stacks. The side pot is settled first.
+#[test]
+fn the_settlement_gives_the_keys_return_pots_awards_and_closing_stacks() {
+    let evening = settled();
+    let hand = |category, five| BestFive {
+        category,
+        cards: cards(five),
+    };
+    let a = hand(Category::TwoPair, "A♣ A♥ 6♣ 6♠ K♦");
+    let b = hand(Category::ThreeOfAKind, "6♥ 6♣ 6♠ A♥ K♦");
+    let c = hand(Category::TwoPair, "A♦ A♥ 6♣ 6♠ K♦");
+    let against = |rival, best_five, first_difference| Comparison {
+        rival,
+        best_five,
+        first_difference,
+    };
+    let trips_over_two_pair = Some(Difference::Category {
+        stronger: Category::ThreeOfAKind,
+        weaker: Category::TwoPair,
+    });
+    let side = AwardedPot {
+        pot: key_side_pot(),
+        awards: vec![
+            Award {
+                seat: Seat::A,
+                amount: 68,
+                reason: AwardReason::StrongestBestFive {
+                    best_five: a,
+                    against: vec![against(Seat::C, c, None)],
+                },
+            },
+            Award {
+                seat: Seat::C,
+                amount: 68,
+                reason: AwardReason::StrongestBestFive {
+                    best_five: c,
+                    against: vec![against(Seat::A, a, None)],
+                },
+            },
+        ],
+    };
+    let main = AwardedPot {
+        pot: key_main_pot(),
+        awards: vec![Award {
+            seat: Seat::B,
+            amount: 98,
+            reason: AwardReason::StrongestBestFive {
+                best_five: b,
+                against: vec![
+                    against(Seat::A, a, trips_over_two_pair),
+                    against(Seat::C, c, trips_over_two_pair),
+                ],
+            },
+        }],
+    };
+    let expected = Settlement {
+        returns: vec![Return {
+            seat: Seat::A,
+            amount: 12,
+        }],
+        pots: vec![side, main],
+        closing_stacks: BTreeMap::from([
+            (Seat::A, 168),
+            (Seat::B, 98),
+            (Seat::C, 68),
+            (Seat::D, 198),
+        ]),
+    };
+    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let view = view(&evening, seat);
+        assert_eq!(view.settlement.as_ref(), Some(&expected));
+        assert_eq!(view.decision, None);
+        assert_eq!(view.pot.total(), 0);
+        assert_eq!(view.pots, []);
+    }
+    assert_eq!(expected.closing_stacks.values().sum::<u32>(), 532);
+}
+
+/// Key, "Turn order and amounts", the whole table: the member's round total and stack and
+/// the pot, right after every blind, action and return. The refused raise has no entry.
+#[test]
+fn the_chips_match_the_keys_table_after_every_action() {
+    let evening = settled();
+    let last = view(&evening, Seat::A);
+    let mut rows = Vec::new();
+    for (index, event) in last.history.iter().enumerate() {
+        let seat = match event {
+            Event::BlindPosted { seat, .. } | Event::Acted { seat, .. } => *seat,
+            Event::Returned(returned) => returned.seat,
+            _ => continue,
+        };
+        let moment = Moment {
+            position: index + 1,
+            ..last.moment
+        };
+        let view = evening.view_at(Seat::A, moment).unwrap();
+        let member = &view.members[&seat];
+        rows.push((seat, member.commitment, member.stack, view.pot.total()));
+    }
+    let key = [
+        (Seat::A, 1, 199, 1),
+        (Seat::B, 2, 30, 3),
+        (Seat::C, 2, 98, 5),
+        (Seat::D, 2, 198, 7),
+        (Seat::A, 2, 198, 8),
+        (Seat::B, 2, 30, 8),
+        (Seat::A, 20, 178, 28),
+        (Seat::B, 30, 0, 58),
+        (Seat::C, 30, 68, 88),
+        (Seat::D, 0, 198, 88),
+        (Seat::A, 30, 168, 98),
+        (Seat::A, 80, 88, 178),
+        (Seat::C, 68, 0, 246),
+        (Seat::A, 68, 100, 234),
+    ];
+    assert_eq!(rows, key);
+}
+
+/// Key, "Settlement": 532 opening chips and 532 closing chips. Author-derived from "Finish by
+/// reconciling" in the rules: no chip is missing in between either.
+#[test]
+fn every_chip_is_in_a_stack_or_in_the_middle_at_every_moment() {
+    for view in everything_readable(&settled()) {
+        let stacks: u32 = view.members.values().map(|m| m.stack).sum();
+        assert_eq!(stacks + view.pot.total(), 532);
+        let in_pots: u32 = view.pots.iter().map(|pot| pot.amount).sum();
+        let unmatched = view.unmatched.map_or(0, |excess| excess.amount);
+        assert_eq!(in_pots + unmatched, view.pot.total());
+    }
 }

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::cards::Card;
 use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes, WholeStackCall};
 use crate::pots::{self, Pot, Return};
+use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
 use crate::view::{Event, Member, PotTotal, Status, TargetSetter, Wager};
 
@@ -27,6 +28,9 @@ pub(crate) struct PublicFacts {
     acted_on: BTreeMap<Seat, Chips>,
     /// The next decision is looked for clockwise from here.
     turn_after: Seat,
+    returns: Vec<Return>,
+    /// The pots awarded so far, from the highest side pot down.
+    awarded: Vec<AwardedPot>,
 }
 
 impl PublicFacts {
@@ -44,6 +48,8 @@ impl PublicFacts {
             target_set_by: None,
             acted_on: BTreeMap::new(),
             turn_after: button,
+            returns: Vec::new(),
+            awarded: Vec::new(),
         }
     }
 
@@ -88,24 +94,45 @@ impl PublicFacts {
             Event::BoardDealt { round, cards } => {
                 self.round = *round;
                 self.board.extend(cards);
-                for member in self.members.values_mut() {
-                    member.commitment = 0;
-                }
-                self.full_increment = Blinds::HOUSE.big;
-                self.nominal_target = 0;
-                self.target_set_by = None;
+                self.close_betting_round();
                 self.acted_on.clear();
                 self.turn_after = self.button;
             }
-            Event::Returned(Return { seat, amount }) => {
-                let member = self.member_mut(*seat);
+            Event::Returned(returned) => {
+                let Return { seat, amount } = *returned;
+                let member = self.member_mut(seat);
                 member.stack += amount;
                 member.commitment -= amount;
                 member.contribution -= amount;
                 // Even a member who bet the whole stack has chips behind again.
                 member.status = Status::In;
+                self.returns.push(*returned);
+            }
+            Event::Showdown { private_cards } => {
+                for (seat, cards) in private_cards {
+                    let member = self.member_mut(*seat);
+                    member.revealed_cards = Some(*cards);
+                    member.holds_concealed_cards = false;
+                }
+            }
+            Event::PotAwarded(awarded) => {
+                self.close_betting_round();
+                for award in &awarded.awards {
+                    self.member_mut(award.seat).stack += award.amount;
+                }
+                self.awarded.push(awarded.clone());
             }
         }
+    }
+
+    /// Moves everyone's commitments into the middle.
+    fn close_betting_round(&mut self) {
+        for member in self.members.values_mut() {
+            member.commitment = 0;
+        }
+        self.full_increment = Blinds::HOUSE.big;
+        self.nominal_target = 0;
+        self.target_set_by = None;
     }
 
     fn put_in(&mut self, seat: Seat, chips: Chips) {
@@ -152,20 +179,46 @@ impl PublicFacts {
 
     pub(crate) fn pot(&self) -> PotTotal {
         let contributions: Chips = self.members.values().map(|m| m.contribution).sum();
+        let awarded: Chips = self.awarded.iter().map(|awarded| awarded.pot.amount).sum();
         let this_round = self.members.values().map(|m| m.commitment).sum();
         PotTotal {
-            earlier_rounds: contributions - this_round,
+            earlier_rounds: contributions - awarded - this_round,
             this_round,
         }
     }
 
-    /// The matched chips as pots, from the main pot up.
+    /// The matched chips not yet awarded as pots, from the main pot up.
     pub(crate) fn pots(&self) -> Vec<Pot> {
-        pots::pots(&self.members)
+        let mut pots = pots::pots(&self.members);
+        // The highest pot is awarded first.
+        pots.truncate(pots.len() - self.awarded.len());
+        pots
     }
 
     pub(crate) fn unmatched(&self) -> Option<Return> {
         pots::unmatched(&self.members)
+    }
+
+    /// How the hand ended, once its last pot is awarded.
+    pub(crate) fn settlement(&self) -> Option<Settlement> {
+        let over = !self.awarded.is_empty() && self.pots().is_empty();
+        over.then(|| Settlement {
+            returns: self.returns.clone(),
+            pots: self.awarded.clone(),
+            closing_stacks: self
+                .members
+                .iter()
+                .map(|(seat, m)| (*seat, m.stack))
+                .collect(),
+        })
+    }
+
+    /// The members who have not folded.
+    pub(crate) fn still_in(&self) -> impl Iterator<Item = (Seat, &Member)> {
+        self.members
+            .iter()
+            .filter(|(_, member)| member.status != Status::Folded)
+            .map(|(seat, member)| (*seat, member))
     }
 
     /// The members still in the hand who have chips left to wager.
@@ -178,8 +231,7 @@ impl PublicFacts {
 
     /// The member who must decide now, if anyone must.
     pub(crate) fn to_act(&self) -> Option<Seat> {
-        let still_in = self.members.values().filter(|m| m.status != Status::Folded);
-        if self.big_blind.is_none() || still_in.count() < 2 {
+        if self.big_blind.is_none() || self.still_in().count() < 2 {
             return None;
         }
         let several_funded = self.funded().count() > 1;
