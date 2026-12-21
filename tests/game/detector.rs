@@ -143,27 +143,34 @@ impl Detector {
     }
 }
 
-/// The hand played again over other cards: once for each way to move every card that the
-/// member at `seat` may not know at `moment` the same number of places through the unseen part
-/// of the deck. So each concealed card becomes every other unseen card once.
+/// The hand played again over other cards, once for each of [`moved_deals`] that keeps what the
+/// member at `seat` may know at `moment`.
 ///
 /// The member may know the same in all of them, so whatever they are shown at that moment must
 /// be the same too. That finds a clue in any form, such as a number worked out from the deal,
 /// the order of a list or a hand's category.
 pub fn twins(hand: &PlayedHand, seat: Seat, moment: Moment) -> Vec<Evening> {
     let known = Detector::of(hand).known_cards(seat, moment);
+    let deals = moved_deals(&hand.deal, &known).into_iter();
+    deals.map(|deal| hand.replayed_with(&deal)).collect()
+}
+
+/// `deal` with other cards: once for each way to move every card outside `known` the same
+/// number of places through that part of the deck. So each of them becomes every other card
+/// outside `known` once.
+pub fn moved_deals(deal: &StagedDeal, known: &BTreeSet<Card>) -> Vec<StagedDeal> {
     let unseen: Vec<Card> = deck().filter(|card| !known.contains(card)).collect();
-    let twin = |places: usize| {
-        let mut deal = hand.deal.clone();
+    let moved = |places: usize| {
+        let mut deal = deal.clone();
         let private_cards = deal.private_cards.values_mut().flatten();
         for card in private_cards.chain(&mut deal.board) {
             if let Some(place) = unseen.iter().position(|other| other == card) {
                 *card = unseen[(place + places) % unseen.len()];
             }
         }
-        hand.replayed_with(&deal)
+        deal
     };
-    (1..unseen.len()).map(twin).collect()
+    (1..unseen.len()).map(moved).collect()
 }
 
 /// The 52 cards.
