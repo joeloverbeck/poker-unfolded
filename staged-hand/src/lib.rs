@@ -12,7 +12,7 @@ mod deal;
 mod responses;
 
 use poker_unfolded::{
-    Action, Cost, Evening, Moment, Refusal, Seat, StagedDeal, StagedTable, StagingError,
+    Action, Cost, Evening, Moment, Preview, Refusal, Seat, StagedDeal, StagedTable, StagingError,
     Submission, View,
 };
 
@@ -120,6 +120,13 @@ impl StagedHand {
     pub fn check(&self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
         self.up_to_date()?;
         self.evening.check(yours(decision, action))
+    }
+
+    /// What `action` would cost the owner at this decision and where the betting would stand
+    /// after it, or why the game would refuse it.
+    pub fn preview(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
+        self.up_to_date()?;
+        self.evening.preview(yours(decision, action))
     }
 
     /// The owner's action for the decision they were shown. The game accepts it once, for the

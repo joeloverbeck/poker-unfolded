@@ -9,9 +9,11 @@ use crate::settlement::AwardedPot;
 use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
+mod next_card;
 mod possibilities;
 mod text;
 
+pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
 use possibilities::{beaten_by, improved_by};
 
@@ -127,6 +129,10 @@ pub struct MadeHand {
     /// The made hands a rival could have now that beat this one. The list is empty when none
     /// does. There is none once no rival holds concealed cards.
     pub beaten_by: Option<Vec<RivalHand>>,
+    /// What each next card could do, improvement or danger, as examples in the order help
+    /// offers them. There are none once no card is still to come, or once the member has
+    /// folded and has no lead or tie to lose.
+    pub next_cards: Option<NextCards>,
 }
 
 /// How one pair, three or four of the best five stands on the board.
@@ -313,6 +319,8 @@ impl MadeHand {
             change: Change::of(own, board, &every),
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
             beaten_by: rival_conceals(view).then(|| beaten_by(best_five, own, board)),
+            next_cards: (card_to_come(view) && still_in(view))
+                .then(|| next_card::next_cards(&every, own, board)),
         })
     }
 }
@@ -347,6 +355,11 @@ fn card_to_come(view: &View) -> bool {
     let members = view.dealt_in().into_values();
     let still_in = members.filter(|member| member.status != Status::Folded);
     view.board.len() < BettingRound::River.board_size() && still_in.count() > 1
+}
+
+/// Whether the member has not folded.
+fn still_in(view: &View) -> bool {
+    view.members[&view.seat].status != Status::Folded
 }
 
 fn rival_conceals(view: &View) -> bool {

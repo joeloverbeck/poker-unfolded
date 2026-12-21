@@ -2,13 +2,16 @@
 //!
 //! The strengths are this reading's own. That an entry names the least that a holding or a card
 //! makes, and may name one again below what it makes, comes from the game's documentation of
-//! `RivalHand` and `Improvement`, because the rules do not say.
+//! `RivalHand` and `Improvement`, because the rules do not say. A danger is the glossary's: a
+//! next card that turns a lead into a tie or a loss, or a tie into a loss, against the same
+//! holding. That an example of a next card may name one card for others of its rank comes from
+//! the game's documentation of `NextCard`.
 
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Card, Choice, Evening, Help, Holding, MadeHand, Part, Seat, StagedMember, StagedTable,
-    Submission, Unseen,
+    Action, Card, Choice, Evening, Footing, Help, Holding, MadeHand, NextCard, Part, Seat,
+    StagedMember, StagedTable, Submission, Unseen,
 };
 
 use crate::chance::{Chance, every_card};
@@ -57,6 +60,10 @@ fn help_and_a_second_reading_of_the_rules_agree_on_random_boards() {
             if decision.seat == Seat::A && !view.board.is_empty() {
                 let made = Help::of(&view).made_hand.expect("there is a board");
                 compare(&made, own, &view.board);
+                // Every holding against every next card takes a while, so a tenth of the boards.
+                if number % 10 == 0 {
+                    compare_next_cards(&made, own, &view.board);
+                }
                 *boards.entry(made.best_five.category).or_insert(0) += 1;
             }
             let choices = view.choices.expect("the deciding member has choices");
@@ -114,4 +121,89 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     }
     let board_alone = board.len() == 5 && strength(board) == mine;
     assert_eq!(made.board_alone, board_alone);
+}
+
+fn footing(own: &crate::rules::Strength, theirs: &crate::rules::Strength) -> Footing {
+    match own.cmp(theirs) {
+        std::cmp::Ordering::Greater => Footing::Lead,
+        std::cmp::Ordering::Equal => Footing::Tie,
+        std::cmp::Ordering::Less => Footing::Loss,
+    }
+}
+
+/// Every next card against every holding: what help says of each card it names is so, and
+/// every danger of such a card is named, with how it moves the holding.
+fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
+    let Some(next) = &made.next_cards else {
+        assert_eq!(board.len(), 5, "only the river has no next card here");
+        return;
+    };
+    let examples: Vec<&NextCard> = next.lead.iter().chain(&next.others).collect();
+    let mine = strength(&[&own, board].concat());
+    let mut unseen = every_card();
+    unseen.retain(|card| !own.contains(card) && !board.contains(card));
+    for card in &unseen {
+        let with: Vec<Card> = [board, &[*card]].concat();
+        let after = strength(&[&own[..], &with].concat());
+        let mut dangers = Vec::new();
+        let others: Vec<&Card> = unseen.iter().filter(|other| *other != card).collect();
+        for (place, one) in others.iter().enumerate() {
+            for other in &others[place + 1..] {
+                let pair = [**one, **other];
+                let from = footing(&mine, &strength(&[&pair, board].concat()));
+                let to = footing(&after, &strength(&[&pair[..], &with].concat()));
+                if to > from {
+                    dangers.push((pair, from, to));
+                }
+            }
+        }
+        let improves = after > mine;
+        let mut covering = examples.iter().filter(|it| covers(it.card, *card));
+        let Some(example) = covering.next() else {
+            // A card left out is either one of no effect, or one of a rank whose cards do
+            // different things, which an example names by one of them.
+            if improves || !dangers.is_empty() {
+                let of_rank = |it: &&&NextCard| match it.card {
+                    Unseen::Card(named) => named.rank == card.rank,
+                    _ => false,
+                };
+                assert!(
+                    examples.iter().any(|it| of_rank(&it)),
+                    "{card:?} on {board:?}"
+                );
+            }
+            continue;
+        };
+        assert!(covering.next().is_none(), "one example for {card:?}");
+        assert_eq!(example.improves, improves, "{card:?} on {board:?}");
+        for (pair, from, to) in &dangers {
+            let groups = example.dangers.iter();
+            let mut naming = groups.filter(|it| it.holdings.iter().any(|h| names(*h, *pair)));
+            let named = naming
+                .next()
+                .unwrap_or_else(|| panic!("{pair:?} {card:?} {board:?}"));
+            assert_eq!(
+                (named.from, named.to),
+                (*from, *to),
+                "{pair:?} {card:?} {board:?}"
+            );
+        }
+        // A holding named is a danger of the card in the way said, whatever its two cards.
+        let listed = example.dangers.iter().flat_map(|it| {
+            let way = (it.from, it.to);
+            it.holdings.iter().map(move |holding| (*holding, way))
+        });
+        for (holding, way) in listed {
+            for (place, one) in others.iter().enumerate() {
+                for other in &others[place + 1..] {
+                    let pair = [**one, **other];
+                    if names(holding, pair) {
+                        let found = dangers.iter().find(|it| it.0 == pair);
+                        let found = found.map(|it| (it.1, it.2));
+                        assert_eq!(found, Some(way), "{holding:?} {pair:?} {card:?} {board:?}");
+                    }
+                }
+            }
+        }
+    }
 }

@@ -23,6 +23,7 @@ mod help;
 mod help_between_hands;
 mod help_costs_and_awards;
 mod help_from_a_view;
+mod help_next_card;
 mod help_possibilities;
 mod help_text;
 mod key_hands;

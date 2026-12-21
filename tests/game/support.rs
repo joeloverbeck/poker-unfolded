@@ -278,13 +278,13 @@ pub fn view_after(evening: &Evening, seat: Seat, event: &Event) -> View {
     evening.view_at(seat, moment).expect("a past moment")
 }
 
-/// Help without the two lists that name unseen cards on purpose. `help_possibilities` covers
-/// those.
+/// Help without the lists that name unseen cards on purpose. `help_possibilities` covers those.
 pub fn help_without_possibilities(view: &View) -> Help {
     let mut help = Help::of(view);
     if let Some(made) = &mut help.made_hand {
         made.improved_by = None;
         made.beaten_by = None;
+        made.next_cards = None;
     }
     help
 }

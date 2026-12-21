@@ -206,7 +206,14 @@ fn in_the_fold_branch_as_help_is_what_the_key_gives_at_its_four_moments() {
     let five = |help: &Help| made(help).best_five;
     let pair = |five| best_five(Category::OnePair, five);
     assert_eq!(five(&deciding), pair("A♣ A♥ J♠ 9♦ 6♣"));
-    assert_eq!(folded.made_hand, deciding.made_hand);
+    // A member who has folded has no lead or tie to lose to a next card.
+    let without_next_cards = |help: &Help| {
+        let mut made = help.made_hand.clone();
+        made.iter_mut().for_each(|made| made.next_cards = None);
+        made
+    };
+    assert_eq!(made(&folded).next_cards, None);
+    assert_eq!(folded.made_hand, without_next_cards(&deciding));
     assert_eq!(five(&turn), pair("A♣ A♥ K♦ J♠ 9♦"));
     let dropped = |help: &Help| made(help).change.clone().unwrap().dropped_out;
     assert_eq!(dropped(&turn), cards::<1>("6♣"));
@@ -230,7 +237,12 @@ fn folding_changes_nothing_that_help_says_about_the_cards() {
             help_on(&folds, Seat::A, round),
             help_on(&calls, Seat::A, round),
         );
-        assert_eq!(folded.made_hand, in_the_hand.made_hand);
+        // Except that a member who has folded has no lead or tie to lose to a next card.
+        let mut in_the_hand = in_the_hand.made_hand.clone();
+        in_the_hand
+            .iter_mut()
+            .for_each(|made| made.next_cards = None);
+        assert_eq!(folded.made_hand, in_the_hand);
         assert_eq!(folded.standing, Standing::Folded);
     }
 }
