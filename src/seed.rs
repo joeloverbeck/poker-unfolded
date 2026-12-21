@@ -36,11 +36,9 @@ use crate::table::Seat;
 /// single out the rest of the deck. After a showdown such a search gets further. It could then
 /// come close to the cards that were folded in that one hand, and to nothing else.
 ///
-/// That is an estimate and no proof. The owner accepted this risk for The Side Pot on
-/// 21 December 2026, in
-/// [a waiver](https://github.com/joeloverbeck/poker-unfolded/issues/19#issuecomment-7898593724)
-/// that covers the shared generator. A finding that cards can be predicted goes back to the
-/// owner.
+/// That is an estimate and no proof. The use of this generator rests on
+/// [a waiver](https://github.com/joeloverbeck/poker-unfolded/issues/19#issuecomment-7898593724),
+/// whose scope and ends are in issue #19.
 ///
 /// # The deck
 ///
