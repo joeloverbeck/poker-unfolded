@@ -419,6 +419,8 @@ fn help_says_what_the_latest_card_changed() {
         let change = made(&help).change.clone().unwrap();
         let latest = if round == Turn { "K♦" } else { "6♠" };
         assert_eq!(change.latest, cards::<1>(latest)[0]);
+        // The king is a higher side card, and the six makes a higher category.
+        assert!(change.stronger, "{seat:?} {round:?}");
         assert_eq!(change.came_in, listed(came_in), "{seat:?} {round:?}");
         assert_eq!(
             change.dropped_out,
@@ -437,7 +439,8 @@ fn help_says_what_the_latest_card_changed() {
 }
 
 /// Author-derived from "Explain what changed and which card dropped out". A deuce that no best
-/// five uses changes nothing, and a second queen can only stand in for A's own.
+/// five uses changes nothing, and a second queen can only stand in for A's own. Either way A has
+/// the two pair, aces and kings with a queen, that the flop made, and nothing stronger.
 #[test]
 fn a_latest_card_that_adds_nothing_drops_nothing() {
     let hand = a_holding("A♣ Q♦", "A♥ K♠ K♣ 2♦ Q♥");
@@ -446,6 +449,7 @@ fn a_latest_card_that_adds_nothing_drops_nothing() {
             .change
             .clone()
             .unwrap();
+        assert!(!change.stronger, "{round:?}");
         assert_eq!(change.came_in, listed(came_in));
         assert_eq!(change.dropped_out, []);
         assert_eq!(change.category_before, None);

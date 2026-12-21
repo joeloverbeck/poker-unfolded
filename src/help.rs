@@ -153,6 +153,9 @@ pub enum PlaceOnBoard {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub latest: Card,
+    /// The latest card made the best five stronger. When it did not, a card that came in can
+    /// only play in place of one of its rank.
+    pub stronger: bool,
     /// The cards that play now and did not before.
     pub came_in: Vec<Card>,
     /// The cards that played before and do not now.
@@ -356,12 +359,14 @@ impl Change {
     fn of(own: [Card; 2], board: &[Card], every: &[BestFive]) -> Option<Change> {
         let (latest, earlier) = board.split_last()?;
         let before = BestFive::every(own, earlier);
-        let category = before.first()?.category;
+        let (best_five_before, best_five) = (before.first()?, &every[0]);
+        let category = best_five_before.category;
         Some(Change {
             latest: *latest,
+            stronger: best_five.strength() > best_five_before.strength(),
             came_in: only_in(every, &before),
             dropped_out: only_in(&before, every),
-            category_before: (category != every[0].category).then_some(category),
+            category_before: (category != best_five.category).then_some(category),
         })
     }
 }

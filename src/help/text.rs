@@ -353,10 +353,9 @@ impl Display for MadeHand {
 
 impl MadeHand {
     fn changed(&self, change: &Change) -> String {
-        let plays = |card: &Card| self.best_five.cards.contains(card);
         let effect = if change.came_in.is_empty() {
             "It changed nothing in your best five.".to_owned()
-        } else if !change.came_in.iter().any(plays) {
+        } else if !change.stronger {
             "It could play in place of a card of its rank, and makes your best five no stronger."
                 .to_owned()
         } else if change.dropped_out.is_empty() {
