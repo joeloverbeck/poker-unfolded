@@ -69,10 +69,11 @@ fn write(
         }
         let corner = middle - size / 2.0;
         let words = words.replace(['\n', '\t'], " ");
-        shown.push(format!(
+        let written = format!(
             "{kind}\t{:.0}\t{:.0}\t{:.0}\t{:.0}\t{words}",
             corner.x, corner.y, size.x, size.y
-        ));
+        );
+        shown.push((corner.y.round() as i32, corner.x.round() as i32, written));
     };
     for (control, laid) in &controls {
         line("control", laid, control.0);
@@ -93,9 +94,10 @@ fn write(
         }
     }
     // The order in which entities are found can differ from one run to the next. The report's
-    // does not, so that the same screen gives the same report.
+    // is the order of reading, from the top and from the left, so that the same screen gives the
+    // same report.
     shown.sort();
-    for shown in shown {
+    for (_, _, shown) in shown {
         let _ = writeln!(found, "{shown}");
     }
     if found == report.written {
