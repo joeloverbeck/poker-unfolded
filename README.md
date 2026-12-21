@@ -2,7 +2,7 @@
 
 Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
 
-**Foundations and cash-game rules.** A playable build, game dependencies and runtime setup are future work. This public repository defines the intended Ubuntu desktop game. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues). Publishing these decisions starts no implementation.
+**The rules have code. Nothing is playable yet.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules and the first part of the game that applies them. The game is a Rust library with no screen and no dependencies. It runs one hand with chosen cards, from the blinds to the last award. The window, live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
 
 ## Where decisions live
 
@@ -14,11 +14,15 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 - [Art direction](art/README.md) governs studies, editable sources and the owner's choice before a spec or ticket.
 - [Root instructions](CLAUDE.md) route contributors to the relevant decisions and the [constitution](docs/principles/principles-for-repos.md).
 
+## The game
+
+`src/` is the game and `tests/game/` tests it. It is the only code that knows the rules, and one public type, `Evening`, is the way in. `cargo doc --open` describes it. Tests use only that public interface. Each expected value cites the [answer key](docs/rules/worked-answers.md), or is labelled as derived by hand from the [rules](docs/rules/house-rules.md).
+
 ## Checking a fresh checkout
 
-Run `scripts/check` on Ubuntu with Bash, Git, jq, unzip and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. Run `scripts/test-check-art` to exercise disabled editors, command and permission drift, personal paths in art files and changed typefaces in a disposable checkout. It also needs zip. GitHub Actions runs both commands on pull requests and pushes to main.
+Run `scripts/check` on Ubuntu with Bash, Git, jq, unzip, [rustup](https://rustup.rs) and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. `rust-toolchain.toml` pins Rust 1.100.0, which `rustup toolchain install` installs in this directory. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. Run `scripts/test-check-art` to exercise disabled editors, command and permission drift, personal paths in art files, changed typefaces, changed rule files and an unformatted game in a disposable checkout. It also needs zip. GitHub Actions runs both commands on pull requests and pushes to main.
 
-The check runs offline. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, local Markdown links and whitespace. It refuses a personal path or a file link in any file under `art/`, including inside zip archives, and a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
+The check runs offline once those tools are installed. It formats, lints and tests the game with the locked dependencies. It fails when an accepted rule file differs from the SHA-256 it records, until the game and its tests are brought into line with the change. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, local Markdown links and whitespace. It refuses a personal path or a file link in any file under `art/`, including inside zip archives, and a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 
 [Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
 

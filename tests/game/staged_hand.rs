@@ -10,8 +10,8 @@ use poker_unfolded::{
 };
 
 use crate::support::{
-    act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_deal, key_hand,
-    key_table, view, view_after,
+    SEATS, act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_deal,
+    key_hand, key_table, view, view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -344,7 +344,7 @@ fn the_view_carries_what_the_selected_table_shows() {
 #[test]
 fn only_the_deciding_member_sees_choices() {
     let evening = back_to_a();
-    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+    for seat in SEATS {
         let view = view(&evening, seat);
         assert_eq!(view.decision.unwrap().seat, Seat::A);
         assert_eq!(view.choices.is_some(), seat == Seat::A);
@@ -522,7 +522,7 @@ fn at_the_showdown_the_private_cards_of_a_b_and_c_become_public_together() {
     let showdown = Event::Showdown {
         private_cards: shown.clone(),
     };
-    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+    for seat in SEATS {
         let after = view_after(&evening, seat, &showdown);
         let before = Moment {
             position: after.moment.position - 1,
@@ -641,7 +641,7 @@ fn the_settlement_gives_the_keys_return_pots_awards_and_closing_stacks() {
             (Seat::D, 198),
         ]),
     };
-    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+    for seat in SEATS {
         let view = view(&evening, seat);
         assert_eq!(view.settlement.as_ref(), Some(&expected));
         assert_eq!(view.decision, None);

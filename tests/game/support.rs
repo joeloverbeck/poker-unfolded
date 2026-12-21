@@ -7,6 +7,8 @@ use poker_unfolded::{
     StagedMember, StagedTable, Submission, Suit, View,
 };
 
+pub const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
 /// Cards written as the answer key writes them, such as "A♣ 9♦".
 pub fn cards<const N: usize>(text: &str) -> [Card; N] {
     let cards: Vec<Card> = text.split_whitespace().map(card).collect();
@@ -83,11 +85,19 @@ pub fn view(evening: &Evening, seat: Seat) -> View {
     evening.view(seat).expect("a member sits at this seat")
 }
 
-/// The seat whose decision is pending, as every member's view gives it.
+/// Every member's view now, clockwise from seat A.
+pub fn views(evening: &Evening) -> Vec<View> {
+    SEATS
+        .iter()
+        .filter_map(|seat| evening.view(*seat))
+        .collect()
+}
+
+/// The seat whose decision is pending, on which every member's view must agree.
 pub fn deciding(evening: &Evening) -> Option<Seat> {
-    view(evening, Seat::A)
-        .decision
-        .map(|decision| decision.seat)
+    let decisions: Vec<_> = views(evening).iter().map(|view| view.decision).collect();
+    assert!(decisions.iter().all(|decision| *decision == decisions[0]));
+    decisions[0].map(|decision| decision.seat)
 }
 
 /// `action`, submitted by the member at `seat` for the decision now pending.
@@ -134,15 +144,15 @@ pub fn from_to(least: Cost, most: Cost) -> Choice<Sizes> {
 /// Everything that anyone can read through the interface: every member's view of every
 /// moment so far.
 pub fn everything_readable(evening: &Evening) -> Vec<View> {
-    let now = view(evening, Seat::A).moment;
-    let mut views = Vec::new();
+    let now = views(evening)[0].moment;
+    let mut readable = Vec::new();
     for position in 0..=now.position {
         let moment = Moment { position, ..now };
-        for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
-            views.extend(evening.view_at(seat, moment));
+        for seat in SEATS {
+            readable.extend(evening.view_at(seat, moment));
         }
     }
-    views
+    readable
 }
 
 /// The view the member at `seat` had right after `event`, which must have happened once.
