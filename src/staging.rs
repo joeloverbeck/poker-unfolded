@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cards::Card;
 use crate::table::{Chips, Seat};
@@ -18,9 +18,10 @@ pub struct StagedMember {
     pub stack: Chips,
 }
 
-/// The cards of a staged hand. The rules decide who posts, who acts and what each card does.
+/// The cards of a staged hand. The rules decide everything else about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StagedDeal {
+    /// Two cards for every member at the table.
     pub private_cards: BTreeMap<Seat, [Card; 2]>,
     /// The flop, the turn and the river, in the order they are dealt.
     pub board: [Card; 5],
@@ -28,4 +29,36 @@ pub struct StagedDeal {
 
 /// Why a hand cannot be staged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StagingError {}
+pub enum StagingError {
+    /// A hand needs at least two members.
+    TooFewMembers,
+    NoChips(Seat),
+    ButtonAtEmptySeat,
+    PrivateCardsDoNotMatchMembers,
+    /// A deck holds each card once.
+    CardTwice(Card),
+}
+
+pub(crate) fn check(table: &StagedTable, deal: &StagedDeal) -> Result<(), StagingError> {
+    if table.members.len() < 2 {
+        return Err(StagingError::TooFewMembers);
+    }
+    if let Some((seat, _)) = table.members.iter().find(|(_, member)| member.stack == 0) {
+        return Err(StagingError::NoChips(*seat));
+    }
+    if !table.members.contains_key(&table.button) {
+        return Err(StagingError::ButtonAtEmptySeat);
+    }
+    if !table.members.keys().eq(deal.private_cards.keys()) {
+        return Err(StagingError::PrivateCardsDoNotMatchMembers);
+    }
+    let mut dealt = BTreeSet::new();
+    let private_cards = deal.private_cards.values().flatten();
+    match private_cards
+        .chain(&deal.board)
+        .find(|card| !dealt.insert(**card))
+    {
+        Some(card) => Err(StagingError::CardTwice(*card)),
+        None => Ok(()),
+    }
+}

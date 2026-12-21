@@ -5,12 +5,13 @@ use std::collections::BTreeMap;
 use poker_unfolded::{
     Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blinds, Call, Card, Category,
     Choice, ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName,
-    PotTotal, Refusal, Return, Seat, Settlement, Status, TargetSetter, View, Wager, WholeStackCall,
+    PotTotal, Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status,
+    TargetSetter, View, Wager, WholeStackCall,
 };
 
 use crate::support::{
     act, answer, call_for, cards, cost, deciding, everything_readable, from_to, key_deal, key_hand,
-    view, view_after,
+    key_table, view, view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -689,4 +690,46 @@ fn every_chip_is_in_a_stack_or_in_the_middle_at_every_moment() {
         let unmatched = view.unmatched.map_or(0, |excess| excess.amount);
         assert_eq!(in_pots + unmatched, view.pot.total());
     }
+}
+
+/// Author-derived from "Sit down and leave" and "The button and deal" in the rules: a hand
+/// needs two members with chips, a button in front of one of them, and distinct cards of one
+/// deck, two for each member.
+#[test]
+fn an_impossible_staging_is_refused() {
+    let refused = |change: fn(&mut StagedTable, &mut StagedDeal)| {
+        let (mut table, mut deal) = (key_table(), key_deal());
+        change(&mut table, &mut deal);
+        Evening::staged(table, deal).err()
+    };
+    assert_eq!(refused(|_, _| ()), None);
+    assert_eq!(
+        refused(|table, deal| {
+            table.members.retain(|seat, _| *seat == Seat::D);
+            deal.private_cards.retain(|seat, _| *seat == Seat::D);
+        }),
+        Some(StagingError::TooFewMembers)
+    );
+    assert_eq!(
+        refused(|table, _| table.members.get_mut(&Seat::B).unwrap().stack = 0),
+        Some(StagingError::NoChips(Seat::B))
+    );
+    assert_eq!(
+        refused(|table, deal| {
+            table.members.remove(&Seat::D);
+            deal.private_cards.remove(&Seat::D);
+        }),
+        Some(StagingError::ButtonAtEmptySeat)
+    );
+    assert_eq!(
+        refused(|_, deal| {
+            deal.private_cards.remove(&Seat::C);
+        }),
+        Some(StagingError::PrivateCardsDoNotMatchMembers)
+    );
+    let [ace_of_hearts] = cards("A♥");
+    assert_eq!(
+        refused(|_, deal| deal.private_cards.get_mut(&Seat::D).unwrap()[0] = cards::<1>("A♥")[0]),
+        Some(StagingError::CardTwice(ace_of_hearts))
+    );
 }

@@ -1,6 +1,6 @@
 use crate::decision::{Cost, Refusal, Submission};
 use crate::hand::Hand;
-use crate::staging::{StagedDeal, StagedTable, StagingError};
+use crate::staging::{self, StagedDeal, StagedTable, StagingError};
 use crate::table::{Moment, Seat};
 use crate::view::{Member, Status, View};
 
@@ -13,6 +13,7 @@ impl Evening {
     /// Starts an evening at a staged first hand. The blinds are posted, the cards are dealt
     /// and the first decision is pending.
     pub fn staged(table: StagedTable, deal: StagedDeal) -> Result<Self, StagingError> {
+        staging::check(&table, &deal)?;
         let members = table
             .members
             .into_iter()
