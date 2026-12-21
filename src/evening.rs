@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
+
+use crate::between_hands::{BetweenHands, SubmissionBetweenHands};
 use crate::decision::{Cost, Refusal, Submission};
 use crate::hand::Hand;
 use crate::positions::Positions;
 use crate::staging::{self, NoNextHand, StagedDeal, StagedTable, StagingError};
-use crate::table::{Moment, Seat};
-use crate::view::{Member, View};
+use crate::table::{Chips, Moment, Seat};
+use crate::view::{Event, Member, View};
 
 /// One evening at The Side Pot, and the only way to play it.
 pub struct Evening {
@@ -33,6 +36,9 @@ impl Evening {
     /// are. The rules place the button and the blinds, so only the cards are named.
     pub fn next_staged_hand(&mut self, deal: StagedDeal) -> Result<(), NoNextHand> {
         let last = self.last();
+        if last.pending().is_some() {
+            return Err(NoNextHand::HandBeingPlayed);
+        }
         let members = last.members_afterwards();
         staging::check_deal(members.keys(), &deal).map_err(NoNextHand::Staging)?;
         let number = last.now().hand + 1;
@@ -79,6 +85,22 @@ impl Evening {
         self.last_mut()
             .commit(submission.seat, submission.action, cost);
         Ok(cost)
+    }
+
+    /// Commits a choice between two hands. Returns the chips that the member takes away.
+    pub fn submit_between_hands(
+        &mut self,
+        submission: SubmissionBetweenHands,
+    ) -> Result<Chips, Refusal> {
+        let SubmissionBetweenHands { seat, choice, .. } = submission;
+        let stack = self.last().members_afterwards()[&seat].stack;
+        let event = match choice {
+            BetweenHands::Leave => Event::Left {
+                taken_away: BTreeMap::from([(seat, stack)]),
+            },
+        };
+        self.last_mut().record_between_hands(event);
+        Ok(stack)
     }
 
     fn last(&self) -> &Hand {

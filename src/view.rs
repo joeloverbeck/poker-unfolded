@@ -149,4 +149,8 @@ pub enum Event {
         private_cards: BTreeMap<Seat, [Card; 2]>,
     },
     PotAwarded(AwardedPot),
+    /// Between this hand and the next, these members left with their whole stacks.
+    Left {
+        taken_away: BTreeMap<Seat, Chips>,
+    },
 }

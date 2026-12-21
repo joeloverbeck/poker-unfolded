@@ -142,17 +142,23 @@ pub fn from_to(least: Cost, most: Cost) -> Choice<Sizes> {
 }
 
 /// Everything that anyone can read through the interface: every member's view of every
-/// moment so far.
+/// moment of every hand so far. A hand's moments end where nobody has a view.
 pub fn everything_readable(evening: &Evening) -> Vec<View> {
-    let now = views(evening)[0].moment;
-    let mut readable = Vec::new();
-    for position in 0..=now.position {
-        let moment = Moment { position, ..now };
-        for seat in SEATS {
-            readable.extend(evening.view_at(seat, moment));
-        }
-    }
-    readable
+    let views_at = |hand, position| -> Vec<View> {
+        let moment = Moment { hand, position };
+        let views = SEATS.iter().map(|seat| evening.view_at(*seat, moment));
+        views.flatten().collect()
+    };
+    let moments_of = |hand| {
+        (0..)
+            .map(move |position| views_at(hand, position))
+            .take_while(|views| !views.is_empty())
+    };
+    (1..)
+        .map(|hand| moments_of(hand).flatten().collect::<Vec<View>>())
+        .take_while(|views| !views.is_empty())
+        .flatten()
+        .collect()
 }
 
 /// The view the member at `seat` had right after `event`, which must have happened once.

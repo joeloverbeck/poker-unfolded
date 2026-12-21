@@ -42,6 +42,8 @@ pub enum StagingError {
 /// Why the next hand cannot start. Nothing has changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoNextHand {
+    /// The last hand is not over.
+    HandBeingPlayed,
     /// Its cards cannot be staged.
     Staging(StagingError),
 }

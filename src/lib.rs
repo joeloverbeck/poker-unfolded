@@ -9,6 +9,7 @@
 //! The words are those of `GLOSSARY.md`.
 
 mod best_five;
+mod between_hands;
 mod cards;
 mod decision;
 mod evening;
@@ -22,6 +23,7 @@ mod table;
 mod view;
 
 pub use best_five::{BestFive, Category, Difference};
+pub use between_hands::{BetweenHands, SubmissionBetweenHands};
 pub use cards::{Card, Rank, Suit};
 pub use decision::{
     Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,

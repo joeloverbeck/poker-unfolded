@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cards::Card;
 use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes, WholeStackCall};
@@ -19,7 +19,10 @@ pub(crate) struct PublicFacts {
     pub(crate) big_blind: Option<Seat>,
     pub(crate) round: BettingRound,
     pub(crate) board: Vec<Card>,
+    /// Everyone dealt into the hand, also those who have left since.
     pub(crate) members: BTreeMap<Seat, Member>,
+    /// Who has left the table since the hand ended.
+    gone: BTreeSet<Seat>,
     pub(crate) full_increment: Chips,
     pub(crate) target_set_by: Option<TargetSetter>,
     /// The target before asking who is left to match it. Read it through [`Self::target`].
@@ -31,6 +34,8 @@ pub(crate) struct PublicFacts {
     returns: Vec<Return>,
     /// The pots awarded so far, from the highest side pot down.
     awarded: Vec<AwardedPot>,
+    /// How the hand ended, once nothing is left in the middle.
+    pub(crate) settlement: Option<Settlement>,
 }
 
 impl PublicFacts {
@@ -43,6 +48,7 @@ impl PublicFacts {
             round: BettingRound::BeforeTheFlop,
             board: Vec::new(),
             members,
+            gone: BTreeSet::new(),
             full_increment: Blinds::HOUSE.big,
             nominal_target: 0,
             target_set_by: None,
@@ -50,6 +56,7 @@ impl PublicFacts {
             turn_after: button,
             returns: Vec::new(),
             awarded: Vec::new(),
+            settlement: None,
         }
     }
 
@@ -107,6 +114,7 @@ impl PublicFacts {
                 // Even a member who bet the whole stack has chips behind again.
                 member.status = Status::In;
                 self.returns.push(*returned);
+                self.settle_if_nothing_is_left();
             }
             Event::Showdown { private_cards } => {
                 for (seat, cards) in private_cards {
@@ -121,8 +129,37 @@ impl PublicFacts {
                     self.member_mut(award.seat).stack += award.amount;
                 }
                 self.awarded.push(awarded.clone());
+                self.settle_if_nothing_is_left();
+            }
+            Event::Left { taken_away } => {
+                for seat in taken_away.keys() {
+                    self.member_mut(*seat).stack = 0;
+                    self.gone.insert(*seat);
+                }
             }
         }
+    }
+
+    /// Ends the hand once the middle is empty. That comes with the last award, or with the
+    /// return of a big blind that nobody called when nobody posted the small blind.
+    fn settle_if_nothing_is_left(&mut self) {
+        if self.pot().total() > 0 {
+            return;
+        }
+        self.close_betting_round();
+        let members = self.members.iter();
+        self.settlement = Some(Settlement {
+            returns: self.returns.clone(),
+            pots: self.awarded.clone(),
+            closing_stacks: members.map(|(seat, m)| (*seat, m.stack)).collect(),
+        });
+    }
+
+    /// Everyone who has not left.
+    pub(crate) fn at_the_table(&self) -> BTreeMap<Seat, Member> {
+        let mut members = self.members.clone();
+        members.retain(|seat, _| !self.gone.contains(seat));
+        members
     }
 
     /// Moves everyone's commitments into the middle.
@@ -197,20 +234,6 @@ impl PublicFacts {
 
     pub(crate) fn unmatched(&self) -> Option<Return> {
         pots::unmatched(&self.members)
-    }
-
-    /// How the hand ended, once its last pot is awarded.
-    pub(crate) fn settlement(&self) -> Option<Settlement> {
-        let over = !self.awarded.is_empty() && self.pots().is_empty();
-        over.then(|| Settlement {
-            returns: self.returns.clone(),
-            pots: self.awarded.clone(),
-            closing_stacks: self
-                .members
-                .iter()
-                .map(|(seat, m)| (*seat, m.stack))
-                .collect(),
-        })
     }
 
     /// The members who have not folded.

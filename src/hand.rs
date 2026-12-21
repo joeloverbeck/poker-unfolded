@@ -50,7 +50,8 @@ impl Hand {
         }
         let history = self.history.get(..moment.position)?;
         let facts = self.facts(history);
-        if !facts.members.contains_key(&seat) {
+        let members = facts.at_the_table();
+        if !members.contains_key(&seat) {
             return None;
         }
         let to_act = facts.to_act();
@@ -72,9 +73,9 @@ impl Hand {
             pot: facts.pot(),
             pots: facts.pots(),
             unmatched: facts.unmatched(),
-            settlement: facts.settlement(),
+            settlement: facts.settlement,
             board: facts.board,
-            members: facts.members,
+            members,
             history: history.to_vec(),
         })
     }
@@ -92,10 +93,15 @@ impl Hand {
 
     /// Everyone at the table now, ready for another hand.
     pub(crate) fn members_afterwards(&self) -> BTreeMap<Seat, Member> {
-        let members = self.facts(&self.history).members.into_iter();
+        let members = self.facts(&self.history).at_the_table().into_iter();
         members
             .map(|(seat, member)| (seat, Member::before_a_hand(member.name, member.stack)))
             .collect()
+    }
+
+    /// Records what a member does between this hand and the next.
+    pub(crate) fn record_between_hands(&mut self, event: Event) {
+        self.history.push(event);
     }
 
     /// The pending decision with its choices.
@@ -132,14 +138,18 @@ impl Hand {
     /// once the hand is over.
     fn next_event(&self, facts: &PublicFacts) -> Option<Event> {
         if facts.big_blind.is_none() {
-            let (seat, blind, full) = if facts.small_blind.is_none() {
-                (
-                    self.positions.small_blind,
-                    Blind::Small,
-                    Blinds::HOUSE.small,
-                )
+            let Positions {
+                small_blind,
+                big_blind,
+                ..
+            } = self.positions;
+            // Nobody posts a small blind that has come to an empty seat.
+            let small_blind_due =
+                facts.small_blind.is_none() && facts.members.contains_key(&small_blind);
+            let (seat, blind, full) = if small_blind_due {
+                (small_blind, Blind::Small, Blinds::HOUSE.small)
             } else {
-                (self.positions.big_blind, Blind::Big, Blinds::HOUSE.big)
+                (big_blind, Blind::Big, Blinds::HOUSE.big)
             };
             let amount = full.min(facts.members[&seat].stack);
             return Some(Event::BlindPosted {
