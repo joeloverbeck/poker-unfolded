@@ -12,3 +12,8 @@ publish = false
 # shared package here.
 [dependencies]
 unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c56ee74666ad2ca05d1d5fe9ad9ed2437eeb470e" }
+
+# A sum of chips that does not fit stops the game, as it does in a debug build. Without this a
+# release build would wrap it round and carry on with the wrong number of chips.
+[profile.release]
+overflow-checks = true

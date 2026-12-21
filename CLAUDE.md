@@ -23,6 +23,10 @@ Use the five default triage roles. See `docs/agents/triage-labels.md`.
 
 Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
+### Constitution rules
+
+Run `rule <ID>...` from this checkout to read constitution rules by ID (for example `rule PURP-3 WORK-1 EVID-5`). Take three or four IDs a call, and print the output whole or write it to a file and read the file. A reading is whole when its last line begins `**End of rules:**` and names every ID you asked for. If `rule` is missing, [install it](https://github.com/joeloverbeck/unfolded-tabletop/blob/main/docs/testing.md#constitution-reader).
+
 <!-- BEGIN PRINCIPLES-FOR-REPOS BOOTSTRAP 2026-11-28.1 -->
 ## Repository constitution
 

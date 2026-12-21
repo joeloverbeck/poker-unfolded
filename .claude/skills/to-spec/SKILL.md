@@ -16,7 +16,11 @@ The issue tracker and triage label vocabulary should have been provided to you. 
 
 Check with the user that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
+3. Write the spec using the template below.
+
+4. Match the draft against every accepted requirement that covers the feature, from the documents under `docs/foundation/` and `docs/rules/`. Go item by item: "how a card could help or hurt" is two requirements, and a story about help delivers one of them. Each item gets the user story that delivers it, or a place in Out of Scope with its source and the issue or later work that takes it. The draft is ready when no item is unmatched.
+
+5. Publish the spec to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
 
 <spec-template>
 
@@ -66,7 +70,7 @@ A list of testing decisions that were made. Include:
 
 ## Out of Scope
 
-A description of the things that are out of scope for this spec.
+A description of the things that are out of scope for this spec, including every accepted requirement that it defers.
 
 ## Further Notes
 
