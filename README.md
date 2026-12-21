@@ -2,7 +2,7 @@
 
 Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
 
-**The rules have code. Nothing is playable yet.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules and the first part of the game that applies them. The game is a Rust library with no screen and no dependencies. It runs one hand with chosen cards, from the blinds to the last award. The window, live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
+**The rules have code. Nothing is playable yet.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules and the first part of the game that applies them. The game is a Rust library with no screen and no dependencies. It runs one hand with chosen cards, from the blinds to the last award, and can explain it from one member’s view alone. The window, live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
 
 ## Where decisions live
 
@@ -16,7 +16,7 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 
 ## The game
 
-`src/` is the game and `tests/game/` tests it. It is the only code that knows the rules, and one public type, `Evening`, is the way in. `cargo doc --open` describes it. Tests use only that public interface. Each expected value cites the [answer key](docs/rules/worked-answers.md), or is labelled as derived by hand from the [rules](docs/rules/house-rules.md).
+`src/` is the game and `tests/game/` tests it. It is the only code that knows the rules, and one public type, `Evening`, is the way in. From one member's view of a hand, `Help` works out what they can be told about their cards, choices and costs. `cargo doc --open` describes both, and `cargo run --example staged_hand` prints what help says at each stage of the [staged hand](docs/rules/first-hand.md) to the member at seat A. Tests use only that public interface. Each expected value cites the [answer key](docs/rules/worked-answers.md), or is labelled as derived by hand from the [rules](docs/rules/house-rules.md).
 
 ## Checking a fresh checkout
 

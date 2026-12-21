@@ -10,6 +10,7 @@ use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
 mod possibilities;
+mod text;
 
 pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
 use possibilities::{beaten_by, improved_by};
