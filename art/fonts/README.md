@@ -1,6 +1,6 @@
 # Typefaces of the design studies
 
-These files let FigCraft redraw the boards of [round 1](../rounds/01-table/README.md). FigCraft loads each one with `text.loadFont`. Nothing here is installed on the machine or read by the game.
+These files let FigCraft redraw the boards of [round 1](../rounds/01-table/README.md). FigCraft loads each one with `text.loadFont`. Nothing here is installed on the machine. The [window](../../README.md#the-window) has `Nunito-wght.ttf`, the typeface of the chosen direction G, built into its program, and reads none of the others.
 
 Every file is an unmodified copy under the SIL Open Font License 1.1, which permits redistribution with its licence text. `SHA256SUMS` lists each file's digest. Check them from this folder with `sha256sum --check --quiet SHA256SUMS`.
 
