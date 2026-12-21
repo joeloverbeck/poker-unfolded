@@ -6,6 +6,9 @@
 //! it posts the blinds, deals the board, returns unmatched chips and settles the pots, and
 //! stops at the next decision or at the end of the hand.
 //!
+//! [`Help::of`] works out from a view, and from nothing else, what its member can be told about
+//! their cards, choices and costs.
+//!
 //! The words are those of `GLOSSARY.md`.
 
 mod best_five;
@@ -29,8 +32,8 @@ pub use decision::{
 };
 pub use evening::Evening;
 pub use help::{
-    Change, Help, MadeHand, MatchingRank, OrderOfHands, Part, PlaceOnBoard, PrivateCard,
-    PrivateCards,
+    Ahead, Change, Compared, Help, Holding, Improvement, MadeHand, MatchingRank, OrderOfHands,
+    Part, PlaceOnBoard, PrivateCard, PrivateCards, RivalHand, ShownRival, Standing, Unseen,
 };
 pub use pots::{Pot, PotName, Return};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};

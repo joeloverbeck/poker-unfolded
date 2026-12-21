@@ -7,6 +7,9 @@
 
 mod detector;
 mod help;
+mod help_costs_and_awards;
+mod help_from_a_view;
+mod help_possibilities;
 mod key_hands;
 mod order_of_hands;
 mod own_view;

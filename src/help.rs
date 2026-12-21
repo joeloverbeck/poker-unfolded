@@ -1,23 +1,94 @@
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
-use crate::best_five::{BestFive, Category};
+use crate::best_five::{BestFive, Category, Difference};
 use crate::cards::{Card, Rank};
-use crate::view::View;
+use crate::decision::Choices;
+use crate::pots::Return;
+use crate::settlement::AwardedPot;
+use crate::table::{BettingRound, Chips, Seat};
+use crate::view::{Event, PotTotal, Status, TargetSetter, View};
+
+mod possibilities;
+
+pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
+use possibilities::{beaten_by, improved_by};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
 /// [`Help::of`] works it out from that member's [`View`] and is given nothing else, so two
 /// moments that look alike to the member get the same help, whatever the concealed cards are.
 ///
-/// Everything here is a fact or, where it says so, a possibility. Possibilities are grouped by
-/// the hand they would make. They are never counted, weighed or turned into advice.
+/// Everything here is a fact, apart from the two lists of possibilities in [`MadeHand`]. They
+/// are grouped by the hand they would make, and never counted, weighed or turned into advice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Help {
-    /// The member's private cards, once they are dealt.
+    /// The member this help is for.
+    pub seat: Seat,
+    /// Everyone at the table, by name.
+    pub names: BTreeMap<Seat, String>,
+    pub round: BettingRound,
+    /// The board so far, in the order it was dealt.
+    pub board: Vec<Card>,
+    /// The member's private cards, once they are dealt. A member who folds keeps seeing them.
     pub private_cards: Option<PrivateCards>,
-    /// The member's cards against the board, from the flop on.
+    /// The member's cards against the board, from the flop on. They are described the same way
+    /// after the member has folded.
     pub made_hand: Option<MadeHand>,
     pub order_of_hands: OrderOfHands,
+
+    /// The action that set the target, which the next decision answers.
+    pub answering: Option<TargetSetter>,
+    /// All the chips in the middle.
+    pub pot: PotTotal,
+    /// The chips the member has in for this betting round.
+    pub commitment: Chips,
+    pub stacks: BTreeMap<Seat, Chips>,
+    pub standing: Standing,
+
+    /// Unmatched chips that went back to their owner. They are no award.
+    pub returns: Vec<Return>,
+    /// The pots awarded so far, from the highest side pot down, each with who paid into it, who
+    /// could win it, and the reason for each award.
+    pub awarded: Vec<AwardedPot>,
+    /// The rivals whose private cards a showdown has revealed, beside the member's own.
+    pub shown: Vec<ShownRival>,
+}
+
+/// What the member can still do in this hand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// The choices are those of the view. There are none unless the pending decision is theirs.
+    InTheHand { choices: Option<Choices> },
+    /// The member has no more choices in this hand and can win no pot.
+    Folded,
+}
+
+/// The member's cards beside a rival's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShownRival {
+    pub seat: Seat,
+    pub private_cards: [Card; 2],
+    /// The two best fives on the board as it lay on each betting round from the flop on. This
+    /// looks at the cards alone, whoever has folded.
+    pub boards: Vec<Compared>,
+}
+
+/// Two best fives on one board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Compared {
+    pub round: BettingRound,
+    pub own: BestFive,
+    pub theirs: BestFive,
+    /// Whose is stronger, or nothing when all five tie.
+    pub ahead: Option<Ahead>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ahead {
+    pub seat: Seat,
+    /// The first difference between the two.
+    pub by: Difference,
 }
 
 /// Two private cards on their own. No hand is made of them before the flop.
@@ -46,6 +117,12 @@ pub struct MadeHand {
     /// What the last card dealt changed. The flop makes the first best five, so there is
     /// nothing for it to change.
     pub change: Option<Change>,
+    /// The cards that would improve the best five if they came next. There is no such list once
+    /// no card is still to come: on the river, or when all but one member have folded.
+    pub improved_by: Option<Vec<Improvement>>,
+    /// The hands a rival could have now that beat the best five. The list is empty when nothing
+    /// does. There is none once no rival holds concealed cards.
+    pub beaten_by: Option<Vec<RivalHand>>,
 }
 
 /// How one pair, three or four of the best five stands on the board.
@@ -110,17 +187,85 @@ pub struct OrderOfHands {
 impl Help {
     /// Works out help from a view, which is all it is ever given.
     pub fn of(view: &View) -> Help {
-        let made_hand = view
-            .private_cards
-            .and_then(|own| MadeHand::of(own, &view.board));
+        let own = view.private_cards;
+        let made_hand = own.and_then(|own| MadeHand::of(own, view));
+        let member = &view.members[&view.seat];
+        let members = || view.members.iter();
+        let happened = || view.history.iter();
         Help {
-            private_cards: view.private_cards.map(PrivateCards::of),
+            seat: view.seat,
+            names: members().map(|(s, m)| (*s, m.name.clone())).collect(),
+            round: view.round,
+            board: view.board.clone(),
+            private_cards: own.map(PrivateCards::of),
             order_of_hands: OrderOfHands {
                 strongest_first: Category::STRONGEST_FIRST,
                 current: made_hand.as_ref().map(|made| made.best_five.category),
             },
             made_hand,
+            answering: view.target_set_by,
+            pot: view.pot,
+            commitment: member.commitment,
+            stacks: members().map(|(seat, m)| (*seat, m.stack)).collect(),
+            standing: match member.status {
+                Status::Folded => Standing::Folded,
+                Status::In | Status::AllIn => Standing::InTheHand {
+                    choices: view.choices.clone(),
+                },
+            },
+            returns: happened()
+                .filter_map(|event| match event {
+                    Event::Returned(returned) => Some(*returned),
+                    _ => None,
+                })
+                .collect(),
+            awarded: happened()
+                .filter_map(|event| match event {
+                    Event::PotAwarded(awarded) => Some(awarded.clone()),
+                    _ => None,
+                })
+                .collect(),
+            shown: own.map_or(Vec::new(), |own| ShownRival::all(own, view)),
         }
+    }
+}
+
+impl ShownRival {
+    fn all(own: [Card; 2], view: &View) -> Vec<ShownRival> {
+        let rivals = view.members.iter().filter(|(seat, _)| **seat != view.seat);
+        rivals
+            .filter_map(|(seat, rival)| {
+                let theirs = rival.revealed_cards?;
+                let boards = [
+                    (BettingRound::Flop, 3),
+                    (BettingRound::Turn, 4),
+                    (BettingRound::River, 5),
+                ];
+                let compare = |(round, dealt)| {
+                    let board = view.board.get(..dealt)?;
+                    let (own, theirs) = (BestFive::of(own, board)?, BestFive::of(theirs, board)?);
+                    let ahead = own.first_difference(&theirs).map(|by| Ahead {
+                        seat: if own.strength() > theirs.strength() {
+                            view.seat
+                        } else {
+                            *seat
+                        },
+                        by,
+                    });
+                    Some(Compared {
+                        round,
+                        own,
+                        theirs,
+                        ahead,
+                    })
+                };
+                Some(ShownRival {
+                    seat: *seat,
+                    private_cards: theirs,
+                    boards: boards.into_iter().filter_map(compare).collect(),
+                })
+            })
+            .collect()
     }
 }
 
@@ -137,7 +282,8 @@ impl PrivateCards {
 
 impl MadeHand {
     /// Nothing before the flop, when there are no five cards to choose.
-    fn of(own: [Card; 2], board: &[Card]) -> Option<MadeHand> {
+    fn of(own: [Card; 2], view: &View) -> Option<MadeHand> {
+        let board = &view.board[..];
         let every = BestFive::every(own, board);
         let (best_five, equally_good) = every.split_first()?;
         Some(MadeHand {
@@ -147,11 +293,11 @@ impl MadeHand {
                 card,
                 part: Part::of(card, &every),
             }),
-            board_alone: every
-                .iter()
-                .any(|five| five.cards.iter().all(|card| board.contains(card))),
+            board_alone: board_alone(&every, board),
             matching_ranks: MatchingRank::all(best_five, board),
             change: Change::of(own, board, &every),
+            improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
+            beaten_by: rival_conceals(view).then(|| beaten_by(best_five, own, board)),
         })
     }
 }
@@ -173,6 +319,24 @@ impl MatchingRank {
             })
             .collect()
     }
+}
+
+/// Whether one of the equally good choices of five lies wholly on the board.
+fn board_alone(every: &[BestFive], board: &[Card]) -> bool {
+    let on_board = |five: &BestFive| five.cards.iter().all(|card| board.contains(card));
+    every.iter().any(on_board)
+}
+
+/// Whether another card will be dealt. The board is finished unless all but one have folded.
+fn card_to_come(view: &View) -> bool {
+    let members = view.members.values();
+    let still_in = members.filter(|member| member.status != Status::Folded);
+    view.board.len() < 5 && still_in.count() > 1
+}
+
+fn rival_conceals(view: &View) -> bool {
+    let mut rivals = view.members.iter().filter(|(seat, _)| **seat != view.seat);
+    rivals.any(|(_, rival)| rival.holds_concealed_cards)
 }
 
 /// Whether the board alone holds all the cards of `rank` that the best five uses.
