@@ -1,6 +1,9 @@
 /// Whole chips. The game counts nothing smaller and gives a chip no value of its own.
 pub type Chips = u32;
 
+/// The chips each member sits down with, and the most that a buy-in brings a stack to.
+pub(crate) const BUY_IN: Chips = 200;
+
 /// One of the four positions at the table, in clockwise order.
 ///
 /// Nobody changes seat during an evening, so a seat also says which member is meant.

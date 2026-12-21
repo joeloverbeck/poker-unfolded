@@ -8,11 +8,12 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, BetweenHands, Blind, Evening, Event, NoNextHand, Return, Seat, Settlement, StagedDeal,
-    StagedMember, StagedTable, StagingError, SubmissionBetweenHands,
+    Account, Action, BetweenHands, Blind, Choice, ChoicesBetweenHands, ClosedBy, Evening, Event,
+    NoNextHand, Refusal, Return, Seat, Settlement, StagedDeal, StagedMember, StagedTable,
+    StagingError, Submission, SubmissionBetweenHands, View,
 };
 
-use crate::support::{act, cards, deciding, everything_readable, view, views};
+use crate::support::{SEATS, act, answer, cards, deciding, everything_readable, view, views};
 
 /// Four members with these opening stacks and D on the button, so that A posts the first small
 /// blind and B the first big blind, as in the key's "Button movement".
@@ -360,4 +361,308 @@ fn a_departure_later_in_the_evening_leaves_the_more_recent_big_blind_on_the_butt
     assert_eq!(after(4, [&[A, C], &[]]), heads_up(D, B));
     assert_eq!(after(4, [&[A, B], &[]]), heads_up(D, C));
     assert_eq!(after(4, [&[B, C], &[]]), heads_up(A, D));
+}
+
+/// Every decision left in the hand is a check.
+fn check_to_the_showdown(evening: &mut Evening) {
+    while let Some(seat) = deciding(evening) {
+        act(evening, seat, Action::Check);
+    }
+}
+
+/// Every buy-in of the member at `seat`, what they took away, and their net result.
+fn account(evening: &Evening, seat: Seat) -> (Vec<u32>, Option<u32>, Option<i64>) {
+    let account = evening.account(seat).expect("somebody sat here");
+    let total: u32 = account.buy_ins.iter().sum();
+    assert_eq!(account.total_buy_ins(), total);
+    (account.buy_ins.clone(), account.taken_away, account.net())
+}
+
+/// Key, "Top-up, rebuy and departure": "Member first buys 200, falls to 37 and pays 163 to top
+/// up to 200. Total buy-ins 363. Loses all 200, elects to rebuy for 200, total 563, and later
+/// leaves at 240. Net −323."
+///
+/// The hands that take A there are author-derived, with their arithmetic beside them.
+#[test]
+fn a_member_tops_up_rebuys_and_leaves_with_the_keys_net_result() {
+    let mut evening = four_members([200; 4]);
+
+    // A and B put in 163 each, and B's three kings take the pot of 326.
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Fold);
+    act(&mut evening, Seat::A, Action::Raise { to: 163 });
+    act(&mut evening, Seat::B, Action::Call);
+    check_to_the_showdown(&mut evening);
+    let [a, b, c, d] = [Seat::A, Seat::B, Seat::C, Seat::D];
+    assert_eq!(stacks(&evening), [(a, 37), (b, 363), (c, 200), (d, 200)]);
+    assert_eq!(account(&evening, Seat::A), (vec![200], None, None));
+
+    between_hands(&mut evening, Seat::A, BetweenHands::TopUp);
+    assert_eq!(stacks(&evening), [(a, 200), (b, 363), (c, 200), (d, 200)]);
+    assert_eq!(account(&evening, Seat::A), (vec![200, 163], None, None));
+    assert_eq!(evening.account(Seat::A).unwrap().total_buy_ins(), 363);
+
+    // A goes all-in for 200 and B calls. C folds the big blind of 2, so B takes 402.
+    next_hand(&mut evening);
+    act(&mut evening, Seat::D, Action::Fold);
+    act(&mut evening, Seat::A, Action::Raise { to: 200 });
+    act(&mut evening, Seat::B, Action::Call);
+    act(&mut evening, Seat::C, Action::Fold);
+    assert_eq!(stacks(&evening), [(a, 0), (b, 565), (c, 198), (d, 200)]);
+
+    between_hands(&mut evening, Seat::A, BetweenHands::Rebuy);
+    assert_eq!(stacks(&evening), [(a, 200), (b, 565), (c, 198), (d, 200)]);
+    let bought_in = vec![200, 163, 200];
+    assert_eq!(account(&evening, Seat::A), (bought_in.clone(), None, None));
+    assert_eq!(evening.account(Seat::A).unwrap().total_buy_ins(), 563);
+
+    // With B's kings, A takes 39 from D and the small blind of 1 that C folds.
+    let mut deal = deal_to(occupied(&evening));
+    deal.private_cards.insert(Seat::A, cards("K♥ K♦"));
+    deal.private_cards.insert(Seat::B, cards("A♣ Q♦"));
+    evening.next_staged_hand(deal).unwrap();
+    act(&mut evening, Seat::A, Action::Raise { to: 39 });
+    act(&mut evening, Seat::B, Action::Fold);
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Call);
+    check_to_the_showdown(&mut evening);
+    assert_eq!(stacks(&evening), [(a, 240), (b, 565), (c, 197), (d, 161)]);
+
+    leave(&mut evening, Seat::A);
+    assert_eq!(stacks(&evening), [(b, 565), (c, 197), (d, 161)]);
+    let closed = (bought_in, Some(240), Some(-323));
+    assert_eq!(account(&evening, Seat::A), closed);
+    // The others bought in once and are still at the table.
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        assert_eq!(account(&evening, seat), (vec![200], None, None));
+    }
+    // "Every addition counts", and no later hand reopens what A took away.
+    next_hand(&mut evening);
+    everyone_folds(&mut evening);
+    assert_eq!(account(&evening, Seat::A), closed);
+}
+
+/// Key, "Top-up, rebuy and departure": "A member can leave at zero without another buy-in."
+/// Author-derived: A bought in for 200 and takes nothing away, a net result of −200.
+#[test]
+fn a_member_at_zero_can_leave_without_another_buy_in() {
+    let mut evening = a_loses_everything();
+    leave(&mut evening, Seat::A);
+    assert_eq!(account(&evening, Seat::A), (vec![200], Some(0), Some(-200)));
+    next_hand(&mut evening);
+    assert_eq!(occupied(&evening), [Seat::B, Seat::C, Seat::D]);
+}
+
+/// The first hand, in which A goes all-in for 200, B calls and wins, and C and D fold.
+fn a_loses_everything() -> Evening {
+    let mut evening = four_members([200; 4]);
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Fold);
+    act(&mut evening, Seat::A, Action::Raise { to: 200 });
+    act(&mut evening, Seat::B, Action::Call);
+    assert_eq!(stacks(&evening)[..2], [(Seat::A, 0), (Seat::B, 400)]);
+    evening
+}
+
+/// Everything that anyone can read of an evening: every view of every moment and every account.
+fn everything(evening: &Evening) -> (Vec<View>, Vec<Option<Account>>) {
+    let accounts = SEATS.iter().map(|seat| evening.account(*seat)).collect();
+    (everything_readable(evening), accounts)
+}
+
+/// The choice is refused for this reason, by a check as by a commitment, and changes nothing.
+fn assert_refused(evening: &mut Evening, submission: SubmissionBetweenHands, refusal: Refusal) {
+    let before = everything(evening);
+    assert_eq!(evening.check_between_hands(submission), Err(refusal));
+    assert_eq!(evening.submit_between_hands(submission), Err(refusal));
+    assert_eq!(everything(evening), before);
+}
+
+const CHOICES: [BetweenHands; 3] = [
+    BetweenHands::TopUp,
+    BetweenHands::Rebuy,
+    BetweenHands::Leave,
+];
+
+/// Author-derived from "Sit down and leave" in the rules, where a member may top up, rebuy or
+/// leave "between hands". Here D has folded, B has gone all-in and has nothing left, and A and
+/// C have less than 200.
+#[test]
+fn a_top_up_a_rebuy_and_a_departure_are_refused_during_a_hand() {
+    let mut evening = four_members([100, 30, 150, 200]);
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Fold);
+    act(&mut evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::B, Action::Raise { to: 30 });
+    assert_eq!(deciding(&evening), Some(Seat::C));
+    for seat in SEATS {
+        for choice in CHOICES {
+            let submission = choose(&evening, seat, choice);
+            assert_refused(&mut evening, submission, Refusal::HandBeingPlayed);
+        }
+        assert_eq!(view(&evening, seat).choices_between_hands, None);
+    }
+}
+
+/// Author-derived from "House action boundary" in the rules: "Only a legal commitment at the
+/// current decision changes chips". Between hands nobody has a decision. The first submission
+/// repeats the one that ended the hand.
+#[test]
+fn a_betting_action_is_refused_between_hands() {
+    let mut evening = four_members([200; 4]);
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Fold);
+    let last = answer(&evening, Seat::A, Action::Fold);
+    act(&mut evening, Seat::A, Action::Fold);
+
+    let before = everything(&evening);
+    let now = view(&evening, Seat::A).moment;
+    let actions = [
+        Action::Check,
+        Action::Bet { to: 2 },
+        Action::Call,
+        Action::Raise { to: 4 },
+        Action::Fold,
+    ];
+    let mut submissions = vec![last];
+    submissions.extend(SEATS.into_iter().flat_map(|seat| {
+        actions.map(|action| Submission {
+            decision: now,
+            seat,
+            action,
+        })
+    }));
+    for submission in submissions {
+        assert_eq!(evening.check(submission), Err(Refusal::BetweenHands));
+        assert_eq!(evening.submit(submission), Err(Refusal::BetweenHands));
+    }
+    assert_eq!(everything(&evening), before);
+    for view in views(&evening) {
+        assert_eq!((view.decision, view.choices), (None, None));
+    }
+}
+
+/// Author-derived from "Sit down and leave" in the rules: "Between hands a member may keep a
+/// positive stack or, if below 200, buy enough to reach exactly 200. At zero they may rebuy
+/// for 200 or leave." "They ... may leave between hands with their entire remaining stack."
+///
+/// The first hand leaves A at 0 and B at 400. C and D have folded, C with 199 and D with 200.
+#[test]
+fn between_hands_each_member_sees_what_their_stack_lets_them_do() {
+    let mut evening = four_members([200, 200, 199, 200]);
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Fold);
+    act(&mut evening, Seat::A, Action::Raise { to: 200 });
+    act(&mut evening, Seat::B, Action::Call);
+
+    let at_or_above = |stack| Choice::Closed(ClosedBy::StackAtBuyIn { stack });
+    let chips_left = |stack| Choice::Closed(ClosedBy::ChipsLeft { stack });
+    let expected = [
+        (
+            Seat::A,
+            Choice::Closed(ClosedBy::NoChipsLeft),
+            Choice::Offered(200),
+            0,
+        ),
+        (Seat::B, at_or_above(400), chips_left(400), 400),
+        (Seat::C, Choice::Offered(1), chips_left(199), 199),
+        (Seat::D, at_or_above(200), chips_left(200), 200),
+    ];
+    for (seat, top_up, rebuy, leave) in expected {
+        let choices = view(&evening, seat).choices_between_hands;
+        let offered = ChoicesBetweenHands {
+            top_up,
+            rebuy,
+            leave,
+        };
+        assert_eq!(choices, Some(offered), "{seat:?}");
+
+        // What is closed is refused for the reason the view gives. A check of what is offered
+        // names its chips and commits nothing.
+        let before = everything(&evening);
+        for (choice, listed) in [(BetweenHands::TopUp, top_up), (BetweenHands::Rebuy, rebuy)] {
+            let submission = choose(&evening, seat, choice);
+            match listed {
+                Choice::Offered(chips) => {
+                    assert_eq!(evening.check_between_hands(submission), Ok(chips));
+                }
+                Choice::Closed(rule) => {
+                    assert_refused(&mut evening, submission, Refusal::ClosedAction(rule));
+                }
+            }
+        }
+        let leaving = choose(&evening, seat, BetweenHands::Leave);
+        assert_eq!(evening.check_between_hands(leaving), Ok(leave));
+        assert_eq!(everything(&evening), before);
+    }
+}
+
+/// Author-derived from "House action boundary" in the rules: "Reject illegal, duplicate, stale
+/// and out-of-turn submissions". A choice names the hand it follows, so one that comes a hand
+/// later buys nothing, and one that comes twice acts once.
+#[test]
+fn a_late_or_repeated_choice_between_hands_buys_nothing() {
+    let mut evening = four_members([199, 199, 200, 200]);
+    everyone_folds(&mut evening);
+    // A has lost the small blind of 1, and B has won it.
+    assert_eq!(stacks(&evening)[..2], [(Seat::A, 198), (Seat::B, 200)]);
+    let late = choose(&evening, Seat::A, BetweenHands::TopUp);
+    let leaving = choose(&evening, Seat::D, BetweenHands::Leave);
+    next_hand(&mut evening);
+    assert_refused(&mut evening, late, Refusal::HandBeingPlayed);
+    everyone_folds(&mut evening);
+    for late in [late, leaving] {
+        let refusal = Refusal::NotTheLastHand { last: 2 };
+        assert_refused(&mut evening, late, refusal);
+    }
+
+    // A lost nothing on the button, so 2 chips bring the stack back to 200.
+    let top_up = choose(&evening, Seat::A, BetweenHands::TopUp);
+    assert_eq!(evening.submit_between_hands(top_up), Ok(2));
+    let closed = ClosedBy::StackAtBuyIn { stack: 200 };
+    assert_refused(&mut evening, top_up, Refusal::ClosedAction(closed));
+
+    let leaving = choose(&evening, Seat::D, BetweenHands::Leave);
+    assert_eq!(evening.submit_between_hands(leaving), Ok(200));
+    for choice in CHOICES {
+        let submission = choose(&evening, Seat::D, choice);
+        assert_refused(&mut evening, submission, Refusal::NotAtTheTable);
+    }
+}
+
+/// The rebuy half of the test above: a second rebuy finds chips.
+#[test]
+fn a_repeated_rebuy_buys_nothing() {
+    let mut evening = a_loses_everything();
+    let rebuy = choose(&evening, Seat::A, BetweenHands::Rebuy);
+    assert_eq!(evening.submit_between_hands(rebuy), Ok(200));
+    let closed = ClosedBy::ChipsLeft { stack: 200 };
+    assert_refused(&mut evening, rebuy, Refusal::ClosedAction(closed));
+    assert_eq!(account(&evening, Seat::A).0, [200, 200]);
+}
+
+/// Ticket #24: "The next hand does not start while a member at zero has neither rebought nor
+/// left." Author-derived from "At zero they may rebuy for 200 or leave" in the rules.
+#[test]
+fn the_next_hand_waits_until_a_member_at_zero_has_rebought_or_left() {
+    for (choice, playing) in [
+        (
+            BetweenHands::Rebuy,
+            vec![Seat::A, Seat::B, Seat::C, Seat::D],
+        ),
+        (BetweenHands::Leave, vec![Seat::B, Seat::C, Seat::D]),
+    ] {
+        let mut evening = a_loses_everything();
+        let before = everything(&evening);
+        for seats in [&SEATS[..], &SEATS[1..]] {
+            let deal = deal_to(seats.iter().copied());
+            let refused = evening.next_staged_hand(deal);
+            assert_eq!(refused, Err(NoNextHand::RebuyOrDeparturePending(Seat::A)));
+        }
+        assert_eq!(everything(&evening), before);
+
+        between_hands(&mut evening, Seat::A, choice);
+        next_hand(&mut evening);
+        assert_eq!(occupied(&evening), playing);
+    }
 }

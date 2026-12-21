@@ -1,8 +1,14 @@
-use crate::table::Seat;
+use crate::decision::{Choice, ClosedBy, Refusal};
+use crate::table::{BUY_IN, Chips, Seat};
 
-/// What a member may do between hands, when no decision is pending.
+/// What a member may do between hands, when no decision is pending. Nobody has to do anything,
+/// except that a member with no chips must rebuy or leave before the next hand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BetweenHands {
+    /// Buys the chips that bring a stack below 200 back to 200.
+    TopUp,
+    /// Buys 200 chips after losing the whole stack.
+    Rebuy,
     /// Leaves the table for the rest of the evening, with the whole stack.
     Leave,
 }
@@ -16,4 +22,40 @@ pub struct SubmissionBetweenHands {
     /// The member who submits it.
     pub seat: Seat,
     pub choice: BetweenHands,
+}
+
+/// What one member may do between hands, each choice with its chips or the rule that closes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChoicesBetweenHands {
+    /// The chips a top-up buys.
+    pub top_up: Choice<Chips>,
+    /// The chips a rebuy buys.
+    pub rebuy: Choice<Chips>,
+    /// The whole stack, which the member takes away. The rules never close a departure.
+    pub leave: Chips,
+}
+
+impl ChoicesBetweenHands {
+    pub(crate) fn with(stack: Chips) -> Self {
+        ChoicesBetweenHands {
+            top_up: match stack {
+                0 => Choice::Closed(ClosedBy::NoChipsLeft),
+                1..BUY_IN => Choice::Offered(BUY_IN - stack),
+                _ => Choice::Closed(ClosedBy::StackAtBuyIn { stack }),
+            },
+            rebuy: match stack {
+                0 => Choice::Offered(BUY_IN),
+                _ => Choice::Closed(ClosedBy::ChipsLeft { stack }),
+            },
+            leave: stack,
+        }
+    }
+
+    pub(crate) fn chips_of(&self, choice: BetweenHands) -> Result<Chips, Refusal> {
+        match choice {
+            BetweenHands::TopUp => self.top_up.offered().copied(),
+            BetweenHands::Rebuy => self.rebuy.offered().copied(),
+            BetweenHands::Leave => Ok(self.leave),
+        }
+    }
 }

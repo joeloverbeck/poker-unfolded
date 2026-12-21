@@ -85,7 +85,7 @@ pub struct WholeStackCall {
     pub returned: Option<Return>,
 }
 
-/// The rule that closes an action, with its numbers.
+/// The rule that closes an action or a choice between hands, with its numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosedBy {
     /// No check: the target is above what the member has in.
@@ -109,6 +109,12 @@ pub enum ClosedBy {
         risen_by: Chips,
         full_increment: Chips,
     },
+    /// No top-up: the stack is already 200 or more.
+    StackAtBuyIn { stack: Chips },
+    /// No top-up: the whole stack is gone, so only a rebuy brings in new chips.
+    NoChipsLeft,
+    /// No rebuy: the member still has chips.
+    ChipsLeft { stack: Chips },
 }
 
 /// Why a submission was refused. A refusal changes nothing.
@@ -125,6 +131,14 @@ pub enum Refusal {
     BelowTheLeast { least: Chips },
     /// The total is more than the member's whole stack makes.
     AboveTheStack { most: Chips },
+    /// A betting action, but no hand is being played.
+    BetweenHands,
+    /// A top-up, a rebuy or a departure, but a hand is being played.
+    HandBeingPlayed,
+    /// A choice between hands that names another hand than the last one. It came late.
+    NotTheLastHand { last: u32 },
+    /// A choice between hands for a seat that stands empty.
+    NotAtTheTable,
 }
 
 impl Choices {
@@ -140,7 +154,7 @@ impl Choices {
 }
 
 impl<T> Choice<T> {
-    fn offered(&self) -> Result<&T, Refusal> {
+    pub(crate) fn offered(&self) -> Result<&T, Refusal> {
         match self {
             Choice::Offered(offer) => Ok(offer),
             Choice::Closed(rule) => Err(Refusal::ClosedAction(*rule)),

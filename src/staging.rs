@@ -44,6 +44,8 @@ pub enum StagingError {
 pub enum NoNextHand {
     /// The last hand is not over.
     HandBeingPlayed,
+    /// The member at this seat has no chips and has neither rebought nor left.
+    RebuyOrDeparturePending(Seat),
     /// Its cards cannot be staged.
     Staging(StagingError),
 }

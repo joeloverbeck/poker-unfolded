@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
+use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
 use crate::facts::PublicFacts;
 use crate::positions::Positions;
 use crate::settlement::award;
 use crate::staging::StagedDeal;
-use crate::table::{BettingRound, Blind, Blinds, Moment, Seat};
+use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 use crate::view::{Event, Member, View};
 
 /// One hand: its concealed deal and its public history.
@@ -61,6 +62,10 @@ impl Hand {
             // The cards are dealt once the big blind, the last to post, is in.
             private_cards: facts.big_blind.map(|_| self.deal.private_cards[&seat]),
             choices: (to_act == Some(seat)).then(|| facts.choices(seat)),
+            choices_between_hands: facts
+                .settlement
+                .as_ref()
+                .map(|_| ChoicesBetweenHands::with(members[&seat].stack)),
             decision: to_act.map(|seat| Decision { moment, seat }),
             blinds: Blinds::HOUSE,
             button: facts.button,
@@ -85,6 +90,15 @@ impl Hand {
             hand: self.number,
             position: self.history.len(),
         }
+    }
+
+    pub(crate) fn history(&self) -> &[Event] {
+        &self.history
+    }
+
+    /// What the member at `seat` had before the blinds, if anyone sat there.
+    pub(crate) fn opening_stack(&self, seat: Seat) -> Option<Chips> {
+        self.opening.members.get(&seat).map(|member| member.stack)
     }
 
     pub(crate) fn positions(&self) -> Positions {

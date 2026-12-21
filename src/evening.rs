@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use crate::between_hands::{BetweenHands, SubmissionBetweenHands};
+use crate::account::Account;
+use crate::between_hands::{BetweenHands, ChoicesBetweenHands, SubmissionBetweenHands};
 use crate::decision::{Cost, Refusal, Submission};
 use crate::hand::Hand;
 use crate::positions::Positions;
@@ -40,6 +41,9 @@ impl Evening {
             return Err(NoNextHand::HandBeingPlayed);
         }
         let members = last.members_afterwards();
+        if let Some((seat, _)) = members.iter().find(|(_, member)| member.stack == 0) {
+            return Err(NoNextHand::RebuyOrDeparturePending(*seat));
+        }
         staging::check_deal(members.keys(), &deal).map_err(NoNextHand::Staging)?;
         let number = last.now().hand + 1;
         let positions = last.positions().next(&members);
@@ -65,11 +69,10 @@ impl Evening {
     /// What committing the submission would cost, or the refusal it would get. Changes
     /// nothing.
     pub fn check(&self, submission: Submission) -> Result<Cost, Refusal> {
-        let (decision, choices) = self
-            .last()
-            .pending()
-            .filter(|(decision, _)| decision.moment == submission.decision)
-            .ok_or(Refusal::NotThePendingDecision)?;
+        let (decision, choices) = self.last().pending().ok_or(Refusal::BetweenHands)?;
+        if decision.moment != submission.decision {
+            return Err(Refusal::NotThePendingDecision);
+        }
         if decision.seat != submission.seat {
             return Err(Refusal::NotThisMembersDecision {
                 deciding: decision.seat,
@@ -87,20 +90,67 @@ impl Evening {
         Ok(cost)
     }
 
-    /// Commits a choice between two hands. Returns the chips that the member takes away.
+    /// The chips that a choice between hands would buy or take away, or the refusal it would
+    /// get. Changes nothing.
+    pub fn check_between_hands(
+        &self,
+        submission: SubmissionBetweenHands,
+    ) -> Result<Chips, Refusal> {
+        let last = self.last();
+        if last.pending().is_some() {
+            return Err(Refusal::HandBeingPlayed);
+        }
+        if submission.after_hand != last.now().hand {
+            return Err(Refusal::NotTheLastHand {
+                last: last.now().hand,
+            });
+        }
+        let members = last.members_afterwards();
+        let member = members
+            .get(&submission.seat)
+            .ok_or(Refusal::NotAtTheTable)?;
+        ChoicesBetweenHands::with(member.stack).chips_of(submission.choice)
+    }
+
+    /// Commits a choice between hands. Returns the chips that it buys or takes away.
     pub fn submit_between_hands(
         &mut self,
         submission: SubmissionBetweenHands,
     ) -> Result<Chips, Refusal> {
-        let SubmissionBetweenHands { seat, choice, .. } = submission;
-        let stack = self.last().members_afterwards()[&seat].stack;
-        let event = match choice {
-            BetweenHands::Leave => Event::Left {
-                taken_away: BTreeMap::from([(seat, stack)]),
-            },
+        let amount = self.check_between_hands(submission)?;
+        let seat = submission.seat;
+        self.last_mut()
+            .record_between_hands(match submission.choice {
+                BetweenHands::TopUp => Event::ToppedUp { seat, amount },
+                BetweenHands::Rebuy => Event::Rebought { seat, amount },
+                BetweenHands::Leave => Event::Left {
+                    taken_away: BTreeMap::from([(seat, amount)]),
+                },
+            });
+        Ok(amount)
+    }
+
+    /// The account of the member who sat down at `seat`, also after they have left. There is
+    /// none for a seat that has been empty all evening.
+    pub fn account(&self, seat: Seat) -> Option<Account> {
+        let mut account = Account {
+            buy_ins: vec![self.hands[0].opening_stack(seat)?],
+            taken_away: None,
         };
-        self.last_mut().record_between_hands(event);
-        Ok(stack)
+        for event in self.hands.iter().flat_map(Hand::history) {
+            match event {
+                Event::ToppedUp { seat: s, amount } | Event::Rebought { seat: s, amount }
+                    if *s == seat =>
+                {
+                    account.buy_ins.push(*amount);
+                }
+                Event::Left { taken_away } if taken_away.contains_key(&seat) => {
+                    account.taken_away = Some(taken_away[&seat]);
+                }
+                _ => {}
+            }
+        }
+        Some(account)
     }
 
     fn last(&self) -> &Hand {

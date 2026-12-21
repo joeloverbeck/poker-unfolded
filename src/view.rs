@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision};
 use crate::pots::{Pot, Return};
@@ -18,6 +19,9 @@ pub struct View {
     pub private_cards: Option<[Card; 2]>,
     /// What this member may do, while the pending decision is theirs.
     pub choices: Option<Choices>,
+    /// What this member may do before the next hand, once this one is over. Nobody has a
+    /// decision then.
+    pub choices_between_hands: Option<ChoicesBetweenHands>,
 
     pub decision: Option<Decision>,
     pub blinds: Blinds,
@@ -149,6 +153,16 @@ pub enum Event {
         private_cards: BTreeMap<Seat, [Card; 2]>,
     },
     PotAwarded(AwardedPot),
+    /// Between this hand and the next, a member brought a stack below 200 back to 200.
+    ToppedUp {
+        seat: Seat,
+        amount: Chips,
+    },
+    /// Between this hand and the next, a member with no chips left bought 200.
+    Rebought {
+        seat: Seat,
+        amount: Chips,
+    },
     /// Between this hand and the next, these members left with their whole stacks.
     Left {
         taken_away: BTreeMap<Seat, Chips>,

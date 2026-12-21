@@ -131,6 +131,9 @@ impl PublicFacts {
                 self.awarded.push(awarded.clone());
                 self.settle_if_nothing_is_left();
             }
+            Event::ToppedUp { seat, amount } | Event::Rebought { seat, amount } => {
+                self.member_mut(*seat).stack += amount;
+            }
             Event::Left { taken_away } => {
                 for seat in taken_away.keys() {
                     self.member_mut(*seat).stack = 0;
