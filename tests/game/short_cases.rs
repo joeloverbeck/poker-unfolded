@@ -30,6 +30,7 @@ fn staged(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
             .collect(),
         human: members[0].0,
         button,
+        previous_big_blind: None,
     };
     let deal = StagedDeal {
         private_cards: members

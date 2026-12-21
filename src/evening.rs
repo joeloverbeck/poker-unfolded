@@ -33,7 +33,10 @@ impl Evening {
             .into_iter()
             .map(|(seat, staged)| (seat, Member::before_a_hand(staged.name, staged.stack)))
             .collect();
-        let positions = Positions::first(table.button, &members);
+        let positions = match table.previous_big_blind {
+            None => Positions::first(table.button, &members),
+            Some(seat) => Positions::staged_after(seat, table.button, &members)?,
+        };
         Ok(Evening {
             human: table.human,
             hands: vec![Hand::start(1, positions, members, deal)],
@@ -141,7 +144,7 @@ impl Evening {
     }
 
     /// The account of the member who sat down at `seat`, also after they have left. There is
-    /// none for a seat that has been empty all evening.
+    /// none for a seat that was empty when the evening started.
     pub fn account(&self, seat: Seat) -> Option<Account> {
         let mut account = Account {
             buy_ins: vec![self.hands[0].opening_stack(seat)?],

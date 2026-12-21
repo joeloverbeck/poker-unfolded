@@ -93,6 +93,7 @@ fn table() -> StagedTable {
         ]),
         human: Seat::A,
         button: Seat::D,
+        previous_big_blind: None,
     }
 }
 

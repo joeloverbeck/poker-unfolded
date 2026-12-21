@@ -20,5 +20,6 @@ mod key_hands;
 mod order_of_hands;
 mod own_view;
 mod short_cases;
+mod staged_after_a_hand;
 mod staged_hand;
 mod support;

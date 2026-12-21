@@ -3,9 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::cards::Card;
 use crate::table::{BUY_IN, Chips, Seat};
 
-/// Who sits where at the start of a staged evening, with what, and who has the button.
+/// Who sits where at the start of a staged evening, with what, and where the button is.
 ///
-/// The button is all that decides the blinds of the first hand. Every later hand follows from
+/// The first hand is either the first of an evening, where the button decides the blinds, or
+/// one that follows another, where the previous big blind does. Every later hand follows from
 /// the one before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StagedTable {
@@ -13,7 +14,18 @@ pub struct StagedTable {
     pub members: BTreeMap<Seat, StagedMember>,
     /// Where the human member sits. The evening ends when they leave. No view says who it is.
     pub human: Seat,
+    /// Somebody sits here, unless the hand follows another. Then it can be a dead button.
     pub button: Seat,
+    /// Who posted the big blind in the hand before this one, if the hand follows another. The
+    /// seat is empty when that member has left since.
+    ///
+    /// The big blind is then the next member clockwise from here. With three or four members
+    /// this seat is also the small blind's position, and nobody posts the small blind if it
+    /// is empty. With two, the other member has the button and posts the small blind.
+    ///
+    /// The button must agree, or staging is refused with
+    /// [`StagingError::ButtonContradictsPreviousBigBlind`]. No seat is impossible in itself.
+    pub previous_big_blind: Option<Seat>,
 }
 
 impl StagedTable {
@@ -30,6 +42,7 @@ impl StagedTable {
                 .collect(),
             human,
             button,
+            previous_big_blind: None,
         }
     }
 }
@@ -57,7 +70,16 @@ pub enum StagingError {
     TooFewMembers,
     NoChips(Seat),
     HumanAtEmptySeat,
+    /// The first hand of an evening has its button at a member.
     ButtonAtEmptySeat,
+    /// No hand with that previous big blind is followed by one with this button.
+    ///
+    /// With three or four members the button takes the small blind's position of the hand
+    /// before. In every hand the big blind is the next member clockwise from that position. So
+    /// the button cannot be at the previous big blind, and nobody can sit between the two,
+    /// going clockwise from the button. With two members the button belongs to the one who is
+    /// not due the big blind.
+    ButtonContradictsPreviousBigBlind,
     PrivateCardsDoNotMatchMembers,
     /// A deck holds each card once.
     CardTwice(Card),
@@ -76,7 +98,8 @@ pub enum NoNextHand {
     Staging(StagingError),
 }
 
-/// Whether the first hand of an evening can start at this table.
+/// Whether a staged evening can start at this table. Whether the button can follow a previous
+/// big blind is for [`Positions::staged_after`](crate::positions::Positions::staged_after).
 pub(crate) fn check_table(table: &StagedTable) -> Result<(), StagingError> {
     if table.members.len() < 2 {
         return Err(StagingError::TooFewMembers);
@@ -87,7 +110,7 @@ pub(crate) fn check_table(table: &StagedTable) -> Result<(), StagingError> {
     if !table.members.contains_key(&table.human) {
         return Err(StagingError::HumanAtEmptySeat);
     }
-    if !table.members.contains_key(&table.button) {
+    if table.previous_big_blind.is_none() && !table.members.contains_key(&table.button) {
         return Err(StagingError::ButtonAtEmptySeat);
     }
     Ok(())

@@ -61,6 +61,7 @@ pub fn key_table() -> StagedTable {
         // The key: "Only A has the owner's private help."
         human: Seat::A,
         button: Seat::D,
+        previous_big_blind: None,
     }
 }
 

@@ -21,11 +21,11 @@ use crate::evenings::{deal_to, everyone_folds, four_members, leave, next_hand, o
 use crate::support::{SEATS, act, cards, check_to_the_showdown, deciding, view, views};
 
 /// Who has the button, who posted the small blind if anyone did, and who posted the big blind.
-type Posts = (Seat, Option<Seat>, Seat);
+pub type Posts = (Seat, Option<Seat>, Seat);
 
 /// The button and the blinds of the hand now being played, on which every view agrees with the
 /// public history.
-fn posts(evening: &Evening) -> Posts {
+pub fn posts(evening: &Evening) -> Posts {
     let views = views(evening);
     let posted = |wanted: Blind| {
         views[0].history.iter().find_map(|event| match event {
@@ -43,7 +43,7 @@ fn posts(evening: &Evening) -> Posts {
 }
 
 /// Finishes the hand being played, plays so many more and says who posts in each of them.
-fn next_posts(evening: &mut Evening, hands: usize) -> Vec<Posts> {
+pub fn next_posts(evening: &mut Evening, hands: usize) -> Vec<Posts> {
     let next = |_| {
         everyone_folds(evening);
         next_hand(evening);
@@ -54,8 +54,13 @@ fn next_posts(evening: &mut Evening, hands: usize) -> Vec<Posts> {
 
 /// The key's first hand, played out, after which the members at `leaving` leave.
 fn after_the_first_hand(leaving: &[Seat]) -> Evening {
+    after_a_first_hand_with([200; 4], leaving)
+}
+
+/// The same with these opening stacks. Everyone folds to B, who wins 1 from A.
+pub fn after_a_first_hand_with(opening_stacks: [u32; 4], leaving: &[Seat]) -> Evening {
     let human = SEATS.into_iter().find(|seat| !leaving.contains(seat));
-    let mut evening = four_members(human.expect("somebody stays"), [200; 4]);
+    let mut evening = four_members(human.expect("somebody stays"), opening_stacks);
     everyone_folds(&mut evening);
     for seat in leaving {
         leave(&mut evening, *seat);
@@ -234,7 +239,7 @@ fn the_more_recent_big_blind_has_the_button_however_long_ago_it_was() {
 }
 
 /// Who decides before the flop and on the flop, in order, while nobody bets or folds.
-fn order_of_play(evening: &mut Evening) -> [Vec<Seat>; 2] {
+pub fn order_of_play(evening: &mut Evening) -> [Vec<Seat>; 2] {
     let mut order = [vec![], vec![]];
     while let Some(seat) = deciding(evening) {
         let view = view(evening, seat);
