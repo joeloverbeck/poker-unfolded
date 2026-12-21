@@ -18,6 +18,9 @@ Write one HTML file in the OS temp directory. Keep all findings and diagram rela
     </script>
     <style>
       /* Keep the report readable when either CDN is unavailable. */
+      /* Tailwind's preflight overrides plain element rules such as `h2 { … }` and sets border-box
+         sizing: write element rules under `main` and set the box sizing here, so the report looks
+         the same offline. Mermaid marks its own labels `.label`: give yours another class name. */
       main { max-width: 64rem; margin: auto; padding: 1.5rem; overflow-wrap: anywhere; }
       .mermaid:not(:has(svg)) { position: absolute; visibility: hidden; }
       .mermaid:has(svg .node) + .fallback { display: none; }
@@ -55,6 +58,7 @@ Each candidate is one `<article>`:
 - **Solution**: one sentence. What changes.
 - **Wins**: bullets, ≤6 words each. e.g. "Tests hit one interface", "Pricing logic stops leaking", "Delete 4 shallow wrappers".
 - **ADR callout** (if applicable): one line in an amber-tinted box.
+- **Next step**: the one full sentence that step 2 of the skill asks for.
 
 No paragraphs of explanation. If the diagram needs a paragraph to be understood, redraw the diagram.
 
