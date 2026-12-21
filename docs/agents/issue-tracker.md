@@ -12,8 +12,6 @@ Before starting, use merged pull requests to count the work items completed sinc
 
 The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. A ticket and its follow-up count as one work item only for an allocation where the owner has said so. Propose that counting again for each new allocation.
 
-Use the root's constitutional reading triggers to locate rule headings by ID and read each complete section in bounded batches. Split reads before tool output truncation. Read the complete adopted text whenever required by the root instructions.
-
 Verify the deliverable the owner selected. Run `scripts/check` on the final candidate.
 
 - **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite.
