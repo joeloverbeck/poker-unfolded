@@ -127,10 +127,13 @@ pub fn situation(view: &View, next: Next) -> String {
             .history
             .iter()
             .any(|event| matches!(event, Event::Acted { .. }));
+        let nothing_to_add = view.target > 0 && view.members[&seat].commitment == view.target;
         return if first {
             format!("{decides} first, being next after the big blind.")
+        } else if nothing_to_add {
+            format!("{decides}, with nothing to add.")
         } else {
-            format!("{decides}: {}", to_match(view, seat))
+            format!("{decides}. {}", to_match(view, seat))
         };
     }
     to_match(view, seat)
@@ -263,18 +266,19 @@ pub fn your_hand(help: &Help) -> String {
         return "Your two cards come once both blinds are posted.".to_owned();
     };
     let Some(made) = &help.made_hand else {
-        let suits = if own.one_suit {
-            format!("both {}", suit(own.cards[0].suit))
+        let [one, _] = own.cards;
+        let pair = if own.pair {
+            format!("They are a pair of {}", plural(one.rank))
         } else {
-            "of two suits".to_owned()
+            "They are not a pair".to_owned()
         };
-        let ranks = if own.pair {
-            format!("a pair of {}", plural(own.cards[0].rank))
+        let suits = if own.one_suit {
+            format!("both are {}", suit(one.suit))
         } else {
-            "not a pair".to_owned()
+            "their suits differ".to_owned()
         };
         return format!(
-            "You hold {}. They are {ranks}, {suits}. A hand is five cards, so you have no made \
+            "You hold {}. {pair}, and {suits}. A hand is five cards, so you have no made \
              hand before the flop.",
             listed(&own.cards)
         );
@@ -430,7 +434,7 @@ fn each_choice(view: &View, choices: &Choices, sizing: Option<u32>) -> Vec<Said>
             "Call",
             match &choices.call {
                 Choice::Offered(call) => format!(
-                    "add *{}*. *{}* in this round, *{}* left.",
+                    "add *{}*, for *{}* in this round. You keep *{}*.",
                     call.cost.to_add, call.cost.total, call.cost.left
                 ),
                 Choice::Closed(rule) => not_open(rule),

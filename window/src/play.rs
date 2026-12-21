@@ -1,0 +1,168 @@
+//! What the owner can do at the window, and what they have on show. The staged hand and the
+//! game behind it decide what follows.
+
+use bevy::prelude::*;
+use poker_unfolded::{Action, Choice, Choices, Help, Moment, Refusal, Sizes, View};
+use staged_hand::{Next, StagedHand};
+
+use crate::report::Control;
+use crate::words;
+
+/// The hand on show and everything the owner has set beside it.
+#[derive(Resource)]
+pub struct Table {
+    hand: StagedHand,
+    /// What stands in the amount field: the total to bet or raise to, as it is typed.
+    pub amount: String,
+    /// The amount was set by a control, so the field has to follow it.
+    pub amount_set: bool,
+    /// Why the last action was not placed.
+    pub refusal: Option<String>,
+    pub help_open: bool,
+    /// How far the public history is scrolled down.
+    pub scrolled: f32,
+}
+
+/// Past the end of any history. The layout brings it back to the end.
+const THE_END: f32 = 100_000.0;
+
+/// What a control does when it is pressed. An action carries the decision it was drawn for,
+/// so a press that comes late answers no other decision.
+#[derive(Component, Clone, Copy, Debug)]
+pub enum Press {
+    /// Shows the next public moment.
+    Continue,
+    /// Submits an action.
+    Act {
+        decision: Moment,
+        action: Action,
+    },
+    /// Submits a bet or a raise to the total in the amount field.
+    Wager {
+        decision: Moment,
+        wager: Wager,
+    },
+    /// Puts a total in the amount field.
+    Amount(u32),
+    OpenHelp,
+    CloseHelp,
+}
+
+/// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
+pub fn pressed(name: &'static str, press: Press) -> impl Bundle {
+    (Pickable::default(), Control(name), press)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wager {
+    Bet,
+    Raise,
+}
+
+impl Wager {
+    pub fn to(self, to: u32) -> Action {
+        match self {
+            Wager::Bet => Action::Bet { to },
+            Wager::Raise => Action::Raise { to },
+        }
+    }
+}
+
+impl Table {
+    pub fn start() -> Self {
+        Table {
+            hand: StagedHand::start(),
+            amount: String::new(),
+            amount_set: false,
+            refusal: None,
+            help_open: false,
+            scrolled: THE_END,
+        }
+    }
+
+    pub fn view(&self) -> &View {
+        self.hand.view()
+    }
+
+    pub fn help(&self) -> Help {
+        Help::of(self.hand.view())
+    }
+
+    pub fn next(&self) -> Next {
+        self.hand.next()
+    }
+
+    /// The owner's choices, while the decision on show is theirs.
+    pub fn choices(&self) -> Option<&Choices> {
+        self.view().choices.as_ref()
+    }
+
+    /// The bet or the raise that is open to the owner, whichever it is, with its sizes.
+    pub fn wager(&self) -> Option<(Wager, Sizes)> {
+        let choices = self.choices()?;
+        match (&choices.bet, &choices.raise) {
+            (Choice::Offered(sizes), _) => Some((Wager::Bet, *sizes)),
+            (_, Choice::Offered(sizes)) => Some((Wager::Raise, *sizes)),
+            _ => None,
+        }
+    }
+
+    /// The amount field as a whole number of chips.
+    pub fn total(&self) -> Option<u32> {
+        self.amount.trim().parse().ok()
+    }
+
+    /// What the game says of the wager on show, without placing it.
+    pub fn preview(&self) -> Option<Result<poker_unfolded::Cost, Refusal>> {
+        let (wager, _) = self.wager()?;
+        let decision = self.view().decision?.moment;
+        Some(self.hand.check(decision, wager.to(self.total()?)))
+    }
+
+    pub fn press(&mut self, press: Press) {
+        match press {
+            Press::Continue => {
+                self.hand.go_on();
+                self.new_moment();
+            }
+            Press::Act { decision, action } => self.submit(decision, action),
+            Press::Wager { decision, wager } => match self.total() {
+                Some(to) => self.submit(decision, wager.to(to)),
+                None => self.refusal = Some("Type a whole number of chips.".to_owned()),
+            },
+            Press::Amount(total) => {
+                self.amount = total.to_string();
+                self.amount_set = true;
+                self.refusal = None;
+            }
+            Press::OpenHelp => self.help_open = true,
+            Press::CloseHelp => self.help_open = false,
+        }
+    }
+
+    /// The owner typed in the amount field. Nothing is placed.
+    pub fn typed(&mut self, amount: String) {
+        self.amount = amount;
+        self.refusal = None;
+    }
+
+    fn submit(&mut self, decision: Moment, action: Action) {
+        match self.hand.submit(decision, action) {
+            Ok(_) => self.new_moment(),
+            // A second click on what was just placed. The table on show says that it was.
+            Err(Refusal::NotThePendingDecision) => {}
+            Err(refusal) => self.refusal = Some(words::refused(self.view(), refusal)),
+        }
+    }
+
+    /// A new moment starts with the latest of the history and the least amount on show.
+    fn new_moment(&mut self) {
+        self.scrolled = THE_END;
+        self.refusal = None;
+        self.amount = match self.wager() {
+            Some((_, sizes)) => sizes.least.total.to_string(),
+            None => String::new(),
+        };
+        self.amount_set = true;
+    }
+}

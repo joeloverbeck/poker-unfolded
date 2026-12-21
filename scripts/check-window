@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
 # Lint and test the window, which scripts/check and hosted CI leave out: its build does not
 # fit in the hosted check's five minutes. Run it after a change to window/ or to what it uses.
+#
+# The last test opens the real window on a display of its own, plays it with a real mouse and
+# keyboard, and says at which sizes it ran and what drew them. It passes only if the window
+# works at both. Everything is built in release, as the owner starts it. Set POKER_WINDOW_CAPTURES to a folder to keep a picture of every step.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
+for tool in Xvfb xvfb-run xdotool; do
+    command -v "$tool" >/dev/null || { echo "check-window: install $tool (see README.md)" >&2; exit 1; }
+done
+if [[ -n ${POKER_WINDOW_CAPTURES:-} ]]; then
+    POKER_WINDOW_CAPTURES=$(realpath -e -- "$POKER_WINDOW_CAPTURES")
+    export POKER_WINDOW_CAPTURES
+fi
+
 cargo clippy --locked --package poker-window --all-targets -- -D warnings
-cargo test --locked --package poker-window
+cargo test --locked --release --package poker-window
+played=$(timeout 1200 xvfb-run --auto-servernum --server-args='-screen 0 6144x3456x24 -noreset' \
+    cargo test --locked --release --package poker-window --test native -- \
+    --ignored --nocapture --test-threads=1 < /dev/null | tee >(cat >&2))
+# Cargo passes when no test matches. A window that nobody played has shown nothing.
+grep -Eq '^test result: ok\. [1-9][0-9]* passed' <<< "$played" || { echo 'check-window: no test played the window' >&2; exit 1; }

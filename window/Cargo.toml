@@ -11,3 +11,15 @@ publish = false
 [dependencies]
 poker-unfolded = { path = ".." }
 staged-hand = { path = "../staged-hand" }
+# The family's Bevy, which every game holds at one version. The workspace's root manifest has
+# the family's patch for it. The window is flat, so Bevy's 3D rendering stays out.
+bevy = { version = "=0.20.1", default-features = false, features = [
+  "std", "bevy_asset", "bevy_log", "ui_bevy_render", "bevy_ui_widgets", "bevy_picking",
+  "ui_picking", "bevy_winit", "x11", "png",
+] }
+
+# The native test reads the real window's bounds and pixels through the family's own calls.
+[dev-dependencies]
+unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+x11rb = "0.13.2"
