@@ -1,0 +1,27 @@
+//! The game at The Side Pot: the part of Poker Unfolded that knows the rules of
+//! `docs/rules/house-rules.md` and has no screen.
+//!
+//! Everything goes through one [`Evening`]. Start it at a staged hand, read one member's
+//! [`View`], and submit an [`Action`] for the pending [`Decision`]. The game does the rest:
+//! it posts the blinds, deals the board, returns unmatched chips and settles the pots, and
+//! stops at the next decision or at the end of the hand.
+//!
+//! The words are those of `GLOSSARY.md`.
+
+mod cards;
+mod decision;
+mod evening;
+mod facts;
+mod hand;
+mod staging;
+mod table;
+mod view;
+
+pub use cards::{Card, Rank, Suit};
+pub use decision::{
+    Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,
+};
+pub use evening::Evening;
+pub use staging::{StagedDeal, StagedMember, StagedTable, StagingError};
+pub use table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
+pub use view::{Event, Member, PotTotal, Status, View};

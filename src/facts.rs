@@ -1,0 +1,224 @@
+use std::collections::BTreeMap;
+
+use crate::cards::Card;
+use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes};
+use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
+use crate::view::{Event, Member, PotTotal, Status};
+
+/// What everyone at the table may know of a hand at one moment, and the betting rules that
+/// follow from it.
+///
+/// Concealed cards never enter here. That is what keeps them out of every view: a view is
+/// these facts and one member's own cards.
+#[derive(Clone)]
+pub(crate) struct PublicFacts {
+    pub(crate) button: Seat,
+    pub(crate) small_blind: Option<Seat>,
+    pub(crate) big_blind: Option<Seat>,
+    pub(crate) round: BettingRound,
+    pub(crate) board: Vec<Card>,
+    pub(crate) members: BTreeMap<Seat, Member>,
+    pub(crate) full_increment: Chips,
+    /// The target before asking who is left to match it. Read it through [`Self::target`].
+    nominal_target: Chips,
+    /// The target each member last acted on in this betting round.
+    acted_on: BTreeMap<Seat, Chips>,
+    /// The next decision is looked for clockwise from here.
+    turn_after: Seat,
+}
+
+impl PublicFacts {
+    /// A hand before its blinds. `members` have their opening stacks.
+    pub(crate) fn opening(button: Seat, members: BTreeMap<Seat, Member>) -> Self {
+        PublicFacts {
+            button,
+            small_blind: None,
+            big_blind: None,
+            round: BettingRound::BeforeTheFlop,
+            board: Vec::new(),
+            members,
+            full_increment: Blinds::HOUSE.big,
+            nominal_target: 0,
+            acted_on: BTreeMap::new(),
+            turn_after: button,
+        }
+    }
+
+    /// Moves on by one entry of the public history. Nothing else changes these facts.
+    pub(crate) fn apply(&mut self, event: &Event) {
+        match event {
+            Event::BlindPosted {
+                seat,
+                blind,
+                amount,
+            } => {
+                self.put_in(*seat, *amount);
+                match blind {
+                    Blind::Small => self.small_blind = Some(*seat),
+                    Blind::Big => {
+                        self.big_blind = Some(*seat);
+                        // Even when the big blind is short, the others play for a full one.
+                        self.nominal_target = Blinds::HOUSE.big;
+                        self.turn_after = *seat;
+                    }
+                }
+            }
+            Event::Acted { seat, action, cost } => {
+                self.put_in(*seat, cost.to_add);
+                match action {
+                    Action::Bet { to } | Action::Raise { to } => {
+                        // A short all-in raises the target and leaves the full increment.
+                        let increase = to - self.nominal_target;
+                        self.full_increment = self.full_increment.max(increase);
+                        self.nominal_target = *to;
+                    }
+                    Action::Fold => self.member_mut(*seat).status = Status::Folded,
+                    Action::Check | Action::Call => {}
+                }
+                self.acted_on.insert(*seat, self.nominal_target);
+                self.turn_after = *seat;
+            }
+            Event::BoardDealt { round, cards } => {
+                self.round = *round;
+                self.board.extend(cards);
+                for member in self.members.values_mut() {
+                    member.commitment = 0;
+                }
+                self.full_increment = Blinds::HOUSE.big;
+                self.nominal_target = 0;
+                self.acted_on.clear();
+                self.turn_after = self.button;
+            }
+        }
+    }
+
+    fn put_in(&mut self, seat: Seat, chips: Chips) {
+        let member = self.member_mut(seat);
+        member.stack -= chips;
+        member.commitment += chips;
+        member.contribution += chips;
+        if member.stack == 0 {
+            member.status = Status::AllIn;
+        }
+    }
+
+    fn member_mut(&mut self, seat: Seat) -> &mut Member {
+        self.members
+            .get_mut(&seat)
+            .expect("only seated members appear in the public history")
+    }
+
+    /// What a member must have in for this betting round to stay in the hand.
+    pub(crate) fn target(&self) -> Chips {
+        if self.funded().count() > 1 {
+            return self.nominal_target;
+        }
+        // With one funded member left, only the chips really put in can be matched. A big
+        // blind that could not post in full is worth no more than it posted.
+        let most_in = self.members.values().map(|member| member.commitment).max();
+        self.nominal_target.min(most_in.unwrap_or(0))
+    }
+
+    pub(crate) fn pot(&self) -> PotTotal {
+        let contributions: Chips = self.members.values().map(|m| m.contribution).sum();
+        let this_round = self.members.values().map(|m| m.commitment).sum();
+        PotTotal {
+            earlier_rounds: contributions - this_round,
+            this_round,
+        }
+    }
+
+    /// The members still in the hand who have chips left to wager.
+    fn funded(&self) -> impl Iterator<Item = Seat> {
+        self.members
+            .iter()
+            .filter(|(_, member)| member.status == Status::In)
+            .map(|(seat, _)| *seat)
+    }
+
+    /// The member who must decide now, if anyone must.
+    pub(crate) fn to_act(&self) -> Option<Seat> {
+        let still_in = self.members.values().filter(|m| m.status != Status::Folded);
+        if self.big_blind.is_none() || still_in.count() < 2 {
+            return None;
+        }
+        let several_funded = self.funded().count() > 1;
+        self.turn_after.clockwise().into_iter().find(|seat| {
+            self.members.get(seat).is_some_and(|member| {
+                let owes = member.commitment < self.target();
+                // Nobody could answer a bet from the only funded member, so that member is
+                // asked only to match what is already in.
+                let not_yet_asked = several_funded && !self.acted_on.contains_key(seat);
+                member.status == Status::In && (owes || not_yet_asked)
+            })
+        })
+    }
+
+    /// What the member at `seat` may do if the pending decision is theirs.
+    pub(crate) fn choices(&self, seat: Seat) -> Choices {
+        let member = &self.members[&seat];
+        let target = self.target();
+        let already_in = member.commitment;
+        let whole_stack_to = already_in + member.stack;
+        let owes = already_in < target;
+        let cost = |total: Chips| Cost {
+            already_in,
+            to_add: total - already_in,
+            total,
+            left: whole_stack_to - total,
+        };
+        // A member who cannot reach a full bet or raise may still go all-in.
+        let sizes = Sizes {
+            least: cost(whole_stack_to.min(target + self.full_increment)),
+            most: cost(whole_stack_to),
+        };
+        Choices {
+            check: if owes {
+                Choice::Closed(ClosedBy::TargetToMatch { target, already_in })
+            } else {
+                Choice::Offered(cost(already_in))
+            },
+            bet: if target == 0 {
+                Choice::Offered(sizes)
+            } else {
+                Choice::Closed(ClosedBy::RoundAlreadyOpen { target })
+            },
+            call: if owes {
+                Choice::Offered(Call {
+                    cost: cost(whole_stack_to.min(target)),
+                })
+            } else {
+                Choice::Closed(ClosedBy::NothingToCall { target })
+            },
+            raise: match self.raise_closed_by(seat, whole_stack_to) {
+                None => Choice::Offered(sizes),
+                Some(rule) => Choice::Closed(rule),
+            },
+            fold: cost(already_in),
+        }
+    }
+
+    fn raise_closed_by(&self, seat: Seat, whole_stack_to: Chips) -> Option<ClosedBy> {
+        let target = self.target();
+        if target == 0 {
+            return Some(ClosedBy::NothingToRaise);
+        }
+        if whole_stack_to <= target {
+            return Some(ClosedBy::StackWithinTarget {
+                whole_stack_to,
+                target,
+            });
+        }
+        if self.funded().all(|funded| funded == seat) {
+            return Some(ClosedBy::NoRivalCanRespond);
+        }
+        // Until a member acts they have their full raising right. Afterwards only a target
+        // that has gone up by the full increment, in one raise or several, gives it back.
+        let risen_by = target - self.acted_on.get(&seat)?;
+        let full_increment = self.full_increment;
+        (risen_by < full_increment).then_some(ClosedBy::NotReopened {
+            risen_by,
+            full_increment,
+        })
+    }
+}

@@ -1,0 +1,153 @@
+use crate::table::{Chips, Moment, Seat};
+
+/// The one decision that is pending, and whose it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Decision {
+    /// The moment that waits for the decision. It names the decision in a [`Submission`].
+    pub moment: Moment,
+    pub seat: Seat,
+}
+
+/// What a member may do at a decision. All-in is a bet, call or raise that uses the whole
+/// stack. An amount is always the member's total for the betting round.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Check,
+    Bet { to: Chips },
+    Call,
+    Raise { to: Chips },
+    Fold,
+}
+
+/// One member's action for one decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Submission {
+    /// The decision this answers, by its [`Decision::moment`].
+    pub decision: Moment,
+    /// The member who submits it.
+    pub seat: Seat,
+    pub action: Action,
+}
+
+/// The four numbers of an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cost {
+    /// Chips the member already has in for this betting round.
+    pub already_in: Chips,
+    pub to_add: Chips,
+    /// The member's resulting total for this betting round.
+    pub total: Chips,
+    /// Chips left in the member's stack afterwards.
+    pub left: Chips,
+}
+
+/// Every action at a decision, each one offered or closed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choices {
+    pub check: Choice<Cost>,
+    pub bet: Choice<Sizes>,
+    pub call: Choice<Call>,
+    pub raise: Choice<Sizes>,
+    /// The rules never close a fold, even when a check is free.
+    pub fold: Cost,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice<T> {
+    Offered(T),
+    Closed(ClosedBy),
+}
+
+/// The least and the most a member may bet or raise to. Every whole total between them is
+/// legal. They are equal when only the whole stack will do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sizes {
+    pub least: Cost,
+    pub most: Cost,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub cost: Cost,
+}
+
+/// The rule that closes an action, with its numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosedBy {
+    /// No check: the target is above what the member has in.
+    TargetToMatch { target: Chips, already_in: Chips },
+    /// No bet: this betting round already has a target. A raise would increase it.
+    RoundAlreadyOpen { target: Chips },
+    /// No call: the member has already matched the target.
+    NothingToCall { target: Chips },
+    /// No raise: nobody has bet in this betting round.
+    NothingToRaise,
+    /// No raise: the whole stack does not go above the target.
+    StackWithinTarget {
+        whole_stack_to: Chips,
+        target: Chips,
+    },
+    /// No raise: every rival still in the hand is all-in.
+    NoRivalCanRespond,
+    /// No raise: since the member last acted the target has risen by less than the full
+    /// increment.
+    NotReopened {
+        risen_by: Chips,
+        full_increment: Chips,
+    },
+}
+
+/// Why a submission was refused. A refusal changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The submission names a decision that is not pending. It came late, or it was sent
+    /// twice.
+    NotThePendingDecision,
+    /// The pending decision is another member's.
+    NotThisMembersDecision { deciding: Seat },
+    /// The rules do not let this member take this action now.
+    ClosedAction(ClosedBy),
+    /// The total is below the least one offered, and is not all-in.
+    BelowTheLeast { least: Chips },
+    /// The total is more than the member's whole stack makes.
+    AboveTheStack { most: Chips },
+}
+
+impl Choices {
+    pub(crate) fn cost_of(&self, action: Action) -> Result<Cost, Refusal> {
+        match action {
+            Action::Check => self.check.offered().copied(),
+            Action::Call => self.call.offered().map(|call| call.cost),
+            Action::Fold => Ok(self.fold),
+            Action::Bet { to } => self.bet.offered()?.cost_of(to),
+            Action::Raise { to } => self.raise.offered()?.cost_of(to),
+        }
+    }
+}
+
+impl<T> Choice<T> {
+    fn offered(&self) -> Result<&T, Refusal> {
+        match self {
+            Choice::Offered(offer) => Ok(offer),
+            Choice::Closed(rule) => Err(Refusal::ClosedAction(*rule)),
+        }
+    }
+}
+
+impl Sizes {
+    fn cost_of(&self, total: Chips) -> Result<Cost, Refusal> {
+        let Sizes { least, most } = self;
+        if total < least.total {
+            return Err(Refusal::BelowTheLeast { least: least.total });
+        }
+        if total > most.total {
+            return Err(Refusal::AboveTheStack { most: most.total });
+        }
+        Ok(Cost {
+            already_in: most.already_in,
+            to_add: total - most.already_in,
+            total,
+            left: most.total - total,
+        })
+    }
+}

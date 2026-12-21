@@ -1,0 +1,9 @@
+//! The game, tested only through its public interface: start a hand, read a member's view,
+//! check and submit actions, and read the settlement.
+//!
+//! Every expected value cites a section of the answer key, `docs/rules/worked-answers.md`,
+//! or is labelled "author-derived" with the rule of `docs/rules/house-rules.md` it follows
+//! from. None is taken from the game.
+
+mod staged_hand;
+mod support;

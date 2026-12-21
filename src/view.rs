@@ -1,0 +1,95 @@
+use std::collections::BTreeMap;
+
+use crate::cards::Card;
+use crate::decision::{Action, Choices, Cost, Decision};
+use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
+
+/// Everything one member may know at one moment: the public facts and their own private
+/// cards. It is a value of its own, so whatever is worked out from it can use nothing else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct View {
+    /// The member whose view this is.
+    pub seat: Seat,
+    /// The moment it belongs to, with the hand's number in the evening.
+    pub moment: Moment,
+    /// This member's own private cards, once the blinds are posted and the cards dealt.
+    pub private_cards: Option<[Card; 2]>,
+    /// What this member may do, while the pending decision is theirs.
+    pub choices: Option<Choices>,
+
+    pub decision: Option<Decision>,
+    pub blinds: Blinds,
+    pub button: Seat,
+    /// Who has posted the small blind in this hand.
+    pub small_blind: Option<Seat>,
+    /// Who has posted the big blind in this hand.
+    pub big_blind: Option<Seat>,
+    pub round: BettingRound,
+    /// The board so far, in the order it was dealt.
+    pub board: Vec<Card>,
+    /// Everyone at the table. A seat that is missing here stands empty.
+    pub members: BTreeMap<Seat, Member>,
+    /// What a member must have in for this betting round to stay in the hand.
+    pub target: Chips,
+    /// The least a raise must add to the target, unless it is all-in.
+    pub full_increment: Chips,
+    /// All the chips in the middle, by when they came in.
+    pub pot: PotTotal,
+    /// Everything that has happened in the hand up to this moment.
+    pub history: Vec<Event>,
+}
+
+/// What everyone can see of one member.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub name: String,
+    pub stack: Chips,
+    /// Chips put in during this betting round.
+    pub commitment: Chips,
+    /// Chips put in over the whole hand.
+    pub contribution: Chips,
+    pub status: Status,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// In the hand, with chips left to wager.
+    In,
+    /// In the hand, with the whole stack put in.
+    AllIn,
+    Folded,
+}
+
+/// All the chips put in and not yet returned or awarded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PotTotal {
+    pub earlier_rounds: Chips,
+    /// Everyone's commitments in the current betting round.
+    pub this_round: Chips,
+}
+
+impl PotTotal {
+    pub fn total(self) -> Chips {
+        self.earlier_rounds + self.this_round
+    }
+}
+
+/// One entry of a hand's public history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The amount is less than the blind when it is the member's whole stack.
+    BlindPosted {
+        seat: Seat,
+        blind: Blind,
+        amount: Chips,
+    },
+    Acted {
+        seat: Seat,
+        action: Action,
+        cost: Cost,
+    },
+    BoardDealt {
+        round: BettingRound,
+        cards: Vec<Card>,
+    },
+}
