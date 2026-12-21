@@ -1,73 +1,14 @@
-//! The staged hand up to the flop, played as the owner plays it from seat A. Every expected
-//! number cites a section of the answer key, `docs/rules/worked-answers.md`, or is labelled
-//! "author-derived" with the rule of `docs/rules/house-rules.md` it follows from.
+//! The hand up to the flop.
 
 use poker_unfolded::{
-    Action, BettingRound, Blind, Card, Choice, ClosedBy, Cost, Event, Rank, Refusal, Return, Seat,
-    Status, Suit, View,
+    Action, BettingRound, Blind, Choice, ClosedBy, Event, Rank, Refusal, Return, Seat, Status,
+    Suit, View,
 };
-use staged_hand::{Next, StagedHand, Stopped, Why};
+use staged_hand::{Next, Responses, StagedHand, Stopped, Why, prepared};
 
-/// Continues to A's decision, and gives every event passed on the way.
-fn to_your_decision(hand: &mut StagedHand) -> Vec<Event> {
-    let mut passed = Vec::new();
-    while hand.next() == Next::Continue {
-        hand.go_on();
-        passed.push(hand.view().history.last().expect("an event").clone());
-    }
-    assert_eq!(hand.next(), Next::YourDecision);
-    passed
-}
-
-fn at_your_decision() -> StagedHand {
-    let mut hand = StagedHand::start();
-    to_your_decision(&mut hand);
-    hand
-}
-
-/// Submits `action` for the decision on show.
-fn submit(hand: &mut StagedHand, action: Action) -> Result<Cost, Refusal> {
-    let decision = hand.view().decision.expect("a decision is on show").moment;
-    hand.submit(decision, action)
-}
-
-fn cost(already_in: u32, to_add: u32, total: u32, left: u32) -> Cost {
-    Cost {
-        already_in,
-        to_add,
-        total,
-        left,
-    }
-}
-
-fn stacks(view: &View) -> [u32; 4] {
-    [Seat::A, Seat::B, Seat::C, Seat::D].map(|seat| view.members[&seat].stack)
-}
-
-fn acted(view: &View) -> Vec<(Seat, Action)> {
-    let events = view.history.iter();
-    events
-        .filter_map(|event| match event {
-            Event::Acted { seat, action, .. } => Some((*seat, *action)),
-            _ => None,
-        })
-        .collect()
-}
-
-const FLOP: [Card; 3] = [
-    Card {
-        rank: Rank::Ace,
-        suit: Suit::Hearts,
-    },
-    Card {
-        rank: Rank::Jack,
-        suit: Suit::Spades,
-    },
-    Card {
-        rank: Rank::Six,
-        suit: Suit::Clubs,
-    },
-];
+use super::support::{
+    FLOP, acted, at_your_decision, cost, go_on, stacks, submit, to_your_decision,
+};
 
 /// Key, "Complete diagnostic deal": "Opening stacks 200, 32, 100, 200. D has the button".
 /// `house-rules.md`: "Post blinds before exposing private cards."
@@ -201,20 +142,24 @@ fn your_fold_leaves_the_hand_to_the_others() {
 }
 
 /// Every raise that the rules offer at the first decision has a legal answer from each member
-/// who must give one: the hand reaches the flop, or its end. All 532 chips stay in the hand.
+/// who must give one, and the hand reaches the flop. Over a raise above 100 Dorn is prepared to
+/// go all-in, and A calls. All 532 chips stay in the hand.
 #[test]
 fn every_raise_before_the_flop_is_answered() {
     for to in 4..=200 {
         let mut hand = at_your_decision();
         submit(&mut hand, Action::Raise { to }).expect("the key offers 4 to 200");
-        while hand.view().board.is_empty() && hand.next() == Next::Continue {
-            hand.go_on();
+        let to_the_flop = |hand: &mut StagedHand| {
+            while hand.view().board.is_empty() && hand.next() == Next::Continue {
+                hand.go_on();
+            }
+        };
+        to_the_flop(&mut hand);
+        if hand.view().board.is_empty() && hand.next() == Next::YourDecision {
+            assert!(to > 100, "nobody raises over {to}");
+            submit(&mut hand, Action::Call).expect("a legal call");
+            to_the_flop(&mut hand);
         }
-        assert!(
-            !matches!(hand.next(), Next::Stopped(_)),
-            "raising to {to}: {:?}",
-            hand.next()
-        );
         assert_eq!(hand.view().board, FLOP, "raising to {to}");
         let view = hand.view();
         let chips: u32 = stacks(view).iter().sum::<u32>() + view.pot.total();
@@ -228,11 +173,7 @@ fn every_raise_before_the_flop_is_answered() {
 fn a_raise_for_every_chip_runs_the_hand_to_its_end() {
     let mut hand = at_your_decision();
     submit(&mut hand, Action::Raise { to: 200 }).expect("the key offers 200");
-    let mut passed = Vec::new();
-    while hand.next() == Next::Continue {
-        hand.go_on();
-        passed.push(hand.view().history.last().expect("an event").clone());
-    }
+    let passed = go_on(&mut hand);
     assert_eq!(hand.next(), Next::HandOver);
     let returned = Return {
         seat: Seat::A,
@@ -285,15 +226,23 @@ fn a_preview_costs_what_the_raise_costs_and_moves_no_chip() {
     assert_eq!(hand.submit(decision, raise), Ok(cost(1, 49, 50, 150)));
 }
 
-/// Nothing is prepared for the stand-ins after the flop yet. Play stops at the decision, and
-/// nobody is folded or checked for the lack of an answer.
+/// The worked deal, answered by `responses`.
+fn answered_by(responses: Responses) -> StagedHand {
+    let hand = StagedHand::with(staged_hand::table(), staged_hand::cards(), responses);
+    hand.expect("the worked deal is legal")
+}
+
+/// Play stops at the decision, and nobody is folded or checked for the lack of an answer.
 #[test]
 fn a_missing_response_stops_play_at_the_pending_decision() {
-    let mut hand = at_your_decision();
+    let silent = |view: &View| match view.round {
+        BettingRound::BeforeTheFlop => prepared(view),
+        _ => None,
+    };
+    let mut hand = answered_by(silent);
+    to_your_decision(&mut hand);
     submit(&mut hand, Action::Fold).expect("a fold is always legal");
-    while hand.next() == Next::Continue {
-        hand.go_on();
-    }
+    go_on(&mut hand);
     let stopped = Stopped {
         seat: Seat::B,
         why: Why::NoResponse,
@@ -308,10 +257,8 @@ fn a_missing_response_stops_play_at_the_pending_decision() {
 /// The game judges a prepared response just as it judges the owner's own action.
 #[test]
 fn an_illegal_response_stops_play_at_the_pending_decision() {
-    let mut hand = StagedHand::with_responses(|_| Some(Action::Check));
-    while hand.next() == Next::Continue {
-        hand.go_on();
-    }
+    let mut hand = answered_by(|_| Some(Action::Check));
+    go_on(&mut hand);
     // Key, "Turn order and amounts": "Before C calls preflop, C has 0 committed, owes 2".
     let refusal = Refusal::ClosedAction(ClosedBy::TargetToMatch {
         target: 2,

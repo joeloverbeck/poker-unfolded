@@ -11,8 +11,12 @@
 mod deal;
 mod responses;
 
-use poker_unfolded::{Action, Cost, Evening, Moment, Refusal, Seat, Submission, View};
+use poker_unfolded::{
+    Action, Cost, Evening, Moment, Refusal, Seat, StagedDeal, StagedTable, StagingError,
+    Submission, View,
+};
 
+pub use deal::{cards, table};
 pub use responses::{Responses, prepared};
 
 /// The seat the owner plays.
@@ -59,23 +63,27 @@ pub enum Why {
 impl StagedHand {
     /// The worked deal and its prepared responses, before the blinds are posted.
     pub fn start() -> Self {
-        Self::with_responses(prepared)
+        Self::with(table(), cards(), prepared).expect("the worked deal is legal")
     }
 
-    /// The same deal with other responses, to try what happens when one is missing or illegal.
-    pub fn with_responses(responses: Responses) -> Self {
-        let evening =
-            Evening::staged(deal::table(), deal::cards()).expect("the worked deal is legal");
+    /// Another hand with A at the same seat, for tests: with cards that nobody should notice,
+    /// the stacks of a short case, or a response that is missing or illegal.
+    pub fn with(
+        table: StagedTable,
+        cards: StagedDeal,
+        responses: Responses,
+    ) -> Result<Self, StagingError> {
+        let evening = Evening::staged(table, cards)?;
         let opening = Moment {
             hand: 1,
             position: 0,
         };
-        StagedHand {
+        Ok(StagedHand {
             view: seen(&evening, opening),
             evening,
             responses,
             stopped: None,
-        }
+        })
     }
 
     /// What A may know at the moment on show, and nothing from any later one.
@@ -110,15 +118,24 @@ impl StagedHand {
 
     /// What `action` would cost the owner at this decision, or why the game would refuse it.
     pub fn check(&self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
+        self.up_to_date()?;
         self.evening.check(yours(decision, action))
     }
 
     /// The owner's action for the decision they were shown. The game accepts it once, for the
     /// pending decision, and a refusal changes nothing.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
+        self.up_to_date()?;
         let cost = self.evening.submit(yours(decision, action))?;
         self.show_next();
         Ok(cost)
+    }
+
+    /// The evening can already wait for the owner's next decision while an earlier moment is on
+    /// show. Nobody answers a decision they have not been shown, so it is not pending yet.
+    fn up_to_date(&self) -> Result<(), Refusal> {
+        let live = self.is_live();
+        live.then_some(()).ok_or(Refusal::NotThePendingDecision)
     }
 
     /// Whether the moment on show is the evening's latest.
