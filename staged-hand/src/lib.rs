@@ -10,6 +10,7 @@
 
 mod deal;
 mod responses;
+mod talk;
 
 use poker_unfolded::{
     Action, Cost, Evening, Moment, Refusal, Seat, StagedDeal, StagedTable, StagingError,
@@ -18,6 +19,7 @@ use poker_unfolded::{
 
 pub use deal::{cards, table};
 pub use responses::{Responses, prepared};
+pub use talk::{Speech, prepared_talk};
 
 /// The seat the owner plays.
 pub const YOU: Seat = Seat::A;
