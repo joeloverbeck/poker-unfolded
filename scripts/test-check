@@ -59,16 +59,26 @@ for permission in read write; do
 done
 
 restore_config
-printf '{"link": "/home/someone/table.png"}\n' > "$checkout/art/leak.vectorcraft"
+# The folders are apart from the names here, because the check reads this script too.
+linux=/home mac=/Users
+printf '{"link": "%s/someone/table.png"}\n' "$linux" > "$checkout/art/leak.vectorcraft"
 expect_check 'personal path in an editor project' 1 'art/leak.vectorcraft: holds a personal path or a file link'
 rm -- "$checkout/art/leak.vectorcraft"
+
+printf '// See %s/someone/notes.md\n' "$linux" > "$checkout/src/leak.rs"
+expect_check 'personal path in a new file outside art' 1 'src/leak.rs: holds a personal path or a file link'
+rm -- "$checkout/src/leak.rs"
+
+printf '\nThe notes are at %s/someone/notes.md.\n' "$mac" >> "$checkout/README.md"
+expect_check 'personal path in a tracked file outside art' 1 'README.md: holds a personal path or a file link'
+git -C "$checkout" checkout --quiet -- README.md
 
 # Repeat the line so that zip compresses it and the path is absent from the raw bytes.
 command -v zip >/dev/null || { echo 'install zip to run this test' >&2; exit 1; }
 mkdir -- "$scratch/archive"
-for _ in {1..200}; do printf '{"link": "/Users/someone/table.png"}\n'; done > "$scratch/archive/document.json"
+for _ in {1..200}; do printf '{"link": "%s/someone/table.png"}\n' "$mac"; done > "$scratch/archive/document.json"
 (cd -- "$scratch/archive" && zip -q "$checkout/art/leak.figcraft" document.json)
-if grep -aq -- '/Users/' "$checkout/art/leak.figcraft"; then
+if grep -aq -- "$mac/" "$checkout/art/leak.figcraft"; then
     echo 'FAIL the planted archive holds its path uncompressed' >&2
     failures=$((failures + 1))
 fi

@@ -71,7 +71,8 @@ mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
 wait "$!"
 docs=()
 bash_shebang='^#![[:space:]]*(/usr/bin/env[[:space:]]+(-S[[:space:]]+)?)?(/usr/bin/|/bin/)?bash([[:space:]]|$)'
-private_reference='/home/|/Users/|file://'
+# Written so that this line does not match itself.
+private_reference='/(home|Users)/|file:/{2}'
 for file in "${files[@]}"; do
     [[ -f $file && ! -L $file ]] || continue
     case ${file,,} in
@@ -85,18 +86,16 @@ for file in "${files[@]}"; do
     if [[ $first == '#!'* && $first != '#!['* && ! $first =~ $bash_shebang ]]; then
         fail "$file: use Bash for scripts"
     fi
-    # Everything under art/ is published. Search a zip archive, such as a FigCraft
+    # Everything in the repository is published. Search a zip archive, such as a FigCraft
     # project, through its member names and contents. Count every match so that no
     # reader stops early and breaks the pipe.
-    if [[ $file == art/* ]]; then
-        if [[ $first == $'PK\003\004'* ]]; then
-            unzip -tqq -- "$file" >/dev/null || fail "$file: cannot read the archive"
-            leaks=$({ unzip -Z1 -- "$file"; unzip -p -- "$file"; } | grep -acE -- "$private_reference" || true)
-        else
-            leaks=$(grep -acE -- "$private_reference" "$file" || true)
-        fi
-        [[ $leaks == 0 ]] || fail "$file: holds a personal path or a file link"
+    if [[ $first == $'PK\003\004'* ]]; then
+        unzip -tqq -- "$file" >/dev/null || fail "$file: cannot read the archive"
+        leaks=$({ unzip -Z1 -- "$file"; unzip -p -- "$file"; } | grep -acE -- "$private_reference" || true)
+    else
+        leaks=$(grep -acE -- "$private_reference" "$file" || true)
     fi
+    [[ $leaks == 0 ]] || fail "$file: holds a personal path or a file link"
 done
 
 # The study typefaces and their licence texts are unmodified copies.
