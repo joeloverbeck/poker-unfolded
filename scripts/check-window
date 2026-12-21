@@ -4,7 +4,7 @@
 #
 # The last test plays the real window with a real mouse and keyboard, in many short journeys,
 # each on a display of its own. It says at which sizes they ran and what drew them. It passes
-# only if every journey works. Three run side by side, which fits a session of 8 GB: set
+# only if every journey works. Four run side by side, which fits a session of 8 GB: set
 # POKER_WINDOW_JOURNEYS to another number. Everything is built in release, as the owner starts
 # it. Set POKER_WINDOW_CAPTURES to a folder to keep a picture of every step.
 set -euo pipefail
@@ -21,6 +21,6 @@ fi
 cargo clippy --locked --package poker-window --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
 played=$(timeout 1800 cargo test --locked --release --package poker-window --test native -- \
-    --ignored --nocapture --test-threads="${POKER_WINDOW_JOURNEYS:-3}" < /dev/null | tee >(cat >&2))
+    --ignored --nocapture --test-threads="${POKER_WINDOW_JOURNEYS:-4}" < /dev/null | tee >(cat >&2))
 # Cargo passes when no test matches. A window that nobody played has shown nothing.
 grep -Eq '^test result: ok\. [1-9][0-9]* passed' <<< "$played" || { echo 'check-window: no test played the window' >&2; exit 1; }
