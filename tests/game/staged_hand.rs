@@ -118,8 +118,9 @@ fn on_the_flop_each_deciding_member_sees_the_keys_choices() {
     // "A full raise would require 40. B's raise of just 10 is permitted solely because it
     // exhausts the stack."
     act(&mut evening, Seat::A, Action::Bet { to: 20 });
-    // First hand, the flop: "You bet 20. What are B's legal choices?" What B answers is a
-    // bet by A with a total of 20, which leaves A chips behind.
+    // The key's row "Flop, A bets | 20 | 20 | 178": A's commitment is 20 and 178 chips stay
+    // behind. Author-derived from that row: what B answers is that bet, with a total of 20,
+    // and it is not all-in.
     let facing = view(&evening, Seat::B);
     let bet_of_20 = TargetSetter {
         seat: Seat::A,
