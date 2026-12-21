@@ -38,6 +38,32 @@ _Avoid_: Restart
 One **member**’s **buy-ins** for the **evening** and the chips they took away on leaving. The second less the first is their net result.
 _Avoid_: Balance, bankroll
 
+### Characters and talk
+
+**Line**:
+One thing a **member** says in public text at the table, shown with its speaker.
+_Avoid_: Message, bark, bubble
+
+**Voice**:
+The way a **member** talks in their **lines**: how they put things, what they remark on, and how much they say. It lets the owner tell whose **line** it is with the name and face hidden, and it is text, never sound.
+_Avoid_: Tone, style, persona
+
+**Voice direction**:
+The authored description of one character's **voice**, including how it shifts with pressure and listener and what the character never says.
+_Avoid_: Voice guidance, style guide
+
+**Speech sample**:
+An authored **line** or short exchange showing how a character might speak in a stated situation. It illustrates a **voice**, and nobody at the club ever said it.
+_Avoid_: Voice sample, example dialogue, script
+
+**Character brief**:
+The lasting authored account of one character: who they are, their life away from the club, their way of playing, their **voice direction** and their **speech samples**.
+_Avoid_: Persona, profile
+
+**Seat brief**:
+What the player behind a character's **seat** is given before playing them, on first sitting down and on every fresh start. It draws on the **character brief**, the introductions and what that **member** could know by then.
+_Avoid_: Prompt, persona prompt
+
 ### A hand
 
 **Hand**:
