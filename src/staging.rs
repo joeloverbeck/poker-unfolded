@@ -29,6 +29,15 @@ pub struct StagedTable {
 }
 
 impl StagedTable {
+    /// The most chips that all the stacks at a staged table may total.
+    ///
+    /// No number in the game then outgrows [`Chips`], which ends at 4,294,967,295. A pot, a
+    /// target and a full increment are each at most all the chips at the table, and nothing
+    /// adds more than two of those: the least full raise is the target and the full increment.
+    /// So a table may have up to 2,147,483,647 chips. Only buy-ins make a table grow, by 200 at
+    /// most, and from this limit that leaves room for more than five million of them.
+    pub const MOST_CHIPS: Chips = 1_000_000_000;
+
     /// The table as every evening begins: four members, each with a buy-in of 200. `names` go
     /// clockwise from seat A.
     pub fn for_a_new_evening(names: [String; 4], human: Seat, button: Seat) -> Self {
@@ -69,6 +78,8 @@ pub enum StagingError {
     /// A hand needs at least two members.
     TooFewMembers,
     NoChips(Seat),
+    /// The stacks total more than [`StagedTable::MOST_CHIPS`].
+    TooManyChips,
     HumanAtEmptySeat,
     /// The first hand of an evening has its button at a member.
     ButtonAtEmptySeat,
@@ -106,6 +117,10 @@ pub(crate) fn check_table(table: &StagedTable) -> Result<(), StagingError> {
     }
     if let Some((seat, _)) = table.members.iter().find(|(_, member)| member.stack == 0) {
         return Err(StagingError::NoChips(*seat));
+    }
+    let chips: u64 = table.members.values().map(|m| u64::from(m.stack)).sum();
+    if chips > u64::from(StagedTable::MOST_CHIPS) {
+        return Err(StagingError::TooManyChips);
     }
     if !table.members.contains_key(&table.human) {
         return Err(StagingError::HumanAtEmptySeat);

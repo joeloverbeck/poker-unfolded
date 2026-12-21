@@ -3,16 +3,18 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Award, AwardReason, AwardedPot, BettingRound, Blinds, Call, Category, Choice, ClosedBy,
-    Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName, PotTotal, Refusal,
-    Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status, TargetSetter, View,
-    Wager, WholeStackCall,
+    Action, Award, AwardReason, AwardedPot, BettingRound, BetweenHands, Blinds, Call, Category,
+    Choice, ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName,
+    PotTotal, Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status,
+    TargetSetter, View, Wager, WholeStackCall,
 };
 
+use crate::evenings::{between_hands, deal_to, four_members, next_hand, stacks};
 use crate::key_hands::{KEY_RETURN, key_main_pot, key_side_pot};
 use crate::support::{
-    SEATS, act, answer, best_five, by_seat, call_for, cards, cost, deciding, everything_readable,
-    from_to, key_deal, key_hand, key_table, view, view_after,
+    SEATS, act, answer, assert_closes, best_five, by_seat, call_down, call_for, cards, cost,
+    deciding, everything_readable, from_to, key_deal, key_hand, key_table, table_of, view,
+    view_after,
 };
 
 /// The key's hand with C, D and A calling and B checking: A's first flop decision.
@@ -678,4 +680,64 @@ fn an_impossible_staging_is_refused() {
         refused(|_, deal| deal.private_cards.get_mut(&Seat::D).unwrap()[0] = cards::<1>("A♥")[0]),
         Some(StagingError::CardTwice(ace_of_hearts))
     );
+}
+
+/// Author-derived. The rules know no largest stack, but the game counts in whole numbers that
+/// end at 4,294,967,295. So it takes 1,000,000,000 chips at a staged table and no more, also
+/// when no single stack is above that.
+#[test]
+fn a_table_with_more_chips_than_the_game_can_count_is_refused() {
+    let refused = |stacks: &[u32]| {
+        let members: Vec<(Seat, u32)> = SEATS.into_iter().zip(stacks.iter().copied()).collect();
+        let deal = deal_to(members.iter().map(|(seat, _)| *seat));
+        Evening::staged(table_of(&members, Seat::A), deal).err()
+    };
+    let too_many = Some(StagingError::TooManyChips);
+    assert_eq!(refused(&[3_000_000_000, 3_000_000_000]), too_many);
+    assert_eq!(refused(&[3_000_000_000, 200]), too_many);
+    assert_eq!(refused(&[u32::MAX; 4]), too_many);
+    assert_eq!(refused(&[1_000_000_000, 1]), too_many);
+    assert_eq!(
+        refused(&[250_000_000, 250_000_000, 250_000_000, 250_000_001]),
+        too_many
+    );
+    assert_eq!(refused(&[999_999_999, 1]), None);
+    assert_eq!(refused(&[250_000_000; 4]), None);
+}
+
+/// Author-derived from "Ending the hand" in the rules: "Finish by reconciling all awards and
+/// returns with the total chips committed and the opening/closing stacks." Each table has the
+/// 1,000,000,000 chips that the game takes. A goes all-in and everyone calls. B's three kings
+/// win what B is eligible for, and A's ace beats C's king.
+#[test]
+fn the_largest_table_plays_an_all_in_to_the_last_award_and_keeps_every_chip() {
+    let all_in = |opening: [u32; 4], closing: [u32; 4]| {
+        let mut evening = four_members(Seat::A, opening);
+        act(&mut evening, Seat::C, Action::Call);
+        act(&mut evening, Seat::D, Action::Call);
+        // From here the target and the full increment are both at their largest.
+        act(&mut evening, Seat::A, Action::Raise { to: opening[0] });
+        call_down(&mut evening);
+        assert_closes(&evening, &opening, &by_seat(closing));
+        evening
+    };
+    // 200 from each of four go to B, and the rest of A's stack comes back.
+    all_in([999_999_400, 200, 200, 200], [999_999_200, 800, 0, 0]);
+    // B wins the main pot of 4 × 50,000,000 and the side pot of 3 × 50,000,000. A wins the one
+    // of 2 × 50,000,000 against C, and gets back the 550,000,000 above C's stack.
+    let mut evening = all_in(
+        [700_000_000, 100_000_000, 150_000_000, 50_000_000],
+        [650_000_000, 350_000_000, 0, 0],
+    );
+
+    // "Sit down and leave" in the rules: whoever has no chips may rebuy for 200, so this table
+    // grows to 1,000,000,400. B wins 4 × 200 and 2 × 349,999,800, and A gets 300,000,000 back.
+    between_hands(&mut evening, Seat::C, BetweenHands::Rebuy);
+    between_hands(&mut evening, Seat::D, BetweenHands::Rebuy);
+    next_hand(&mut evening);
+    act(&mut evening, Seat::D, Action::Raise { to: 200 });
+    act(&mut evening, Seat::A, Action::Raise { to: 650_000_000 });
+    call_down(&mut evening);
+    let closing = by_seat([300_000_000, 700_000_400, 0, 0]);
+    assert_eq!(stacks(&evening), closing);
 }
