@@ -1,12 +1,12 @@
 //! What cards that nobody has shown could still do. Nothing here is known, so nothing here is
-//! counted or weighed: a possibility is named, together with the hand it would make.
+//! counted or weighed: a possibility is named, together with the made hand it leads to.
 
 use crate::best_five::{BestFive, Category, HandName};
 use crate::cards::{Card, Rank, Suit, deck};
 
 use super::{board_alone, is_shared};
 
-/// Unseen cards, named by nothing more than what matters for the hand they would make.
+/// Unseen cards, named by nothing more than what matters for the made hand they lead to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Unseen {
     /// Any unseen card of this rank.
@@ -26,7 +26,7 @@ pub enum Holding {
     Two(Unseen, Unseen),
 }
 
-/// A hand a rival could have on this board that beats the member's best five.
+/// A made hand a rival could have on this board that beats the member's best five.
 ///
 /// Any two cards the member cannot see are a possible holding. It beats the best five when the
 /// strongest five it makes with the board as it lies is stronger in the order of hands. A
@@ -53,8 +53,8 @@ pub struct Improvement {
     pub everyone_can_use: bool,
 }
 
-/// Every holding that would beat `best_five`, as [`RivalHand`] defines it, grouped by the hand it
-/// makes, from the strongest hand to the weakest.
+/// Every holding that would beat `best_five`, as [`RivalHand`] defines it, grouped by the made
+/// hand it leads to, from the strongest to the weakest.
 pub(super) fn beaten_by(best_five: &BestFive, own: [Card; 2], board: &[Card]) -> Vec<RivalHand> {
     // A rival adds two cards to the board.
     let unseen = UnseenCards::beside(own, board, flush_suit(board, 3));
@@ -78,8 +78,8 @@ pub(super) fn beaten_by(best_five: &BestFive, own: [Card; 2], board: &[Card]) ->
     hands
 }
 
-/// Every card that would improve `best_five` as the next card of the board, grouped by the hand
-/// it would make, from the strongest hand to the weakest.
+/// Every card that would improve `best_five` as the next card of the board, grouped by the made
+/// hand it leads to, from the strongest to the weakest.
 pub(super) fn improved_by(
     best_five: &BestFive,
     own: [Card; 2],

@@ -21,7 +21,7 @@ use possibilities::{beaten_by, improved_by};
 /// moments that look alike to the member get the same help, whatever the concealed cards are.
 ///
 /// Everything here is a fact, apart from the two lists of possibilities in [`MadeHand`]. They
-/// are grouped by the hand they would make, and never counted, weighed or turned into advice.
+/// are grouped by the made hand they lead to, and never counted, weighed or turned into advice.
 ///
 /// These facts are the interface. Printing them gives plain text whose wording is provisional
 /// until there is a window to settle it, so a client words the facts in its own way.
@@ -95,7 +95,7 @@ pub struct Ahead {
     pub by: Difference,
 }
 
-/// Two private cards on their own. No hand is made of them before the flop.
+/// Two private cards on their own. There is no made hand before the flop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PrivateCards {
     pub cards: [Card; 2],
@@ -105,7 +105,7 @@ pub struct PrivateCards {
     pub one_suit: bool,
 }
 
-/// A member's cards against the board so far.
+/// A member's made hand on the board so far, and how it stands there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MadeHand {
     pub best_five: BestFive,
@@ -124,7 +124,7 @@ pub struct MadeHand {
     /// The cards that would improve the best five if they came next. There is no such list once
     /// no card is still to come: on the river, or when all but one member have folded.
     pub improved_by: Option<Vec<Improvement>>,
-    /// The hands a rival could have now that beat the best five. The list is empty when nothing
+    /// The made hands a rival could have now that beat this one. The list is empty when none
     /// does. There is none once no rival holds concealed cards.
     pub beaten_by: Option<Vec<RivalHand>>,
 }
@@ -183,7 +183,7 @@ pub enum Part {
     SitsOut,
 }
 
-/// The nine categories of hands, and the one the member has.
+/// The nine categories of made hands, and the one the member has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OrderOfHands {
     pub strongest_first: [Category; 9],

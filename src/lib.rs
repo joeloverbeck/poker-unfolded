@@ -13,7 +13,8 @@
 //! their cards, choices and costs. Its facts are the interface. The text it prints is
 //! provisional until there is a window to word them.
 //!
-//! The words are those of `GLOSSARY.md`.
+//! The words for the game are those of `GLOSSARY.md`. For what it has no word for, such as a
+//! [`Submission`] or a [`Refusal`], the code has names of its own.
 
 mod account;
 mod best_five;

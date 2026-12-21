@@ -11,7 +11,7 @@ pub struct BestFive {
     pub cards: [Card; 5],
 }
 
-/// The nine categories of hands, ordered from the weakest to the strongest.
+/// The nine categories of made hands, ordered from the weakest to the strongest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
     HighCard,
@@ -40,8 +40,8 @@ impl Category {
     ];
 }
 
-/// What a hand is called. Side cards are no part of it, so two best fives of one name can still
-/// differ.
+/// What a made hand is called. Side cards are no part of it, so two best fives of one name can
+/// still differ.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HandName {
     pub category: Category,
@@ -89,7 +89,7 @@ impl BestFive {
         strongest
     }
 
-    /// What the hand is called, such as "two pair, aces and sixes".
+    /// What the made hand is called, such as "two pair, aces and sixes".
     pub fn name(&self) -> HandName {
         let mut ranks = self.matching_ranks();
         if ranks.is_empty() {
