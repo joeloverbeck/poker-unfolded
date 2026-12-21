@@ -33,15 +33,40 @@ fn a_hand_with_a_showdown(human: Seat) -> Evening {
     evening
 }
 
+/// The first hand, up to its last award: everyone sees the flop, B bets and the others fold.
+fn a_hand_won_on_the_flop(human: Seat) -> Evening {
+    use Seat::{A, B, C, D};
+    let mut evening = four_members(human, [200; 4]);
+    for seat in [C, D, A] {
+        act(&mut evening, seat, Action::Call);
+    }
+    for (seat, action) in [
+        (B, Action::Check),
+        (A, Action::Check),
+        (B, Action::Bet { to: 10 }),
+        (C, Action::Fold),
+        (D, Action::Fold),
+        (A, Action::Fold),
+    ] {
+        act(&mut evening, seat, action);
+    }
+    evening
+}
+
 /// Nothing about the finished hand changes when somebody buys in or leaves: the names, the
 /// cards shown, the returns and the awards stay, also those of a member who has left. Only the
 /// stacks are those at the table now.
 #[test]
 fn between_hands_help_keeps_the_finished_hand_and_follows_the_stacks() {
     use Seat::{A, B, C, D};
-    // The two who showed their cards leave, and then the two who folded.
-    for (human, first, second) in [(C, B, A), (B, C, D)] {
-        let mut evening = a_hand_with_a_showdown(human);
+    // The two who showed their cards leave, or the two who folded, or a winner who showed
+    // nothing. A departure does not show those cards.
+    let hands = [
+        (a_hand_with_a_showdown(C), B, A),
+        (a_hand_with_a_showdown(B), C, D),
+        (a_hand_won_on_the_flop(C), B, A),
+    ];
+    for (mut evening, first, second) in hands {
         let at_the_end = help_for_everyone(&evening);
         assert_eq!(at_the_end.len(), 4);
         let nothing_changed_but_the_stacks = |evening: &Evening| {
