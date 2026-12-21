@@ -250,6 +250,18 @@ pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
     assert!(reply.starts_with("Well folded, Dorn"), "{reply:?}");
     waiting(&typed, &["nowhere else to be", "3 of 3 "]);
     desk.keep(&typed, "typing-a-reply");
+
+    // A pause keeps the reply, the amount and the sentence. It takes the keyboard from the field.
+    let paused = desk.press(&typed, "pause");
+    desk.type_text("x");
+    unchanged(desk, &paused, "nothing is typed while paused");
+    let resumed = desk.press(&paused, "resume");
+    assert_eq!(resumed.words_in("reply"), reply, "the reply is kept");
+    assert_eq!(resumed.words_in("amount"), "31", "the amount is kept");
+    waiting(&resumed, &["nowhere else to be", "3 of 3 "]);
+    desk.keep(&resumed, "resumed-with-a-reply-typed");
+    desk.click(&resumed, "reply", 1);
+    let typed = desk.after(&resumed);
     desk.keys(&["Return"]);
     let sent = desk.after(&typed);
     assert_eq!(sent.control("balloon"), None, "the reply answers Dorn");

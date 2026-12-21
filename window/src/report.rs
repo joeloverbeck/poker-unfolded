@@ -55,6 +55,7 @@ fn write(
         window.physical_height(),
         window.scale_factor()
     );
+    let mut shown = Vec::new();
     let mut line = |kind: &str, (node, place, visible, clip, order): Laid, words: &str| {
         let size = node.size();
         // What has scrolled out of its panel, or lies under a sheet, is laid out and not seen.
@@ -68,11 +69,10 @@ fn write(
         }
         let corner = middle - size / 2.0;
         let words = words.replace(['\n', '\t'], " ");
-        let _ = writeln!(
-            found,
+        shown.push(format!(
             "{kind}\t{:.0}\t{:.0}\t{:.0}\t{:.0}\t{words}",
             corner.x, corner.y, size.x, size.y
-        );
+        ));
     };
     for (control, laid) in &controls {
         line("control", laid, control.0);
@@ -91,6 +91,12 @@ fn write(
         if !value.is_empty() {
             line("field", laid, &value);
         }
+    }
+    // The order in which entities are found can differ from one run to the next. The report's
+    // does not, so that the same screen gives the same report.
+    shown.sort();
+    for shown in shown {
+        let _ = writeln!(found, "{shown}");
     }
     if found == report.written {
         return;
