@@ -11,7 +11,9 @@ pub struct Pot {
     /// Who paid into it, folded members included, and how much.
     pub contributions: BTreeMap<Seat, Chips>,
     /// The members who can win it, clockwise from seat A. While betting goes on that includes
-    /// a member who has not matched it yet but still can.
+    /// everyone who still has to match it, even a member too short to match it all: only
+    /// their all-in splits the pot. Until then [`crate::Call::whole_stack`] says what such a
+    /// member would be calling for.
     pub eligible: Vec<Seat>,
 }
 
