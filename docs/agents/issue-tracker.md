@@ -24,6 +24,14 @@ Bind acceptance to the accepted revision in the existing verification record or 
 
 Use plain references such as `For #N` while work or acceptance remains. Use a closing reference only when closure is authorized and merging will satisfy all remaining criteria for that issue. Check the spec separately from each ticket. Before merging, verify the PR’s `closingIssuesReferences` against that set. Leave an issue open when a reading, playtest or owner decision is still due.
 
+### Which tickets can start
+
+For publication and individual tickets, [count open blockers](#conventions). Report a ticket as unblocked only when every blocking issue is closed. An individually activated ticket waits for those closures.
+
+When the owner activates a **whole spec** on one integration branch, evaluate each open blocker separately. A technical prerequisite in the same spec can be satisfied on the branch while its issue stays open. Check that the current tip contains the verified prerequisite commit (`git merge-base --is-ancestor <commit> <tip>`) and verify the required behaviour there. Both checks must pass on the tip used to start the dependent ticket.
+
+Start a remaining ticket only when all its dependencies are satisfied. External blockers still require closure. Explicit prerequisites such as a waiver, owner decision or required merge still apply. Keep GitHub dependencies intact and apply the usual closure criteria to each issue.
+
 ## Changing a foundation
 
 The owner's direct request to change a foundation activates that change, and the pull request is its work artifact. Put the `WORK-1` record, any research record and the rule IDs read in the pull request body. Report there the work items completed since the last primary-path increment.
@@ -36,7 +44,9 @@ Include the base revision, relevant local changes, confirmed choices, agreed tes
 
 When the note carries a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), list every checkout examined, private ones included, with its path and revision, and name the file and test behind each conclusion. A later ticket then rechecks only what moved. These pointers stay in the note: an issue or pull request takes the public-safe conclusion alone.
 
-On resumption, check the relevant note against the current branch, changes and GitHub state. Revisit only decisions affected by drift. Once published, use the GitHub issue for the current spec and status. Replace the local draft with a link if a local reminder is useful.
+On resumption, check the relevant note against the current branch, changes and GitHub state. Revisit only decisions affected by drift.
+
+After verifying publication, replace the local draft with the issue link. Retain the investigation evidence above, private material needed for pending decisions and any unpublished glossary changes (branch, commit and intended use). GitHub owns the spec and status. Keep the draft intact if publication is uncertain.
 
 ## Conventions
 
@@ -44,7 +54,7 @@ On resumption, check the relevant note against the current branch, changes and G
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket's dependency blockers are cleared when every blocker is closed. Work starts with the owner's bounded activation.
+- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. See [which tickets can start](#which-tickets-can-start) for whole-spec sequencing.
 - **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means there are no open dependency blockers). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
