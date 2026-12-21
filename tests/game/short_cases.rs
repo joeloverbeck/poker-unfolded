@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Category, Choice, ClosedBy,
-    Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal, Seat,
-    StagedDeal, StagedMember, StagedTable,
+    Action, Award, AwardReason, AwardedPot, BestFive, BettingRound, Blind, Category, Choice,
+    ClosedBy, Comparison, Difference, Evening, Event, Pot, PotName, PotTotal, Rank, Refusal,
+    Return, Seat, StagedDeal, StagedMember, StagedTable,
 };
 
 use crate::support::{
@@ -82,8 +82,11 @@ fn check_to_the_showdown(evening: &mut Evening) {
     }
 }
 
-/// The pots in the order they were settled: the amount, who could win it, and the awards.
-fn settled_pots(evening: &Evening) -> Vec<(u32, Vec<Seat>, Vec<(Seat, u32)>)> {
+/// One pot as it was settled: the amount, who could win it, and the awards.
+type SettledPot = (u32, Vec<Seat>, Vec<(Seat, u32)>);
+
+/// The pots in the order they were settled.
+fn settled_pots(evening: &Evening) -> Vec<SettledPot> {
     let settlement = view(evening, Seat::A).settlement.expect("the hand is over");
     settlement
         .pots
@@ -270,7 +273,7 @@ fn a_short_opening_bet_is_called_for_its_amount_and_reopens_no_raise() {
         from_to(cost(0, 3, 3, 47), cost(0, 50, 50, 0))
     );
 
-    // "Cannot complete the short opener to 2 as a non-all-in raise."
+    // "A cannot complete the short opener to 2 as a non-all-in raise", and neither can C.
     let before = everything_readable(&evening);
     let to_2 = answer(&evening, Seat::C, Action::Raise { to: 2 });
     let below = Refusal::BelowTheLeast { least: 3 };
@@ -290,6 +293,9 @@ fn a_short_opening_bet_is_called_for_its_amount_and_reopens_no_raise() {
         full_increment: 2,
     };
     assert_eq!(choices.raise, Choice::Closed(not_reopened));
+    let to_2 = answer(&evening, Seat::A, Action::Raise { to: 2 });
+    let closed = Refusal::ClosedAction(not_reopened);
+    assert_eq!(evening.submit(to_2), Err(closed));
 
     // Author-derived from "Ending the hand" in the rules: all four have 2 + 1 in, one pot of
     // 12, and B's kings win it.
@@ -608,4 +614,82 @@ fn odd_chips_go_one_apiece_clockwise_after_the_button_in_each_pot() {
     assert_eq!(settled_pots(&evening), [side, main]);
     let closing_stacks = [(Seat::A, 7), (Seat::B, 21), (Seat::C, 23), (Seat::D, 14)];
     assert_closes(&evening, &[5, 20, 20, 20], &closing_stacks);
+}
+
+/// Key, "Short cases", "Fold win": "Heads-up A button posts 1 from 20 and B posts 2 from 20.
+/// A folds. B's unmatched chip comes back; matched contributions make 2 awarded to B. B does
+/// not show and no card comparison occurs. [...] No flop is dealt."
+#[test]
+fn a_win_by_folds_returns_the_unmatched_chip_and_shows_no_cards() {
+    let members = [(Seat::A, 20, "A♣ Q♦"), (Seat::B, 20, "K♥ K♦")];
+    let mut evening = staged(Seat::A, &members, "K♠ 9♥ 7♦ 4♣ 2♠");
+    act(&mut evening, Seat::A, Action::Fold);
+
+    let blind = |seat, blind, amount| Event::BlindPosted {
+        seat,
+        blind,
+        amount,
+    };
+    let to_b = AwardedPot {
+        pot: Pot {
+            name: PotName::Main,
+            amount: 2,
+            contributions: BTreeMap::from([(Seat::A, 1), (Seat::B, 1)]),
+            eligible: vec![Seat::B],
+        },
+        awards: vec![Award {
+            seat: Seat::B,
+            amount: 2,
+            reason: AwardReason::EveryoneElseFolded,
+        }],
+    };
+    // The whole hand, so there was no flop and no showdown.
+    let everything_that_happened = [
+        blind(Seat::A, Blind::Small, 1),
+        blind(Seat::B, Blind::Big, 2),
+        Event::Acted {
+            seat: Seat::A,
+            action: Action::Fold,
+            cost: cost(1, 0, 1, 19),
+        },
+        Event::Returned(Return {
+            seat: Seat::B,
+            amount: 1,
+        }),
+        Event::PotAwarded(to_b),
+    ];
+    for seat in [Seat::A, Seat::B] {
+        let view = view(&evening, seat);
+        assert_eq!(view.history, everything_that_happened);
+        assert_eq!(view.board, []);
+        assert!(view.members.values().all(|m| m.revealed_cards.is_none()));
+        assert!(view.members[&Seat::B].holds_concealed_cards);
+    }
+    assert_closes(&evening, &[20, 20], &[(Seat::A, 19), (Seat::B, 21)]);
+}
+
+/// Key, "Short cases", "Button movement": "With funded stacks of 20 each, after posting B has
+/// 19, A 18, pot 3. B acts first preflop and the other way round after the flop." The other
+/// button is author-derived from "The button and deal" in the rules.
+#[test]
+fn with_two_members_the_button_posts_the_small_blind_and_acts_first_only_before_the_flop() {
+    for (button, other) in [(Seat::B, Seat::A), (Seat::A, Seat::B)] {
+        let members = [(Seat::A, 20, "A♣ Q♦"), (Seat::B, 20, "K♥ K♦")];
+        let mut evening = staged(button, &members, "K♠ 9♥ 7♦ 4♣ 2♠");
+        let posted = view(&evening, button);
+        assert_eq!(posted.small_blind, Some(button));
+        assert_eq!(posted.big_blind, Some(other));
+        assert_eq!(posted.members[&button].stack, 19);
+        assert_eq!(posted.members[&other].stack, 18);
+        assert_eq!(posted.pot.total(), 3);
+
+        act(&mut evening, button, Action::Call);
+        act(&mut evening, other, Action::Check);
+        for round in [BettingRound::Flop, BettingRound::Turn, BettingRound::River] {
+            assert_eq!(view(&evening, button).round, round);
+            act(&mut evening, other, Action::Check);
+            act(&mut evening, button, Action::Check);
+        }
+        assert_eq!(deciding(&evening), None);
+    }
 }
