@@ -118,3 +118,5 @@ lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD"
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+# No test runs the example. Run it, so that a script in it that the game refuses fails here.
+cargo run --locked --quiet --example staged_hand > /dev/null
