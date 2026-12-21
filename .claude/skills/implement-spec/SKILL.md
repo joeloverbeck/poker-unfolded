@@ -26,7 +26,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 3. Create the integration branch. When draft publication is authorized, open a draft PR after the first merge in step 5. Link the spec and tickets with plain references.
 
-4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
+4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Point it to the [implementer brief](IMPLEMENTER-BRIEF.md) and name its ticket, spec, worktree, integration branch and notes folder. Each implementer subagent:
    - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
    - implements and verifies the ticket per the tracker guide, using the [test-first loop](../tdd/SKILL.md) for executable changes;
    - checks whether the current integration branch tip is already an ancestor of its ticket branch. Merge the integration tip only if that check fails. Recheck the result and report the exact verified commit.
