@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use poker_unfolded::{
     Account, Action, AwardReason, BetweenHands, Blind, Card, Choice, Choices, ClosedBy, Evening,
-    Event, Moment, NoNextHand, Refusal, Seat, Seed, Status, Submission, SubmissionBetweenHands,
-    View,
+    Event, Moment, NoNextHand, Refusal, Seat, Seed, StagedDeal, StagedTable, Status, Submission,
+    SubmissionBetweenHands, View,
 };
 use unfolded_random::SeededRandom;
 
 use crate::evenings::{Step, choose, take_step};
-use crate::live_evenings::{live_evening, seed};
+use crate::live_evenings::{Dealt, ShuffledDeck, live_evening, names, seed};
 use crate::support::{SEATS, answer, everything_readable, views};
 
 /// The human leaves after this many hands, if nothing has ended the evening before.
@@ -420,12 +420,50 @@ impl RandomEvening {
         self.count("evenings", 1);
     }
 
+    /// Any member's view of the hand with this number before its blinds.
+    fn first_view(&self, hand: u32) -> View {
+        let start = Moment { hand, position: 0 };
+        let mut views = SEATS
+            .iter()
+            .filter_map(|seat| self.evening.view_at(*seat, start));
+        views.next().expect("the hand was played")
+    }
+
+    /// Every chip that anyone has bought.
+    pub fn bought_in(&self) -> u32 {
+        self.bought_in
+    }
+
+    /// The cards of every hand as the test works them out from the seeds.
+    pub fn dealt(&self) -> Vec<Dealt> {
+        let hands = (1..).zip(&self.hand_seeds);
+        let dealt = hands.map(|(hand, hand_seed)| {
+            let start = self.first_view(hand);
+            let seats: Vec<Seat> = start.members.keys().copied().collect();
+            ShuffledDeck::of(*hand_seed).dealt(start.button, &seats)
+        });
+        dealt.collect()
+    }
+
     /// The same evening from the same seeds. Only the steps that were accepted are repeated.
     fn replayed(&self) -> Evening {
         let mut evening = live_evening(Seat::A, self.evening_seed, self.hand_seeds[0]);
         for step in &self.steps {
             take_step(&mut evening, *step, |evening, hand| {
                 evening.next_live_hand(Seed::recorded(self.hand_seeds[hand as usize - 1]))
+            });
+        }
+        evening
+    }
+
+    /// The same steps over staged cards: `deals` has those of every hand.
+    pub fn staged_with(&self, deals: &[StagedDeal]) -> Evening {
+        let button = self.first_view(1).button;
+        let table = StagedTable::for_a_new_evening(names(), Seat::A, button);
+        let mut evening = Evening::staged(table, deals[0].clone()).expect("a legal table");
+        for step in &self.steps {
+            take_step(&mut evening, *step, |evening, hand| {
+                evening.next_staged_hand(deals[hand as usize - 1].clone())
             });
         }
         evening

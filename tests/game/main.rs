@@ -20,6 +20,7 @@ mod help_text;
 mod key_hands;
 mod live_deal;
 mod live_evenings;
+mod live_views;
 mod order_of_hands;
 mod own_view;
 mod random_play;

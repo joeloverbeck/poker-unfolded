@@ -331,8 +331,9 @@ fn the_detector_objects_to_a_folded_card_in_the_settlement() {
     assert_eq!(objections, [Objection::Concealed(seven)]);
 }
 
-/// No seed and no generator exist yet, so these numbers stand in for one. A view beside another
-/// value stands in for a view with a field that it does not have today.
+/// These numbers stand in for a seed, because a staged hand has none. `live_views` plants the real
+/// ones of a live hand. A view beside another value stands in for a view with a field that it
+/// does not have today.
 #[test]
 fn the_detector_objects_to_a_planted_seed_and_to_fields_added_later() {
     struct Unprinted;
