@@ -26,4 +26,12 @@ Launch a fresh development session from the checkout root with the four CLI bina
 | effectcraft-poker | effectcraft-cli | 0.26.0 |
 | anicraft-poker | anicraft-cli | 0.3.0 |
 
-If a required editor is missing, restore the CLI on PATH, restart the development session and check its tool list before proceeding with the study. A server handshake establishes availability only. The owner judges the rendered alternatives. This procedure applies `AUTH-2`, `EVID-3`, `EVID-7`, `EVID-8` and `PUB-1`.
+If a required editor is missing, restore the CLI on PATH, restart the development session and check its tool list before proceeding with the study. A server handshake establishes availability only.
+
+The editors' command lists leave out three things:
+
+- Pass `"stroke": "none"` on every fill-only path in VectorCraft. Without it the path takes the stroke last used.
+- A resumed session starts with no open document and no loaded typeface. Save before pausing, then reopen each file and load the [study typefaces](fonts/README.md) again.
+- Inspect layout in a reduced preview (`maxSize` in FigCraft, `max_side` in VectorCraft) and detail in a crop of the layers in question. Read a full-size still only to verify a final export.
+
+The owner judges the rendered alternatives. This procedure applies `AUTH-2`, `EVID-3`, `EVID-7`, `EVID-8` and `PUB-1`.

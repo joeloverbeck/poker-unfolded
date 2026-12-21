@@ -32,6 +32,8 @@ When an interview pauses or an agreed proposal awaits synthesis, keep one short 
 
 Include the base revision, relevant local changes, confirmed choices, agreed tests, remaining question and safe next step. Distinguish proposals from approvals. Keep private inputs, credentials and player data outside the checkout.
 
+When the note carries a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), list every checkout examined, private ones included, with its path and revision, and name the file and test behind each conclusion. A later ticket then rechecks only what moved. These pointers stay in the note: an issue or pull request takes the public-safe conclusion alone.
+
 On resumption, check the relevant note against the current branch, changes and GitHub state. Revisit only decisions affected by drift. Once published, use the GitHub issue for the current spec and status. Replace the local draft with a link if a local reminder is useful.
 
 ## Conventions
