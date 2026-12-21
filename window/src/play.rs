@@ -21,6 +21,8 @@ pub struct Table {
     pub help_open: bool,
     /// How far the public history is scrolled down.
     pub scrolled: f32,
+    /// Nothing moves on while the table is paused, and what was set stays as it was.
+    pub paused: bool,
 }
 
 /// Past the end of any history. The layout brings it back to the end.
@@ -46,6 +48,8 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
+    Pause,
+    Resume,
 }
 
 /// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
@@ -84,6 +88,7 @@ impl Table {
             refusal: None,
             help_open: false,
             scrolled: THE_END,
+            paused: false,
         }
     }
 
@@ -149,6 +154,9 @@ impl Table {
     }
 
     pub fn press(&mut self, press: Press) {
+        if self.paused && !matches!(press, Press::Resume) {
+            return;
+        }
         match press {
             Press::Continue => {
                 self.hand.go_on();
@@ -169,6 +177,8 @@ impl Table {
             }
             Press::OpenHelp => self.help_open = true,
             Press::CloseHelp => self.help_open = false,
+            Press::Pause => self.paused = true,
+            Press::Resume => self.paused = false,
         }
     }
 

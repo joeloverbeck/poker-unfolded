@@ -46,8 +46,11 @@ pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
         .expect("ALL-IN")
         .expect("10 of it Bram\u{2019}s, unmatched");
     desk.keep(&raised, "bram-is-all-in");
-    let called = go_on(desk, &raised, "Calla calls 30.");
-    let decision = go_on(desk, &called, "Dorn folds.");
+    // The still has Bram's and Calla's lines read by the time A decides at 88.
+    let read = desk.press(&raised, "next");
+    let called = go_on(desk, &read, "Calla calls 30.");
+    let read = desk.press(&called, "next");
+    let decision = go_on(desk, &read, "Dorn folds.");
 
     decision.expect("Your decision").expect("FOLDED");
     decision.expect("Bram is all-in to 30. You have 20 in.");

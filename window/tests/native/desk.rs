@@ -153,6 +153,13 @@ impl Screen {
         controls.find(|it| it.words == name).map(|it| it.area)
     }
 
+    /// Where the first line on show that contains `words` is.
+    pub fn line(&self, words: &str) -> Area {
+        let line = self.lines.iter().find(|it| it.words.contains(words));
+        let line = line.unwrap_or_else(|| panic!("{words:?} is not in {:#?}", self.words()));
+        line.area
+    }
+
     pub fn area_of(&self, name: &str) -> Area {
         let area = self.control(name);
         area.unwrap_or_else(|| panic!("{name:?} is not in {:#?}", self.controls))
@@ -214,9 +221,9 @@ impl Screen {
         // The veil of an open sheet dims what is beside it on purpose.
         let sheet = self.control("help sheet");
         let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
-        // The public history scrolls, so an entry can be cut by the edge of its panel.
-        let history = self.control("history");
-        let scrolls = |line: &Shown| history.is_some_and(|history| line.area.starts_in(&history));
+        // The public history and Table Talk scroll, so an entry can be cut by its panel's edge.
+        let panels = [self.control("history"), self.control("table talk")];
+        let scrolls = |line: &Shown| panels.iter().flatten().any(|it| line.area.starts_in(it));
         // Two controls or named parts lie apart, or one of them wholly in the other.
         for (index, one) in self.controls.iter().enumerate() {
             for other in &self.controls[index + 1..] {
@@ -566,6 +573,35 @@ impl Desk {
         for key in keys {
             self.xdotool(&["key", "--delay", "60", key]);
         }
+    }
+
+    /// Holds a key down, by xdotool's name for it, until [`Self::release`].
+    pub fn hold(&mut self, key: &str) {
+        self.focus();
+        self.xdotool(&["keydown", key]);
+    }
+
+    pub fn release(&mut self, key: &str) {
+        self.xdotool(&["keyup", key]);
+    }
+
+    /// Takes the keyboard from the window, as another window would.
+    pub fn focus_away(&mut self) {
+        let root = self.display.setup().roots[0].root;
+        self.xdotool(&["windowfocus", "--sync", &root.to_string()]);
+        let focus = self.display.get_input_focus().expect("the display");
+        let focus = focus.reply().expect("the focus").focus;
+        assert_ne!(focus, self.window, "the window has lost the keyboard");
+    }
+
+    /// Gives the keyboard back to the window.
+    pub fn focus_back(&mut self) {
+        self.focus();
+    }
+
+    /// Types `text` where the keyboard is, with no click first.
+    pub fn type_text(&mut self, text: &str) {
+        self.xdotool(&["type", "--delay", "60", "--", text]);
     }
 
     /// Clicks into a field and types `text` in place of what it holds.

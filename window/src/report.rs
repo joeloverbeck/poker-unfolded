@@ -85,8 +85,12 @@ fn write(
         let words: String = words.collect();
         line("text", laid, &words);
     }
+    // An empty field shows no words, and what stands in it while it is empty is a line of its own.
     for (field, laid) in &fields {
-        line("field", laid, &field.value().to_string());
+        let value = field.value().to_string();
+        if !value.is_empty() {
+            line("field", laid, &value);
+        }
     }
     if found == report.written {
         return;
