@@ -4,7 +4,7 @@ Read the [club foundation](docs/foundation/club.md) first. Follow [play](docs/fo
 
 Two decisions precede feature work.
 
-1. Before drafting a spec, ticket or implementation plan involving visuals, check the [art direction procedure](art/README.md). For any new direction, create at least three competent alternatives through both VectorCraft and FigCraft. Include motion where needed. The owner chooses. Merge the design PR, pull main and verify the selection locally **before** drafting affected work.
+1. Before drafting a spec, ticket or implementation plan whose result a screen will show, check the [art direction procedure](art/README.md). That includes work with no screen of its own, such as the game, because the chosen look decides which facts it must supply. For any new direction, run the study in the working session: create at least three competent alternatives through both VectorCraft and FigCraft. Include motion where needed. The owner chooses. Merge the design PR, pull main and verify the selection locally **before** drafting affected work.
 2. Every feature spec and ticket, including tooling, applies the [Unfolded investigation and adoption procedure](docs/foundation/engineering.md). Investigate the shared repository and all sibling games. Land and verify warranted shared changes and originating game migrations before using them here.
 
 GitHub Issues and pull requests in `joeloverbeck/poker-unfolded` own active work. Keep implementation, live provider use, publication and owner acceptance within their separately authorized scopes. Follow the owner's current subagent instructions. Keep development sessions and tools isolated from player sessions.
