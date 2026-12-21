@@ -24,6 +24,10 @@ Bind acceptance to the accepted revision in the existing verification record or 
 
 Use plain references such as `For #N` while work or acceptance remains. Use a closing reference only when closure is authorized and merging will satisfy all remaining criteria for that issue. Check the spec separately from each ticket. Before merging, verify the PR’s `closingIssuesReferences` against that set. Leave an issue open when a reading, playtest or owner decision is still due.
 
+## Changing a foundation
+
+The owner's direct request to change a foundation activates that change, and the pull request is its work artifact. Put the `WORK-1` record, any research record and the rule IDs read in the pull request body. Report there the work items completed since the last primary-path increment.
+
 ## Local handoffs
 
 When an interview pauses or an agreed proposal awaits synthesis, keep one short Markdown note per topic in `local/handoffs/`. Create the directory on demand in this checkout. Git ignores it. Give the owner the absolute path. A fresh clone will not contain the note.

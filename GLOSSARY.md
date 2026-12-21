@@ -60,8 +60,12 @@ _Avoid_: Voice sample, example dialogue, script
 The lasting authored account of one character: who they are, their life away from the club, their way of playing, their **voice direction** and their **speech samples**.
 _Avoid_: Persona, profile
 
+**Client**:
+The Claude Code or Codex program playing a character's **seat**. The **member** stays the same person when their client changes.
+_Avoid_: Player, bot
+
 **Seat brief**:
-What the player behind a character's **seat** is given before playing them, on first sitting down and on every fresh start. It draws on the **character brief**, the introductions and what that **member** could know by then.
+What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the introductions and what that **member** could know by then.
 _Avoid_: Prompt, persona prompt
 
 ### A hand
