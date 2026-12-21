@@ -34,11 +34,23 @@ _Avoid_: Free refill
 A new **buy-in** of 200 chips after a **member** has lost their whole **stack**.
 _Avoid_: Restart
 
+**Account**:
+One **member**’s **buy-ins** for the **evening** and the chips they took away on leaving. The second less the first is their net result.
+_Avoid_: Balance, bankroll
+
 ### A hand
 
 **Hand**:
 One deal played out, from posting the blinds to the last **award**.
 _Avoid_: Round, game
+
+**Live hand**:
+A **hand** dealt from a deck shuffled for it alone, as opposed to a **staged hand**.
+_Avoid_: Random hand, real hand
+
+**Seed**:
+The number that a **live hand**'s shuffle or an **evening**'s first button is drawn from. Whoever starts the hand can keep it for a replay, and no **member** ever sees it.
+_Avoid_: Shuffle code, deck number
 
 **Private cards**:
 The two cards dealt face down to a **member**, known only to them unless a **showdown** reveals them.
@@ -55,6 +67,18 @@ _Avoid_: Hand strength score
 **Kicker**:
 A side card in the **best five** that can decide a tie after the matching groups of cards are compared.
 _Avoid_: Spare card
+
+**Made hand**:
+A **member**’s **best five** as the **board** now lies, named by its category in the **order of hands** and the ranks that matter, such as a pair of aces. A **hand** is a whole deal played out, while a made hand is five cards within one and can change with every new card.
+_Avoid_: Hand, where it could mean the deal
+
+**Order of hands**:
+The nine categories a **made hand** can belong to, strongest first: straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair and high card. It ranks **made hands** and says nothing about the order in which **hands** are played.
+_Avoid_: Hand rankings, hand values
+
+**Dead button**:
+The button at a **seat** that a **member** has left. The order of play still runs clockwise from there.
+_Avoid_: Missing button
 
 **Betting round**:
 One turn of wagering around the table: before the flop, on the flop, on the turn or on the river.
@@ -115,7 +139,7 @@ _Avoid_: Payout, resolution
 ### What a member knows
 
 **Public history**:
-The ordered record of what every **member** may know happened in a **hand**: blinds, actions, **board** cards, revealed **private cards**, **returns** and **awards**.
+The ordered record of what every **member** may know happened in a **hand**: blinds, actions, **board** cards, revealed **private cards**, **returns** and **awards**. The **top-ups**, **rebuys** and departures before the next **hand** close it.
 _Avoid_: Action record, log, hand history
 
 **Moment**:
@@ -129,6 +153,10 @@ _Avoid_: Observation, perspective
 **Help**:
 The human **member**’s private, factual account of their cards, choices and costs, worked out from their **view** alone.
 _Avoid_: Advice, coaching, hint
+
+**Holding**:
+**Private cards** that a rival could have, named in **help** as a possibility. It is never a statement about the cards anyone has, and it is two cards at most, unlike a **hand** or a **made hand**.
+_Avoid_: Hand, range
 
 ### Checking the rules
 

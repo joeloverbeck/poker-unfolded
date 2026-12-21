@@ -1,0 +1,14 @@
+# The game: the part of Poker Unfolded that knows the rules and has no screen. It is a
+# library without Bevy. The window and the live seats are later clients of it.
+[package]
+name = "poker-unfolded"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+# The shuffle that the family of games shares, pinned at one full revision. It is the only
+# shared package here.
+[dependencies]
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c56ee74666ad2ca05d1d5fe9ad9ed2437eeb470e" }

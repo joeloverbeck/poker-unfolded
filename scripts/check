@@ -4,19 +4,29 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 fail() { printf 'check: %s\n' "$*" >&2; exit 1; }
-for tool in git jq lychee sha256sum unzip; do
+for tool in cargo git jq lychee sha256sum unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
 
 [[ $(readlink AGENTS.md) == CLAUDE.md ]] || fail 'AGENTS.md must link to CLAUDE.md'
 [[ $(readlink .agents/skills) == ../.claude/skills ]] || fail 'broken .agents/skills link'
 [[ $(readlink .agents/mcp_config.json) == ../.mcp.json ]] || fail 'broken MCP link'
-for file in CLAUDE.md GLOSSARY.md art/README.md docs/foundation/{club,engineering,people,play}.md \
+for file in CLAUDE.md GLOSSARY.md rust-toolchain.toml art/README.md docs/foundation/{club,engineering,people,play}.md \
     docs/rules/{first-hand,house-rules,verification,worked-answers}.md \
     docs/principles/{principles-for-repos,agency-simulation,evaluators-scores,fidelity,integration,longitudinal,search-adaptation}.md \
     .agents/skills/{setup-matt-pocock-skills,grill-with-docs,grilling,domain-modeling,to-spec,to-tickets,implement,implement-spec,handoff}/SKILL.md; do
     [[ -s $file ]] || fail "missing or empty $file"
 done
+
+# The game follows these exact texts of the accepted rules, and its tests take their expected
+# values from them. When one changes, bring src/ and tests/ into line with it before recording
+# its new digest here.
+sha256sum --check --quiet --strict <<'RULES' ||
+6f57ccd21b3b4f41b7ded7e89ac474d12c44d31e9d9fe4da8a5197c6e4ba7c8b  docs/rules/house-rules.md
+9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e  docs/rules/worked-answers.md
+d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd  docs/rules/first-hand.md
+RULES
+    fail 'an accepted rule file changed: reconcile the game and its tests with it, then record its digest in scripts/check'
 
 # Check the four art commands and their read/write scope, then compare the
 # corresponding literal Codex blocks. Unrelated disabled servers stay separate.
@@ -100,3 +110,9 @@ for file in art/fonts/*; do
 done
 
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
+
+# The game. These steps compile, so they come last: a checkout that fails a check above
+# never waits for them.
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
