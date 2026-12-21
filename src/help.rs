@@ -208,7 +208,7 @@ impl Help {
         Help {
             seat: view.seat,
             names: view
-                .players()
+                .dealt_in()
                 .into_iter()
                 .map(|(seat, member)| (seat, member.name.clone()))
                 .collect(),
@@ -248,18 +248,13 @@ impl Help {
 
 impl ShownRival {
     fn all(own: [Card; 2], view: &View) -> Vec<ShownRival> {
-        let players = view.players().into_iter();
-        let rivals = players.filter(|(seat, _)| *seat != view.seat);
+        let members = view.dealt_in().into_iter();
+        let rivals = members.filter(|(seat, _)| *seat != view.seat);
         rivals
             .filter_map(|(seat, rival)| {
                 let theirs = rival.revealed_cards?;
-                let boards = [
-                    (BettingRound::Flop, 3),
-                    (BettingRound::Turn, 4),
-                    (BettingRound::River, 5),
-                ];
-                let compare = |(round, dealt)| {
-                    let board = view.board.get(..dealt)?;
+                let compare = |round: BettingRound| {
+                    let board = view.board.get(..round.board_size())?;
                     let (own, theirs) = (BestFive::of(own, board)?, BestFive::of(theirs, board)?);
                     let ahead = own.first_difference(&theirs).map(|by| Ahead {
                         seat: if own.strength() > theirs.strength() {
@@ -279,7 +274,10 @@ impl ShownRival {
                 Some(ShownRival {
                     seat,
                     private_cards: theirs,
-                    boards: boards.into_iter().filter_map(compare).collect(),
+                    boards: BettingRound::ON_THE_BOARD
+                        .into_iter()
+                        .filter_map(compare)
+                        .collect(),
                 })
             })
             .collect()
@@ -346,14 +344,14 @@ fn board_alone(every: &[BestFive], board: &[Card]) -> bool {
 
 /// Whether another card will be dealt. The board is finished unless all but one have folded.
 fn card_to_come(view: &View) -> bool {
-    let players = view.players().into_values();
-    let still_in = players.filter(|member| member.status != Status::Folded);
-    view.board.len() < 5 && still_in.count() > 1
+    let members = view.dealt_in().into_values();
+    let still_in = members.filter(|member| member.status != Status::Folded);
+    view.board.len() < BettingRound::River.board_size() && still_in.count() > 1
 }
 
 fn rival_conceals(view: &View) -> bool {
-    let players = view.players().into_iter();
-    let mut rivals = players.filter(|(seat, _)| *seat != view.seat);
+    let members = view.dealt_in().into_iter();
+    let mut rivals = members.filter(|(seat, _)| *seat != view.seat);
     rivals.any(|(_, rival)| rival.holds_concealed_cards)
 }
 

@@ -55,6 +55,22 @@ pub enum BettingRound {
     River,
 }
 
+impl BettingRound {
+    /// The betting rounds that board cards open, in order.
+    pub(crate) const ON_THE_BOARD: [BettingRound; 3] =
+        [BettingRound::Flop, BettingRound::Turn, BettingRound::River];
+
+    /// How many cards the board has in this betting round.
+    pub(crate) const fn board_size(self) -> usize {
+        match self {
+            BettingRound::BeforeTheFlop => 0,
+            BettingRound::Flop => 3,
+            BettingRound::Turn => 4,
+            BettingRound::River => 5,
+        }
+    }
+}
+
 /// One position in a hand's public history.
 ///
 /// Position 0 is the hand before anything has happened. Position `n` is the hand after the

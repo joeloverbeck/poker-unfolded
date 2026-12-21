@@ -78,7 +78,7 @@ pub struct Member {
 
 impl View {
     /// Everyone who played this hand, also those who have left since.
-    pub(crate) fn players(&self) -> BTreeMap<Seat, &Member> {
+    pub(crate) fn dealt_in(&self) -> BTreeMap<Seat, &Member> {
         let everyone = self.members.iter().chain(&self.departed);
         everyone.map(|(seat, member)| (*seat, member)).collect()
     }

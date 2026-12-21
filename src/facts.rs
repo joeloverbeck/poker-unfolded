@@ -30,7 +30,7 @@ pub(crate) struct PublicFacts {
     /// The target each member last acted on in this betting round.
     acted_on: BTreeMap<Seat, Chips>,
     /// The next decision is looked for clockwise from here.
-    turn_after: Seat,
+    decision_after: Seat,
     returns: Vec<Return>,
     /// The pots awarded so far, from the highest side pot down.
     awarded: Vec<AwardedPot>,
@@ -53,7 +53,7 @@ impl PublicFacts {
             nominal_target: 0,
             target_set_by: None,
             acted_on: BTreeMap::new(),
-            turn_after: button,
+            decision_after: button,
             returns: Vec::new(),
             awarded: Vec::new(),
             settlement: None,
@@ -73,7 +73,7 @@ impl PublicFacts {
                     Blind::Small => self.small_blind = Some(*seat),
                     Blind::Big => {
                         self.big_blind = Some(*seat);
-                        self.turn_after = *seat;
+                        self.decision_after = *seat;
                         // Even when the big blind is short, the others play for a full one.
                         self.set_target(*seat, Wager::BigBlind, Blinds::HOUSE.big);
                         // The big blind is the last to post, so the private cards come now.
@@ -96,14 +96,14 @@ impl PublicFacts {
                     Action::Check | Action::Call => {}
                 }
                 self.acted_on.insert(*seat, self.nominal_target);
-                self.turn_after = *seat;
+                self.decision_after = *seat;
             }
             Event::BoardDealt { round, cards } => {
                 self.round = *round;
                 self.board.extend(cards);
                 self.close_betting_round();
                 self.acted_on.clear();
-                self.turn_after = self.button;
+                self.decision_after = self.button;
             }
             Event::Returned(returned) => {
                 let Return { seat, amount } = *returned;
@@ -268,7 +268,7 @@ impl PublicFacts {
             return None;
         }
         let several_funded = self.funded().count() > 1;
-        self.turn_after.clockwise().into_iter().find(|seat| {
+        self.decision_after.clockwise().into_iter().find(|seat| {
             self.members.get(seat).is_some_and(|member| {
                 let owes = member.commitment < self.target();
                 // Nobody could answer a bet from the only funded member, so that member is

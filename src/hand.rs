@@ -201,12 +201,9 @@ impl Hand {
 
     /// The board cards that follow `round`, with the betting round they open.
     fn next_cards(&self, round: BettingRound) -> Option<(BettingRound, &[Card])> {
-        let board = &self.deal.board;
-        match round {
-            BettingRound::BeforeTheFlop => Some((BettingRound::Flop, &board[..3])),
-            BettingRound::Flop => Some((BettingRound::Turn, &board[3..4])),
-            BettingRound::Turn => Some((BettingRound::River, &board[4..])),
-            BettingRound::River => None,
-        }
+        let mut later = BettingRound::ON_THE_BOARD.into_iter();
+        let next = later.find(|later| *later > round)?;
+        let cards = &self.deal.board[round.board_size()..next.board_size()];
+        Some((next, cards))
     }
 }
