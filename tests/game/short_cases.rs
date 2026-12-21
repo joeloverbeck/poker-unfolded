@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Choice, ClosedBy, Evening, Event, Pot, PotName, PotTotal, Refusal, Seat, StagedDeal,
-    StagedMember, StagedTable,
+    Action, BettingRound, Choice, ClosedBy, Evening, Event, Pot, PotName, PotTotal, Refusal, Seat,
+    StagedDeal, StagedMember, StagedTable,
 };
 
 use crate::support::{
@@ -328,4 +328,115 @@ fn a_full_raise_of_a_short_opening_bet_reopens_the_raise_of_a_member_who_checked
     assert_eq!(settled_pots(&evening), [side, main]);
     let closing_stacks = [(Seat::A, 47), (Seat::B, 12), (Seat::C, 47), (Seat::D, 53)];
     assert_closes(&evening, &INCOMPLETE_OPENING, &closing_stacks);
+}
+
+/// Key, "Short cases", "Short big blind": "With button D, A has 20, B has 1, C and D have 20."
+#[test]
+fn a_short_big_blind_leaves_the_target_at_2_and_is_asked_for_no_decision() {
+    let opening_stacks = [20, 1, 20, 20];
+    let mut evening = four_members(opening_stacks);
+    // "A posts 1 and B posts the available 1."
+    assert_eq!(stacks(&evening), [19, 0, 20, 20]);
+
+    // "C's call is still 2 and its legal full raise is to 4–20."
+    assert_eq!(deciding(&evening), Some(Seat::C));
+    let facing = view(&evening, Seat::C);
+    assert_eq!(facing.target, 2);
+    let choices = facing.choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 20));
+    assert_eq!(choices.call, call_for(cost(0, 2, 2, 18)));
+    assert_eq!(
+        choices.raise,
+        from_to(cost(0, 4, 4, 16), cost(0, 20, 20, 0))
+    );
+
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Call);
+    let a_adds_1 = Event::Acted {
+        seat: Seat::A,
+        action: Action::Call,
+        cost: cost(1, 1, 2, 18),
+    };
+    act(&mut evening, Seat::A, Action::Call);
+
+    // "Total 7: one chip each into the first 4, one additional chip apiece from A, C, D into
+    // a pool of 3 that they alone may win."
+    let called = view_after(&evening, Seat::A, &a_adds_1);
+    let stacks_now: Vec<u32> = called.members.values().map(|m| m.stack).collect();
+    assert_eq!(stacks_now, [18, 0, 18, 18]);
+    assert_eq!(called.pot.total(), 7);
+    let everyone = vec![Seat::A, Seat::B, Seat::C, Seat::D];
+    let without_b = vec![Seat::A, Seat::C, Seat::D];
+    let one_each = |seats: &[Seat]| seats.iter().map(|seat| (*seat, 1)).collect();
+    let main_pot = Pot {
+        name: PotName::Main,
+        amount: 4,
+        contributions: one_each(&everyone),
+        eligible: everyone.clone(),
+    };
+    let side_pot = Pot {
+        name: PotName::Side(1),
+        amount: 3,
+        contributions: one_each(&without_b),
+        eligible: without_b.clone(),
+    };
+    assert_eq!(called.pots, [main_pot, side_pot]);
+
+    // "B has no turn and remains all-in": the flop follows A's call, and B never acts.
+    assert_eq!(called.decision, None);
+    assert_eq!(view(&evening, Seat::A).round, BettingRound::Flop);
+    check_to_the_showdown(&mut evening);
+    let history = view(&evening, Seat::A).history;
+    let by_b = |event: &&Event| matches!(event, Event::Acted { seat: Seat::B, .. });
+    assert_eq!(history.iter().filter(by_b).count(), 0);
+
+    // Author-derived from "Ending the hand" in the rules: B's kings win the 4 and D's nines
+    // the 3.
+    let side = (3, without_b, vec![(Seat::D, 3)]);
+    let main = (4, everyone, vec![(Seat::B, 4)]);
+    assert_eq!(settled_pots(&evening), [side, main]);
+    let closing_stacks = [(Seat::A, 18), (Seat::B, 4), (Seat::C, 18), (Seat::D, 21)];
+    assert_closes(&evening, &opening_stacks, &closing_stacks);
+}
+
+/// Author-derived from "Betting decisions" in the rules: "If only one funded contestant
+/// remains with all other contestants all-in, settle any outstanding call or fold against the
+/// actual opposing commitments (no further raise or bet); if no call is owed, finish the
+/// board". Both blinds have 1 chip, so once C folds D owes 1 and not 2.
+#[test]
+fn the_last_funded_member_answers_only_the_chips_a_short_big_blind_put_in() {
+    let opening_stacks = [1, 1, 20, 20];
+    let mut evening = four_members(opening_stacks);
+    act(&mut evening, Seat::C, Action::Fold);
+
+    assert_eq!(deciding(&evening), Some(Seat::D));
+    let choices = view(&evening, Seat::D).choices.unwrap();
+    assert_eq!(choices.fold, cost(0, 0, 0, 20));
+    assert_eq!(choices.call, call_for(cost(0, 1, 1, 19)));
+    let no_rival = Choice::Closed(ClosedBy::NoRivalCanRespond);
+    assert_eq!(choices.raise, no_rival);
+
+    act(&mut evening, Seat::D, Action::Call);
+    assert_eq!(deciding(&evening), None);
+    let main = (3, vec![Seat::A, Seat::B, Seat::D], vec![(Seat::B, 3)]);
+    assert_eq!(settled_pots(&evening), [main]);
+    let closing_stacks = [(Seat::A, 0), (Seat::B, 3), (Seat::C, 20), (Seat::D, 19)];
+    assert_closes(&evening, &opening_stacks, &closing_stacks);
+}
+
+/// Author-derived from the same rule: A's small blind already matches the 1 that B could
+/// post, so once C and D fold nobody owes a call and the board is finished.
+#[test]
+fn a_small_blind_that_matches_a_short_big_blind_owes_nothing_once_the_others_fold() {
+    let opening_stacks = [20, 1, 20, 20];
+    let mut evening = four_members(opening_stacks);
+    act(&mut evening, Seat::C, Action::Fold);
+    act(&mut evening, Seat::D, Action::Fold);
+
+    assert_eq!(deciding(&evening), None);
+    assert_eq!(view(&evening, Seat::A).board.len(), 5);
+    let main = (2, vec![Seat::A, Seat::B], vec![(Seat::B, 2)]);
+    assert_eq!(settled_pots(&evening), [main]);
+    let closing_stacks = [(Seat::A, 19), (Seat::B, 2), (Seat::C, 20), (Seat::D, 20)];
+    assert_closes(&evening, &opening_stacks, &closing_stacks);
 }
