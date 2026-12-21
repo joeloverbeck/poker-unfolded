@@ -14,19 +14,24 @@ mod decision;
 mod evening;
 mod facts;
 mod hand;
+mod help;
 mod pots;
 mod settlement;
 mod staging;
 mod table;
 mod view;
 
-pub use best_five::{BestFive, Category, Difference};
+pub use best_five::{BestFive, Category, Difference, HandName};
 pub use cards::{Card, Rank, Suit};
 pub use decision::{
     Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,
     WholeStackCall,
 };
 pub use evening::Evening;
+pub use help::{
+    Change, Help, MadeHand, MatchingRank, OrderOfHands, Part, PlaceOnBoard, PrivateCard,
+    PrivateCards,
+};
 pub use pots::{Pot, PotName, Return};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
 pub use staging::{StagedDeal, StagedMember, StagedTable, StagingError};

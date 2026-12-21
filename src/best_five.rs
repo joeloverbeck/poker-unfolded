@@ -1,4 +1,4 @@
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 
 use crate::cards::{Card, Rank};
 
@@ -25,6 +25,31 @@ pub enum Category {
     StraightFlush,
 }
 
+impl Category {
+    /// The order of hands, as the rules list it.
+    pub const STRONGEST_FIRST: [Category; 9] = [
+        Category::StraightFlush,
+        Category::FourOfAKind,
+        Category::FullHouse,
+        Category::Flush,
+        Category::Straight,
+        Category::ThreeOfAKind,
+        Category::TwoPair,
+        Category::OnePair,
+        Category::HighCard,
+    ];
+}
+
+/// What a hand is called. Side cards are no part of it, so two best fives of one name can still
+/// differ.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HandName {
+    pub category: Category,
+    /// The ranks that match, in the order they are compared: aces and sixes for two pair, sixes
+    /// and aces for three sixes with two aces. When nothing matches, the highest rank alone.
+    pub ranks: Vec<Rank>,
+}
+
 /// Where the comparison of two best fives stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Difference {
@@ -45,16 +70,65 @@ impl BestFive {
     /// Works out the best five, or nothing before the flop. Among equally good choices it
     /// takes private cards first, then the board in the order it was dealt.
     pub(crate) fn of(private_cards: [Card; 2], board: &[Card]) -> Option<BestFive> {
+        BestFive::every(private_cards, board).into_iter().next()
+    }
+
+    /// Every choice of five that no other choice beats. They differ in their cards and not in
+    /// their ranks. The first is the one [`Self::of`] gives, and before the flop there is none.
+    pub(crate) fn every(private_cards: [Card; 2], board: &[Card]) -> Vec<BestFive> {
         let available = [&private_cards, board].concat();
-        choices_of_five(&available)
-            .map(BestFive::from_five)
-            .reduce(|best, next| {
-                if next.strength() > best.strength() {
-                    next
-                } else {
-                    best
-                }
-            })
+        let mut strongest: Vec<BestFive> = Vec::new();
+        for five in choices_of_five(&available).map(BestFive::from_five) {
+            let beats = |best: &BestFive| five.strength().cmp(&best.strength());
+            match strongest.first().map(beats) {
+                Some(Ordering::Less) => {}
+                Some(Ordering::Equal) => strongest.push(five),
+                Some(Ordering::Greater) | None => strongest = vec![five],
+            }
+        }
+        strongest
+    }
+
+    /// What the hand is called, such as "two pair, aces and sixes".
+    pub fn name(&self) -> HandName {
+        let mut ranks = self.matching_ranks();
+        if ranks.is_empty() {
+            ranks.push(self.cards[0].rank);
+        }
+        HandName {
+            category: self.category,
+            ranks,
+        }
+    }
+
+    /// The side cards that can break a tie once the matching ranks are compared. A hand
+    /// without matching ranks has none.
+    pub fn kickers(&self) -> &[Card] {
+        match self.matching() {
+            0 => &[],
+            matching => &self.cards[matching..],
+        }
+    }
+
+    /// The ranks of the pairs, threes and fours, in the order they are compared.
+    pub(crate) fn matching_ranks(&self) -> Vec<Rank> {
+        let matching = self.cards[..self.matching()].iter();
+        let mut ranks: Vec<Rank> = matching.map(|card| card.rank).collect();
+        ranks.dedup();
+        ranks
+    }
+
+    /// Where the cards that match another in rank end.
+    fn matching(&self) -> usize {
+        match self.category {
+            Category::OnePair => 2,
+            Category::ThreeOfAKind => 3,
+            Category::TwoPair | Category::FourOfAKind => 4,
+            Category::FullHouse => 5,
+            Category::HighCard | Category::Straight | Category::Flush | Category::StraightFlush => {
+                0
+            }
+        }
     }
 
     fn from_five(mut cards: [Card; 5]) -> BestFive {
