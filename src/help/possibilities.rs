@@ -114,7 +114,7 @@ pub(super) fn improved_by(
 }
 
 /// Whether the last card of `board` improves the best five without the help of a private card.
-fn helps_everyone(latest: Card, own: [Card; 2], board: &[Card]) -> bool {
+pub(super) fn helps_everyone(latest: Card, own: [Card; 2], board: &[Card]) -> bool {
     let every = BestFive::every(own, board);
     match every[0].category {
         Category::Straight | Category::Flush | Category::StraightFlush => {
@@ -130,17 +130,33 @@ fn strongest_first(one: &HandName, other: &HandName) -> std::cmp::Ordering {
 
 /// The suit of which `cards` holds at least `enough` to put a flush within reach. The numbers
 /// asked for here leave room for one such suit only.
-fn flush_suit(cards: &[Card], enough: usize) -> Option<Suit> {
+pub(super) fn flush_suit(cards: &[Card], enough: usize) -> Option<Suit> {
     let of_suit = |suit| cards.iter().filter(|card| card.suit == suit).count();
     let mut suits = cards.iter().map(|card| card.suit);
     suits.find(|suit| of_suit(*suit) >= enough)
+}
+
+/// `cards` in kinds, in the order the first card of each kind comes. Two cards are of one kind
+/// when `kind` gives them the same.
+pub(super) fn kinds<Kind: PartialEq>(
+    cards: impl Iterator<Item = Card>,
+    kind: impl Fn(&Card) -> Kind,
+) -> Vec<Vec<Card>> {
+    let mut kinds: Vec<Vec<Card>> = Vec::new();
+    for card in cards {
+        match kinds.iter_mut().find(|like| kind(&like[0]) == kind(&card)) {
+            Some(like) => like.push(card),
+            None => kinds.push(vec![card]),
+        }
+    }
+    kinds
 }
 
 /// The cards a member cannot see: all but their own and the board.
 ///
 /// Cards revealed at a showdown need no place here. The showdown reveals every rival still in
 /// the hand, on a complete board, so afterwards there is no possibility left to name.
-struct UnseenCards {
+pub(super) struct UnseenCards {
     /// The cards in kinds, from the highest rank down. All cards of one kind make the same
     /// hands: they have one rank, and all of them or none of them are of the flush suit.
     kinds: Vec<Vec<Card>>,
@@ -149,14 +165,22 @@ struct UnseenCards {
 
 impl UnseenCards {
     fn beside(own: [Card; 2], board: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
-        let mut kinds: Vec<Vec<Card>> = Vec::new();
-        let kind = |card: &Card| (card.rank, Some(card.suit) == flush_suit);
-        for card in deck().filter(|card| !own.contains(card) && !board.contains(card)) {
-            match kinds.iter_mut().find(|like| kind(&like[0]) == kind(&card)) {
-                Some(like) => like.push(card),
-                None => kinds.push(vec![card]),
-            }
-        }
+        Self::without(&[&own, board].concat(), flush_suit)
+    }
+
+    /// The unseen cards once `next` is dealt as well.
+    pub(super) fn beside_also(
+        own: [Card; 2],
+        board: &[Card],
+        next: Card,
+        flush_suit: Option<Suit>,
+    ) -> UnseenCards {
+        Self::without(&[&own, board, &[next]].concat(), flush_suit)
+    }
+
+    fn without(seen: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
+        let unseen = deck().filter(|card| !seen.contains(card));
+        let kinds = kinds(unseen, |card| (card.rank, Some(card.suit) == flush_suit));
         UnseenCards { kinds, flush_suit }
     }
 
@@ -166,7 +190,7 @@ impl UnseenCards {
     }
 
     /// One pair of cards for each two kinds.
-    fn pairs(&self) -> Vec<[Card; 2]> {
+    pub(super) fn pairs(&self) -> Vec<[Card; 2]> {
         let mut pairs = Vec::new();
         for (place, one) in self.kinds.iter().enumerate() {
             pairs.extend(one.get(1).map(|second| [one[0], *second]));
@@ -175,6 +199,26 @@ impl UnseenCards {
                     .iter()
                     .map(|other| [one[0], other[0]]),
             );
+        }
+        pairs
+    }
+
+    /// Every pair of cards that one of [`Self::pairs`] stands for: the same two kinds.
+    pub(super) fn stood_for(&self, [one, other]: [Card; 2]) -> Vec<[Card; 2]> {
+        let kind_of = |card: Card| {
+            let mut kinds = self.kinds.iter();
+            kinds
+                .find(|like| like.contains(&card))
+                .expect("an unseen card")
+        };
+        let (ones, others) = (kind_of(one), kind_of(other));
+        let mut pairs = Vec::new();
+        for (place, one) in ones.iter().enumerate() {
+            if ones == others {
+                pairs.extend(ones[place + 1..].iter().map(|other| [*one, *other]));
+            } else {
+                pairs.extend(others.iter().map(|other| [*one, *other]));
+            }
         }
         pairs
     }
@@ -203,7 +247,7 @@ impl UnseenCards {
 
     /// The names of a holding, from the widest to the narrowest. Two cards matter together
     /// through their ranks or as cards of the flush suit, so no name mixes the two.
-    fn holdings(&self) -> Vec<Holding> {
+    pub(super) fn holdings(&self) -> Vec<Holding> {
         let mut holdings: Vec<Holding> = self.names().into_iter().map(Holding::One).collect();
         let flush_cards = self.of_flush_suit();
         if let Some(suit) = self.flush_suit.map(Unseen::Suit) {
@@ -234,7 +278,7 @@ impl Unseen {
 }
 
 impl Holding {
-    fn is_in(&self, [one, other]: &[Card; 2]) -> bool {
+    pub(super) fn is_in(&self, [one, other]: &[Card; 2]) -> bool {
         match self {
             Holding::One(name) => name.stands_for(one) || name.stands_for(other),
             Holding::Two(a, b) => {

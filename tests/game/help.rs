@@ -399,22 +399,39 @@ fn help_says_how_the_matching_ranks_stand_on_the_board() {
 }
 
 /// Key, "The hand as each member can see it": "On the turn K♦ replaces 6♣", "On the river both
-/// shared sixes join A's pair", "The nine and jack drop out", "B sees the five displaced by the
-/// king and then the arrival of a third six, C sees the eight displaced".
+/// shared sixes join A's pair", "The nine and jack drop out", "Everyone can use the sixes", "B
+/// sees the five displaced by the king and then the arrival of a third six, C sees the eight
+/// displaced by the shared sixes and king". Verification: "The two pairs and shared king now
+/// play for both of you". B's third six needs B's own six, so not everyone can use it.
 #[test]
 fn help_says_what_the_latest_card_changed() {
     use BettingRound::{Flop, River, Turn};
     let hand = a_calls(key_deal());
-    // What came in, what dropped out, and the category before when it changed.
+    // What came in, what dropped out, the category before when it changed, and whether
+    // everyone can use the latest card.
     let expected = [
-        (Seat::A, Turn, "K♦", "6♣", None),
-        (Seat::A, River, "6♣ 6♠", "J♠ 9♦", Some(Category::OnePair)),
-        (Seat::B, Turn, "K♦", "5♥", None),
-        (Seat::B, River, "6♠", "J♠", Some(Category::OnePair)),
-        (Seat::C, Turn, "K♦", "6♣", None),
-        (Seat::C, River, "6♣ 6♠", "J♠ 8♣", Some(Category::OnePair)),
+        (Seat::A, Turn, "K♦", "6♣", None, true),
+        (
+            Seat::A,
+            River,
+            "6♣ 6♠",
+            "J♠ 9♦",
+            Some(Category::OnePair),
+            true,
+        ),
+        (Seat::B, Turn, "K♦", "5♥", None, true),
+        (Seat::B, River, "6♠", "J♠", Some(Category::OnePair), false),
+        (Seat::C, Turn, "K♦", "6♣", None, true),
+        (
+            Seat::C,
+            River,
+            "6♣ 6♠",
+            "J♠ 8♣",
+            Some(Category::OnePair),
+            true,
+        ),
     ];
-    for (seat, round, came_in, dropped_out, category_before) in expected {
+    for (seat, round, came_in, dropped_out, category_before, everyone) in expected {
         let help = help_on(&hand, seat, round);
         let change = made(&help).change.clone().unwrap();
         let latest = if round == Turn { "K♦" } else { "6♠" };
@@ -431,6 +448,7 @@ fn help_says_what_the_latest_card_changed() {
             change.category_before, category_before,
             "{seat:?} {round:?}"
         );
+        assert_eq!(change.everyone_can_use, everyone, "{seat:?} {round:?}");
     }
     // The flop makes the first best five, so there is none for it to change.
     for seat in SEATS {
@@ -450,6 +468,7 @@ fn a_latest_card_that_adds_nothing_drops_nothing() {
             .clone()
             .unwrap();
         assert!(!change.stronger, "{round:?}");
+        assert!(!change.everyone_can_use, "{round:?}");
         assert_eq!(change.came_in, listed(came_in));
         assert_eq!(change.dropped_out, []);
         assert_eq!(change.category_before, None);

@@ -1,0 +1,235 @@
+//! The game's facts in plain language, as the window says them to the owner at seat A.
+//!
+//! Every sentence is made from a [`View`] or from [`Help`](poker_unfolded::Help), which hold
+//! only what A may know at the moment on show. Nothing here works out a rule: a cost, a bound
+//! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
+//! drawn in gold.
+//!
+//! [`happening`] is the public record, [`hand`] the owner's cards and [`choices`] their
+//! decision. The words that all of them build with are here.
+
+mod choices;
+mod hand;
+mod happening;
+mod settled;
+
+use poker_unfolded::{
+    BestFive, BettingRound, Card, Category, HandName, Holding, PotName, Rank, Seat, Suit, Unseen,
+    View,
+};
+use staged_hand::YOU;
+
+pub use choices::{NO_AMOUNT, Said, all_in_for, choices, folded, judged, not_placed, why_closed};
+pub use hand::{could_change, hand_line, hand_name, source, your_hand};
+pub use happening::{
+    betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
+    unmatched,
+};
+pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
+
+// ---- The order of hands ----
+
+/// A category's name and what makes it.
+pub fn category(category: Category) -> (&'static str, &'static str) {
+    match category {
+        Category::StraightFlush => ("Straight flush", "five ranks in a row, all one suit"),
+        Category::FourOfAKind => ("Four of a kind", "four cards of one rank"),
+        Category::FullHouse => ("Full house", "three of one rank and two of another"),
+        Category::Flush => ("Flush", "five cards of one suit"),
+        Category::Straight => ("Straight", "five ranks in a row"),
+        Category::ThreeOfAKind => ("Three of a kind", "three cards of one rank"),
+        Category::TwoPair => ("Two pair", "two cards of one rank, twice"),
+        Category::OnePair => ("Pair", "two cards of one rank"),
+        Category::HighCard => ("High card", "none of these: the highest card decides"),
+    }
+}
+
+// ---- Parts of sentences ----
+
+/// The member's name, or "you".
+fn who(view: &View, seat: Seat) -> String {
+    match seat {
+        YOU => "you".to_owned(),
+        _ => name(view, seat),
+    }
+}
+
+/// The member's name as their plate gives it.
+pub fn name(view: &View, seat: Seat) -> String {
+    let member = view.members.get(&seat).or(view.departed.get(&seat));
+    member.map_or_else(|| format!("Seat {seat:?}"), |member| member.name.clone())
+}
+
+fn whose(view: &View, seat: Seat) -> String {
+    match seat {
+        YOU => "your".to_owned(),
+        _ => format!("{}'s", name(view, seat)).replace('\'', "\u{2019}"),
+    }
+}
+
+/// "You call", "Bram calls".
+fn does(view: &View, seat: Seat, verb: &str) -> String {
+    capital(&doing(view, seat, verb))
+}
+
+/// The same inside a sentence: "you call".
+fn doing(view: &View, seat: Seat, verb: &str) -> String {
+    let verb = match (seat, verb) {
+        (YOU, "be") => "are".to_owned(),
+        (YOU, _) => verb.to_owned(),
+        (_, "be") => "is".to_owned(),
+        (_, "have") => "has".to_owned(),
+        _ => format!("{verb}s"),
+    };
+    format!("{} {verb}", who(view, seat))
+}
+
+/// A pot among all the pots there are: "the pot" when it is alone, and "the side pot" when
+/// there is one of those.
+fn pot_name(name: PotName, all: impl Iterator<Item = PotName>) -> String {
+    match (name, all.max()) {
+        (PotName::Main, Some(PotName::Side(_))) => "the main pot".to_owned(),
+        (PotName::Main, _) => "the pot".to_owned(),
+        (PotName::Side(number), Some(PotName::Side(highest))) if highest > 1 => {
+            format!("side pot {number}")
+        }
+        (PotName::Side(_), _) => "the side pot".to_owned(),
+    }
+}
+
+fn round_name(round: BettingRound) -> &'static str {
+    match round {
+        BettingRound::BeforeTheFlop => "before the flop",
+        BettingRound::Flop => "the flop",
+        BettingRound::Turn => "the turn",
+        BettingRound::River => "the river",
+    }
+}
+
+fn listed(cards: &[Card]) -> String {
+    let named = cards.iter().map(|card| {
+        let (rank, suit) = (singular(card.rank), suit(card.suit));
+        format!("{rank} of {suit}")
+    });
+    all_of(&named.collect::<Vec<_>>())
+}
+
+fn holding(holding: &Holding) -> String {
+    match holding {
+        Holding::One(one) => unseen(one),
+        Holding::Two(one, other) if one == other => match one {
+            Unseen::Rank(rank) => format!("two {}", plural(*rank)),
+            Unseen::Suit(of) => format!("two {}", suit(*of)),
+            Unseen::Card(_) => unseen(one),
+        },
+        Holding::Two(one, other) => format!("{} and {}", unseen(one), unseen(other)),
+    }
+}
+
+fn unseen(card: &Unseen) -> String {
+    match card {
+        Unseen::Rank(rank) => a(singular(*rank)),
+        Unseen::Suit(of) => format!("one of the {}", suit(*of)),
+        Unseen::Card(card) => format!("the {}", listed(&[*card])),
+    }
+}
+
+/// A made hand's name as a title: "pair of aces".
+fn called(name: &HandName) -> String {
+    let ranks = &name.ranks;
+    match name.category {
+        Category::StraightFlush => format!("{}-high straight flush", singular(ranks[0])),
+        Category::FourOfAKind => format!("four {}", plural(ranks[0])),
+        Category::FullHouse => format!("full house, {} and {}", plural(ranks[0]), plural(ranks[1])),
+        Category::Flush => format!("{}-high flush", singular(ranks[0])),
+        Category::Straight => format!("{}-high straight", singular(ranks[0])),
+        Category::ThreeOfAKind => format!("three {}", plural(ranks[0])),
+        Category::TwoPair => format!("two pair, {} and {}", plural(ranks[0]), plural(ranks[1])),
+        Category::OnePair => format!("pair of {}", plural(ranks[0])),
+        Category::HighCard => format!("{} high", singular(ranks[0])),
+    }
+}
+
+/// The same inside a sentence: "a pair of aces".
+fn with_article(name: &HandName) -> String {
+    match name.category {
+        Category::FourOfAKind | Category::ThreeOfAKind | Category::TwoPair | Category::HighCard => {
+            called(name)
+        }
+        _ => a(&called(name)),
+    }
+}
+
+/// How many cards of the best five make its category, counted from the first. The rest are
+/// kickers.
+pub fn making(five: &BestFive) -> usize {
+    match five.category {
+        Category::HighCard => 0,
+        _ => five.cards.len() - five.kickers().len(),
+    }
+}
+
+fn singular(rank: Rank) -> &'static str {
+    match rank {
+        Rank::Two => "two",
+        Rank::Three => "three",
+        Rank::Four => "four",
+        Rank::Five => "five",
+        Rank::Six => "six",
+        Rank::Seven => "seven",
+        Rank::Eight => "eight",
+        Rank::Nine => "nine",
+        Rank::Ten => "ten",
+        Rank::Jack => "jack",
+        Rank::Queen => "queen",
+        Rank::King => "king",
+        Rank::Ace => "ace",
+    }
+}
+
+fn plural(rank: Rank) -> String {
+    match rank {
+        Rank::Six => "sixes".to_owned(),
+        _ => format!("{}s", singular(rank)),
+    }
+}
+
+fn suit(suit: Suit) -> &'static str {
+    match suit {
+        Suit::Clubs => "clubs",
+        Suit::Diamonds => "diamonds",
+        Suit::Hearts => "hearts",
+        Suit::Spades => "spades",
+    }
+}
+
+fn a(noun: &str) -> String {
+    let an = noun.starts_with(['a', 'e']);
+    format!("{} {noun}", if an { "an" } else { "a" })
+}
+
+fn capital(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    }
+}
+
+/// "one", "one and two", "one, two and three".
+fn all_of(parts: &[String]) -> String {
+    joined(parts, "and")
+}
+
+/// "one", "one or two", "one, two or three".
+fn any_of(parts: &[String]) -> String {
+    joined(parts, "or")
+}
+
+fn joined(parts: &[String], last_by: &str) -> String {
+    match parts {
+        [] => String::new(),
+        [only] => only.clone(),
+        [first @ .., last] => format!("{} {last_by} {last}", first.join(", ")),
+    }
+}

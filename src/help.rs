@@ -9,11 +9,13 @@ use crate::settlement::AwardedPot;
 use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
+mod next_card;
 mod possibilities;
 mod text;
 
+pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
-use possibilities::{beaten_by, improved_by};
+use possibilities::{beaten_by, helps_everyone, improved_by};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
@@ -127,6 +129,10 @@ pub struct MadeHand {
     /// The made hands a rival could have now that beat this one. The list is empty when none
     /// does. There is none once no rival holds concealed cards.
     pub beaten_by: Option<Vec<RivalHand>>,
+    /// What each next card could do, improvement or danger, as examples in the order help
+    /// offers them. There are none once no card is still to come, or once the member has
+    /// folded and has no lead or tie to lose.
+    pub next_cards: Option<NextCards>,
 }
 
 /// How one pair, three or four of the best five stands on the board.
@@ -164,6 +170,9 @@ pub struct Change {
     pub dropped_out: Vec<Card>,
     /// The category before the latest card, when that card changed it.
     pub category_before: Option<Category>,
+    /// The latest card made the best five stronger without the help of a private card, so
+    /// everyone can use it, as [`Improvement::everyone_can_use`] says of a card to come.
+    pub everyone_can_use: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,6 +322,8 @@ impl MadeHand {
             change: Change::of(own, board, &every),
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
             beaten_by: rival_conceals(view).then(|| beaten_by(best_five, own, board)),
+            next_cards: (card_to_come(view) && still_in(view))
+                .then(|| next_card::next_cards(&every, own, board)),
         })
     }
 }
@@ -349,6 +360,11 @@ fn card_to_come(view: &View) -> bool {
     view.board.len() < BettingRound::River.board_size() && still_in.count() > 1
 }
 
+/// Whether the member has not folded.
+fn still_in(view: &View) -> bool {
+    view.members[&view.seat].status != Status::Folded
+}
+
 fn rival_conceals(view: &View) -> bool {
     let members = view.dealt_in().into_iter();
     let mut rivals = members.filter(|(seat, _)| *seat != view.seat);
@@ -367,12 +383,14 @@ impl Change {
         let before = BestFive::every(own, earlier);
         let (best_five_before, best_five) = (before.first()?, &every[0]);
         let category = best_five_before.category;
+        let stronger = best_five.strength() > best_five_before.strength();
         Some(Change {
             latest: *latest,
-            stronger: best_five.strength() > best_five_before.strength(),
+            stronger,
             came_in: only_in(every, &before),
             dropped_out: only_in(&before, every),
             category_before: (category != best_five.category).then_some(category),
+            everyone_can_use: stronger && helps_everyone(*latest, own, board),
         })
     }
 }

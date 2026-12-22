@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::account::Account;
 use crate::between_hands::{BetweenHands, ChoicesBetweenHands, SubmissionBetweenHands};
-use crate::decision::{Cost, Refusal, Submission};
+use crate::decision::{Cost, Preview, Refusal, Submission};
 use crate::hand::Hand;
 use crate::positions::Positions;
 use crate::seed::Seed;
@@ -114,6 +114,31 @@ impl Evening {
             });
         }
         choices.cost_of(submission.action)
+    }
+
+    /// What committing the submission would cost and where the betting would stand after it, or
+    /// the refusal it would get. Changes nothing.
+    ///
+    /// It works from the public facts alone, so it is the same for every member who could ask.
+    pub fn preview(&self, submission: Submission) -> Result<Preview, Refusal> {
+        self.check(submission)?;
+        self.preview_at(submission)
+    }
+
+    /// The same for a decision of this evening that can be pending or long answered: what the
+    /// action would have cost then, and where the betting would then have stood. It works from
+    /// the public facts of that moment alone, so a look back at a decision learns nothing that
+    /// came later. Changes nothing.
+    pub fn preview_at(&self, submission: Submission) -> Result<Preview, Refusal> {
+        let Submission {
+            decision,
+            seat,
+            action,
+        } = submission;
+        let mut hands = self.hands.iter();
+        let hand = hands.find(|hand| hand.now().hand == decision.hand);
+        let hand = hand.ok_or(Refusal::NotThePendingDecision)?;
+        hand.preview_at(decision, seat, action)
     }
 
     /// Commits an action for the pending decision, with everything that follows from it up to

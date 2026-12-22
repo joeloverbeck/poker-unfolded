@@ -188,8 +188,16 @@ _Avoid_: Advice, coaching, hint
 **Private cards** that a rival could have, named in **help** as a possibility. It is never a statement about the cards anyone has, and it is two cards at most, unlike a **hand** or a **made hand**.
 _Avoid_: Hand, range
 
+**Improvement**:
+A possible next card on the **board** that strengthens a **member**’s **best five**, even if only by giving them a higher **kicker**.
+_Avoid_: Out, winning card
+
+**Danger**:
+A possible next card on the **board** that turns a **member**’s lead into a tie or a loss, or a tie into a loss, against the same possible **holding**. The same card can also be an **improvement**.
+_Avoid_: Bad card, losing card
+
 ### Checking the rules
 
 **Staged hand**:
-A **hand** whose cards and other **members**’ actions are fixed in advance to check rulings.
+A **hand** with the cards and the other **members**’ responses chosen in advance to check rulings or try different choices. Which response applies depends on the actions taken so far.
 _Avoid_: Scenario, tutorial

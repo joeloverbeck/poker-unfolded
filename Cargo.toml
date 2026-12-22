@@ -13,13 +13,30 @@ publish = false
 [dependencies]
 unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
 
-# The family's development tools, at the same revision, for `plant-fault` alone: the
-# example `plant-fault` runs it, to show that a test fails when what it guards is broken.
-# No test and nothing in `src/` uses them.
+# The family's development tools, at the same revision. The example `plant-fault` runs the tool
+# of that name, to show that a test fails when what it guards is broken. `tests/shared_tools.rs`
+# checks the shared revisions and the lockfile's Bevy with them. Nothing in `src/` uses them.
 [dev-dependencies]
 unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+
+# The game's clients are packages of their own, and the game depends on none of them. Without
+# `--workspace`, Cargo builds and tests the packages without a screen.
+[workspace]
+members = ["staged-hand", "window"]
+default-members = [".", "staged-hand"]
 
 # A sum of chips that does not fit stops the game, as it does in a debug build. Without this a
 # release build would wrap it round and carry on with the wrong number of chips.
 [profile.release]
 overflow-checks = true
+
+# Help names every next card and every holding a rival could have, and the game's tests ask for
+# it at every moment of many hands. Unoptimised that takes most of a minute, and with a little
+# optimisation a few seconds. Overflow checks and debug assertions stay on.
+[profile.dev.package.poker-unfolded]
+opt-level = 1
+
+# The family's repair to Bevy's graphics on the owner's card. A patch counts only in the
+# workspace's root manifest, and only the window's packages are built with it.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }

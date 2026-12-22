@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
-use crate::decision::{Action, Choices, Cost, Decision};
+use crate::decision::{Action, Choices, Cost, Decision, Preview, Refusal};
 use crate::facts::PublicFacts;
 use crate::positions::Positions;
 use crate::settlement::award;
@@ -68,6 +68,7 @@ impl Hand {
                 .as_ref()
                 .map(|_| ChoicesBetweenHands::with(members[&seat].stack)),
             decision: to_act.map(|seat| Decision { moment, seat }),
+            betting: facts.betting(),
             blinds: Blinds::HOUSE,
             button: facts.button,
             small_blind: facts.small_blind,
@@ -126,6 +127,27 @@ impl Hand {
         let seat = facts.to_act()?;
         let moment = self.now();
         Some((Decision { moment, seat }, facts.choices(seat)))
+    }
+
+    /// What `action` would have cost the member at `seat` at the decision of `moment`, pending
+    /// or answered, and where the betting would then have stood. It works from the public facts
+    /// of that moment alone.
+    pub(crate) fn preview_at(
+        &self,
+        moment: Moment,
+        seat: Seat,
+        action: Action,
+    ) -> Result<Preview, Refusal> {
+        let history = (moment.hand == self.number)
+            .then(|| self.history.get(..moment.position))
+            .flatten()
+            .ok_or(Refusal::NotThePendingDecision)?;
+        let facts = self.facts(history);
+        let deciding = facts.to_act().ok_or(Refusal::NotThePendingDecision)?;
+        if deciding != seat {
+            return Err(Refusal::NotThisMembersDecision { deciding });
+        }
+        facts.preview(seat, action)
     }
 
     /// Records the action and everything that follows from it, up to the next decision.

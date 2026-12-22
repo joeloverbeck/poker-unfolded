@@ -38,15 +38,16 @@ pub use best_five::{BestFive, Category, Difference, HandName};
 pub use between_hands::{
     BetweenHands, ChoicesBetweenHands, ClosedBetweenHands, SubmissionBetweenHands,
 };
-pub use cards::{Card, Rank, Suit};
+pub use cards::{Card, NotACard, Rank, Suit};
 pub use decision::{
-    Action, Call, Choice, Choices, ClosedBy, Cost, Decision, Refusal, Sizes, Submission,
-    WholeStackCall,
+    Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Decision, Outstanding, Preview,
+    Refusal, Sizes, Submission, WholeStackCall,
 };
 pub use evening::Evening;
 pub use help::{
-    Ahead, Change, Compared, Help, Holding, Improvement, MadeHand, MatchingRank, OrderOfHands,
-    Part, PlaceOnBoard, PrivateCard, PrivateCards, RivalHand, ShownRival, Standing, Unseen,
+    Against, Ahead, Change, Compared, Footing, Help, Holding, Improvement, MadeHand, MatchingRank,
+    NextCard, NextCards, OrderOfHands, Part, PlaceOnBoard, PrivateCard, PrivateCards, RivalHand,
+    ShownRival, Standing, Unseen,
 };
 pub use pots::{Pot, PotName, Return};
 pub use seed::{NoFreshSeed, Seed};

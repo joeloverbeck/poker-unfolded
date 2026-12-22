@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use poker_unfolded::{
     Account, Action, BestFive, Call, Card, Category, Choice, Cost, Evening, Event, Help, Moment,
-    Rank, Seat, Sizes, StagedDeal, StagedMember, StagedTable, Submission, Suit, View,
+    Seat, Sizes, StagedDeal, StagedMember, StagedTable, Submission, View,
 };
 
 pub const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
@@ -25,30 +25,8 @@ pub fn cards<const N: usize>(text: &str) -> [Card; N] {
 }
 
 fn card(text: &str) -> Card {
-    let rank = match text.chars().next() {
-        Some('2') => Rank::Two,
-        Some('3') => Rank::Three,
-        Some('4') => Rank::Four,
-        Some('5') => Rank::Five,
-        Some('6') => Rank::Six,
-        Some('7') => Rank::Seven,
-        Some('8') => Rank::Eight,
-        Some('9') => Rank::Nine,
-        Some('T') => Rank::Ten,
-        Some('J') => Rank::Jack,
-        Some('Q') => Rank::Queen,
-        Some('K') => Rank::King,
-        Some('A') => Rank::Ace,
-        _ => panic!("no rank in {text:?}"),
-    };
-    let suit = match text.chars().nth(1) {
-        Some('♣') => Suit::Clubs,
-        Some('♦') => Suit::Diamonds,
-        Some('♥') => Suit::Hearts,
-        Some('♠') => Suit::Spades,
-        _ => panic!("no suit in {text:?}"),
-    };
-    Card { rank, suit }
+    text.parse()
+        .unwrap_or_else(|_| panic!("{text:?} names no card"))
 }
 
 /// The 52 cards, from the twos up to the aces.
@@ -278,13 +256,13 @@ pub fn view_after(evening: &Evening, seat: Seat, event: &Event) -> View {
     evening.view_at(seat, moment).expect("a past moment")
 }
 
-/// Help without the two lists that name unseen cards on purpose. `help_possibilities` covers
-/// those.
+/// Help without the lists that name unseen cards on purpose. `help_possibilities` covers those.
 pub fn help_without_possibilities(view: &View) -> Help {
     let mut help = Help::of(view);
     if let Some(made) = &mut help.made_hand {
         made.improved_by = None;
         made.beaten_by = None;
+        made.next_cards = None;
     }
     help
 }

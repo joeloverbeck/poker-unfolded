@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cards::Card;
-use crate::decision::{Action, Call, Choice, Choices, ClosedBy, Cost, Sizes, WholeStackCall};
+use crate::decision::{
+    Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Outstanding, Preview, Refusal, Sizes,
+    WholeStackCall,
+};
 use crate::pots::{self, Pot, Return};
 use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
@@ -264,19 +267,77 @@ impl PublicFacts {
 
     /// The member who must decide now, if anyone must.
     pub(crate) fn to_act(&self) -> Option<Seat> {
+        let mut seats = self.decision_after.clockwise().into_iter();
+        seats.find(|seat| self.has_a_decision(*seat))
+    }
+
+    /// Whether the member at `seat` has a decision to come in this betting round, as things
+    /// stand.
+    fn has_a_decision(&self, seat: Seat) -> bool {
         if self.big_blind.is_none() || self.still_in().count() < 2 {
-            return None;
+            return false;
         }
         let several_funded = self.funded().count() > 1;
-        self.decision_after.clockwise().into_iter().find(|seat| {
-            self.members.get(seat).is_some_and(|member| {
-                let owes = member.commitment < self.target();
-                // Nobody could answer a bet from the only funded member, so that member is
-                // asked only to match what is already in.
-                let not_yet_asked = several_funded && !self.acted_on.contains_key(seat);
-                member.status == Status::In && (owes || not_yet_asked)
-            })
+        self.members.get(&seat).is_some_and(|member| {
+            let owes = member.commitment < self.target();
+            // Nobody could answer a bet from the only funded member, so that member is
+            // asked only to match what is already in.
+            let not_yet_asked = several_funded && !self.acted_on.contains_key(&seat);
+            member.status == Status::In && (owes || not_yet_asked)
         })
+    }
+
+    /// Where the betting stands, from the moment the blinds are in until the hand is settled.
+    pub(crate) fn betting(&self) -> Option<Betting> {
+        if self.big_blind.is_none() || self.settlement.is_some() {
+            return None;
+        }
+        if let Some(first) = self.to_act() {
+            // The rest follow clockwise from the pending decision.
+            let then = first.clockwise().into_iter().take(3);
+            let seats = std::iter::once(first).chain(then);
+            let outstanding = seats.filter(|seat| self.has_a_decision(*seat));
+            let outstanding = outstanding.map(|seat| Outstanding {
+                seat,
+                choices: self.choices(seat),
+            });
+            return Some(Betting::Decisions(outstanding.collect()));
+        }
+        let still_in: Vec<Seat> = self.still_in().map(|(seat, _)| seat).collect();
+        if let [seat] = still_in[..] {
+            return Some(Betting::Uncontested { seat });
+        }
+        let mut later = BettingRound::ON_THE_BOARD.into_iter();
+        let next = later.find(|later| *later > self.round);
+        Some(match next {
+            Some(next) if self.funded().count() > 1 => Betting::RoundOver { next },
+            _ => Betting::Over,
+        })
+    }
+
+    /// What `action` would cost the member at `seat` if the pending decision were theirs, and
+    /// where the betting would stand after it.
+    pub(crate) fn preview(&self, seat: Seat, action: Action) -> Result<Preview, Refusal> {
+        let cost = self.choices(seat).cost_of(action)?;
+        // An offered bet or raise always goes above the target.
+        let raises_target_by = match action {
+            Action::Bet { to } | Action::Raise { to } => Some(to - self.target()),
+            Action::Check | Action::Call | Action::Fold => None,
+        };
+        Ok(Preview {
+            cost,
+            betting: self.betting_after(seat, action, cost),
+            raises_target_by,
+        })
+    }
+
+    /// Where the betting would stand after the member at `seat` took `action` for `cost`.
+    fn betting_after(&self, seat: Seat, action: Action, cost: Cost) -> Betting {
+        let mut after = self.clone();
+        after.apply(&Event::Acted { seat, action, cost });
+        after
+            .betting()
+            .expect("an action leaves the hand unsettled")
     }
 
     /// What the member at `seat` may do if the pending decision is theirs.

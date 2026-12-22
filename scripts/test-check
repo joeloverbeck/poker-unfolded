@@ -26,15 +26,17 @@ cd -- "$scratch"
 
 restore_config() { cp -- "$scratch/original.toml" "$config"; }
 failures=0
+# Each case says how long it took, so that the slow ones can be found where a job has a limit.
 expect_check() {
-    local label=$1 expected=$2 diagnostic=${3:-} status=0
+    local label=$1 expected=$2 diagnostic=${3:-} status=0 started=$SECONDS
     "$checkout/scripts/check" > "$log" 2>&1 || status=$?
     if [[ $status != "$expected" ]] || { [[ -n $diagnostic ]] && ! grep -Fq -- "$diagnostic" "$log"; }; then
-        printf 'FAIL %s (expected exit %s, got %s)\n' "$label" "$expected" "$status" >&2
+        printf 'FAIL %s (expected exit %s, got %s, %s s)\n' "$label" "$expected" "$status" \
+            "$((SECONDS - started))" >&2
         cat "$log" >&2
         failures=$((failures + 1))
     else
-        printf 'PASS %s\n' "$label"
+        printf 'PASS %s (%s s)\n' "$label" "$((SECONDS - started))"
     fi
 }
 
@@ -216,6 +218,19 @@ for rules in house-rules worked-answers first-hand; do
     expect_check "changed $rules" 1 "docs/rules/$rules.md: FAILED"
     git -C "$checkout" checkout --quiet -- "docs/rules/$rules.md"
 done
+
+# The game must not come to depend on a client of its own. The lockfile follows the planted
+# manifest here, so that the check and not `--locked` refuses it.
+printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package poker-unfolded > /dev/null 2>&1)
+expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
+git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
+
+# When cargo tree cannot list what the game is built from, the check says so, and not that the
+# game is built from too much. A dependency the lockfile lacks makes `--locked` refuse.
+printf '\n[dependencies.missing]\npath = "missing"\n' >> "$checkout/Cargo.toml"
+expect_check 'what the game is built from cannot be listed' 1 'cargo tree cannot say what poker-unfolded is built from'
+git -C "$checkout" checkout --quiet -- Cargo.toml
 
 # ShellCheck catches style/warning defects under scripts/ even when caller SHELLCHECK_OPTS is set.
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "\140true\140"\n' > "$checkout/scripts/bad-shellcheck"

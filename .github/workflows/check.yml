@@ -27,12 +27,20 @@ jobs:
           echo "73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5  $archive" | sha256sum --check
           tar -xzf "$archive" lychee-x86_64-unknown-linux-musl/lychee
           echo "$RUNNER_TEMP/lychee-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
-      - name: Fetch the dependency that Cargo.lock pins
-        run: cargo fetch --locked
+      # The packages without a screen, on every platform. The window's Bevy stays out: its build
+      # does not fit in this job's five minutes. scripts/check says so when it passes, and
+      # scripts/check-window builds and tests the window on a developer's machine.
+      - name: Fetch what the game and the staged hand are built and tested from
+        run: >
+          cargo tree --locked --package poker-unfolded --package staged-hand
+          --all-features --target all > /dev/null
       # Offline from here on, as the README promises of a fetched checkout.
       - run: scripts/check
         env:
           CARGO_NET_OFFLINE: "true"
+      # The step above built the dependencies from nothing. This one builds only our own packages
+      # again, in its disposable checkout.
       - run: scripts/test-check
         env:
           CARGO_NET_OFFLINE: "true"
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target

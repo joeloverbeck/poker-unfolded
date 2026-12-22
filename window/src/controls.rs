@@ -1,0 +1,552 @@
+//! The owner's action area: Fold, Check or Call, Bet or Raise, and the amount of a wager.
+//! Nothing here places a wager but a press of one of the three buttons.
+//!
+//! The buttons stay where they are for the whole hand. At the owner's decision each one submits
+//! its action, a closed raise too. While someone else decides they show which action was placed,
+//! and a press on them still goes to the game, which refuses it. So a press that comes twice,
+//! late or out of turn is answered where the owner is looking.
+
+use bevy::prelude::*;
+use poker_unfolded::{Action, Choice, Choices, Event, Status};
+use staged_hand::{Next, YOU};
+
+use crate::art::{
+    self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
+};
+use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
+use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
+use crate::words as say;
+
+/// The box that the amount field fills. The field itself outlives every redrawing, so that
+/// typing in it is never cut off.
+pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
+
+pub fn controls(parent: &mut Parent, table: &Table) {
+    let view = table.view();
+    let looking_back = table.looking_back().is_some();
+    let (line, ink) = match &table.refusal {
+        // A refusal belongs to the live moment, and waits there.
+        Some(why) if !looking_back => (why.clone(), CORAL_WORDS),
+        _ => (situation(table), WHITE),
+    };
+    let bold = set(32.0, 700, ink);
+    let gold = set(32.0, 900, GOLD);
+    let place = Node {
+        height: Val::Auto,
+        ..at(2068.0, 1448.0, 980.0, 0.0)
+    };
+    paragraph(parent, place, bold, gold, None, &line);
+
+    match (table.next(), table.choices(), view.decision) {
+        (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
+        (Next::HandOver, ..) => watching(parent, table),
+        (_, Some(choices), Some(decision)) => {
+            let to_decide = ToDecide {
+                table,
+                choices,
+                decision: table.asked(decision.moment),
+            };
+            to_decide.draw(parent);
+        }
+        _ => watching(parent, table),
+    }
+}
+
+/// Whose decision it is, or what the hand waits for. Once it is over, where to go from here.
+fn situation(table: &Table) -> String {
+    let view = table.view();
+    match (table.looking_back(), table.next()) {
+        (None, Next::HandOver) if table.leaving => {
+            "The hand is over. You are leaving: Leave is at the top right.".to_owned()
+        }
+        (None, Next::HandOver) => {
+            "The hand is over. Play again or leave, at the top right.".to_owned()
+        }
+        _ => say::situation(view, table.next()),
+    }
+}
+
+/// What the last public event settled: chips that went back, or a pot and why it went where
+/// it did.
+fn settling(view: &poker_unfolded::View) -> Option<String> {
+    match view.history.last()? {
+        Event::Returned(back) => Some(say::came_back(view, back)),
+        Event::PotAwarded(pot) => Some(say::awarded(view, pot)),
+        _ => None,
+    }
+}
+
+// ---- While the owner decides nothing ----
+
+fn watching(parent: &mut Parent, table: &Table) {
+    let view = table.view();
+    if let Some(settled) = settling(view) {
+        let place = Node {
+            height: Val::Auto,
+            ..at(2068.0, 1500.0, 950.0, 0.0)
+        };
+        let (set_, gold) = (set(26.0, 600, LILAC).line(34.0), set(26.0, 900, GOLD));
+        paragraph(parent, place, set_, gold, None, &settled);
+        return;
+    }
+    let own = &view.members[&YOU];
+    let looking_back = table.looking_back().is_some();
+    // An action shown as placed belongs to this betting round. A new round starts afresh.
+    let last = table.placed().filter(|last| {
+        let since = view.history[last.decision.moment.position..].iter();
+        !since
+            .into_iter()
+            .any(|event| matches!(event, Event::BoardDealt { .. }))
+    });
+    let done = match own.status {
+        Status::Folded => Some(say::folded(view)),
+        Status::AllIn => {
+            Some("All your chips are in. You have no more choices in this hand.".to_owned())
+        }
+        Status::In if say::betting_is_over(view) => {
+            Some("There is no more betting, so you have no more choices in this hand.".to_owned())
+        }
+        Status::In => None,
+    };
+    if let Some(done) = done {
+        let x = match last {
+            Some(last) => {
+                already_placed(parent, 2064.0, &last);
+                2436.0
+            }
+            None => 2068.0,
+        };
+        let place = Node {
+            height: Val::Auto,
+            ..at(x, 1504.0, 3030.0 - x, 0.0)
+        };
+        let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
+        let text = match looking_back {
+            true => done,
+            false => format!("{done} Continue to watch it."),
+        };
+        paragraph(parent, place, set_, gold, None, &text);
+        return;
+    }
+
+    // Once the game says that someone has set a target in this round, there is something to
+    // call and to raise.
+    let wager = not_open(table);
+    let not_now = [
+        (ButtonPlace::Fold, "Fold", Action::Fold),
+        match view.target_set_by {
+            Some(_) => (ButtonPlace::Middle, "Call", Action::Call),
+            None => (ButtonPlace::Middle, "Check", Action::Check),
+        },
+        match wager {
+            Action::Raise { .. } => (ButtonPlace::Wager, "Raise", wager),
+            _ => (ButtonPlace::Wager, "Bet", wager),
+        },
+    ];
+    for (place, title, action) in not_now {
+        match &last {
+            Some(last) if ButtonPlace::of(last.action) == place => {
+                already_placed(parent, place.place().0, last);
+            }
+            _ => {
+                // The decision on show is someone else's, or nobody's.
+                let decision = view.decision.map_or(view.moment, |it| it.moment);
+                let decision = table.asked(decision);
+                let press = pressed(place.not_now(), Press::Act { decision, action });
+                button(parent, place.place(), &closed(), (title, "not now"), press);
+            }
+        }
+    }
+    let text = match (looking_back, view.big_blind) {
+        (true, _) => LOOKING_BACK,
+        (false, Some(_)) => "This is not your decision. Continue to see what happens next.",
+        (false, None) => "Your choices open at your decision. Continue to see what happens next.",
+    };
+    under(parent, text);
+}
+
+/// Under the buttons while the owner looks back at an earlier moment.
+const LOOKING_BACK: &str =
+    "You are looking back at an earlier moment. Nothing you press here is placed.";
+
+/// The button of an action that the game has taken. It still submits that action for that
+/// decision, so the game can say that it counts once.
+fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
+    let (_, width) = ButtonPlace::of(last.action).place();
+    let look = Look {
+        fill: NAVY,
+        stroke: 4.0,
+        line: GOLD,
+        title: WHITE,
+        note: set(28.0, 800, GOLD),
+        glows: false,
+    };
+    let (title, note) = match last.action {
+        Action::Fold => ("Fold".to_owned(), "placed".to_owned()),
+        Action::Check => ("Check".to_owned(), "placed".to_owned()),
+        Action::Call => (
+            format!("Call {}", last.cost.to_add),
+            format!("{} in \u{b7} placed", last.cost.total),
+        ),
+        Action::Bet { to } => ("Bet".to_owned(), format!("to {to} \u{b7} placed")),
+        Action::Raise { to } => ("Raise".to_owned(), format!("to {to} \u{b7} placed")),
+    };
+    let press = Press::Act {
+        decision: last.decision,
+        action: last.action,
+    };
+    let press = pressed("placed", press);
+    button(parent, (x, width), &look, (&title, &note), press);
+}
+
+fn stop(parent: &mut Parent, text: &str) {
+    let sign = Node {
+        padding: UiRect::all(px(20)),
+        ..at(2064.0, 1504.0, 952.0, 208.0)
+    };
+    parent
+        .spawn(shape(
+            sign,
+            30.0,
+            art::over(NEAR_EDGE, NAVY, 0.94),
+            4.0,
+            CORAL,
+        ))
+        .with_children(|sign| {
+            let (set_, gold) = (set(28.0, 600, WHITE).line(38.0), set(28.0, 900, GOLD));
+            paragraph(sign, Node::default(), set_, gold, None, text);
+        });
+}
+
+// ---- At the owner's decision ----
+
+struct ToDecide<'a> {
+    table: &'a Table,
+    choices: &'a Choices,
+    decision: Asked,
+}
+
+impl ToDecide<'_> {
+    fn act(&self, action: Action) -> Press {
+        Press::Act {
+            decision: self.decision,
+            action,
+        }
+    }
+
+    /// At an earlier moment the buttons are drawn as they were, but in the look of a closed
+    /// one: nothing pressed there is placed.
+    fn look(&self, look: Look) -> Look {
+        match self.table.looking_back() {
+            Some(_) => closed(),
+            None => look,
+        }
+    }
+
+    fn draw(&self, parent: &mut Parent) {
+        let fold = Look {
+            fill: WHITE,
+            stroke: 4.0,
+            line: NAVY,
+            title: NAVY,
+            note: set(28.0, 700, FOLDED),
+            glows: false,
+        };
+        let keep = format!("keep {}", self.choices.fold.left);
+        let press = pressed("fold", self.act(Action::Fold));
+        let fold = self.look(fold);
+        button(
+            parent,
+            ButtonPlace::Fold.place(),
+            &fold,
+            ("Fold", &keep),
+            press,
+        );
+
+        // One of the two is always open: a member owes something or owes nothing.
+        let coral = Look {
+            fill: CORAL,
+            stroke: 4.0,
+            line: WHITE,
+            title: WHITE,
+            note: set(28.0, 800, WHITE),
+            glows: true,
+        };
+        let coral = self.look(coral);
+        let place = ButtonPlace::Middle.place();
+        if let Choice::Offered(call) = &self.choices.call {
+            let title = format!("Call {}", call.cost.to_add);
+            let note = format!("{} in \u{b7} {} left", call.cost.total, call.cost.left);
+            let press = pressed("call", self.act(Action::Call));
+            button(parent, place, &coral, (&title, &note), press);
+        }
+        if let Choice::Offered(cost) = &self.choices.check {
+            let note = format!("free \u{b7} {} left", cost.left);
+            let press = pressed("check", self.act(Action::Check));
+            button(parent, place, &coral, ("Check", &note), press);
+        }
+        self.wager(parent);
+    }
+
+    fn wager(&self, parent: &mut Parent) {
+        let Some((wager, sizes)) = self.table.wager() else {
+            self.no_raise(parent);
+            return;
+        };
+        if self.table.looking_back().is_some() {
+            self.sizes_then(parent, wager, sizes);
+            return;
+        }
+        // The still draws an open raise nowhere: coral acts, so it has the coral line, and only
+        // the call is filled.
+        let open = Look {
+            fill: NAVY,
+            stroke: 4.0,
+            line: CORAL,
+            title: WHITE,
+            note: set(28.0, 800, WHITE),
+            glows: false,
+        };
+        let (name, title) = match wager {
+            Wager::Bet => ("bet", "Bet"),
+            Wager::Raise => ("raise", "Raise"),
+        };
+        let (note, told) = match self.table.preview() {
+            Some(Ok(preview)) => {
+                let cost = preview.cost;
+                let adds = format!("adds {}", cost.to_add);
+                let told = match (wager, preview.raises_target_by) {
+                    (Wager::Raise, Some(by)) => format!("by {by} \u{b7} {adds}"),
+                    _ => adds,
+                };
+                (format!("to {} \u{b7} {} left", cost.total, cost.left), told)
+            }
+            Some(Err(refusal)) => (
+                "not this amount".to_owned(),
+                crate::paint::plain(&say::judged(self.table.view(), YOU, refusal)),
+            ),
+            None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
+        };
+        let press = Press::Wager {
+            decision: self.decision,
+            wager,
+        };
+        let press = pressed(name, press);
+        button(
+            parent,
+            ButtonPlace::Wager.place(),
+            &open,
+            (title, &note),
+            press,
+        );
+
+        let (least, most) = (sizes.least.total, sizes.most.total);
+        let now = self.table.total().unwrap_or(least);
+        let step = |to: Option<u32>| Press::Amount(to.unwrap_or(now).clamp(least, most));
+        let (y, height) = (FIELD.1, FIELD.3);
+        let pill = |parent: &mut Parent, name, x, width, text: &str, press| {
+            let node = centred(at(x, y, width, height));
+            parent
+                .spawn(glass(node, height / 2.0, (NEAR_EDGE, 0.8), (2.0, 0.4)))
+                .insert(pressed(name, press))
+                .with_children(|pill| placed(pill, set(27.0, 700, WHITE), text));
+        };
+        let edge = |total: u32| Press::Amount(total);
+        pill(
+            parent,
+            "least",
+            2064.0,
+            160.0,
+            &format!("Least {least}"),
+            edge(least),
+        );
+        pill(
+            parent,
+            "less",
+            2234.0,
+            58.0,
+            "\u{2212}",
+            step(now.checked_sub(1)),
+        );
+        parent.spawn(shape(
+            at(FIELD.0, y, FIELD.2, height),
+            12.0,
+            DEEP_NAVY,
+            3.0,
+            GOLD,
+        ));
+        pill(parent, "more", 2462.0, 58.0, "+", step(now.checked_add(1)));
+        pill(
+            parent,
+            "most",
+            2530.0,
+            178.0,
+            &format!("Most {most}"),
+            edge(most),
+        );
+        words(parent, 2724.0, y + 12.0, set(25.0, 700, LILAC), told);
+    }
+
+    /// A bet or a raise as it was offered at an earlier moment: its range, and nothing to size.
+    fn sizes_then(&self, parent: &mut Parent, wager: Wager, sizes: poker_unfolded::Sizes) {
+        let (name, title) = match wager {
+            Wager::Bet => ("bet", "Bet"),
+            Wager::Raise => ("raise", "Raise"),
+        };
+        let (least, most) = (sizes.least.total, sizes.most.total);
+        let note = format!("to {least}\u{2013}{most}");
+        let press = Press::Wager {
+            decision: self.decision,
+            wager,
+        };
+        let press = pressed(name, press);
+        button(
+            parent,
+            ButtonPlace::Wager.place(),
+            &closed(),
+            (title, &note),
+            press,
+        );
+        under(parent, LOOKING_BACK);
+    }
+
+    /// A raise that the rules close, with the reason, or with what a call for the whole stack
+    /// is for, which leaves nothing to raise with.
+    fn no_raise(&self, parent: &mut Parent) {
+        let press = pressed("closed raise", self.act(not_open(self.table)));
+        let words = ("Raise", "not open");
+        button(parent, ButtonPlace::Wager.place(), &closed(), words, press);
+        let view = self.table.view();
+        let whole_stack = match &self.choices.call {
+            Choice::Offered(call) => call.whole_stack.as_ref(),
+            Choice::Closed(_) => None,
+        };
+        match (whole_stack, &self.choices.raise) {
+            (Some(all_in), _) => {
+                let text = format!("This call is all-in. {}", say::all_in_for(view, all_in));
+                under(parent, &text);
+            }
+            (None, Choice::Closed(rule)) => {
+                under(
+                    parent,
+                    &format!("No raise. {}", say::why_closed(view, YOU, *rule)),
+                );
+            }
+            (None, Choice::Offered(_)) => {}
+        }
+    }
+}
+
+/// The bet or the raise that a press asks for where none is offered: a raise once the game says
+/// that someone has set a target in this round, a bet before. The game refuses it for whose
+/// decision it is, or for the rule that closes it, before any amount counts, so it asks for the
+/// target as it stands.
+fn not_open(table: &Table) -> Action {
+    let view = table.view();
+    match view.target_set_by {
+        Some(_) => Action::Raise { to: view.target },
+        None => Action::Bet { to: view.target },
+    }
+}
+
+// ---- The buttons ----
+
+/// Where one of the three buttons stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ButtonPlace {
+    Fold,
+    /// Check or Call.
+    Middle,
+    /// Bet or Raise.
+    Wager,
+}
+
+impl ButtonPlace {
+    fn of(action: Action) -> Self {
+        match action {
+            Action::Fold => ButtonPlace::Fold,
+            Action::Check | Action::Call => ButtonPlace::Middle,
+            Action::Bet { .. } | Action::Raise { .. } => ButtonPlace::Wager,
+        }
+    }
+
+    /// Its left edge and its width.
+    fn place(self) -> (f32, f32) {
+        match self {
+            ButtonPlace::Fold => (2064.0, 270.0),
+            ButtonPlace::Middle => (2350.0, 350.0),
+            ButtonPlace::Wager => (2716.0, 300.0),
+        }
+    }
+
+    fn not_now(self) -> &'static str {
+        match self {
+            ButtonPlace::Fold => "fold, not now",
+            ButtonPlace::Middle => "check or call, not now",
+            ButtonPlace::Wager => "bet or raise, not now",
+        }
+    }
+}
+
+/// The look of one of the three buttons.
+struct Look {
+    fill: Color,
+    stroke: f32,
+    line: Color,
+    title: Color,
+    note: Type,
+    glows: bool,
+}
+
+fn closed() -> Look {
+    let under = art::mixed(NEAR_EDGE, NAVY, 0.6);
+    Look {
+        fill: art::over(NEAR_EDGE, NAVY, 0.6),
+        stroke: 3.0,
+        line: art::over(under, WHITE, 0.33),
+        title: GREY_LILAC,
+        note: set(28.0, 700, GREY_LILAC),
+        glows: false,
+    }
+}
+
+/// At most two lines under the buttons.
+fn under(parent: &mut Parent, text: &str) {
+    let place = Node {
+        height: Val::Auto,
+        ..at(2068.0, 1652.0, 950.0, 0.0)
+    };
+    let set_ = set(25.0, 600, LILAC).line(32.0);
+    paragraph(parent, place, set_, set(25.0, 900, GOLD), None, text);
+}
+
+fn button(
+    parent: &mut Parent,
+    (x, width): (f32, f32),
+    look: &Look,
+    (title, note): (&str, &str),
+    press: impl Bundle,
+) {
+    let glow = match look.glows {
+        true => vec![glow(28.0, CORAL)],
+        false => Vec::new(),
+    };
+    let node = at(x, 1504.0, width, 136.0);
+    parent
+        .spawn((
+            shape(node, 30.0, look.fill, look.stroke, look.line),
+            BoxShadow(glow),
+        ))
+        .insert(press)
+        .with_children(|button| {
+            let inset = 32.0 - look.stroke;
+            words(
+                button,
+                inset,
+                8.0 - look.stroke,
+                set(56.0, 900, look.title),
+                title,
+            );
+            words(button, inset + 2.0, 84.0 - look.stroke, look.note, note);
+        });
+}

@@ -16,12 +16,15 @@
 mod across_hands;
 mod button_and_blinds;
 mod buy_ins_and_departures;
+mod cards;
+mod decisions_to_come;
 mod detector;
 mod evenings;
 mod help;
 mod help_between_hands;
 mod help_costs_and_awards;
 mod help_from_a_view;
+mod help_next_card;
 mod help_possibilities;
 mod help_text;
 mod key_hands;

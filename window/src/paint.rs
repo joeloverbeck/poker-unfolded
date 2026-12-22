@@ -1,0 +1,383 @@
+//! How the window sets type and shapes. Every place and size is in the pixels of the chosen
+//! still, 3072 by 1728, which the window scales to its own size.
+
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::PointerScroll;
+use bevy::prelude::*;
+use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
+use poker_unfolded::Card;
+
+use crate::art::{self, Art};
+
+pub const STILL: Vec2 = Vec2::new(3072.0, 1728.0);
+
+pub type Parent<'a> = ChildSpawnerCommands<'a>;
+
+/// How words are set.
+#[derive(Clone, Copy)]
+pub struct Type {
+    pub size: f32,
+    pub weight: u16,
+    pub colour: Color,
+    pub spacing: f32,
+    /// The distance from one line to the next.
+    pub line: f32,
+}
+
+/// Nunito in one of the still's weights: 900 is Black, 800 ExtraBold, 700 Bold, 600 SemiBold.
+pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
+    Type {
+        size,
+        weight,
+        colour,
+        spacing: 0.0,
+        line: size * 1.364,
+    }
+}
+
+impl Type {
+    pub const fn spaced(self, spacing: f32) -> Self {
+        Self { spacing, ..self }
+    }
+
+    pub const fn line(self, line: f32) -> Self {
+        Self { line, ..self }
+    }
+
+    pub fn font(self) -> impl Bundle {
+        (
+            TextFont {
+                font: FontSource::family(art::FACE),
+                font_size: FontSize::Px(self.size),
+                weight: FontWeight(self.weight),
+                ..default()
+            },
+            TextColor(self.colour),
+            LetterSpacing::Px(self.spacing),
+            LineHeight::Px(self.line),
+        )
+    }
+}
+
+/// A box at a place.
+pub fn at(x: f32, y: f32, width: f32, height: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: px(x),
+        top: px(y),
+        width: px(width),
+        height: px(height),
+        ..default()
+    }
+}
+
+/// One line of words, from its top left corner.
+pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<String>) {
+    parent.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(y),
+            ..default()
+        },
+        Text::new(words),
+        TextLayout::no_wrap(),
+        set.font(),
+        Pickable::IGNORE,
+    ));
+}
+
+/// Words that wrap within `width`. What stands between asterisks is a number of chips, in
+/// `gold`. `opening` goes first, in a type of its own.
+pub fn paragraph(
+    parent: &mut Parent,
+    node: Node,
+    set: Type,
+    gold: Type,
+    opening: Option<(&str, Type)>,
+    words: &str,
+) {
+    parent
+        .spawn((node, Text::default(), set.font(), Pickable::IGNORE))
+        .with_children(|text| {
+            if let Some((opening, own)) = opening {
+                text.spawn((TextSpan::new(opening), own.line(set.line).font()));
+            }
+            for (index, part) in words.split('*').enumerate() {
+                let own = if index % 2 == 1 { gold } else { set };
+                if !part.is_empty() {
+                    text.spawn((TextSpan::new(part), own.line(set.line).font()));
+                }
+            }
+        });
+}
+
+/// The words without the marks around their numbers.
+pub fn plain(words: &str) -> String {
+    words.replace('*', "")
+}
+
+/// A rounded shape with a line around it.
+pub fn shape(node: Node, radius: f32, fill: Color, stroke: f32, line: Color) -> impl Bundle {
+    (
+        Node {
+            border: UiRect::all(px(stroke)),
+            border_radius: BorderRadius::all(px(radius)),
+            ..node
+        },
+        BackgroundColor(fill),
+        BorderColor::all(line),
+        Pickable::IGNORE,
+    )
+}
+
+/// A shape of navy glass on `ground`, with a line of white glass around it.
+pub fn glass(
+    node: Node,
+    radius: f32,
+    (ground, alpha): (Color, f32),
+    (stroke, line): (f32, f32),
+) -> impl Bundle {
+    let fill = art::over(ground, art::NAVY, alpha);
+    let under = art::mixed(ground, art::NAVY, alpha);
+    let line = art::over(under, art::WHITE, line);
+    shape(node, radius, fill, stroke, line)
+}
+
+/// A place on the felt where a card is still to come.
+pub fn empty_place(node: Node, radius: f32) -> impl Bundle {
+    let (dark, pale) = (
+        Color::srgb_u8(0x08, 0x3b, 0x40),
+        Color::srgb_u8(0xd6, 0xff, 0xf7),
+    );
+    let fill = art::over(art::FELT, dark, 0.33);
+    let line = art::over(art::mixed(art::FELT, dark, 0.33), pale, 0.4);
+    shape(node, radius, fill, 4.0, line)
+}
+
+/// A node whose one line of words stands in its middle.
+pub fn centred(node: Node) -> Node {
+    Node {
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        ..node
+    }
+}
+
+/// Words that a [`centred`] box or a column places.
+pub fn placed(parent: &mut Parent, set: Type, words: impl Into<String>) {
+    parent.spawn((
+        Text::new(words),
+        TextLayout::no_wrap(),
+        set.font(),
+        Pickable::IGNORE,
+    ));
+}
+
+pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {
+    parent.spawn((node, ImageNode::new(image), Pickable::IGNORE));
+}
+
+pub fn shadow(down: f32, blur: f32, colour: Color) -> ShadowStyle {
+    ShadowStyle {
+        color: colour,
+        x_offset: px(0),
+        y_offset: px(down),
+        spread_radius: px(0),
+        blur_radius: px(blur),
+    }
+}
+
+/// Light around a shape that counts. The still draws it wider and at 0.6, and it looks
+/// the same: see `art::over`.
+pub fn glow(blur: f32, colour: Color) -> ShadowStyle {
+    shadow(0.0, blur * 0.7, colour.with_alpha(0.28))
+}
+
+// ---- Cards ----
+
+/// How a card is drawn at one size. The pips' numbers are their size and place.
+pub struct Face {
+    width: f32,
+    height: f32,
+    radius: f32,
+    rank: (f32, Vec2),
+    small_pip: Option<(f32, Vec2)>,
+    pip: (f32, Vec2),
+    drop: f32,
+}
+
+pub const ON_THE_BOARD: Face = Face {
+    width: 170.0,
+    height: 238.0,
+    radius: 20.0,
+    rank: (96.0, Vec2::new(18.0, -12.0)),
+    small_pip: Some((44.0, Vec2::new(22.0, 106.0))),
+    pip: (94.0, Vec2::new(64.0, 130.0)),
+    drop: 12.0,
+};
+
+pub const YOURS: Face = Face {
+    width: 230.0,
+    height: 322.0,
+    radius: 26.0,
+    rank: (126.0, Vec2::new(22.0, -16.0)),
+    small_pip: Some((58.0, Vec2::new(28.0, 138.0))),
+    pip: (126.0, Vec2::new(90.0, 180.0)),
+    drop: 14.0,
+};
+
+pub const SMALL: Face = Face {
+    width: 76.0,
+    height: 106.0,
+    radius: 12.0,
+    rank: (46.0, Vec2::new(8.0, -8.0)),
+    small_pip: None,
+    pip: (38.0, Vec2::new(32.0, 58.0)),
+    drop: 0.0,
+};
+
+/// A rival's revealed card: the small card at the size of the card backs.
+pub const SHOWN: Face = Face {
+    width: 90.0,
+    height: 126.0,
+    radius: 14.0,
+    rank: (54.0, Vec2::new(10.0, -9.0)),
+    small_pip: None,
+    pip: (45.0, Vec2::new(38.0, 69.0)),
+    drop: 0.0,
+};
+
+pub const IN_HELP: Face = Face {
+    width: 150.0,
+    height: 210.0,
+    radius: 18.0,
+    rank: (84.0, Vec2::new(16.0, -10.0)),
+    small_pip: None,
+    pip: (84.0, Vec2::new(56.0, 112.0)),
+    drop: 0.0,
+};
+
+/// The line around a card, and whether it glows.
+#[derive(Clone, Copy)]
+pub struct Edge {
+    pub width: f32,
+    pub colour: Color,
+    pub glow: f32,
+}
+
+pub const fn edge(width: f32, colour: Color) -> Edge {
+    Edge {
+        width,
+        colour,
+        glow: 0.0,
+    }
+}
+
+pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: Card, edge: Edge) {
+    let mut shadows = Vec::new();
+    if edge.glow > 0.0 {
+        shadows.push(glow(edge.glow, edge.colour));
+    }
+    if face.drop > 0.0 {
+        shadows.push(shadow(8.0, face.drop, Color::BLACK.with_alpha(0.47)));
+    }
+    let colour = art::suit_colour(card.suit);
+    let inside = |(size, at): (f32, Vec2)| (size, at - Vec2::splat(edge.width));
+    parent
+        .spawn((
+            shape(
+                self::at(x, y, face.width, face.height),
+                face.radius,
+                art::WHITE,
+                edge.width,
+                edge.colour,
+            ),
+            BoxShadow(shadows),
+        ))
+        .with_children(|card_face| {
+            // Places inside a box count from inside its line.
+            let (size, at) = inside(face.rank);
+            words(
+                card_face,
+                at.x,
+                at.y,
+                set(size, 900, colour),
+                crate::words::rank_mark(card.rank),
+            );
+            for (size, at) in face.small_pip.into_iter().chain([face.pip]).map(inside) {
+                picture(
+                    card_face,
+                    self::at(at.x, at.y, size, size),
+                    art.pip(card.suit),
+                );
+            }
+        });
+}
+
+// ---- Scrolling ----
+
+/// How far a panel that scrolls holds more than it shows, in the still's pixels.
+pub fn hidden(node: &ComputedNode) -> f32 {
+    (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor()
+}
+
+/// Where a panel scrolled to `from` comes to after a turn of the wheel, whose notch moves it by
+/// one `line`. It stays within what the panel holds.
+pub fn scrolled(from: f32, node: &ComputedNode, turned: &PointerScroll, line: f32) -> f32 {
+    let line = match turned.unit {
+        MouseScrollUnit::Line => line,
+        MouseScrollUnit::Pixel => 1.0,
+    };
+    let hidden = hidden(node);
+    (from.min(hidden) - turned.y * line).clamp(0.0, hidden)
+}
+
+// ---- Chips ----
+
+/// How far a chip stands above the one under it.
+const RISE: f32 = 16.0;
+
+/// The most chips in one stack.
+const TALLEST: usize = 4;
+
+/// A stack of chips that stands for an amount, from the place of its lowest chip up. The
+/// number beside it is the amount. The stack only grows with it: the largest chips that fit
+/// the amount, four at most.
+pub fn chips(parent: &mut Parent, art: &Art, x: f32, y: f32, amount: u32) {
+    for (index, chip) in stack_for(art, amount).into_iter().take(TALLEST).enumerate() {
+        let y = y - RISE * index as f32;
+        picture(parent, at(x, y, 96.0, 72.0), chip);
+    }
+}
+
+/// The pot's chips, in the two overlapping stacks of the still.
+pub fn pot_chips(parent: &mut Parent, art: &Art, amount: u32) {
+    let chips = stack_for(art, amount);
+    for (index, chip) in chips.into_iter().take(2 * TALLEST - 1).enumerate() {
+        let (x, y) = if index < TALLEST {
+            (2050.0, 1276.0 - RISE * index as f32)
+        } else {
+            (2136.0, 1290.0 - RISE * (index - TALLEST) as f32)
+        };
+        picture(parent, at(x, y, 96.0, 72.0), chip);
+    }
+}
+
+fn stack_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {
+    let chips = &art.chips;
+    let kinds = [
+        (50, &chips.blue),
+        (10, &chips.coral),
+        (5, &chips.gold),
+        (1, &chips.cream),
+    ];
+    let mut stack = Vec::new();
+    for (worth, chip) in kinds {
+        while amount >= worth && stack.len() < 2 * TALLEST {
+            stack.push(chip.clone());
+            amount -= worth;
+        }
+    }
+    stack
+}
