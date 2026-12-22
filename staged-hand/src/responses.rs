@@ -55,7 +55,7 @@ fn bram(view: &View, choices: &Choices) -> Action {
     all_in(choices).unwrap_or(Action::Call)
 }
 
-/// She stays for a fair price, and opens the flop when nobody else does.
+/// She stays when a call is cheap, and opens the flop when nobody else does.
 fn calla(view: &View, choices: &Choices) -> Action {
     if let Choice::Offered(_) = choices.bet
         && view.round == BettingRound::Flop
@@ -74,7 +74,7 @@ fn calla(view: &View, choices: &Choices) -> Action {
     if pays { Action::Call } else { Action::Fold }
 }
 
-/// He looks at the flop for the price of the big blind and lets it go at the first bet. Only a
+/// He looks at the flop for a call of the big blind and lets it go at the first bet. Only a
 /// raise above 100 before the flop makes him put everything in.
 fn dorn(view: &View, choices: &Choices) -> Action {
     if is_free(choices) {
