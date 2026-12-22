@@ -4,9 +4,9 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 fail() { printf 'check: %s\n' "$*" >&2; exit 1; }
-# Prevent caller environment options from altering Info-ZIP's output or matching behavior.
-unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
-for tool in cargo git jq lychee od sha256sum unzip; do
+# Prevent caller environment options from altering Info-ZIP or ShellCheck behavior.
+unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT SHELLCHECK_OPTS
+for tool in cargo git jq lychee od sha256sum shellcheck unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
 
@@ -220,6 +220,11 @@ for file in art/fonts/*; do
     awk -v name="$name" '$2 == name { found = 1 } END { exit !found }' art/fonts/SHA256SUMS ||
         fail "$file: add its digest to art/fonts/SHA256SUMS"
 done
+
+# Every file under scripts/ is a Bash script; lint them all before compiling Rust.
+git ls-files -z --deduplicate --cached --others --exclude-standard -- scripts |
+    xargs -0 -r shellcheck --norc -x -S style -- ||
+    fail 'shellcheck found issues under scripts/'
 
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
