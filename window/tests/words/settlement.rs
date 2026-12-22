@@ -74,6 +74,12 @@ fn each_worked_pot_says_who_paid_who_could_win_and_why_it_went_where_it_did() {
         &["You and Calla could win it", "exact tie", "68 each"],
     );
     expect(side, &["two pair, aces and sixes", "king"]);
+    // play.md: "Explain that the king is the kicker, the side card that could break a tie, and
+    // here it is shared."
+    expect(
+        side,
+        &["the king as the kicker", "could break a tie", "shared"],
+    );
     expect(main, &["main pot, 98", "32 each from you, Bram and Calla"]);
     expect(main, &["2 from Dorn, who folded"]);
     expect(main, &["You, Bram and Calla could win it", "98 to Bram"]);
@@ -124,6 +130,7 @@ fn the_best_fives_shown_are_compared_board_by_board() {
         &["On the turn", "A A K J", "your nine beats Calla’s eight"],
     );
     expect(calla, &["On the river", "exact tie", "A A 6 6 K"]);
+    expect(calla, &["the king as the kicker", "shared"]);
     let bram = said.iter().find(|it| it.contains("Bram")).expect("Bram");
     expect(bram, &["On the river", "Bram has three sixes (6 6 6 A K)"]);
     expect(bram, &["three of a kind ranks above two pair"]);

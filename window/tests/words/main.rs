@@ -6,6 +6,7 @@
 //! "author-derived" with the rule of `docs/rules/house-rules.md` it follows from.
 
 mod choices;
+mod could_change;
 mod finish;
 mod made_hand;
 mod private_cards;

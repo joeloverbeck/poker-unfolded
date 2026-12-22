@@ -188,15 +188,27 @@ fn beats(
 /// Members whose best fives tie exactly, the kickers included.
 fn tie(view: &View, seats: &[Seat], five: &BestFive) -> String {
     let all: Vec<String> = seats.iter().map(|seat| who(view, *seat)).collect();
-    let kickers: Vec<String> = five
-        .kickers()
-        .iter()
-        .map(|card| format!("the {}", singular(card.rank)))
-        .collect();
-    let beside = match kickers.len() {
-        0 => String::new(),
-        1 => format!(", with {} as the fifth card", kickers[0]),
-        _ => format!(", with {} beside it", all_of(&kickers)),
+    let named = |card: &Card| format!("the {}", singular(card.rank));
+    let beside = match five.kickers() {
+        [] => String::new(),
+        // A kicker on the board is in every tied hand.
+        [kicker] => {
+            let shared = match view.board.contains(kicker) {
+                true => ", and here it is shared",
+                false => "",
+            };
+            format!(
+                ", with {} as the kicker, the side card that could break a tie{shared}",
+                named(kicker)
+            )
+        }
+        kickers => {
+            let kickers: Vec<String> = kickers.iter().map(named).collect();
+            format!(
+                ", with {} as the kickers, the side cards that could break a tie",
+                all_of(&kickers)
+            )
+        }
     };
     format!(
         "{} both have {} ({}){beside}: an exact tie. Suits never break a tie.",
@@ -220,6 +232,7 @@ pub fn ranks(cards: &[Card]) -> String {
     each.collect::<Vec<_>>().join(" ")
 }
 
+/// A rank as its cards show it: "10", "J" or "A".
 pub fn rank_mark(rank: Rank) -> &'static str {
     match rank {
         Rank::Two => "2",

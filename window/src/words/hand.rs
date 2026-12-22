@@ -5,7 +5,7 @@ use poker_unfolded::{
 };
 
 use super::{
-    a, all_of, called, capital, category, holding, listed, plural, singular, suit, unseen,
+    a, all_of, any_of, called, capital, category, holding, listed, plural, singular, suit, unseen,
     with_article,
 };
 
@@ -136,13 +136,18 @@ fn yours_play(made: &MadeHand) -> String {
     format!("Of your own cards, {one} and {other}.")
 }
 
-/// What the latest card did to the best five, now of this category.
+/// What the latest card did to the best five, now of this category, and whether everyone can
+/// use it.
 fn changed(change: &Change, now: Category) -> String {
     let latest = listed(&[change.latest]);
     let Some(moved) = came_and_went(change) else {
         return format!("The {latest} changed nothing.");
     };
-    match change.category_before {
+    let everyone = match change.everyone_can_use {
+        true => format!(" Everyone can use {}.", shared(change)),
+        false => String::new(),
+    };
+    let moved = match change.category_before {
         Some(before) => format!(
             "The {latest} turned your {} into {}: {moved}.",
             category(before).0.to_lowercase(),
@@ -154,6 +159,18 @@ fn changed(change: &Change, now: Category) -> String {
             }
         ),
         None => format!("The {latest} changed your best five: {moved}."),
+    };
+    moved + &everyone
+}
+
+/// The board's cards that everyone can use since the latest card: "the king", or "those sixes"
+/// when it matched one of its rank that came in with it.
+fn shared(change: &Change) -> String {
+    let rank = change.latest.rank;
+    let alike = change.came_in.iter().filter(|card| card.rank == rank);
+    match alike.count() {
+        0 | 1 => format!("the {}", singular(rank)),
+        _ => format!("those {}", plural(rank)),
     }
 }
 
@@ -181,8 +198,10 @@ fn came_and_went(change: &Change) -> Option<String> {
 }
 
 /// What the board could still do for the owner's cards, as examples to read one at a time: the
-/// first two sentences come first, then a holding that beats the cards now, then the other next
-/// cards. All of it is possibility. None of it is left once no card is to come.
+/// first two sentences come first, then the holdings that beat the cards now, one made hand at a
+/// time and the strongest first, then the other next cards. After a fold the cards are still the
+/// owner's, so the holdings that beat them are there too. All of it is possibility. None of it is
+/// left once no card is to come.
 pub fn could_change(help: &Help) -> Option<Vec<String>> {
     let own = help.private_cards.as_ref()?;
     let Some(made) = &help.made_hand else {
@@ -216,7 +235,9 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
                 with_article(&better.makes)
             );
         }
-        return Some(vec![text]);
+        let mut examples = vec![text];
+        examples.extend(beaten_by(made, "your cards"));
+        return Some(examples);
     };
     let mut examples = Vec::new();
     examples.push(match &next.lead[..] {
@@ -227,15 +248,28 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
             each.join(" ")
         }
     });
-    let nearest = made.beaten_by.as_ref().and_then(|hands| hands.last());
-    if let Some(rival) = nearest.and_then(|hand| hand.holdings.first()) {
-        examples.push(format!(
-            "A rival holding {} would beat you now.",
-            holding(rival)
-        ));
-    }
+    examples.extend(beaten_by(made, "you"));
     examples.extend(next.others.iter().map(|card| next_card(made, card)));
     Some(examples)
+}
+
+/// Every holding that beats the owner's cards now, one sentence for each made hand they make.
+/// `yours` is who they would beat.
+fn beaten_by(made: &MadeHand, yours: &str) -> Vec<String> {
+    let hands = made.beaten_by.iter().flatten();
+    let said = hands.map(|hand| {
+        let makes = match hand.makes == made.best_five.name() {
+            true => format!("{} with a higher side card", with_article(&hand.makes)),
+            false => with_article(&hand.makes),
+        };
+        let holdings: Vec<String> = hand.holdings.iter().map(holding).collect();
+        format!(
+            "{}: a rival holding {} would beat {yours} now.",
+            capital(&makes),
+            any_of(&holdings)
+        )
+    });
+    said.collect()
 }
 
 /// What one next card would do, in one or two sentences.

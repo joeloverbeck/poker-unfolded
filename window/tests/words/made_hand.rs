@@ -43,10 +43,12 @@ fn the_king_is_said_to_displace_the_six() {
 }
 
 /// The same place: "On the river both shared sixes join A's pair and K♦ is the kicker. The nine
-/// and jack drop out."
+/// and jack drop out. Everyone can use the sixes". play.md, the 6♠ row: "Your hand improved, but
+/// everyone can use those sixes."
 #[test]
 fn one_private_card_plays_on_the_worked_river() {
     let (line, account) = said("A♣ 9♦", WORKED, 5);
+    expect(&account, &["everyone can use those sixes"]);
     let displaced = ["sixes came in", "jack", "nine", "dropped out"];
     expect(&line, &displaced);
     expect(&account, &displaced);
@@ -71,6 +73,7 @@ fn no_private_card_plays_when_the_board_is_the_hand() {
 #[test]
 fn a_card_that_adds_nothing_is_said_to_change_nothing() {
     let (line, account) = said("A♣ 9♦", "A♥ J♠ K♦ 2♠ 7♠", 4);
+    assert!(!account.contains("everyone can use"), "{account}");
     expect(&line, &["two changed nothing"]);
     expect(&account, &["two of spades changed nothing"]);
     assert!(!account.contains("dropped out"), "{account}");
