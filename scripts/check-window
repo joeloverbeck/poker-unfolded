@@ -4,9 +4,10 @@
 #
 # The last test plays the real window with a real mouse and keyboard, in many short journeys,
 # each on a display of its own. It says at which sizes they ran and what drew them. It passes
-# only if every journey works. Four run side by side, which fits a session of 8 GB: set
-# POKER_WINDOW_JOURNEYS to another number. Everything is built in release, as the owner starts
-# it. Set POKER_WINDOW_CAPTURES to a folder to keep a picture of every step.
+# only if every journey works. Four run side by side, and then those at the owner's size two at
+# a time, which stays well inside 6 GB: POKER_WINDOW_JOURNEYS and POKER_WINDOW_OWNERS_JOURNEYS
+# set other numbers. Everything is built in release, as the owner starts it. Set
+# POKER_WINDOW_CAPTURES to a folder to keep a picture of every step.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
@@ -20,7 +21,16 @@ fi
 
 cargo clippy --locked --package poker-window --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
-played=$(timeout 1800 cargo test --locked --release --package poker-window --test native -- \
-    --ignored --nocapture --test-threads="${POKER_WINDOW_JOURNEYS:-4}" < /dev/null | tee >(cat >&2))
-# Cargo passes when no test matches. A window that nobody played has shown nothing.
-grep -Eq '^test result: ok\. [1-9][0-9]* passed' <<< "$played" || { echo 'check-window: no test played the window' >&2; exit 1; }
+# Plays the journeys that the filter names, so many side by side.
+play() {
+    local side_by_side=$1
+    shift
+    played=$(timeout 1800 cargo test --locked --release --package poker-window --test native -- \
+        --ignored --nocapture --test-threads="$side_by_side" "$@" < /dev/null | tee >(cat >&2))
+    # Cargo passes when no test matches. A window that nobody played has shown nothing.
+    grep -Eq '^test result: ok\. [1-9][0-9]* passed' <<< "$played" || { echo "check-window: no test played the window ($*)" >&2; exit 1; }
+}
+# A window at the owner's size takes about four times the memory of one at the still's. Four
+# journeys at the still's size peaked at 2.2 GiB, and two at the owner's size at 3.3 GiB.
+play "${POKER_WINDOW_JOURNEYS:-4}" --skip at_the_owners_size::
+play "${POKER_WINDOW_OWNERS_JOURNEYS:-2}" at_the_owners_size::
