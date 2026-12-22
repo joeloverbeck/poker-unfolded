@@ -314,8 +314,11 @@ fn afresh(
     }
     *tries = table.tries;
     *talk = Talk::default();
+    // Through the field's own edits, in order with any key still on its way: text set
+    // directly would leave the caret past the end for a key that comes in the same frame.
     for mut field in &mut fields {
-        field.editor_mut().set_text("");
+        field.queue_edit(TextEdit::SelectAll);
+        field.queue_edit(TextEdit::Delete);
     }
     focus.clear();
 }

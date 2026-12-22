@@ -26,6 +26,9 @@ const STILL: Duration = Duration::from_millis(500);
 
 const EVERY: Duration = Duration::from_millis(40);
 
+/// How long deletions sent to a field may take to show before they are sent again.
+const AGAIN: Duration = Duration::from_secs(3);
+
 /// The size of the window, and how many of its pixels in a row make one of the still's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Size {
@@ -170,6 +173,17 @@ impl Screen {
         let area = self.area_of(name);
         let inside = self.lines.iter().filter(|it| area.holds(&it.area));
         let inside: Vec<&str> = inside.map(|it| it.words.as_str()).collect();
+        inside.join(" ")
+    }
+
+    /// What stands typed in a field, which is empty when only its prompt shows.
+    pub fn typed_in(&self, name: &str) -> String {
+        let area = self.area_of(name);
+        let typed = self.lines.iter().filter(|it| it.kind == "field");
+        let inside: Vec<&str> = typed
+            .filter(|it| area.holds(&it.area))
+            .map(|it| it.words.as_str())
+            .collect();
         inside.join(" ")
     }
 
@@ -654,11 +668,27 @@ impl Desk {
         self.xdotool(&["type", "--delay", "60", "--", text]);
     }
 
-    /// Clicks into a field and types `text` in place of what it holds.
+    /// Clicks into a field and types `text` in place of what it holds, which is 9 characters at
+    /// most. It types only once the field shows empty. At the owner's size the click can put the
+    /// caret where it landed after End has gone to the end, and the deletions then leave what
+    /// stood after it ("999" of "999999999"), so they are sent again until nothing is left.
     pub fn type_into(&mut self, screen: &Screen, field: &str, text: &str) -> Screen {
         self.click(screen, field, 1);
-        self.keys(&["End"]);
-        self.keys(&["BackSpace"; 9]);
+        self.focus();
+        let mut keys = vec!["key", "--delay", "60", "End"];
+        keys.extend(["BackSpace"; 9]);
+        let started = Instant::now();
+        loop {
+            self.xdotool(&keys);
+            let sent = Instant::now();
+            while !self.look().typed_in(field).is_empty() && sent.elapsed() < AGAIN {
+                std::thread::sleep(EVERY);
+            }
+            if self.look().typed_in(field).is_empty() {
+                break;
+            }
+            assert!(started.elapsed() < PATIENCE, "the {field} field stays full");
+        }
         self.xdotool(&["type", "--delay", "60", "--", text]);
         self.after(screen)
     }
