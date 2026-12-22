@@ -7,14 +7,14 @@
 //! late or out of turn is answered where the owner is looking.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Event, Moment, Status};
+use poker_unfolded::{Action, Choice, Choices, Event, Status};
 use staged_hand::{Next, YOU};
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
-use crate::play::{Placed, Press, Table, Wager, pressed};
+use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::words as say;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
@@ -23,9 +23,11 @@ pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 
 pub fn controls(parent: &mut Parent, table: &Table) {
     let view = table.view();
+    let looking_back = table.looking_back().is_some();
     let (line, ink) = match &table.refusal {
-        Some(why) => (why.clone(), CORAL_WORDS),
-        None => (say::situation(view, table.next()), WHITE),
+        // A refusal belongs to the live moment, and waits there.
+        Some(why) if !looking_back => (why.clone(), CORAL_WORDS),
+        _ => (situation(table), WHITE),
     };
     let bold = set(32.0, 700, ink);
     let gold = set(32.0, 900, GOLD);
@@ -37,12 +39,12 @@ pub fn controls(parent: &mut Parent, table: &Table) {
 
     match (table.next(), table.choices(), view.decision) {
         (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
-        (Next::HandOver, ..) => over(parent, table),
+        (Next::HandOver, ..) => watching(parent, table),
         (_, Some(choices), Some(decision)) => {
             let to_decide = ToDecide {
                 table,
                 choices,
-                decision: decision.moment,
+                decision: table.asked(decision.moment),
             };
             to_decide.draw(parent);
         }
@@ -50,11 +52,52 @@ pub fn controls(parent: &mut Parent, table: &Table) {
     }
 }
 
+/// Whose decision it is, or what the hand waits for. Once it is over, where to go from here.
+fn situation(table: &Table) -> String {
+    let view = table.view();
+    match (table.looking_back(), table.next()) {
+        (None, Next::HandOver) if table.leaving => {
+            "The hand is over. You are leaving: Leave is at the top right.".to_owned()
+        }
+        (None, Next::HandOver) => {
+            "The hand is over. Play again or leave, at the top right.".to_owned()
+        }
+        _ => say::situation(view, table.next()),
+    }
+}
+
+/// What the last public event settled: chips that went back, or a pot and why it went where
+/// it did.
+fn settling(view: &poker_unfolded::View) -> Option<String> {
+    match view.history.last()? {
+        Event::Returned(back) => Some(say::came_back(view, back)),
+        Event::PotAwarded(pot) => Some(say::awarded(view, pot)),
+        _ => None,
+    }
+}
+
 // ---- While the owner decides nothing ----
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
+    if let Some(settled) = settling(view) {
+        let place = Node {
+            height: Val::Auto,
+            ..at(2068.0, 1500.0, 950.0, 0.0)
+        };
+        let (set_, gold) = (set(26.0, 600, LILAC).line(34.0), set(26.0, 900, GOLD));
+        paragraph(parent, place, set_, gold, None, &settled);
+        return;
+    }
     let own = &view.members[&YOU];
+    let looking_back = table.looking_back().is_some();
+    // An action shown as placed belongs to this betting round. A new round starts afresh.
+    let last = table.placed().filter(|last| {
+        let since = view.history[last.decision.moment.position..].iter();
+        !since
+            .into_iter()
+            .any(|event| matches!(event, Event::BoardDealt { .. }))
+    });
     let done = match own.status {
         Status::Folded => Some(say::folded(view)),
         Status::AllIn => {
@@ -65,7 +108,6 @@ fn watching(parent: &mut Parent, table: &Table) {
         }
         Status::In => None,
     };
-    let last = table.placed();
     if let Some(done) = done {
         let x = match last {
             Some(last) => {
@@ -79,18 +121,14 @@ fn watching(parent: &mut Parent, table: &Table) {
             ..at(x, 1504.0, 3030.0 - x, 0.0)
         };
         let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
-        let text = format!("{done} Continue to watch it.");
+        let text = match looking_back {
+            true => done,
+            false => format!("{done} Continue to watch it."),
+        };
         paragraph(parent, place, set_, gold, None, &text);
         return;
     }
 
-    // An action shown as placed belongs to this betting round. A new round starts afresh.
-    let last = last.filter(|last| {
-        let since = view.history[last.decision.position..].iter();
-        !since
-            .into_iter()
-            .any(|event| matches!(event, Event::BoardDealt { .. }))
-    });
     // Before the flop the big blind is the price, also while nobody has posted it.
     let opened = view.target > 0 || view.board.is_empty();
     let raise = usual_raise(table);
@@ -113,17 +151,23 @@ fn watching(parent: &mut Parent, table: &Table) {
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
+                let decision = table.asked(decision);
                 let press = pressed(slot.not_now(), Press::Act { decision, action });
                 button(parent, slot.place(), &closed(), (title, "not now"), press);
             }
         }
     }
-    let text = match view.big_blind {
-        Some(_) => "This is not your decision. Continue to see what happens next.",
-        None => "Your choices open at your decision. Continue to see what happens next.",
+    let text = match (looking_back, view.big_blind) {
+        (true, _) => LOOKING_BACK,
+        (false, Some(_)) => "This is not your decision. Continue to see what happens next.",
+        (false, None) => "Your choices open at your decision. Continue to see what happens next.",
     };
     under(parent, text);
 }
+
+/// Under the buttons while the owner looks back at an earlier moment.
+const LOOKING_BACK: &str =
+    "You are looking back at an earlier moment. Nothing you press here is placed.";
 
 /// The button of an action that the game has taken. It still submits that action for that
 /// decision, so the game can say that it counts once.
@@ -155,18 +199,6 @@ fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
     button(parent, (x, width), &look, (&title, &note), press);
 }
 
-fn over(parent: &mut Parent, table: &Table) {
-    let place = Node {
-        height: Val::Auto,
-        ..at(2068.0, 1512.0, 950.0, 0.0)
-    };
-    let (set_, gold) = (set(28.0, 600, LILAC).line(40.0), set(28.0, 900, GOLD));
-    let stacks = say::closing_stacks(table.view()).unwrap_or_default();
-    let text =
-        format!("{stacks} Close the window to leave. Opening it again deals the same hand afresh.");
-    paragraph(parent, place, set_, gold, None, &text);
-}
-
 fn stop(parent: &mut Parent, text: &str) {
     let sign = Node {
         padding: UiRect::all(px(20)),
@@ -191,7 +223,7 @@ fn stop(parent: &mut Parent, text: &str) {
 struct ToDecide<'a> {
     table: &'a Table,
     choices: &'a Choices,
-    decision: Moment,
+    decision: Asked,
 }
 
 impl ToDecide<'_> {
@@ -199,6 +231,15 @@ impl ToDecide<'_> {
         Press::Act {
             decision: self.decision,
             action,
+        }
+    }
+
+    /// At an earlier moment the buttons are drawn as they were, but in the look of a closed
+    /// one: nothing pressed there is placed.
+    fn look(&self, look: Look) -> Look {
+        match self.table.looking_back() {
+            Some(_) => closed(),
+            None => look,
         }
     }
 
@@ -213,6 +254,7 @@ impl ToDecide<'_> {
         };
         let keep = format!("keep {}", self.choices.fold.left);
         let press = pressed("fold", self.act(Action::Fold));
+        let fold = self.look(fold);
         button(parent, Slot::Fold.place(), &fold, ("Fold", &keep), press);
 
         // One of the two is always open: a member owes something or owes nothing.
@@ -224,6 +266,7 @@ impl ToDecide<'_> {
             note: set(28.0, 800, WHITE),
             glows: true,
         };
+        let coral = self.look(coral);
         let place = Slot::Middle.place();
         if let Choice::Offered(call) = &self.choices.call {
             let title = format!("Call {}", call.cost.to_add);
@@ -244,6 +287,10 @@ impl ToDecide<'_> {
             self.no_raise(parent);
             return;
         };
+        if self.table.looking_back().is_some() {
+            self.sizes_then(parent, wager, sizes);
+            return;
+        }
         // The still draws an open raise nowhere: coral acts, so it has the coral line, and only
         // the call is filled.
         let open = Look {
@@ -326,6 +373,29 @@ impl ToDecide<'_> {
             edge(most),
         );
         words(parent, 2724.0, y + 12.0, set(25.0, 700, LILAC), told);
+    }
+
+    /// A bet or a raise as it was offered at an earlier moment: its range, and nothing to size.
+    fn sizes_then(&self, parent: &mut Parent, wager: Wager, sizes: poker_unfolded::Sizes) {
+        let (name, title) = match wager {
+            Wager::Bet => ("bet", "Bet"),
+            Wager::Raise => ("raise", "Raise"),
+        };
+        let (least, most) = (sizes.least.total, sizes.most.total);
+        let note = format!("to {least}\u{2013}{most}");
+        let press = Press::Wager {
+            decision: self.decision,
+            wager,
+        };
+        let press = pressed(name, press);
+        button(
+            parent,
+            Slot::Wager.place(),
+            &closed(),
+            (title, &note),
+            press,
+        );
+        under(parent, LOOKING_BACK);
     }
 
     /// A raise that the rules close, with the reason, or with what a call for the whole stack

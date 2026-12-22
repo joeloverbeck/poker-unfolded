@@ -4,12 +4,15 @@
 //! [`words`], and sends their presses back to the game. It decides nothing by the rules of
 //! poker. The modules follow what is on screen: [`table`] for the room, the members, the board
 //! and the public history, [`controls`] for the action area, [`talk`] for what is said and
-//! Table Talk, [`pause`] for Pause and [`sheet`] for Help. [`play`] holds what the owner has set,
-//! and what each press does. [`keys`] holds Space, the reply field and the keyboard's focus.
+//! Table Talk, [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or
+//! playing again, and [`sheet`] for Help. [`play`] holds what the owner has set, and what each
+//! press does. [`keys`] holds Space, the reply field and the keyboard's focus.
 
 mod art;
 mod controls;
 mod keys;
+mod leave;
+mod look_back;
 mod paint;
 mod pause;
 mod play;
@@ -20,6 +23,7 @@ mod talk;
 pub mod words;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::ecs::entity::EntityHashMap;
@@ -39,6 +43,7 @@ use bevy::winit::{UpdateMode, WinitSettings};
 
 use art::{Art, GOLD};
 use paint::{STILL, at, set};
+pub use play::Deal;
 use play::{Press, Table};
 use staged_hand::StagedHand;
 use talk::Talk;
@@ -70,8 +75,9 @@ impl Options {
     }
 }
 
-/// Opens the window on `hand` and plays it until the window is closed.
-pub fn run(options: Options, hand: StagedHand) -> AppExit {
+/// Opens the window on the hand that `deal` deals, and plays it until the owner leaves or
+/// closes the window. Playing again deals it afresh.
+pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -91,7 +97,7 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
     });
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(&mut app);
-    app.insert_resource(Table::with(hand));
+    app.insert_resource(Table::with(Arc::new(deal)));
     app.init_resource::<Pressing>();
     app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
     app.add_observer(table::scroll);
@@ -102,7 +108,8 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
             fit,
             full_screen,
             redrawn,
-            (talk::hear, draw, set_the_field, keys::keep_focus).chain(),
+            (afresh, talk::hear, draw, set_the_field, keys::keep_focus).chain(),
+            leave,
         ),
     );
     talk::add(&mut app);
@@ -227,7 +234,13 @@ fn pressed(
         hits.filter_map(|entity| controls.get(*entity).ok().copied())
             .collect::<Vec<Press>>()
     };
+    let tries = table.tries;
     for input in inputs.read() {
+        // Playing again discards what came with it from the try before.
+        if table.tries != tries {
+            pressing.0.clear();
+            continue;
+        }
         let pointer = &input.pointer_id;
         match input.action {
             PointerAction::Press(PointerButton::Primary) => {
@@ -247,6 +260,9 @@ fn pressed(
             }
             _ => {}
         }
+    }
+    if table.tries != tries {
+        pressing.0.clear();
     }
 }
 
@@ -268,10 +284,12 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                talk::panel(parent, table.view(), &talk);
+                talk::panel(parent, &table, &talk);
                 controls::controls(parent, &table);
-                talk::balloon(parent, &art, table.view(), &talk);
+                talk::balloon(parent, &art, &table, &talk);
+                look_back::pill(parent, &table);
                 pause::pill(parent);
+                leave::pills(parent, &table);
             }
             Layer::Sheet if table.help_open => sheet::sheet(parent, &art, &table),
             Layer::Sheet => {}
@@ -279,8 +297,34 @@ fn draw(
             Layer::Pause => {}
         });
     }
-    let open = table.wager().is_some();
+    let open = table.wager().is_some() && table.looking_back().is_none();
     field.display = if open { Display::Flex } else { Display::None };
+}
+
+/// A fresh try at the hand starts with nothing said, typed or held over from the last one.
+fn afresh(
+    table: Res<Table>,
+    mut tries: Local<u32>,
+    mut talk: ResMut<Talk>,
+    mut fields: Query<&mut EditableText>,
+    mut focus: ResMut<bevy::input_focus::InputFocus>,
+) {
+    if table.tries == *tries {
+        return;
+    }
+    *tries = table.tries;
+    *talk = Talk::default();
+    for mut field in &mut fields {
+        field.editor_mut().set_text("");
+    }
+    focus.clear();
+}
+
+/// Closes the window once the owner leaves.
+fn leave(table: Res<Table>, mut exit: MessageWriter<AppExit>) {
+    if table.is_changed() && table.left {
+        exit.write(AppExit::Success);
+    }
 }
 
 /// Takes what the owner has typed. It only changes what is on show, in a frame of its own: this

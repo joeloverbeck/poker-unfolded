@@ -128,7 +128,7 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
             };
             column
                 .spawn((below, Pickable::IGNORE))
-                .with_children(|column| sentences(column, table, help));
+                .with_children(|column| sentences(column, art, table, help));
         })
         .id();
     let track = Node {
@@ -191,8 +191,9 @@ fn hand_now(parent: &mut Parent, art: &Art, help: &Help, (x, y): (f32, f32)) {
     }
 }
 
-/// What the hand is, what could change and the choices, one under another.
-fn sentences(column: &mut Parent, table: &Table, help: &Help) {
+/// What the hand is, what could change, the hands shown and the pots once there are any, and
+/// the choices, one under another.
+fn sentences(column: &mut Parent, art: &Art, table: &Table, help: &Help) {
     paragraph(
         column,
         Node::default(),
@@ -205,8 +206,16 @@ fn sentences(column: &mut Parent, table: &Table, help: &Help) {
         heading(column, "WHAT COULD CHANGE");
         could_change(column, table, &examples);
     }
+    if !help.shown.is_empty() {
+        heading(column, "THE HANDS SHOWN");
+        shown(column, art, table, help);
+    }
+    if !help.returns.is_empty() || !help.awarded.is_empty() {
+        heading(column, "THE POTS");
+        pots(column, table, help);
+    }
     heading(column, "YOUR CHOICES");
-    let sizing = table.total();
+    let sizing = table.sizing();
     let then = |action| table.then(action);
     let (situation, choices) = say::choices(table.view(), help, table.next(), sizing, &then);
     paragraph(column, Node::default(), BODY, NUMBER, None, &situation);
@@ -219,6 +228,67 @@ fn sentences(column: &mut Parent, table: &Table, help: &Help) {
         let name = (choice.action, set(30.0, 900, ink));
         let text = format!(": {}", choice.text);
         paragraph(column, Node::default(), BODY, NUMBER, Some(name), &text);
+    }
+}
+
+/// The best fives on the last board side by side, the owner's first, and what decided between
+/// the owner's and each rival's on every board from the flop on.
+fn shown(column: &mut Parent, art: &Art, table: &Table, help: &Help) {
+    let view = table.view();
+    let mut rows = Vec::new();
+    for rival in &help.shown {
+        let Some(last) = rival.boards.last() else {
+            continue;
+        };
+        if rows.is_empty() {
+            rows.push((say::name(view, staged_hand::YOU), last.own));
+        }
+        rows.push((say::name(view, rival.seat), last.theirs));
+    }
+    for (name, five) in rows {
+        let row = Node {
+            width: percent(100),
+            height: px(118),
+            flex_shrink: 0.0,
+            ..default()
+        };
+        column.spawn((row, Pickable::IGNORE)).with_children(|row| {
+            words(row, 0.0, 34.0, set(30.0, 900, WHITE), name);
+            let making = say::making(&five);
+            for (index, card) in five.cards.into_iter().enumerate() {
+                let edge = if index < making {
+                    edge(6.0, GOLD)
+                } else {
+                    edge(3.0, GREY_LILAC)
+                };
+                let x = 170.0 + 86.0 * index as f32;
+                paint::card(row, art, x, 6.0, &paint::SMALL, card, edge);
+            }
+            let named = say::ranks(&five.cards);
+            words(row, 620.0, 40.0, set(26.0, 700, LILAC), named);
+        });
+    }
+    for said in say::compared(view, help) {
+        let node = Node {
+            margin: UiRect::top(px(12)),
+            ..default()
+        };
+        paragraph(column, node, BODY, NUMBER, None, &said);
+    }
+}
+
+/// What went back, each pot in the order it was awarded, and every chip of the hand.
+fn pots(column: &mut Parent, table: &Table, help: &Help) {
+    let view = table.view();
+    let returns = help.returns.iter().map(|back| say::came_back(view, back));
+    let awarded = help.awarded.iter().map(|pot| say::awarded(view, pot));
+    let every = say::every_chip(view, &table.opening());
+    for (index, said) in returns.chain(awarded).chain(every).enumerate() {
+        let node = Node {
+            margin: UiRect::top(px(if index == 0 { 0 } else { 12 })),
+            ..default()
+        };
+        paragraph(column, node, BODY, NUMBER, None, &said);
     }
 }
 

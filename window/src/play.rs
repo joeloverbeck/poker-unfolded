@@ -1,19 +1,34 @@
 //! What the owner can do at the window, and what they have on show. The staged hand and the
 //! game behind it decide what follows.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use poker_unfolded::{
-    Action, Betting, Choice, Choices, Cost, Event, Help, Moment, Refusal, Sizes, View,
+    Action, Betting, Chips, Choice, Choices, Cost, Event, Help, Moment, Refusal, Seat, Sizes, View,
 };
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::report::Control;
 use crate::words;
 
+/// Deals the staged hand afresh, from the opening stacks and blinds.
+pub type Deal = Arc<dyn Fn() -> StagedHand + Send + Sync>;
+
 /// The hand on show and everything the owner has set beside it.
 #[derive(Resource)]
 pub struct Table {
     hand: StagedHand,
+    deal: Deal,
+    /// Which try at the hand this is, counted from 0. Playing again starts the next.
+    pub tries: u32,
+    /// An earlier moment on show instead of the live one, read-only.
+    looking_back: Option<View>,
+    /// The owner means to leave once this hand is over.
+    pub leaving: bool,
+    /// The owner has left: the window closes.
+    pub left: bool,
     /// What stands in the amount field: the total to bet or raise to, as it is typed.
     pub amount: String,
     /// The amount was set by a control, so the field has to follow it.
@@ -42,12 +57,12 @@ pub enum Press {
     Continue,
     /// Submits an action.
     Act {
-        decision: Moment,
+        decision: Asked,
         action: Action,
     },
     /// Submits a bet or a raise to the total in the amount field.
     Wager {
-        decision: Moment,
+        decision: Asked,
         wager: Wager,
     },
     /// Puts a total in the amount field.
@@ -58,6 +73,25 @@ pub enum Press {
     AnotherExample,
     Pause,
     Resume,
+    /// Shows the moment before the one on show, read-only, and then earlier ones.
+    LookBack,
+    Earlier,
+    Later,
+    /// Shows the live moment again, as it was left.
+    BackToNow,
+    /// Leaves once the hand is over, or now if it is. Before then a second press changes the
+    /// owner's mind.
+    Leave,
+    /// Deals the same hand afresh, once it is over.
+    PlayAgain,
+}
+
+/// A decision in one try at the hand. A press drawn in an earlier try answers no decision of
+/// a later one, even where the two look the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub tries: u32,
+    pub moment: Moment,
 }
 
 /// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
@@ -67,7 +101,7 @@ pub fn pressed(name: &'static str, press: Press) -> impl Bundle {
 
 /// An action of the owner's that the game has taken, and the decision it answered.
 pub struct Placed {
-    pub decision: Moment,
+    pub decision: Asked,
     pub action: Action,
     pub cost: Cost,
 }
@@ -88,9 +122,15 @@ impl Wager {
 }
 
 impl Table {
-    pub fn with(hand: StagedHand) -> Self {
+    /// The table with the first try at the hand that `deal` deals.
+    pub fn with(deal: Deal) -> Self {
         Table {
-            hand,
+            hand: deal(),
+            deal,
+            tries: 0,
+            looking_back: None,
+            leaving: false,
+            left: false,
             amount: String::new(),
             amount_set: false,
             refusal: None,
@@ -102,16 +142,57 @@ impl Table {
         }
     }
 
+    /// The moment on show: the live one, or the earlier one the owner is looking back at.
     pub fn view(&self) -> &View {
+        self.looking_back.as_ref().unwrap_or(self.hand.view())
+    }
+
+    /// The live moment, whatever is on show.
+    pub fn live_view(&self) -> &View {
         self.hand.view()
     }
 
-    pub fn help(&self) -> Help {
-        Help::of(self.hand.view())
+    /// The earlier moment on show, while the owner looks back.
+    pub fn looking_back(&self) -> Option<&View> {
+        self.looking_back.as_ref()
     }
 
+    pub fn help(&self) -> Help {
+        Help::of(self.view())
+    }
+
+    /// What the moment on show waits for. An earlier moment waits for nothing but the owner's
+    /// decision, if it was theirs.
     pub fn next(&self) -> Next {
+        match &self.looking_back {
+            Some(then) if then.choices.is_some() => Next::YourDecision,
+            Some(_) => Next::Continue,
+            None => self.hand.next(),
+        }
+    }
+
+    /// What the live moment waits for, whatever is on show.
+    pub fn next_live(&self) -> Next {
         self.hand.next()
+    }
+
+    /// A decision on show, in this try.
+    pub fn asked(&self, moment: Moment) -> Asked {
+        Asked {
+            tries: self.tries,
+            moment,
+        }
+    }
+
+    /// Everyone's stack before the blinds of this hand.
+    pub fn opening(&self) -> BTreeMap<Seat, Chips> {
+        let start = Moment {
+            position: 0,
+            ..self.live_view().moment
+        };
+        let start = self.hand.view_then(start).expect("the start of the hand");
+        let stacks = start.members.iter();
+        stacks.map(|(seat, member)| (*seat, member.stack)).collect()
     }
 
     /// The owner's choices, while the decision on show is theirs.
@@ -130,10 +211,10 @@ impl Table {
                 action,
                 cost,
             } => Some(Placed {
-                decision: Moment {
+                decision: self.asked(Moment {
                     position,
                     ..view.moment
-                },
+                }),
                 action: *action,
                 cost: *cost,
             }),
@@ -156,23 +237,52 @@ impl Table {
         self.amount.trim().parse().ok()
     }
 
-    /// What the game says of the wager on show, without placing it.
+    /// What the game says of the wager on show, without placing it. Nothing is sized while the
+    /// owner looks back.
     pub fn preview(&self) -> Option<Result<Cost, Refusal>> {
         let (wager, _) = self.wager()?;
         let decision = self.view().decision?.moment;
+        self.looking_back.is_none().then_some(())?;
         Some(self.hand.check(decision, wager.to(self.total()?)))
     }
 
+    /// The total of a bet or a raise that Help works with: the one on show, or at an earlier
+    /// moment the least, as it stood when the decision came.
+    pub fn sizing(&self) -> Option<u32> {
+        match self.looking_back {
+            Some(_) => self.wager().map(|(_, sizes)| sizes.least.total),
+            None => self.total(),
+        }
+    }
+
     /// Where the betting would stand after the owner's `action` at the decision on show, as the
-    /// game previews it. Nothing while the decision is not theirs or the game would refuse it.
+    /// game previews it, also at an earlier decision. Nothing while the decision is not theirs
+    /// or the game would refuse it.
     pub fn then(&self, action: Action) -> Option<Betting> {
         let decision = self.choices().and(self.view().decision)?.moment;
-        let preview = self.hand.preview(decision, action).ok()?;
-        Some(preview.betting)
+        let preview = match self.looking_back {
+            Some(_) => self.hand.preview_then(decision, action),
+            None => self.hand.preview(decision, action),
+        };
+        Some(preview.ok()?.betting)
     }
 
     pub fn press(&mut self, press: Press) {
         if self.paused && !matches!(press, Press::Resume) {
+            return;
+        }
+        // Looking back freezes play: nothing goes on, and nothing is placed or sized.
+        let plays = matches!(
+            press,
+            Press::Continue | Press::Act { .. } | Press::Wager { .. } | Press::Amount(_)
+        );
+        if self.looking_back.is_some() && plays {
+            return;
+        }
+        // A press drawn in an earlier try answers nothing in this one.
+        if let Press::Act { decision, .. } | Press::Wager { decision, .. } = press
+            && decision.tries != self.tries
+        {
             return;
         }
         match press {
@@ -180,8 +290,9 @@ impl Table {
                 self.hand.go_on();
                 self.new_moment();
             }
-            Press::Act { decision, action } => self.submit(decision, action),
+            Press::Act { decision, action } => self.submit(decision.moment, action),
             Press::Wager { decision, wager } => {
+                let decision = decision.moment;
                 let pending = self.view().decision.is_some_and(|it| it.moment == decision);
                 match self.total() {
                     None if pending => self.refusal = Some(words::NO_AMOUNT.to_owned()),
@@ -202,7 +313,52 @@ impl Table {
             Press::AnotherExample => self.example += 1,
             Press::Pause => self.paused = true,
             Press::Resume => self.paused = false,
+            Press::LookBack => self.look_back(1),
+            Press::Earlier => self.look_back(1),
+            Press::Later => self.look_back(-1),
+            Press::BackToNow => {
+                self.looking_back = None;
+                self.shown_afresh();
+            }
+            Press::Leave if self.next_live() == Next::HandOver => self.left = true,
+            Press::Leave => self.leaving = !self.leaving,
+            Press::PlayAgain if self.next_live() == Next::HandOver && !self.leaving => {
+                self.play_again();
+            }
+            Press::PlayAgain => {}
         }
+    }
+
+    /// Shows the moment `by` before the one on show, or after it, as long as it is earlier than
+    /// the live one. What the owner has set at the live moment waits as it is.
+    fn look_back(&mut self, by: isize) {
+        let live = self.live_view().moment;
+        let shown = self.view().moment.position;
+        let Some(position) = shown.checked_add_signed(-by) else {
+            return;
+        };
+        if position >= live.position {
+            return;
+        }
+        let moment = Moment { position, ..live };
+        self.looking_back = self.hand.view_then(moment);
+        self.shown_afresh();
+    }
+
+    /// The same hand dealt afresh, with nothing carried over from this try.
+    fn play_again(&mut self) {
+        let tries = self.tries + 1;
+        *self = Table {
+            tries,
+            ..Table::with(self.deal.clone())
+        };
+    }
+
+    /// Another moment is on show: the history at its end, Help at its top and first example.
+    fn shown_afresh(&mut self) {
+        self.scrolled = THE_END;
+        self.example = 0;
+        self.help_scrolled = 0.0;
     }
 
     /// The owner typed in the amount field. Nothing is placed.
@@ -225,14 +381,95 @@ impl Table {
 
     /// A new moment starts with the latest of the history and the least amount on show.
     fn new_moment(&mut self) {
-        self.scrolled = THE_END;
-        self.example = 0;
-        self.help_scrolled = 0.0;
+        self.shown_afresh();
         self.refusal = None;
         self.amount = match self.wager() {
             Some((_, sizes)) => sizes.least.total.to_string(),
             None => String::new(),
         };
         self.amount_set = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn worked() -> Table {
+        Table::with(Arc::new(StagedHand::start))
+    }
+
+    /// Continues past the blinds and the two calls to A's first decision.
+    fn to_your_decision(table: &mut Table) -> Moment {
+        while table.next() == Next::Continue {
+            table.press(Press::Continue);
+        }
+        table.view().decision.expect("A decides").moment
+    }
+
+    /// Spec #36: "Replay starts a fresh instance [...] Discard input from the old instance even
+    /// if a decision looks identical."
+    #[test]
+    fn a_press_from_an_earlier_try_answers_nothing() {
+        let mut table = worked();
+        let decision = to_your_decision(&mut table);
+        let call = Press::Act {
+            decision: table.asked(decision),
+            action: Action::Call,
+        };
+        let fold = Press::Act {
+            decision: table.asked(decision),
+            action: Action::Fold,
+        };
+        table.press(fold);
+        while table.next() == Next::Continue {
+            table.press(Press::Continue);
+        }
+        assert_eq!(table.next(), Next::HandOver);
+        table.press(Press::PlayAgain);
+        assert_eq!(table.tries, 1);
+        let again = to_your_decision(&mut table);
+        assert_eq!(again, decision, "the decision looks the same");
+
+        table.press(call);
+        assert_eq!(table.view().moment, again, "the old press placed nothing");
+        assert_eq!(table.refusal, None, "and was not even refused");
+        let call = Press::Act {
+            decision: table.asked(again),
+            action: Action::Call,
+        };
+        table.press(call);
+        assert!(
+            table.view().moment.position > again.position,
+            "a fresh one is"
+        );
+    }
+
+    /// Spec #36: "Pause and review freeze public play." Looking back goes on with nothing and
+    /// places nothing, and the live moment is as it was left.
+    #[test]
+    fn looking_back_freezes_play() {
+        let mut table = worked();
+        let decision = to_your_decision(&mut table);
+        table.press(Press::Amount(10));
+        table.press(Press::LookBack);
+        let then = table.view().moment;
+        assert_eq!(then.position + 1, decision.position, "the moment before");
+        assert_eq!(table.live_view().moment, decision);
+        let call = Press::Act {
+            decision: table.asked(decision),
+            action: Action::Call,
+        };
+        for press in [Press::Continue, call, Press::Amount(4)] {
+            table.press(press);
+            assert_eq!(table.view().moment, then, "{press:?} changed nothing");
+        }
+        table.press(Press::Later);
+        assert_eq!(table.view().moment, then, "no later than the live one");
+        table.press(Press::Earlier);
+        assert_eq!(table.view().moment.position + 2, decision.position);
+        table.press(Press::BackToNow);
+        assert_eq!(table.view().moment, decision);
+        assert_eq!(table.amount, "10", "what was set waits");
     }
 }

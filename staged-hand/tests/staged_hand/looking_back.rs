@@ -39,7 +39,11 @@ fn an_earlier_moment_looks_as_it_did_then() {
         ..hand.view().moment
     };
     let start = hand.view_then(opening).expect("the start of the hand");
-    assert_eq!(stacks(&start), [200, 32, 100, 200], "the key's opening stacks");
+    assert_eq!(
+        stacks(&start),
+        [200, 32, 100, 200],
+        "the key's opening stacks"
+    );
     assert_eq!(start.private_cards, None, "no cards before the blinds");
 }
 

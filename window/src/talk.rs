@@ -148,11 +148,12 @@ pub fn add(app: &mut App) {
     app.add_observer(scroll);
 }
 
-/// Hears the moment on show once, before the table is drawn.
+/// Hears the live moment once, before the table is drawn. An earlier moment on show is not
+/// heard again.
 pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>) {
-    let moment = table.view().moment;
+    let moment = table.live_view().moment;
     if talk.heard != Some(moment) {
-        talk.hear(table.view());
+        talk.hear(table.live_view());
     }
 }
 
@@ -164,6 +165,7 @@ fn next_pressed(
 ) {
     if click.button == PointerButton::Primary
         && !table.paused
+        && table.looking_back().is_none()
         && let Ok(NextSentence(shown)) = nexts.get(click.entity)
     {
         talk.read(*shown);
@@ -183,11 +185,16 @@ fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     }
 }
 
-/// The waiting sentence, its speaker, its place in the speech and Next.
-pub fn balloon(parent: &mut Parent, art: &Art, view: &View, talk: &Talk) {
+/// The waiting sentence, its speaker, its place in the speech and Next. While the owner looks
+/// back the sentence waits out of sight: it was said later than the moment on show.
+pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
     let Some(waiting) = &talk.waiting else {
         return;
     };
+    if table.looking_back().is_some() {
+        return;
+    }
+    let view = table.view();
     let speech = waiting.speech;
     let (x, y, tail_left) = balloon_place(speech.speaker);
     // The speaker's tab stands 20 above the picture, and belongs to the balloon.
@@ -282,15 +289,26 @@ fn plain(parent: &mut Parent, node: Node, set: crate::paint::Type, words: &str) 
 
 // ---- Table Talk ----
 
-/// The panel on the near edge: everything said, and the box behind the reply field.
-pub fn panel(parent: &mut Parent, view: &View, talk: &Talk) {
+/// The panel on the near edge: everything said, and the box behind the reply field. While the
+/// owner looks back it shows none of it, for it was said later.
+pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
+    let view = table.view();
     let panel = at(1400.0, 1516.0, 620.0, 190.0);
     parent
         .spawn(glass(panel, 24.0, (NEAR_EDGE, 0.9), (2.0, 0.2)))
         .with_children(|panel| {
             let heading = set(20.0, 900, MINT).spaced(3.0);
             words(panel, 24.0, 12.0, heading, "TABLE TALK");
-            if talk.said.is_empty() {
+            if table.looking_back().is_some() {
+                let waits = set(26.0, 600, GREY_LILAC).line(36.0);
+                let text = "What is said waits here until you are back at the live moment.";
+                let node = Node {
+                    height: Val::Auto,
+                    ..at(24.0, 44.0, 570.0, 0.0)
+                };
+                crate::paint::paragraph(panel, node, waits, waits, None, text);
+                return;
+            } else if talk.said.is_empty() {
                 let quiet = set(28.0, 600, GREY_LILAC);
                 words(panel, 24.0, 42.0, quiet, "Nobody has spoken yet.");
             } else {

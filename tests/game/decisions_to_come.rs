@@ -336,7 +336,10 @@ fn an_answered_decision_previews_as_it_did_then() {
     });
     act(&mut evening, Seat::A, Action::Bet { to: 80 });
     act(&mut evening, Seat::C, Action::Call);
-    assert!(view(&evening, Seat::A).settlement.is_some(), "the hand is over");
+    assert!(
+        view(&evening, Seat::A).settlement.is_some(),
+        "the hand is over"
+    );
 
     let before = views(&evening);
     for (bet, preview) in &then {

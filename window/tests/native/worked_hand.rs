@@ -126,6 +126,7 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
     back.expect("100")
         .expect("234")
         .expect("Nobody has a wager left.");
+    back.expect("12 went back to you, because nobody matched them. A return is not an award.");
     desk.keep(&back, "12-go-back");
 
     let river = go_on(desk, &back, "The river: six of spades.");
@@ -133,13 +134,19 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
         .expect("Two pair")
         .expect("the sixes came in, the jack and the nine dropped out");
     river.expect("The board is complete. The cards are shown next.");
+    // The turn's bet belongs to the turn.
+    assert_eq!(
+        river.control("placed"),
+        None,
+        "no bet is placed on the river"
+    );
     // Table Talk can hold Dorn's "the board shows me its twin". Nobody shows cards yet.
     for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
         river.expect_no(member);
     }
     river.expect_no("three sixes");
     desk.keep(&river, "river-before-the-reveal");
-    let help = help_opens_and_closes(desk, &river, "placed");
+    let help = help_opens_and_closes(desk, &river, "so far");
     help.expect("Of your own cards, the ace plays and the nine sits out.");
     help.expect("The king is the fifth card.");
     help.expect_no("three of a kind, sixes");
@@ -171,18 +178,38 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
         "The side pot, 136, is split between equal hands",
     );
     side.expect("68 to you and 68 to Calla").expect("168");
+    // Key, "Settlement": "Side, 136 | A 68 + C 68 | A, C | 68 each".
+    side.expect("The side pot, 136: 68 each from you and Calla. You and Calla could win it.");
+    side.expect("an exact tie").expect("68 each.");
     desk.keep(&side, "side-pot");
     let main = go_on(
         desk,
         &side,
         "The main pot, 98, goes to Bram, with three sixes.",
     );
-    main.expect("You end with 168, Bram with 98, Calla with 68 and Dorn with 198.");
-    main.expect("The hand is over.");
+    // Key: "Main, 98 | A 32 + B 32 + C 32 + D 2 | A, B, C | B 98".
+    main.expect("The main pot, 98: 32 each from you, Bram and Calla; 2 from Dorn, who folded.");
+    main.expect("You, Bram and Calla could win it.")
+        .expect("98 to Bram.");
+    main.expect("The hand is over. Play again or leave, at the top right.");
+    // Bram and Calla have chips again: neither is all-in any more.
+    main.expect_no("ALL-IN");
     assert_eq!(main.control("continue"), None);
     desk.keep(&main, "main-pot-and-the-end");
     let help = help_opens_and_closes(desk, &main, "help");
     help.expect("Two pair").expect("The hand is over.");
+    // Key, "Settlement": "On the turn the private nine and eight were the first difference
+    // after the aces, king and jack. The river removes that difference."
+    help.expect("both have A A K J, then your nine beats Calla\u{2019}s eight.");
+    help.expect("you and Calla both have two pair, aces and sixes (A A 6 6 K), with the king");
+    help.expect("Bram has three sixes (6 6 6 A K) against your two pair");
+    help.expect("12 went back to you");
+    // "Start | Committed after return | Awards | Final" and "Total | 532".
+    help.expect("You began with 200 and put in 112, of which 12 came back; you won 68 and end");
+    help.expect("Bram began with 32 and put in 32; Bram won 98 and ends with 98.");
+    help.expect("Calla began with 100 and put in 100; Calla won 68 and ends with 68.");
+    help.expect("Dorn began with 200 and put in 2; Dorn won nothing and ends with 198.");
+    help.expect("All chips: 532 before the hand and 532 after it.");
     help.keep(desk, "help-at-the-end");
 }
 
@@ -230,6 +257,9 @@ pub fn folding_at_88_leaves_a_hand_to_watch(desk: &mut Desk) {
         &reveal,
         "The pot, 88, goes to Bram, with three sixes.",
     );
-    end.expect("You end with 178, Bram with 88, Calla with 68 and Dorn with 198.");
+    // Key, "If A folds instead": one pot of 88 for B and C, and "B wins with three sixes".
+    end.expect("The pot, 88: 32 each from Bram and Calla; 22 from you, who folded; 2 from Dorn,");
+    end.expect("Bram and Calla could win it.")
+        .expect("88 to Bram.");
     desk.keep(&end, "bram-wins-88");
 }

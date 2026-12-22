@@ -680,6 +680,34 @@ impl Desk {
         self.after(before)
     }
 
+    /// Clicks a control that must do nothing, and fails unless the window then shows what it
+    /// showed before.
+    pub fn press_in_vain(&mut self, before: &Screen, name: &str) -> Screen {
+        self.click(before, name, 1);
+        let now = self.look();
+        assert!(
+            now.frame == before.frame,
+            "{name:?} changed what is on show"
+        );
+        now
+    }
+
+    /// Clicks a control that closes the window, and fails unless the program then ends, by
+    /// itself and well.
+    pub fn press_to_close(&mut self, before: &Screen, name: &str) {
+        self.click(before, name, 1);
+        let started = Instant::now();
+        let ended = loop {
+            if let Some(ended) = self.program.try_wait().expect("the program's state") {
+                break ended;
+            }
+            assert!(started.elapsed() < PATIENCE, "the program goes on");
+            std::thread::sleep(EVERY);
+        };
+        assert!(ended.success(), "the program ended badly: {ended}");
+        assert_eq!(self.own_window(), None, "its window is gone");
+    }
+
     /// Sends real input through the X server.
     fn xdotool(&self, arguments: &[&str]) {
         let mut xdotool = Command::new("xdotool");

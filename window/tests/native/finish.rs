@@ -29,16 +29,22 @@ pub fn a_bet_that_everyone_folds_to_ends_the_hand(desk: &mut Desk) {
         "The pot, 8, goes to you, because everyone else folded.",
     );
     end.expect("No cards are shown.");
+    end.expect("It goes to you because everyone else folded, with no cards shown: 8 to you.");
     // Dorn's waiting sentence says that "the board shows" a six. Nobody shows cards.
     for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
         end.expect_no(member);
     }
-    end.expect("You end with 206, Bram with 30, Calla with 98 and Dorn with 198.");
     assert_eq!(end.control("continue"), None);
     // The turn and the river never come, and nobody's cards are turned.
     let undealt = flop.still(1641.0, 1166.0, 360.0, 238.0);
     assert_eq!(end.changed(&flop, undealt), 0.0, "the board stays at three");
     desk.keep(&end, "won-by-the-folds");
+    let help = help_opens_and_closes(desk, &end, "help");
+    help.expect("You began with 200 and put in 200, of which 198 came back; you won 8 and end");
+    help.expect("Bram began with 32 and put in 2; Bram won nothing and ends with 30.");
+    help.expect("Calla began with 100 and put in 2; Calla won nothing and ends with 98.");
+    help.expect("Dorn began with 200 and put in 2; Dorn won nothing and ends with 198.");
+    help.expect("with 206").expect_no("THE HANDS SHOWN");
 }
 
 /// `house-rules.md`: "If calling costs the entire remaining stack, identify the resulting pots
@@ -75,8 +81,13 @@ pub fn a_whole_stack_call_names_its_pots(desk: &mut Desk) {
         &side,
         "The main pot, 98, goes to Bram, with three sixes.",
     );
-    main.expect("You end with 336, Bram with 98, Calla with 98 and Dorn with 0.");
+    main.expect("98 to Bram.");
     desk.keep(&main, "the-end");
+    let help = help_opens_and_closes(desk, &main, "help");
+    help.expect("you won 336 and end with 336.");
+    help.expect("Bram won 98 and ends with 98.");
+    help.expect("Calla won nothing and ends with 98.");
+    help.expect("Dorn won nothing and ends with 0.");
 }
 
 /// Spec #36, "One playable hand": "if A bets 40 instead of 20, Bram can call all-in for 30."

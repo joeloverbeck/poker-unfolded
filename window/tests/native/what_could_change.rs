@@ -287,7 +287,7 @@ pub fn after_a_fold_help_keeps_your_cards_and_who_still_decides(desk: &mut Desk)
     );
     help.expect_no("would beat you").expect_no("into a tie");
     // It all shows at once, so there is no scrollbar.
-    assert!(help.end.is_none(), "the column fits");
+    assert!(help.below.is_empty(), "the column fits");
     assert_eq!(help.top.control("help scrollbar"), None);
 }
 

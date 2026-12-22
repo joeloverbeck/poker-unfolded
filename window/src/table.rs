@@ -7,6 +7,7 @@ use poker_unfolded::{Help, Member, Seat, Status, View};
 use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
+use crate::look_back;
 use crate::paint::{
     self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, words,
 };
@@ -160,7 +161,8 @@ fn rival(parent: &mut Parent, art: &Art, view: &View, place: &Place) {
     }
 }
 
-/// The tag on a plate: folded, all-in, or whose decision it is.
+/// The tag on a plate: folded, all-in, or whose decision it is. A member who has won or got
+/// chips back since going all-in has chips again, and is no longer marked.
 fn mark(
     parent: &mut Parent,
     place: Vec2,
@@ -172,6 +174,7 @@ fn mark(
 ) {
     let (text, fill, ink, spacing) = match member.status {
         Status::Folded => ("FOLDED", art::FOLDED, WHITE, 1.0),
+        Status::AllIn if member.stack > 0 => return,
         Status::AllIn => ("ALL-IN", CORAL, WHITE, 1.0),
         Status::In if deciding => (decides, fill, ink, 0.0),
         Status::In => return,
@@ -351,9 +354,18 @@ fn so_far(parent: &mut Parent, table: &Table) {
         ))
         .with_children(|panel| {
             let heading = set(20.0, 900, MINT).spaced(3.0);
-            words(panel, 24.0, 22.0, heading, "SO FAR");
             let view = table.view();
-            if view.history.len() > 3 {
+            let looking_back = table.looking_back().is_some();
+            if looking_back {
+                words(panel, 24.0, 22.0, heading, "LOOKING BACK");
+                let live = table.live_view().moment.position;
+                let at = format!("moment {} of {live}", view.moment.position);
+                words(panel, 236.0, 22.0, set(20.0, 600, GREY_LILAC), at);
+                look_back::steps(panel, view.moment.position, live);
+            } else {
+                words(panel, 24.0, 22.0, heading, "SO FAR");
+            }
+            if view.history.len() > 3 && !looking_back {
                 let hint = set(20.0, 600, GREY_LILAC);
                 words(panel, 130.0, 22.0, hint, "scroll for the start");
             }
@@ -383,7 +395,7 @@ fn so_far(parent: &mut Parent, table: &Table) {
                         paint::paragraph(entries, node, set, gold, None, &entry);
                     }
                 });
-            if table.next() == Next::Continue {
+            if table.next() == Next::Continue && !looking_back {
                 let pill = centred(at(366.0, 10.0, 214.0, 54.0));
                 panel
                     .spawn(shape(pill, 27.0, NAVY, 4.0, GOLD))

@@ -14,13 +14,14 @@ use Suit::*;
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
-    let hand = arguments.next().and_then(|name| hand(&name));
-    let Some(hand) = hand else {
+    let name = arguments.next().unwrap_or_default();
+    if hand(&name).is_none() {
         eprintln!("the first argument names no staged hand");
         return ExitCode::from(2);
-    };
+    }
     let options = Options::parse(arguments).expect("the window's own options");
-    match run(options, hand) {
+    let deal = move || hand(&name).expect("a staged hand");
+    match run(options, deal) {
         bevy::app::AppExit::Success => ExitCode::SUCCESS,
         bevy::app::AppExit::Error(code) => ExitCode::from(code.get()),
     }
@@ -35,6 +36,11 @@ fn hand(name: &str) -> Option<StagedHand> {
             hold(&mut deal, Seat::B, [(Queen, Hearts), (Five, Hearts)]);
             hold(&mut deal, Seat::C, [(King, Hearts), (Eight, Clubs)]);
             hold(&mut deal, Seat::D, [(Queen, Clubs), (Ten, Clubs)]);
+            (worked, deal, prepared)
+        }
+        "bram-dealt-otherwise" => {
+            let mut deal = cards();
+            hold(&mut deal, Seat::B, [(Queen, Hearts), (Five, Hearts)]);
             (worked, deal, prepared)
         }
         "dorn-dealt-otherwise" => {

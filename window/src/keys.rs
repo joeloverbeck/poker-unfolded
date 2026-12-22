@@ -115,10 +115,12 @@ fn send(
     table: Res<Table>,
     mut talk: ResMut<Talk>,
     mut reply: Single<&mut EditableText, With<Reply>>,
-    mut prompt: Single<&mut Node, With<Prompt>>,
+    mut prompt: Single<&mut Node, (With<Prompt>, Without<Reply>)>,
+    mut field: Single<&mut Node, (With<Reply>, Without<Prompt>)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    if std::mem::take(&mut send.0) && !table.paused && !reply.is_composing() {
+    let looking_back = table.looking_back().is_some();
+    if std::mem::take(&mut send.0) && !table.paused && !looking_back && !reply.is_composing() {
         let typed = reply.value().to_string();
         let words = typed.trim();
         if !words.is_empty() {
@@ -127,9 +129,23 @@ fn send(
             redraw.write(RequestRedraw);
         }
     }
-    if reply.is_changed() {
+    // While the owner looks back the field and what it holds wait out of sight.
+    let shown = if looking_back {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    if field.display != shown {
+        field.display = shown;
+        redraw.write(RequestRedraw);
+    }
+    if reply.is_changed() || table.is_changed() {
         let empty = reply.value().to_string().is_empty();
-        let display = if empty { Display::Flex } else { Display::None };
+        let display = if empty && !looking_back {
+            Display::Flex
+        } else {
+            Display::None
+        };
         if prompt.display != display {
             prompt.display = display;
             redraw.write(RequestRedraw);
@@ -172,7 +188,11 @@ fn space(
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let at_the_table = !table.help_open && !table.paused && !field && !composing;
+        let at_the_table = !table.help_open
+            && !table.paused
+            && table.looking_back().is_none()
+            && !field
+            && !composing;
         let synthetic = matches!(
             raw.event,
             WindowEvent::KeyboardInput {
@@ -197,7 +217,8 @@ pub fn keep_focus(
         return;
     }
     let on_amount = focus.get() == Some(*amount);
-    if table.help_open || table.paused || (on_amount && table.wager().is_none()) {
+    let looking_back = table.looking_back().is_some();
+    if table.help_open || table.paused || looking_back || (on_amount && table.wager().is_none()) {
         focus.clear();
     }
 }

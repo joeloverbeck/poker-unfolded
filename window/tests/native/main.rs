@@ -10,6 +10,7 @@
 //! table looks like is compared with the stills that the owner chose. A passing run says that
 //! the window works. How it reads is for the owner to judge.
 
+mod after_the_hand;
 mod before_the_flop;
 mod concealed;
 mod desk;
@@ -86,6 +87,10 @@ journeys! { at_the_stills_size, STILLS:
     talk::dorn_speaks_while_you_decide_at_88,
     talk::space_reads_one_sentence_a_press,
     talk::focus_and_a_held_space_leave_the_sentence,
+    after_the_hand::looking_back_after_the_hand_tells_only_what_you_knew,
+    after_the_hand::looking_back_mid_hand_keeps_your_place,
+    after_the_hand::playing_again_deals_the_same_hand_afresh,
+    after_the_hand::leaving_after_this_hand_closes_the_table,
 }
 
 journeys! { at_the_owners_size, OWNERS:
@@ -102,6 +107,10 @@ journeys! { at_the_owners_size, OWNERS:
     talk::dorn_speaks_while_you_decide_at_88,
     talk::space_reads_one_sentence_a_press,
     talk::focus_and_a_held_space_leave_the_sentence,
+    after_the_hand::looking_back_after_the_hand_tells_only_what_you_knew,
+    after_the_hand::looking_back_mid_hand_keeps_your_place,
+    after_the_hand::playing_again_deals_the_same_hand_afresh,
+    after_the_hand::leaving_after_this_hand_closes_the_table,
 }
 
 fn chosen(still: &str) -> RgbImage {
@@ -135,22 +144,27 @@ fn help_opens_and_closes(desk: &mut Desk, screen: &Screen, under: &str) -> Read 
 /// More wheel turns than any column of Help needs to reach its end.
 const TO_THE_END: u32 = 40;
 
-/// Help as it opens and, when its column holds more than shows, scrolled to the column's end.
+/// Wheel turns that scroll Help's column by less than it shows, so that a line cut at the foot
+/// of one screen is whole on the next: 24 lines of 42 px are 1008 of the column's 1262.
+const A_SCREEN: u32 = 24;
+
+/// Help as it opens and, when its column holds more than shows, each screenful down to the
+/// column's end.
 struct Read {
     top: Screen,
-    end: Option<Screen>,
+    below: Vec<Screen>,
 }
 
 impl Read {
     fn screens(&self) -> impl Iterator<Item = &Screen> {
-        std::iter::once(&self.top).chain(&self.end)
+        std::iter::once(&self.top).chain(&self.below)
     }
 
     fn last(&self) -> &Screen {
-        self.end.as_ref().unwrap_or(&self.top)
+        self.below.last().unwrap_or(&self.top)
     }
 
-    /// Fails unless Help says `words` at its top or at its end.
+    /// Fails unless Help says `words` somewhere in its column.
     fn expect(&self, words: &str) -> &Self {
         let said = |screen: &Screen| screen.words().iter().any(|line| line.contains(words));
         let found = self.screens().any(said);
@@ -171,21 +185,31 @@ impl Read {
 
     fn keep(&self, desk: &mut Desk, step: &str) {
         desk.keep(&self.top, step);
-        if let Some(end) = &self.end {
-            desk.keep(end, &format!("{step}-scrolled"));
+        for (index, below) in self.below.iter().enumerate() {
+            let step = match index {
+                0 => format!("{step}-scrolled"),
+                _ => format!("{step}-scrolled-{}", index + 1),
+            };
+            desk.keep(below, &step);
         }
     }
 }
 
-/// Reads open Help to the end of its column, which then shows its last line whole.
+/// Reads open Help a screenful at a time to the end of its column, which then shows its last
+/// line whole.
 fn read_help(desk: &mut Desk, top: Screen) -> Read {
-    if top.control("help scrollbar").is_none() {
-        return Read { top, end: None };
+    let mut below: Vec<Screen> = Vec::new();
+    if top.control("help scrollbar").is_some() {
+        loop {
+            let last = below.last().unwrap_or(&top);
+            let next = desk.wheel(last, "your hand in help", true, A_SCREEN);
+            if next.frame == last.frame {
+                break;
+            }
+            below.push(next);
+            assert!(below.len() < TO_THE_END as usize, "the column ends");
+        }
+        assert!(!below.is_empty(), "the column scrolls");
     }
-    let end = desk.wheel(&top, "your hand in help", true, TO_THE_END);
-    assert!(end.frame != top.frame, "the column scrolls");
-    Read {
-        top,
-        end: Some(end),
-    }
+    Read { top, below }
 }
