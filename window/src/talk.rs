@@ -368,3 +368,50 @@ fn scroll(
     position.y = (position.y.min(hidden) - turned.y * line).clamp(0.0, hidden);
     talk.bypass_change_detection().scrolled = position.y;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const THREE: Speech = Speech {
+        speaker: Seat::D,
+        lines: &["One.", "Two.", "Three."],
+    };
+    const HELD: Speech = Speech {
+        speaker: Seat::C,
+        lines: &["Later."],
+    };
+
+    fn said(talk: &Talk) -> Vec<&str> {
+        talk.said.iter().map(|said| said.words.as_str()).collect()
+    }
+
+    /// A press carries the sentence it was drawn for, so a second press that comes before the
+    /// next sentence is drawn reads nothing, and no sentence is skipped.
+    #[test]
+    fn a_late_press_reads_nothing() {
+        let mut talk = Talk::default();
+        talk.start(THREE);
+        let first = talk.on_show();
+        talk.read(first);
+        talk.read(first);
+        assert_eq!(said(&talk), ["One."]);
+        talk.read(talk.on_show());
+        assert_eq!(said(&talk), ["One.", "Two."]);
+    }
+
+    /// A reply answers the sentence on show and puts the rest of its speech before the reply.
+    /// Only then does a held speech take the balloon.
+    #[test]
+    fn a_reply_answers_the_rest_of_the_speech() {
+        let mut talk = Talk::default();
+        talk.start(THREE);
+        talk.read(talk.on_show());
+        talk.held = Some(HELD);
+        talk.reply("Well folded.");
+        assert_eq!(said(&talk), ["One.", "Two.", "Three.", "Well folded."]);
+        talk.read(talk.on_show());
+        assert_eq!(said(&talk).last(), Some(&"Later."));
+        assert!(!talk.waits());
+    }
+}
