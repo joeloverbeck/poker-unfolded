@@ -33,4 +33,4 @@ doc = false
 [dev-dependencies]
 unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
-x11rb = "0.13.2"
+x11rb = "=0.13.2"

@@ -224,6 +224,12 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
 
+# When cargo tree cannot list what the game is built from, the check says so, and not that the
+# game is built from too much. A dependency the lockfile lacks makes `--locked` refuse.
+printf '\n[dependencies.missing]\npath = "missing"\n' >> "$checkout/Cargo.toml"
+expect_check 'what the game is built from cannot be listed' 1 'cargo tree cannot say what poker-unfolded is built from'
+git -C "$checkout" checkout --quiet -- Cargo.toml
+
 # ShellCheck catches style/warning defects under scripts/ even when caller SHELLCHECK_OPTS is set.
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "\140true\140"\n' > "$checkout/scripts/bad-shellcheck"
 SHELLCHECK_OPTS='-e SC2006' expect_check 'shellcheck catches style defect under scripts/' 1 'SC2006'

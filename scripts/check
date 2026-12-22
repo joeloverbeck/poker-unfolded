@@ -232,14 +232,21 @@ lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD"
 # shuffle, and the staged hand adds only itself. The game's development tools are more, but
 # nothing in them draws, opens a window or runs a client. This looks at every target and feature.
 built_from() {
-    cargo tree --locked --package "$1" --all-features --target all --edges "$2" \
-        --prefix none --format '{p}' | cut -d' ' -f1 | sort -u | tr '\n' ' '
+    local tree
+    tree=$(cargo tree --locked --package "$1" --all-features --target all --edges "$2" \
+        --prefix none --format '{p}') ||
+        fail "cargo tree cannot say what $1 is built from (edges $2); see its error above"
+    cut -d' ' -f1 <<< "$tree" | sort -u | tr '\n' ' '
 }
-[[ $(built_from poker-unfolded normal,build) == 'poker-unfolded unfolded-random ' ]] ||
-    fail 'the game is built from more than its own package and unfolded-random'
-[[ $(built_from staged-hand normal,build) == 'poker-unfolded staged-hand unfolded-random ' ]] ||
-    fail 'the staged hand is built from more than the game'
+# Each list is taken on its own line: a failure inside a comparison would only compare as
+# different, and say the wrong thing.
+game=$(built_from poker-unfolded normal,build)
+staged=$(built_from staged-hand normal,build)
 tools=$(built_from poker-unfolded normal,build,dev)
+[[ $game == 'poker-unfolded unfolded-random ' ]] ||
+    fail 'the game is built from more than its own package and unfolded-random'
+[[ $staged == 'poker-unfolded staged-hand unfolded-random ' ]] ||
+    fail 'the staged hand is built from more than the game'
 for package in $tools; do
     case $package in
         unfolded-random|unfolded-dev-tools) ;;
