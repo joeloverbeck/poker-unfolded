@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
-use crate::decision::{Action, Betting, Choices, Cost, Decision, Preview, Refusal};
+use crate::decision::{Action, Choices, Cost, Decision, Preview, Refusal};
 use crate::facts::PublicFacts;
 use crate::positions::Positions;
 use crate::settlement::award;
@@ -129,11 +129,6 @@ impl Hand {
         Some((Decision { moment, seat }, facts.choices(seat)))
     }
 
-    /// Where the betting would stand if the member at `seat` took `action` for `cost` now.
-    pub(crate) fn betting_after(&self, seat: Seat, action: Action, cost: Cost) -> Betting {
-        self.facts(&self.history).betting_after(seat, action, cost)
-    }
-
     /// What `action` would have cost the member at `seat` at the decision of `moment`, pending
     /// or answered, and where the betting would then have stood. It works from the public facts
     /// of that moment alone.
@@ -152,9 +147,7 @@ impl Hand {
         if deciding != seat {
             return Err(Refusal::NotThisMembersDecision { deciding });
         }
-        let cost = facts.choices(seat).cost_of(action)?;
-        let betting = facts.betting_after(seat, action, cost);
-        Ok(Preview { cost, betting })
+        facts.preview(seat, action)
     }
 
     /// Records the action and everything that follows from it, up to the next decision.

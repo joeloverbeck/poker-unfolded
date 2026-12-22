@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::cards::Card;
 use crate::decision::{
-    Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Outstanding, Sizes, WholeStackCall,
+    Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Outstanding, Preview, Refusal, Sizes,
+    WholeStackCall,
 };
 use crate::pots::{self, Pot, Return};
 use crate::settlement::{AwardedPot, Settlement};
@@ -314,8 +315,24 @@ impl PublicFacts {
         })
     }
 
+    /// What `action` would cost the member at `seat` if the pending decision were theirs, and
+    /// where the betting would stand after it.
+    pub(crate) fn preview(&self, seat: Seat, action: Action) -> Result<Preview, Refusal> {
+        let cost = self.choices(seat).cost_of(action)?;
+        // An offered bet or raise always goes above the target.
+        let raises_target_by = match action {
+            Action::Bet { to } | Action::Raise { to } => Some(to - self.target()),
+            Action::Check | Action::Call | Action::Fold => None,
+        };
+        Ok(Preview {
+            cost,
+            betting: self.betting_after(seat, action, cost),
+            raises_target_by,
+        })
+    }
+
     /// Where the betting would stand after the member at `seat` took `action` for `cost`.
-    pub(crate) fn betting_after(&self, seat: Seat, action: Action, cost: Cost) -> Betting {
+    fn betting_after(&self, seat: Seat, action: Action, cost: Cost) -> Betting {
         let mut after = self.clone();
         after.apply(&Event::Acted { seat, action, cost });
         after

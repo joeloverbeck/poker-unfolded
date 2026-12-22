@@ -121,11 +121,8 @@ impl Evening {
     ///
     /// It works from the public facts alone, so it is the same for every member who could ask.
     pub fn preview(&self, submission: Submission) -> Result<Preview, Refusal> {
-        let cost = self.check(submission)?;
-        let betting = self
-            .last()
-            .betting_after(submission.seat, submission.action, cost);
-        Ok(Preview { cost, betting })
+        self.check(submission)?;
+        self.preview_at(submission)
     }
 
     /// The same for a decision of this evening that can be pending or long answered: what the

@@ -83,8 +83,12 @@ fn after_bram_raises_to_30_calla_and_dorn_can_raise_and_you_can_only_call_or_fol
         ]
     );
 
+    // `house-rules.md`, "Raise": "with a target of 30 [...] raising by 20 means raising to 50".
+    let raised = preview(&evening, Seat::C, Action::Raise { to: 50 }).unwrap();
+    assert_eq!(raised.raises_target_by, Some(20));
     // Calla's call leaves Dorn and A, as A waits.
     let called = preview(&evening, Seat::C, Action::Call).unwrap();
+    assert_eq!(called.raises_target_by, None);
     act(&mut evening, Seat::C, Action::Call);
     assert_eq!(called.betting, betting(&evening));
     assert_eq!(

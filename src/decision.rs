@@ -122,6 +122,9 @@ pub struct Outstanding {
 pub struct Preview {
     pub cost: Cost,
     pub betting: Betting,
+    /// How far a bet or a raise would put the target up: a raise to 50 against a target of 30
+    /// puts it up by 20. Nothing for an action that leaves the target as it is.
+    pub raises_target_by: Option<Chips>,
 }
 
 /// The rule that closes an action, with its numbers.
