@@ -121,10 +121,36 @@ rm -- "$checkout/art/corrupt.figcraft"
 printf 'PK\000\003\004%s/someone/table.png\n' "$linux" > "$checkout/art/not-zip-leak.bin"
 expect_check 'non-ZIP PK\\0\\3\\4 with leak scanned as regular file' 1 'art/not-zip-leak.bin: holds a personal path or a file link'
 if grep -Fq 'cannot read the archive' "$log"; then
-    echo 'FAIL non-ZIP PK\0\3\4 was misidentified as an archive' >&2
+    printf '%s\n' 'FAIL non-ZIP PK\0\3\4 was misidentified as an archive' >&2
     failures=$((failures + 1))
 fi
 rm -- "$checkout/art/not-zip-leak.bin"
+
+# Magic-only ZIP detection: a compressed leak with a non-archive extension (.bin) is still unpacked.
+(cd -- "$scratch/archive" && zip -q "$checkout/art/disguised.bin" document.json)
+expect_check 'magic-only ZIP (.bin) compressed leak caught' 1 'art/disguised.bin: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/disguised.bin"
+
+# Archive with wildcard metacharacters (`[1]`) or leading `-` is opened literally without globbing.
+(cd -- "$scratch/archive" && zip -q "$checkout/art/table[1].figcraft" document.json)
+expect_check 'wildcard-named archive caught literally' 1 'art/table[1].figcraft: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/table[1].figcraft"
+
+(cd -- "$scratch/archive" && zip -q "$checkout/art/-leading.figcraft" document.json)
+expect_check 'leading-dash archive caught literally' 1 'art/-leading.figcraft: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/-leading.figcraft"
+
+# Personal path in a non-empty ZIP archive comment is caught by raw-byte scanning.
+printf 'clean\n' > "$scratch/comment-member.json"
+printf 'comment pointing to %s/someone/secret.png\n' "$linux" |
+    (cd -- "$scratch" && zip -qz "$checkout/art/comment-leak.figcraft" comment-member.json)
+expect_check 'personal path in non-empty ZIP comment caught' 1 'art/comment-leak.figcraft: holds a personal path or a file link'
+rm -- "$checkout/art/comment-leak.figcraft"
+
+# Personal path in an empty ZIP comment is also caught.
+printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\032\000%s/someone/empty.png' "$linux" > "$checkout/art/empty-comment.zip"
+expect_check 'personal path in empty ZIP comment caught' 1 'art/empty-comment.zip: holds a personal path or a file link'
+rm -- "$checkout/art/empty-comment.zip"
 
 # Raw non-UTF-8 byte immediately preceding a personal path is still matched.
 printf '\377%s/someone/table.png\n' "$linux" > "$checkout/art/raw-byte-leak.bin"
@@ -138,13 +164,26 @@ expect_check 'unreadable regular file' 1 'art/unreadable.txt: cannot read file'
 chmod 644 "$checkout/art/unreadable.txt"
 rm -- "$checkout/art/unreadable.txt"
 
-cp -- "$scratch/archive/document.json" "$scratch/clean-member.json"
 printf 'clean\n' > "$scratch/clean-member.json"
 (cd -- "$scratch" && zip -q "$checkout/art/unreadable.figcraft" clean-member.json)
 chmod 000 "$checkout/art/unreadable.figcraft"
 expect_check 'unreadable archive file' 1 'art/unreadable.figcraft: cannot read file'
 chmod 644 "$checkout/art/unreadable.figcraft"
 rm -- "$checkout/art/unreadable.figcraft"
+
+# Tracked file inside an unsearchable (chmod 000) directory fails visibly instead of skipping.
+mkdir -p -- "$checkout/art/locked"
+printf 'inside locked\n' > "$checkout/art/locked/file.txt"
+git -C "$checkout" add art/locked/file.txt
+chmod 000 "$checkout/art/locked"
+expect_check 'tracked file in unsearchable directory' 1 'art/locked/file.txt: cannot stat file'
+chmod 755 "$checkout/art/locked"
+git -C "$checkout" rm -qrf -- art/locked
+
+# Encrypted ZIP fails immediately without hanging on /dev/tty.
+(cd -- "$scratch" && zip -q -P secret "$checkout/art/encrypted.figcraft" clean-member.json)
+expect_check 'encrypted archive refused without tty hang' 1 'art/encrypted.figcraft: cannot read the archive'
+rm -- "$checkout/art/encrypted.figcraft"
 
 # Compressible >32 MiB archive (zip bomb) is refused before decompression.
 mkdir -- "$scratch/bomb"

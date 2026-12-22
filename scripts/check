@@ -4,6 +4,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 fail() { printf 'check: %s\n' "$*" >&2; exit 1; }
+# Prevent caller environment options from altering Info-ZIP's output or matching behavior.
+unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
 for tool in cargo git jq lychee od sha256sum unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
@@ -90,7 +92,7 @@ for file in "${files[@]}"; do
     fi
     if [[ ! -f $file ]]; then
         if ! stat_err=$(LC_ALL=C stat -c %F -- "$file" 2>&1); then
-            if [[ $stat_err != *'No such file or directory'* ]]; then
+            if [[ $stat_err != *': No such file or directory' ]]; then
                 fail "$file: cannot stat file ($stat_err)"
             fi
         fi
@@ -120,7 +122,7 @@ for file in "${files[@]}"; do
     esac
     is_zip=false
     if [[ $is_archive_ext == true || $first == PK* ]]; then
-        magic=$(od -An -tx1 -N 4 -- "$file" | tr -d ' \n')
+        magic=$(od -An -tx1 -N 4 -- "$file" | tr -d '[:space:]') || fail "$file: cannot read file"
         case $magic in
             504b0304|504b0506|504b0708) is_zip=true ;;
             *)
@@ -131,14 +133,17 @@ for file in "${files[@]}"; do
         esac
     fi
     if [[ $is_zip == true ]]; then
+        # Pass `/dev/fd/3` with `3< "$file"` so Info-ZIP never parses leading `-` as options,
+        # never glob-expands `[`/`*`/`?` in archive names, and never tries `.zip` suffixes.
+        # Pass `-P ''` with `</dev/null` so encrypted archives fail immediately without /dev/tty.
         zt_rc=0
-        zt_out=$(LC_ALL=C unzip -Zt -- "$file" 2>/dev/null) || zt_rc=$?
+        zt_out=$(LC_ALL=C unzip -Zt /dev/fd/3 3< "$file" </dev/null 2>/dev/null) || zt_rc=$?
         if [[ $zt_rc == 1 && $zt_out == 'Empty zipfile.' ]]; then
             # Still scan raw bytes (such as zip comments) of an empty archive.
             regular_files+=("$file")
             continue
         fi
-        if ((zt_rc != 0)) || [[ ! $zt_out =~ ,\ ([0-9]+)\ bytes?\ uncompressed, ]]; then
+        if ((zt_rc != 0)) || [[ ! $zt_out =~ ^[0-9]+\ files?,\ ([0-9]+)\ bytes?\ uncompressed, ]]; then
             fail "$file: cannot read the archive"
         fi
         uncompressed=${BASH_REMATCH[1]}
@@ -147,37 +152,61 @@ for file in "${files[@]}"; do
         if ((${#uncompressed} > 10)) || ((10#$uncompressed > max_bytes)); then
             fail "$file: archive exceeds 32 MiB uncompressed limit ($uncompressed bytes)"
         fi
-        unzip -tqq -- "$file" >/dev/null 2>&1 || fail "$file: cannot read the archive"
-        members=$(unzip -Z1 -- "$file" 2>/dev/null) || fail "$file: cannot read the archive"
-        rc=0
-        LC_ALL=C grep -qE -e "$private_reference" <<<"$members" || rc=$?
-        if ((rc == 0)); then
+        # Check member names before body decompression so member-name leaks report accurately.
+        if LC_ALL=C unzip -Z1 /dev/fd/3 3< "$file" </dev/null 2>/dev/null | LC_ALL=C grep -acE -e "$private_reference" >/dev/null; then
             fail "$file: holds a personal path or a file link (in archive member name)"
-        elif ((rc > 1)); then
-            fail "$file: cannot read the archive"
-        fi
-        # Count every match so that no reader stops early and breaks the pipe; cap output
-        # defensively at 32 MiB + 1 byte in case an archive header misreports size.
-        if unzip -p -- "$file" 2>/dev/null | head -c $((max_bytes + 1)) | LC_ALL=C grep -acE -e "$private_reference" >/dev/null; then
-            fail "$file: holds a personal path or a file link (in archive contents)"
         else
             ps=("${PIPESTATUS[@]}")
-            if ((ps[0] != 0 || ps[1] != 0 || ps[2] != 1)); then
+            if ((ps[0] != 0 || ps[1] != 1)); then
                 fail "$file: cannot read the archive"
             fi
         fi
-    else
-        regular_files+=("$file")
+        # Measure actual decompressed bytes up to 32 MiB + 1 BEFORE any full-stream pass so a
+        # lying central-directory header cannot force unbounded decompression or silently drop
+        # trailing bytes inside the kernel pipe buffer.
+        size_check=$(
+            if LC_ALL=C unzip -P '' -p /dev/fd/3 3< "$file" </dev/null 2>/dev/null | head -c $((max_bytes + 1)) | wc -c; then
+                ps=("${PIPESTATUS[@]}")
+            else
+                ps=("${PIPESTATUS[@]}")
+            fi
+            printf '%s %s %s\n' "${ps[0]}" "${ps[1]}" "${ps[2]}"
+        )
+        { IFS= read -r actual_bytes; IFS=' ' read -r p0 p1 p2; } <<<"$size_check"
+        if ((p1 != 0 || p2 != 0)); then
+            fail "$file: cannot read the archive"
+        fi
+        if ((actual_bytes > max_bytes)); then
+            fail "$file: archive exceeds 32 MiB uncompressed limit (>$max_bytes bytes)"
+        fi
+        if ((p0 != 0)); then
+            fail "$file: cannot read the archive"
+        fi
+        # Actual output is now proven <= 32 MiB; scan decompressed body and verify CRCs.
+        if LC_ALL=C unzip -P '' -p /dev/fd/3 3< "$file" </dev/null 2>/dev/null | LC_ALL=C grep -acE -e "$private_reference" >/dev/null; then
+            fail "$file: holds a personal path or a file link (in archive contents)"
+        else
+            ps=("${PIPESTATUS[@]}")
+            if ((ps[0] != 0 || ps[1] != 1)); then
+                fail "$file: cannot read the archive"
+            fi
+        fi
+        LC_ALL=C unzip -P '' -tqq /dev/fd/3 3< "$file" </dev/null >/dev/null 2>&1 || fail "$file: cannot read the archive"
     fi
+    # Scan every validated file's raw bytes as well (including ZIP comments, extra fields, and
+    # trailing bytes after the archive end-of-central-directory).
+    regular_files+=("$file")
 done
 
 for ((i = 0; i < ${#regular_files[@]}; i += 200)); do
     rc=0
-    matches=$(LC_ALL=C grep -am1 -lE -e "$private_reference" -- "${regular_files[@]:i:200}") || rc=$?
-    if ((rc == 0)); then
-        first_match=${matches%%$'\n'*}
+    first_match=''
+    IFS= read -r -d '' first_match < <(LC_ALL=C grep -am1 -lZE -e "$private_reference" -- "${regular_files[@]:i:200}") || rc=$?
+    if [[ -n $first_match ]]; then
         fail "$first_match: holds a personal path or a file link"
-    elif ((rc > 1)); then
+    fi
+    wait "$!" || rc=$?
+    if ((rc > 1)); then
         fail "personal-path scan failed (grep exited $rc)"
     fi
 done
