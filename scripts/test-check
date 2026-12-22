@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
 # Exercise the real check without modifying the contributor's checkout.
 set -euo pipefail
+if ((EUID == 0)); then
+    echo 'test-check: must run as non-root (chmod 000 remains readable to uid 0)' >&2
+    exit 1
+fi
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+cleanup() {
+    chmod -R u+rwx -- "$scratch" 2>/dev/null || true
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM=1
 checkout=$scratch/checkout
 git clone --quiet --no-local -- "$repo" "$checkout"
 cp -- "$repo/scripts/check" "$checkout/scripts/check"
@@ -86,8 +97,111 @@ if grep -aq -- "$mac/" "$checkout/art/leak.figcraft"; then
     echo 'FAIL the planted archive holds its path uncompressed' >&2
     failures=$((failures + 1))
 fi
-expect_check 'personal path inside an archive' 1 'art/leak.figcraft: holds a personal path or a file link'
+expect_check 'personal path inside an archive' 1 'art/leak.figcraft: holds a personal path or a file link (in archive contents)'
 rm -- "$checkout/art/leak.figcraft"
+
+# Personal path in an archive member name (body is clean) reports member name separately.
+mkdir -p -- "$scratch/member-archive/sub${linux}/someone"
+printf 'clean body\n' > "$scratch/member-archive/sub${linux}/someone/doc.json"
+(cd -- "$scratch/member-archive" && zip -q "$checkout/art/member-leak.figcraft" "sub${linux}/someone/doc.json")
+expect_check 'personal path in an archive member name' 1 'art/member-leak.figcraft: holds a personal path or a file link (in archive member name)'
+rm -- "$checkout/art/member-leak.figcraft"
+
+# Malformed PK\x03\x04 archive is refused as unreadable archive.
+printf 'PK\003\004not-a-valid-zip\n' > "$checkout/art/malformed.figcraft"
+expect_check 'malformed PK archive' 1 'art/malformed.figcraft: cannot read the archive'
+rm -- "$checkout/art/malformed.figcraft"
+
+# Corrupt non-PK .figcraft is still caught by archive extension.
+printf 'corrupt figcraft payload without PK header\n' > "$checkout/art/corrupt.figcraft"
+expect_check 'corrupt non-PK .figcraft' 1 'art/corrupt.figcraft: cannot read the archive'
+rm -- "$checkout/art/corrupt.figcraft"
+
+# Non-ZIP binary starting with PK\x00\x03\x04 is not misidentified as a ZIP (Bash read strips NULs).
+printf 'PK\000\003\004%s/someone/table.png\n' "$linux" > "$checkout/art/not-zip-leak.bin"
+expect_check 'non-ZIP PK\\0\\3\\4 with leak scanned as regular file' 1 'art/not-zip-leak.bin: holds a personal path or a file link'
+if grep -Fq 'cannot read the archive' "$log"; then
+    printf '%s\n' 'FAIL non-ZIP PK\0\3\4 was misidentified as an archive' >&2
+    failures=$((failures + 1))
+fi
+rm -- "$checkout/art/not-zip-leak.bin"
+
+# Magic-only ZIP detection: a compressed leak with a non-archive extension (.bin) is still unpacked.
+(cd -- "$scratch/archive" && zip -q "$checkout/art/disguised.bin" document.json)
+expect_check 'magic-only ZIP (.bin) compressed leak caught' 1 'art/disguised.bin: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/disguised.bin"
+
+# Archive with wildcard metacharacters (`[1]`) or leading `-` is opened literally without globbing.
+(cd -- "$scratch/archive" && zip -q "$checkout/art/table[1].figcraft" document.json)
+expect_check 'wildcard-named archive caught literally' 1 'art/table[1].figcraft: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/table[1].figcraft"
+
+(cd -- "$scratch/archive" && zip -q "$checkout/art/-leading.figcraft" document.json)
+expect_check 'leading-dash archive caught literally' 1 'art/-leading.figcraft: holds a personal path or a file link (in archive contents)'
+rm -- "$checkout/art/-leading.figcraft"
+
+# Personal path in a non-empty ZIP archive comment is caught by raw-byte scanning.
+printf 'clean\n' > "$scratch/comment-member.json"
+printf 'comment pointing to %s/someone/secret.png\n' "$linux" |
+    (cd -- "$scratch" && zip -qz "$checkout/art/comment-leak.figcraft" comment-member.json)
+expect_check 'personal path in non-empty ZIP comment caught' 1 'art/comment-leak.figcraft: holds a personal path or a file link'
+rm -- "$checkout/art/comment-leak.figcraft"
+
+# Personal path in an empty ZIP comment is also caught.
+printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\032\000%s/someone/empty.png' "$linux" > "$checkout/art/empty-comment.zip"
+expect_check 'personal path in empty ZIP comment caught' 1 'art/empty-comment.zip: holds a personal path or a file link'
+rm -- "$checkout/art/empty-comment.zip"
+
+# Raw non-UTF-8 byte immediately preceding a personal path is still matched.
+printf '\377%s/someone/table.png\n' "$linux" > "$checkout/art/raw-byte-leak.bin"
+expect_check 'non-UTF-8 prefix leak' 1 'art/raw-byte-leak.bin: holds a personal path or a file link'
+rm -- "$checkout/art/raw-byte-leak.bin"
+
+# Unreadable regular file and unreadable archive (chmod 000) fail cleanly without unbound variable.
+printf 'secret\n' > "$checkout/art/unreadable.txt"
+chmod 000 "$checkout/art/unreadable.txt"
+expect_check 'unreadable regular file' 1 'art/unreadable.txt: cannot read file'
+chmod 644 "$checkout/art/unreadable.txt"
+rm -- "$checkout/art/unreadable.txt"
+
+printf 'clean\n' > "$scratch/clean-member.json"
+(cd -- "$scratch" && zip -q "$checkout/art/unreadable.figcraft" clean-member.json)
+chmod 000 "$checkout/art/unreadable.figcraft"
+expect_check 'unreadable archive file' 1 'art/unreadable.figcraft: cannot read file'
+chmod 644 "$checkout/art/unreadable.figcraft"
+rm -- "$checkout/art/unreadable.figcraft"
+
+# Tracked file inside an unsearchable (chmod 000) directory fails visibly instead of skipping.
+mkdir -p -- "$checkout/art/locked"
+printf 'inside locked\n' > "$checkout/art/locked/file.txt"
+git -C "$checkout" add art/locked/file.txt
+chmod 000 "$checkout/art/locked"
+expect_check 'tracked file in unsearchable directory' 1 'art/locked/file.txt: cannot stat file'
+chmod 755 "$checkout/art/locked"
+git -C "$checkout" rm -qrf -- art/locked
+
+# Encrypted ZIP fails immediately without hanging on /dev/tty.
+(cd -- "$scratch" && zip -q -P secret "$checkout/art/encrypted.figcraft" clean-member.json)
+expect_check 'encrypted archive refused without tty hang' 1 'art/encrypted.figcraft: cannot read the archive'
+rm -- "$checkout/art/encrypted.figcraft"
+
+# Compressible >32 MiB archive (zip bomb) is refused before decompression.
+mkdir -- "$scratch/bomb"
+truncate -s 50M "$scratch/bomb/zeros.bin"
+(cd -- "$scratch/bomb" && zip -q "$checkout/art/bomb.figcraft" zeros.bin)
+expect_check 'compressible archive over 32 MiB uncompressed' 1 'art/bomb.figcraft: archive exceeds 32 MiB uncompressed limit'
+rm -- "$checkout/art/bomb.figcraft"
+
+# Regular file over 32 MiB is refused before scanning.
+truncate -s $((32 * 1024 * 1024 + 1)) "$checkout/art/oversized.bin"
+expect_check 'regular file over 32 MiB' 1 'art/oversized.bin: exceeds 32 MiB scan limit'
+rm -- "$checkout/art/oversized.bin"
+
+# Valid empty ZIP and safe PK\x00\x03\x04 binary pass through without false archive errors.
+printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$checkout/art/empty.zip"
+printf 'PK\000\003\004clean binary\n' > "$checkout/art/not-zip-clean.bin"
+expect_check 'valid empty ZIP and safe PK\\0\\3\\4 binary pass' 0
+rm -- "$checkout/art/empty.zip" "$checkout/art/not-zip-clean.bin"
 
 printf 'x' >> "$checkout/art/fonts/Nunito-OFL.txt"
 expect_check 'changed licence text' 1 'art/fonts differs from art/fonts/SHA256SUMS'
@@ -109,6 +223,11 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 (cd -- "$checkout" && cargo tree --offline --package poker-unfolded > /dev/null 2>&1)
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
+
+# ShellCheck catches style/warning defects under scripts/ even when caller SHELLCHECK_OPTS is set.
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "\140true\140"\n' > "$checkout/scripts/bad-shellcheck"
+SHELLCHECK_OPTS='-e SC2006' expect_check 'shellcheck catches style defect under scripts/' 1 'SC2006'
+rm -- "$checkout/scripts/bad-shellcheck"
 
 # A fault in the game reaches the end of the check. This one stops before anything compiles.
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"

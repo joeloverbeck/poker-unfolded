@@ -59,6 +59,7 @@ After verifying publication, replace the local draft with the issue link. Retain
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+- **Check PR base**: run `scripts/check-pr-base` before opening or merging a pull request so local `scripts/check` covers live `origin/main`.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
