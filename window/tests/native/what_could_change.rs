@@ -129,9 +129,11 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
         &["Check: free. You add nothing and keep 198. Then Bram can check or bet 2 to 30"],
     );
     let help = desk.press(&flop, "help");
-    // A little way down, the column keeps its place through another example and a loss of
-    // focus, and the hand above the example does not move.
-    let down = desk.wheel(&help, COLUMN, true, 3);
+    // A little way down, the column keeps its place through a loss of focus and another
+    // example: the hand above the example does not move. Two turns leave more of the column
+    // below than the next example, a single line, takes away; at the column's end it would
+    // end higher instead.
+    let down = desk.wheel(&help, COLUMN, true, 2);
     assert!(down.frame != help.frame, "the wheel scrolls the column");
     let above = down.still(480.0, 262.0, 960.0, 230.0);
     desk.focus_away();
@@ -143,19 +145,25 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
         "focus leaves the column where it was"
     );
     desk.keep(&back, "scrolled-a-little");
-    // The next example is shorter, so the column holds less and ends higher. The control that
-    // was pressed stays under the pointer.
+    // The next example, a holding that beats A now, is two lines shorter, so the control
+    // below it comes up by two lines of 42 px.
     let another = desk.press(&back, "another example");
     another.expect_no(SIX_ON_THE_FLOP);
     another.expect("would beat you now.");
+    assert_eq!(
+        another.changed(&back, above),
+        0.0,
+        "another example leaves the column where it was"
+    );
     let (was, is) = (
         back.area_of("another example"),
         another.area_of("another example"),
     );
+    let two_lines = back.still(0.0, 0.0, 0.0, 84.0).height;
     assert_eq!(
-        (was.x, was.y),
         (is.x, is.y),
-        "another example stays where it was"
+        (was.x, was.y - two_lines),
+        "another example comes up by as much as the example is shorter"
     );
     desk.keep(&another, "another-example");
     let closed = desk.press(&another, "close help");
@@ -238,13 +246,17 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
     let eighty = desk.type_into(&twenty, "amount", "80");
     desk.click(&eighty, "so far", 1);
     let eighty = desk.after(&eighty);
-    // Key: "C has only 68 and may call all-in for 68 or fold, with no raise available."
+    // Key: "C has only 68 and may call all-in for 68 or fold, with no raise available." #36:
+    // "Include why a raise is closed".
     let help = scrolls(
         desk,
         &eighty,
         "turn-with-80",
         &["Pair of aces", six_on_the_turn],
-        &["At 80 you add 80 and keep 88. Then Calla can only call all-in for 68 or fold."],
+        &[
+            "At 80 you add 80 and keep 88. Then Calla can only call all-in for 68 or fold, as \
+             Calla has only 68 in all, not more than the 80 to match.",
+        ],
     );
     help.expect_no("raise to 40");
     // Neither preview placed anything.
@@ -289,6 +301,13 @@ pub fn after_a_fold_help_keeps_your_cards_and_who_still_decides(desk: &mut Desk)
     // It all shows at once, so there is no scrollbar.
     assert!(help.below.is_empty(), "the column fits");
     assert_eq!(help.top.control("help scrollbar"), None);
+    // The key's fold branch still names what beats A's cards: the next example is one.
+    let open = desk.press(&folded, "help");
+    let another = desk.press(&open, "another example");
+    another.expect("would beat your cards now.");
+    desk.keep(&another, "help-after-a-fold-another-example");
+    let closed = desk.press(&another, "close help");
+    assert!(closed.frame == folded.frame, "the table is as it was");
 }
 
 /// Opens the window on `hand` and plays the key's line to A's decision on the turn, or on the

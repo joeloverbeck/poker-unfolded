@@ -39,7 +39,7 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
     assert_eq!(
         decision.words_in("call"),
         "Call 1 2 in \u{b7} 198 left",
-        "the key's price"
+        "the key's cost of a call"
     );
     assert_eq!(decision.words_in("raise"), "Raise to 4 \u{b7} 196 left");
     decision.expect("7 this round");
