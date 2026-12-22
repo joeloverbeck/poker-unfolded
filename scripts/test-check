@@ -237,6 +237,11 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" "\140true\140"\n' > "$checkout/scri
 SHELLCHECK_OPTS='-e SC2006' expect_check 'shellcheck catches style defect under scripts/' 1 'SC2006'
 rm -- "$checkout/scripts/bad-shellcheck"
 
+# A control that listens for Bevy's click on one entity can lose a click across a redraw.
+printf 'use bevy::picking::events::PointerClick;\n' > "$checkout/window/src/clicked.rs"
+expect_check 'window listening for a click on one entity' 1 'window/src/clicked.rs:1:use bevy::picking::events::PointerClick;'
+rm -- "$checkout/window/src/clicked.rs"
+
 # A fault in the game reaches the end of the check. This one stops before anything compiles.
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'

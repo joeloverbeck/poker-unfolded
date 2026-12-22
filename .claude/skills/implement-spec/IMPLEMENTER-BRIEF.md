@@ -26,7 +26,7 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 - For executable changes, test first, one slice at a time, through the public interface that the spec names. Take each expected value from the accepted rules or their answer key and cite the place. The game's own output is never the source.
 - Name types, functions and tests in the glossary's words.
 - Build what the ticket needs and no hook for a later one.
-- Implementers share one memory limit, so the owner's setup refuses a build while another runs. Wait and try again. Wrap a long command in `timeout`.
+- Implementers share one memory limit. The owner's setup refuses a build while another runs, and native runs of the window queue for one shared lock. Start each long command in the background, wrapped in `timeout`, and let its completion notice end your wait. A refused start then shows at once. Watch only that command's own process and output.
 - Change files with Edit or Write, each in a call of its own.
 - Put scratch work in one folder from `mktemp -d`, and at the end delete that folder by its name. Others keep files in the same temporary folder.
 - Commit in steps that can be reviewed, with messages that say what changed and why.
@@ -34,7 +34,7 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 ## Before you report
 
 1. When `git merge-base --is-ancestor <integration-branch> HEAD` fails, merge the integration branch and keep both sides' intent.
-2. Run `scripts/check` on the final commit with a clean tree. After a change to it or to what it reads, run `scripts/test-check` too.
+2. Run `scripts/check` on the final commit with a clean tree. After a change to it or to what it reads, run `scripts/test-check` too. After a change to `window/`, run the whole `scripts/check-window` once, there. While you work, play only the journeys that your change touches, as [the window's section of the README](../../../README.md#the-window) says.
 3. Leave `notes-<ticket>.md` in the notes folder with what a later implementer needs and cannot find in the code or commits.
 4. Report in under 50 lines:
    - the verified commit, from `git rev-parse HEAD`, and the result of the check;

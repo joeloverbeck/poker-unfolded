@@ -226,6 +226,18 @@ git ls-files -z --deduplicate --cached --others --exclude-standard -- scripts |
     xargs -0 -r shellcheck --norc -x -S style -- ||
     fail 'shellcheck found issues under scripts/'
 
+# The window takes every press of a control from `pressed` in window/src/lib.rs, which matches a
+# press and its release by what the control does. Bevy's click, press and release follow one
+# entity, and a redraw between press and release loses the click.
+rc=0
+git grep --untracked -n -E 'Pointer<(Click|Press|Release)>|Pointer(Click|Press|Release)([^A-Za-z]|$)' \
+    -- window/src || rc=$?
+case $rc in
+    0) fail "window/src listens for Bevy's click, press or release above; take presses from pressed in window/src/lib.rs" ;;
+    1) ;;
+    *) fail "the search for Bevy's click events failed (git grep exited $rc)" ;;
+esac
+
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
 # The game stands alone. What it is built from is exactly its own package and the shared
