@@ -223,7 +223,17 @@ impl Screen {
         let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
         // The public history and Table Talk scroll, so an entry can be cut by its panel's edge.
         let panels = [self.control("history"), self.control("table talk")];
-        let scrolls = |line: &Shown| panels.iter().flatten().any(|it| line.area.starts_in(it));
+        // Help's column scrolls too. Only a line its edge cuts is spared, as what is cut is
+        // reported by its visible part, so every whole line in Help is still checked.
+        let column = self.control("your hand in help");
+        let cut = |line: &Shown| {
+            column.is_some_and(|it| {
+                let (top, foot) = (line.area.y, line.area.y + line.area.height);
+                line.area.starts_in(&it) && (top <= it.y + 1.0 || foot >= it.y + it.height - 1.0)
+            })
+        };
+        let scrolls =
+            |line: &Shown| panels.iter().flatten().any(|it| line.area.starts_in(it)) || cut(line);
         // Two controls or named parts lie apart, or one of them wholly in the other.
         for (index, one) in self.controls.iter().enumerate() {
             for other in &self.controls[index + 1..] {
@@ -257,7 +267,12 @@ impl Screen {
                     continue;
                 }
                 let meet = line.area.starts_in(&other.area) || other.area.starts_in(&line.area);
-                assert!(!meet, "{words:?} meets {:?}", other.words);
+                let (one, two) = (line.area, other.area);
+                assert!(
+                    !meet,
+                    "{words:?} at {one:?} meets {:?} at {two:?}",
+                    other.words
+                );
             }
             if sheet.is_some_and(|sheet| !sheet.holds(&line.area)) {
                 continue;

@@ -68,7 +68,8 @@ fn play(journey: &'static str, hand: Option<&str>, presses: &[&[&str]]) -> Vec<S
 /// Fails unless the two journeys agree to the end, or to the first step that says `until`,
 /// where they have to differ.
 fn expect_alike(worked: &[Step], other: &[Step], until: Option<&str>) {
-    assert_eq!(worked.len(), other.len());
+    // Where the deals differ, Help can hold a different number of examples, so the number of
+    // steps after it can differ too.
     let steps = worked.iter().zip(other).enumerate();
     for (index, (worked, other)) in steps {
         let (press, words, _) = worked;
@@ -83,6 +84,7 @@ fn expect_alike(worked: &[Step], other: &[Step], until: Option<&str>) {
         assert!(worked.2 == other.2, "the pixels at step {index}, {press}");
     }
     assert_eq!(until, None, "nothing was disclosed");
+    assert_eq!(worked.len(), other.len(), "the same number of steps");
 }
 
 /// `house-rules.md`: a private card is seen by nobody else before the showdown, and a folded or
