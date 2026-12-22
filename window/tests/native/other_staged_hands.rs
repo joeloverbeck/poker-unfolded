@@ -48,6 +48,40 @@ fn hand(name: &str) -> Option<StagedHand> {
             deal.board[4] = card((Ten, Hearts));
             (worked, deal, prepared)
         }
+        // Spec #36, "Dangers": A's cards and the board of each row, with a river that changes
+        // nothing before it comes. The others hold cards that take no part.
+        "danger-leaves-your-five" => (
+            worked,
+            dealt(
+                [(Ace, Clubs), (King, Diamonds)],
+                ["A♥", "8♠", "7♦", "Q♣", "2♥"],
+            ),
+            prepared,
+        ),
+        "danger-breaks-a-tie" => (
+            worked,
+            dealt(
+                [(Ace, Clubs), (Queen, Diamonds)],
+                ["A♥", "K♠", "7♠", "2♦", "9♣"],
+            ),
+            prepared,
+        ),
+        "danger-on-the-board" => (
+            worked,
+            dealt(
+                [(Ten, Clubs), (Two, Hearts)],
+                ["9♣", "8♥", "7♦", "6♠", "K♦"],
+            ),
+            prepared,
+        ),
+        "no-danger" => (
+            worked,
+            dealt(
+                [(Ace, Spades), (King, Spades)],
+                ["Q♠", "J♠", "T♠", "3♦", "2♣"],
+            ),
+            prepared,
+        ),
         "no-response" => (worked, cards(), silent_on_the_flop),
         "illegal-response" => (worked, cards(), checks_against_a_bet),
         // Key, "Short cases", "Incomplete opening": 50, 1, 50 and 50 on the flop.
@@ -66,6 +100,45 @@ fn hand(name: &str) -> Option<StagedHand> {
 
 fn card((rank, suit): (Rank, Suit)) -> Card {
     Card { rank, suit }
+}
+
+/// A deal with these cards for A and this board. Bram, Calla and Dorn hold the lowest pairs
+/// that neither names.
+fn dealt(yours: [(Rank, Suit); 2], board: [&str; 5]) -> StagedDeal {
+    let board = board.map(|text| {
+        let mut chars = text.chars();
+        let rank = match chars.next() {
+            Some('A') => Ace,
+            Some('K') => King,
+            Some('Q') => Queen,
+            Some('J') => Jack,
+            Some('T') => Ten,
+            Some(digit) => [Two, Three, Four, Five, Six, Seven, Eight, Nine]
+                [digit.to_digit(10).expect("a rank") as usize - 2],
+            None => panic!("a card"),
+        };
+        let suit = match chars.next() {
+            Some('♣') => Clubs,
+            Some('♦') => Diamonds,
+            Some('♥') => Hearts,
+            _ => Spades,
+        };
+        Card { rank, suit }
+    });
+    let yours = yours.map(card);
+    let taken = |card: &Card| yours.contains(card) || board.contains(card);
+    let mut free = [Two, Three, Four, Five, Six, Seven, Eight, Nine, Ten, Jack]
+        .into_iter()
+        .flat_map(|rank| [Clubs, Diamonds, Hearts, Spades].map(|suit| Card { rank, suit }))
+        .filter(|card| !taken(card));
+    let mut two = || [free.next().unwrap(), free.next().unwrap()];
+    let mut deal = cards();
+    deal.private_cards.insert(Seat::A, yours);
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        deal.private_cards.insert(seat, two());
+    }
+    deal.board = board;
+    deal
 }
 
 fn hold(deal: &mut StagedDeal, seat: Seat, cards: [(Rank, Suit); 2]) {

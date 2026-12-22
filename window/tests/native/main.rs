@@ -16,6 +16,7 @@ mod desk;
 mod finish;
 mod refused;
 mod short_cases;
+mod what_could_change;
 mod worked_hand;
 
 use desk::{Desk, Screen};
@@ -79,6 +80,8 @@ journeys! { at_the_stills_size, STILLS:
     finish::a_whole_stack_call_names_its_pots,
     finish::bram_answers_a_bet_of_40_with_30,
     refused::a_raise_over_30_adds_to_the_10_already_in,
+    what_could_change::help_says_who_still_decides_and_what_a_card_could_do,
+    what_could_change::after_a_fold_help_keeps_your_cards_and_who_still_decides,
 }
 
 journeys! { at_the_owners_size, OWNERS:
@@ -90,6 +93,8 @@ journeys! { at_the_owners_size, OWNERS:
     finish::a_whole_stack_call_names_its_pots,
     finish::bram_answers_a_bet_of_40_with_30,
     refused::a_raise_over_30_adds_to_the_10_already_in,
+    what_could_change::help_says_who_still_decides_and_what_a_card_could_do,
+    what_could_change::after_a_fold_help_keeps_your_cards_and_who_still_decides,
 }
 
 fn chosen(still: &str) -> RgbImage {

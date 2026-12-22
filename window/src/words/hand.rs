@@ -1,6 +1,8 @@
 //! The owner's cards: what they make, which of them play, and what the board could still do.
 
-use poker_unfolded::{Card, Category, Change, Help, MadeHand, Part, PlaceOnBoard};
+use poker_unfolded::{
+    Against, Card, Category, Change, Footing, Help, MadeHand, NextCard, Part, PlaceOnBoard,
+};
 
 use super::{
     a, all_of, called, capital, category, holding, listed, plural, singular, suit, unseen,
@@ -178,9 +180,10 @@ fn came_and_went(change: &Change) -> Option<String> {
     })
 }
 
-/// What the board could still do for the owner's cards, and a holding that beats them now. All
-/// of it is possibility. None of it is left once no card is to come.
-pub fn could_change(help: &Help) -> Option<String> {
+/// What the board could still do for the owner's cards, as examples to read one at a time: the
+/// first two sentences come first, then a holding that beats the cards now, then the other next
+/// cards. All of it is possibility. None of it is left once no card is to come.
+pub fn could_change(help: &Help) -> Option<Vec<String>> {
     let own = help.private_cards.as_ref()?;
     let Some(made) = &help.made_hand else {
         let [one, other] = own.cards;
@@ -198,33 +201,118 @@ pub fn could_change(help: &Help) -> Option<String> {
             let more = suit(own.cards[0].suit);
             text += &format!(" Three more {more} would give you a flush.");
         }
-        return Some(text);
+        return Some(vec![text]);
     };
     let improvements = made.improved_by.as_ref()?;
-    let mut sentences = Vec::new();
+    let Some(next) = &made.next_cards else {
+        // Folded: the cards are still the owner's, and no pot is.
+        let mut text = "You have folded, so no card to come can win you a pot.".to_owned();
+        if let Some(better) = improvements.first()
+            && let Some(card) = better.cards.first()
+        {
+            text += &format!(
+                " {} would still make your cards {}.",
+                capital(&unseen(card)),
+                with_article(&better.makes)
+            );
+        }
+        return Some(vec![text]);
+    };
+    let mut examples = Vec::new();
+    examples.push(match &next.lead[..] {
+        [] => "No next card would make your best five stronger, or cost you a lead or a tie."
+            .to_owned(),
+        lead => {
+            let each: Vec<String> = lead.iter().map(|card| next_card(made, card)).collect();
+            each.join(" ")
+        }
+    });
     let nearest = made.beaten_by.as_ref().and_then(|hands| hands.last());
     if let Some(rival) = nearest.and_then(|hand| hand.holdings.first()) {
-        sentences.push(format!(
+        examples.push(format!(
             "A rival holding {} would beat you now.",
             holding(rival)
         ));
     }
-    let own_alone = improvements.iter().find(|better| !better.everyone_can_use);
-    if let Some(better) = own_alone.or(improvements.first())
-        && let Some(card) = better.cards.first()
-    {
-        let shared = if better.everyone_can_use {
-            ", and everyone could use it"
-        } else {
-            ""
-        };
-        sentences.push(format!(
-            "{} would give you {}{shared}.",
-            capital(&unseen(card)),
-            with_article(&better.makes)
-        ));
+    examples.extend(next.others.iter().map(|card| next_card(made, card)));
+    Some(examples)
+}
+
+/// What one next card would do, in one or two sentences.
+fn next_card(made: &MadeHand, next: &NextCard) -> String {
+    let card = capital(&unseen(&next.card));
+    let moved = |from, to| {
+        next.dangers
+            .iter()
+            .find(|it| it.from == from && it.to == to)
+    };
+    let lead_lost = moved(Footing::Lead, Footing::Loss);
+    let tie_lost = moved(Footing::Tie, Footing::Loss);
+    let tied = moved(Footing::Lead, Footing::Tie);
+    let lost = lead_lost.or(tie_lost);
+    let rival = |against: &Against| {
+        let holding = holding(&against.holdings[0]);
+        match against.from {
+            Footing::Tie => format!("a rival holding {holding}, who ties you now,"),
+            _ => format!("a rival holding {holding}"),
+        }
+    };
+    let level = |against: &Against| {
+        format!(
+            "your lead over {} into a tie",
+            holding(&against.holdings[0])
+        )
+    };
+    let dropped: Vec<String> = next
+        .dropped_out
+        .iter()
+        .map(|c| singular(c.rank).to_owned())
+        .collect();
+    let drop_out = match &dropped[..] {
+        [] => None,
+        cards => Some(format!("your {} would drop out", all_of(cards))),
+    };
+    if !next.improves {
+        // The lead lost first, then a tie lost, then a lead turned into a tie.
+        let beaten = [lead_lost, tie_lost].into_iter().flatten().map(rival);
+        let mut said: Vec<String> = beaten
+            .enumerate()
+            .map(|(place, rival)| match place {
+                0 => format!("With {}, {rival} would beat you.", unseen(&next.card)),
+                _ => format!("{} would beat you too.", capital(&rival)),
+            })
+            .collect();
+        said.extend(tied.map(|tied| match said.is_empty() {
+            true => format!("{card} would turn {}.", level(tied)),
+            false => format!("It would also turn {}.", level(tied)),
+        }));
+        return said.join(" ");
     }
-    Some(sentences.join(" "))
+    let name = next.best_five.name();
+    let mut better = if name == made.best_five.name() {
+        format!(
+            "{card} would give your {} a higher side card",
+            called(&name)
+        )
+    } else {
+        format!("{card} would give you {}", with_article(&name))
+    };
+    if next.everyone_can_use {
+        better += ", and everyone could use it";
+    }
+    let first = match lost {
+        Some(lost) => format!("{better}, but {} would beat you.", rival(lost)),
+        None => format!("{better}."),
+    };
+    let second = match (tied, drop_out) {
+        (Some(tied), Some(drop)) => Some(format!("{}, turning {}.", capital(&drop), level(tied))),
+        (Some(tied), None) => Some(format!("It would also turn {}.", level(tied))),
+        (None, _) => None,
+    };
+    match second {
+        Some(second) => format!("{first} {second}"),
+        None => first,
+    }
 }
 
 /// Where a card of the best five comes from.

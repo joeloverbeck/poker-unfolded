@@ -2,7 +2,9 @@
 //! game behind it decide what follows.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Cost, Event, Help, Moment, Refusal, Sizes, View};
+use poker_unfolded::{
+    Action, Betting, Choice, Choices, Cost, Event, Help, Moment, Refusal, Sizes, View,
+};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::report::Control;
@@ -21,6 +23,8 @@ pub struct Table {
     pub help_open: bool,
     /// How far the public history is scrolled down.
     pub scrolled: f32,
+    /// Which of Help's examples of what could change is on show, counted from the first.
+    pub example: usize,
 }
 
 /// Past the end of any history. The layout brings it back to the end.
@@ -46,6 +50,8 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
+    /// Shows Help's next example of what could change.
+    AnotherExample,
 }
 
 /// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
@@ -84,6 +90,7 @@ impl Table {
             refusal: None,
             help_open: false,
             scrolled: THE_END,
+            example: 0,
         }
     }
 
@@ -148,6 +155,14 @@ impl Table {
         Some(self.hand.check(decision, wager.to(self.total()?)))
     }
 
+    /// Where the betting would stand after the owner's `action` at the decision on show, as the
+    /// game previews it. Nothing while the decision is not theirs or the game would refuse it.
+    pub fn then(&self, action: Action) -> Option<Betting> {
+        let decision = self.choices().and(self.view().decision)?.moment;
+        let preview = self.hand.preview(decision, action).ok()?;
+        Some(preview.betting)
+    }
+
     pub fn press(&mut self, press: Press) {
         match press {
             Press::Continue => {
@@ -167,8 +182,12 @@ impl Table {
                 self.amount_set = true;
                 self.refusal = None;
             }
-            Press::OpenHelp => self.help_open = true,
+            Press::OpenHelp => {
+                self.help_open = true;
+                self.example = 0;
+            }
             Press::CloseHelp => self.help_open = false,
+            Press::AnotherExample => self.example += 1,
         }
     }
 
@@ -193,6 +212,7 @@ impl Table {
     /// A new moment starts with the latest of the history and the least amount on show.
     fn new_moment(&mut self) {
         self.scrolled = THE_END;
+        self.example = 0;
         self.refusal = None;
         self.amount = match self.wager() {
             Some((_, sizes)) => sizes.least.total.to_string(),

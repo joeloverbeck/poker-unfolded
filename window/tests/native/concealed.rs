@@ -34,8 +34,22 @@ fn play(journey: &'static str, hand: Option<&str>, presses: &[&[&str]]) -> Vec<S
         };
         keep((*press).to_owned(), &screen);
         if screen.control("fold").is_some() && !press.starts_with('=') {
-            let help = desk.press(&screen, "help");
+            let mut help = desk.press(&screen, "help");
             keep(format!("help after {press}"), &help);
+            // Every example of what could change, up to the first again.
+            if help.control("another example").is_some() {
+                loop {
+                    help = desk.press(&help, "another example");
+                    keep(format!("another example after {press}"), &help);
+                    if help
+                        .words()
+                        .iter()
+                        .any(|line| line.contains("First example again"))
+                    {
+                        break;
+                    }
+                }
+            }
             screen = desk.press(&help, "close help");
         }
     }

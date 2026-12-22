@@ -1,6 +1,6 @@
 //! What each action costs, what it could win, and why one is closed.
 
-use poker_unfolded::{Action, Evening, Help, Seat};
+use poker_unfolded::{Action, Evening, Help, Seat, Submission, View};
 use poker_window::words;
 use staged_hand::Next;
 
@@ -12,10 +12,111 @@ const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 /// What Help says of one action at A's decision.
 fn said(evening: &Evening, action: &str, sizing: Option<u32>) -> String {
     let view = view_of(evening);
-    let (_, choices) = words::choices(&view, &Help::of(&view), Next::YourDecision, sizing);
+    let help = Help::of(&view);
+    let then = |action| {
+        evening
+            .preview(submission(&view, action))
+            .ok()
+            .map(|it| it.betting)
+    };
+    let (_, choices) = words::choices(&view, &help, Next::YourDecision, sizing, &then);
     let mut found = choices.iter().filter(|it| it.action.contains(action));
     let choice = found.next().expect("every action is named");
     plain(&choice.text)
+}
+
+/// A's own action at A's decision.
+fn submission(view: &View, action: Action) -> Submission {
+    let decision = view.decision.expect("A decides");
+    Submission {
+        decision: decision.moment,
+        seat: decision.seat,
+        action,
+    }
+}
+
+/// What Help says, when it is not A's decision, of where the betting stands.
+fn waiting(evening: &Evening) -> String {
+    let view = view_of(evening);
+    let none = |_| None;
+    let (text, choices) = words::choices(&view, &Help::of(&view), Next::Continue, None, &none);
+    assert!(choices.is_empty());
+    plain(&text)
+}
+
+/// Key, "Turn order and amounts": after A bets 20 on the flop and Bram goes all-in for 30, "C
+/// may fold, call 30, or raise to at least 50", Dorn too, and A "can only fold or call".
+#[test]
+fn while_others_decide_help_names_each_decision_still_to_come() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
+    play(&mut evening, &before_the_flop);
+    play(
+        &mut evening,
+        &[Action::Bet { to: 20 }, Action::Raise { to: 30 }],
+    );
+    expect(
+        &waiting(&evening),
+        &[
+            "Still to decide in this round, in order: Calla can call 30 or raise to 50 to 98; \
+             then Dorn can call 30 or raise to 50 to 198; then you can only call 10 or fold, as \
+             the bet rose by only 10 since you acted, less than a full raise of 20.",
+        ],
+    );
+    play(&mut evening, &[Action::Call, Action::Fold]);
+    let call = said(&evening, "Call", None);
+    expect(
+        &call,
+        &["Then nobody else has a decision in this round, and the turn comes."],
+    );
+    // Key, "If A folds instead": "Bram wins 88, no further betting decision is needed".
+    expect(
+        &said(&evening, "Fold", None),
+        &["Then nobody can bet any more in this hand: the rest of the board comes"],
+    );
+}
+
+/// Key, "Turn order and amounts": on the turn "C has only 68 and may call all-in for 68 or fold,
+/// with no raise available" against 80. Against 20 the full increment is 20 (author-derived,
+/// "Bet": the first bet sets it), so she could raise to 40 up to her 68.
+#[test]
+fn each_size_of_a_bet_names_what_calla_could_do_after_it() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
+    play(&mut evening, &before_the_flop);
+    let flop = [
+        Action::Bet { to: 20 },
+        Action::Raise { to: 30 },
+        Action::Call,
+        Action::Fold,
+        Action::Call,
+    ];
+    play(&mut evening, &flop);
+    expect(
+        &said(&evening, "Bet", Some(20)),
+        &["Then Calla can call 20 or raise to 40 to 68."],
+    );
+    let eighty = said(&evening, "Bet", Some(80));
+    expect(
+        &eighty,
+        &["Then Calla can only call all-in for 68 or fold."],
+    );
+    assert!(!eighty.contains("raise"), "{eighty}");
+    expect(
+        &said(&evening, "Check", None),
+        &["Then Calla can check or bet 2 to 68."],
+    );
+}
+
+/// Everyone but one folds: the betting ends with nobody to answer.
+#[test]
+fn a_fold_that_leaves_one_member_says_who_takes_the_chips() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    play(&mut evening, &[Action::Fold, Action::Fold]);
+    expect(
+        &said(&evening, "Fold", None),
+        &["Then everyone else has folded, so Bram takes the chips without a showdown."],
+    );
 }
 
 /// `house-rules.md`, "Raise": "with a target of 30 and 10 already committed, raising by 20 means

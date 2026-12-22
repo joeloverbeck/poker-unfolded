@@ -114,13 +114,15 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
                 None,
                 &say::your_hand(help),
             );
-            if let Some(change) = say::could_change(help) {
+            if let Some(examples) = say::could_change(help) {
                 heading(column, "WHAT COULD CHANGE");
-                paragraph(column, Node::default(), BODY, NUMBER, None, &change);
+                could_change(column, table, &examples);
             }
             heading(column, "YOUR CHOICES");
             let sizing = table.total();
-            let (situation, choices) = say::choices(table.view(), help, table.next(), sizing);
+            let then = |action| table.then(action);
+            let (situation, choices) =
+                say::choices(table.view(), help, table.next(), sizing, &then);
             paragraph(column, Node::default(), BODY, NUMBER, None, &situation);
             for choice in choices {
                 let ink = match choice.action {
@@ -132,6 +134,37 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
                 let text = format!(": {}", choice.text);
                 paragraph(column, Node::default(), BODY, NUMBER, Some(name), &text);
             }
+        });
+}
+
+/// One example of what could change at a time, the first two sentences first, and a control
+/// that shows the next one. After the last comes the first again.
+fn could_change(column: &mut Parent, table: &Table, examples: &[String]) {
+    let shown = &examples[table.example % examples.len()];
+    paragraph(column, Node::default(), BODY, NUMBER, None, shown);
+    if examples.len() < 2 {
+        return;
+    }
+    let node = Node {
+        margin: UiRect::top(px(10)),
+        padding: UiRect::axes(px(24), px(6)),
+        align_self: AlignSelf::Start,
+        ..default()
+    };
+    let words = if table.example % examples.len() + 1 == examples.len() {
+        "First example again"
+    } else {
+        "Another example  \u{203a}"
+    };
+    column
+        .spawn(shape(node, 26.0, NAVY, 3.0, art::over(NAVY, WHITE, 0.53)))
+        .insert(pressed("another example", Press::AnotherExample))
+        .with_children(|button| {
+            button.spawn((
+                Text::new(words),
+                set(26.0, 700, WHITE).font(),
+                Pickable::IGNORE,
+            ));
         });
 }
 

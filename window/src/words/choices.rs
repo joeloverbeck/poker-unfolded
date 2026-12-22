@@ -2,12 +2,12 @@
 //! refused.
 
 use poker_unfolded::{
-    Action, Call, Choice, Choices, ClosedBy, Cost, Event, Help, Moment, Pot, Refusal, Seat, Sizes,
-    Standing, View, Wager, WholeStackCall,
+    Action, Betting, BettingRound, Call, Choice, Choices, ClosedBy, Cost, Event, Help, Moment,
+    Outstanding, Pot, Refusal, Seat, Sizes, Standing, View, Wager, WholeStackCall,
 };
 use staged_hand::{Next, YOU};
 
-use super::{all_of, capital, does, doing, pot_name, situation, stopped, who, whose};
+use super::{all_of, capital, does, doing, pot_name, round_name, situation, stopped, who, whose};
 
 /// A sentence about one action, which opens with the action's name.
 pub struct Said {
@@ -16,22 +16,137 @@ pub struct Said {
 }
 
 /// The situation in one sentence, and then every action with its cost or the reason it is
-/// closed. `sizing` is the total that the owner has on show for a bet or a raise.
-pub fn choices(view: &View, help: &Help, next: Next, sizing: Option<u32>) -> (String, Vec<Said>) {
+/// closed, and who would decide after it. `sizing` is the total that the owner has on show for a
+/// bet or a raise, and `then` is where the game says the betting would stand after an action.
+pub fn choices(
+    view: &View,
+    help: &Help,
+    next: Next,
+    sizing: Option<u32>,
+    then: &dyn Fn(Action) -> Option<Betting>,
+) -> (String, Vec<Said>) {
+    let still_to_decide = || view.betting.as_ref().map(|now| betting(view, now));
     let Standing::InTheHand { choices } = &help.standing else {
-        return (folded(view), Vec::new());
+        let text = [Some(folded(view)), still_to_decide()];
+        return (
+            text.into_iter().flatten().collect::<Vec<_>>().join(" "),
+            Vec::new(),
+        );
     };
     match choices {
-        Some(choices) => (situation(view, next), each_choice(view, choices, sizing)),
+        Some(choices) => (
+            situation(view, next),
+            each_choice(view, choices, sizing, then),
+        ),
         None => {
             let text = match next {
                 Next::Stopped(why) => stopped(view, why),
-                _ => format!(
-                    "{} There is nothing for you to decide now.",
-                    situation(view, next)
-                ),
+                _ => {
+                    let waiting = format!(
+                        "{} There is nothing for you to decide now.",
+                        situation(view, next)
+                    );
+                    [Some(waiting), still_to_decide()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                }
             };
             (text, Vec::new())
+        }
+    }
+}
+
+/// Where the betting stands, as things stand: who still has a decision in this round and what
+/// each of them could do, or what comes once nobody has.
+pub fn betting(view: &View, betting: &Betting) -> String {
+    match betting {
+        Betting::Decisions(outstanding) => {
+            let each: Vec<String> = outstanding.iter().map(|it| rights(view, it)).collect();
+            format!(
+                "Still to decide in this round, in order: {}.",
+                each.join("; then ")
+            )
+        }
+        _ => capital(&ending(view, betting)),
+    }
+}
+
+/// Where the betting would stand after one of the owner's actions.
+fn then(view: &View, betting: &Betting) -> String {
+    match betting {
+        Betting::Decisions(outstanding) => {
+            let each: Vec<String> = outstanding.iter().map(|it| rights(view, it)).collect();
+            format!("Then {}.", each.join("; then "))
+        }
+        _ => format!("Then {}", ending(view, betting)),
+    }
+}
+
+/// What comes once nobody has a decision left.
+fn ending(view: &View, betting: &Betting) -> String {
+    match betting {
+        Betting::Decisions(_) => String::new(),
+        Betting::RoundOver { next } => {
+            format!(
+                "nobody else has a decision in this round, and {} comes.",
+                round_name(*next)
+            )
+        }
+        Betting::Over => {
+            let rest = if view.round < BettingRound::River {
+                "the rest of the board comes, and "
+            } else {
+                ""
+            };
+            format!("nobody can bet any more in this hand: {rest}the hands still in are shown.")
+        }
+        Betting::Uncontested { seat } => format!(
+            "everyone else has folded, so {} the chips without a showdown.",
+            doing(view, *seat, "take")
+        ),
+    }
+}
+
+/// What one member with a decision to come could do, as things stand: open, raise, or only
+/// call or check, with the reason a raise is closed.
+fn rights(view: &View, outstanding: &Outstanding) -> String {
+    let seat = outstanding.seat;
+    let choices = &outstanding.choices;
+    let can = format!("{} can", who(view, seat));
+    let range = |sizes: &Sizes| {
+        if sizes.least.total == sizes.most.total {
+            format!("*{}*", sizes.most.total)
+        } else {
+            format!("*{}* to *{}*", sizes.least.total, sizes.most.total)
+        }
+    };
+    let staying = match (&choices.check, &choices.call) {
+        (Choice::Offered(_), _) => "check".to_owned(),
+        (_, Choice::Offered(call)) if call.whole_stack.is_some() => {
+            format!("call all-in for *{}*", call.cost.to_add)
+        }
+        (_, Choice::Offered(call)) => format!("call *{}*", call.cost.to_add),
+        _ => "fold".to_owned(),
+    };
+    match (&choices.bet, &choices.raise) {
+        (Choice::Offered(sizes), _) => format!("{can} {staying} or bet {}", range(sizes)),
+        (_, Choice::Offered(sizes)) => format!("{can} {staying} or raise to {}", range(sizes)),
+        (_, Choice::Closed(rule)) => {
+            let why = match rule {
+                ClosedBy::NotReopened {
+                    risen_by,
+                    full_increment,
+                } => format!(
+                    ", as the bet rose by only *{risen_by}* since {} acted, less than a full \
+                     raise of *{full_increment}*",
+                    who(view, seat)
+                ),
+                ClosedBy::NoRivalCanRespond => ", as nobody could answer a raise".to_owned(),
+                _ => String::new(),
+            };
+            format!("{} only {staying} or fold{why}", can)
         }
     }
 }
@@ -50,7 +165,16 @@ pub fn folded(view: &View) -> String {
     )
 }
 
-fn each_choice(view: &View, choices: &Choices, sizing: Option<u32>) -> Vec<Said> {
+fn each_choice(
+    view: &View,
+    choices: &Choices,
+    sizing: Option<u32>,
+    after: &dyn Fn(Action) -> Option<Betting>,
+) -> Vec<Said> {
+    let and_then = |text: String, action: Action| match after(action) {
+        Some(betting) => format!("{text} {}", then(view, &betting)),
+        None => text,
+    };
     let said = |action, text| Said { action, text };
     let not_open = |rule: &ClosedBy| format!("not open. {}", why_closed(view, YOU, *rule));
     let left_behind = match view.members[&YOU].contribution {
@@ -77,18 +201,27 @@ fn each_choice(view: &View, choices: &Choices, sizing: Option<u32>) -> Vec<Said>
                     left: most.total - total,
                 };
                 let kept = cost.left;
-                format!(
+                let text = format!(
                     "{range} At *{total}* you {} and keep *{kept}*.",
                     adds(&cost)
-                )
+                );
+                let action = match choices.bet {
+                    Choice::Offered(_) => Action::Bet { to: total },
+                    Choice::Closed(_) => Action::Raise { to: total },
+                };
+                and_then(text, action)
             }
             None => range,
         }
     };
     let fold = format!("keep *{}*. {left_behind}", choices.fold.left);
+    let fold = and_then(fold, Action::Fold);
     let mut every = vec![said("Fold", fold)];
     let check = match &choices.check {
-        Choice::Offered(cost) => format!("free. You add nothing and keep *{}*.", cost.left),
+        Choice::Offered(cost) => and_then(
+            format!("free. You add nothing and keep *{}*.", cost.left),
+            Action::Check,
+        ),
         Choice::Closed(rule) => not_open(rule),
     };
     every.push(said("Check", check));
@@ -104,7 +237,7 @@ fn each_choice(view: &View, choices: &Choices, sizing: Option<u32>) -> Vec<Said>
         }
         (call, raise) => {
             let call = match call {
-                Choice::Offered(call) => called(view, call),
+                Choice::Offered(call) => and_then(called(view, call), Action::Call),
                 Choice::Closed(rule) => not_open(rule),
             };
             every.push(said("Call", call));

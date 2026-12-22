@@ -17,7 +17,9 @@ fn said(own: &str) -> String {
         words::hand_name(&help),
         words::hand_line(&help),
         words::your_hand(&help),
-        words::could_change(&help).expect("a board is still to come"),
+        words::could_change(&help)
+            .expect("a board is still to come")
+            .join(" "),
     ];
     parts.join(" ").to_lowercase()
 }
