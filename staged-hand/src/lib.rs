@@ -131,6 +131,29 @@ impl StagedHand {
         self.evening.preview(yours(decision, action))
     }
 
+    /// What A knew at `moment`, if it is the moment on show or an earlier one of this hand.
+    /// Nothing later is told, even where the game has already reached it.
+    pub fn view_then(&self, moment: Moment) -> Option<View> {
+        self.shown_by_now(moment)
+            .then(|| self.evening.view_at(YOU, moment))
+            .flatten()
+    }
+
+    /// What `action` would have cost the owner at a decision on show or an earlier one, and where
+    /// the betting would then have stood, as the game worked it out from that moment's facts.
+    /// It places nothing, and a decision that is past stays answered.
+    pub fn preview_then(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
+        if !self.shown_by_now(decision) {
+            return Err(Refusal::NotThePendingDecision);
+        }
+        self.evening.preview_at(yours(decision, action))
+    }
+
+    fn shown_by_now(&self, moment: Moment) -> bool {
+        let shown = self.view.moment;
+        moment.hand == shown.hand && moment.position <= shown.position
+    }
+
     /// The owner's action for the decision they were shown. The game accepts it once, for the
     /// pending decision, and a refusal changes nothing.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
