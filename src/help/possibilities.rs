@@ -193,6 +193,26 @@ impl UnseenCards {
         pairs
     }
 
+    /// Every pair of cards that one of [`Self::pairs`] stands for: the same two kinds.
+    pub(super) fn stood_for(&self, [one, other]: [Card; 2]) -> Vec<[Card; 2]> {
+        let kind_of = |card: Card| {
+            let mut kinds = self.kinds.iter();
+            kinds
+                .find(|like| like.contains(&card))
+                .expect("an unseen card")
+        };
+        let (ones, others) = (kind_of(one), kind_of(other));
+        let mut pairs = Vec::new();
+        for (place, one) in ones.iter().enumerate() {
+            if ones == others {
+                pairs.extend(ones[place + 1..].iter().map(|other| [*one, *other]));
+            } else {
+                pairs.extend(others.iter().map(|other| [*one, *other]));
+            }
+        }
+        pairs
+    }
+
     fn ranks(&self) -> Vec<Unseen> {
         let mut ranks: Vec<Unseen> = self.each().iter().map(|c| Unseen::Rank(c.rank)).collect();
         ranks.dedup();

@@ -185,6 +185,26 @@ fn a_danger_can_put_the_same_straight_on_the_board() {
     assert_eq!(tied.makes, name(Straight, &[Ten]));
 }
 
+/// Author-derived from "High-hand order": T♣ 6♦ on 9♦ 2♠ 9♥ 5♥ make 9 9 T 6 5, ahead of 3♣ T♠
+/// with 9 9 T 5 3. The 2♥ gives both 9 9 2 2 T, a tie, while T♥ 3♥ would make a heart flush. No
+/// rank or suit then names the tens and threes alike, so each pair is named by its cards, the
+/// one that the second reading found unnamed included.
+#[test]
+fn a_danger_named_by_cards_names_every_pair_it_stands_for() {
+    let help = help_on(
+        &a_holding("T♣ 6♦", "9♦ 2♠ 9♥ 5♥ 2♥"),
+        Seat::A,
+        BettingRound::Turn,
+    );
+    let two = example(&help, "2♥");
+    for pair in ["3♣ T♠", "3♦ T♦", "3♠ T♦", "T♠ 3♦"] {
+        let tied = against(two, pair, Footing::Lead, Footing::Tie);
+        assert_eq!(tied.makes, name(TwoPair, &[Nine, Two]));
+    }
+    let flush = against(two, "T♥ 3♥", Footing::Lead, Footing::Loss);
+    assert_eq!(flush.makes.category, Flush);
+}
+
 /// Spec #36, "Dangers", last row: A♠ K♠ on Q♠ J♠ T♠ is a royal flush. Nothing beats or ties it
 /// and nothing improves it, so no next card is an example.
 #[test]

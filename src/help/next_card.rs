@@ -256,7 +256,7 @@ fn what_it_does(
         })
         .collect();
 
-    let (named, explicit) = name(&outcomes, &unseen.holdings());
+    let (named, explicit) = name(&outcomes, &unseen);
     let mut dangers: Vec<Against> = Vec::new();
     {
         for (from, to, holding, makes) in named {
@@ -312,15 +312,16 @@ impl Outcome {
 
 /// Names for the holdings that a next card would move against the member, each with how it
 /// moves them and the least that it makes. A name is used only when everything it stands for
-/// moves the same way. Whatever no name of `names` covers alone is named by its two cards, and
-/// the second value says so.
-fn name(outcomes: &[Outcome], names: &[Holding]) -> (Vec<Named>, bool) {
+/// moves the same way. Whatever no name of `unseen` covers alone is named by every two cards
+/// that its pair stands for, and the second value says so.
+fn name(outcomes: &[Outcome], unseen: &UnseenCards) -> (Vec<Named>, bool) {
+    let names = unseen.holdings();
     let mut named = Vec::new();
     if !outcomes.iter().any(Outcome::is_danger) {
         return (named, false);
     }
     let mut told = vec![false; outcomes.len()];
-    'names: for name in names {
+    'names: for name in &names {
         let mut meant = Vec::new();
         let mut way = None;
         for (place, outcome) in outcomes.iter().enumerate() {
@@ -351,9 +352,11 @@ fn name(outcomes: &[Outcome], names: &[Holding]) -> (Vec<Named>, bool) {
     let mut explicit = false;
     for (place, outcome) in outcomes.iter().enumerate() {
         if outcome.is_danger() && !told[place] {
-            let [one, other] = outcome.pair.map(Unseen::Card);
-            let holding = Holding::Two(one, other);
-            named.push((outcome.from, outcome.to, holding, outcome.makes.name()));
+            for pair in unseen.stood_for(outcome.pair) {
+                let [one, other] = pair.map(Unseen::Card);
+                let holding = Holding::Two(one, other);
+                named.push((outcome.from, outcome.to, holding, outcome.makes.name()));
+            }
             explicit = true;
         }
     }
