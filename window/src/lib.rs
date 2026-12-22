@@ -103,6 +103,15 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
     talk::add(&mut app);
     keys::add(&mut app);
     app.add_systems(PostUpdate, typed.after(EditableTextSystems));
+    // Help's left column scrolls, and keeps its place while Help is drawn again.
+    app.add_observer(sheet::scroll);
+    app.add_systems(
+        PostUpdate,
+        (
+            sheet::keep_the_place.before(bevy::ui::UiSystems::Layout),
+            (sheet::laid_out, sheet::show_the_scrollbar).after(bevy::ui::UiSystems::Layout),
+        ),
+    );
     if let Some(file) = options.report {
         report::add(&mut app, file);
     }

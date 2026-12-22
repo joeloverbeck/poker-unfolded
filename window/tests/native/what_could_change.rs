@@ -7,17 +7,100 @@
 //! lead and ties another before the rest, and the lower rank among examples alike, holdings
 //! included.
 
-use super::desk::{Desk, STILLS, Screen};
-use super::{go_on, place, to_the_flop};
+use image::Rgb;
 
-/// Opens Help over `screen`, keeps a picture of it, and closes it again.
-fn in_help(desk: &mut Desk, screen: &Screen, step: &str, said: &[&str]) -> Screen {
-    let help = desk.press(screen, "help");
+use super::desk::{Desk, STILLS, Screen};
+use super::{Read, TO_THE_END, go_on, place, read_help, to_the_flop};
+
+/// Help's left column, which scrolls.
+const COLUMN: &str = "your hand in help";
+
+/// Opens Help over `screen`, reads it to the end of its column, keeps pictures of it, and closes
+/// it again.
+fn in_help(desk: &mut Desk, screen: &Screen, step: &str, said: &[&str]) -> Read {
+    let open = desk.press(screen, "help");
+    let help = read_help(desk, open);
     for words in said {
         help.expect(words);
     }
-    desk.keep(&help, step);
-    let closed = desk.press(&help, "close help");
+    help.keep(desk, step);
+    let closed = desk.press(help.last(), "close help");
+    closed.expect_no("WHAT COULD CHANGE");
+    help
+}
+
+/// Where the scrollbar's thumb lies along its track, as parts of the track: from its top, and
+/// how long. The thumb is drawn in LILAC on a darker track.
+fn thumb(screen: &Screen) -> (f32, f32) {
+    let track = screen.area_of("help scrollbar");
+    let x = (track.x + track.width / 2.0) as u32;
+    let lilac = Rgb([0xd9, 0xcd, 0xf0]);
+    let near = |pixel: &Rgb<u8>| pixel.0.iter().zip(lilac.0).all(|(a, b)| a.abs_diff(b) < 24);
+    let rows = (track.y as u32..(track.y + track.height) as u32)
+        .filter(|y| near(screen.frame.get_pixel(x, *y)));
+    let (first, last) = rows.fold((u32::MAX, 0), |(first, last), y| {
+        (first.min(y), last.max(y))
+    });
+    assert!(first <= last, "the thumb is drawn");
+    let start = (first as f32 - track.y) / track.height;
+    (start, (last - first + 1) as f32 / track.height)
+}
+
+/// Fails unless the band at the foot of the column is empty: no line is cut by its edge.
+fn nothing_cut_at_the_foot(screen: &Screen) {
+    let column = screen.area_of(COLUMN);
+    let band = (column.height * 0.012).max(8.0);
+    let top = (column.y + column.height - band) as u32;
+    let bottom = (column.y + column.height - 2.0) as u32;
+    let (left, right) = (column.x as u32, (column.x + column.width) as u32);
+    let ground = *screen.frame.get_pixel(left, top);
+    for y in top..bottom {
+        for x in left..right {
+            assert_eq!(
+                *screen.frame.get_pixel(x, y),
+                ground,
+                "a line is cut at the foot"
+            );
+        }
+    }
+}
+
+/// Opens Help where its column holds more than shows, and shows how it scrolls: the scrollbar
+/// appears, its first view holds `top`, the wheel reaches the column's end, which holds `end`
+/// with nothing cut, and the order of hands stays where it was.
+fn scrolls(desk: &mut Desk, screen: &Screen, step: &str, top: &[&str], end: &[&str]) -> Read {
+    let open = desk.press(screen, "help");
+    let (start, length) = thumb(&open);
+    assert!(start < 0.01, "the thumb starts at the top: {start}");
+    assert!(
+        length < 0.98,
+        "the thumb is shorter than its track: {length}"
+    );
+    for words in top {
+        open.expect(words);
+    }
+    let hands = open.still(1500.0, 200.0, 1100.0, 1330.0);
+    let help = read_help(desk, open);
+    let last = help.last();
+    for words in end {
+        last.expect(words);
+    }
+    let (start, after) = thumb(last);
+    assert!(
+        (start + after - 1.0).abs() < 0.01,
+        "the thumb reaches the end: {start}"
+    );
+    assert!((after - length).abs() < 0.01, "the thumb keeps its length");
+    assert_eq!(
+        last.changed(&help.top, hands),
+        0.0,
+        "the order of hands stays"
+    );
+    nothing_cut_at_the_foot(last);
+    let further = desk.wheel(last, COLUMN, true, 5);
+    assert!(further.frame == last.frame, "the column ends there");
+    help.keep(desk, step);
+    let closed = desk.press(last, "close help");
     closed.expect_no("WHAT COULD CHANGE");
     help
 }
@@ -36,17 +119,50 @@ const SIX_ON_THE_FLOP: &str = "A six would give you two pair, aces and sixes, an
 /// both", of which six-two and ace-two are the lowest).
 pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
     let flop = to_the_flop(desk);
-    let help = desk.press(&flop, "help");
-    help.expect("WHAT COULD CHANGE").expect(SIX_ON_THE_FLOP);
     // Key, "Turn order and amounts": "On the flop A acts first and can check, fold or bet
     // 2–198", and every other member answers what A does.
-    help.expect("Check: free. You add nothing and keep 198. Then Bram can check or bet 2 to 30");
-    desk.keep(&help, "help-on-the-flop");
-    let another = desk.press(&help, "another example");
+    scrolls(
+        desk,
+        &flop,
+        "help-on-the-flop",
+        &["Pair of aces", "WHAT COULD CHANGE", SIX_ON_THE_FLOP],
+        &["Check: free. You add nothing and keep 198. Then Bram can check or bet 2 to 30"],
+    );
+    let help = desk.press(&flop, "help");
+    // A little way down, the column keeps its place through another example and a loss of
+    // focus, and the hand above the example does not move.
+    let down = desk.wheel(&help, COLUMN, true, 3);
+    assert!(down.frame != help.frame, "the wheel scrolls the column");
+    let above = down.still(480.0, 262.0, 960.0, 230.0);
+    desk.focus_away();
+    desk.focus_back();
+    let back = desk.look();
+    assert_eq!(
+        back.changed(&down, above),
+        0.0,
+        "focus leaves the column where it was"
+    );
+    desk.keep(&back, "scrolled-a-little");
+    // The next example is shorter, so the column holds less and ends higher. The control that
+    // was pressed stays under the pointer.
+    let another = desk.press(&back, "another example");
     another.expect_no(SIX_ON_THE_FLOP);
     another.expect("would beat you now.");
+    let (was, is) = (
+        back.area_of("another example"),
+        another.area_of("another example"),
+    );
+    assert_eq!(
+        (was.x, was.y),
+        (is.x, is.y),
+        "another example stays where it was"
+    );
     desk.keep(&another, "another-example");
     let closed = desk.press(&another, "close help");
+    // Opened anew, Help starts at the top and with the first example.
+    let again = desk.press(&closed, "help");
+    again.expect(SIX_ON_THE_FLOP).expect("YOUR HAND NOW");
+    let closed = desk.press(&again, "close help");
 
     let bet = place(desk, &closed, "bet", "20");
     let raised = go_on(desk, &bet, "Bram raises to 30, adding 30, all-in.");
@@ -72,17 +188,37 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
         ],
     );
     let decision = go_on(desk, &called, "Dorn folds.");
-    in_help(
+    scrolls(
         desk,
         &decision,
         "help-at-88",
+        &["Pair of aces", SIX_ON_THE_FLOP],
         &[
             "You keep 168. Then nobody else has a decision in this round, and the turn comes.",
             // Key, "If A folds instead": "no further betting decision is needed".
             "can win no pot. Then nobody can bet any more in this hand: the rest of the board \
              comes, and the hands still in are shown.",
+            "Raise: not open. The bet rose by only 10 since you acted.",
         ],
     );
+    // Dragging the thumb to the foot of its track scrolls as far as the wheel does.
+    let help = desk.press(&decision, "help");
+    let wheeled = desk.wheel(&help, COLUMN, true, TO_THE_END);
+    let top = desk.wheel(&wheeled, COLUMN, false, TO_THE_END);
+    assert!(
+        top.frame == help.frame,
+        "the wheel brings the column back to its top"
+    );
+    let track = top.area_of("help scrollbar");
+    let (start, length) = thumb(&top);
+    let middle = track.y + (start + length / 2.0) * track.height;
+    let x = track.x + track.width / 2.0;
+    let dragged = desk.drag(&top, (x, middle), (x, track.y + track.height + 40.0));
+    assert!(
+        dragged.frame == wheeled.frame,
+        "the thumb drags the column to its end"
+    );
+    desk.press(&dragged, "close help");
 
     let call = desk.press(&decision, "call");
     let turn = go_on(desk, &call, "The turn: king of diamonds.");
@@ -92,23 +228,22 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
     let six_on_the_turn = SIX_ON_THE_FLOP;
     // Author-derived: the opening of 20 sets the full increment to 20, so Calla can raise to
     // 40 up to her 68.
-    in_help(
+    scrolls(
         desk,
         &twenty,
         "turn-with-20",
-        &[
-            six_on_the_turn,
-            "At 20 you add 20 and keep 148. Then Calla can call 20 or raise to 40 to 68.",
-        ],
+        &["Pair of aces", six_on_the_turn],
+        &["At 20 you add 20 and keep 148. Then Calla can call 20 or raise to 40 to 68."],
     );
     let eighty = desk.type_into(&twenty, "amount", "80");
     desk.click(&eighty, "so far", 1);
     let eighty = desk.after(&eighty);
     // Key: "C has only 68 and may call all-in for 68 or fold, with no raise available."
-    let help = in_help(
+    let help = scrolls(
         desk,
         &eighty,
         "turn-with-80",
+        &["Pair of aces", six_on_the_turn],
         &["At 80 you add 80 and keep 88. Then Calla can only call all-in for 68 or fold."],
     );
     help.expect_no("raise to 40");
@@ -151,6 +286,9 @@ pub fn after_a_fold_help_keeps_your_cards_and_who_still_decides(desk: &mut Desk)
         ],
     );
     help.expect_no("would beat you").expect_no("into a tie");
+    // It all shows at once, so there is no scrollbar.
+    assert!(help.end.is_none(), "the column fits");
+    assert_eq!(help.top.control("help scrollbar"), None);
 }
 
 /// Opens the window on `hand` and plays the key's line to A's decision on the turn, or on the

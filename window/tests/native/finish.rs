@@ -59,7 +59,7 @@ pub fn a_whole_stack_call_names_its_pots(desk: &mut Desk) {
     desk.keep(&dorn, "a-call-for-everything");
     let help = help_opens_and_closes(desk, &dorn, "call");
     help.expect("That is your whole stack.");
-    desk.keep(&help, "help-with-the-whole-stack");
+    help.keep(desk, "help-with-the-whole-stack");
     let refused = desk.press(&dorn, "closed raise");
     refused.expect("Not placed. A raise is not open here. Nothing changed.");
     let mut screen = desk.press(&refused, "call");

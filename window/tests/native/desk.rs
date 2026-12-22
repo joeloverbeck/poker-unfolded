@@ -555,6 +555,38 @@ impl Desk {
         std::thread::sleep(Duration::from_millis(150));
     }
 
+    /// Turns the mouse's wheel `times` down, or up, over a named part of the window, and looks
+    /// once it settles, whether or not anything moved.
+    pub fn wheel(&mut self, screen: &Screen, name: &str, down: bool, times: u32) -> Screen {
+        let (x, y) = screen.area_of(name).middle();
+        self.point(x - 6.0, y);
+        self.point(x, y);
+        let button = if down { "5" } else { "4" };
+        for _ in 0..times {
+            self.xdotool(&["click", button]);
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        self.look()
+    }
+
+    /// Presses the left button at one place, moves with it held to another, and lets go there.
+    pub fn drag(&mut self, screen: &Screen, from: (f32, f32), to: (f32, f32)) -> Screen {
+        self.point(from.0, from.1);
+        self.xdotool(&["mousedown", "1"]);
+        std::thread::sleep(Duration::from_millis(90));
+        let steps = 6;
+        for step in 1..=steps {
+            let part = step as f32 / steps as f32;
+            self.point(
+                from.0 + (to.0 - from.0) * part,
+                from.1 + (to.1 - from.1) * part,
+            );
+        }
+        self.xdotool(&["mouseup", "1"]);
+        std::thread::sleep(Duration::from_millis(90));
+        self.after(screen)
+    }
+
     /// Turns the mouse's wheel up over a named part of the window.
     pub fn wheel_up(&mut self, screen: &Screen, name: &str, times: u32) -> Screen {
         let (x, y) = screen.area_of(name).middle();

@@ -36,11 +36,20 @@ fn play(journey: &'static str, hand: Option<&str>, presses: &[&[&str]]) -> Vec<S
         if screen.control("fold").is_some() && !press.starts_with('=') {
             let mut help = desk.press(&screen, "help");
             keep(format!("help after {press}"), &help);
-            // Every example of what could change, up to the first again.
+            // The column to its end, and back to its top. The same turns of the wheel on every
+            // deal, whether or not the column scrolls.
+            let column = "your hand in help";
+            let end = desk.wheel(&help, column, true, super::TO_THE_END);
+            keep(format!("help to its end after {press}"), &end);
+            help = desk.wheel(&end, column, false, super::TO_THE_END);
+            // Every example of what could change, up to the first again, each to its end too.
             if help.control("another example").is_some() {
                 loop {
                     help = desk.press(&help, "another example");
                     keep(format!("another example after {press}"), &help);
+                    let end = desk.wheel(&help, column, true, super::TO_THE_END);
+                    keep(format!("another example to its end after {press}"), &end);
+                    help = desk.wheel(&end, column, false, super::TO_THE_END);
                     if help
                         .words()
                         .iter()

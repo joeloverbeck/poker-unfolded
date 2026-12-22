@@ -67,7 +67,11 @@ fn write(
         if !visible.get() || cut || under || size.x == 0.0 || size.y == 0.0 {
             return;
         }
-        let corner = middle - size / 2.0;
+        // A panel that scrolls cuts what lies across its edge, and only the part inside is seen.
+        let seen = clip.map_or(Rect::from_center_size(middle, size), |panels| {
+            seen(Rect::from_center_size(middle, size), panels)
+        });
+        let (corner, size) = (seen.min, seen.size());
         let words = words.replace(['\n', '\t'], " ");
         let written = format!(
             "{kind}\t{:.0}\t{:.0}\t{:.0}\t{:.0}\t{words}",
@@ -110,4 +114,22 @@ fn write(
         error!("the report cannot be written: {error}");
     }
     report.written = found;
+}
+
+/// The part of `area` inside every panel that clips it.
+fn seen(area: Rect, clip: &CalculatedClip) -> Rect {
+    let panels = clip.rects().unwrap_or_default();
+    panels.iter().fold(area, |area, panel| {
+        let inward = panel.world_to_clip_local;
+        let local = Rect::from_corners(
+            inward.transform_point2(area.min),
+            inward.transform_point2(area.max),
+        );
+        let local = local.intersect(panel.rect);
+        let outward = inward.inverse();
+        Rect::from_corners(
+            outward.transform_point2(local.min),
+            outward.transform_point2(local.max),
+        )
+    })
 }

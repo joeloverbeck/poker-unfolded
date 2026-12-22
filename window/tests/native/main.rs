@@ -118,14 +118,74 @@ fn expect_like(screen: &Screen, still: &RgbImage, what: &str, area: (f32, f32, f
     assert!(unlike < 0.04, "{what} is unlike the still: {unlike}");
 }
 
-/// Opens Help, presses the control `under` it, and closes it: the table is then as it was.
-fn help_opens_and_closes(desk: &mut Desk, screen: &Screen, under: &str) -> Screen {
+/// Opens Help, presses the control `under` it, reads Help to the end of its column, and closes
+/// it: the table is then as it was.
+fn help_opens_and_closes(desk: &mut Desk, screen: &Screen, under: &str) -> Read {
     let open = desk.press(screen, "help");
     let corner = screen.still(0.0, 0.0, 400.0, 400.0);
     assert!(open.changed(screen, corner) > 0.5, "the veil covers it");
     desk.click(screen, under, 1);
     assert!(desk.look().frame == open.frame, "{under:?} is under Help");
-    let closed = desk.press(&open, "close help");
+    let read = read_help(desk, open);
+    let closed = desk.press(read.last(), "close help");
     assert!(closed.frame == screen.frame, "the table is as it was");
-    open
+    read
+}
+
+/// More wheel turns than any column of Help needs to reach its end.
+const TO_THE_END: u32 = 40;
+
+/// Help as it opens and, when its column holds more than shows, scrolled to the column's end.
+struct Read {
+    top: Screen,
+    end: Option<Screen>,
+}
+
+impl Read {
+    fn screens(&self) -> impl Iterator<Item = &Screen> {
+        std::iter::once(&self.top).chain(&self.end)
+    }
+
+    fn last(&self) -> &Screen {
+        self.end.as_ref().unwrap_or(&self.top)
+    }
+
+    /// Fails unless Help says `words` at its top or at its end.
+    fn expect(&self, words: &str) -> &Self {
+        let said = |screen: &Screen| screen.words().iter().any(|line| line.contains(words));
+        let found = self.screens().any(said);
+        assert!(
+            found,
+            "{words:?} is in no part of Help: {:#?}",
+            self.top.words()
+        );
+        self
+    }
+
+    fn expect_no(&self, words: &str) -> &Self {
+        for screen in self.screens() {
+            screen.expect_no(words);
+        }
+        self
+    }
+
+    fn keep(&self, desk: &mut Desk, step: &str) {
+        desk.keep(&self.top, step);
+        if let Some(end) = &self.end {
+            desk.keep(end, &format!("{step}-scrolled"));
+        }
+    }
+}
+
+/// Reads open Help to the end of its column, which then shows its last line whole.
+fn read_help(desk: &mut Desk, top: Screen) -> Read {
+    if top.control("help scrollbar").is_none() {
+        return Read { top, end: None };
+    }
+    let end = desk.wheel(&top, "your hand in help", true, TO_THE_END);
+    assert!(end.frame != top.frame, "the column scrolls");
+    Read {
+        top,
+        end: Some(end),
+    }
 }

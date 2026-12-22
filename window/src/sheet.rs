@@ -1,6 +1,10 @@
 //! Help: the control on the near edge, and the sheet that it opens over the table.
 
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
+use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
+use bevy::window::RequestRedraw;
 use poker_unfolded::Help;
 
 use crate::art::{
@@ -30,7 +34,8 @@ pub fn help_button(parent: &mut Parent) {
 
 const HEADING: Type = set(24.0, 900, MINT).spaced(3.0);
 // Set to fit the longest that Help says, at the river and at a call for the whole stack.
-const BODY: Type = set(30.0, 600, WHITE).line(42.0);
+const BODY: Type = set(30.0, 600, WHITE).line(BODY_LINE);
+const BODY_LINE: f32 = 42.0;
 const NUMBER: Type = set(30.0, 900, GOLD);
 
 /// The sheet. The veil behind it takes every press, so nothing on the table can be pressed
@@ -65,8 +70,96 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
         });
 }
 
+/// Where the left column shows, from the heading over the hand to the foot of the divider. It
+/// begins a little left of its words, so that the first letter of a large name is not cut.
+const COLUMN: (f32, f32, f32, f32) = (480.0, 262.0, 960.0, 1262.0);
+/// The left edge of the column's words.
+const WORDS_AT: f32 = 492.0;
+/// Where the column's sentences begin, under the hand.
+const SENTENCES_AT: f32 = 706.0;
+
+/// The left column, which scrolls when it holds more than shows, and where its last layout left
+/// it scrolled to.
+#[derive(Component, Default)]
+pub struct HelpColumn {
+    laid: Option<f32>,
+}
+
+/// The scrollbar beside the left column, which shows only when the column holds more than shows.
+#[derive(Component)]
+pub struct HelpScrollbar;
+
+/// The hand, what could change and the choices, in a column that scrolls inside the sheet, and
+/// its scrollbar.
 fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
-    words(parent, 492.0, 262.0, HEADING, "YOUR HAND NOW");
+    let (x, y, width, height) = COLUMN;
+    let shows = Node {
+        flex_direction: FlexDirection::Column,
+        overflow: Overflow::scroll_y(),
+        ..at(x, y, width, height)
+    };
+    let column = parent
+        .spawn((
+            shows,
+            ScrollPosition(Vec2::new(0.0, table.help_scrolled)),
+            Pickable::default(),
+            Control("your hand in help"),
+            HelpColumn::default(),
+        ))
+        .with_children(|column| {
+            let top = Node {
+                width: px(width),
+                height: px(SENTENCES_AT - y),
+                flex_shrink: 0.0,
+                ..default()
+            };
+            column
+                .spawn((top, Pickable::IGNORE))
+                .with_children(|top| hand_now(top, art, help, (x, y)));
+            let below = Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
+                flex_shrink: 0.0,
+                width: px(width - 2.0 * (WORDS_AT - x)),
+                margin: UiRect::left(px(WORDS_AT - x)),
+                // Scrolled to its end, the column's last line stands clear of its foot.
+                padding: UiRect::bottom(px(24.0)),
+                ..default()
+            };
+            column
+                .spawn((below, Pickable::IGNORE))
+                .with_children(|column| sentences(column, table, help));
+        })
+        .id();
+    let track = Node {
+        border_radius: BorderRadius::all(px(8.0)),
+        ..at(1454.0, y, 16.0, height)
+    };
+    parent
+        .spawn((
+            track,
+            BackgroundColor(art::over(NAVY, WHITE, 0.12)),
+            Scrollbar::new(column, ControlOrientation::Vertical, 64.0),
+            Control("help scrollbar"),
+            HelpScrollbar,
+            Visibility::Hidden,
+        ))
+        .with_children(|track| {
+            track.spawn((
+                ScrollbarThumb {
+                    border_radius: BorderRadius::all(px(8.0)),
+                    ..default()
+                },
+                BackgroundColor(LILAC),
+            ));
+        });
+}
+
+/// The name of the hand and its cards, placed as the still places them. `(x, y)` is the
+/// column's corner on the still.
+fn hand_now(parent: &mut Parent, art: &Art, help: &Help, (x, y): (f32, f32)) {
+    let (left, top) = (WORDS_AT - x, -y);
+    words(parent, left, 262.0 + top, HEADING, "YOUR HAND NOW");
     let name = say::hand_name(help);
     // The longest names, such as a full house, are set smaller to stay in the column.
     let size = if name.chars().count() > 17 {
@@ -75,7 +168,7 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
         100.0
     };
     let name_set = set(size, 900, WHITE).line(136.0);
-    words(parent, 488.0, 280.0, name_set, name);
+    words(parent, left - 4.0, 280.0 + top, name_set, name);
 
     let (cards, making) = match (&help.made_hand, &help.private_cards) {
         (Some(made), _) => (made.best_five.cards.to_vec(), say::making(&made.best_five)),
@@ -83,58 +176,125 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
         (None, None) => (Vec::new(), 0),
     };
     for (index, card) in cards.into_iter().enumerate() {
-        let x = 492.0 + 166.0 * index as f32;
+        let x = left + 166.0 * index as f32;
         let edge = if index < making {
             edge(8.0, GOLD)
         } else {
             edge(3.0, GREY_LILAC)
         };
-        paint::card(parent, art, x, 420.0, &paint::IN_HELP, card, edge);
+        paint::card(parent, art, x, 420.0 + top, &paint::IN_HELP, card, edge);
         let source = say::source(help, card);
         let ink = if source == "yours" { GOLD } else { MINT };
         parent
-            .spawn(centred(at(x, 644.0, 150.0, 33.0)))
+            .spawn(centred(at(x, 644.0 + top, 150.0, 33.0)))
             .with_children(|under| placed(under, set(24.0, 700, ink), source));
     }
+}
 
-    let below = Node {
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Stretch,
-        height: Val::Auto,
-        ..at(492.0, 706.0, 940.0, 0.0)
+/// What the hand is, what could change and the choices, one under another.
+fn sentences(column: &mut Parent, table: &Table, help: &Help) {
+    paragraph(
+        column,
+        Node::default(),
+        BODY,
+        NUMBER,
+        None,
+        &say::your_hand(help),
+    );
+    if let Some(examples) = say::could_change(help) {
+        heading(column, "WHAT COULD CHANGE");
+        could_change(column, table, &examples);
+    }
+    heading(column, "YOUR CHOICES");
+    let sizing = table.total();
+    let then = |action| table.then(action);
+    let (situation, choices) = say::choices(table.view(), help, table.next(), sizing, &then);
+    paragraph(column, Node::default(), BODY, NUMBER, None, &situation);
+    for choice in choices {
+        let ink = match choice.action {
+            "Call" | "Check" => CORAL_WORDS,
+            "Raise" | "Bet" | "Call, Raise" => RAISE_LILAC,
+            _ => WHITE,
+        };
+        let name = (choice.action, set(30.0, 900, ink));
+        let text = format!(": {}", choice.text);
+        paragraph(column, Node::default(), BODY, NUMBER, Some(name), &text);
+    }
+}
+
+/// Keeps where the owner has scrolled Help's column to, by the wheel or by the scrollbar, and
+/// puts a column drawn again back there. Runs before the layout.
+pub fn keep_the_place(
+    mut columns: Query<(&mut ScrollPosition, &HelpColumn)>,
+    mut table: ResMut<Table>,
+) {
+    for (mut place, column) in &mut columns {
+        match column.laid {
+            // Moved since it was laid out: the owner scrolled it.
+            Some(laid) if laid != place.y => {
+                table.bypass_change_detection().help_scrolled = place.y;
+            }
+            _ if place.y != table.help_scrolled => place.y = table.help_scrolled,
+            _ => {}
+        }
+    }
+}
+
+/// Notes where the layout left the column. A column drawn anew is laid out before its words are
+/// measured, which can bring it to its top. Once it can hold the kept place, it is drawn once
+/// more to show it there.
+pub fn laid_out(
+    mut columns: Query<(&ScrollPosition, &ComputedNode, &mut HelpColumn)>,
+    table: Res<Table>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    for (place, node, mut column) in &mut columns {
+        column.laid = Some(place.y);
+        let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
+        if place.y != table.help_scrolled && table.help_scrolled <= hidden {
+            redraw.write(RequestRedraw);
+        }
+    }
+}
+
+/// Scrolls Help's column by the wheel. It changes nothing else.
+pub fn scroll(
+    turned: On<PointerScroll>,
+    mut columns: Query<(&mut ScrollPosition, &ComputedNode), With<HelpColumn>>,
+) {
+    let Ok((mut position, node)) = columns.get_mut(turned.entity) else {
+        return;
     };
-    parent
-        .spawn((below, Control("your hand in help")))
-        .with_children(|column| {
-            paragraph(
-                column,
-                Node::default(),
-                BODY,
-                NUMBER,
-                None,
-                &say::your_hand(help),
-            );
-            if let Some(examples) = say::could_change(help) {
-                heading(column, "WHAT COULD CHANGE");
-                could_change(column, table, &examples);
-            }
-            heading(column, "YOUR CHOICES");
-            let sizing = table.total();
-            let then = |action| table.then(action);
-            let (situation, choices) =
-                say::choices(table.view(), help, table.next(), sizing, &then);
-            paragraph(column, Node::default(), BODY, NUMBER, None, &situation);
-            for choice in choices {
-                let ink = match choice.action {
-                    "Call" | "Check" => CORAL_WORDS,
-                    "Raise" | "Bet" | "Call, Raise" => RAISE_LILAC,
-                    _ => WHITE,
-                };
-                let name = (choice.action, set(30.0, 900, ink));
-                let text = format!(": {}", choice.text);
-                paragraph(column, Node::default(), BODY, NUMBER, Some(name), &text);
-            }
-        });
+    let line = match turned.unit {
+        MouseScrollUnit::Line => BODY_LINE,
+        MouseScrollUnit::Pixel => 1.0,
+    };
+    let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
+    position.y = (position.y.min(hidden) - turned.y * line).clamp(0.0, hidden);
+}
+
+/// Shows the scrollbar only while the column holds more than shows. It is known once the column
+/// is laid out, so the window is drawn once more when it changes.
+pub fn show_the_scrollbar(
+    columns: Query<&ComputedNode, With<HelpColumn>>,
+    mut bars: Query<&mut Visibility, With<HelpScrollbar>>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    let Ok(column) = columns.single() else {
+        return;
+    };
+    let more = column.content_size().y > column.size().y + 1.0;
+    let wanted = if more {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut bar in &mut bars {
+        if *bar != wanted {
+            *bar = wanted;
+            redraw.write(RequestRedraw);
+        }
+    }
 }
 
 /// One example of what could change at a time, the first two sentences first, and a control

@@ -25,6 +25,8 @@ pub struct Table {
     pub scrolled: f32,
     /// Which of Help's examples of what could change is on show, counted from the first.
     pub example: usize,
+    /// How far Help's left column is scrolled down.
+    pub help_scrolled: f32,
     /// Nothing moves on while the table is paused, and what was set stays as it was.
     pub paused: bool,
 }
@@ -95,6 +97,7 @@ impl Table {
             help_open: false,
             scrolled: THE_END,
             example: 0,
+            help_scrolled: 0.0,
             paused: false,
         }
     }
@@ -193,6 +196,7 @@ impl Table {
             Press::OpenHelp => {
                 self.help_open = true;
                 self.example = 0;
+                self.help_scrolled = 0.0;
             }
             Press::CloseHelp => self.help_open = false,
             Press::AnotherExample => self.example += 1,
@@ -223,6 +227,7 @@ impl Table {
     fn new_moment(&mut self) {
         self.scrolled = THE_END;
         self.example = 0;
+        self.help_scrolled = 0.0;
         self.refusal = None;
         self.amount = match self.wager() {
             Some((_, sizes)) => sizes.least.total.to_string(),

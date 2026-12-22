@@ -66,10 +66,10 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
     help.expect("Raise: to any total from 4, adding 3, up to 200, adding 199.");
     help.expect("Check: not open. There are 2 to match, and you have 1 in.");
     help.expect_no("your hand now");
-    desk.keep(&help, "help-before-the-flop");
+    help.keep(desk, "help-before-the-flop");
     let order = (1530.0, 296.0, 1056.0, 900.0);
     let chosen_help = chosen("g-round-cleared-help");
-    expect_like(&help, &chosen_help, "the order of hands", order);
+    expect_like(&help.top, &chosen_help, "the order of hands", order);
 
     // A double click calls once: the second one is for a decision already made.
     desk.click(&start, "call", 2);
@@ -109,12 +109,12 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
     }
     let help = help_opens_and_closes(desk, &flop, "check");
     help.expect("Your best five make a pair of aces.");
-    desk.keep(&help, "help-on-the-flop");
+    help.keep(desk, "help-on-the-flop");
     for (what, area) in [
         ("the order of hands", (1500.0, 256.0, 1100.0, 1270.0)),
         ("the best five in Help", (488.0, 262.0, 900.0, 420.0)),
     ] {
-        expect_like(&help, &chosen_help, what, area);
+        expect_like(&help.top, &chosen_help, what, area);
     }
 }
 

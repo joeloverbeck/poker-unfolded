@@ -32,7 +32,7 @@ pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
     help.expect("Bet: to any total from 2, adding 2, up to 198, adding 198. At 20 you add 20");
     help.expect("Call, Raise: not open. Nobody has bet in this round.");
     help.expect("Both of your own cards play.");
-    desk.keep(&help, "help-with-a-bet-on-show");
+    help.keep(desk, "help-with-a-bet-on-show");
 
     // The preview placed nothing, and the bet costs what it said.
     let bet = desk.press(&sized, "bet");
@@ -90,7 +90,7 @@ pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
     help.expect("Call: add 10 to your 20, for 30 in this round. You keep 168.");
     help.expect("Raise: not open. The bet rose by only 10 since you acted.");
     help.expect("The 22 you put in stays in");
-    desk.keep(&help, "help-at-88");
+    help.keep(desk, "help-at-88");
 
     let call = desk.press(&refused, "call");
     call.expect("You call 10.").expect("168");
@@ -110,7 +110,7 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
     desk.keep(&turn, "turn");
     let help = help_opens_and_closes(desk, &turn, "check");
     help.expect("The king of diamonds changed your best five: the king came in, the six");
-    desk.keep(&help, "help-on-the-turn");
+    help.keep(desk, "help-on-the-turn");
 
     let bet = place(desk, &turn, "bet", "80");
     bet.expect("You bet 80.").expect("88");
@@ -143,7 +143,7 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
     help.expect("Of your own cards, the ace plays and the nine sits out.");
     help.expect("The king is the fifth card.");
     help.expect_no("three of a kind, sixes");
-    desk.keep(&help, "help-on-the-river");
+    help.keep(desk, "help-on-the-river");
 
     let reveal = desk.press(&river, "continue");
     for shown in [
@@ -183,7 +183,7 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
     desk.keep(&main, "main-pot-and-the-end");
     let help = help_opens_and_closes(desk, &main, "help");
     help.expect("Two pair").expect("The hand is over.");
-    desk.keep(&help, "help-at-the-end");
+    help.keep(desk, "help-at-the-end");
 }
 
 /// Key, "If A folds instead": "178 left and Bram wins 88". `house-rules.md`: a fold gives up
@@ -204,7 +204,7 @@ pub fn folding_at_88_leaves_a_hand_to_watch(desk: &mut Desk) {
     let help = help_opens_and_closes(desk, &folded, "placed");
     help.expect("You have folded. You keep 178");
     help.expect("Your best five make a pair of aces.");
-    desk.keep(&help, "help-after-the-fold");
+    help.keep(desk, "help-after-the-fold");
     let again = desk.press(&folded, "placed");
     again.expect("Already placed. Your fold counts once.");
 
