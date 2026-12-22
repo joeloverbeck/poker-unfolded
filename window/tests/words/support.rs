@@ -1,6 +1,5 @@
 use poker_unfolded::{
-    Action, Card, Evening, Moment, Rank, Seat, StagedDeal, StagedMember, StagedTable, Submission,
-    Suit, View,
+    Action, Card, Evening, Moment, Seat, StagedDeal, StagedMember, StagedTable, Submission, View,
 };
 
 pub const EVERYONE: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
@@ -8,31 +7,8 @@ pub const EVERYONE: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 /// Cards written as "A♣ 9♦".
 fn cards<const N: usize>(written: &str) -> [Card; N] {
     let card = |written: &str| {
-        let mut marks = written.chars();
-        let rank = match marks.next().expect("a rank") {
-            '2' => Rank::Two,
-            '3' => Rank::Three,
-            '4' => Rank::Four,
-            '5' => Rank::Five,
-            '6' => Rank::Six,
-            '7' => Rank::Seven,
-            '8' => Rank::Eight,
-            '9' => Rank::Nine,
-            'T' => Rank::Ten,
-            'J' => Rank::Jack,
-            'Q' => Rank::Queen,
-            'K' => Rank::King,
-            'A' => Rank::Ace,
-            other => panic!("no rank {other:?}"),
-        };
-        let suit = match marks.next().expect("a suit") {
-            '♣' => Suit::Clubs,
-            '♦' => Suit::Diamonds,
-            '♥' => Suit::Hearts,
-            '♠' => Suit::Spades,
-            other => panic!("no suit {other:?}"),
-        };
-        Card { rank, suit }
+        let card = written.parse::<Card>();
+        card.unwrap_or_else(|_| panic!("{written:?} names no card"))
     };
     let cards: Vec<Card> = written.split_whitespace().map(card).collect();
     cards.try_into().expect("as many cards as asked")

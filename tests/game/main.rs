@@ -16,6 +16,7 @@
 mod across_hands;
 mod button_and_blinds;
 mod buy_ins_and_departures;
+mod cards;
 mod decisions_to_come;
 mod detector;
 mod evenings;

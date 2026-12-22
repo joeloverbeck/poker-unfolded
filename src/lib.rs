@@ -38,7 +38,7 @@ pub use best_five::{BestFive, Category, Difference, HandName};
 pub use between_hands::{
     BetweenHands, ChoicesBetweenHands, ClosedBetweenHands, SubmissionBetweenHands,
 };
-pub use cards::{Card, Rank, Suit};
+pub use cards::{Card, NotACard, Rank, Suit};
 pub use decision::{
     Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Decision, Outstanding, Preview,
     Refusal, Sizes, Submission, WholeStackCall,
