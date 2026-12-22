@@ -22,9 +22,13 @@ pub mod words;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bevy::ecs::entity::EntityHashMap;
 use bevy::input_focus::tab_navigation::TabIndex;
-use bevy::picking::events::PointerClick;
-use bevy::picking::pointer::PointerButton;
+use bevy::picking::PickingSystems;
+use bevy::picking::backend::HitData;
+use bevy::picking::hover::{HoverMap, PreviousHoverMap};
+use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::text::{
     EditableText, EditableTextFilter, EditableTextSystems, TextCursorStyle, TextEdit,
@@ -88,7 +92,8 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(&mut app);
     app.insert_resource(Table::with(hand));
-    app.add_observer(pressed);
+    app.init_resource::<Pressing>();
+    app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
     app.add_observer(table::scroll);
     app.add_systems(Startup, open);
     app.add_systems(
@@ -195,12 +200,53 @@ fn amount_field(parent: &mut paint::Parent) {
     ));
 }
 
+/// What each pointer pressed its primary button on, by what those controls do.
+#[derive(Resource, Default)]
+struct Pressing(HashMap<PointerId, Vec<Press>>);
+
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
-fn pressed(click: On<PointerClick>, controls: Query<&Press>, mut table: ResMut<Table>) {
-    if click.button == PointerButton::Primary
-        && let Ok(press) = controls.get(click.entity)
-    {
-        table.press(*press);
+///
+/// A control counts as the same while it does the same, and not as the same entity: the table
+/// is drawn anew after every change, so a press can land on a control that the next frame
+/// replaces. When a frame is slow, a double click on Call can come as the first click and the
+/// second press in one frame, and the second release in the next, over the "placed" button that
+/// took Call's place. Both submit the same action for the same decision, which then counts
+/// once. Bevy's own click knows controls by entity, so it lost that second click. A release
+/// counts over what was under the pointer in this frame or the one before, which is where
+/// Bevy's click looks.
+fn pressed(
+    mut inputs: MessageReader<PointerInput>,
+    hovered: Res<HoverMap>,
+    hovered_before: Res<PreviousHoverMap>,
+    controls: Query<&Press>,
+    mut pressing: ResMut<Pressing>,
+    mut table: ResMut<Table>,
+) {
+    let under = |map: &HashMap<PointerId, EntityHashMap<HitData>>, pointer: &PointerId| {
+        let hits = map.get(pointer).into_iter().flat_map(|hits| hits.keys());
+        hits.filter_map(|entity| controls.get(*entity).ok().copied())
+            .collect::<Vec<Press>>()
+    };
+    for input in inputs.read() {
+        let pointer = &input.pointer_id;
+        match input.action {
+            PointerAction::Press(PointerButton::Primary) => {
+                pressing.0.insert(*pointer, under(&hovered, pointer));
+            }
+            PointerAction::Release(PointerButton::Primary) => {
+                let pressed = pressing.0.remove(pointer).unwrap_or_default();
+                let mut there = under(&hovered, pointer);
+                there.extend(under(&hovered_before, pointer));
+                let mut done = Vec::new();
+                for press in pressed {
+                    if there.contains(&press) && !done.contains(&press) {
+                        done.push(press);
+                        table.press(press);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 

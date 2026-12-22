@@ -36,7 +36,7 @@ const THE_END: f32 = 100_000.0;
 
 /// What a control does when it is pressed. An action carries the decision it was drawn for,
 /// so a press that comes late answers no other decision.
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     /// Shows the next public moment.
     Continue,
