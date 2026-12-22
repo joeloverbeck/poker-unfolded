@@ -66,6 +66,52 @@ pub fn with_the_button_at(
     Evening::staged(table, deal).expect("a legal staged hand")
 }
 
+/// A hand with fewer members, as the key's short cases have them: each with a seat, a stack and
+/// two cards, and the blinds posted. The names are those of the staged table.
+pub fn seated(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Evening {
+    let name = |seat| match seat {
+        Seat::A => "You",
+        Seat::B => "Bram",
+        Seat::C => "Calla",
+        Seat::D => "Dorn",
+    };
+    let table = StagedTable {
+        members: members
+            .iter()
+            .map(|&(seat, stack, _)| {
+                let name = name(seat).to_owned();
+                (seat, StagedMember { name, stack })
+            })
+            .collect(),
+        human: Seat::A,
+        button,
+        previous_big_blind: None,
+    };
+    let deal = StagedDeal {
+        private_cards: members
+            .iter()
+            .map(|&(seat, _, own)| (seat, cards(own)))
+            .collect(),
+        board: cards(board),
+    };
+    Evening::staged(table, deal).expect("a legal staged hand")
+}
+
+/// The opening stacks: A's view before the blinds.
+pub fn opening(evening: &Evening) -> std::collections::BTreeMap<Seat, u32> {
+    let start = Moment {
+        position: 0,
+        ..view_of(evening).moment
+    };
+    let view = evening
+        .view_at(Seat::A, start)
+        .expect("the start of the hand");
+    let members = view.members.iter();
+    members
+        .map(|(seat, member)| (*seat, member.stack))
+        .collect()
+}
+
 /// Each action is for whoever has the decision.
 pub fn play(evening: &mut Evening, actions: &[Action]) {
     for action in actions {

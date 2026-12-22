@@ -11,6 +11,7 @@
 mod choices;
 mod hand;
 mod happening;
+mod settled;
 
 use poker_unfolded::{
     BestFive, BettingRound, Card, Category, HandName, Holding, PotName, Rank, Seat, Suit, Unseen,
@@ -24,6 +25,7 @@ pub use happening::{
     betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
     unmatched,
 };
+pub use settled::{awarded, came_back, compared, every_chip, ranks};
 
 // ---- The order of hands ----
 

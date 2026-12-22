@@ -9,4 +9,5 @@ mod choices;
 mod finish;
 mod made_hand;
 mod private_cards;
+mod settlement;
 mod support;
