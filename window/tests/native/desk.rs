@@ -576,12 +576,18 @@ impl Desk {
         let (x, y) = screen.area_of(name).middle();
         self.point(x - 6.0, y);
         self.point(x, y);
-        let button = if down { "5" } else { "4" };
-        for _ in 0..times {
-            self.xdotool(&["click", button]);
-            std::thread::sleep(Duration::from_millis(60));
-        }
+        self.turn(down, times);
         self.look()
+    }
+
+    /// Turns the wheel where the pointer is, `times` notches down or up. One xdotool sends them
+    /// all, as a quick hand does: the window takes every notch, however many come in one of its
+    /// frames. A notch to a process of its own cost Help's walks most of their time.
+    fn turn(&self, down: bool, times: u32) {
+        let button = if down { "5" } else { "4" };
+        let times = times.to_string();
+        self.xdotool(&["click", "--repeat", &times, "--delay", "10", button]);
+        std::thread::sleep(Duration::from_millis(60));
     }
 
     /// Presses the left button at one place, moves with it held to another, and lets go there.
@@ -607,10 +613,7 @@ impl Desk {
         let (x, y) = screen.area_of(name).middle();
         self.point(x - 6.0, y);
         self.point(x, y);
-        for _ in 0..times {
-            self.xdotool(&["click", "4"]);
-            std::thread::sleep(Duration::from_millis(60));
-        }
+        self.turn(false, times);
         self.after(screen)
     }
 

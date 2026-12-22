@@ -2,6 +2,7 @@
 //! pixels until the game discloses what differs. This runs at the still's size alone.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::OnceLock;
 
 use super::desk::{Desk, STILLS};
 
@@ -87,46 +88,108 @@ fn expect_alike(worked: &[Step], other: &[Step], until: Option<&str>) {
     assert_eq!(worked.len(), other.len(), "the same number of steps");
 }
 
-/// `house-rules.md`: a private card is seen by nobody else before the showdown, and a folded or
-/// uncontested hand stays concealed. The deals are the key's variants, with Calla's cards
-/// changed too, and one with another turn and river.
-#[test]
-#[ignore = "opens a window: run scripts/check-window"]
-fn the_worked_line_looks_the_same_until_the_cards_are_shown() {
-    let journey = "the_worked_line_looks_the_same_until_the_cards_are_shown";
-    let to_the_end: &[&str] = &[
+/// The worked line from the blinds to the showdown.
+const WORKED_LINE: [&[&str]; 2] = [
+    AT_88,
+    &[
         "call", "continue", "=80", "bet", "continue", "continue", "continue", "continue",
         "continue", "continue",
-    ];
-    let line = [AT_88, to_the_end];
-    let worked = play(journey, None, &line);
-    let rivals = play(journey, Some("rivals-dealt-otherwise"), &line[..]);
-    expect_alike(&worked, &rivals, Some("Bram shows"));
-    let board = play(journey, Some("another-turn-and-river"), &line[..]);
-    expect_alike(&worked, &board, Some("The turn:"));
-    // Dorn folded, so his cards are never shown.
-    let dorn = play(journey, Some("dorn-dealt-otherwise"), &line[..]);
-    expect_alike(&worked, &dorn, None);
+    ],
+];
+
+/// A folds at 88.
+const FOLD_AT_88: [&[&str]; 2] = [AT_88, &["fold", "continue", "continue"]];
+
+/// A bets the most on the flop and wins the hand by the folds.
+const WON_BY_FOLDS: [&[&str]; 2] = [
+    AT_88.split_at(7).0,
+    &[
+        "most", "bet", "continue", "continue", "continue", "continue", "continue",
+    ],
+];
+
+/// A line on the worked deal that several comparisons share. Whichever needs it first plays it,
+/// and the others wait for it, so each comparison has only its other deal to play and they can
+/// run side by side.
+struct Worked {
+    journey: &'static str,
+    line: [&'static [&'static str]; 2],
+    steps: OnceLock<Vec<Step>>,
 }
 
-/// The same after A folds at 88, until Bram and Calla show their cards, and to the very end of
-/// a hand that A wins by the folds.
+impl Worked {
+    const fn new(journey: &'static str, line: [&'static [&'static str]; 2]) -> Self {
+        Worked {
+            journey,
+            line,
+            steps: OnceLock::new(),
+        }
+    }
+
+    /// Plays `hand` along the same line, and fails unless it looks the same as the worked deal
+    /// to the end, or to the first step that says `until`.
+    fn against(&self, journey: &'static str, hand: &str, until: Option<&str>) {
+        let worked = self
+            .steps
+            .get_or_init(|| play(self.journey, None, &self.line));
+        let other = play(journey, Some(hand), &self.line);
+        expect_alike(worked, &other, until);
+    }
+}
+
+static WORKED_LINE_PLAYED: Worked = Worked::new("the_worked_line", WORKED_LINE);
+static WON_BY_FOLDS_PLAYED: Worked = Worked::new("a_win_by_folds", WON_BY_FOLDS);
+
+// `house-rules.md`: a private card is seen by nobody else before the showdown, and a folded or
+// uncontested hand stays concealed. The deals are the key's variants, with Calla's cards
+// changed too, and one with another turn and river.
+
+/// The worked line looks the same until Bram shows his cards.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
-fn a_fold_and_a_win_by_folds_show_nothing_that_was_concealed() {
-    let journey = "a_fold_and_a_win_by_folds_show_nothing_that_was_concealed";
-    let fold = [AT_88, &["fold", "continue", "continue"]];
-    let worked = play(journey, None, &fold);
-    let rivals = play(journey, Some("rivals-dealt-otherwise"), &fold);
-    expect_alike(&worked, &rivals, None);
+fn the_worked_line_looks_the_same_until_bram_shows() {
+    let journey = "the_worked_line_looks_the_same_until_bram_shows";
+    WORKED_LINE_PLAYED.against(journey, "rivals-dealt-otherwise", Some("Bram shows"));
+}
 
-    let won: &[&str] = &[
-        "most", "bet", "continue", "continue", "continue", "continue", "continue",
-    ];
-    let won = [&AT_88[..7], won];
-    let worked = play(journey, None, &won);
-    for hand in ["rivals-dealt-otherwise", "another-turn-and-river"] {
-        let other = play(journey, Some(hand), &won);
-        expect_alike(&worked, &other, None);
-    }
+/// The worked line looks the same until another turn is dealt.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn the_worked_line_looks_the_same_until_the_turn() {
+    let journey = "the_worked_line_looks_the_same_until_the_turn";
+    WORKED_LINE_PLAYED.against(journey, "another-turn-and-river", Some("The turn:"));
+}
+
+/// Dorn folded, so his cards are never shown.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn the_worked_line_never_shows_dorns_folded_cards() {
+    let journey = "the_worked_line_never_shows_dorns_folded_cards";
+    WORKED_LINE_PLAYED.against(journey, "dorn-dealt-otherwise", None);
+}
+
+/// The same after A folds at 88, until Bram and Calla show their cards.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn a_fold_at_88_shows_nothing_that_was_concealed() {
+    let journey = "a_fold_at_88_shows_nothing_that_was_concealed";
+    let worked = play(journey, None, &FOLD_AT_88);
+    let rivals = play(journey, Some("rivals-dealt-otherwise"), &FOLD_AT_88);
+    expect_alike(&worked, &rivals, None);
+}
+
+/// A hand that A wins by the folds shows no rival's cards, to its very end.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn a_win_by_folds_shows_no_rivals_cards() {
+    let journey = "a_win_by_folds_shows_no_rivals_cards";
+    WON_BY_FOLDS_PLAYED.against(journey, "rivals-dealt-otherwise", None);
+}
+
+/// Nor the turn and river that were never dealt.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn a_win_by_folds_shows_no_turn_or_river_to_come() {
+    let journey = "a_win_by_folds_shows_no_turn_or_river_to_come";
+    WON_BY_FOLDS_PLAYED.against(journey, "another-turn-and-river", None);
 }
