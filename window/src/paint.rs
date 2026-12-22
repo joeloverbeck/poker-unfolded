@@ -1,9 +1,11 @@
 //! How the window sets type and shapes. Every place and size is in the pixels of the chosen
 //! still, 3072 by 1728, which the window scales to its own size.
 
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
-use poker_unfolded::{Card, Rank};
+use poker_unfolded::Card;
 
 use crate::art::{self, Art};
 
@@ -301,7 +303,7 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
                 at.x,
                 at.y,
                 set(size, 900, colour),
-                rank(card.rank),
+                crate::words::rank_mark(card.rank),
             );
             for (size, at) in face.small_pip.into_iter().chain([face.pip]).map(inside) {
                 picture(
@@ -313,22 +315,22 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
         });
 }
 
-fn rank(rank: Rank) -> &'static str {
-    match rank {
-        Rank::Two => "2",
-        Rank::Three => "3",
-        Rank::Four => "4",
-        Rank::Five => "5",
-        Rank::Six => "6",
-        Rank::Seven => "7",
-        Rank::Eight => "8",
-        Rank::Nine => "9",
-        Rank::Ten => "10",
-        Rank::Jack => "J",
-        Rank::Queen => "Q",
-        Rank::King => "K",
-        Rank::Ace => "A",
-    }
+// ---- Scrolling ----
+
+/// How far a panel that scrolls holds more than it shows, in the still's pixels.
+pub fn hidden(node: &ComputedNode) -> f32 {
+    (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor()
+}
+
+/// Where a panel scrolled to `from` comes to after a turn of the wheel, whose notch moves it by
+/// one `line`. It stays within what the panel holds.
+pub fn scrolled(from: f32, node: &ComputedNode, turned: &PointerScroll, line: f32) -> f32 {
+    let line = match turned.unit {
+        MouseScrollUnit::Line => line,
+        MouseScrollUnit::Pixel => 1.0,
+    };
+    let hidden = hidden(node);
+    (from.min(hidden) - turned.y * line).clamp(0.0, hidden)
 }
 
 // ---- Chips ----

@@ -18,9 +18,7 @@ const PILL: (f32, f32, f32, f32) = (2370.0, 44.0, 190.0, 60.0);
 pub fn pill(parent: &mut Parent, table: &Table) {
     let (name, press, text) = match table.looking_back() {
         Some(_) => ("back to now", Press::BackToNow, "Back to now"),
-        None if table.live_view().moment.position > 0 => {
-            ("look back", Press::LookBack, "Look back")
-        }
+        None if table.live_view().moment.position > 0 => ("look back", Press::Earlier, "Look back"),
         None => return,
     };
     let (x, y, width, height) = PILL;

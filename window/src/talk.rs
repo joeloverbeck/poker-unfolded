@@ -8,16 +8,14 @@
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
-use bevy::input::mouse::MouseScrollUnit;
-use bevy::picking::events::{PointerClick, PointerScroll};
-use bevy::picking::pointer::PointerButton;
+use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Event, Moment, Seat, View};
 use staged_hand::{Speech, YOU, prepared_talk};
 
 use crate::art::{Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
 use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
-use crate::play::Table;
+use crate::play::{Press, Table, pressed};
 use crate::report::Control;
 use crate::words as say;
 
@@ -51,10 +49,6 @@ struct Waiting {
     /// Which of its lines is on show.
     line: usize,
 }
-
-/// Next, carrying the sentence it was drawn for.
-#[derive(Component, Clone, Copy)]
-pub struct NextSentence(u32);
 
 /// The lines of Table Talk, which the owner can scroll.
 #[derive(Component)]
@@ -144,7 +138,6 @@ impl Talk {
 
 pub fn add(app: &mut App) {
     app.init_resource::<Talk>();
-    app.add_observer(next_pressed);
     app.add_observer(scroll);
 }
 
@@ -154,21 +147,6 @@ pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>) {
     let moment = table.live_view().moment;
     if talk.heard != Some(moment) {
         talk.hear(table.live_view());
-    }
-}
-
-fn next_pressed(
-    click: On<PointerClick>,
-    nexts: Query<&NextSentence>,
-    table: Res<Table>,
-    mut talk: ResMut<Talk>,
-) {
-    if click.button == PointerButton::Primary
-        && !table.paused
-        && table.looking_back().is_none()
-        && let Ok(NextSentence(shown)) = nexts.get(click.entity)
-    {
-        talk.read(*shown);
     }
 }
 
@@ -259,11 +237,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
             };
             balloon
                 .spawn(shape(next, 30.0, CORAL, 4.0, NAVY))
-                .insert((
-                    Pickable::default(),
-                    Control("next"),
-                    NextSentence(talk.shown),
-                ))
+                .insert(pressed("next", Press::Next(talk.shown)))
                 .with_children(|next| {
                     let key = centred(Node {
                         padding: UiRect::axes(px(8), px(2)),
@@ -378,12 +352,7 @@ fn scroll(
     let Ok((mut position, node)) = panels.get_mut(turned.entity) else {
         return;
     };
-    let line = match turned.unit {
-        MouseScrollUnit::Line => 38.0,
-        MouseScrollUnit::Pixel => 1.0,
-    };
-    let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
-    position.y = (position.y.min(hidden) - turned.y * line).clamp(0.0, hidden);
+    position.y = crate::paint::scrolled(position.y, node, &turned, 38.0);
     talk.bypass_change_detection().scrolled = position.y;
 }
 

@@ -228,6 +228,7 @@ fn pressed(
     controls: Query<&Press>,
     mut pressing: ResMut<Pressing>,
     mut table: ResMut<Table>,
+    mut talk: ResMut<Talk>,
 ) {
     let under = |map: &HashMap<PointerId, EntityHashMap<HitData>>, pointer: &PointerId| {
         let hits = map.get(pointer).into_iter().flat_map(|hits| hits.keys());
@@ -254,7 +255,11 @@ fn pressed(
                 for press in pressed {
                     if there.contains(&press) && !done.contains(&press) {
                         done.push(press);
-                        table.press(press);
+                        match press {
+                            Press::Next(shown) if !table.frozen() => talk.read(shown),
+                            Press::Next(_) => {}
+                            press => table.press(press),
+                        }
                     }
                 }
             }

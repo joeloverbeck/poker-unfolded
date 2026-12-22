@@ -40,7 +40,7 @@ struct Reply;
 
 /// What the reply field says while it is empty.
 #[derive(Component)]
-struct Prompt;
+struct Placeholder;
 
 /// Enter was pressed in the reply field.
 #[derive(Resource, Default)]
@@ -67,14 +67,14 @@ pub fn add(app: &mut App) {
 /// table, so that typing is never cut off.
 pub fn reply_field(parent: &mut Parent) {
     let (x, y, width, height) = REPLY;
-    let prompt = set(25.0, 600, GREY_LILAC).line(height);
+    let placeholder = set(25.0, 600, GREY_LILAC).line(height);
     parent.spawn((
         at(x, y, width, height),
         Text::new("Say something to the table\u{2026}"),
         TextLayout::no_wrap(),
-        prompt.font(),
+        placeholder.font(),
         Pickable::IGNORE,
-        Prompt,
+        Placeholder,
     ));
     let typed = set(25.0, 600, WHITE).line(height);
     parent
@@ -109,18 +109,18 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut send: ResMut<Send>) {
 }
 
 /// Sends what the reply field holds, once its edits are in: only as text in Table Talk. It also
-/// shows the field's prompt while the field is empty.
+/// shows the field's placeholder while the field is empty.
 fn send(
     mut send: ResMut<Send>,
     table: Res<Table>,
     mut talk: ResMut<Talk>,
     mut reply: Single<&mut EditableText, With<Reply>>,
-    mut prompt: Single<&mut Node, (With<Prompt>, Without<Reply>)>,
-    mut field: Single<&mut Node, (With<Reply>, Without<Prompt>)>,
+    mut placeholder: Single<&mut Node, (With<Placeholder>, Without<Reply>)>,
+    mut field: Single<&mut Node, (With<Reply>, Without<Placeholder>)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let looking_back = table.looking_back().is_some();
-    if std::mem::take(&mut send.0) && !table.paused && !looking_back && !reply.is_composing() {
+    if std::mem::take(&mut send.0) && !table.frozen() && !reply.is_composing() {
         let typed = reply.value().to_string();
         let words = typed.trim();
         if !words.is_empty() {
@@ -146,8 +146,8 @@ fn send(
         } else {
             Display::None
         };
-        if prompt.display != display {
-            prompt.display = display;
+        if placeholder.display != display {
+            placeholder.display = display;
             redraw.write(RequestRedraw);
         }
     }
@@ -188,11 +188,7 @@ fn space(
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let at_the_table = !table.help_open
-            && !table.paused
-            && table.looking_back().is_none()
-            && !field
-            && !composing;
+        let at_the_table = !table.frozen() && !field && !composing;
         let synthetic = matches!(
             raw.event,
             WindowEvent::KeyboardInput {
@@ -217,8 +213,7 @@ pub fn keep_focus(
         return;
     }
     let on_amount = focus.get() == Some(*amount);
-    let looking_back = table.looking_back().is_some();
-    if table.help_open || table.paused || looking_back || (on_amount && table.wager().is_none()) {
+    if table.frozen() || (on_amount && table.wager().is_none()) {
         focus.clear();
     }
 }

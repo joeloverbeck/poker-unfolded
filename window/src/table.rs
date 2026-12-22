@@ -1,6 +1,5 @@
 //! The table itself: the room, the members in their places, the board and the pot.
 
-use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Help, Member, Seat, Status, View};
@@ -43,9 +42,9 @@ pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
         picture(parent, at(2290.0, 1010.0, 92.0, 92.0), art.button.clone());
         words(parent, 2320.0, 1024.0, set(46.0, 900, NAVY), "D");
     }
-    board(parent, art, view, &help);
+    board(parent, art, view, help);
     pot(parent, art, view);
-    you(parent, art, view, &help);
+    you(parent, art, view, help);
     so_far(parent, table);
 }
 
@@ -376,7 +375,7 @@ fn so_far(parent: &mut Parent, table: &Table) {
                         overflow: Overflow::scroll_y(),
                         ..at(24.0, 70.0, 548.0, 132.0)
                     },
-                    ScrollPosition(Vec2::new(0.0, table.scrolled)),
+                    ScrollPosition(Vec2::new(0.0, table.reading.history)),
                     Pickable::default(),
                     Control("history"),
                     History,
@@ -420,12 +419,7 @@ pub fn scroll(
     let Ok((mut position, node)) = histories.get_mut(turned.entity) else {
         return;
     };
-    let line = match turned.unit {
-        MouseScrollUnit::Line => 33.0,
-        MouseScrollUnit::Pixel => 1.0,
-    };
-    let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
-    position.y = (position.y.min(hidden) - turned.y * line).clamp(0.0, hidden);
+    position.y = paint::scrolled(position.y, node, &turned, 33.0);
     // It is on show already, so nothing has to be drawn again.
-    table.bypass_change_detection().scrolled = position.y;
+    table.bypass_change_detection().reading.history = position.y;
 }

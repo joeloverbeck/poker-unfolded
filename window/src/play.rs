@@ -25,6 +25,10 @@ pub struct Table {
     pub tries: u32,
     /// An earlier moment on show instead of the live one, read-only.
     looking_back: Option<View>,
+    /// Help for the moment on show, worked out once for it.
+    help: Help,
+    /// Where the owner was reading at the live moment, kept while they look back.
+    reading_now: Option<Reading>,
     /// The owner means to leave once this hand is over.
     pub leaving: bool,
     /// The owner has left: the window closes.
@@ -36,14 +40,29 @@ pub struct Table {
     /// The line that says why the last press placed nothing.
     pub refusal: Option<String>,
     pub help_open: bool,
-    /// How far the public history is scrolled down.
-    pub scrolled: f32,
-    /// Which of Help's examples of what could change is on show, counted from the first.
-    pub example: usize,
-    /// How far Help's left column is scrolled down.
-    pub help_scrolled: f32,
+    /// Where the owner is reading at the moment on show.
+    pub reading: Reading,
     /// Nothing moves on while the table is paused, and what was set stays as it was.
     pub paused: bool,
+}
+
+/// Where the owner is reading: how far the public history and Help's left column are scrolled
+/// down, and which of Help's examples is on show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    pub history: f32,
+    /// Which of Help's examples of what could change is on show, counted from the first.
+    pub example: usize,
+    pub help: f32,
+}
+
+impl Reading {
+    /// A moment shown afresh: the history at its end, Help at its top and first example.
+    const AFRESH: Reading = Reading {
+        history: THE_END,
+        example: 0,
+        help: 0.0,
+    };
 }
 
 /// Past the end of any history. The layout brings it back to the end.
@@ -73,8 +92,8 @@ pub enum Press {
     AnotherExample,
     Pause,
     Resume,
-    /// Shows the moment before the one on show, read-only, and then earlier ones.
-    LookBack,
+    /// Shows the moment before the one on show, read-only: "Look back" from the live moment,
+    /// and the earlier arrow from there.
     Earlier,
     Later,
     /// Shows the live moment again, as it was left.
@@ -84,6 +103,9 @@ pub enum Press {
     Leave,
     /// Deals the same hand afresh, once it is over.
     PlayAgain,
+    /// Reads the waiting sentence into Table Talk, if it is still the one counted here. Table
+    /// Talk does it, while the table is in reach.
+    Next(u32),
 }
 
 /// A decision in one try at the hand. A press drawn in an earlier try answers no decision of
@@ -124,22 +146,29 @@ impl Wager {
 impl Table {
     /// The table with the first try at the hand that `deal` deals.
     pub fn with(deal: Deal) -> Self {
+        let hand = deal();
         Table {
-            hand: deal(),
+            help: Help::of(hand.view()),
+            hand,
             deal,
             tries: 0,
             looking_back: None,
+            reading_now: None,
             leaving: false,
             left: false,
             amount: String::new(),
             amount_set: false,
             refusal: None,
             help_open: false,
-            scrolled: THE_END,
-            example: 0,
-            help_scrolled: 0.0,
+            reading: Reading::AFRESH,
             paused: false,
         }
+    }
+
+    /// Whether the table itself is out of reach: paused, covered by Help, or showing an earlier
+    /// moment. Then nothing goes on, nothing is placed, and no sentence is read.
+    pub fn frozen(&self) -> bool {
+        self.paused || self.help_open || self.looking_back.is_some()
     }
 
     /// The moment on show: the live one, or the earlier one the owner is looking back at.
@@ -157,8 +186,8 @@ impl Table {
         self.looking_back.as_ref()
     }
 
-    pub fn help(&self) -> Help {
-        Help::of(self.view())
+    pub fn help(&self) -> &Help {
+        &self.help
     }
 
     /// What the moment on show waits for. An earlier moment waits for nothing but the owner's
@@ -271,12 +300,12 @@ impl Table {
         if self.paused && !matches!(press, Press::Resume) {
             return;
         }
-        // Looking back freezes play: nothing goes on, and nothing is placed or sized.
+        // Nothing goes on, and nothing is placed or sized, while the table is out of reach.
         let plays = matches!(
             press,
             Press::Continue | Press::Act { .. } | Press::Wager { .. } | Press::Amount(_)
         );
-        if self.looking_back.is_some() && plays {
+        if self.frozen() && plays {
             return;
         }
         // A press drawn in an earlier try answers nothing in this one.
@@ -306,26 +335,26 @@ impl Table {
             }
             Press::OpenHelp => {
                 self.help_open = true;
-                self.example = 0;
-                self.help_scrolled = 0.0;
+                self.reading.example = 0;
+                self.reading.help = 0.0;
             }
             Press::CloseHelp => self.help_open = false,
-            Press::AnotherExample => self.example += 1,
+            Press::AnotherExample => self.reading.example += 1,
             Press::Pause => self.paused = true,
             Press::Resume => self.paused = false,
-            Press::LookBack => self.look_back(1),
             Press::Earlier => self.look_back(1),
             Press::Later => self.look_back(-1),
             Press::BackToNow => {
                 self.looking_back = None;
-                self.shown_afresh();
+                self.reading = self.reading_now.take().unwrap_or(Reading::AFRESH);
+                self.help = Help::of(self.view());
             }
             Press::Leave if self.next_live() == Next::HandOver => self.left = true,
             Press::Leave => self.leaving = !self.leaving,
             Press::PlayAgain if self.next_live() == Next::HandOver && !self.leaving => {
                 self.play_again();
             }
-            Press::PlayAgain => {}
+            Press::PlayAgain | Press::Next(_) => {}
         }
     }
 
@@ -341,6 +370,9 @@ impl Table {
             return;
         }
         let moment = Moment { position, ..live };
+        if self.looking_back.is_none() {
+            self.reading_now = Some(self.reading);
+        }
         self.looking_back = self.hand.view_then(moment);
         self.shown_afresh();
     }
@@ -354,11 +386,11 @@ impl Table {
         };
     }
 
-    /// Another moment is on show: the history at its end, Help at its top and first example.
+    /// Another moment is on show: its Help, the history at its end, and Help at its top and
+    /// first example.
     fn shown_afresh(&mut self) {
-        self.scrolled = THE_END;
-        self.example = 0;
-        self.help_scrolled = 0.0;
+        self.help = Help::of(self.view());
+        self.reading = Reading::AFRESH;
     }
 
     /// The owner typed in the amount field. Nothing is placed.
@@ -452,7 +484,7 @@ mod tests {
         let mut table = worked();
         let decision = to_your_decision(&mut table);
         table.press(Press::Amount(10));
-        table.press(Press::LookBack);
+        table.press(Press::Earlier);
         let then = table.view().moment;
         assert_eq!(then.position + 1, decision.position, "the moment before");
         assert_eq!(table.live_view().moment, decision);
@@ -471,5 +503,47 @@ mod tests {
         table.press(Press::BackToNow);
         assert_eq!(table.view().moment, decision);
         assert_eq!(table.amount, "10", "what was set waits");
+    }
+
+    /// Spec #36, story 42: "review earlier moments read-only and return to the same decision and
+    /// reading position". Where the history and Help were scrolled, and Help's example, wait
+    /// at the live moment while the owner looks back.
+    #[test]
+    fn back_to_now_keeps_the_reading_position() {
+        let mut table = worked();
+        to_your_decision(&mut table);
+        table.press(Press::OpenHelp);
+        table.press(Press::AnotherExample);
+        table.press(Press::AnotherExample);
+        table.reading.help = 120.0;
+        table.press(Press::CloseHelp);
+        table.reading.history = 66.0;
+        let reading = table.reading;
+        table.press(Press::Earlier);
+        assert_eq!(table.reading.example, 0, "an earlier moment starts afresh");
+        table.press(Press::Earlier);
+        table.press(Press::Later);
+        table.press(Press::BackToNow);
+        assert_eq!(table.reading, reading);
+    }
+
+    /// Spec #36: "Pause and review freeze public play", and #39: Help suppresses Next and
+    /// Space. Nothing goes on or is placed while the table is out of reach.
+    #[test]
+    fn nothing_goes_on_while_help_covers_the_table() {
+        let mut table = worked();
+        table.press(Press::OpenHelp);
+        assert!(table.frozen());
+        let before = table.view().moment;
+        table.press(Press::Continue);
+        assert_eq!(
+            table.view().moment,
+            before,
+            "Continue under Help did nothing"
+        );
+        table.press(Press::CloseHelp);
+        assert!(!table.frozen());
+        table.press(Press::Continue);
+        assert_ne!(table.view().moment, before);
     }
 }

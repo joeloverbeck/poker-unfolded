@@ -1,6 +1,5 @@
 //! Help: the control on the near edge, and the sheet that it opens over the table.
 
-use bevy::input::mouse::MouseScrollUnit;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
@@ -63,10 +62,10 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
                 .with_children(|close| {
                     placed(close, set(30.0, 700, WHITE), "Close  \u{d7}");
                 });
-            your_hand(veil, art, table, &help);
+            your_hand(veil, art, table, help);
             let divider = at(1496.0, 262.0, 2.0, 1262.0);
             veil.spawn((divider, BackgroundColor(art::over(NAVY, WHITE, 0.2))));
-            order_of_hands(veil, art, &help);
+            order_of_hands(veil, art, help);
         });
 }
 
@@ -101,7 +100,7 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
     let column = parent
         .spawn((
             shows,
-            ScrollPosition(Vec2::new(0.0, table.help_scrolled)),
+            ScrollPosition(Vec2::new(0.0, table.reading.help)),
             Pickable::default(),
             Control("your hand in help"),
             HelpColumn::default(),
@@ -302,9 +301,9 @@ pub fn keep_the_place(
         match column.laid {
             // Moved since it was laid out: the owner scrolled it.
             Some(laid) if laid != place.y => {
-                table.bypass_change_detection().help_scrolled = place.y;
+                table.bypass_change_detection().reading.help = place.y;
             }
-            _ if place.y != table.help_scrolled => place.y = table.help_scrolled,
+            _ if place.y != table.reading.help => place.y = table.reading.help,
             _ => {}
         }
     }
@@ -320,8 +319,8 @@ pub fn laid_out(
 ) {
     for (place, node, mut column) in &mut columns {
         column.laid = Some(place.y);
-        let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
-        if place.y != table.help_scrolled && table.help_scrolled <= hidden {
+        let kept = table.reading.help;
+        if place.y != kept && kept <= paint::hidden(node) {
             redraw.write(RequestRedraw);
         }
     }
@@ -335,12 +334,7 @@ pub fn scroll(
     let Ok((mut position, node)) = columns.get_mut(turned.entity) else {
         return;
     };
-    let line = match turned.unit {
-        MouseScrollUnit::Line => BODY_LINE,
-        MouseScrollUnit::Pixel => 1.0,
-    };
-    let hidden = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
-    position.y = (position.y.min(hidden) - turned.y * line).clamp(0.0, hidden);
+    position.y = paint::scrolled(position.y, node, &turned, BODY_LINE);
 }
 
 /// Shows the scrollbar only while the column holds more than shows. It is known once the column
@@ -370,7 +364,7 @@ pub fn show_the_scrollbar(
 /// One example of what could change at a time, the first two sentences first, and a control
 /// that shows the next one. After the last comes the first again.
 fn could_change(column: &mut Parent, table: &Table, examples: &[String]) {
-    let shown = &examples[table.example % examples.len()];
+    let shown = &examples[table.reading.example % examples.len()];
     paragraph(column, Node::default(), BODY, NUMBER, None, shown);
     if examples.len() < 2 {
         return;
@@ -381,7 +375,7 @@ fn could_change(column: &mut Parent, table: &Table, examples: &[String]) {
         align_self: AlignSelf::Start,
         ..default()
     };
-    let words = if table.example % examples.len() + 1 == examples.len() {
+    let words = if table.reading.example % examples.len() + 1 == examples.len() {
         "First example again"
     } else {
         "Another example  \u{203a}"
