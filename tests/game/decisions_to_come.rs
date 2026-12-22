@@ -2,8 +2,8 @@
 //! the betting would stand after each choice of the deciding member.
 
 use poker_unfolded::{
-    Action, Betting, BettingRound, Call, Choice, ClosedBy, Cost, Evening, Event, Preview, Refusal,
-    Seat, Sizes,
+    Action, Betting, BettingRound, Call, Choice, ClosedBy, Cost, Evening, Event, Moment, Preview,
+    Refusal, Seat, Sizes, Submission,
 };
 
 use crate::evenings::four_members;
@@ -315,4 +315,66 @@ fn a_fold_that_leaves_one_member_ends_the_betting_without_a_response() {
     assert_eq!(fold.betting, Betting::Uncontested { seat: Seat::B });
     let call = preview(&evening, Seat::A, Action::Call).unwrap();
     assert_eq!(raising(&call.betting).len(), 1, "B keeps the option");
+}
+
+/// Spec #36: an earlier moment, revisited after the hand, tells only what was known then,
+/// "including #29's Help, costs, dangers and rights as they were then". The expected values are
+/// the key's, as above: on the turn Calla can raise to 40–68 against a bet of 20, and against 80
+/// she can only call all-in for 68 or fold. At 88 A's raise to 50 is closed: "only 10 of the
+/// required 20 has come back around". Each decision is long answered when it is asked about.
+#[test]
+fn an_answered_decision_previews_as_it_did_then() {
+    let mut evening = bram_all_in_on_the_flop();
+    act(&mut evening, Seat::C, Action::Call);
+    act(&mut evening, Seat::D, Action::Fold);
+    let at_88 = answer(&evening, Seat::A, Action::Call);
+    act(&mut evening, Seat::A, Action::Call);
+    let on_the_turn = |to| answer(&evening, Seat::A, Action::Bet { to });
+    let then = [on_the_turn(20), on_the_turn(80)].map(|bet| {
+        let preview = preview(&evening, Seat::A, bet.action);
+        (bet, preview.expect("the bet is legal"))
+    });
+    act(&mut evening, Seat::A, Action::Bet { to: 80 });
+    act(&mut evening, Seat::C, Action::Call);
+    assert!(view(&evening, Seat::A).settlement.is_some(), "the hand is over");
+
+    let before = views(&evening);
+    for (bet, preview) in &then {
+        assert_eq!(evening.preview_at(*bet).as_ref(), Ok(preview));
+    }
+    let twenty = evening.preview_at(then[0].0).expect("legal then");
+    let calla = from_to(cost(0, 40, 40, 28), cost(0, 68, 68, 0));
+    assert_eq!(raising(&twenty.betting), [(Seat::C, calla)]);
+    let raise = Submission {
+        action: Action::Raise { to: 50 },
+        ..at_88
+    };
+    let closed = ClosedBy::NotReopened {
+        risen_by: 10,
+        full_increment: 20,
+    };
+    assert_eq!(
+        evening.preview_at(raise),
+        Err(Refusal::ClosedAction(closed))
+    );
+    let call = evening.preview_at(at_88).expect("the call was legal");
+    assert_eq!(call.cost, cost(20, 10, 30, 168));
+
+    // Nobody else had that decision, and a moment without one has nothing to preview.
+    let calla = Submission {
+        seat: Seat::C,
+        ..at_88
+    };
+    let deciding = Refusal::NotThisMembersDecision { deciding: Seat::A };
+    assert_eq!(evening.preview_at(calla), Err(deciding));
+    let none = Submission {
+        decision: Moment {
+            position: at_88.decision.position + 1,
+            ..at_88.decision
+        },
+        ..at_88
+    };
+    let none = evening.preview_at(none);
+    assert_eq!(none, Err(Refusal::NotThePendingDecision));
+    assert_eq!(views(&evening), before, "a preview changes nothing");
 }

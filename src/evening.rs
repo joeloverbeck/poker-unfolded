@@ -128,6 +128,22 @@ impl Evening {
         Ok(Preview { cost, betting })
     }
 
+    /// The same for a decision of this evening that can be pending or long answered: what the
+    /// action would have cost then, and where the betting would then have stood. It works from
+    /// the public facts of that moment alone, so a look back at a decision learns nothing that
+    /// came later. Changes nothing.
+    pub fn preview_at(&self, submission: Submission) -> Result<Preview, Refusal> {
+        let Submission {
+            decision,
+            seat,
+            action,
+        } = submission;
+        let mut hands = self.hands.iter();
+        let hand = hands.find(|hand| hand.now().hand == decision.hand);
+        let hand = hand.ok_or(Refusal::NotThePendingDecision)?;
+        hand.preview_at(decision, seat, action)
+    }
+
     /// Commits an action for the pending decision, with everything that follows from it up to
     /// the next decision. Returns what the action cost.
     pub fn submit(&mut self, submission: Submission) -> Result<Cost, Refusal> {
