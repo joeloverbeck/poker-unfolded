@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Check that HEAD contains live origin/main before opening or merging a pull request.
+set -euo pipefail
+
+if (($# == 1)) && [[ $1 == -h || $1 == --help ]]; then
+    printf 'usage: scripts/check-pr-base\n'
+    exit 0
+fi
+if (($# != 0)); then
+    printf 'usage: scripts/check-pr-base\n' >&2
+    exit 2
+fi
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+    printf 'check-pr-base: shallow clone cannot verify ancestry; unshallow first\n' >&2
+    exit 2
+fi
+
+head=$(git rev-parse --verify HEAD)
+base=$(git ls-remote --refs origin refs/heads/main |
+    awk '$2 == "refs/heads/main" { print $1 }')
+if [[ -z $base ]]; then
+    printf 'check-pr-base: origin has no refs/heads/main\n' >&2
+    exit 2
+fi
+
+if git cat-file -e "$base^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base" "$head"; then
+    printf 'check-pr-base: %s contains origin/main %s\n' "$head" "$base"
+else
+    printf 'check-pr-base: %s is missing origin/main %s\n' "$head" "$base" >&2
+    exit 1
+fi
