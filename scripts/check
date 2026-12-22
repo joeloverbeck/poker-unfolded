@@ -4,7 +4,9 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 fail() { printf 'check: %s\n' "$*" >&2; exit 1; }
-for tool in cargo git jq lychee sha256sum unzip; do
+# Prevent caller environment options from altering Info-ZIP's output or matching behavior.
+unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
+for tool in cargo git jq lychee od sha256sum unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
 
@@ -67,38 +69,146 @@ fi
 git diff --check HEAD
 git fsck --full --no-dangling
 
-mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
+mapfile -d '' -t files < <(git ls-files -z --deduplicate --cached --others --exclude-standard)
 wait "$!"
+((${#files[@]} > 0)) || fail 'found no files in checkout'
 docs=()
+regular_files=()
+max_bytes=$((32 * 1024 * 1024))
 bash_shebang='^#![[:space:]]*(/usr/bin/env[[:space:]]+(-S[[:space:]]+)?)?(/usr/bin/|/bin/)?bash([[:space:]]|$)'
 # Written so that this line does not match itself.
 private_reference='/(home|Users)/|file:/{2}'
+matches_private_ref() {
+    local LC_ALL=C
+    [[ $1 =~ $private_reference ]]
+}
 for file in "${files[@]}"; do
-    if [[ -L $file && $(readlink -- "$file") =~ $private_reference ]]; then
-        fail "$file: links to a personal path"
+    if [[ -L $file ]]; then
+        target=$(readlink -- "$file") || fail "$file: cannot read symbolic link"
+        if matches_private_ref "$target"; then
+            fail "$file: links to a personal path"
+        fi
+        continue
     fi
-    [[ -f $file && ! -L $file ]] || continue
+    if [[ ! -f $file ]]; then
+        if ! stat_err=$(LC_ALL=C stat -c %F -- "$file" 2>&1); then
+            if [[ $stat_err != *': No such file or directory' ]]; then
+                fail "$file: cannot stat file ($stat_err)"
+            fi
+        fi
+        continue
+    fi
     case ${file,,} in
         *.md) docs+=("$file") ;;
         *.py|*.pyi|*.pyw|*.pyx|*.ipynb|*.js|*.jsx|*.mjs|*.cjs|*.ts|*.tsx|*.mts|*.cts|\
         *.rb|*.lua|*.pl|*.php|*.go|*.java|*.kt|*.swift|*.cs|*.c|*.cpp|*.cxx|*.cc|*.zig|*.ps1|*.zsh|*.fish)
             fail "$file: use Rust, Bash or GPU-specific code" ;;
     esac
+    [[ -r $file ]] || fail "$file: cannot read file"
+    size=$(stat -c %s -- "$file") || fail "$file: cannot stat file"
+    ((size <= max_bytes)) || fail "$file: exceeds 32 MiB scan limit ($size bytes)"
+    first=''
     IFS= read -r -n 200 first < "$file" || true
     # Rust inner attributes such as #![allow(...)] are not interpreter lines.
     if [[ $first == '#!'* && $first != '#!['* && ! $first =~ $bash_shebang ]]; then
         fail "$file: use Bash for scripts"
     fi
-    # Everything in the repository is published. Search a zip archive, such as a FigCraft
-    # project, through its member names and contents. Count every match so that no
-    # reader stops early and breaks the pipe.
-    if [[ $first == $'PK\003\004'* ]]; then
-        unzip -tqq -- "$file" >/dev/null || fail "$file: cannot read the archive"
-        leaks=$({ unzip -Z1 -- "$file"; unzip -p -- "$file"; } | grep -acE -- "$private_reference" || true)
-    else
-        leaks=$(grep -acE -- "$private_reference" "$file" || true)
+    # Everything in the repository is published. Identify zip archives by exact 4-byte
+    # magic (avoiding Bash read's NUL stripping) or archive extension, bound uncompressed
+    # size before unpacking, and inspect member names separately from compressed bodies.
+    is_archive_ext=false
+    case ${file,,} in
+        *.figcraft|*.zip) is_archive_ext=true ;;
+    esac
+    is_zip=false
+    if [[ $is_archive_ext == true || $first == PK* ]]; then
+        magic=$(od -An -tx1 -N 4 -- "$file" | tr -d '[:space:]') || fail "$file: cannot read file"
+        case $magic in
+            504b0304|504b0506|504b0708) is_zip=true ;;
+            *)
+                if [[ $is_archive_ext == true ]]; then
+                    fail "$file: cannot read the archive"
+                fi
+                ;;
+        esac
     fi
-    [[ $leaks == 0 ]] || fail "$file: holds a personal path or a file link"
+    if [[ $is_zip == true ]]; then
+        # Pass `/dev/fd/3` with `3< "$file"` so Info-ZIP never parses leading `-` as options,
+        # never glob-expands `[`/`*`/`?` in archive names, and never tries `.zip` suffixes.
+        # Pass `-P ''` with `</dev/null` so encrypted archives fail immediately without /dev/tty.
+        zt_rc=0
+        zt_out=$(LC_ALL=C unzip -Zt /dev/fd/3 3< "$file" </dev/null 2>/dev/null) || zt_rc=$?
+        if [[ $zt_rc == 1 && $zt_out == 'Empty zipfile.' ]]; then
+            # Still scan raw bytes (such as zip comments) of an empty archive.
+            regular_files+=("$file")
+            continue
+        fi
+        if ((zt_rc != 0)) || [[ ! $zt_out =~ ^[0-9]+\ files?,\ ([0-9]+)\ bytes?\ uncompressed, ]]; then
+            fail "$file: cannot read the archive"
+        fi
+        uncompressed=${BASH_REMATCH[1]}
+        uncompressed=${uncompressed#"${uncompressed%%[!0]*}"}
+        uncompressed=${uncompressed:-0}
+        if ((${#uncompressed} > 10)) || ((10#$uncompressed > max_bytes)); then
+            fail "$file: archive exceeds 32 MiB uncompressed limit ($uncompressed bytes)"
+        fi
+        # Check member names before body decompression so member-name leaks report accurately.
+        if LC_ALL=C unzip -Z1 /dev/fd/3 3< "$file" </dev/null 2>/dev/null | LC_ALL=C grep -acE -e "$private_reference" >/dev/null; then
+            fail "$file: holds a personal path or a file link (in archive member name)"
+        else
+            ps=("${PIPESTATUS[@]}")
+            if ((ps[0] != 0 || ps[1] != 1)); then
+                fail "$file: cannot read the archive"
+            fi
+        fi
+        # Measure actual decompressed bytes up to 32 MiB + 1 BEFORE any full-stream pass so a
+        # lying central-directory header cannot force unbounded decompression or silently drop
+        # trailing bytes inside the kernel pipe buffer.
+        size_check=$(
+            if LC_ALL=C unzip -P '' -p /dev/fd/3 3< "$file" </dev/null 2>/dev/null | head -c $((max_bytes + 1)) | wc -c; then
+                ps=("${PIPESTATUS[@]}")
+            else
+                ps=("${PIPESTATUS[@]}")
+            fi
+            printf '%s %s %s\n' "${ps[0]}" "${ps[1]}" "${ps[2]}"
+        )
+        { IFS= read -r actual_bytes; IFS=' ' read -r p0 p1 p2; } <<<"$size_check"
+        if ((p1 != 0 || p2 != 0)); then
+            fail "$file: cannot read the archive"
+        fi
+        if ((actual_bytes > max_bytes)); then
+            fail "$file: archive exceeds 32 MiB uncompressed limit (>$max_bytes bytes)"
+        fi
+        if ((p0 != 0)); then
+            fail "$file: cannot read the archive"
+        fi
+        # Actual output is now proven <= 32 MiB; scan decompressed body and verify CRCs.
+        if LC_ALL=C unzip -P '' -p /dev/fd/3 3< "$file" </dev/null 2>/dev/null | LC_ALL=C grep -acE -e "$private_reference" >/dev/null; then
+            fail "$file: holds a personal path or a file link (in archive contents)"
+        else
+            ps=("${PIPESTATUS[@]}")
+            if ((ps[0] != 0 || ps[1] != 1)); then
+                fail "$file: cannot read the archive"
+            fi
+        fi
+        LC_ALL=C unzip -P '' -tqq /dev/fd/3 3< "$file" </dev/null >/dev/null 2>&1 || fail "$file: cannot read the archive"
+    fi
+    # Scan every validated file's raw bytes as well (including ZIP comments, extra fields, and
+    # trailing bytes after the archive end-of-central-directory).
+    regular_files+=("$file")
+done
+
+for ((i = 0; i < ${#regular_files[@]}; i += 200)); do
+    rc=0
+    first_match=''
+    IFS= read -r -d '' first_match < <(LC_ALL=C grep -am1 -lZE -e "$private_reference" -- "${regular_files[@]:i:200}") || rc=$?
+    if [[ -n $first_match ]]; then
+        fail "$first_match: holds a personal path or a file link"
+    fi
+    wait "$!" || rc=$?
+    if ((rc > 1)); then
+        fail "personal-path scan failed (grep exited $rc)"
+    fi
 done
 
 # The study typefaces and their licence texts are unmodified copies.
