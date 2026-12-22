@@ -135,7 +135,7 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
     assert!(down.frame != help.frame, "the wheel scrolls the column");
     let above = down.still(480.0, 262.0, 960.0, 230.0);
     desk.focus_away();
-    desk.focus_back();
+    desk.focus();
     let back = desk.look();
     assert_eq!(
         back.changed(&down, above),

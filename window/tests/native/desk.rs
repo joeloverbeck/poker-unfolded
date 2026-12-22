@@ -19,9 +19,9 @@ use x11rb::rust_connection::RustConnection;
 /// How long the window may take to open, or to show what was asked of it.
 const PATIENCE: Duration = Duration::from_secs(90);
 
-/// How long the window must stay the same to count as drawn, for each of its pixels that
-/// stands for one of the still's. The X server of the test copies every frame: at the owner's size even an empty
-/// window takes it 0.3 seconds, and about a second while the test reads the pixels too.
+/// How long the window must stay the same to count as drawn, for each of its pixels that stands
+/// for one of the still's. The X server of the test copies every frame: at the owner's size even
+/// an empty window takes it 0.3 seconds, and about a second while the test reads the pixels too.
 const STILL: Duration = Duration::from_millis(500);
 
 const EVERY: Duration = Duration::from_millis(40);
@@ -486,8 +486,9 @@ impl Desk {
         String::from_utf8(self.property(self.window, name, kind)).expect("a title in UTF-8")
     }
 
-    /// Gives the window the keyboard, as clicking on it does under a window manager.
-    fn focus(&self) {
+    /// Gives the window the keyboard, as clicking on it does under a window manager, and fails
+    /// unless it has it.
+    pub fn focus(&self) {
         self.xdotool(&["windowfocus", "--sync", &self.window.to_string()]);
         let focus = self.display.get_input_focus().expect("the display");
         let focus = focus.reply().expect("the focus").focus;
@@ -567,15 +568,21 @@ impl Desk {
     /// Clicks a control, as often as `times`, as a hand does: arriving beside it, resting on it,
     /// pressing and letting go. A click that is over within one frame would be lost.
     pub fn click(&mut self, screen: &Screen, name: &str, times: u32) {
-        let (x, y) = screen.area_of(name).middle();
-        self.point(x - 6.0, y - 3.0);
-        self.point(x, y);
+        self.approach(screen, name);
         for _ in 0..times {
             self.xdotool(&["mousedown", "1"]);
             std::thread::sleep(Duration::from_millis(90));
             self.xdotool(&["mouseup", "1"]);
             std::thread::sleep(Duration::from_millis(90));
         }
+    }
+
+    /// Moves the pointer onto the middle of a named part of the window from just beside it, as a
+    /// hand arrives.
+    fn approach(&self, screen: &Screen, name: &str) {
+        let (x, y) = screen.area_of(name).middle();
+        self.point(x - 6.0, y - 3.0);
+        self.point(x, y);
     }
 
     fn point(&self, x: f32, y: f32) {
@@ -587,9 +594,7 @@ impl Desk {
     /// Turns the mouse's wheel `times` down, or up, over a named part of the window, and looks
     /// once it settles, whether or not anything moved.
     pub fn wheel(&mut self, screen: &Screen, name: &str, down: bool, times: u32) -> Screen {
-        let (x, y) = screen.area_of(name).middle();
-        self.point(x - 6.0, y);
-        self.point(x, y);
+        self.approach(screen, name);
         self.turn(down, times);
         self.look()
     }
@@ -622,11 +627,10 @@ impl Desk {
         self.after(screen)
     }
 
-    /// Turns the mouse's wheel up over a named part of the window.
+    /// Turns the mouse's wheel up over a named part of the window, and gives what then shows,
+    /// which must differ from `screen`.
     pub fn wheel_up(&mut self, screen: &Screen, name: &str, times: u32) -> Screen {
-        let (x, y) = screen.area_of(name).middle();
-        self.point(x - 6.0, y);
-        self.point(x, y);
+        self.approach(screen, name);
         self.turn(false, times);
         self.after(screen)
     }
@@ -658,11 +662,6 @@ impl Desk {
         assert_ne!(focus, self.window, "the window has lost the keyboard");
     }
 
-    /// Gives the keyboard back to the window.
-    pub fn focus_back(&mut self) {
-        self.focus();
-    }
-
     /// Types `text` where the keyboard is, with no click first.
     pub fn type_text(&mut self, text: &str) {
         self.xdotool(&["type", "--delay", "60", "--", text]);
@@ -681,10 +680,15 @@ impl Desk {
         loop {
             self.xdotool(&keys);
             let sent = Instant::now();
-            while !self.look().typed_in(field).is_empty() && sent.elapsed() < AGAIN {
+            // One look for each wait: a look waits until the window has stayed the same.
+            let emptied = loop {
+                let empty = self.look().typed_in(field).is_empty();
+                if empty || sent.elapsed() >= AGAIN {
+                    break empty;
+                }
                 std::thread::sleep(EVERY);
-            }
-            if self.look().typed_in(field).is_empty() {
+            };
+            if emptied {
                 break;
             }
             assert!(started.elapsed() < PATIENCE, "the {field} field stays full");

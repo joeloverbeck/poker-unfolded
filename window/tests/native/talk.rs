@@ -311,7 +311,7 @@ pub fn focus_and_a_held_space_leave_the_sentence(desk: &mut Desk) {
     waiting(&second, &["2 of 3 "]);
     desk.focus_away();
     std::thread::sleep(Duration::from_millis(500));
-    desk.focus_back();
+    desk.focus();
     std::thread::sleep(HELD);
     unchanged(desk, &second, "a Space held across focus reads nothing");
     desk.release("space");
@@ -320,7 +320,7 @@ pub fn focus_and_a_held_space_leave_the_sentence(desk: &mut Desk) {
 
     // Focus that goes and comes back with no key held leaves the next press fresh.
     desk.focus_away();
-    desk.focus_back();
+    desk.focus();
     desk.keys(&["space"]);
     let third = desk.after(&second);
     waiting(&third, &["3 of 3 "]);

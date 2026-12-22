@@ -144,6 +144,9 @@ pub fn looking_back_mid_hand_keeps_your_place(desk: &mut Desk) {
     // A press beside the field takes the keyboard from it, and with it the caret.
     desk.click(&typed, "so far", 1);
     let before = desk.after(&typed);
+    // Story 42: back to "the same decision and reading position", here a little way up the
+    // history.
+    let before = desk.wheel_up(&before, "history", 3);
     assert_eq!(before.words_in("bet"), "Bet to 80 \u{b7} 88 left");
     let sentence = before.words_in("balloon");
     assert!(!sentence.is_empty(), "a sentence waits");

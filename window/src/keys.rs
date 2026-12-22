@@ -203,7 +203,8 @@ fn space(
     }
 }
 
-/// Help, a pause, or an amount field that is put away take the keyboard from any field.
+/// Help, a pause, a look back, or an amount field that is put away take the keyboard from any
+/// field.
 pub fn keep_focus(
     table: Res<Table>,
     amount: Single<Entity, With<Amount>>,
