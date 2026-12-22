@@ -30,6 +30,12 @@ default-members = [".", "staged-hand"]
 [profile.release]
 overflow-checks = true
 
+# Help names every next card and every holding a rival could have, and the game's tests ask for
+# it at every moment of many hands. Unoptimised that takes most of a minute, and with a little
+# optimisation a few seconds. Overflow checks and debug assertions stay on.
+[profile.dev.package.poker-unfolded]
+opt-level = 1
+
 # The family's repair to Bevy's graphics on the owner's card. A patch counts only in the
 # workspace's root manifest, and only the window's packages are built with it.
 [patch.crates-io]

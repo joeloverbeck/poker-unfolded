@@ -2,15 +2,14 @@
 //! each holding a rival could have. Like the other possibilities, nothing here is counted or
 //! weighed. The examples come in an order that the rules of help choose, never by likelihood.
 
-use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use crate::best_five::{BestFive, HandName};
 use crate::cards::{Card, Rank, Suit, deck};
 
 use super::only_in;
-use super::possibilities::{Holding, Unseen, UnseenCards, helps_everyone};
+use super::possibilities::{Holding, Unseen, UnseenCards, flush_suit, helps_everyone, kinds};
 
 /// How the member's best five stands against a holding's on one board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -93,53 +92,14 @@ impl NextCard {
     }
 }
 
-thread_local! {
-    /// The latest answers. Every view of a hand asks again with the same cards, and the answer
-    /// depends on them alone.
-    static LATELY: RefCell<VecDeque<(Asked, NextCards)>> =
-        const { RefCell::new(VecDeque::new()) };
-}
-
-/// The member's own cards and the board.
-type Asked = ([Card; 2], Vec<Card>);
-
-/// How many answers [`LATELY`] keeps.
-const KEPT: usize = 8;
-
 /// Every next card that would improve `best_five` or is a danger, as examples in order.
 pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> NextCards {
-    let cards = (own, board.to_vec());
-    let found = LATELY.with_borrow(|lately| {
-        let mut found = lately.iter().filter(|(asked, _)| *asked == cards);
-        found.next().map(|(_, answer)| answer.clone())
-    });
-    if let Some(answer) = found {
-        return answer;
-    }
-    let answer = worked_out(every, own, board);
-    LATELY.with_borrow_mut(|lately| {
-        if lately.len() == KEPT {
-            lately.pop_front();
-        }
-        lately.push_back((cards, answer.clone()));
-    });
-    answer
-}
-
-fn worked_out(every: &[BestFive], own: [Card; 2], board: &[Card]) -> NextCards {
-    let unseen: Vec<Card> = deck()
-        .filter(|card| !own.contains(card) && !board.contains(card))
-        .collect();
+    let unseen = deck().filter(|card| !own.contains(card) && !board.contains(card));
     // A card's suit matters only where the board would then hold three of it.
     let suit_matters = |suit: Suit| board.iter().filter(|card| card.suit == suit).count() >= 2;
-    let kind = |card: &Card| (card.rank, suit_matters(card.suit).then_some(card.suit));
-    let mut kinds: Vec<Vec<Card>> = Vec::new();
-    for card in &unseen {
-        match kinds.iter_mut().find(|like| kind(&like[0]) == kind(card)) {
-            Some(like) => like.push(*card),
-            None => kinds.push(vec![*card]),
-        }
-    }
+    let kinds = kinds(unseen, |card| {
+        (card.rank, suit_matters(card.suit).then_some(card.suit))
+    });
 
     // How the member stands against each holding now, which no next card changes.
     let mut before = HashMap::new();
@@ -210,14 +170,7 @@ fn what_it_does(
 
     // A rival adds two cards to the board, so a third card of a suit on it puts a flush within
     // reach.
-    let flush_suit = |cards: &[Card]| {
-        let of = |suit| cards.iter().filter(|card| card.suit == suit).count();
-        cards
-            .iter()
-            .map(|card| card.suit)
-            .find(|suit| of(*suit) >= 3)
-    };
-    let unseen = UnseenCards::beside_also(own, board, next, flush_suit(&with));
+    let unseen = UnseenCards::beside_also(own, board, next, flush_suit(&with, 3));
     let footing = |own: &BestFive, theirs: &BestFive| match own.strength().cmp(&theirs.strength()) {
         Ordering::Greater => Footing::Lead,
         Ordering::Equal => Footing::Tie,
@@ -258,20 +211,18 @@ fn what_it_does(
 
     let (named, explicit) = name(&outcomes, &unseen);
     let mut dangers: Vec<Against> = Vec::new();
-    {
-        for (from, to, holding, makes) in named {
-            match dangers
-                .iter_mut()
-                .find(|against| against.from == from && against.to == to && against.makes == makes)
-            {
-                Some(against) => against.holdings.push(holding),
-                None => dangers.push(Against {
-                    from,
-                    to,
-                    makes,
-                    holdings: vec![holding],
-                }),
-            }
+    for (from, to, holding, makes) in named {
+        match dangers
+            .iter_mut()
+            .find(|against| against.from == from && against.to == to && against.makes == makes)
+        {
+            Some(against) => against.holdings.push(holding),
+            None => dangers.push(Against {
+                from,
+                to,
+                makes,
+                holdings: vec![holding],
+            }),
         }
     }
     for against in &mut dangers {

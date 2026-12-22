@@ -130,10 +130,26 @@ fn strongest_first(one: &HandName, other: &HandName) -> std::cmp::Ordering {
 
 /// The suit of which `cards` holds at least `enough` to put a flush within reach. The numbers
 /// asked for here leave room for one such suit only.
-fn flush_suit(cards: &[Card], enough: usize) -> Option<Suit> {
+pub(super) fn flush_suit(cards: &[Card], enough: usize) -> Option<Suit> {
     let of_suit = |suit| cards.iter().filter(|card| card.suit == suit).count();
     let mut suits = cards.iter().map(|card| card.suit);
     suits.find(|suit| of_suit(*suit) >= enough)
+}
+
+/// `cards` in kinds, in the order the first card of each kind comes. Two cards are of one kind
+/// when `kind` gives them the same.
+pub(super) fn kinds<Kind: PartialEq>(
+    cards: impl Iterator<Item = Card>,
+    kind: impl Fn(&Card) -> Kind,
+) -> Vec<Vec<Card>> {
+    let mut kinds: Vec<Vec<Card>> = Vec::new();
+    for card in cards {
+        match kinds.iter_mut().find(|like| kind(&like[0]) == kind(&card)) {
+            Some(like) => like.push(card),
+            None => kinds.push(vec![card]),
+        }
+    }
+    kinds
 }
 
 /// The cards a member cannot see: all but their own and the board.
@@ -163,14 +179,8 @@ impl UnseenCards {
     }
 
     fn without(seen: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
-        let mut kinds: Vec<Vec<Card>> = Vec::new();
-        let kind = |card: &Card| (card.rank, Some(card.suit) == flush_suit);
-        for card in deck().filter(|card| !seen.contains(card)) {
-            match kinds.iter_mut().find(|like| kind(&like[0]) == kind(&card)) {
-                Some(like) => like.push(card),
-                None => kinds.push(vec![card]),
-            }
-        }
+        let unseen = deck().filter(|card| !seen.contains(card));
+        let kinds = kinds(unseen, |card| (card.rank, Some(card.suit) == flush_suit));
         UnseenCards { kinds, flush_suit }
     }
 
