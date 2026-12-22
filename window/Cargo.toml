@@ -18,6 +18,9 @@ bevy = { version = "=0.20.1", default-features = false, features = [
   "std", "bevy_asset", "bevy_log", "ui_bevy_render", "bevy_ui_widgets", "bevy_picking",
   "ui_picking", "bevy_winit", "x11", "png",
 ] }
+# Bevy's own winit. Whether Space is still held when the window gets the keyboard back is told
+# only by winit's synthetic key events, which Bevy passes on in winit's own types.
+winit = { version = "=0.30.13", default-features = false }
 
 # The same window on other staged hands, which the native test opens by name. Nobody plays it.
 [[bin]]

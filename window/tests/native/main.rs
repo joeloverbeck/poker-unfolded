@@ -16,6 +16,7 @@ mod desk;
 mod finish;
 mod refused;
 mod short_cases;
+mod talk;
 mod what_could_change;
 mod worked_hand;
 
@@ -82,6 +83,9 @@ journeys! { at_the_stills_size, STILLS:
     refused::a_raise_over_30_adds_to_the_10_already_in,
     what_could_change::help_says_who_still_decides_and_what_a_card_could_do,
     what_could_change::after_a_fold_help_keeps_your_cards_and_who_still_decides,
+    talk::dorn_speaks_while_you_decide_at_88,
+    talk::space_reads_one_sentence_a_press,
+    talk::focus_and_a_held_space_leave_the_sentence,
 }
 
 journeys! { at_the_owners_size, OWNERS:
@@ -95,6 +99,9 @@ journeys! { at_the_owners_size, OWNERS:
     refused::a_raise_over_30_adds_to_the_10_already_in,
     what_could_change::help_says_who_still_decides_and_what_a_card_could_do,
     what_could_change::after_a_fold_help_keeps_your_cards_and_who_still_decides,
+    talk::dorn_speaks_while_you_decide_at_88,
+    talk::space_reads_one_sentence_a_press,
+    talk::focus_and_a_held_space_leave_the_sentence,
 }
 
 fn chosen(still: &str) -> RgbImage {

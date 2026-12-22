@@ -3,12 +3,15 @@
 //! The window draws what the game says the owner at seat A may know, in the words of
 //! [`words`], and sends their presses back to the game. It decides nothing by the rules of
 //! poker. The modules follow what is on screen: [`table`] for the room, the members, the board
-//! and the public history, [`controls`] for the action area, [`talk`] for Table Talk and
-//! [`sheet`] for Help. [`play`] holds what the owner has set, and what each press does.
+//! and the public history, [`controls`] for the action area, [`talk`] for what is said and
+//! Table Talk, [`pause`] for Pause and [`sheet`] for Help. [`play`] holds what the owner has set,
+//! and what each press does. [`keys`] holds Space, the reply field and the keyboard's focus.
 
 mod art;
 mod controls;
+mod keys;
 mod paint;
+mod pause;
 mod play;
 mod report;
 mod sheet;
@@ -19,7 +22,6 @@ pub mod words;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use bevy::input_focus::InputFocus;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::events::PointerClick;
 use bevy::picking::pointer::PointerButton;
@@ -35,6 +37,7 @@ use art::{Art, GOLD};
 use paint::{STILL, at, set};
 use play::{Press, Table};
 use staged_hand::StagedHand;
+use talk::Talk;
 
 const USAGE: &str = "usage: poker-window [--report FILE]
 
@@ -90,8 +93,15 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
-        (fit, full_screen, redrawn, (draw, set_the_field).chain()),
+        (
+            fit,
+            full_screen,
+            redrawn,
+            (talk::hear, draw, set_the_field, keys::keep_focus).chain(),
+        ),
     );
+    talk::add(&mut app);
+    keys::add(&mut app);
     app.add_systems(PostUpdate, typed.after(EditableTextSystems));
     if let Some(file) = options.report {
         report::add(&mut app, file);
@@ -104,6 +114,7 @@ pub fn run(options: Options, hand: StagedHand) -> AppExit {
 enum Layer {
     Table,
     Sheet,
+    Pause,
 }
 
 /// The amount field.
@@ -142,7 +153,9 @@ fn open(mut commands: Commands, art: Res<Art>) {
                         .with_children(|room| table::room(room, &art));
                     still.spawn((whole(), Layer::Table));
                     amount_field(still);
+                    keys::reply_field(still);
                     still.spawn((whole(), Layer::Sheet));
+                    still.spawn((whole(), Layer::Pause));
                 });
         });
 }
@@ -188,10 +201,10 @@ fn draw(
     table: Res<Table>,
     art: Res<Art>,
     layers: Query<(Entity, &Layer)>,
+    talk: Res<Talk>,
     mut field: Single<&mut Node, With<Amount>>,
-    mut focus: ResMut<InputFocus>,
 ) {
-    if !table.is_changed() {
+    if !table.is_changed() && !talk.is_changed() {
         return;
     }
     for (layer, which) in &layers {
@@ -200,18 +213,19 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                talk::panel(parent);
+                talk::panel(parent, table.view(), &talk);
                 controls::controls(parent, &table);
+                talk::balloon(parent, &art, table.view(), &talk);
+                pause::pill(parent);
             }
             Layer::Sheet if table.help_open => sheet::sheet(parent, &art, &table),
             Layer::Sheet => {}
+            Layer::Pause if table.paused => pause::veil(parent),
+            Layer::Pause => {}
         });
     }
     let open = table.wager().is_some();
     field.display = if open { Display::Flex } else { Display::None };
-    if (!open || table.help_open) && focus.get().is_some() {
-        focus.clear();
-    }
 }
 
 /// Takes what the owner has typed. It only changes what is on show, in a frame of its own: this

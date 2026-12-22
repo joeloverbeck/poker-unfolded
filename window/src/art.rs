@@ -68,6 +68,8 @@ pub struct Art {
     dorn: Handle<Image>,
     pub card_back: Handle<Image>,
     pub button: Handle<Image>,
+    /// The still's speech balloon, with its tail to the lower right.
+    pub balloon: Handle<Image>,
     pub chips: Chips,
     pips: [Handle<Image>; 4],
     /// One pattern for each category, strongest first.
@@ -111,6 +113,7 @@ impl Art {
             dorn: element!(images, "portrait-dorn-turned"),
             card_back: element!(images, "b-card-back"),
             button: element!(images, "b-button"),
+            balloon: element!(images, "f-balloon"),
             chips: Chips {
                 coral: element!(images, "b-chip-coral"),
                 gold: element!(images, "b-chip-gold"),

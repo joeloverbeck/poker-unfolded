@@ -46,8 +46,11 @@ pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
         .expect("ALL-IN")
         .expect("10 of it Bram\u{2019}s, unmatched");
     desk.keep(&raised, "bram-is-all-in");
-    let called = go_on(desk, &raised, "Calla calls 30.");
-    let decision = go_on(desk, &called, "Dorn folds.");
+    // The still has Bram's and Calla's lines read by the time A decides at 88.
+    let read = desk.press(&raised, "next");
+    let called = go_on(desk, &read, "Calla calls 30.");
+    let read = desk.press(&called, "next");
+    let decision = go_on(desk, &read, "Dorn folds.");
 
     decision.expect("Your decision").expect("FOLDED");
     decision.expect("Bram is all-in to 30. You have 20 in.");
@@ -130,7 +133,11 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
         .expect("Two pair")
         .expect("the sixes came in, the jack and the nine dropped out");
     river.expect("The board is complete. The cards are shown next.");
-    river.expect_no("shows").expect_no("three sixes");
+    // Table Talk can hold Dorn's "the board shows me its twin". Nobody shows cards yet.
+    for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
+        river.expect_no(member);
+    }
+    river.expect_no("three sixes");
     desk.keep(&river, "river-before-the-reveal");
     let help = help_opens_and_closes(desk, &river, "placed");
     help.expect("Of your own cards, the ace plays and the nine sits out.");

@@ -1,0 +1,344 @@
+//! Talk at the table, ticket #39 and `docs/foundation/people.md`, "Talk at reading speed": one
+//! waiting sentence beside its speaker, read with Next or a fresh press of Space, and a reply in
+//! the owner's own words. Nothing said, read or typed moves a chip, and no action waits for the
+//! talk. Each step checks what stays on show as well as what changes.
+
+use std::time::Duration;
+
+use super::desk::{Desk, Screen};
+use super::{chosen, expect_like, go_on, place, to_the_flop};
+
+/// The speakers' faces in the still, which no balloon covers and nothing that is said changes.
+/// Each member has one drawn face, so their expression is the same for every line.
+const FACES: [(&str, Rectangle); 3] = [
+    ("Bram's face", (180.0, 330.0, 380.0, 420.0)),
+    ("Calla's face", (1400.0, 260.0, 260.0, 300.0)),
+    ("Dorn's face", (2500.0, 420.0, 380.0, 400.0)),
+];
+
+/// A rectangle of the still: left, top, width and height.
+type Rectangle = (f32, f32, f32, f32);
+
+/// Longer than the keyboard takes to start repeating a held key.
+const HELD: Duration = Duration::from_millis(1500);
+
+fn faces_as_they_were(now: &Screen, before: &Screen) {
+    for (face, (x, y, width, height)) in FACES {
+        let area = now.still(x, y, width, height);
+        assert_eq!(now.changed(before, area), 0.0, "{face} is as it was");
+    }
+}
+
+/// Fails unless the balloon on show has each of `parts`.
+fn waiting(screen: &Screen, parts: &[&str]) {
+    let said = screen.words_in("balloon");
+    for part in parts {
+        assert!(
+            said.contains(part),
+            "{part:?} is not in the balloon: {said:?}"
+        );
+    }
+}
+
+fn in_table_talk(screen: &Screen, line: &str) {
+    let talk = screen.words_in("table talk");
+    assert!(
+        talk.contains(line),
+        "{line:?} is not in Table Talk: {talk:?}"
+    );
+}
+
+/// Fails unless the window still shows `screen` once a moment has passed.
+fn unchanged(desk: &mut Desk, screen: &Screen, why: &str) {
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(desk.look().frame == screen.frame, "{why}");
+}
+
+/// The still's moment: Bram's and Calla's lines read, and Dorn's first sentence waiting at 88.
+/// Then a refusal, Help, a pause, the long sentence, a call, a duplicate and the turn.
+pub fn dorn_speaks_while_you_decide_at_88(desk: &mut Desk) {
+    let flop = to_the_flop(desk);
+    flop.expect("Nobody has spoken yet.");
+    assert_eq!(flop.control("balloon"), None, "nobody has spoken");
+    let bet = place(desk, &flop, "bet", "20");
+    let raised = go_on(desk, &bet, "Bram raises to 30, adding 30, all-in.");
+    waiting(
+        &raised,
+        &["Bram", "All of it, then.", "1 of 1", "Space", "Next"],
+    );
+    faces_as_they_were(&raised, &bet);
+    desk.keep(&raised, "bram-speaks");
+
+    // A click on Next reads the sentence into Table Talk, and nothing else.
+    let read = desk.press(&raised, "next");
+    assert_eq!(read.control("balloon"), None, "one sentence is read");
+    in_table_talk(&read, "Bram All of it, then.");
+    let so_far = raised.area_of("so far");
+    assert_eq!(read.changed(&raised, so_far), 0.0, "the history is apart");
+    let called = go_on(desk, &read, "Calla calls 30.");
+    waiting(&called, &["Calla", "I\u{2019}ll look.", "1 of 1"]);
+    faces_as_they_were(&called, &bet);
+    desk.keep(&called, "calla-speaks");
+    desk.keys(&["space"]);
+    let heard = desk.after(&called);
+    assert_eq!(heard.control("balloon"), None, "Space reads one sentence");
+    in_table_talk(&heard, "Bram All of it, then.");
+    in_table_talk(&heard, "Calla I\u{2019}ll look.");
+
+    let decision = go_on(desk, &heard, "Dorn folds.");
+    decision.expect("Your decision");
+    waiting(&decision, &["Dorn", "I threw away a six", "1 of 3 "]);
+    faces_as_they_were(&decision, &bet);
+    desk.keep(&decision, "dorn-speaks-at-88");
+    let still = chosen("g-round-cleared");
+    for (what, area) in [
+        // Its lines are compared by their words above. Small type is softened differently.
+        ("Table Talk's reply field", (1400.0, 1630.0, 620.0, 76.0)),
+        ("Dorn's first sentence", (1800.0, 200.0, 640.0, 290.0)),
+        ("Dorn at 88", (2480.0, 300.0, 560.0, 500.0)),
+    ] {
+        expect_like(&decision, &still, what, area);
+    }
+
+    // A refusal leaves the sentence where it is.
+    let refused = desk.press(&decision, "closed raise");
+    refused.expect("Not placed. A raise is not open here. Nothing changed.");
+    for part in ["balloon", "table talk", "so far"] {
+        let area = decision.area_of(part);
+        assert_eq!(refused.changed(&decision, area), 0.0, "{part} is as it was");
+    }
+    desk.keep(&refused, "refused-while-dorn-speaks");
+
+    // Space reads nothing under Help, and the sentence waits under it.
+    let help = desk.press(&refused, "help");
+    desk.keys(&["space"]);
+    unchanged(desk, &help, "Space reads nothing under Help");
+    let closed = desk.press(&help, "close help");
+    assert!(closed.frame == refused.frame, "the table is as it was");
+
+    // A pause freezes everything, and resuming finds it as it was.
+    let paused = desk.press(&refused, "pause");
+    paused.expect("Paused");
+    desk.keys(&["space", "Return"]);
+    desk.click(&refused, "call", 1);
+    unchanged(desk, &paused, "nothing moves while paused");
+    desk.keep(&paused, "paused");
+    let resumed = desk.press(&paused, "resume");
+    assert!(resumed.frame == refused.frame, "the table is as it was");
+
+    // The long sentence fits the balloon, above its count, and no chip moves.
+    desk.keys(&["space"]);
+    let long = desk.after(&resumed);
+    waiting(&long, &["Dorn", "grandmother", "2 of 3 "]);
+    let (sentence, count) = (long.line("grandmother"), long.line("2 of 3"));
+    assert!(
+        sentence.y + sentence.height <= count.y,
+        "the sentence ends above its count"
+    );
+    for part in ["fold", "call", "closed raise", "so far"] {
+        let area = resumed.area_of(part);
+        assert_eq!(long.changed(&resumed, area), 0.0, "{part} is as it was");
+    }
+    long.expect("88");
+    desk.keep(&long, "a-long-sentence");
+
+    // A legal action answers the waiting sentence, and the rest goes to Table Talk.
+    let call = desk.press(&long, "call");
+    call.expect("You call 10.").expect("168");
+    assert_eq!(call.control("balloon"), None, "the call answers Dorn");
+    in_table_talk(&call, "nowhere else to be");
+    desk.keep(&call, "the-call-answers-dorn");
+    // A sentence can be taller than the panel, so every line on show is read on the way up.
+    let mut earlier = call;
+    let mut read = String::new();
+    while !read.contains("Bram All of it") {
+        earlier = desk.wheel_up(&earlier, "table talk", 1);
+        read.push_str(&earlier.words().join(" "));
+        read.push_str(&earlier.words_in("table talk"));
+    }
+    for line in [
+        "grandmother",
+        "I threw away a six",
+        "Calla I\u{2019}ll look.",
+    ] {
+        assert!(
+            read.contains(line),
+            "{line:?} is not in Table Talk: {read:?}"
+        );
+    }
+    desk.keep(&earlier, "earlier-talk");
+
+    // A second press of the call counts for nothing, and says so.
+    let twice = desk.press(&earlier, "placed");
+    twice.expect("Already placed. Your call").expect("168");
+    let talk = earlier.area_of("table talk");
+    assert_eq!(
+        twice.changed(&earlier, talk),
+        0.0,
+        "Table Talk is as it was"
+    );
+
+    // On the turn Bram speaks while the owner sizes a bet. Space in the field types nothing.
+    let turn = go_on(desk, &twice, "The turn: king of diamonds.");
+    waiting(
+        &turn,
+        &["Bram", "Nothing left for me to do now but watch.", "1 of 1"],
+    );
+    let sized = desk.type_into(&turn, "amount", "80");
+    desk.keys(&["space"]);
+    unchanged(desk, &sized, "Space in the amount field reads nothing");
+    assert_eq!(desk.look().words_in("amount"), "80");
+    desk.keep(&sized, "bram-speaks-while-you-size-a-bet");
+    let bet = desk.press(&sized, "bet");
+    bet.expect("You bet 80.");
+    assert_eq!(bet.control("balloon"), None, "the bet answers Bram");
+    in_table_talk(&bet, "Bram Nothing left for me to do now but watch.");
+    desk.keep(&bet, "the-bet-answers-bram");
+}
+
+/// A fresh press of Space reads one sentence. One that is held, modified, composed or typed in
+/// a field reads nothing, and a reply is text. On the flop A checks, Calla bets 10, and Dorn
+/// folds and speaks while A can call or raise.
+pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
+    let flop = to_the_flop(desk);
+    let checked = desk.press(&flop, "check");
+    let bram = go_on(desk, &checked, "Bram checks.");
+    let calla = go_on(desk, &bram, "Calla bets 10.");
+    let decision = go_on(desk, &calla, "Dorn folds.");
+    waiting(&decision, &["Dorn", "I threw away a six", "1 of 3 "]);
+
+    let editing = desk.type_into(&decision, "amount", "30");
+    desk.keys(&["space"]);
+    unchanged(desk, &editing, "Space in the amount field reads nothing");
+    desk.click(&editing, "so far", 1);
+    let table = desk.after(&editing);
+    waiting(&table, &["1 of 3 "]);
+    desk.keys(&["shift+space"]);
+    unchanged(desk, &table, "a modified Space reads nothing");
+    desk.keys(&["dead_acute", "space"]);
+    unchanged(desk, &table, "a composed Space reads nothing");
+
+    // Space after a click on a control reads a sentence and leaves the control alone.
+    let more = desk.press(&table, "more");
+    assert_eq!(more.words_in("amount"), "31");
+    desk.keys(&["space"]);
+    let second = desk.after(&more);
+    waiting(&second, &["grandmother", "2 of 3 "]);
+    assert_eq!(
+        second.words_in("amount"),
+        "31",
+        "the control did not act again"
+    );
+    desk.keep(&second, "space-after-a-click");
+
+    // A held Space reads one sentence, however long it is held.
+    desk.hold("space");
+    let third = desk.after(&second);
+    waiting(&third, &["nowhere else to be", "3 of 3 "]);
+    std::thread::sleep(HELD);
+    unchanged(desk, &third, "a held Space reads one sentence");
+    desk.release("space");
+    unchanged(desk, &third, "letting go reads nothing");
+
+    // Spaces in a reply are text, and so is what is composed there. Sending it answers Dorn.
+    desk.click(&third, "reply", 1);
+    let typing = desk.after(&third);
+    // No capital follows a space: Bevy's field drops a Space when Shift is down by the end of the
+    // same frame, and a slow frame under the test's load can hold both.
+    desk.type_text("Well folded, my friend");
+    desk.keys(&["dead_acute", "e"]);
+    let typed = desk.after(&typing);
+    let reply = typed.words_in("reply");
+    assert!(reply.starts_with("Well folded, my friend"), "{reply:?}");
+    waiting(&typed, &["nowhere else to be", "3 of 3 "]);
+    desk.keep(&typed, "typing-a-reply");
+
+    // A pause keeps the reply, the amount and the sentence. It takes the keyboard from the field.
+    let paused = desk.press(&typed, "pause");
+    desk.type_text("x");
+    unchanged(desk, &paused, "nothing is typed while paused");
+    let resumed = desk.press(&paused, "resume");
+    assert_eq!(resumed.words_in("reply"), reply, "the reply is kept");
+    assert_eq!(resumed.words_in("amount"), "31", "the amount is kept");
+    waiting(&resumed, &["nowhere else to be", "3 of 3 "]);
+    desk.keep(&resumed, "resumed-with-a-reply-typed");
+    desk.click(&resumed, "reply", 1);
+    let typed = desk.after(&resumed);
+    desk.keys(&["Return"]);
+    let sent = desk.after(&typed);
+    assert_eq!(sent.control("balloon"), None, "the reply answers Dorn");
+    in_table_talk(&sent, &format!("You {reply}"));
+    let prompt = "Say something to the table\u{2026}";
+    assert_eq!(sent.words_in("reply"), prompt, "the field is empty again");
+    sent.expect("Calla bets 10.").expect("Your decision");
+    desk.keep(&sent, "the-reply-answers-dorn");
+
+    // With nothing waiting, Space does nothing at all.
+    desk.click(&sent, "so far", 1);
+    let quiet = desk.after(&sent);
+    desk.keys(&["space"]);
+    unchanged(desk, &quiet, "with no sentence Space does nothing");
+    let call = desk.press(&quiet, "call");
+    call.expect("You call 10.");
+    in_table_talk(&call, &format!("You {reply}"));
+}
+
+/// Continue leaves a waiting sentence alone, and only the newest held speech follows it. A held
+/// Space reads nothing across a change of focus or an overlay, and an action answers the talk.
+pub fn focus_and_a_held_space_leave_the_sentence(desk: &mut Desk) {
+    let flop = to_the_flop(desk);
+    let bet = place(desk, &flop, "bet", "20");
+    let raised = go_on(desk, &bet, "Bram raises to 30, adding 30, all-in.");
+    let called = go_on(desk, &raised, "Calla calls 30.");
+    let balloon = raised.area_of("balloon");
+    assert_eq!(
+        called.changed(&raised, balloon),
+        0.0,
+        "Continue reads nothing"
+    );
+    let decision = go_on(desk, &called, "Dorn folds.");
+    waiting(&decision, &["Bram", "All of it, then."]);
+    desk.keep(&decision, "bram-still-waits-at-88");
+    desk.keys(&["space"]);
+    let dorn = desk.after(&decision);
+    waiting(&dorn, &["Dorn", "I threw away a six", "1 of 3 "]);
+    in_table_talk(&dorn, "Bram All of it, then.");
+    dorn.expect_no("I\u{2019}ll look.");
+
+    // Held through a loss of focus and its return, Space reads only the one sentence.
+    desk.hold("space");
+    let second = desk.after(&dorn);
+    waiting(&second, &["2 of 3 "]);
+    desk.focus_away();
+    std::thread::sleep(Duration::from_millis(500));
+    desk.focus_back();
+    std::thread::sleep(HELD);
+    unchanged(desk, &second, "a Space held across focus reads nothing");
+    desk.release("space");
+    unchanged(desk, &second, "letting go reads nothing");
+    desk.keep(&second, "after-focus-came-back");
+
+    // Focus that goes and comes back with no key held leaves the next press fresh.
+    desk.focus_away();
+    desk.focus_back();
+    desk.keys(&["space"]);
+    let third = desk.after(&second);
+    waiting(&third, &["3 of 3 "]);
+
+    // Held across Help, Space reads nothing when Help closes.
+    let help = desk.press(&third, "help");
+    desk.hold("space");
+    std::thread::sleep(Duration::from_millis(300));
+    let closed = desk.press(&help, "close help");
+    assert!(closed.frame == third.frame, "the table is as it was");
+    std::thread::sleep(HELD);
+    unchanged(desk, &third, "a Space held across Help reads nothing");
+    desk.release("space");
+    unchanged(desk, &third, "letting go reads nothing");
+
+    let folded = desk.press(&third, "fold");
+    folded.expect("You fold.").expect("178");
+    assert_eq!(folded.control("balloon"), None, "the fold answers Dorn");
+    in_table_talk(&folded, "nowhere else to be");
+    desk.keep(&folded, "the-fold-answers-dorn");
+}

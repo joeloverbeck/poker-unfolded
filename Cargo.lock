@@ -3670,6 +3670,7 @@ dependencies = [
  "poker-unfolded",
  "staged-hand",
  "unfolded-dev-tools",
+ "winit",
  "x11rb",
 ]
 

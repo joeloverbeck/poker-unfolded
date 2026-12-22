@@ -25,6 +25,8 @@ pub struct Table {
     pub scrolled: f32,
     /// Which of Help's examples of what could change is on show, counted from the first.
     pub example: usize,
+    /// Nothing moves on while the table is paused, and what was set stays as it was.
+    pub paused: bool,
 }
 
 /// Past the end of any history. The layout brings it back to the end.
@@ -52,6 +54,8 @@ pub enum Press {
     CloseHelp,
     /// Shows Help's next example of what could change.
     AnotherExample,
+    Pause,
+    Resume,
 }
 
 /// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
@@ -91,6 +95,7 @@ impl Table {
             help_open: false,
             scrolled: THE_END,
             example: 0,
+            paused: false,
         }
     }
 
@@ -164,6 +169,9 @@ impl Table {
     }
 
     pub fn press(&mut self, press: Press) {
+        if self.paused && !matches!(press, Press::Resume) {
+            return;
+        }
         match press {
             Press::Continue => {
                 self.hand.go_on();
@@ -188,6 +196,8 @@ impl Table {
             }
             Press::CloseHelp => self.help_open = false,
             Press::AnotherExample => self.example += 1,
+            Press::Pause => self.paused = true,
+            Press::Resume => self.paused = false,
         }
     }
 
