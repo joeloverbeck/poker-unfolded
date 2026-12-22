@@ -3,7 +3,7 @@
 
 use poker_unfolded::{
     Action, Betting, BettingRound, Call, Choice, Choices, ClosedBy, Cost, Event, Help, Moment,
-    Outstanding, Pot, Refusal, Seat, Sizes, Standing, View, Wager, WholeStackCall,
+    Outstanding, Pot, Preview, Refusal, Seat, Sizes, Standing, View, Wager, WholeStackCall,
 };
 use staged_hand::{Next, YOU};
 
@@ -15,15 +15,16 @@ pub struct Said {
     pub text: String,
 }
 
-/// The situation in one sentence, and then every action with its cost or the reason it is
-/// closed, and who would decide after it. `sizing` is the total that the owner has on show for a
-/// bet or a raise, and `then` is where the game says the betting would stand after an action.
+/// The situation and who still has a decision in this round, and then every action with its cost
+/// or the reason it is closed, and who would decide after it. `sizing` is the total that the
+/// owner has on show for a bet or a raise, and `then` is the game's preview of an action: what it
+/// would cost and where the betting would stand after it.
 pub fn choices(
     view: &View,
     help: &Help,
     next: Next,
     sizing: Option<u32>,
-    then: &dyn Fn(Action) -> Option<Betting>,
+    then: &dyn Fn(Action) -> Option<Preview>,
 ) -> (String, Vec<Said>) {
     let still_to_decide = || view.betting.as_ref().map(|now| betting(view, now));
     let Standing::InTheHand { choices } = &help.standing else {
@@ -34,10 +35,12 @@ pub fn choices(
         );
     };
     match choices {
-        Some(choices) => (
-            situation(view, next),
-            each_choice(view, choices, sizing, then),
-        ),
+        Some(choices) => {
+            // The list starts with the owner, whose decision it is.
+            let text = [Some(situation(view, next)), still_to_decide()];
+            let text = text.into_iter().flatten().collect::<Vec<_>>().join(" ");
+            (text, each_choice(view, choices, sizing, then))
+        }
         None => {
             let text = match next {
                 Next::Stopped(why) => stopped(view, why),
@@ -63,10 +66,9 @@ pub fn choices(
 pub fn betting(view: &View, betting: &Betting) -> String {
     match betting {
         Betting::Decisions(outstanding) => {
-            let each: Vec<String> = outstanding.iter().map(|it| rights(view, it)).collect();
             format!(
                 "Still to decide in this round, in order: {}.",
-                each.join("; then ")
+                in_order(view, outstanding)
             )
         }
         _ => capital(&ending(view, betting)),
@@ -76,12 +78,15 @@ pub fn betting(view: &View, betting: &Betting) -> String {
 /// Where the betting would stand after one of the owner's actions.
 fn then(view: &View, betting: &Betting) -> String {
     match betting {
-        Betting::Decisions(outstanding) => {
-            let each: Vec<String> = outstanding.iter().map(|it| rights(view, it)).collect();
-            format!("Then {}.", each.join("; then "))
-        }
+        Betting::Decisions(outstanding) => format!("Then {}.", in_order(view, outstanding)),
         _ => format!("Then {}", ending(view, betting)),
     }
+}
+
+/// Each member with a decision to come and what they could do, in the order they decide.
+fn in_order(view: &View, outstanding: &[Outstanding]) -> String {
+    let each: Vec<String> = outstanding.iter().map(|it| rights(view, it)).collect();
+    each.join("; then ")
 }
 
 /// What comes once nobody has a decision left.
@@ -144,6 +149,13 @@ fn rights(view: &View, outstanding: &Outstanding) -> String {
                     who(view, seat)
                 ),
                 ClosedBy::NoRivalCanRespond => ", as nobody could answer a raise".to_owned(),
+                ClosedBy::StackWithinTarget {
+                    whole_stack_to,
+                    target,
+                } => format!(
+                    ", as {} only *{whole_stack_to}* in all, not more than the *{target}* to match",
+                    doing(view, seat, "have")
+                ),
                 _ => String::new(),
             };
             format!("{} only {staying} or fold{why}", can)
@@ -169,10 +181,10 @@ fn each_choice(
     view: &View,
     choices: &Choices,
     sizing: Option<u32>,
-    after: &dyn Fn(Action) -> Option<Betting>,
+    after: &dyn Fn(Action) -> Option<Preview>,
 ) -> Vec<Said> {
-    let and_then = |text: String, action: Action| match after(action) {
-        Some(betting) => format!("{text} {}", then(view, &betting)),
+    let and_then = |text: String, preview: Option<Preview>| match preview {
+        Some(preview) => format!("{text} {}", then(view, &preview.betting)),
         None => text,
     };
     let said = |action, text| Said { action, text };
@@ -191,36 +203,34 @@ fn each_choice(
                 least.total, least.to_add, most.total, most.to_add
             )
         };
-        let on_show = sizing.filter(|total| (least.total..=most.total).contains(total));
+        // What the game says of the total on show, when it is one that the game takes.
+        let on_show = sizing.and_then(|total| {
+            let action = match choices.bet {
+                Choice::Offered(_) => Action::Bet { to: total },
+                Choice::Closed(_) => Action::Raise { to: total },
+            };
+            after(action).map(|preview| (total, preview))
+        });
         match on_show {
-            Some(total) => {
-                let cost = Cost {
-                    already_in: most.already_in,
-                    to_add: total - most.already_in,
-                    total,
-                    left: most.total - total,
-                };
-                let kept = cost.left;
+            Some((total, preview)) => {
+                let cost = preview.cost;
                 let text = format!(
-                    "{range} At *{total}* you {} and keep *{kept}*.",
-                    adds(&cost)
+                    "{range} At *{total}* you {} and keep *{}*.",
+                    adds(&cost),
+                    cost.left
                 );
-                let action = match choices.bet {
-                    Choice::Offered(_) => Action::Bet { to: total },
-                    Choice::Closed(_) => Action::Raise { to: total },
-                };
-                and_then(text, action)
+                and_then(text, Some(preview))
             }
             None => range,
         }
     };
     let fold = format!("keep *{}*. {left_behind}", choices.fold.left);
-    let fold = and_then(fold, Action::Fold);
+    let fold = and_then(fold, after(Action::Fold));
     let mut every = vec![said("Fold", fold)];
     let check = match &choices.check {
         Choice::Offered(cost) => and_then(
             format!("free. You add nothing and keep *{}*.", cost.left),
-            Action::Check,
+            after(Action::Check),
         ),
         Choice::Closed(rule) => not_open(rule),
     };
@@ -237,7 +247,7 @@ fn each_choice(
         }
         (call, raise) => {
             let call = match call {
-                Choice::Offered(call) => and_then(called(view, call), Action::Call),
+                Choice::Offered(call) => and_then(called(view, call), after(Action::Call)),
                 Choice::Closed(rule) => not_open(rule),
             };
             every.push(said("Call", call));
@@ -262,15 +272,15 @@ fn adds(cost: &Cost) -> String {
 
 fn called(view: &View, call: &Call) -> String {
     let cost = &call.cost;
-    let price = format!("{}, for *{}* in this round.", adds(cost), cost.total);
+    let paid = format!("{}, for *{}* in this round.", adds(cost), cost.total);
     match &call.whole_stack {
         Some(all_in) => {
             format!(
-                "{price} That is your whole stack. {}",
+                "{paid} That is your whole stack. {}",
                 all_in_for(view, all_in)
             )
         }
-        None => format!("{price} You keep *{}*.", cost.left),
+        None => format!("{paid} You keep *{}*.", cost.left),
     }
 }
 

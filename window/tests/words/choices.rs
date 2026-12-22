@@ -13,12 +13,7 @@ const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 fn said(evening: &Evening, action: &str, sizing: Option<u32>) -> String {
     let view = view_of(evening);
     let help = Help::of(&view);
-    let then = |action| {
-        evening
-            .preview(submission(&view, action))
-            .ok()
-            .map(|it| it.betting)
-    };
+    let then = |action| evening.preview(submission(&view, action)).ok();
     let (_, choices) = words::choices(&view, &help, Next::YourDecision, sizing, &then);
     let mut found = choices.iter().filter(|it| it.action.contains(action));
     let choice = found.next().expect("every action is named");
@@ -99,12 +94,34 @@ fn each_size_of_a_bet_names_what_calla_could_do_after_it() {
     let eighty = said(&evening, "Bet", Some(80));
     expect(
         &eighty,
-        &["Then Calla can only call all-in for 68 or fold."],
+        &["Then Calla can only call all-in for 68 or fold, as Calla has only 68"],
     );
     assert!(!eighty.contains("raise"), "{eighty}");
     expect(
         &said(&evening, "Check", None),
         &["Then Calla can check or bet 2 to 68."],
+    );
+}
+
+/// Key, "Turn order and amounts": "On the flop A acts first and can check, fold or bet 2–198",
+/// and Bram's 30 are all he has. Spec #36, story 14: "everyone who still has a decision this round
+/// in order, starting with the current member".
+#[test]
+fn at_your_own_decision_help_names_everyone_still_to_decide_starting_with_you() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
+    play(&mut evening, &before_the_flop);
+    let view = view_of(&evening);
+    let none = |_| None;
+    let help = Help::of(&view);
+    let (situation, _) = words::choices(&view, &help, Next::YourDecision, None, &none);
+    expect(
+        &plain(&situation),
+        &[
+            "Still to decide in this round, in order: you can check or bet 2 to 198; then Bram \
+             can check or bet 2 to 30; then Calla",
+            "then Dorn",
+        ],
     );
 }
 

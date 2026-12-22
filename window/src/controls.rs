@@ -129,31 +129,31 @@ fn watching(parent: &mut Parent, table: &Table) {
         return;
     }
 
-    // Before the flop the big blind is the price, also while nobody has posted it.
-    let opened = view.target > 0 || view.board.is_empty();
-    let raise = usual_raise(table);
+    // Once the game says that someone has set a target in this round, there is something to
+    // call and to raise.
+    let wager = not_open(table);
     let not_now = [
-        (Slot::Fold, "Fold", Action::Fold),
-        match opened {
-            true => (Slot::Middle, "Call", Action::Call),
-            false => (Slot::Middle, "Check", Action::Check),
+        (ButtonPlace::Fold, "Fold", Action::Fold),
+        match view.target_set_by {
+            Some(_) => (ButtonPlace::Middle, "Call", Action::Call),
+            None => (ButtonPlace::Middle, "Check", Action::Check),
         },
-        match opened {
-            true => (Slot::Wager, "Raise", raise),
-            false => (Slot::Wager, "Bet", raise),
+        match wager {
+            Action::Raise { .. } => (ButtonPlace::Wager, "Raise", wager),
+            _ => (ButtonPlace::Wager, "Bet", wager),
         },
     ];
-    for (slot, title, action) in not_now {
+    for (place, title, action) in not_now {
         match &last {
-            Some(last) if Slot::of(last.action) == slot => {
-                already_placed(parent, slot.place().0, last);
+            Some(last) if ButtonPlace::of(last.action) == place => {
+                already_placed(parent, place.place().0, last);
             }
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
                 let decision = table.asked(decision);
-                let press = pressed(slot.not_now(), Press::Act { decision, action });
-                button(parent, slot.place(), &closed(), (title, "not now"), press);
+                let press = pressed(place.not_now(), Press::Act { decision, action });
+                button(parent, place.place(), &closed(), (title, "not now"), press);
             }
         }
     }
@@ -172,7 +172,7 @@ const LOOKING_BACK: &str =
 /// The button of an action that the game has taken. It still submits that action for that
 /// decision, so the game can say that it counts once.
 fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
-    let (_, width) = Slot::of(last.action).place();
+    let (_, width) = ButtonPlace::of(last.action).place();
     let look = Look {
         fill: NAVY,
         stroke: 4.0,
@@ -255,7 +255,13 @@ impl ToDecide<'_> {
         let keep = format!("keep {}", self.choices.fold.left);
         let press = pressed("fold", self.act(Action::Fold));
         let fold = self.look(fold);
-        button(parent, Slot::Fold.place(), &fold, ("Fold", &keep), press);
+        button(
+            parent,
+            ButtonPlace::Fold.place(),
+            &fold,
+            ("Fold", &keep),
+            press,
+        );
 
         // One of the two is always open: a member owes something or owes nothing.
         let coral = Look {
@@ -267,7 +273,7 @@ impl ToDecide<'_> {
             glows: true,
         };
         let coral = self.look(coral);
-        let place = Slot::Middle.place();
+        let place = ButtonPlace::Middle.place();
         if let Choice::Offered(call) = &self.choices.call {
             let title = format!("Call {}", call.cost.to_add);
             let note = format!("{} in \u{b7} {} left", call.cost.total, call.cost.left);
@@ -305,13 +311,13 @@ impl ToDecide<'_> {
             Wager::Bet => ("bet", "Bet"),
             Wager::Raise => ("raise", "Raise"),
         };
-        let target = self.table.view().target;
         let (note, told) = match self.table.preview() {
-            Some(Ok(cost)) => {
+            Some(Ok(preview)) => {
+                let cost = preview.cost;
                 let adds = format!("adds {}", cost.to_add);
-                let told = match wager {
-                    Wager::Bet => adds,
-                    Wager::Raise => format!("by {} \u{b7} {adds}", cost.total - target),
+                let told = match (wager, preview.raises_target_by) {
+                    (Wager::Raise, Some(by)) => format!("by {by} \u{b7} {adds}"),
+                    _ => adds,
                 };
                 (format!("to {} \u{b7} {} left", cost.total, cost.left), told)
             }
@@ -326,7 +332,13 @@ impl ToDecide<'_> {
             wager,
         };
         let press = pressed(name, press);
-        button(parent, Slot::Wager.place(), &open, (title, &note), press);
+        button(
+            parent,
+            ButtonPlace::Wager.place(),
+            &open,
+            (title, &note),
+            press,
+        );
 
         let (least, most) = (sizes.least.total, sizes.most.total);
         let now = self.table.total().unwrap_or(least);
@@ -390,7 +402,7 @@ impl ToDecide<'_> {
         let press = pressed(name, press);
         button(
             parent,
-            Slot::Wager.place(),
+            ButtonPlace::Wager.place(),
             &closed(),
             (title, &note),
             press,
@@ -401,9 +413,9 @@ impl ToDecide<'_> {
     /// A raise that the rules close, with the reason, or with what a call for the whole stack
     /// is for, which leaves nothing to raise with.
     fn no_raise(&self, parent: &mut Parent) {
-        let press = pressed("closed raise", self.act(usual_raise(self.table)));
+        let press = pressed("closed raise", self.act(not_open(self.table)));
         let words = ("Raise", "not open");
-        button(parent, Slot::Wager.place(), &closed(), words, press);
+        button(parent, ButtonPlace::Wager.place(), &closed(), words, press);
         let view = self.table.view();
         let whole_stack = match &self.choices.call {
             Choice::Offered(call) => call.whole_stack.as_ref(),
@@ -425,14 +437,15 @@ impl ToDecide<'_> {
     }
 }
 
-/// The bet or the raise that a press asks for where no size is offered: the target and a full
-/// increment more. Whether anything is open is for the game to say.
-fn usual_raise(table: &Table) -> Action {
+/// The bet or the raise that a press asks for where none is offered: a raise once the game says
+/// that someone has set a target in this round, a bet before. The game refuses it for whose
+/// decision it is, or for the rule that closes it, before any amount counts, so it asks for the
+/// target as it stands.
+fn not_open(table: &Table) -> Action {
     let view = table.view();
-    let to = view.target + view.full_increment;
-    match view.target {
-        0 => Action::Bet { to },
-        _ => Action::Raise { to },
+    match view.target_set_by {
+        Some(_) => Action::Raise { to: view.target },
+        None => Action::Bet { to: view.target },
     }
 }
 
@@ -440,7 +453,7 @@ fn usual_raise(table: &Table) -> Action {
 
 /// Where one of the three buttons stands.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Slot {
+enum ButtonPlace {
     Fold,
     /// Check or Call.
     Middle,
@@ -448,29 +461,29 @@ enum Slot {
     Wager,
 }
 
-impl Slot {
+impl ButtonPlace {
     fn of(action: Action) -> Self {
         match action {
-            Action::Fold => Slot::Fold,
-            Action::Check | Action::Call => Slot::Middle,
-            Action::Bet { .. } | Action::Raise { .. } => Slot::Wager,
+            Action::Fold => ButtonPlace::Fold,
+            Action::Check | Action::Call => ButtonPlace::Middle,
+            Action::Bet { .. } | Action::Raise { .. } => ButtonPlace::Wager,
         }
     }
 
     /// Its left edge and its width.
     fn place(self) -> (f32, f32) {
         match self {
-            Slot::Fold => (2064.0, 270.0),
-            Slot::Middle => (2350.0, 350.0),
-            Slot::Wager => (2716.0, 300.0),
+            ButtonPlace::Fold => (2064.0, 270.0),
+            ButtonPlace::Middle => (2350.0, 350.0),
+            ButtonPlace::Wager => (2716.0, 300.0),
         }
     }
 
     fn not_now(self) -> &'static str {
         match self {
-            Slot::Fold => "fold, not now",
-            Slot::Middle => "check or call, not now",
-            Slot::Wager => "bet or raise, not now",
+            ButtonPlace::Fold => "fold, not now",
+            ButtonPlace::Middle => "check or call, not now",
+            ButtonPlace::Wager => "bet or raise, not now",
         }
     }
 }

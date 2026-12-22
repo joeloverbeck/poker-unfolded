@@ -1,8 +1,8 @@
 //! What has happened, what the hand waits for, and what is in the middle.
 
 use poker_unfolded::{
-    Action, AwardReason, AwardedPot, BettingRound, Blind, Chips, Cost, Event, PotName, Seat,
-    Status, View, Wager,
+    Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Chips, Choice, Cost, Event,
+    PotName, Seat, View, Wager,
 };
 use staged_hand::{Next, Stopped, Why, YOU};
 
@@ -138,7 +138,14 @@ pub fn situation(view: &View, next: Next) -> String {
             .history
             .iter()
             .any(|event| matches!(event, Event::Acted { .. }));
-        let nothing_to_add = view.target > 0 && view.members[&seat].commitment == view.target;
+        // The game says whether the deciding member may check, against a target someone set.
+        let may_check = match &view.betting {
+            Some(Betting::Decisions(outstanding)) => outstanding.first().is_some_and(|it| {
+                it.seat == seat && matches!(it.choices.check, Choice::Offered(_))
+            }),
+            _ => false,
+        };
+        let nothing_to_add = may_check && view.target_set_by.is_some();
         return if first {
             format!("{decides} first, being next after the big blind.")
         } else if nothing_to_add {
@@ -152,8 +159,7 @@ pub fn situation(view: &View, next: Next) -> String {
 
 /// What the hand waits for when it waits for nobody's decision.
 fn between(view: &View, next: Next) -> &'static str {
-    let still_in = view.members.values();
-    let still_in = still_in.filter(|member| member.status != Status::Folded);
+    let over = matches!(view.betting, Some(Betting::Over));
     match view.history.last() {
         _ if next == Next::HandOver => "The hand is over.",
         None => "The two blinds come first.",
@@ -163,23 +169,27 @@ fn between(view: &View, next: Next) -> &'static str {
             "The pots are awarded next, the side pot first."
         }
         Some(Event::Showdown { .. }) => "The pot is awarded next.",
-        _ if still_in.count() == 1 => "Everyone else has folded, so the hand ends here.",
-        _ if view.unmatched.is_some() && betting_is_over(view) => {
+        _ if matches!(view.betting, Some(Betting::Uncontested { .. })) => {
+            "Everyone else has folded, so the hand ends here."
+        }
+        _ if view.unmatched.is_some() && over => {
             "Nobody has a wager left. The unmatched chips go back."
         }
         _ if view.round == BettingRound::River => {
             "The board is complete. The cards are shown next."
         }
-        _ if betting_is_over(view) => "Nobody has a wager left. The rest of the board comes.",
+        _ if over => "Nobody has a wager left. The rest of the board comes.",
         _ => "Betting in this round is over. The next cards come.",
     }
 }
 
-/// Whether nobody has a decision, and nobody could answer a bet any more.
+/// Whether the game says that nobody can bet any more in this hand: nobody could answer a bet,
+/// or everyone else has folded.
 pub fn betting_is_over(view: &View) -> bool {
-    let funded = view.members.values();
-    let funded = funded.filter(|member| member.status == Status::In).count();
-    view.decision.is_none() && view.big_blind.is_some() && funded < 2
+    matches!(
+        view.betting,
+        Some(Betting::Over | Betting::Uncontested { .. })
+    )
 }
 
 /// The action that set the target, and what the member at `seat` has in against it.

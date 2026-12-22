@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use poker_unfolded::{
-    Action, Betting, Chips, Choice, Choices, Cost, Event, Help, Moment, Refusal, Seat, Sizes, View,
+    Action, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal, Seat, Sizes, View,
 };
 use staged_hand::{Next, StagedHand, YOU};
 
@@ -239,11 +239,11 @@ impl Table {
 
     /// What the game says of the wager on show, without placing it. Nothing is sized while the
     /// owner looks back.
-    pub fn preview(&self) -> Option<Result<Cost, Refusal>> {
+    pub fn preview(&self) -> Option<Result<Preview, Refusal>> {
         let (wager, _) = self.wager()?;
         let decision = self.view().decision?.moment;
         self.looking_back.is_none().then_some(())?;
-        Some(self.hand.check(decision, wager.to(self.total()?)))
+        Some(self.hand.preview(decision, wager.to(self.total()?)))
     }
 
     /// The total of a bet or a raise that Help works with: the one on show, or at an earlier
@@ -255,16 +255,16 @@ impl Table {
         }
     }
 
-    /// Where the betting would stand after the owner's `action` at the decision on show, as the
-    /// game previews it, also at an earlier decision. Nothing while the decision is not theirs
-    /// or the game would refuse it.
-    pub fn then(&self, action: Action) -> Option<Betting> {
+    /// What the owner's `action` at the decision on show would cost, and where the betting
+    /// would stand after it, as the game previews it, also at an earlier decision. Nothing while
+    /// the decision is not theirs or the game would refuse it.
+    pub fn then(&self, action: Action) -> Option<Preview> {
         let decision = self.choices().and(self.view().decision)?.moment;
         let preview = match self.looking_back {
             Some(_) => self.hand.preview_then(decision, action),
             None => self.hand.preview(decision, action),
         };
-        Some(preview.ok()?.betting)
+        preview.ok()
     }
 
     pub fn press(&mut self, press: Press) {
