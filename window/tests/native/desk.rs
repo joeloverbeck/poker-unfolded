@@ -5,9 +5,11 @@
 //! words and controls with their rectangles, and the pixels that the X server holds.
 
 use std::fmt;
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use image::RgbImage;
@@ -314,6 +316,36 @@ fn differing(one: &RgbImage, other: &RgbImage, area: Area, allowed: u8) -> f32 {
     differ as f32 / all as f32
 }
 
+/// Holds, until this run ends, a lock that every native run on the machine shares. Two runs side
+/// by side can exhaust the memory they share: on 2026-12-21 four windows at the owner's size
+/// beside a build did, and the whole session was stopped. A second run waits here and says why.
+fn one_run_at_a_time() {
+    static HELD: OnceLock<File> = OnceLock::new();
+    HELD.get_or_init(|| {
+        let folder = std::env::var_os("XDG_RUNTIME_DIR").map_or("/tmp".into(), PathBuf::from);
+        let path = folder.join("poker-window-native.lock");
+        let opened = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path);
+        let file = opened.unwrap_or_else(|error| panic!("open {}: {error}", path.display()));
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                eprintln!(
+                    "another native run holds {}: waiting for it",
+                    path.display()
+                );
+                let locked = file.lock();
+                locked.unwrap_or_else(|error| panic!("lock {}: {error}", path.display()));
+            }
+            Err(TryLockError::Error(error)) => panic!("lock {}: {error}", path.display()),
+        }
+        file
+    });
+}
+
 /// An X server without a screen, for one window. Every journey has one to itself, so that a
 /// click or a key of one never reaches the window of another.
 struct Server {
@@ -386,6 +418,7 @@ impl Desk {
     /// sure of its window: that it is this program's, with the right title, size and scale, and
     /// has the keyboard.
     fn with(mut program: Command, journey: &'static str, size: Size) -> Self {
+        one_run_at_a_time();
         let server = Server::start(size);
         let connected = x11rb::connect(Some(&server.name));
         let (display, _) = connected.expect("the X11 display answers");
