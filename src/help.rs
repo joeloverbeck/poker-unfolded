@@ -15,7 +15,7 @@ mod text;
 
 pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
-use possibilities::{beaten_by, improved_by};
+use possibilities::{beaten_by, helps_everyone, improved_by};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
@@ -170,6 +170,9 @@ pub struct Change {
     pub dropped_out: Vec<Card>,
     /// The category before the latest card, when that card changed it.
     pub category_before: Option<Category>,
+    /// The latest card made the best five stronger without the help of a private card, so
+    /// everyone can use it, as [`Improvement::everyone_can_use`] says of a card to come.
+    pub everyone_can_use: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -380,12 +383,14 @@ impl Change {
         let before = BestFive::every(own, earlier);
         let (best_five_before, best_five) = (before.first()?, &every[0]);
         let category = best_five_before.category;
+        let stronger = best_five.strength() > best_five_before.strength();
         Some(Change {
             latest: *latest,
-            stronger: best_five.strength() > best_five_before.strength(),
+            stronger,
             came_in: only_in(every, &before),
             dropped_out: only_in(&before, every),
             category_before: (category != best_five.category).then_some(category),
+            everyone_can_use: stronger && helps_everyone(*latest, own, board),
         })
     }
 }
