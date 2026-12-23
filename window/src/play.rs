@@ -51,7 +51,7 @@ pub struct Table {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     pub history: f32,
-    /// Which of Help's examples of what could change is on show, counted from the first.
+    /// Which of Help's examples is on show, counted from the first.
     pub example: usize,
     pub help: f32,
 }
@@ -88,7 +88,7 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
-    /// Shows Help's next example of what could change.
+    /// Shows Help's next example.
     AnotherExample,
     Pause,
     Resume,

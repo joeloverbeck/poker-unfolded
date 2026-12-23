@@ -20,7 +20,7 @@ use poker_unfolded::{
 use staged_hand::YOU;
 
 pub use choices::{NO_AMOUNT, Said, all_in_for, choices, folded, judged, not_placed, why_closed};
-pub use hand::{could_change, hand_line, hand_name, source, your_hand};
+pub use hand::{could_change, could_change_heading, hand_line, hand_name, source, your_hand};
 pub use happening::{
     betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
     unmatched,

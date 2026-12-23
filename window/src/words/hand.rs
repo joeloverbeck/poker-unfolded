@@ -2,6 +2,7 @@
 
 use poker_unfolded::{
     Against, Card, Category, Change, Footing, Help, MadeHand, NextCard, Part, PlaceOnBoard,
+    Standing,
 };
 
 use super::{
@@ -197,11 +198,26 @@ fn came_and_went(change: &Change) -> Option<String> {
     })
 }
 
+/// Whether the board is complete, so that no card can change the owner's cards any more.
+fn on_the_river(help: &Help) -> bool {
+    help.board.len() == 5
+}
+
+/// The heading over the examples of [`could_change`], which has to be true on the river too,
+/// where nothing can change.
+pub fn could_change_heading(help: &Help) -> &'static str {
+    match on_the_river(help) {
+        true => "WHAT COULD BEAT YOUR HAND",
+        false => "WHAT COULD CHANGE",
+    }
+}
+
 /// What the board could still do for the owner's cards, as examples to read one at a time: the
 /// first two sentences come first, then the holdings that beat the cards now, one made hand at a
 /// time and the strongest first, then the other next cards. After a fold the cards are still the
-/// owner's, so the holdings that beat them are there too. All of it is possibility. None of it is
-/// left once no card is to come.
+/// owner's, so the holdings that beat them are there too. On the river only those holdings are
+/// left, until the cards are shown, and nothing when none beats the cards. All of it is
+/// possibility.
 pub fn could_change(help: &Help) -> Option<Vec<String>> {
     let own = help.private_cards.as_ref()?;
     let Some(made) = &help.made_hand else {
@@ -222,6 +238,14 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
         }
         return Some(vec![text]);
     };
+    if on_the_river(help) {
+        let yours = match help.standing {
+            Standing::InTheHand { .. } => "you",
+            Standing::Folded => "your cards",
+        };
+        let examples = beaten_by(made, yours);
+        return (!examples.is_empty()).then_some(examples);
+    }
     let improvements = made.improved_by.as_ref()?;
     let Some(next) = &made.next_cards else {
         // Folded: the cards are still the owner's, and no pot is.

@@ -1,5 +1,5 @@
-//! Help on who still has a decision and what each of A's choices would leave, and on what the
-//! next card could do for A's cards or against them.
+//! Help on who still has a decision and what each of A's choices would leave, on what the next
+//! card could do for A's cards or against them, and on what could beat them on the river.
 //!
 //! Who still decides is the key's, "Turn order and amounts". What the next card could do is
 //! derived by hand from "High-hand order" in the rules, with the order of examples of spec #36,
@@ -267,12 +267,17 @@ pub fn help_says_who_still_decides_and_what_a_card_could_do(desk: &mut Desk) {
     let called = go_on(desk, &bet, "Calla calls 68, all-in.");
     let back = go_on(desk, &called, "12 go back to you");
     let river = go_on(desk, &back, "The river: six of spades.");
-    // "Once the river arrives, stop proposing future draws."
+    // "Once the river arrives, stop proposing future draws." What a rival could hold is still
+    // open until the cards are shown (#47).
     let help = in_help(
         desk,
         &river,
         "help-on-the-river",
-        &["Nobody can bet any more in this hand: the hands still in are shown."],
+        &[
+            "WHAT COULD BEAT YOUR HAND",
+            "would beat you now.",
+            "Nobody can bet any more in this hand: the hands still in are shown.",
+        ],
     );
     help.expect_no("WHAT COULD CHANGE")
         .expect_no("would give you");

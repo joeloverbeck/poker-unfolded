@@ -190,8 +190,8 @@ fn hand_now(parent: &mut Parent, art: &Art, help: &Help, (x, y): (f32, f32)) {
     }
 }
 
-/// What the hand is, what could change, the hands shown and the pots once there are any, and
-/// the choices, one under another.
+/// What the hand is, what could change or, on the river, beat it, the hands shown and the pots
+/// once there are any, and the choices, one under another.
 fn sentences(column: &mut Parent, art: &Art, table: &Table, help: &Help) {
     paragraph(
         column,
@@ -202,7 +202,7 @@ fn sentences(column: &mut Parent, art: &Art, table: &Table, help: &Help) {
         &say::your_hand(help),
     );
     if let Some(examples) = say::could_change(help) {
-        heading(column, "WHAT COULD CHANGE");
+        heading(column, say::could_change_heading(help));
         could_change(column, table, &examples);
     }
     if !help.shown.is_empty() {
@@ -361,8 +361,8 @@ pub fn show_the_scrollbar(
     }
 }
 
-/// One example of what could change at a time, the first two sentences first, and a control
-/// that shows the next one. After the last comes the first again.
+/// One of the examples at a time, in their order, and a control that shows the next one. After
+/// the last comes the first again.
 fn could_change(column: &mut Parent, table: &Table, examples: &[String]) {
     let shown = &examples[table.reading.example % examples.len()];
     paragraph(column, Node::default(), BODY, NUMBER, None, shown);
