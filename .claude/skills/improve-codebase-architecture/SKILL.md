@@ -38,7 +38,7 @@ While the explorer runs, read the accepted decisions. When it reports, re-run it
 
 Apply the **deletion test**. If removing a module eliminates complexity, it may be a pass-through. If removal spreads knowledge back across its callers, explain what it already hides. Recommend deepening only when you can name what callers still have to know and how moving that responsibility would improve locality or leverage.
 
-Where practical, probe suspected behavior through the existing interface. Record the revision, input, expected result and its source, then compare the unmodified baseline with a focused variation. Use a disposable checkout for edits. Check why a command failed. Mark what you inferred from source and what remains untested.
+Where practical, probe suspected behavior through the existing interface. Record the revision, input, expected result and its source, then compare the unmodified baseline with a focused variation. Make edits in one disposable checkout, and keep it with its build folder until the session's last follow-up is done. Check why a command failed. Mark what you inferred from source and what remains untested. Say that a test covers a behavior only after a [planted fault](../../../README.md#planting-a-fault) made that test fail.
 
 Separate a **defect** that breaks a documented promise from a **coverage gap** where an additional check would help. Either can warrant a local fix while the module stays intact.
 
@@ -65,14 +65,14 @@ List defects and coverage gaps separately with their evidence. If no refactor is
 
 **ADR conflicts**: if a candidate contradicts an existing ADR, only surface it when the friction is real enough to warrant revisiting the ADR. Mark it clearly in the card (e.g. a warning callout: _"contradicts ADR-0007, but worth reopening because…"_). Don't list every theoretical refactor an ADR forbids.
 
-Leave interface design for follow-up. After delivering the report, ask “Which of these would you like to explore?” only if there are findings to choose from.
+Leave interface design for follow-up. After delivering the report, if there are findings to choose from, name the ones you recommend and offer to explore them all in one go, filing what is warranted.
 
 ### 3. Follow the owner's request
 
 **Delegated investigation.** “Explore this. If warranted, create a ticket” delegates the filing decision. Start with the named finding and recheck the evidence against current code, callers, tests and tracker history. Reuse earlier results where the revision, inputs and relevant conditions still match.
 
 1. If existing work covers it, link to that work. If the evidence does not justify a change, explain why and what would change the decision. In either case, stop without filing.
-2. Before drafting a warranted ticket, follow the [Unfolded investigation and adoption procedure](../../../docs/foundation/engineering.md#before-settling-a-spec-or-ticket). State the smallest useful change, reproduction or baseline, acceptance cases and limits.
+2. Before drafting a warranted ticket, follow the [Unfolded investigation and adoption procedure](../../../docs/foundation/engineering.md#before-settling-a-spec-or-ticket). State the smallest useful change, reproduction or baseline, acceptance cases and limits. Put small fixes that share a check run, such as one whole `scripts/check-window`, in one ticket, each with its own acceptance cases.
 3. When filing is authorized, [publish and verify the issue](../../../docs/agents/issue-tracker.md#when-a-skill-says-publish-to-the-issue-tracker) and return its link. Otherwise report the recommendation. Stop there. Implementation requires separate activation.
 
 An outcome without a ticket still gets a record where its next reader will look: a comment on the issue that covers it, posted once the owner authorizes it, or a lead in the [local handoffs](../../../docs/agents/issue-tracker.md#local-handoffs) for the spec it waits for. Give the revision checked and what would make a ticket due.

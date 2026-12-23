@@ -49,6 +49,12 @@ Run `scripts/check` on Ubuntu with Bash, Git, jq, ShellCheck, unzip, [rustup](ht
 
 The check runs offline once those tools are installed and those packages are fetched. It formats everything, and lints and tests the game and the staged hand with the locked dependencies, each by itself. It fails if either is built from anything that draws, opens a window or runs a client. It does not build or test the window, and says so at the end: the window's build does not fit in the hosted job's five minutes, so run `scripts/check-window` after a change to the window or to what it uses. It fails when an accepted rule file differs from the SHA-256 it records, until the game and its tests are brought into line with the change. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, ShellCheck cleanliness under `scripts/`, local Markdown links and whitespace. It searches every tracked or new file, the contents of zip archives and the targets of symbolic links, and refuses a personal path or a file link. It also refuses a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 
+[Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
+
+For an unfinished interview or a pending spec, see [local handoffs](docs/agents/issue-tracker.md#local-handoffs).
+
+## Planting a fault
+
 To show that a test fails when what it guards is broken, plant the fault with the family's `plant-fault`, which the example of that name runs at the pinned revision:
 
 ```sh
@@ -57,9 +63,7 @@ cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit
 
 It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build; `--help` gives the rest. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
 
-[Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
-
-For an unfinished interview or a pending spec, see [local handoffs](docs/agents/issue-tracker.md#local-handoffs).
+For a fault that only a native journey can catch, edit the file under `window/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey twice.
 
 ## Sources and licenses
 
