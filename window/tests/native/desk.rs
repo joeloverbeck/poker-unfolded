@@ -756,13 +756,11 @@ impl Desk {
     pub fn click(&mut self, screen: &Screen, name: &str, times: u32) {
         self.approach(screen, name);
         self.handled(2 * times, || {
-            for time in 0..times {
-                if time > 0 {
-                    std::thread::sleep(Duration::from_millis(90));
-                }
+            for _ in 0..times {
                 self.xdotool(&["mousedown", "1"]);
                 std::thread::sleep(Duration::from_millis(90));
                 self.xdotool(&["mouseup", "1"]);
+                std::thread::sleep(Duration::from_millis(90));
             }
         });
     }
