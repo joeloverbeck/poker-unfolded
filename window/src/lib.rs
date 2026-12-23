@@ -51,7 +51,8 @@ use talk::Talk;
 const USAGE: &str = "usage: poker-window [--report FILE]
 
 Opens the staged hand at The Side Pot. F11 changes between the full screen and a window with a
-title bar. --report writes what is on show to FILE after each change, for the native test.";
+title bar. --report writes what is on show to FILE after each change, and again to FILE.drawn once
+it is drawn, for the native test.";
 
 /// How the window was started.
 #[derive(Default)]
