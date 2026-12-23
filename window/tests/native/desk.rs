@@ -229,10 +229,10 @@ impl Screen {
         differing(&smaller, still, area, 40)
     }
 
-    /// Everything on show can be there to be read: each line of words is inside the window,
-    /// stays inside the control it starts in, meets no other line, and has something drawn in
-    /// its place.
-    fn check_words(&self) {
+    /// Everything on show can be there to be read: fails unless each line of words is inside the
+    /// window, stays inside the control it starts in and meets no other line. Gives the first
+    /// line with nothing drawn in its place, which the window may still be about to draw.
+    fn check_words(&self) -> Option<&str> {
         let window = self.still(0.0, 0.0, 3072.0, 1728.0);
         // The veil of an open sheet dims what is beside it on purpose.
         let sheet = self.control("help sheet");
@@ -264,6 +264,7 @@ impl Screen {
         }
         let lines = &self.lines;
         assert!(!lines.is_empty(), "the window shows no words");
+        let mut undrawn = None;
         for (index, line) in lines.iter().enumerate() {
             let words = &line.words;
             assert!(window.holds(&line.area), "{words:?} leaves the window");
@@ -297,8 +298,11 @@ impl Screen {
             let ground = pixels.next().map(|(x, y)| *self.frame.get_pixel(x, y));
             let ground = ground.expect("a pixel");
             let drawn = pixels.any(|(x, y)| far(*self.frame.get_pixel(x, y), ground, 40));
-            assert!(drawn, "{words:?} is not drawn");
+            if !drawn {
+                undrawn.get_or_insert(words.as_str());
+            }
         }
+        undrawn
     }
 }
 
@@ -554,16 +558,38 @@ impl Desk {
         RgbImage::from_raw(width, height, frame.into_rgb()).expect("a whole frame")
     }
 
-    /// What the window shows once it has drawn something and stopped changing.
+    /// A report of the program as it stands: `report` is of the last layout, and `report.drawn` of
+    /// the last one whose picture is drawn. Each is empty until there is one.
+    fn read(&self, report: &str) -> String {
+        std::fs::read_to_string(self.folder.join(report)).unwrap_or_default()
+    }
+
+    /// What the window shows once it has drawn something and stopped changing. The program hands
+    /// a picture to the X server, which can be late too, so while a reported word has no pixels
+    /// yet, this looks again (#52).
     pub fn look(&mut self) -> Screen {
-        let read = |desk: &Desk| {
-            let report = std::fs::read_to_string(desk.folder.join("report"));
-            (report.unwrap_or_default(), desk.frame())
-        };
         let started = Instant::now();
+        loop {
+            let screen = self.settled(started);
+            let Some(undrawn) = screen.check_words() else {
+                return screen;
+            };
+            assert!(started.elapsed() < PATIENCE, "{undrawn:?} is not drawn");
+        }
+    }
+
+    /// The report and its picture, once that is drawn and both have stayed the same. A picture
+    /// from before the report can stay the same too, for as long as the window is held up (#52).
+    fn settled(&self, started: Instant) -> Screen {
+        let read = |desk: &Desk| {
+            let report = desk.read("report");
+            let drawn = !report.is_empty() && desk.read("report.drawn") == report;
+            (drawn.then_some(report), desk.frame())
+        };
         let mut last = read(self);
-        let mut since = started;
-        while since.elapsed() < STILL * self.size.scale.pow(2) {
+        let mut since = Instant::now();
+        // It ends on a second reading, however long the test itself was held up after the first.
+        let (report, frame) = loop {
             assert!(
                 started.elapsed() < PATIENCE,
                 "it never settles: {}",
@@ -572,42 +598,73 @@ impl Desk {
             std::thread::sleep(EVERY);
             let now = read(self);
             let blank = now.1.pixels().all(|it| it == now.1.get_pixel(0, 0));
-            if now != last || now.0.is_empty() || blank {
+            if now != last || blank {
                 (last, since) = (now, Instant::now());
+            } else if since.elapsed() >= STILL * self.size.scale.pow(2)
+                && let (Some(report), frame) = now
+            {
+                break (report, frame);
             }
-        }
-        let (report, frame) = last;
+        };
         let (mut controls, mut lines) = (Vec::new(), Vec::new());
         let mut window = None;
         for shown in report.lines().map(reported) {
             match shown.kind.as_str() {
                 "window" => window = Some(shown),
                 "control" => controls.push(shown),
+                "inputs" => {}
                 _ => lines.push(shown),
             }
         }
         let scale = window.expect("the report names the window's scale").words;
         assert_eq!(scale, self.size.scale.to_string(), "the window's scale");
-        let screen = Screen {
+        Screen {
             frame,
             controls,
             lines,
             size: self.size,
-        };
-        screen.check_words();
-        screen
+        }
     }
 
     /// Clicks a control, as often as `times`, as a hand does: arriving beside it, resting on it,
     /// pressing and letting go. A click that is over within one frame would be lost.
     pub fn click(&mut self, screen: &Screen, name: &str, times: u32) {
         self.approach(screen, name);
-        for _ in 0..times {
-            self.xdotool(&["mousedown", "1"]);
-            std::thread::sleep(Duration::from_millis(90));
-            self.xdotool(&["mouseup", "1"]);
-            std::thread::sleep(Duration::from_millis(90));
+        self.handled(2 * times, || {
+            for _ in 0..times {
+                self.xdotool(&["mousedown", "1"]);
+                std::thread::sleep(Duration::from_millis(90));
+                self.xdotool(&["mouseup", "1"]);
+                std::thread::sleep(Duration::from_millis(90));
+            }
+        });
+    }
+
+    /// Sends the window so many `inputs` by `send`, and waits until it has handled them all, by
+    /// its report. The pixels cannot tell: at the end of a panel a turn of the wheel rightly
+    /// changes nothing on show, a press lights its control up before its release does anything,
+    /// and a number shows digit by digit (#52).
+    fn handled(&self, inputs: u32, send: impl FnOnce()) {
+        let all = self.inputs() + inputs;
+        send();
+        let started = Instant::now();
+        while self.inputs() < all {
+            assert!(
+                started.elapsed() < PATIENCE,
+                "the window handled {} inputs, and not the {all} it was sent",
+                self.inputs()
+            );
+            std::thread::sleep(EVERY);
         }
+    }
+
+    /// How many inputs the window has handled since it opened, by its report.
+    fn inputs(&self) -> u32 {
+        let report = self.read("report");
+        let mut lines = report.lines().map(reported);
+        let inputs = lines.find(|it| it.kind == "inputs");
+        let inputs = inputs.expect("the report counts the input").words;
+        inputs.parse().expect("a number of inputs")
     }
 
     /// Moves the pointer onto the middle of a named part of the window from just beside it, as a
@@ -637,26 +694,42 @@ impl Desk {
     /// frames. A notch to a process of its own cost Help's walks most of their time.
     fn turn(&self, down: bool, times: u32) {
         let button = if down { "5" } else { "4" };
-        let times = times.to_string();
-        self.xdotool(&["click", "--repeat", &times, "--delay", "10", button]);
-        std::thread::sleep(Duration::from_millis(60));
+        let repeat = times.to_string();
+        // The X server of the test sends a notch as the press and the release of a button, and
+        // winit passes on both.
+        self.handled(2 * times, || {
+            self.xdotool(&["click", "--repeat", &repeat, "--delay", "10", button]);
+        });
+    }
+
+    /// Gives the window no processor time from now until `time` has passed, as a busy machine
+    /// can. What is sent to it meanwhile waits for it.
+    pub fn hold_up(&self, time: Duration) {
+        let program = self.program.id().to_string();
+        signal("STOP", &program);
+        std::thread::spawn(move || {
+            std::thread::sleep(time);
+            signal("CONT", &program);
+        });
     }
 
     /// Presses the left button at one place, moves with it held to another, and lets go there.
     pub fn drag(&mut self, screen: &Screen, from: (f32, f32), to: (f32, f32)) -> Screen {
         self.point(from.0, from.1);
-        self.xdotool(&["mousedown", "1"]);
-        std::thread::sleep(Duration::from_millis(90));
-        let steps = 6;
-        for step in 1..=steps {
-            let part = step as f32 / steps as f32;
-            self.point(
-                from.0 + (to.0 - from.0) * part,
-                from.1 + (to.1 - from.1) * part,
-            );
-        }
-        self.xdotool(&["mouseup", "1"]);
-        std::thread::sleep(Duration::from_millis(90));
+        self.handled(2, || {
+            self.xdotool(&["mousedown", "1"]);
+            std::thread::sleep(Duration::from_millis(90));
+            let steps = 6;
+            for step in 1..=steps {
+                let part = step as f32 / steps as f32;
+                self.point(
+                    from.0 + (to.0 - from.0) * part,
+                    from.1 + (to.1 - from.1) * part,
+                );
+            }
+            self.xdotool(&["mouseup", "1"]);
+            std::thread::sleep(Duration::from_millis(90));
+        });
         self.after(screen)
     }
 
@@ -672,7 +745,10 @@ impl Desk {
     pub fn keys(&mut self, keys: &[&str]) {
         self.focus();
         for key in keys {
-            self.xdotool(&["key", "--delay", "60", key]);
+            let together = key.split('+').count() as u32;
+            self.handled(2 * together, || {
+                self.xdotool(&["key", "--delay", "60", key]);
+            });
         }
     }
 
@@ -697,7 +773,12 @@ impl Desk {
 
     /// Types `text` where the keyboard is, with no click first.
     pub fn type_text(&mut self, text: &str) {
-        self.xdotool(&["type", "--delay", "60", "--", text]);
+        // A capital takes Shift too.
+        let capitals = text.chars().filter(|it| it.is_uppercase()).count();
+        let keys = (text.chars().count() + capitals) as u32;
+        self.handled(2 * keys, || {
+            self.xdotool(&["type", "--delay", "60", "--", text]);
+        });
     }
 
     /// Clicks into a field and types `text` in place of what it holds, which is 9 characters at
@@ -711,7 +792,7 @@ impl Desk {
         keys.extend(["BackSpace"; 9]);
         let started = Instant::now();
         loop {
-            self.xdotool(&keys);
+            self.handled(2 * 10, || self.xdotool(&keys));
             let sent = Instant::now();
             // One look for each wait: a look waits until the window has stayed the same.
             let emptied = loop {
@@ -726,7 +807,7 @@ impl Desk {
             }
             assert!(started.elapsed() < PATIENCE, "the {field} field stays full");
         }
-        self.xdotool(&["type", "--delay", "60", "--", text]);
+        self.type_text(text);
         self.after(screen)
     }
 
@@ -806,6 +887,12 @@ impl Drop for Desk {
         let _ = self.program.wait();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
+}
+
+fn signal(name: &str, process: &str) {
+    let sent = Command::new("kill").args(["-s", name, process]).status();
+    let sent = sent.unwrap_or_else(|error| panic!("install kill: {error}"));
+    assert!(sent.success(), "SIG{name} reaches the program");
 }
 
 fn reported(line: &str) -> Shown {
