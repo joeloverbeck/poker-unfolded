@@ -61,7 +61,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 Issue both sub-agent calls together, wait for both reports, then aggregate them.
 
-The owner's standing choice in Claude Code (2026-12-20) is Opus 5.5 at its usual effort for both reviewers. Launch them with that choice and say so. Ask first only to recommend a different model or effort.
+The owner's standing choice in Claude Code (2026-12-20) is Opus, by the `opus` alias, at its usual effort for both reviewers. Launch them with that choice and say so. Ask first only to recommend a different model or effort.
 
 **Standards sub-agent prompt** should include:
 

@@ -26,7 +26,7 @@ For a follow-up on a finding from an existing report, go straight to step 3.
 
 Read the project's domain glossary (`GLOSSARY.md`) and the **accepted decisions** in the area you're touching first: ADRs in `docs/adr/`, the spec issue the code was built from, the review outcomes on the pull request that delivered it, and any lead an earlier review left in the [local handoffs](../../../docs/agents/issue-tracker.md#local-handoffs).
 
-Follow the owner's subagent instructions before launching one read-only explorer with fresh context. The owner's standing choice in Claude Code (2026-12-21) is Opus 5.5 at its usual effort for the explorer. Launch it with that choice and say so. Ask first only to recommend a different model or effort. Give the explorer the accepted decisions. Trace actual callers and tests. Look for friction.
+Follow the owner's subagent instructions before launching one read-only explorer with fresh context. The owner's standing choice in Claude Code (2026-12-21) is Opus, by the `opus` alias, at its usual effort for the explorer. Launch it with that choice and say so. Ask first only to recommend a different model or effort. Give the explorer the accepted decisions. Trace actual callers and tests. Look for friction.
 
 - Where does understanding one concept require bouncing between many small modules?
 - Where are modules **shallow**, with an interface nearly as complex as the implementation?
