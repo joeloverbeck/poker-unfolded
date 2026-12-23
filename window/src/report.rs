@@ -1,15 +1,17 @@
 //! A plain account of what the window has on show, for the native test: every line of words and
 //! every control, with its rectangle in the window's own pixels. The window writes it to the
 //! file that `--report` names, after each change of its layout, and never without that option. Its
-//! first lines say what the window has handled: how much input, where the pointer is and whether
-//! the window has the keyboard. So input that changes nothing on show changes the report too.
+//! first lines number the change, and say how much input the window has handled, where the pointer
+//! is and whether the window has the keyboard. So input that changes nothing on show changes the
+//! report too, and no report comes twice.
 //!
 //! The report comes before its picture. Once that is drawn, and the window has not asked to draw
-//! again, the same words are in a file beside it, whose name ends in `.drawn`. While the words
-//! differ, a picture is still to come. A line above them says which of the pictures show them, from
-//! the first to the last so far: a held key has the same picture drawn again and again. It counts
-//! those that the window has handed over since it has its size. That is for whoever reads the
-//! pixels, because a picture that the window has handed over can still be on its way to the screen.
+//! again, the same report is in a file beside it, whose name ends in `.drawn`. While the two
+//! differ, a picture is still to come. The file beside it begins with a line such as `3 to 5`: the
+//! first and the last picture so far that show the report, numbered since the window was last
+//! resized. A held key has the same picture drawn again and again. Whoever reads the pixels needs
+//! the numbers, because a picture that the window has handed over can still be on its way to the
+//! screen.
 //!
 //! It is read from the laid-out nodes, so it says what was laid out and where. That the words
 //! are really drawn there is for the pixels to show.
@@ -37,11 +39,13 @@ pub struct Covers;
 #[derive(Resource)]
 struct Report {
     file: PathBuf,
+    /// The last report, under the number of its change.
     written: String,
+    changes: usize,
     /// The input that the window has handled since it opened: each press and each release of a
     /// button of the mouse, each message of the wheel, and each release of a key. The press of a
     /// key is left out, because one that is composed into a letter in a field never arrives here.
-    /// It comes before its release.
+    /// Whoever counts the release knows that the press before it was handled too.
     inputs: usize,
     /// Whether the window has asked to draw again after the layout at hand.
     again: bool,
@@ -51,6 +55,7 @@ pub fn add(app: &mut App, file: PathBuf) {
     app.insert_resource(Report {
         file,
         written: String::new(),
+        changes: 0,
         inputs: 0,
         again: false,
     });
@@ -62,17 +67,18 @@ pub fn add(app: &mut App, file: PathBuf) {
     drawing.add_systems(Render, drawn.in_set(RenderSystems::Cleanup));
 }
 
-/// In the world that draws, the report of the picture being drawn, and the file that is to say so
-/// once it is.
+/// In the world that draws, the report of the picture being drawn, and the pictures that the window
+/// has handed over since it was last resized.
 #[derive(Resource, Default)]
 struct Picture {
     report: String,
+    /// The file that is to say so once the report is drawn.
     file: Option<PathBuf>,
-    /// The size of the last picture that the window handed over, and how many it has handed over
-    /// since it had another.
+    /// The size of the last picture that was handed over.
     size: UVec2,
+    /// How many of that size have been handed over.
     handed_over: usize,
-    /// Which of them was the first with this report. None while that one is still to come.
+    /// The number of the first one that shows the report, or none while that is still to come.
     first: Option<usize>,
 }
 
@@ -167,17 +173,22 @@ fn write(
     for (_, _, shown) in shown {
         let _ = writeln!(found, "{shown}");
     }
-    if found == report.written {
+    let last = report.written.split_once('\n');
+    if last.is_some_and(|(_, last)| last == found) {
         return;
     }
-    keep(&report.file, &found);
-    report.written = found;
+    // Focus that goes and comes back would otherwise give the same report again, and the picture
+    // from before it left would pass for the one still to come.
+    report.changes += 1;
+    report.written = format!("change\t0\t0\t0\t0\t{}\n{found}", report.changes);
+    keep(&report.file, &report.written);
 }
 
 /// Takes the report along with the layout that is about to be drawn, unless another picture
 /// follows it at once.
 fn take_along(report: Extract<Res<Report>>, mut picture: ResMut<Picture>) {
     if report.again {
+        (picture.file, picture.first) = (None, None);
         return;
     }
     if picture.report != report.written {
@@ -191,10 +202,10 @@ fn take_along(report: Extract<Res<Report>>, mut picture: ResMut<Picture>) {
 /// the pictures that show it.
 fn drawn(mut picture: ResMut<Picture>, windows: Query<&ExtractedWindow>) {
     // Handing a picture over takes it from the window, and leaves the view that it was drawn in.
-    let handed_over = |window: &&ExtractedWindow| {
+    let was_handed_over = |window: &&ExtractedWindow| {
         window.swap_chain_texture_view.is_some() && window.swap_chain_texture.is_none()
     };
-    let Some(window) = windows.iter().find(handed_over) else {
+    let Some(window) = windows.iter().find(was_handed_over) else {
         return;
     };
     let size = UVec2::new(window.physical_width, window.physical_height);

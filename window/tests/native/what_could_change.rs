@@ -317,9 +317,9 @@ pub fn after_a_fold_help_keeps_your_cards_and_who_still_decides(desk: &mut Desk)
     assert!(closed.frame == folded.frame, "the table is as it was");
 }
 
-/// On a busy machine the window can get no processor time for longer than a look waits for the
-/// picture to stay the same. What a turn of the wheel shows is then still what the window shows
-/// once it has handled the turn, and never the picture from before it (#52).
+/// On a busy machine the window can get no processor time for seconds. What a turn of the wheel
+/// shows is then still what the window shows once it has handled the turn, and never the picture
+/// from before it (#52).
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn a_window_that_is_held_up_still_scrolls() {

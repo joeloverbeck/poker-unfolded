@@ -400,8 +400,8 @@ impl Drop for Server {
     }
 }
 
-/// The pictures that have reached the X server since the window has its size, by the server's own
-/// word. The driver sends a picture in pieces, from the top down.
+/// The pictures that have reached the X server since the window was last resized, by the server's
+/// own word. The driver sends a picture in pieces, from the top down.
 #[derive(Clone, Copy, Debug, Default)]
 struct Arrived {
     /// What the server calls this watch over the window.
@@ -494,16 +494,20 @@ impl Desk {
         let watched = watched.expect("the display").reply();
         watched.expect("the server tells what is drawn");
         // The program asks for the full screen. No window manager runs on the display to grant
-        // it, so the test gives the window its size instead. For a moment the window still draws
-        // at the size that it had, and the server cuts such a picture to the new size. So it is a
-        // little narrower and taller first: a late picture is then too short to count, and after
-        // the second step too narrow.
+        // it, so the test gives the window its size instead.
+        //
+        // A picture counts when its last piece ends at the window's bottom right corner. Just after
+        // a resize one can still come at the size from before. The server cuts it to the new size,
+        // so one that is as large in both directions would end at that corner too, and count. That
+        // is why the window is first narrower and taller. Pictures at the size that the program
+        // opened with do not reach down to that corner. Those at this first size do not reach
+        // across to the last one.
         desk.resize(size.width - ASIDE, size.height + ASIDE);
         while desk.arrived() == 0 {
             assert!(
                 started.elapsed() < PATIENCE,
                 "never drawn: {}",
-                desk.pictures()
+                desk.progress()
             );
             std::thread::sleep(EVERY);
         }
@@ -514,16 +518,16 @@ impl Desk {
         desk
     }
 
-    /// Gives the window a size, and starts to count its pictures of that size. The window counts
-    /// them afresh too.
+    /// Gives the window a size, and starts to count its pictures of that size from none. The window
+    /// numbers them afresh too.
     fn resize(&self, width: u16, height: u16) {
         let (display, window) = (&self.display, self.window);
         let place = ConfigureWindowAux::new().x(0).y(0);
         let place = place.width(u32::from(width)).height(u32::from(height));
         let watch = display.generate_id().expect("a new name");
-        // Until the server is free again, it does nothing for the window. So no picture of this
-        // size comes before the watch, and what the server tells meanwhile is of none: a watch
-        // begins with word of the whole window.
+        // While the test holds the server, the window can neither learn of its new size nor send a
+        // picture. So the watch misses none of this size. A new watch first tells of the whole
+        // window, as if a picture had come. That word is dropped before the server goes on.
         display.grab_server().expect("the display");
         let placed = display.configure_window(window, &place);
         placed.expect("the display").check().expect("its size");
@@ -609,8 +613,13 @@ impl Desk {
         let focus = self.display.get_input_focus().expect("the display");
         let focus = focus.reply().expect("the focus").focus;
         assert_eq!(focus, self.window, "the window has the keyboard");
-        self.until("the window knows that it has the keyboard", |report| {
-            said(report, "keyboard").is_some_and(|it| it.words == "here")
+        self.keyboard_is("here");
+    }
+
+    /// Waits until the window knows where the keyboard is, in the words of its report.
+    fn keyboard_is(&self, place: &str) {
+        self.until(&format!("the keyboard is {place}"), |report| {
+            said(report, "keyboard").is_some_and(|it| it.words == place)
         });
     }
 
@@ -646,8 +655,8 @@ impl Desk {
         std::fs::read_to_string(self.folder.join(report)).unwrap_or_default()
     }
 
-    /// The report that is drawn, and which of the window's pictures show it, counted since it has
-    /// its size.
+    /// The report that is drawn, and the numbers of the pictures that show it, counted since the
+    /// window was last resized.
     fn drawn(&self) -> Option<(RangeInclusive<u32>, String)> {
         let drawn = self.read("report.drawn");
         let (pictures, report) = drawn.split_once('\n')?;
@@ -694,8 +703,8 @@ impl Desk {
         there.then_some(drawn)
     }
 
-    /// What a wait for pictures was about, for when it ends in vain.
-    fn pictures(&self) -> String {
+    /// How far the pictures have come, for a wait that ends in vain.
+    fn progress(&self) -> String {
         let (there, drawn, log) = (self.arrived.get().pictures, self.drawn(), self.log());
         format!(
             "{there} pictures are on the server, the window tells of {drawn:?}, its log:\n{log}"
@@ -709,12 +718,13 @@ impl Desk {
             assert!(
                 started.elapsed() < PATIENCE,
                 "it never settles: {}",
-                self.pictures()
+                self.progress()
             );
             if let Some(report) = self.on_the_server() {
                 let frame = self.frame();
                 let blank = frame.pixels().all(|it| it == frame.get_pixel(0, 0));
-                // Nothing else came while the test read the pixels.
+                // The window reported nothing new while the test read the pixels. A picture of the
+                // same report may have come, for each repeat of a held key, and is the same.
                 if !blank && self.on_the_server().as_ref() == Some(&report) {
                     break (report, frame);
                 }
@@ -727,7 +737,7 @@ impl Desk {
             match shown.kind.as_str() {
                 "window" => window = Some(shown),
                 "control" => controls.push(shown),
-                "inputs" | "pointer" | "keyboard" => {}
+                "change" | "inputs" | "pointer" | "keyboard" => {}
                 _ => lines.push(shown),
             }
         }
@@ -762,15 +772,14 @@ impl Desk {
     /// changes nothing on show, a press lights its control up before its release does anything,
     /// and a number shows digit by digit (#52).
     fn handled(&self, inputs: u32, send: impl FnOnce()) {
-        // How many inputs the window has handled since it opened, by its report.
-        let handled = |report: &str| -> u32 {
+        let count = |report: &str| -> u32 {
             let inputs = said(report, "inputs").expect("the report counts the input");
             inputs.words.parse().expect("a number of inputs")
         };
-        let all = handled(&self.read("report")) + inputs;
+        let all = count(&self.read("report")) + inputs;
         send();
         let what = format!("the window has handled all {all} inputs that it was sent");
-        self.until(&what, |report| handled(report) >= all);
+        self.until(&what, |report| count(report) >= all);
     }
 
     /// Moves the pointer onto the middle of a named part of the window. One that is there already
@@ -790,20 +799,26 @@ impl Desk {
         if there(&self.read("report")) {
             return;
         }
-        let (window, across, down) = (self.window.to_string(), x.to_string(), y.to_string());
-        self.xdotool(&["mousemove", "--window", &window, &across, &down]);
+        self.move_pointer(x, y);
         self.until("the pointer is where it was sent", there);
     }
 
-    /// Turns the mouse's wheel `times` down, or up, over a named part of the window, and looks
-    /// once it settles, whether or not anything moved.
+    fn move_pointer(&self, x: f32, y: f32) {
+        let window = self.window.to_string();
+        let (across, down) = (x.trunc().to_string(), y.trunc().to_string());
+        self.xdotool(&["mousemove", "--window", &window, &across, &down]);
+    }
+
+    /// Turns the mouse's wheel `times` down, or up, over a named part of the window, and gives what
+    /// then shows, whether or not anything moved.
     pub fn wheel(&mut self, screen: &Screen, name: &str, down: bool, times: u32) -> Screen {
         self.approach(screen, name);
         self.turn(down, times);
         self.look()
     }
 
-    /// The same, while the window gets no processor time for `held_up` from before the first turn.
+    /// The same, while the window gets no processor time for `held_up`. The pointer moves in that
+    /// time too, so the window learns of the move and of every turn at once.
     pub fn wheel_held_up(
         &mut self,
         screen: &Screen,
@@ -812,8 +827,9 @@ impl Desk {
         times: u32,
         held_up: Duration,
     ) -> Screen {
-        self.approach(screen, name);
         self.hold_up(held_up);
+        let (x, y) = screen.area_of(name).middle();
+        self.move_pointer(x, y);
         self.turn(down, times);
         self.look()
     }
@@ -894,9 +910,7 @@ impl Desk {
         let focus = self.display.get_input_focus().expect("the display");
         let focus = focus.reply().expect("the focus").focus;
         assert_ne!(focus, self.window, "the window has lost the keyboard");
-        self.until("the window knows that it has lost the keyboard", |report| {
-            said(report, "keyboard").is_some_and(|it| it.words == "elsewhere")
-        });
+        self.keyboard_is("elsewhere");
     }
 
     /// Types `text` where the keyboard is, with no click first.
@@ -931,7 +945,7 @@ impl Desk {
         self.after(screen)
     }
 
-    /// What the window shows once it has changed from `before` and stopped changing.
+    /// What the window shows once all that it has handled is drawn, and it differs from `before`.
     pub fn after(&mut self, before: &Screen) -> Screen {
         let started = Instant::now();
         loop {
