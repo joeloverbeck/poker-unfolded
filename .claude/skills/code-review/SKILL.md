@@ -73,7 +73,7 @@ The owner's standing choice in Claude Code (2026-12-20) is Opus 5.5 at its usual
 
 - Both diff commands and the commit list.
 - The path or fetched contents of the spec, and the paths of the accepted documents from step 2.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item. Quote the line of the spec or document for each finding."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item; (e) each sentence or figure the diff can put on the screen for which you cannot name a test that fails when it is wrong. Quote the line of the spec or document for each finding, and for (e) the line of the diff."
 
 If there is neither a spec nor an accepted document to compare with, skip the Spec sub-agent and note this in the final report.
 
