@@ -39,7 +39,31 @@ Bram, Calla and Dorn also have a few prepared lines, said on events everyone saw
 
 `window/` depends on the game, and the game on neither package. The window draws the game's public views and submits your actions. It decides nothing by the rules.
 
-`scripts/check-window` lints and tests it. Besides the tools below it needs Xvfb and xdotool, and it leaves your own screen alone. It plays the real window with a real mouse and keyboard in many short journeys, each on a display of its own: four at a time, and then those at the owner's size two at a time, so that a run stays well inside 6 GB (`POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers). The journeys that a player can take run at 3072 × 1728 and at 6144 × 3456 with scale 2: the worked line to the awards, a fold at 88, wins by folds, a call for the whole stack, raises typed and set, refused input, the chosen still's decision, Help on who still decides, what the next card could do and what could beat your hand on the river, scrolled by the wheel and the scrollbar, Help after a fold, looking back in the middle of the hand and after it, playing again, leaving, and the talk with Space held, modified, composed and typed, focus lost and regained, Help, a pause, a reply and actions while a sentence waits. Short cases, stops at a missing or illegal answer, four dangers of the next card, and deals that differ only in cards you cannot see run at the smaller size, from a second program, `other-staged-hands`, that only the test opens. Those deals are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs. The test compares the table and Help with the chosen stills, and says which sizes ran and what drew them. A whole run takes about 40 minutes: the journeys at the still's size about 23, and those at the owner's size about 17. It plays both sizes even if one fails, and names at the end what failed at each. Other work on the machine slows a run and should not fail it: after each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. So while you change the window, play only the journeys that the change touches, and run the whole check once at the end. `cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop` plays one: the filter is part of a test's name. One native run plays on the machine at a time. A second one waits for it and says so. `POKER_WINDOW_CAPTURES=FOLDER scripts/check-window` keeps a picture of each step. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
+`scripts/check-window` lints and tests it. Besides the tools below it needs Xvfb and xdotool, and it leaves your own screen alone. It plays the real window with a real mouse and keyboard in many short journeys, each on a display of its own:
+
+- What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills.
+- Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
+- Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
+
+The last two use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
+
+A whole run takes about 40 minutes: the journeys at the smaller size about 23, and those at the owner's about 17. So while you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
+
+```sh
+cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
+```
+
+The whole check plays both sizes even if one fails, and names at the end what failed at each. It plays four journeys at a time, and at the owner's size two, which stays well inside 6 GB. `POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers, and `POKER_WINDOW_CAPTURES=FOLDER` keeps a picture of each step. One native run plays on the machine at a time. A second one waits for it and says so.
+
+Other work on the machine slows a run and should not fail it: after each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. After a change to how the test waits, play a few journeys on a machine made busy. This holds them to two processors' worth of time, handed out once a second, so that everything stops for part of each second. Build the test first with the command above:
+
+```sh
+systemd-run --user --scope --collect -q --unit=busy-window -p CPUQuota=200% -p CPUQuotaPeriodSec=1s \
+    -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- timeout 600 \
+    cargo test --locked --release --package poker-window --test native -- --ignored --test-threads=4 at_the_stills_size::
+```
+
+To end that run early, stop it with its windows by `systemctl --user stop busy-window.scope`. Killing the test alone leaves them open.
 
 Bevy is pinned at the family's version, with the `wgpu-hal` that the family patches for it. `tests/shared_tools.rs` checks both in `Cargo.lock`, and that every manifest names the same revision of the shared repository. To take the window's adoption back, remove `window/`, its workspace member, the `[patch.crates-io]` entry and that test together.
 

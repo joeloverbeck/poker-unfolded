@@ -145,8 +145,9 @@ fn help_opens_and_closes(desk: &mut Desk, screen: &Screen, under: &str) -> Read 
 const TO_THE_END: u32 = 40;
 
 /// Wheel turns that scroll Help's column by less than it shows, so that a line cut at the foot
-/// of one screen is whole on the next: 24 lines of 42 px are 1008 of the column's 1262.
-const A_SCREEN: u32 = 24;
+/// of one screen is whole on the next: a turn of xdotool's wheel is two lines of 42 px, so 12
+/// are 1008 of the column's 1262.
+const A_SCREEN: u32 = 12;
 
 /// Help as it opens and, when its column holds more than shows, each screenful down to the
 /// column's end.
