@@ -75,7 +75,7 @@ fn play(
             let end = desk.wheel(&help, column, true, super::TO_THE_END);
             keep(format!("help to its end after {press}"), &end);
             help = desk.wheel(&end, column, false, super::TO_THE_END);
-            // Every example of what could change, up to the first again, each to its end too.
+            // Every example, up to the first again, each to its end too.
             if help.control("another example").is_some() {
                 loop {
                     help = desk.press(&help, "another example");
