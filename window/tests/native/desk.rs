@@ -819,7 +819,7 @@ impl Desk {
     }
 
     /// Turns the wheel where the pointer is, `times` notches down or up. One xdotool sends them
-    /// all, as a quick hand does: the window takes every notch, however many come in one of its
+    /// all, a millisecond apart: the window takes every notch, however many come in one of its
     /// frames. A notch to a process of its own cost Help's walks most of their time.
     fn turn(&self, down: bool, times: u32) {
         let button = if down { "5" } else { "4" };
@@ -827,7 +827,7 @@ impl Desk {
         // The X server of the test sends a notch as the press and the release of a button, and
         // winit passes on both.
         self.handled(2 * times, || {
-            self.xdotool(&["click", "--repeat", &repeat, "--delay", "10", button]);
+            self.xdotool(&["click", "--repeat", &repeat, "--delay", "1", button]);
         });
     }
 
