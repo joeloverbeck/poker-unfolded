@@ -21,7 +21,7 @@ use x11rb::rust_connection::RustConnection;
 /// How long the window may take to open, or to show what was asked of it.
 const PATIENCE: Duration = Duration::from_secs(90);
 
-/// How long the window must stay the same to count as drawn, for each of its pixels that stands
+/// How long the window must stay the same to count as settled, for each of its pixels that stands
 /// for one of the still's. The X server of the test copies every frame: at the owner's size even
 /// an empty window takes it 0.3 seconds, and about a second while the test reads the pixels too.
 const STILL: Duration = Duration::from_millis(500);
@@ -570,7 +570,7 @@ impl Desk {
     pub fn look(&mut self) -> Screen {
         let started = Instant::now();
         loop {
-            let screen = self.settled(started);
+            let screen = self.settled();
             let Some(undrawn) = screen.check_words() else {
                 return screen;
             };
@@ -580,13 +580,14 @@ impl Desk {
 
     /// The report and its picture, once that is drawn and both have stayed the same. A picture
     /// from before the report can stay the same too, for as long as the window is held up (#52).
-    fn settled(&self, started: Instant) -> Screen {
-        let read = |desk: &Desk| {
+    fn settled(&self) -> Screen {
+        let both = |desk: &Desk| {
             let report = desk.read("report");
             let drawn = !report.is_empty() && desk.read("report.drawn") == report;
             (drawn.then_some(report), desk.frame())
         };
-        let mut last = read(self);
+        let started = Instant::now();
+        let mut last = both(self);
         let mut since = Instant::now();
         // It ends on a second reading, however long the test itself was held up after the first.
         let (report, frame) = loop {
@@ -596,7 +597,7 @@ impl Desk {
                 self.log()
             );
             std::thread::sleep(EVERY);
-            let now = read(self);
+            let now = both(self);
             let blank = now.1.pixels().all(|it| it == now.1.get_pixel(0, 0));
             if now != last || blank {
                 (last, since) = (now, Instant::now());
@@ -716,20 +717,18 @@ impl Desk {
     /// Presses the left button at one place, moves with it held to another, and lets go there.
     pub fn drag(&mut self, screen: &Screen, from: (f32, f32), to: (f32, f32)) -> Screen {
         self.point(from.0, from.1);
-        self.handled(2, || {
-            self.xdotool(&["mousedown", "1"]);
-            std::thread::sleep(Duration::from_millis(90));
-            let steps = 6;
-            for step in 1..=steps {
-                let part = step as f32 / steps as f32;
-                self.point(
-                    from.0 + (to.0 - from.0) * part,
-                    from.1 + (to.1 - from.1) * part,
-                );
-            }
-            self.xdotool(&["mouseup", "1"]);
-            std::thread::sleep(Duration::from_millis(90));
-        });
+        // The window has to handle the press before the pointer leaves the place.
+        self.handled(1, || self.xdotool(&["mousedown", "1"]));
+        std::thread::sleep(Duration::from_millis(90));
+        let steps = 6;
+        for step in 1..=steps {
+            let part = step as f32 / steps as f32;
+            self.point(
+                from.0 + (to.0 - from.0) * part,
+                from.1 + (to.1 - from.1) * part,
+            );
+        }
+        self.handled(1, || self.xdotool(&["mouseup", "1"]));
         self.after(screen)
     }
 
@@ -741,14 +740,12 @@ impl Desk {
         self.after(screen)
     }
 
-    /// Presses keys, by xdotool's names for them, one after another.
+    /// Presses keys, by xdotool's names for them, one after another. It does not wait until the
+    /// window has handled them: while a letter is composed in a field, fewer arrive than are sent.
     pub fn keys(&mut self, keys: &[&str]) {
         self.focus();
         for key in keys {
-            let together = key.split('+').count() as u32;
-            self.handled(2 * together, || {
-                self.xdotool(&["key", "--delay", "60", key]);
-            });
+            self.xdotool(&["key", "--delay", "60", key]);
         }
     }
 
@@ -773,7 +770,7 @@ impl Desk {
 
     /// Types `text` where the keyboard is, with no click first.
     pub fn type_text(&mut self, text: &str) {
-        // A capital takes Shift too.
+        // A capital takes Shift too. So would a sign such as `?`, which no journey types.
         let capitals = text.chars().filter(|it| it.is_uppercase()).count();
         let keys = (text.chars().count() + capitals) as u32;
         self.handled(2 * keys, || {
@@ -788,11 +785,12 @@ impl Desk {
     pub fn type_into(&mut self, screen: &Screen, field: &str, text: &str) -> Screen {
         self.click(screen, field, 1);
         self.focus();
-        let mut keys = vec!["key", "--delay", "60", "End"];
+        let mut keys = vec!["End"];
         keys.extend(["BackSpace"; 9]);
+        let press = [&["key", "--delay", "60"], &keys[..]].concat();
         let started = Instant::now();
         loop {
-            self.handled(2 * 10, || self.xdotool(&keys));
+            self.handled(2 * keys.len() as u32, || self.xdotool(&press));
             let sent = Instant::now();
             // One look for each wait: a look waits until the window has stayed the same.
             let emptied = loop {

@@ -1,7 +1,8 @@
 //! A plain account of what the window has on show, for the native test: every line of words and
 //! every control, with its rectangle in the window's own pixels. The window writes it to the
-//! file that `--report` names, after each change of its layout, and never otherwise. A line also
-//! counts the input that the window has handled.
+//! file that `--report` names, after each change of its layout, and never without that option. A
+//! line also counts the input that the window has handled, so input that changes nothing on show
+//! changes the report too.
 //!
 //! The report comes before its picture. Once that is drawn, and the window has not asked to draw
 //! again, the same words are in a file beside it, whose name ends in `.drawn`: while the two
@@ -34,7 +35,8 @@ struct Report {
     file: PathBuf,
     written: String,
     /// The input that the window has handled since it opened: each press and each release of a
-    /// key or a button of the mouse, and each turn of its wheel. A held key counts once.
+    /// key or a button of the mouse, without the repeats of a held key, and each message of the
+    /// wheel. A press of a key that is composed into a letter in a field never arrives here.
     inputs: usize,
     /// Whether the window has asked to draw again after the layout at hand.
     again: bool,
@@ -48,7 +50,7 @@ pub fn add(app: &mut App, file: PathBuf) {
         again: false,
     });
     // After all that can ask to draw again.
-    app.add_systems(Last, (hear, write).chain());
+    app.add_systems(Last, (count_input, write).chain());
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);
@@ -72,7 +74,7 @@ type Laid<'a> = (
 );
 
 /// Counts the input that the window has now handled, and notes whether it draws again.
-fn hear(
+fn count_input(
     mut report: ResMut<Report>,
     mut keys: MessageReader<KeyboardInput>,
     mut buttons: MessageReader<MouseButtonInput>,
