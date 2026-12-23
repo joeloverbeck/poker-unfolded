@@ -136,28 +136,33 @@ fn the_rivers_examples_do_not_tell_what_a_rival_holds() {
 }
 
 /// Fails if Help offers any example now.
+#[track_caller]
 fn silent(evening: &Evening) {
     let help = Help::of(&view_of(evening));
     assert_eq!(words::could_change(&help), None);
 }
 
 /// Key, "If A folds instead": "After disclosure A's current help can explain B's win", so what
-/// a rival could hold is no longer open. `play.md`: "An unshown hand stays unshown", and a hand
-/// that everyone folded to A leaves no rival in it.
+/// a rival could hold is no longer open.
 #[test]
-fn once_the_cards_are_shown_or_everyone_else_folds_no_holding_is_named() {
+fn once_the_cards_are_shown_no_holding_is_named() {
     let mut bet_80 = at_88_then(Action::Call);
     play(&mut bet_80, &[Action::Bet { to: 80 }, Action::Call]);
     silent(&bet_80);
     silent(&at_88_then(Action::Fold));
+}
 
-    let mut won_on_the_river = table_of([200, 32, 100, 200], DEAL, BOARD);
-    play(&mut won_on_the_river, &TO_THE_FLOP);
-    play(&mut won_on_the_river, &[Action::Check; 8]);
-    assert_eq!(view_of(&won_on_the_river).board.len(), 5);
-    play(&mut won_on_the_river, &[Action::Bet { to: 20 }]);
-    play(&mut won_on_the_river, &[Action::Fold; 3]);
-    silent(&won_on_the_river);
+/// #47: the part is gone "when everyone else has folded". No rival is left in the hand to hold
+/// anything against A.
+#[test]
+fn once_everyone_else_has_folded_on_the_river_no_holding_is_named() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &[Action::Check; 8]);
+    assert_eq!(view_of(&evening).board.len(), 5);
+    play(&mut evening, &[Action::Bet { to: 20 }]);
+    play(&mut evening, &[Action::Fold; 3]);
+    silent(&evening);
 }
 
 /// Folds that end the hand on the flop leave no card to come either, but #47 gives the holdings
