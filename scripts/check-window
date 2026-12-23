@@ -22,6 +22,16 @@ fi
 
 cargo clippy --locked --package poker-window --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
+# One native run plays on the machine at a time. This one takes its turn before its time limits
+# start, so that they count playing and not waiting, and keeps it for both halves. The test is told,
+# or it would wait for this script to end.
+turn=${XDG_RUNTIME_DIR-/tmp}/poker-window-native.lock
+exec {held}>> "$turn"
+if ! flock --nonblock "$held"; then
+    echo "check-window: another native run holds $turn: waiting for it" >&2
+    flock "$held"
+fi
+export POKER_WINDOW_TURN_HELD=yes
 results=()
 failed=false
 # Plays the journeys that the filter names, so many side by side, and keeps what came of them. A
@@ -30,7 +40,8 @@ play() {
     local half=$1 side_by_side=$2 played names result rc=0
     shift 2
     played=$(timeout 1800 cargo test --locked --release --package poker-window --test native -- \
-        --ignored --nocapture --test-threads="$side_by_side" "$@" < /dev/null | tee >(cat >&2)) || rc=$?
+        --ignored --nocapture --test-threads="$side_by_side" "$@" < /dev/null {held}>&- |
+        tee >(cat >&2)) || rc=$?
     # Cargo passes when no test matches. A window that nobody played has shown nothing.
     if ((rc == 0)) && result=$(grep -E '^test result: ok\. [1-9][0-9]* passed' <<< "$played"); then
         results+=("$half: ${result#test result: }")

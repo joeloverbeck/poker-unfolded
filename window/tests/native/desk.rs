@@ -323,8 +323,12 @@ fn differing(one: &RgbImage, other: &RgbImage, area: Area, allowed: u8) -> f32 {
 /// Holds, until this run ends, a lock that every native run on the machine shares. Two runs side
 /// by side can exhaust the memory they share: on 2026-12-21 four windows at the owner's size
 /// beside a build did, and the whole session was stopped. A second run waits here and says why.
+/// `scripts/check-window` already holds the lock when it starts this test, and says so.
 fn one_run_at_a_time() {
     static HELD: OnceLock<File> = OnceLock::new();
+    if std::env::var_os("POKER_WINDOW_TURN_HELD").is_some() {
+        return;
+    }
     HELD.get_or_init(|| {
         let folder = std::env::var_os("XDG_RUNTIME_DIR").map_or("/tmp".into(), PathBuf::from);
         let path = folder.join("poker-window-native.lock");
