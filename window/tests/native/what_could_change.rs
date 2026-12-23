@@ -25,7 +25,7 @@ fn in_help(desk: &mut Desk, screen: &Screen, step: &str, said: &[&str]) -> Read 
     }
     help.keep(desk, step);
     let closed = desk.press(help.last(), "close help");
-    closed.expect_no("WHAT COULD CHANGE");
+    closed.expect_no("YOUR HAND NOW");
     help
 }
 

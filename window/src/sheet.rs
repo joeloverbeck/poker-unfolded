@@ -88,8 +88,8 @@ pub struct HelpColumn {
 #[derive(Component)]
 pub struct HelpScrollbar;
 
-/// The hand, what could change and the choices, in a column that scrolls inside the sheet, and
-/// its scrollbar.
+/// The hand, what could change it or beat it, and the choices, in a column that scrolls inside
+/// the sheet, and its scrollbar.
 fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
     let (x, y, width, height) = COLUMN;
     let shows = Node {
