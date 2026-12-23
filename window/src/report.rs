@@ -1,12 +1,15 @@
 //! A plain account of what the window has on show, for the native test: every line of words and
 //! every control, with its rectangle in the window's own pixels. The window writes it to the
-//! file that `--report` names, after each change of its layout, and never without that option. A
-//! line also counts the input that the window has handled, so input that changes nothing on show
-//! changes the report too.
+//! file that `--report` names, after each change of its layout, and never without that option. Its
+//! first lines say what the window has handled: how much input, where the pointer is and whether
+//! the window has the keyboard. So input that changes nothing on show changes the report too.
 //!
 //! The report comes before its picture. Once that is drawn, and the window has not asked to draw
-//! again, the same words are in a file beside it, whose name ends in `.drawn`: while the two
-//! differ, a picture is still to come.
+//! again, the same words are in a file beside it, whose name ends in `.drawn`. While the words
+//! differ, a picture is still to come. A line above them says which of the pictures show them, from
+//! the first to the last so far: a held key has the same picture drawn again and again. It counts
+//! those that the window has handed over since it has its size. That is for whoever reads the
+//! pixels, because a picture that the window has handed over can still be on its way to the screen.
 //!
 //! It is read from the laid-out nodes, so it says what was laid out and where. That the words
 //! are really drawn there is for the pixels to show.
@@ -17,6 +20,7 @@ use std::path::{Path, PathBuf};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
 use bevy::prelude::*;
+use bevy::render::view::ExtractedWindow;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
@@ -35,8 +39,9 @@ struct Report {
     file: PathBuf,
     written: String,
     /// The input that the window has handled since it opened: each press and each release of a
-    /// key or a button of the mouse, without the repeats of a held key, and each message of the
-    /// wheel. A press of a key that is composed into a letter in a field never arrives here.
+    /// button of the mouse, each message of the wheel, and each release of a key. The press of a
+    /// key is left out, because one that is composed into a letter in a field never arrives here.
+    /// It comes before its release.
     inputs: usize,
     /// Whether the window has asked to draw again after the layout at hand.
     again: bool,
@@ -63,6 +68,12 @@ pub fn add(app: &mut App, file: PathBuf) {
 struct Picture {
     report: String,
     file: Option<PathBuf>,
+    /// The size of the last picture that the window handed over, and how many it has handed over
+    /// since it had another.
+    size: UVec2,
+    handed_over: usize,
+    /// Which of them was the first with this report. None while that one is still to come.
+    first: Option<usize>,
 }
 
 type Laid<'a> = (
@@ -81,7 +92,7 @@ fn count_input(
     mut wheel: MessageReader<MouseWheel>,
     mut again: MessageReader<RequestRedraw>,
 ) {
-    let keys = keys.read().filter(|key| !key.repeat).count();
+    let keys = keys.read().filter(|key| !key.state.is_pressed()).count();
     report.inputs += keys + buttons.read().count() + wheel.read().count();
     report.again = again.read().count() > 0;
 }
@@ -95,12 +106,17 @@ fn write(
     sheets: Query<(&ComputedStackIndex, &ComputedNode, &UiGlobalTransform), With<Covers>>,
     mut spans: TextUiReader,
 ) {
+    let pointer = window.physical_cursor_position().unwrap_or(Vec2::NEG_ONE);
     let mut found = format!(
-        "window\t0\t0\t{}\t{}\t{}\ninputs\t0\t0\t0\t0\t{}\n",
+        "window\t0\t0\t{}\t{}\t{}\ninputs\t0\t0\t0\t0\t{}\npointer\t{:.0}\t{:.0}\t0\t0\t\n\
+         keyboard\t0\t0\t0\t0\t{}\n",
         window.physical_width(),
         window.physical_height(),
         window.scale_factor(),
-        report.inputs
+        report.inputs,
+        pointer.x,
+        pointer.y,
+        if window.focused { "here" } else { "elsewhere" },
     );
     let mut shown = Vec::new();
     let mut line = |kind: &str, (node, place, visible, clip, order): Laid, words: &str| {
@@ -161,16 +177,36 @@ fn write(
 /// Takes the report along with the layout that is about to be drawn, unless another picture
 /// follows it at once.
 fn take_along(report: Extract<Res<Report>>, mut picture: ResMut<Picture>) {
-    if !report.again && picture.report != report.written {
-        picture.report.clone_from(&report.written);
-        picture.file = Some(report.file.with_added_extension("drawn"));
+    if report.again {
+        return;
     }
+    if picture.report != report.written {
+        picture.report.clone_from(&report.written);
+        picture.first = None;
+    }
+    picture.file = Some(report.file.with_added_extension("drawn"));
 }
 
-/// Writes the report again, beside itself, once its picture is drawn.
-fn drawn(mut picture: ResMut<Picture>) {
+/// Counts the picture that was just handed over, and writes the report again, beside itself, under
+/// the pictures that show it.
+fn drawn(mut picture: ResMut<Picture>, windows: Query<&ExtractedWindow>) {
+    // Handing a picture over takes it from the window, and leaves the view that it was drawn in.
+    let handed_over = |window: &&ExtractedWindow| {
+        window.swap_chain_texture_view.is_some() && window.swap_chain_texture.is_none()
+    };
+    let Some(window) = windows.iter().find(handed_over) else {
+        return;
+    };
+    let size = UVec2::new(window.physical_width, window.physical_height);
+    if picture.size != size {
+        (picture.size, picture.handed_over, picture.first) = (size, 0, None);
+    }
+    picture.handed_over += 1;
     if let Some(file) = picture.file.take() {
-        keep(&file, &picture.report);
+        let last = picture.handed_over;
+        let first = *picture.first.get_or_insert(last);
+        let pictures = format!("pictures\t0\t0\t0\t0\t{first} to {last}\n");
+        keep(&file, &(pictures + &picture.report));
     }
 }
 

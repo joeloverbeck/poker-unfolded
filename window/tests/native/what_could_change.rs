@@ -327,17 +327,14 @@ fn a_window_that_is_held_up_still_scrolls() {
     let mut desk = Desk::open("a_window_that_is_held_up_still_scrolls", STILLS);
     let flop = to_the_flop(&mut desk);
     let help = desk.press(&flop, "help");
-    desk.hold_up(held_up);
-    let end = desk.wheel(&help, COLUMN, true, TO_THE_END);
+    let end = desk.wheel_held_up(&help, COLUMN, true, TO_THE_END, held_up);
     assert!(end.frame != help.frame, "the wheel scrolls the column");
     // Key, "Turn order and amounts", as in the journey above: the column's last choices.
     end.expect("Then Bram can check or bet 2 to 30");
     // At the column's end a turn changes nothing, however late the window handles it.
-    desk.hold_up(held_up);
-    let further = desk.wheel(&end, COLUMN, true, 5);
+    let further = desk.wheel_held_up(&end, COLUMN, true, 5, held_up);
     assert!(further.frame == end.frame, "the column ends there");
-    desk.hold_up(held_up);
-    let top = desk.wheel(&further, COLUMN, false, TO_THE_END);
+    let top = desk.wheel_held_up(&further, COLUMN, false, TO_THE_END, held_up);
     assert!(top.frame == help.frame, "the wheel brings the column back");
 }
 
