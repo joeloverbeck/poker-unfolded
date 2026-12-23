@@ -58,10 +58,13 @@ For an unfinished interview or a pending spec, see [local handoffs](docs/agents/
 To show that a test fails when what it guards is broken, plant the fault with the family's `plant-fault`, which the example of that name runs at the pinned revision:
 
 ```sh
-cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit src/facts.rs 'OLD TEXT' 'FAULT' -- cargo test --locked
+systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
+    cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit src/help.rs 'OLD TEXT' 'FAULT' -- timeout 300 cargo test --locked
 ```
 
-It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build; `--help` gives the rest. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
+It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
+
+Plant the fault in what is reported or shown, such as `src/help.rs` or `window/src/words/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 
 For a fault that only a native journey can catch, edit the file under `window/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey twice.
 
