@@ -40,8 +40,8 @@ fn both_worked_awards_name_their_pot_and_who_took_it() {
     expect(main, &["main pot, 98", "Bram", "three sixes"]);
 }
 
-/// `house-rules.md`: "When everyone else folds" there is no comparison. Key, "Short cases",
-/// "Fold win": the unmatched chip "comes back" and is no award.
+/// `house-rules.md`: "If all rivals folded, no board completion or showdown is needed". Key,
+/// "Short cases", "Fold win": the unmatched chip "comes back" and is no award.
 #[test]
 fn a_pot_that_nobody_contests_is_explained_by_the_folds() {
     let mut evening = table_of([20, 20, 20, 20], DEAL, BOARD);

@@ -486,7 +486,7 @@ mod tests {
         );
     }
 
-    /// Spec #36: "Pause and review freeze public play." Looking back goes on with nothing and
+    /// Issue #40: "Pause and review freeze public play." Looking back goes on with nothing and
     /// places nothing, and the live moment is as it was left.
     #[test]
     fn looking_back_freezes_play() {
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(table.reading, reading);
     }
 
-    /// Spec #36: "Pause and review freeze public play", and #39: Help suppresses Next and
+    /// Issue #40: "Pause and review freeze public play", and #39: Help suppresses Next and
     /// Space. Nothing goes on or is placed while the table is out of reach.
     #[test]
     fn nothing_goes_on_while_help_covers_the_table() {

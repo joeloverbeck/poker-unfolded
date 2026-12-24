@@ -10,6 +10,6 @@ If the user passes a ticket reference, fetch it (and its spec, if any) from the 
 
 Follow [implementation scope and verification](../../../docs/agents/issue-tracker.md#implementing-a-ticket-or-spec) for code, documents or mixed work. For code, use the [test-first loop](../tdd/SKILL.md) at the agreed boundaries.
 
-Once done, commit your work to the current branch.
+Once done, commit your work to the current branch. When a pull request will follow, draft its text in a scratch file before the review, with a gap for the results of the final checks.
 
-Review the session's commits against repository standards and the requested work in parallel, following the [review criteria](../code-review/SKILL.md) and the owner's subagent instructions. Commit confirmed in-scope fixes on top and verify the final revision. Complete the authorized delivery steps and report what remains open.
+Review the session's commits and that draft against repository standards and the requested work in parallel, following the [review criteria](../code-review/SKILL.md) and the owner's subagent instructions. Commit confirmed in-scope fixes on top, reword an unpushed commit message that failed, correct the draft, and verify the final revision. Complete the authorized delivery steps and report what remains open.

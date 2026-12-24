@@ -167,8 +167,8 @@ fn every_raise_before_the_flop_is_answered() {
     }
 }
 
-/// Author-derived from `house-rules.md`, "adding all remaining chips": Bram has 32 in all, so
-/// calling a raise to 200 puts him all-in. The 168 that nobody can match go back to A.
+/// Author-derived from `house-rules.md`, an all-in "commits every remaining chip": Bram has 32 in
+/// all, so calling a raise to 200 puts him all-in. The 168 that nobody can match go back to A.
 #[test]
 fn a_raise_for_every_chip_runs_the_hand_to_its_end() {
     let mut hand = at_your_decision();

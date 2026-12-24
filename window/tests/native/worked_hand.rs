@@ -15,7 +15,7 @@ fn to_the_decision_at_88(desk: &mut Desk) -> Screen {
     go_on(desk, &called, "Dorn folds.")
 }
 
-/// Key, "Turn order and amounts", "What the member should understand" and "Settlement".
+/// Key, "Turn order and amounts", "The hand as each member can see it" and "Settlement".
 pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
     let flop = to_the_flop(desk);
     flop.expect("Nobody has bet in this round.");
@@ -213,9 +213,9 @@ fn turn_and_river(desk: &mut Desk, call: &Screen) {
     help.keep(desk, "help-at-the-end");
 }
 
-/// Key, "If A folds instead": "178 left and Bram wins 88". `house-rules.md`: a fold gives up
-/// "all later decisions on that hand", and "Each member sees their own private cards, even when
-/// recalling a folded hand."
+/// Key, "If A folds instead": A "retains 178", and Bram wins all 88. `house-rules.md`: a fold
+/// gives up "all later decisions on that hand", and "Each member sees their own private cards,
+/// even when recalling a folded hand."
 pub fn folding_at_88_leaves_a_hand_to_watch(desk: &mut Desk) {
     let decision = to_the_decision_at_88(desk);
     let folded = desk.press(&decision, "fold");
