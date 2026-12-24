@@ -153,9 +153,11 @@ fn changed(change: &Change, now: Category) -> String {
             "The {latest} turned your {} into {}: {moved}.",
             category(before).0.to_lowercase(),
             match now {
-                Category::Straight | Category::Flush | Category::FullHouse => {
-                    a(&category(now).0.to_lowercase())
-                }
+                Category::OnePair
+                | Category::Straight
+                | Category::Flush
+                | Category::FullHouse
+                | Category::StraightFlush => a(&category(now).0.to_lowercase()),
                 _ => category(now).0.to_lowercase(),
             }
         ),

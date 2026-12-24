@@ -334,6 +334,30 @@ fn two_odd_chips_go_one_each_to_the_first_two_after_the_button() {
     expect(pot, &["clockwise after the button"]);
 }
 
+/// Key, "Settlement": A and C tie for the side pot. Author-derived from `house-rules.md`,
+/// "High-hand order", "Equal comparisons through the whole best five tie": the board is the key's
+/// royal flush, so everyone who stays in has it. Dorn acts last on the flop, and folds or checks.
+#[test]
+fn two_who_tie_both_have_the_hand_and_more_all_have_it() {
+    let two = &pots(&called(DEAL))[0];
+    expect(two, &["You and Calla both have two pair, aces and sixes"]);
+
+    let on_the_royal_flush = |dorn: Action, checks_after: usize| {
+        let unused = ["2♥ 3♦", "4♥ 5♣", "6♦ 7♥", "8♦ 9♦"];
+        let mut evening = table_of([20; 4], unused, "A♠ K♠ Q♠ J♠ T♠");
+        play(&mut evening, &TO_THE_FLOP);
+        play(&mut evening, &[Action::Check; 3]);
+        play(&mut evening, &[dorn]);
+        play(&mut evening, &vec![Action::Check; checks_after]);
+        pots(&evening).remove(0)
+    };
+    let three = on_the_royal_flush(Action::Fold, 2 * 3);
+    let have = "all have an ace-high straight flush";
+    expect(&three, &[&format!("You, Bram and Calla {have}")]);
+    let four = on_the_royal_flush(Action::Check, 2 * 4);
+    expect(&four, &[&format!("You, Bram, Calla and Dorn {have}")]);
+}
+
 /// `house-rules.md`, "High-hand order": one pair is "Pair, then three kickers descending", and
 /// "Equal comparisons through the whole best five tie". Author-derived: Calla has an ace and a
 /// nine as well, so on the flop both have A A J 9 6.

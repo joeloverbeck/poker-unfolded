@@ -63,6 +63,32 @@ fn no_private_card_plays_when_the_board_is_the_hand() {
     expect(&account, &["an ace-high straight flush"]);
 }
 
+/// Author-derived from `house-rules.md`, "High-hand order": with 7♣ 8♦, or 7♦ 8♦ for the flush, the
+/// fourth card of each board makes the hand named. The fifth is not on show yet.
+#[test]
+fn the_hand_that_the_turn_makes_is_named_with_its_article() {
+    let turned = |own, board, into| {
+        let (_, account) = said(own, board, 4);
+        expect(&account, &[into]);
+    };
+    let two_suits = |board, into| turned("7♣ 8♦", board, into);
+    two_suits("A♠ K♥ 5♦ 7♠ Q♣", "your high card into a pair:");
+    two_suits("7♠ K♥ 5♦ 8♠ Q♣", "your pair into two pair:");
+    two_suits("7♠ K♥ 5♦ 7♥ Q♣", "your pair into three of a kind:");
+    two_suits("5♠ 6♥ K♦ 9♥ Q♣", "your high card into a straight:");
+    turned("7♦ 8♦", "A♦ K♦ 5♠ 9♦ Q♣", "your high card into a flush:");
+    two_suits("7♠ 7♥ 5♦ 8♠ Q♣", "your three of a kind into a full house:");
+    let four_sevens = "your three of a kind into four of a kind:";
+    two_suits("7♠ 7♥ 5♦ 7♦ Q♣", four_sevens);
+}
+
+/// Author-derived from the same place: the ten completes the key's royal flush on the board.
+#[test]
+fn a_straight_flush_that_the_river_makes_is_named_with_its_article() {
+    let (_, account) = said("7♦ 8♦", "A♠ K♠ Q♠ J♠ T♠", 5);
+    expect(&account, &["your high card into a straight flush:"]);
+}
+
 /// Author-derived: a two on the turn is lower than all of A A K J 9.
 #[test]
 fn a_card_that_adds_nothing_is_said_to_change_nothing() {

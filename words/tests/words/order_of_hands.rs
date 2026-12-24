@@ -53,3 +53,11 @@ fn each_category_has_its_name_and_what_makes_it() {
     assert!(!makes(Category::Flush).contains("row"));
     assert!(!makes(Category::OnePair).contains("twice"));
 }
+
+/// `house-rules.md`, "High-hand order": high card compares "All five ranks descending", so where
+/// two hands share their highest card a lower one can decide.
+#[test]
+fn the_highest_cards_decide_between_two_high_cards() {
+    let (_, makes) = words::category(Category::HighCard);
+    assert_eq!(makes, "none of these: the highest cards decide");
+}
