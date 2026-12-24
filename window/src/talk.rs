@@ -9,6 +9,7 @@
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Event, Moment, Seat, View};
@@ -151,7 +152,7 @@ impl Talk {
 
 pub fn add(app: &mut App) {
     app.init_resource::<Talk>();
-    app.add_systems(First, note_the_drawn);
+    app.add_systems(First, note_the_drawn.before(MessageUpdateSystems));
     app.add_observer(scroll);
 }
 

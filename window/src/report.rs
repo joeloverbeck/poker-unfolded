@@ -19,6 +19,8 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use bevy::app::MainScheduleOrder;
+use bevy::ecs::schedule::ScheduleLabel;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
 use bevy::prelude::*;
@@ -26,7 +28,7 @@ use bevy::render::view::ExtractedWindow;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
-use bevy::window::RequestRedraw;
+use bevy::window::{ExitSystems, RequestRedraw};
 
 /// A part of the window that a test names.
 #[derive(Component, Clone, Copy)]
@@ -51,6 +53,10 @@ struct Report {
     again: bool,
 }
 
+/// The schedule after `Last`, which is the last of Bevy's own before the frame is drawn.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct Reporting;
+
 pub fn add(app: &mut App, file: PathBuf) {
     app.insert_resource(Report {
         file,
@@ -59,8 +65,15 @@ pub fn add(app: &mut App, file: PathBuf) {
         inputs: 0,
         again: false,
     });
-    // After all that can ask to draw again.
-    app.add_systems(Last, (count_input, write).chain());
+    // After all that can ask to draw again. When the window loses the keyboard, Bevy lets go of the
+    // keys that were held. It does that after `ExitSystems`, so those count in the next frame.
+    app.add_systems(Last, count_input.before(ExitSystems));
+    // Bevy hands the window's settings on to winit in `Last` as well, by a system that it does not
+    // make public. So the report is written in a schedule of its own, after that one.
+    app.init_schedule(Reporting);
+    let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
+    order.insert_after(Last, Reporting);
+    app.add_systems(Reporting, write);
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);

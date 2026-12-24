@@ -15,7 +15,7 @@ use std::time::Duration;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::tab_navigation::TabIndex;
-use bevy::input_focus::{FocusedInput, InputFocus};
+use bevy::input_focus::{FocusedInput, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle};
 use bevy::ui_widgets::TextInput;
@@ -29,6 +29,7 @@ use crate::art::{self, GREY_LILAC, WHITE};
 use crate::paint::{Parent, at, set};
 use crate::play::Table;
 use crate::report::Control;
+use crate::sheet;
 use crate::talk::Talk;
 
 /// Where the reply is typed, in the still's field.
@@ -60,10 +61,19 @@ struct SpaceKey {
 pub fn add(app: &mut App) {
     app.init_resource::<ReplyOnItsWay>();
     // Before a click can read a sentence in the same frame and bring up one that is not drawn yet.
-    let space = space.after(bevy::input::InputSystems);
+    // Also before Bevy hands the frame's keys to the field that has the keyboard. An Escape among
+    // them takes the keyboard from it, and a Space after that would be typed there and also read a
+    // sentence.
+    let space = space
+        .after(bevy::input::InputSystems)
+        .before(InputFocusSystems::Dispatch);
     app.add_systems(PreUpdate, space.before(crate::pressed));
-    // Edits are applied after the layout, so what this changes is laid out on the next frame.
-    app.add_systems(PostUpdate, send.after(EditableTextSystems));
+    // Edits are applied after the layout, so what this changes is laid out on the next frame. It
+    // comes after Help's column, which is laid out by then too, and before the amount.
+    let send = send
+        .after(EditableTextSystems)
+        .after(sheet::show_the_scrollbar);
+    app.add_systems(PostUpdate, send.before(crate::typed));
 }
 
 /// The reply field and the words it shows while it is empty. They outlive every redrawing of the
