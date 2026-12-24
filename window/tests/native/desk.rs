@@ -773,9 +773,9 @@ impl Desk {
     }
 
     /// Clicks a control, as often as `times`, as a hand does: resting on it, pressing and letting
-    /// go. The window handles each press before the button is let go, as it does for a hand, and
-    /// each click before the next, so a second click meets what the first one drew. The window
-    /// takes quicker clicks too: [`Self::held_up`] sends whole ones that come in one frame.
+    /// go. The window handles each press before the button is let go, so the two never share a
+    /// frame by chance, and each click before the next, so a second click meets what the first one
+    /// drew. The window takes quicker clicks too: [`Self::held_up`] sends whole ones in one frame.
     pub fn click(&mut self, screen: &Screen, name: &str, times: u32) {
         self.approach(screen, name);
         for _ in 0..times {
@@ -786,8 +786,8 @@ impl Desk {
 
     /// Sends the window so many `inputs` by `send`, and waits until it has handled them all, by
     /// its report. The pixels cannot tell: at the end of a panel a turn of the wheel rightly
-    /// changes nothing on show, a press on a button shows nothing before its release, and a number
-    /// shows digit by digit (#52).
+    /// changes nothing on show, a press on a button can show nothing before its release, and a
+    /// number shows digit by digit (#52).
     fn handled(&self, inputs: u32, send: impl FnOnce()) {
         let count = |report: &str| -> u32 {
             let inputs = said(report, "inputs").expect("the report counts the input");

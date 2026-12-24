@@ -6,13 +6,15 @@
 //! and the public history, [`controls`] for the action area, [`talk`] for what is said and
 //! Table Talk, [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or
 //! playing again, and [`sheet`] for Help. [`play`] holds what the owner has set, and what each
-//! press does. [`keys`] holds Space, the reply field and the keyboard's focus.
+//! press does. [`keys`] holds Space, the reply field and the keyboard's focus. The native test has
+//! two of its own: [`report`] for what is on show, and [`orders`] for how the systems run.
 
 mod art;
 mod controls;
 mod keys;
 mod leave;
 mod look_back;
+mod orders;
 mod paint;
 mod pause;
 mod play;
@@ -54,7 +56,7 @@ const USAGE: &str = "usage: poker-window [--report FILE]
 
 Opens the staged hand at The Side Pot. F11 changes between the full screen and a window with a
 title bar. --report writes what is on show to FILE after each change, and again to FILE.drawn once
-it is drawn, for the native test.";
+it is drawn, for the native test. It also ends the program if two systems have no stated order.";
 
 /// How the window was started.
 #[derive(Default)]
@@ -129,7 +131,6 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
             sheet::keep_the_place.before(UiSystems::Layout),
             (
                 sheet::laid_out,
-                // `report` does not notice if this one goes, as `refuse_unstated_orders` says.
                 sheet::show_the_scrollbar.after(VisibilitySystems::VisibilityPropagate),
             )
                 .chain()
@@ -138,6 +139,7 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
     );
     if let Some(file) = options.report {
         report::add(&mut app, file);
+        app.add_plugins(orders::StatedOrders);
     }
     app.run()
 }
