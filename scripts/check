@@ -241,9 +241,9 @@ esac
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
 # The game stands alone. What it is built from is exactly its own package and the shared
-# shuffle, and the staged hand adds only itself. The window's words add only themselves to those,
-# and so do their tests. The game's development tools are more, but nothing in them draws, opens a
-# window or runs a client. This looks at every target and feature.
+# shuffle, and the staged hand adds only itself. The window's sentences add only themselves to
+# those, and so do their tests. The game's development tools are more, but nothing in them draws,
+# opens a window or runs a client. This looks at every target and feature.
 built_from() {
     local tree
     tree=$(cargo tree --locked --package "$1" --all-features --target all --edges "$2" \
@@ -262,12 +262,13 @@ tools=$(built_from poker-unfolded normal,build,dev)
 [[ $staged == 'poker-unfolded staged-hand unfolded-random ' ]] ||
     fail 'the staged hand is built from more than the game'
 [[ $words == 'poker-unfolded poker-words staged-hand unfolded-random ' ]] ||
-    fail "the window's words are built or tested from more than the game and the staged hand"
+    fail "the window's sentences are built or tested from more than the game and the staged hand"
 for package in $tools; do
     case $package in
         unfolded-random|unfolded-dev-tools) ;;
-        poker-window|poker-words|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|\
-        parley|vello*|tokio*|hyper*|reqwest*|ureq*|rustls*)
+        poker-words) fail "the game reaches $package, a client of its own" ;;
+        poker-window|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|parley|vello*|\
+        tokio*|hyper*|reqwest*|ureq*|rustls*)
             fail "the game reaches $package, which draws, plays or connects" ;;
     esac
 done
