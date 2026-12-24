@@ -25,6 +25,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bevy::app::TerminalCtrlCHandlerPlugin;
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::ecs::entity::EntityHashMap;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::PickingSystems;
@@ -36,6 +38,7 @@ use bevy::prelude::*;
 use bevy::text::{
     EditableText, EditableTextFilter, EditableTextSystems, TextCursorStyle, TextEdit,
 };
+use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 use bevy::winit::{UpdateMode, WinitSettings};
@@ -105,23 +108,32 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
     app.add_systems(
         Update,
         (
-            fit,
-            full_screen,
+            (full_screen, fit).chain(),
             redrawn,
             (afresh, talk::hear, draw, set_the_field, keys::keep_focus).chain(),
-            leave,
+            leave
+                .before(set_the_field)
+                .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
         ),
     );
     talk::add(&mut app);
     keys::add(&mut app);
-    app.add_systems(PostUpdate, typed.after(EditableTextSystems));
+    // Once the edits of the frame are in the field, and before Bevy lays out what stands in it.
+    let typed = typed.after(EditableTextSystems);
+    app.add_systems(PostUpdate, typed.before(UiSystems::PostLayout));
     // Help's left column scrolls, and keeps its place while Help is drawn again.
     app.add_observer(sheet::scroll);
     app.add_systems(
         PostUpdate,
         (
-            sheet::keep_the_place.before(bevy::ui::UiSystems::Layout),
-            (sheet::laid_out, sheet::show_the_scrollbar).after(bevy::ui::UiSystems::Layout),
+            sheet::keep_the_place.before(UiSystems::Layout),
+            (
+                sheet::laid_out,
+                // `report` does not notice if this one goes, as `refuse_unstated_orders` says.
+                sheet::show_the_scrollbar.after(VisibilitySystems::VisibilityPropagate),
+            )
+                .chain()
+                .after(UiSystems::Layout),
         ),
     );
     if let Some(file) = options.report {

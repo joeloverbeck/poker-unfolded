@@ -19,6 +19,8 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use bevy::app::MainScheduleOrder;
+use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings, ScheduleLabel, Schedules};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
 use bevy::prelude::*;
@@ -26,7 +28,7 @@ use bevy::render::view::ExtractedWindow;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
-use bevy::window::RequestRedraw;
+use bevy::window::{ExitSystems, RequestRedraw};
 
 /// A part of the window that a test names.
 #[derive(Component, Clone, Copy)]
@@ -51,6 +53,10 @@ struct Report {
     again: bool,
 }
 
+/// The schedule after `Last`, which is the last of Bevy's own in a frame.
+#[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct Reporting;
+
 pub fn add(app: &mut App, file: PathBuf) {
     app.insert_resource(Report {
         file,
@@ -59,12 +65,35 @@ pub fn add(app: &mut App, file: PathBuf) {
         inputs: 0,
         again: false,
     });
-    // After all that can ask to draw again.
-    app.add_systems(Last, (count_input, write).chain());
+    // After all that can ask to draw again. When the window loses the keyboard, Bevy lets go of the
+    // keys that were held. It does that after `ExitSystems`, so those count in the next frame.
+    app.add_systems(Last, count_input.before(ExitSystems));
+    // Bevy hands the window's settings on to winit in `Last` as well, by a system that it does not
+    // make public. So the report is written in a schedule of its own, after that one.
+    app.init_schedule(Reporting);
+    let mut schedules = app.world_mut().resource_mut::<MainScheduleOrder>();
+    schedules.insert_after(Last, Reporting);
+    app.add_systems(Reporting, write);
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);
     drawing.add_systems(Render, drawn.in_set(RenderSystems::Cleanup));
+    refuse_unstated_orders(drawing.world_mut());
+    refuse_unstated_orders(app.world_mut());
+}
+
+/// Ends the program as it starts if two systems of a world use the same thing and nothing says
+/// which of them comes first. Bevy would pick one, and a later change could turn that round without
+/// a sign. The README says how to see the names of the two. A pair that only the sync points which
+/// Bevy adds by itself put in order passes, because Bevy takes that for a stated order.
+fn refuse_unstated_orders(world: &mut World) {
+    for (_, schedule) in world.resource_mut::<Schedules>().iter_mut() {
+        let settings = ScheduleBuildSettings {
+            ambiguity_detection: LogLevel::Error,
+            ..schedule.get_build_settings()
+        };
+        schedule.set_build_settings(settings);
+    }
 }
 
 /// In the world that draws, the report of the picture being drawn, and the pictures that the window
