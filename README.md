@@ -114,7 +114,7 @@ systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OO
     -- timeout 300 cargo test --locked
 ```
 
-The tests run once on the unchanged code and once for each fault, which is planted by itself. A fault that is missed does not stop the others. The last lines give each fault's outcome with the first test that failed, and the command exits 0 only when every fault is caught, or missed although marked. `--expect-missed` and a name mark a fault that these tests are known not to see. With `--fault`, `--receipt` names a folder that must not exist yet, and puts a receipt and a log for each fault there. Faults that need different tests need a run for each command.
+The tests run once on the unchanged code and once for each fault, which is planted by itself. A fault that is missed does not stop the others. The last lines give each fault's outcome with the first test that failed, and the command exits 0 only when every fault is caught, or missed as marked. `--expect-missed` and a name mark a fault that these tests are known not to see. With `--fault`, `--receipt` names a folder that must not exist yet, and puts a receipt and a log for each fault there. Faults that need different tests need a run for each command.
 
 Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 
