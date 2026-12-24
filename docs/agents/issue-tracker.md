@@ -12,6 +12,8 @@ Before starting, use merged pull requests to count the work items completed sinc
 
 The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. A ticket and its follow-up count as one work item only for an allocation where the owner has said so. Propose that counting again for each new allocation.
 
+When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
+
 Verify the deliverable the owner selected. Run `scripts/check` on the final candidate.
 
 - **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out.
@@ -83,7 +85,7 @@ Create a GitHub issue when the owner authorizes publication.
 
 Confirm the target repository and check for an existing issue before creating one.
 
-**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
+**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Check each sentence that says *only*, *every* or *no other* against the run or search that shows it. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
 
 If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
 
