@@ -5,16 +5,13 @@ use poker_words as words;
 use staged_hand::{Next, StagedHand};
 
 use super::support::{
-    BOARD, DEAL, TO_88, TO_THE_FLOP, expect, plain, play, seated, table_of, view_of, views,
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, expect, plain, play, seated,
+    table_of, view_of, views,
 };
 
-/// The key's line with these actions from A's decision at 88 on: A's view at every moment.
-fn worked(from_88: &[Action]) -> Vec<View> {
-    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &TO_88);
-    play(&mut evening, from_88);
-    views(&evening)
+/// The key's worked hand to its end: A's view at every moment.
+fn worked() -> Vec<View> {
+    views(&at_88_then(DEAL, &TO_THE_RIVER_BY_80))
 }
 
 /// What the hand waits for at this moment of a hand that goes on.
@@ -29,16 +26,16 @@ fn latest(view: &View) -> String {
 }
 
 /// Key, "Complete diagnostic deal": "D has the button, A the small blind and B the big blind",
-/// so C is first and A gets the first card. Key, "Turn order and amounts": B "may check", and
-/// "Checks and calls finish preflop". `house-rules.md`, "The button and deal": "deal one
-/// face-down card per member in clockwise order, then another in the same order", and "burn one
-/// concealed card, deal the three flop cards together".
+/// so C is first and A gets the first card. Key, "Turn order and amounts": D "has 0 committed, owes
+/// 2", B "may check", and "Checks and calls finish preflop". `house-rules.md`, "The button and
+/// deal": "deal one face-down card per member in clockwise order, then another in the same order",
+/// and "burn one concealed card, deal the three flop cards together".
 #[test]
-fn before_the_flop_the_hand_says_who_posts_who_is_first_and_who_may_check() {
+fn up_to_the_flop_the_hand_says_what_it_waits_for_and_what_was_dealt() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     play(&mut evening, &TO_THE_FLOP);
     let views = views(&evening);
-    let [start, small, big, _calla, _dorn, you, bram, flop] = &views[..] else {
+    let [start, small, big, calla, _dorn, you, bram, flop] = &views[..] else {
         panic!("two blinds, four actions and the flop: {views:#?}");
     };
     expect(&waits(start), &["The two blinds come first"]);
@@ -50,6 +47,10 @@ fn before_the_flop_the_hand_says_who_posts_who_is_first_and_who_may_check() {
     expect(
         &waits(big),
         &["Calla decides first, being next after the big blind"],
+    );
+    expect(
+        &waits(calla),
+        &["Dorn decides", "asks for 2", "Dorn has 0 in"],
     );
     expect(&waits(you), &["Bram decides, with nothing to add"]);
     expect(
@@ -70,7 +71,7 @@ fn before_the_flop_the_hand_says_who_posts_who_is_first_and_who_may_check() {
 /// hand": "Resolve the highest side pot first, working down to the main pot."
 #[test]
 fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
-    let called = worked(&[Action::Call, Action::Bet { to: 80 }, Action::Call]);
+    let called = worked();
     let [.., matched, returned, _river, shown, side, _main] = &called[..] else {
         panic!("the hand is over: {called:#?}");
     };
@@ -88,7 +89,7 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
     );
     expect(&waits(side), &["The next pot is awarded next"]);
     // Key, "If A folds instead": "forming one pot of 88".
-    let folded = worked(&[Action::Fold]);
+    let folded = views(&at_88_then(DEAL, &[Action::Fold]));
     let [.., shown, _awarded] = &folded[..] else {
         panic!("the hand is over: {folded:#?}");
     };
@@ -99,7 +100,7 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
 /// on the turn. Key, "Settlement": the awards of 136 and 98 are all of the 234.
 #[test]
 fn the_middle_says_when_its_chips_came_in_and_when_they_are_gone() {
-    let called = worked(&[Action::Call, Action::Bet { to: 80 }, Action::Call]);
+    let called = worked();
     let sources = |view| plain(&words::pot_sources(view));
     let bet = called.iter().find(|view| view.pot.total() == 178);
     expect(&sources(bet.expect("A bets 80")), &["98 earlier + 80 now"]);
@@ -113,7 +114,7 @@ fn the_middle_says_when_its_chips_came_in_and_when_they_are_gone() {
 /// Key, "Settlement", the column "Final": 168, 98, 68 and 198.
 #[test]
 fn the_closing_stacks_say_what_each_member_ends_with() {
-    let called = worked(&[Action::Call, Action::Bet { to: 80 }, Action::Call]);
+    let called = worked();
     let end = called.last().expect("a whole hand");
     let said = words::closing_stacks(end).expect("the hand is settled");
     expect(
@@ -128,7 +129,7 @@ fn the_closing_stacks_say_what_each_member_ends_with() {
 }
 
 /// Key, "Short cases", "Top-up, rebuy and departure": a member with 200 "falls to 37 and pays 163
-/// to top up to 200". Author-derived: Bram's two kings take the 163 from A.
+/// to top up to 200". How A comes to lose the 163, to Bram's three kings, is this test's own.
 #[test]
 fn a_top_up_says_who_buys_how_many_chips() {
     let members = [(Seat::A, 200, "A♣ Q♦"), (Seat::B, 200, "K♥ K♦")];

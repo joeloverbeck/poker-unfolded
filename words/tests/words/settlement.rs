@@ -6,7 +6,8 @@ use poker_unfolded::{Action, Evening, Event, Help, Seat};
 use poker_words as words;
 
 use super::support::{
-    BOARD, DEAL, TO_88, TO_THE_FLOP, expect, opening, plain, play, seated, table_of, view_of,
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, expect, opening, plain, play, seated,
+    table_of, view_of,
 };
 
 /// Key, "Complete diagnostic deal": "In one variant replace B's cards with Q♥ 5♥, in the other
@@ -16,21 +17,12 @@ const DORN_OTHERWISE: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "Q♣ 
 
 /// The key's line with this deal: A calls at 88, bets 80 on the turn and Calla calls all-in.
 fn called(deal: [&str; 4]) -> Evening {
-    let mut evening = table_of([200, 32, 100, 200], deal, BOARD);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &TO_88);
-    play(&mut evening, &[Action::Call]);
-    play(&mut evening, &[Action::Bet { to: 80 }, Action::Call]);
-    evening
+    at_88_then(deal, &TO_THE_RIVER_BY_80)
 }
 
 /// Key, "If A folds instead".
 fn folded(deal: [&str; 4]) -> Evening {
-    let mut evening = table_of([200, 32, 100, 200], deal, BOARD);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &TO_88);
-    play(&mut evening, &[Action::Fold]);
-    evening
+    at_88_then(deal, &[Action::Fold])
 }
 
 /// Every pot as the window explains it, in the order it was awarded.
@@ -277,6 +269,7 @@ fn a_win_by_folds_compares_nothing() {
         panic!("one pot");
     };
     expect(pot, &["2 to Bram", "everyone else folded"]);
+    expect(pot, &["Only Bram could win it"]);
     assert!(!pot.contains("beat"), "no comparison: {pot}");
     assert!(compared(&evening).is_empty(), "no cards shown");
     expect(
@@ -312,7 +305,7 @@ fn a_pot_that_only_you_could_win_compares_no_hands() {
 
 /// `house-rules.md`, "Ending the hand": "Split a tied pot equally in whole chips, with any
 /// leftovers awarded one apiece to tied winners clockwise after the button". Author-derived: the
-/// board is the key's royal flush, and Dorn, with the button, folds after four calls of 2. The 8
+/// board is the key's royal flush, and Dorn, with the button, folds once all four have 2 in. The 8
 /// give three members 2 each and leave 2 chips, for the first two after Dorn.
 #[test]
 fn two_odd_chips_go_one_each_to_the_first_two_after_the_button() {

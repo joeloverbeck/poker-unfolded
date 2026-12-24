@@ -1,18 +1,19 @@
 //! Two private cards on their own.
 
-use poker_unfolded::Help;
+use poker_unfolded::{Evening, Help};
 use poker_words as words;
 
 use super::support::{expect, table_of, view_of, views};
 
+/// A hand in which A holds these cards, before anyone acts.
+fn dealt(own: &str) -> Evening {
+    let private_cards = [own, "7♣ 2♦", "4♣ 5♣", "8♣ T♦"];
+    table_of([200; 4], private_cards, "3♠ 4♠ 5♠ J♠ K♠")
+}
+
 /// Everything the window says about two private cards before the flop.
 fn said(own: &str) -> String {
-    let evening = table_of(
-        [200, 200, 200, 200],
-        [own, "7♣ 2♦", "4♣ 5♣", "8♣ T♦"],
-        "3♠ 4♠ 5♠ J♠ K♠",
-    );
-    let help = Help::of(&view_of(&evening));
+    let help = Help::of(&view_of(&dealt(own)));
     let parts = [
         words::hand_name(&help),
         words::hand_line(&help),
@@ -71,15 +72,11 @@ fn two_hearts_are_said_to_be_hearts_and_no_flush_yet() {
     assert!(said.contains("no made hand"), "{said}");
 }
 
-/// `house-rules.md`, "The button and deal": "Post blinds before exposing private cards."
+/// Author-derived from `house-rules.md`, "The button and deal": "Post blinds before exposing
+/// private cards."
 #[test]
 fn until_both_blinds_are_posted_you_are_told_that_your_cards_come_then() {
-    let evening = table_of(
-        [200; 4],
-        ["A♣ 9♦", "7♣ 2♦", "4♣ 5♣", "8♣ T♦"],
-        "3♠ 4♠ 5♠ J♠ K♠",
-    );
-    let views = views(&evening);
+    let views = views(&dealt("A♣ 9♦"));
     let [no_blind, small_blind, _both] = &views[..] else {
         panic!("two blinds: {views:#?}");
     };

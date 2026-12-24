@@ -5,24 +5,13 @@ use poker_unfolded::{Action, Evening, Help, Seat};
 use poker_words as words;
 
 use super::support::{
-    BOARD, DEAL, TO_88, TO_THE_FLOP, checked_down, plain, play, seated, table_of,
-    view_after_your_fold, view_of, view_with_a_board_of,
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, plain, play, seated,
+    table_of, view_after_your_fold, view_of, view_with_a_board_of,
 };
 
 /// From A's decision at 88 to the river, where A decides again: A calls and checks the turn, and
 /// so does Calla.
 const TO_THE_RIVER_DECISION: [Action; 3] = [Action::Call, Action::Check, Action::Check];
-/// The same, but A bets 80 on the turn and Calla calls all-in. Nobody can bet any more.
-const TO_THE_RIVER_BY_80: [Action; 3] = [Action::Call, Action::Bet { to: 80 }, Action::Call];
-
-/// The key's line up to A's decision at 88 with these private cards, and then these actions.
-fn at_88_then(own: [&str; 4], actions: &[Action]) -> Evening {
-    let mut evening = table_of([200, 32, 100, 200], own, BOARD);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &TO_88);
-    play(&mut evening, actions);
-    evening
-}
 
 /// Every example that Help offers while the board has this many cards.
 fn examples(evening: &Evening, cards: usize) -> Vec<String> {
@@ -244,9 +233,9 @@ fn after_a_fold_help_still_names_the_holdings_that_beat_your_cards() {
     one_says(&turn, &["straight", "a queen and a ten"]);
 }
 
-/// Author-derived from `house-rules.md`, "High-hand order": A's cards are still two aces after
-/// the fold, and one more makes "Three matching ranks". "Fold gives up eligibility for every
-/// pot", so no card wins one.
+/// Author-derived from `house-rules.md`. "High-hand order": A's cards are still two aces after the
+/// fold, and one more makes "Three matching ranks". "Betting decisions": "Fold gives up
+/// eligibility for every pot", so no card wins one.
 #[test]
 fn after_a_fold_help_says_what_a_card_would_still_make_of_your_cards() {
     let evening = at_88_then(DEAL, &[Action::Fold]);
@@ -262,8 +251,9 @@ fn after_a_fold_help_says_what_a_card_would_still_make_of_your_cards() {
 }
 
 /// Key, "Settlement": "On the turn the private nine and eight were the first difference after
-/// the aces, king and jack." Author-derived: with a queen on the river A has A A K Q J, and so has
-/// an ace with a two, which A's nine beat before. A ten makes the straight A K Q J T with it.
+/// the aces, king and jack." Author-derived from `house-rules.md`, "High-hand order": with a queen
+/// on the river A has A A K Q J, and so has an ace with a two, which A's nine beat before. A ten
+/// makes the straight A K Q J T with it.
 #[test]
 fn a_card_that_replaces_your_side_card_is_said_to_cost_you_the_lead_it_gave() {
     let turn = examples(&checked_down("A♣ 9♦", BOARD), 4);

@@ -9,8 +9,9 @@ pub const EVERYONE: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 pub const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
 pub const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 
-/// The key's line, "Turn order and amounts": three calls and Bram's check, and then the flop up
-/// to A's decision at 88.
+/// The key's line, "Turn order and amounts": three calls and Bram's check, then the flop up to A's
+/// decision at 88, and then A's call, a bet of 80 on the turn and Calla's all-in call. Nobody can
+/// bet any more.
 pub const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
 pub const TO_88: [Action; 4] = [
     Action::Bet { to: 20 },
@@ -18,6 +19,7 @@ pub const TO_88: [Action; 4] = [
     Action::Call,
     Action::Fold,
 ];
+pub const TO_THE_RIVER_BY_80: [Action; 3] = [Action::Call, Action::Bet { to: 80 }, Action::Call];
 
 /// Cards written as "A♣ 9♦".
 fn cards<const N: usize>(written: &str) -> [Card; N] {
@@ -117,8 +119,17 @@ pub fn play(evening: &mut Evening, actions: &[Action]) {
     }
 }
 
-/// A hand in which A holds these cards and everyone checks to the end. The rivals hold the lowest
-/// cards that no test here gives to A or to the board.
+/// The key's line up to A's decision at 88 with these private cards, and then these actions.
+pub fn at_88_then(own: [&str; 4], actions: &[Action]) -> Evening {
+    let mut evening = table_of([200, 32, 100, 200], own, BOARD);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &TO_88);
+    play(&mut evening, actions);
+    evening
+}
+
+/// A hand in which A holds these cards and everyone checks to the end. The rivals hold low cards,
+/// which neither A nor the board can have then.
 pub fn checked_down(own: &str, board: &str) -> Evening {
     let mut evening = table_of([200; 4], [own, "2♥ 3♥", "2♣ 3♣", "4♥ 4♣"], board);
     play(&mut evening, &TO_THE_FLOP);

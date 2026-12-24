@@ -49,8 +49,7 @@ fn waiting(evening: &Evening) -> String {
 #[test]
 fn while_others_decide_help_names_each_decision_still_to_come() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
-    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
-    play(&mut evening, &before_the_flop);
+    play(&mut evening, &TO_THE_FLOP);
     play(
         &mut evening,
         &[Action::Bet { to: 20 }, Action::Raise { to: 30 }],
@@ -83,16 +82,9 @@ fn while_others_decide_help_names_each_decision_still_to_come() {
 #[test]
 fn each_size_of_a_bet_names_what_calla_could_do_after_it() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
-    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
-    play(&mut evening, &before_the_flop);
-    let flop = [
-        Action::Bet { to: 20 },
-        Action::Raise { to: 30 },
-        Action::Call,
-        Action::Fold,
-        Action::Call,
-    ];
-    play(&mut evening, &flop);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &TO_88);
+    play(&mut evening, &[Action::Call]);
     expect(
         &said(&evening, "Bet", Some(20)),
         &["Then Calla can call 20 or raise to 40 to 68."],
@@ -115,8 +107,7 @@ fn each_size_of_a_bet_names_what_calla_could_do_after_it() {
 #[test]
 fn at_your_own_decision_help_names_everyone_still_to_decide_starting_with_you() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
-    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
-    play(&mut evening, &before_the_flop);
+    play(&mut evening, &TO_THE_FLOP);
     let (situation, _) = at_your_decision(&evening, None);
     expect(
         &plain(&situation),
@@ -144,8 +135,7 @@ fn a_fold_that_leaves_one_member_says_who_takes_the_chips() {
 #[test]
 fn a_raise_names_what_is_in_what_it_adds_and_what_is_left() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
-    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
-    play(&mut evening, &before_the_flop);
+    play(&mut evening, &TO_THE_FLOP);
     let flop = [
         Action::Check,
         Action::Check,
@@ -186,7 +176,8 @@ fn an_all_in_call_names_the_pot_and_who_can_still_add_to_it() {
 
 /// Author-derived: Bram raises to 30 and everyone else folds. A has the big blind and 20 in all.
 /// The pot is 20 from each and Calla's nothing and Dorn's small blind of 1, which is 41, and 10
-/// of Bram's have nobody to match them.
+/// of Bram's have nobody to match them. `house-rules.md`, "Betting decisions": a raise "increases
+/// the price", and A's 20 do not reach the 30.
 #[test]
 fn an_all_in_call_names_the_chips_that_would_go_back_at_once() {
     let mut evening = with_the_button_at(Seat::C, [20, 32, 100, 200], DEAL, BOARD);
@@ -222,8 +213,7 @@ fn no_raise_is_open_when_every_rival_is_all_in() {
 #[test]
 fn a_short_opening_bet_of_1_leaves_the_raise_closed_with_its_numbers() {
     let mut evening = table_of([52, 3, 52, 52], DEAL, BOARD);
-    let before_the_flop = [Action::Call, Action::Call, Action::Call, Action::Check];
-    play(&mut evening, &before_the_flop);
+    play(&mut evening, &TO_THE_FLOP);
     let one = Action::Bet { to: 1 };
     play(
         &mut evening,
@@ -235,6 +225,9 @@ fn a_short_opening_bet_of_1_leaves_the_raise_closed_with_its_numbers() {
 
 /// Key, "Turn order and amounts": "After A bets 20, B has 30 and can fold, call 20 (10 left), or
 /// raise all-in to 30." Here A sits in Bram's place with his 32 chips, and Dorn bets the 20.
+/// Author-derived from `house-rules.md`, "Betting decisions": "A raise **to** a total sets the
+/// resulting round target." With 3 chips, of which the small blind of 1 is in, the only raise is
+/// to 3 and adds 2.
 #[test]
 fn a_raise_that_only_the_whole_stack_makes_names_that_one_total() {
     let mut evening = with_the_button_at(Seat::C, [32, 100, 200, 200], DEAL, BOARD);
@@ -243,6 +236,11 @@ fn a_raise_that_only_the_whole_stack_makes_names_that_one_total() {
     let raise = said(&evening, "Raise", None);
     expect(&raise, &["only to 30, your whole stack"]);
     expect(&said(&evening, "Call", None), &["add 20", "keep 10"]);
+
+    let mut evening = table_of([3, 200, 200, 200], DEAL, BOARD);
+    play(&mut evening, &[Action::Call, Action::Call]);
+    let raise = said(&evening, "Raise", Some(3));
+    expect(&raise, &["only to 3, your whole stack", "add 2 to your 1"]);
 }
 
 /// `house-rules.md`: a bet "opens a round with a positive wager" and a raise "increases the
@@ -322,7 +320,7 @@ fn pressed_twice(evening: &mut Evening, action: Action) -> String {
 
 /// Key, "Turn order and amounts": "after a valid call, repeating it cannot subtract 10 again",
 /// and `house-rules.md`, "House action boundary", refuses every "duplicate" alike. Before the
-/// flop A may "raise to 4–200", and on it "bet 2–198".
+/// flop A may "raise to 4–200", and that leaves enough for a bet of 20 on it.
 #[test]
 fn a_second_press_on_a_raise_or_a_bet_is_said_to_count_once() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
@@ -334,11 +332,10 @@ fn a_second_press_on_a_raise_or_a_bet_is_said_to_count_once() {
     expect(&bet, &["Already placed", "Your bet of 20 counts once"]);
 }
 
-/// `house-rules.md`, "House action boundary": "Only a legal commitment at the current decision
-/// changes chips". Author-derived: nobody has a decision before the blinds are posted, and the
-/// hand waits for no action once its pot is awarded.
+/// Author-derived from `house-rules.md`, "House action boundary": "Only a legal commitment at the
+/// current decision changes chips". Before the blinds are posted nobody has one.
 #[test]
-fn an_action_at_no_decision_is_said_to_change_nothing() {
+fn an_action_before_the_blinds_is_said_to_change_nothing() {
     let mut hand = StagedHand::start();
     let early = Submission {
         decision: hand.view().moment,
@@ -347,8 +344,13 @@ fn an_action_at_no_decision_is_said_to_change_nothing() {
     };
     let refusal = hand.submit(early.decision, early.action);
     let said = not_placed(hand.view(), early, refusal.expect_err("no blind yet"));
-    expect(&said, &["Nobody has a decision now", "Nothing changed"]);
+    expect(&said, &["Not placed", "Nobody has a decision now"]);
+    expect(&said, &["Nothing changed"]);
+}
 
+/// Author-derived from the same place: no decision is left once the pot is awarded.
+#[test]
+fn an_action_after_the_hand_is_said_to_change_nothing() {
     let mut evening = table_of([200; 4], DEAL, BOARD);
     play(&mut evening, &[Action::Fold, Action::Fold]);
     let fold = submission(&view_of(&evening), Action::Fold);
@@ -359,6 +361,6 @@ fn an_action_at_no_decision_is_said_to_change_nothing() {
     };
     let refusal = evening.submit(call).expect_err("the hand is over");
     let said = not_placed(&view_of(&evening), call, refusal);
-    expect(&said, &["The hand is not waiting for that"]);
+    expect(&said, &["Not placed", "The hand is not waiting for that"]);
     expect(&said, &["Nothing changed"]);
 }

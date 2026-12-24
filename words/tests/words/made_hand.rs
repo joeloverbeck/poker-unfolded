@@ -84,7 +84,8 @@ fn a_private_card_with_a_twin_on_the_board_is_said_to_be_interchangeable() {
 
 /// Key, "The hand as each member can see it": on the flop A's "pair is the highest pair of the
 /// board ranks", Bram has "Pair 6 6 A J 5", and dealt otherwise "A Q J 6 5 high", which pairs
-/// nothing. Author-derived: two aces make three with the board's ace, and stand above a king.
+/// nothing. Author-derived from `house-rules.md`, "High-hand order": two aces make three with the
+/// board's ace, and no rank is higher. On a board without one they stand above its king.
 #[test]
 fn on_the_flop_the_line_says_how_your_cards_stand_to_the_board() {
     let on_the_flop = |own, board| said(own, board, 3).0;

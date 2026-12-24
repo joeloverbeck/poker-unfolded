@@ -3,7 +3,7 @@
 use poker_unfolded::{Action, Evening, Event};
 use poker_words as words;
 
-use super::support::{BOARD, DEAL, TO_THE_FLOP, expect, plain, play, table_of, view_of};
+use super::support::{BOARD, DEAL, TO_88, TO_THE_FLOP, expect, plain, play, table_of, view_of};
 
 /// The last public events, as many as asked, each in the window's words.
 fn last_words(evening: &Evening, events: usize) -> Vec<String> {
@@ -20,14 +20,8 @@ fn last_words(evening: &Evening, events: usize) -> Vec<String> {
 fn both_worked_awards_name_their_pot_and_who_took_it() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     play(&mut evening, &TO_THE_FLOP);
-    let flop = [
-        Action::Bet { to: 20 },
-        Action::Raise { to: 30 },
-        Action::Call,
-        Action::Fold,
-        Action::Call,
-    ];
-    play(&mut evening, &flop);
+    play(&mut evening, &TO_88);
+    play(&mut evening, &[Action::Call]);
     play(&mut evening, &[Action::Bet { to: 80 }, Action::Call]);
     let [side, main] = &last_words(&evening, 2)[..] else {
         panic!("two awards");
