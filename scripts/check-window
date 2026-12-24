@@ -60,7 +60,7 @@ play() {
     results+=("$half: $result${names:+: ${names//$'\n'/, }}")
 }
 # A window at the owner's size takes about four times the memory of one at the still's, and a
-# journey that compares two deals opens two windows, as does the one that pairs inputs.
+# journey that compares two deals opens two windows, as does each that sends presses in one frame.
 play "the still's size" "${POKER_WINDOW_JOURNEYS:-6}" --skip at_the_owners_size::
 play "the owner's size" "${POKER_WINDOW_OWNERS_JOURNEYS:-3}" at_the_owners_size::
 results+=("$SECONDS s in all, with any building and any wait for another run")

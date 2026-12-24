@@ -29,11 +29,14 @@ fn main() -> ExitCode {
 }
 
 fn hand(name: &str) -> Option<StagedHand> {
-    // The worked hand once A has bet 20 on the flop, and so many public events after that.
+    // The worked hand at A's decision on the flop, or once A has bet 20 there, and so many public
+    // events after that.
+    let bet = [Action::Call, Action::Bet { to: 20 }];
     match name {
-        "bet-20" => return Some(after_the_bet(0)),
-        "calla-held-behind-bram" => return Some(after_the_bet(2)),
-        "dorn-held-behind-bram" => return Some(after_the_bet(3)),
+        "the-flop" => return Some(played(&bet[..1], 2)),
+        "bet-20" => return Some(played(&bet, 0)),
+        "calla-held-behind-bram" => return Some(played(&bet, 2)),
+        "dorn-held-behind-bram" => return Some(played(&bet, 3)),
         _ => {}
     }
     let worked = [200, 32, 100, 200];
@@ -84,16 +87,17 @@ fn hand(name: &str) -> Option<StagedHand> {
     Some(StagedHand::with(table, deal, responses).expect("a hand that can be staged"))
 }
 
-/// The worked hand as the owner plays it to their bet of 20 on the flop, and `events` further.
-/// Bram raises all-in and speaks, Calla calls and speaks, and Dorn folds and speaks.
-fn after_the_bet(events: usize) -> StagedHand {
+/// The worked hand as the owner plays it with these `actions`, and `events` further. After a call
+/// Bram checks and the flop comes. After a bet of 20 there Bram raises all-in and speaks, Calla
+/// calls and speaks, and Dorn folds and speaks.
+fn played(actions: &[Action], events: usize) -> StagedHand {
     let mut hand = StagedHand::start();
-    for action in [Action::Call, Action::Bet { to: 20 }] {
+    for action in actions {
         while hand.next() == Next::Continue {
             hand.go_on();
         }
         let decision = hand.view().decision.expect("A decides").moment;
-        hand.submit(decision, action).expect("a legal action");
+        hand.submit(decision, *action).expect("a legal action");
     }
     for _ in 0..events {
         hand.go_on();

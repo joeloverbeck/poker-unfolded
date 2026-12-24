@@ -1,0 +1,296 @@
+//! The staged hand in the window's own app, for the fast tests. Bevy lays the table out, finds what
+//! is under the pointer and fills the fields as it does on a display, but nothing is drawn and no
+//! display is there. What the mouse and the keyboard send is written where Bevy hands on winit's
+//! events. Winit's own key events cannot be made here, so a key held while the window gets the
+//! keyboard is left to the native test, and so is a modified Space.
+
+use std::sync::Arc;
+
+use bevy::app::PluginsState;
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::mouse::MouseButtonInput;
+use bevy::input_focus::{FocusCause, InputFocus};
+use bevy::log::LogPlugin;
+use bevy::prelude::*;
+use bevy::render::RenderPlugin;
+use bevy::render::settings::WgpuSettings;
+use bevy::text::{EditableText, TextEdit};
+use bevy::ui::UiGlobalTransform;
+use bevy::window::{CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowEvent};
+use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
+use poker_unfolded::Action;
+use staged_hand::{Next, StagedHand};
+
+use crate::play::{Press, Table};
+use crate::report::Control;
+use crate::talk::Talk;
+
+// What each of them says first after the bet of 20.
+pub const BRAM: &str = "All of it, then.";
+pub const CALLA: &str = "I\u{2019}ll look.";
+pub const DORN: &str = "I threw away a six, and now the board shows me its twin.";
+
+/// More frames than the window ever asks for after one frame's input.
+const TOO_MANY: usize = 200;
+
+pub struct Played {
+    app: App,
+    window: Entity,
+    /// Where the pointer is once all that is coming has come.
+    pointer: Vec2,
+    /// What comes in the next frame, in this order.
+    coming: Vec<WindowEvent>,
+}
+
+impl Played {
+    pub fn dealt() -> Self {
+        let mut app = App::new();
+        let nothing_drawn = RenderPlugin {
+            render_creation: WgpuSettings {
+                backends: None,
+                ..default()
+            }
+            .into(),
+            ..default()
+        };
+        let plugins = DefaultPlugins.set(crate::own_window()).set(nothing_drawn);
+        app.add_plugins(plugins.disable::<WinitPlugin>().disable::<LogPlugin>());
+        app.add_message::<RawWinitWindowEvent>();
+        crate::set_up(&mut app, Arc::new(StagedHand::start));
+        while app.plugins_state() == PluginsState::Adding {
+            std::thread::yield_now();
+        }
+        app.finish();
+        app.cleanup();
+        let world = app.world_mut();
+        let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+        let window = windows.single(world).expect("the window");
+        let mut hand = Played {
+            app,
+            window,
+            pointer: Vec2::ZERO,
+            coming: Vec::new(),
+        };
+        hand.next();
+        hand.next();
+        hand
+    }
+
+    /// The flop, once A has bet 20 on it.
+    pub fn bet_on_the_flop() -> Self {
+        let mut hand = Played::dealt();
+        hand.go_on();
+        hand.act(Action::Call);
+        hand.go_on();
+        hand.act(Action::Bet { to: 20 });
+        hand
+    }
+
+    // ---- What comes in the next frame ----
+
+    /// The pointer moves to the middle of what `is` finds, unless it is there already.
+    fn point_at(&mut self, what: &str, is: impl Fn(&Control, Option<&Press>) -> bool) {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(
+            &Control,
+            Option<&Press>,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &InheritedVisibility,
+        )>();
+        let mut found = controls
+            .iter(world)
+            .filter(|(control, press, _, _, seen)| seen.get() && is(control, *press));
+        let (_, _, node, place, _) = found
+            .next()
+            .unwrap_or_else(|| panic!("{what} is not on show"));
+        let position = place.translation * node.inverse_scale_factor();
+        if position == self.pointer {
+            return;
+        }
+        self.pointer = position;
+        self.coming.push(WindowEvent::CursorMoved(CursorMoved {
+            window: self.window,
+            position,
+            delta: None,
+        }));
+    }
+
+    pub fn point(&mut self, control: &str) {
+        self.point_at(control, |it, _| it.0 == control);
+    }
+
+    /// The left button goes down, or up, where the pointer is.
+    pub fn button(&mut self, state: ButtonState) {
+        let button = MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window: self.window,
+        };
+        self.coming.push(WindowEvent::MouseButtonInput(button));
+    }
+
+    /// The pointer moves onto a control, and clicks it.
+    pub fn click(&mut self, control: &str) {
+        self.point(control);
+        self.button(ButtonState::Pressed);
+        self.button(ButtonState::Released);
+    }
+
+    pub fn key(&mut self, key_code: KeyCode, logical_key: Key, state: ButtonState) {
+        let text = match &logical_key {
+            Key::Character(text) => Some(text.clone()),
+            Key::Space => Some(" ".into()),
+            _ => None,
+        };
+        let key = KeyboardInput {
+            key_code,
+            logical_key,
+            state,
+            text: text.filter(|_| state.is_pressed()),
+            repeat: false,
+            window: self.window,
+        };
+        self.coming.push(WindowEvent::KeyboardInput(key));
+    }
+
+    /// Words that an input method or a dead key composes.
+    pub fn compose(&mut self, words: &str) {
+        self.coming.push(WindowEvent::Ime(Ime::Commit {
+            window: self.window,
+            value: words.into(),
+        }));
+    }
+
+    /// Taps the keys that type `words`, with Shift around a capital, as a hand does.
+    pub fn keys(&mut self, words: &str) {
+        use ButtonState::{Pressed, Released};
+        for letter in words.chars() {
+            let (code, key) = match letter {
+                ' ' => (KeyCode::Space, Key::Space),
+                '\n' => (KeyCode::Enter, Key::Enter),
+                _ => (KeyCode::KeyA, Key::Character(letter.to_string().into())),
+            };
+            if letter.is_uppercase() {
+                self.key(KeyCode::ShiftLeft, Key::Shift, Pressed);
+            }
+            self.key(code, key.clone(), Pressed);
+            self.key(code, key, Released);
+            if letter.is_uppercase() {
+                self.key(KeyCode::ShiftLeft, Key::Shift, Released);
+            }
+        }
+    }
+
+    pub fn enter(&mut self) {
+        self.keys("\n");
+    }
+
+    // ---- Frames ----
+
+    /// One frame, with all that comes in it. Says whether the window asks for another.
+    pub fn frame(&mut self) -> bool {
+        // As Bevy hands on winit's events: each by its kind, and all of them in their order.
+        let world = self.app.world_mut();
+        for event in self.coming.drain(..) {
+            match event.clone() {
+                WindowEvent::CursorMoved(it) => drop(world.write_message(it)),
+                WindowEvent::MouseButtonInput(it) => drop(world.write_message(it)),
+                WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
+                WindowEvent::Ime(it) => drop(world.write_message(it)),
+                other => panic!("the tests send no {other:?}"),
+            }
+            world.write_message(event);
+        }
+        self.app.update();
+        let world = self.app.world_mut();
+        let asked = world.resource_mut::<Messages<RequestRedraw>>();
+        asked.into_inner().drain().count() > 0
+    }
+
+    /// A frame, and those after it for as long as the window asks for another, as on a display.
+    pub fn next(&mut self) {
+        for _ in 0..TOO_MANY {
+            if !self.frame() {
+                return;
+            }
+        }
+        panic!("the window asks for frame after frame");
+    }
+
+    /// Clicks the control that does `press` so many `times` in one frame, as a hand does that
+    /// presses again in one place.
+    pub fn clicks(&mut self, press: Press, times: usize) {
+        self.point_at(&format!("{press:?}"), |_, it| it == Some(&press));
+        for _ in 0..times {
+            self.button(ButtonState::Pressed);
+            self.button(ButtonState::Released);
+        }
+        self.next();
+    }
+
+    // ---- What a player does ----
+
+    /// Leaves `words` in a field and the keyboard with it.
+    pub fn fill(&mut self, field: &str, words: &str) {
+        let world = self.app.world_mut();
+        let mut fields = world.query::<(Entity, &Control, &mut EditableText)>();
+        let mut fields = fields.iter_mut(world);
+        let (field, _, mut text) = fields.find(|it| it.1.0 == field).expect("the field");
+        // Through the field's own edits, as in `afresh`.
+        text.queue_edit(TextEdit::SelectAll);
+        text.queue_edit(TextEdit::Delete);
+        text.queue_edit(TextEdit::Insert(words.into()));
+        let mut focus = world.resource_mut::<InputFocus>();
+        focus.set(field, FocusCause::Pressed);
+    }
+
+    pub fn act(&mut self, action: Action) {
+        let control = match action {
+            Action::Fold => "fold",
+            Action::Check => "check",
+            Action::Call => "call",
+            Action::Bet { .. } => "bet",
+            Action::Raise { .. } => "raise",
+        };
+        if let Action::Bet { to } | Action::Raise { to } = action {
+            self.fill("amount", &to.to_string());
+            self.next();
+        }
+        self.click(control);
+        self.next();
+    }
+
+    /// A click on Next.
+    pub fn read(&mut self) {
+        self.click("next");
+        self.next();
+    }
+
+    /// Clicks Continue, one a frame, until A decides or the hand is over.
+    pub fn go_on(&mut self) {
+        while self.table().next() == Next::Continue {
+            self.clicks(Press::Continue, 1);
+        }
+    }
+
+    // ---- What came of it ----
+
+    pub fn table(&self) -> &Table {
+        self.app.world().resource()
+    }
+
+    pub fn talk(&self) -> &Talk {
+        self.app.world().resource()
+    }
+
+    /// What stands in a field.
+    pub fn typed_in(&mut self, field: &str) -> String {
+        let world = self.app.world_mut();
+        let mut fields = world.query::<(&Control, &EditableText)>();
+        let mut fields = fields.iter(world);
+        let (_, text) = fields.find(|it| it.0.0 == field).expect("the field");
+        text.value().to_string()
+    }
+}
