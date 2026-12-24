@@ -3,51 +3,33 @@
 //! unfolded-tabletop's own. They read the manifests and `Cargo.lock` as they are, so hosted CI
 //! runs them without building Bevy.
 
+mod files;
+
 use std::path::{Path, PathBuf};
 
+use files::{files_of_the_repository, read, root};
 use unfolded_dev_tools::{bevy_version, shared_pins};
 
 /// The window's Bevy. ADR 0001 of unfolded-tabletop keeps every game on one version.
 const BEVY: &str = "0.20.1";
 
-fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-}
-
 fn lockfile() -> String {
-    std::fs::read_to_string(root().join("Cargo.lock")).expect("Cargo.lock")
+    read("Cargo.lock")
 }
 
-/// Every manifest of the repository that names unfolded-tabletop, outside build output.
-fn manifests(folder: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(folder).expect("a folder") {
-        let path = entry.expect("an entry").path();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if path.is_dir() && !path.is_symlink() {
-            if name != "target" && !name.starts_with('.') {
-                found.extend(manifests(&path));
-            }
-        } else if name == "Cargo.toml" {
-            let text = std::fs::read_to_string(&path).expect("a manifest");
-            if text.to_lowercase().contains(shared_pins::REPOSITORY) {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    found
+/// Every manifest of the repository that names unfolded-tabletop.
+fn manifests() -> Vec<PathBuf> {
+    files_of_the_repository(|path| {
+        path.ends_with("Cargo.toml") && read(path).to_lowercase().contains(shared_pins::REPOSITORY)
+    })
 }
 
 #[test]
 fn every_shared_package_and_the_patch_name_one_full_commit() {
-    let manifests = manifests(root());
-    let named: Vec<&Path> = manifests
-        .iter()
-        .map(|path| path.strip_prefix(root()).expect("a path in the repository"))
-        .collect();
+    let named = manifests();
     let expected = ["Cargo.toml", "window/Cargo.toml"];
     assert_eq!(named, expected.map(Path::new), "the manifests that name it");
+    let manifests: Vec<PathBuf> = named.iter().map(|path| root().join(path)).collect();
     match shared_pins::check_files(&manifests) {
         Ok(summary) => println!("{summary}"),
         Err(failure) => panic!("{failure}"),

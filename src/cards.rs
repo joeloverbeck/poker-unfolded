@@ -37,7 +37,7 @@ pub enum Suit {
 pub struct NotACard(pub String);
 
 /// A card as the rules write it: its rank, with T for ten, and the sign of its suit, such as
-/// "A♣" or "T♦".
+/// `A♣` or `T♦`.
 impl std::str::FromStr for Card {
     type Err = NotACard;
 

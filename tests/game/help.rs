@@ -307,7 +307,8 @@ fn help_says_when_the_board_alone_plays() {
 
 /// The names of hands: the matching ranks, or the highest rank when nothing matches. The first
 /// two are the key's, "The hand as each member can see it". The others are author-derived from
-/// what the table under "High-hand order" compares first. The last is "the five-high" straight.
+/// what the table under "High-hand order" in the rules compares first. The last is their
+/// "five-high" straight.
 #[test]
 fn a_hand_is_named_by_its_matching_ranks_or_its_highest() {
     use Category::*;
@@ -401,7 +402,7 @@ fn help_says_how_the_matching_ranks_stand_on_the_board() {
 /// Key, "The hand as each member can see it": "On the turn K♦ replaces 6♣", "On the river both
 /// shared sixes join A's pair", "The nine and jack drop out", "Everyone can use the sixes", "B
 /// sees the five displaced by the king and then the arrival of a third six, C sees the eight
-/// displaced by the shared sixes and king". Verification: "The two pairs and shared king now
+/// displaced by the shared sixes and king". `verification.md`: "The two pairs and shared king now
 /// play for both of you". B's third six needs B's own six, so not everyone can use it.
 #[test]
 fn help_says_what_the_latest_card_changed() {

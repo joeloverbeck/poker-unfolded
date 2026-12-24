@@ -63,18 +63,20 @@ Issue both sub-agent calls together, wait for both reports, then aggregate them.
 
 The owner's standing choice in Claude Code (2026-12-20) is Opus, by the `opus` alias, at its usual effort for both reviewers. Launch them with that choice and say so. Ask first only to recommend a different model or effort.
 
+Give both the files that the runs behind the text's figures wrote, and the scripts that made them. Tell them to check a figure there instead of repeating its run, because the implementer repeats it after the fixes.
+
 **Standards sub-agent prompt** should include:
 
 - Both diff commands, the commit list, and the pull request's text, drafted or open, when there is one.
 - The list of standards-source files you found in step 3 and the smell baseline from step 3. Give the sub-agent the path to this skill and direct it to read the baseline if it can access the checkout. Otherwise paste the baseline in full.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure was measured on it. Compare each quotation word for word with the source it names. Name each that fails, with the evidence and the smallest correction."
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure stands in the output of a run on it. `tests/quotations.rs` looks up what a Rust comment quotes from a document that it names. Compare every other quotation word for word with its source. Name each that fails, with the evidence and the smallest correction."
 
 **Spec sub-agent prompt** should include:
 
 - Both diff commands, the commit list, and the pull request's text, drafted or open, when there is one.
 - The path or fetched contents of the spec, and the paths of the accepted documents from step 2.
 - Each point of the spec that the implementer holds to be out of reach as written, with the reason. Ask for a way to meet it to the letter. The point goes to the owner only when the reviewer finds none.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item; (e) each sentence or figure the diff can put on the screen for which you cannot name a test that fails when it is wrong; (f) in any pull request text you were given, each claim about the spec that the diff and its evidence do not bear out. Quote the line of the spec or document for each finding, and for (e) the line of the diff."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item; (e) each sentence or figure the diff can put on the screen for which you cannot name a test that fails when it is wrong, and every fault you planted to find out, with its result, the minor ones too; (f) in any pull request text you were given, each claim about the spec that the diff and its evidence do not bear out. Quote the line of the spec or document for each finding, and for (e) the line of the diff."
 
 If there is neither a spec nor an accepted document to compare with, skip the Spec sub-agent and note this in the final report.
 
@@ -85,6 +87,8 @@ Present the two reports under `## Standards` and `## Spec` headings, verbatim or
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 When a fix adds a mechanism, where most only correct what stands there, send its commit back by its hash to the reviewer who raised the finding. They read that commit once, before the merge.
+
+When there is a pull request, send the **Standards** reviewer its final text and the files that the last runs wrote, once those are in. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
 
 ## Why two axes
 

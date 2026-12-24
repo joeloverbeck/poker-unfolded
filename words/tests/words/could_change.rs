@@ -54,7 +54,7 @@ fn every_holding_that_beats_your_cards_now_is_an_example() {
 /// Each made hand that beats A's two pair, aces and sixes with a king, on the river's board, and
 /// the holding that makes it, the strongest first. Two are the key's: "A six in a rival's hand
 /// gives at least three sixes", and "Q and T in a rival's hand could now make a straight", which
-/// the river leaves there. The rest is author-derived from "High-hand order".
+/// the river leaves there. The rest is author-derived from "High-hand order" in the rules.
 const BEATS_ACES_AND_SIXES: [(&str, &str); 11] = [
     ("four sixes", "two sixes"),
     ("full house, aces and sixes", "two aces"),

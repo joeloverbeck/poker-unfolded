@@ -28,7 +28,7 @@ sha256sum --check --quiet --strict <<'RULES' ||
 9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e  docs/rules/worked-answers.md
 d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd  docs/rules/first-hand.md
 RULES
-    fail 'an accepted rule file changed: reconcile the game and its tests with it, then record its digest in scripts/check'
+    fail 'an accepted rule file changed: reconcile the game and its tests with it, then record its digest in scripts/check. To find comments that quote what changed, run cargo test --locked --test quotations'
 
 # Check the four art commands and their read/write scope, then compare the
 # corresponding literal Codex blocks. Unrelated disabled servers stay separate.
