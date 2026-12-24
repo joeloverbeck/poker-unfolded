@@ -25,7 +25,7 @@ Single-context layout with a root `GLOSSARY.md` and `docs/adr/`. See `docs/agent
 
 ### Constitution rules
 
-Run `rule <ID>...` from this checkout (for example `rule PURP-3 WORK-1 EVID-5`). Give each batch of three or four IDs its own tool output. Check for truncation anywhere, even when the last line begins `**End of rules:**` and names every requested ID. Both the full text and that final line are required. If cut off, save that batch to a file and read it in smaller parts. If `rule` is missing, [install it](https://github.com/joeloverbeck/unfolded-tabletop/blob/main/docs/testing.md#constitution-reader).
+Run `rule <ID>...` by itself, with no pipe, from this checkout (for example `rule PURP-3 WORK-1 EVID-5`). Give each batch of three or four IDs its own tool output. Check for truncation anywhere, even when the last line begins `**End of rules:**` and names every requested ID. Both the full text and that final line are required. If cut off, save that batch to a file and read it in smaller parts. If `rule` is missing, [install it](https://github.com/joeloverbeck/unfolded-tabletop/blob/main/docs/testing.md#constitution-reader).
 
 <!-- BEGIN PRINCIPLES-FOR-REPOS BOOTSTRAP 2026-11-28.1 -->
 ## Repository constitution
