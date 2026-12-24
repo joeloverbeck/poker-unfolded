@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -664,7 +664,7 @@ impl Desk {
     }
 
     /// Looks again and again until `look` finds something. Fails with `missing` when that has
-    /// taken too long since `started`, and at once when the program has ended, with the reason.
+    /// taken too long since `started`, and at once when the program has ended.
     fn wait_for<T>(
         &self,
         started: Instant,
@@ -678,9 +678,22 @@ impl Desk {
                 return found;
             }
             if let Some(ended) = ended.expect("the program's state") {
-                panic!("the program ended, {ended}: {}", why_it_ended(&self.log()));
+                panic!("the program ended, {ended}");
             }
             assert!(started.elapsed() < PATIENCE, "{}", missing());
+            std::thread::sleep(EVERY);
+        }
+    }
+
+    /// How the program ended, if it did. A click on a window that is gone can fail a moment before
+    /// its program has ended, so this gives it a second.
+    fn has_ended(&mut self) -> Option<ExitStatus> {
+        let asked = Instant::now();
+        loop {
+            let ended = self.program.get_mut().try_wait().ok().flatten();
+            if ended.is_some() || asked.elapsed() > Duration::from_secs(1) {
+                return ended;
+            }
             std::thread::sleep(EVERY);
         }
     }
@@ -1060,13 +1073,19 @@ impl Desk {
 
 impl Drop for Desk {
     fn drop(&mut self) {
+        let time = self.started.elapsed().as_secs_f32();
         let ended = if std::thread::panicking() {
+            if let Some(ended) = self.has_ended() {
+                eprintln!(
+                    "the program ended, {ended}{}",
+                    for_want_of_memory(&self.log())
+                );
+            }
             eprintln!("the program's log:\n{}", self.log());
             "failed after"
         } else {
             "took"
         };
-        let time = self.started.elapsed().as_secs_f32();
         println!("{}: {}, {ended} {time:.1} s", self.journey, self.size);
         let program = self.program.get_mut();
         let _ = program.kill();
@@ -1104,23 +1123,25 @@ fn reported(line: &str) -> Shown {
     }
 }
 
-/// Why the program ended, from its log. Bevy quits when no memory is left to draw in, which other
-/// windows on the graphics card can cause. So what the card holds now is told as well.
-fn why_it_ended(log: &str) -> String {
-    if !log.contains("Caught rendering error: Out of Memory") {
-        return "its log says why".to_owned();
+/// What to add when the program quit because no memory was left to draw in, by its log. Other
+/// windows can have filled the graphics card, so this says what the card holds now.
+fn for_want_of_memory(log: &str) -> String {
+    if !log.contains("Quitting the application due to OutOfMemory RenderError") {
+        return String::new();
     }
-    let mut card = Command::new("nvidia-smi");
+    let mut card = Command::new("timeout");
     let card = card.args([
+        "5",
+        "nvidia-smi",
         "--query-gpu=memory.used,memory.total",
         "--format=csv,noheader",
     ]);
-    let held = card
-        .output()
-        .map(|it| String::from_utf8_lossy(&it.stdout).trim().to_owned());
-    let held = held.unwrap_or_else(|_| "unknown".to_owned());
+    let held = card.output().map(|it| it.stdout).unwrap_or_default();
+    let held = String::from_utf8_lossy(&held);
+    let held = Some(held.trim()).filter(|it| !it.is_empty());
     format!(
-        "no memory was left to draw in. Play this journey again by itself: only if that fails too \
-         is the window at fault. In use on the graphics card now, and in all: {held}"
+        ": no memory was left to draw in. The README says when to play this journey again. In use \
+         on the graphics card now, and in all: {}",
+        held.unwrap_or("unknown")
     )
 }
