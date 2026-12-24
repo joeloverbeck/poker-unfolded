@@ -40,8 +40,8 @@ fn next(category: Category, ranks: &[Rank], everyone: bool, cards: &[Unseen]) ->
 
 /// Key, "The hand as each member can see it": "An unseen ace with queen could beat it. A nine
 /// could make two pair." The rest of both lists is author-derived from the same board by "High-hand
-/// order". A♣ A♥ J♠ 9♦ 6♣ loses to three of a kind, to two pair, and to an ace with a side card
-/// above the nine. An ace with a nine ties, and so is not listed.
+/// order" in the rules. A♣ A♥ J♠ 9♦ 6♣ loses to three of a kind, to two pair, and to an ace with
+/// a side card above the nine. An ace with a nine ties, and so is not listed.
 /// The last of A's side cards is the six, so every rank between it and the ace that makes no
 /// pair is a higher side card.
 #[test]

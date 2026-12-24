@@ -244,8 +244,8 @@ fn separate_cards_lead_when_none_does_both() {
 }
 
 /// The rules: "Once the river arrives, stop proposing future draws", and after A folds there is
-/// no lead or tie left to lose (key, "If A folds instead": "A has folded, has no wagering choices
-/// or eligibility").
+/// no lead or tie left to lose (the key, "If A folds instead": "A has folded, has no wagering
+/// choices or eligibility").
 #[test]
 fn no_next_card_on_the_river_or_after_a_fold() {
     let called = a_calls(key_deal());

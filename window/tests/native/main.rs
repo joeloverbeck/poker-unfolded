@@ -6,7 +6,7 @@
 //! and at the owner's. The short cases, the presses that come in one frame and the comparisons
 //! of deals run at the still's size.
 //!
-//! Expected numbers cite `docs/rules/worked-answers.md`, the "key", or are labelled
+//! Expected numbers cite `docs/rules/worked-answers.md`, the key, or are labelled
 //! "author-derived" with the rule of `docs/rules/house-rules.md` they follow from. What the
 //! table looks like is compared with the stills that the owner chose. A passing run says that
 //! the window works. How it reads is for the owner to judge.

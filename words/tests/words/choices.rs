@@ -318,9 +318,9 @@ fn pressed_twice(evening: &mut Evening, action: Action) -> String {
     not_placed(&view_of(evening), submission, refusal)
 }
 
-/// Key, "Turn order and amounts": "after a valid call, repeating it cannot subtract 10 again",
-/// and `house-rules.md`, "House action boundary", refuses every "duplicate" alike. Before the
-/// flop A may "raise to 4–200", and that leaves enough for a bet of 20 on it.
+/// Key, "Turn order and amounts": "after a valid call, repeating it cannot subtract 10 again".
+/// Before the flop A may "raise to 4–200", and that leaves enough for a bet of 20 on it.
+/// `house-rules.md`, "House action boundary", refuses every "duplicate" alike.
 #[test]
 fn a_second_press_on_a_raise_or_a_bet_is_said_to_count_once() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
