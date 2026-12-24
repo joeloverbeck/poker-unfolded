@@ -5,22 +5,14 @@
 use poker_unfolded::{Action, Evening, Event, Help, Seat};
 use poker_words as words;
 
-use super::support::{expect, opening, plain, play, seated, table_of, view_of};
+use super::support::{
+    BOARD, DEAL, TO_88, TO_THE_FLOP, expect, opening, plain, play, seated, table_of, view_of,
+};
 
-const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
-const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 /// Key, "Complete diagnostic deal": "In one variant replace B's cards with Q♥ 5♥, in the other
 /// replace D's with Q♣ T♣."
 const BRAM_OTHERWISE: [&str; 4] = ["A♣ 9♦", "Q♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
 const DORN_OTHERWISE: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "Q♣ T♣"];
-
-const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
-const TO_88: [Action; 4] = [
-    Action::Bet { to: 20 },
-    Action::Raise { to: 30 },
-    Action::Call,
-    Action::Fold,
-];
 
 /// The key's line with this deal: A calls at 88, bets 80 on the turn and Calla calls all-in.
 fn called(deal: [&str; 4]) -> Evening {
@@ -132,7 +124,13 @@ fn the_best_fives_shown_are_compared_board_by_board() {
     expect(calla, &["On the river", "exact tie", "A A 6 6 K"]);
     expect(calla, &["the king as the kicker", "shared"]);
     let bram = said.iter().find(|it| it.contains("Bram")).expect("Bram");
-    expect(bram, &["On the river", "Bram has three sixes (6 6 6 A K)"]);
+    expect(
+        bram,
+        &[
+            "On the river",
+            "Bram has three sixes (6 6 6 A K) against your two pair",
+        ],
+    );
     expect(bram, &["three of a kind ranks above two pair"]);
 }
 
@@ -285,4 +283,71 @@ fn a_win_by_folds_compares_nothing() {
         &every_chip(&evening),
         &["1 came back", "end with 19", "ends with 21"],
     );
+}
+
+/// `house-rules.md`, "Ending the hand": "Each pot with one eligible member is awarded to that
+/// member". Author-derived: A and Calla put in 60 each before the flop and Bram his 32, so 28 of
+/// each make a side pot, and Calla folds on the flop.
+#[test]
+fn a_pot_that_only_you_could_win_compares_no_hands() {
+    let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
+    let raised = Action::Raise { to: 60 };
+    play(
+        &mut evening,
+        &[raised, Action::Fold, Action::Call, Action::Call],
+    );
+    play(&mut evening, &[Action::Bet { to: 20 }, Action::Fold]);
+    let side = &pots(&evening)[0];
+    expect(side, &["side pot, 56", "28 from you"]);
+    expect(
+        side,
+        &["28 from Calla, who folded", "Only you could win it"],
+    );
+    expect(
+        side,
+        &["Nobody else could win it, so no hands are compared"],
+    );
+    expect(side, &["56 to you"]);
+}
+
+/// `house-rules.md`, "Ending the hand": "Split a tied pot equally in whole chips, with any
+/// leftovers awarded one apiece to tied winners clockwise after the button". Author-derived: the
+/// board is the key's royal flush, and Dorn, with the button, folds after four calls of 2. The 8
+/// give three members 2 each and leave 2 chips, for the first two after Dorn.
+#[test]
+fn two_odd_chips_go_one_each_to_the_first_two_after_the_button() {
+    let unused = ["2♥ 3♦", "4♥ 5♣", "6♦ 7♥", "8♦ 9♦"];
+    let mut evening = table_of([20; 4], unused, "A♠ K♠ Q♠ J♠ T♠");
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &[Action::Check; 3]);
+    play(&mut evening, &[Action::Fold]);
+    play(&mut evening, &[Action::Check; 6]);
+    let [pot] = &pots(&evening)[..] else {
+        panic!("one pot");
+    };
+    expect(pot, &["pot, 8", "3 to you, 3 to Bram and 2 to Calla"]);
+    expect(
+        pot,
+        &["The odd chips go one each to you and Bram, the first"],
+    );
+    expect(pot, &["clockwise after the button"]);
+}
+
+/// `house-rules.md`, "High-hand order": one pair is "Pair, then three kickers descending", and
+/// "Equal comparisons through the whole best five tie". Author-derived: Calla has an ace and a
+/// nine as well, so on the flop both have A A J 9 6.
+#[test]
+fn a_tie_with_several_side_cards_names_each_of_them() {
+    let twins = ["A♣ 9♦", "6♥ 5♥", "A♦ 9♣", "7♣ 2♠"];
+    let mut evening = table_of([200; 4], twins, BOARD);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &[Action::Check; 12]);
+    let said = compared(&evening);
+    let calla = said.iter().find(|it| it.contains("Calla")).expect("Calla");
+    expect(calla, &["On the flop", "A A J 9 6", "exact tie"]);
+    expect(
+        calla,
+        &["with the jack, the nine and the six as the kickers"],
+    );
+    expect(calla, &["the side cards that could break a tie"]);
 }

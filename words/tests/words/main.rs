@@ -8,7 +8,9 @@
 mod choices;
 mod could_change;
 mod finish;
+mod happening;
 mod made_hand;
+mod order_of_hands;
 mod private_cards;
 mod settlement;
 mod support;

@@ -3,7 +3,7 @@
 use poker_unfolded::{Action, Evening, Event};
 use poker_words as words;
 
-use super::support::{expect, plain, play, table_of, view_of};
+use super::support::{BOARD, DEAL, TO_THE_FLOP, expect, plain, play, table_of, view_of};
 
 /// The last public events, as many as asked, each in the window's words.
 fn last_words(evening: &Evening, events: usize) -> Vec<String> {
@@ -13,10 +13,6 @@ fn last_words(evening: &Evening, events: usize) -> Vec<String> {
     last.map(|event: &Event| plain(&words::happened(&view, event)))
         .collect()
 }
-
-const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
-const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
-const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
 
 /// Key, "Settlement": the side pot of 136 is split 68 and 68, and Bram takes the main pot of 98
 /// with trips.
@@ -37,6 +33,7 @@ fn both_worked_awards_name_their_pot_and_who_took_it() {
         panic!("two awards");
     };
     expect(side, &["side pot, 136", "68 to you", "68 to Calla"]);
+    expect(side, &["split between equal hands"]);
     expect(main, &["main pot, 98", "Bram", "three sixes"]);
 }
 
