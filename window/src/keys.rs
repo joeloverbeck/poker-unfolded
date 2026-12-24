@@ -6,9 +6,9 @@
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
 //!
-//! What Space is doing is read from winit's own key events. Bevy leaves out the press that winit
-//! makes up for a key that is already down when the window gets the keyboard back, and without
-//! it a held key's first repeat would look like a fresh press.
+//! What Space is doing is read from [`Keyed`]. It has the press that winit makes up for a key that is
+//! already down when the window gets the keyboard back, which Bevy leaves out. Without it a held
+//! key's first repeat would look like a fresh press.
 
 use std::time::Duration;
 
@@ -16,15 +16,14 @@ use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusedInput, InputFocus, InputFocusSystems};
+use bevy::picking::PickingSystems;
 use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle};
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
-use bevy::winit::RawWinitWindowEvent;
-use winit::event::{ElementState, WindowEvent};
-use winit::keyboard::{Key as WinitKey, NamedKey};
 
 use crate::Amount;
+use crate::arrivals::Keyed;
 use crate::art::{self, GREY_LILAC, WHITE};
 use crate::paint::{Parent, at, set};
 use crate::play::Table;
@@ -48,26 +47,25 @@ struct Placeholder;
 #[derive(Resource, Default)]
 pub struct ReplyOnItsWay(pub bool);
 
-/// What Space is doing, from winit's own key events.
+/// What Space is doing.
 #[derive(Default)]
 struct SpaceKey {
     down: bool,
     /// A dead key began a character that is not finished yet.
     composing: bool,
-    /// Shift, Control, Alt or Super is held.
-    modified: bool,
 }
 
 pub fn add(app: &mut App) {
     app.init_resource::<ReplyOnItsWay>();
-    // Before a click can read a sentence in the same frame and bring up one that is not drawn yet.
-    // Also before Bevy hands the frame's keys to the field that has the keyboard. An Escape among
-    // them takes the keyboard from it, and a Space after that would be typed there and also read a
-    // sentence.
-    let space = space
-        .after(bevy::input::InputSystems)
-        .before(InputFocusSystems::Dispatch);
+    // Space and Enter count for the field that had the keyboard when they came, and Space for the
+    // sentence on show then. So both are looked at before a click in the same frame moves the
+    // keyboard or brings up another sentence, and Space before an Escape leaves the field.
+    let space = space.before(InputFocusSystems::Dispatch);
     app.add_systems(PreUpdate, space.before(crate::pressed));
+    app.configure_sets(
+        PreUpdate,
+        InputFocusSystems::Dispatch.before(PickingSystems::Hover),
+    );
     // Edits are applied after the layout, so what this changes is laid out on the next frame. It
     // comes after Help's column, which is laid out by then too, and before the amount.
     let send = send
@@ -169,53 +167,42 @@ fn send(
 }
 
 /// Reads the waiting sentence on a fresh press of Space at the table. A press counts for the
-/// sentence that was on show when the frame began, as one on Next does for the sentence it was
-/// drawn for. A slow frame can hold two presses, and the second then reads nothing.
+/// sentence that was on show when it came, as one on Next does. A slow frame can hold two presses,
+/// and the second then reads nothing.
 fn space(
-    mut events: MessageReader<RawWinitWindowEvent>,
+    mut keys: MessageReader<Keyed>,
     mut key: Local<SpaceKey>,
     table: Res<Table>,
     mut talk: ResMut<Talk>,
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
 ) {
-    let shown = talk.on_show();
-    for raw in events.read() {
-        let event = match &raw.event {
-            WindowEvent::ModifiersChanged(modifiers) => {
-                key.modified = !modifiers.state().is_empty();
-                continue;
-            }
-            WindowEvent::KeyboardInput { event, .. } => event,
-            _ => continue,
-        };
-        let pressed = event.state == ElementState::Pressed;
-        if event.logical_key != WinitKey::Named(NamedKey::Space) {
+    for Keyed {
+        input,
+        modified,
+        made_up,
+    } in keys.read()
+    {
+        let pressed = input.state.is_pressed();
+        if input.logical_key != Key::Space {
             if pressed {
-                key.composing = matches!(event.logical_key, WinitKey::Dead(_))
-                    || (key.composing && event.text.is_none());
+                key.composing = matches!(input.logical_key, Key::Dead(_))
+                    || (key.composing && input.text.is_none());
             }
             continue;
         }
-        // A synthetic press is a key already down when the window got the keyboard back.
-        let fresh = pressed && !key.down && !event.repeat;
+        let fresh = pressed && !key.down && !input.repeat;
         key.down = pressed;
-        let composed = key.composing || event.text.as_deref() != Some(" ");
+        let composed = key.composing || input.text.as_deref() != Some(" ");
         if pressed {
             key.composing = false;
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
         let at_the_table = !table.frozen() && !field && !composing;
-        let synthetic = matches!(
-            raw.event,
-            WindowEvent::KeyboardInput {
-                is_synthetic: true,
-                ..
-            }
-        );
-        if fresh && !synthetic && !composed && !key.modified && at_the_table && talk.waits() {
-            talk.read(shown);
+        if fresh && !made_up && !composed && !modified && at_the_table && talk.waits() {
+            let seen = talk.seen();
+            talk.read(seen);
         }
     }
 }

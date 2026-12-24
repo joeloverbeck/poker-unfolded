@@ -3,8 +3,8 @@
 //!
 //! Every journey opens a window on a display of its own and shares nothing with the others, so
 //! they run side by side. The ones that a player can take run at the size of the chosen still
-//! and at the owner's. The short cases, the pairs of inputs that come in one frame and the
-//! comparisons of deals run at the still's size.
+//! and at the owner's. The short cases, the presses that come in one frame and the comparisons
+//! of deals run at the still's size.
 //!
 //! Expected numbers cite `docs/rules/worked-answers.md`, the "key", or are labelled
 //! "author-derived" with the rule of `docs/rules/house-rules.md` they follow from. What the

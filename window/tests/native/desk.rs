@@ -411,12 +411,13 @@ struct Arrived {
     pictures: u32,
 }
 
-/// What a hand does at once: a click on a named part of the window, or a tap of a single key, by
-/// xdotool's name for it.
+/// What a hand does at once: a click on a named part of the window, a tap of a single key, by
+/// xdotool's name for it, or a text that it types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     Click(&'static str),
     Tap(&'static str),
+    Type(&'static str),
 }
 
 /// The program at work, with its window open.
@@ -821,9 +822,14 @@ impl Desk {
     }
 
     fn move_pointer(&self, x: f32, y: f32) {
-        let window = self.window.to_string();
+        self.xdotool(&self.moving((x, y)).each_ref().map(String::as_str));
+    }
+
+    /// What tells xdotool to move the pointer to a place in the window.
+    fn moving(&self, (x, y): (f32, f32)) -> [String; 5] {
         let (across, down) = (x.trunc().to_string(), y.trunc().to_string());
-        self.xdotool(&["mousemove", "--window", &window, &across, &down]);
+        let window = self.window.to_string();
+        ["mousemove".into(), "--window".into(), window, across, down]
     }
 
     /// Turns the mouse's wheel `times` down, or up, over a named part of the window, and gives what
@@ -912,28 +918,36 @@ impl Desk {
 
     /// Sends `inputs` in their order while the window gets no processor time, as on a busy
     /// machine. It learns of all of them at once when it goes on, so they come in one of its
-    /// frames. The pointer rests on the control before that, so every click has to be on the same
-    /// one.
+    /// frames. The pointer rests on the first control before that, and travels to the others in
+    /// the same time.
     pub fn held_up(&mut self, screen: &Screen, inputs: &[Input]) {
-        let mut clicks = inputs.iter().filter(|it| matches!(it, Input::Click(_)));
-        let first = clicks.next();
-        assert!(clicks.all(|it| Some(it) == first), "clicks on two controls");
         self.focus();
-        let mut send = vec![];
+        let mut send: Vec<String> = vec![];
         let mut count = 0;
+        let mut at = None;
         for input in inputs {
-            match input {
+            let words = match input {
                 Input::Click(control) => {
-                    self.approach(screen, control);
-                    send.extend(["mousedown", "1", "mouseup", "1"]);
+                    match at.replace(control) {
+                        None => self.approach(screen, control),
+                        Some(last) if last == control => {}
+                        Some(_) => send.extend(self.moving(screen.area_of(control).middle())),
+                    }
                     count += 2;
+                    ["mousedown", "1", "mouseup", "1"].as_slice()
                 }
                 Input::Tap(key) => {
-                    send.extend(["key", "--delay", "60", key]);
                     count += 1;
+                    &["key", "--delay", "60", key]
                 }
-            }
+                Input::Type(text) => {
+                    count += keys_let_go(text);
+                    &["type", "--delay", "60", "--args", "1", text]
+                }
+            };
+            send.extend(words.iter().map(|it| it.to_string()));
         }
+        let send: Vec<&str> = send.iter().map(String::as_str).collect();
         let program = self.program.borrow().id().to_string();
         self.handled(count, || {
             signal("STOP", &program);
@@ -964,10 +978,7 @@ impl Desk {
 
     /// Types `text` where the keyboard is, with no click first.
     pub fn type_text(&mut self, text: &str) {
-        // A capital takes Shift too. So would a sign such as `?`, which no journey types.
-        let capitals = text.chars().filter(|it| it.is_uppercase()).count();
-        let keys = (text.chars().count() + capitals) as u32;
-        self.handled(keys, || {
+        self.handled(keys_let_go(text), || {
             self.xdotool(&["type", "--delay", "60", "--", text]);
         });
     }
@@ -1090,6 +1101,13 @@ impl Drop for Desk {
         let _ = program.wait();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
+}
+
+/// How many keys are let go while `text` is typed. A capital takes Shift too. So would a sign such
+/// as `?`, which no journey types.
+fn keys_let_go(text: &str) -> u32 {
+    let capitals = text.chars().filter(|it| it.is_uppercase()).count();
+    (text.chars().count() + capitals) as u32
 }
 
 fn signal(name: &str, process: &str) {

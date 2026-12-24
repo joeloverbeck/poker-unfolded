@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use super::desk::Input::{self, Click, Tap};
+use super::desk::Input::{self, Click, Tap, Type};
 use super::desk::{Desk, STILLS, Screen};
 use super::{chosen, expect_like, go_on, place, to_the_flop};
 
@@ -246,13 +246,11 @@ pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
     // Spaces in a reply are text, and so is what is composed there. Sending it answers Dorn.
     desk.click(&third, "reply", 1);
     let typing = desk.after(&third);
-    // No capital follows a space: Bevy's field drops a Space when Shift is down by the end of the
-    // same frame, and a slow frame under the test's load can hold both.
-    desk.type_text("Well folded, my friend");
+    desk.type_text("Well folded, My friend");
     desk.keys(&["dead_acute", "e"]);
     let typed = desk.after(&typing);
     let reply = typed.words_in("reply");
-    assert!(reply.starts_with("Well folded, my friend"), "{reply:?}");
+    assert!(reply.starts_with("Well folded, My friend"), "{reply:?}");
     waiting(&typed, &["nowhere else to be", "3 of 3 "]);
     desk.keep(&typed, "typing-a-reply");
 
@@ -358,84 +356,122 @@ const BRAM: &str = "All of it, then.";
 const CALLA: &str = "I\u{2019}ll look.";
 const DORN: &str = "I threw away a six, and now the board shows me its twin.";
 
-/// Two inputs, a line on show that tells what they did to the hand, all that Table Talk then holds,
-/// and the sentences that wait then, each read with Next.
-type Pair = (
-    [Input; 2],
+/// Inputs that come in one frame, a line on show that tells what they did to the hand, all that
+/// Table Talk then holds, and the sentences that wait then, each read with Next.
+type Together = (
+    &'static [Input],
     &'static str,
     &'static str,
     &'static [&'static str],
 );
 
-/// How many pairs are tried side by side, each in a window of its own. A journey that compares two
-/// deals opens as many.
+/// How many are tried side by side, each in a window of its own. A journey that compares two deals
+/// opens as many.
 const SIDE_BY_SIDE: usize = 2;
 
-/// #61: two inputs that a slow frame holds together lose no line, and put none in Table Talk that
-/// was never on show, apart from the rest of a speech that was.
+/// #61: two inputs that a slow frame holds together put no line in Table Talk that was never on
+/// show, apart from the rest of a speech that was, and lose none that they would not lose one at a
+/// time.
 ///
 /// These are the ordered pairs of Continue, a move, Next, Space and Enter in the reply field, but
-/// for two kinds:
+/// for Continue and a move. The table never shows both. The second can be pressed only once a
+/// later frame has drawn it.
 ///
-/// - **Continue and a move.** The table never shows both. The second can be pressed only once a
-///   later frame has drawn it.
-/// - **Next and Continue, or Next and a move.** The pointer has to travel between the two, and the
-///   window looks for both clicks where it is at the end of the frame. So they come as two clicks
-///   on the second control. Next and then Continue goes on twice, which can still replace a held
-///   line. That is a fault of where a click lands and not of the talk.
-///
-/// While the field has the keyboard, Space is a letter of the reply. A click elsewhere takes the
-/// keyboard from the field, but not from an Enter in the same frame.
+/// The window takes them one after another (#65), but for Space and Enter after a click. Those
+/// count for the sentence that was on show and the reply that was typed when they came. So Space
+/// after Continue reads Bram's line before Dorn's comes, where Next after Continue reads it once
+/// Dorn's has taken the place of Calla's behind it.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn two_inputs_in_one_frame_lose_no_line() {
     let bram = "Bram All of it, then.";
     let bram_and_reply = "Bram All of it, then. You Fine";
-    let nobody_waits: &[Pair] = &[
-        ([CONTINUE, CONTINUE], "Calla calls 30.", "", &[BRAM, CALLA]),
-        ([ENTER, CONTINUE], "Bram raises to 30", "You Fine", &[BRAM]),
+    let nobody_waits: &[Together] = &[
+        (&[CONTINUE, CONTINUE], "Calla calls 30.", "", &[BRAM, CALLA]),
+        (&[ENTER, CONTINUE], "Bram raises to 30", "You Fine", &[BRAM]),
     ];
     let folds = "Dorn folds.";
-    let calla_held: &[Pair] = &[
-        ([CONTINUE, SPACE], folds, bram, &[CALLA, DORN]),
-        ([SPACE, CONTINUE], folds, bram, &[CALLA, DORN]),
-        ([CONTINUE, ENTER], folds, bram_and_reply, &[CALLA, DORN]),
-        ([ENTER, CONTINUE], folds, bram_and_reply, &[CALLA, DORN]),
+    let calla_held: &[Together] = &[
+        (&[CONTINUE, SPACE], folds, bram, &[CALLA, DORN]),
+        (&[SPACE, CONTINUE], folds, bram, &[CALLA, DORN]),
+        (&[CONTINUE, ENTER], folds, bram_and_reply, &[CALLA, DORN]),
+        (&[ENTER, CONTINUE], folds, bram_and_reply, &[CALLA, DORN]),
+        (&[NEXT, CONTINUE], folds, bram, &[CALLA, DORN]),
+        (&[CONTINUE, NEXT], folds, bram, &[DORN]),
     ];
     let (called, undecided) = ("You call 10.", "Your decision");
-    let dorn_held: &[Pair] = &[
-        ([CALL, CALL], called, bram, &[DORN]),
-        ([CALL, SPACE], called, bram, &[DORN]),
-        ([SPACE, CALL], called, bram, &[DORN]),
-        ([CALL, ENTER], called, bram_and_reply, &[DORN]),
-        ([ENTER, CALL], called, bram_and_reply, &[DORN]),
-        ([NEXT, NEXT], undecided, bram, &[DORN]),
-        ([NEXT, SPACE], undecided, bram, &[DORN]),
-        ([SPACE, NEXT], undecided, bram, &[DORN]),
-        ([NEXT, ENTER], undecided, bram_and_reply, &[DORN]),
-        ([ENTER, NEXT], undecided, bram_and_reply, &[DORN]),
-        ([SPACE, SPACE], undecided, bram, &[DORN]),
-        ([SPACE, ENTER], undecided, bram_and_reply, &[DORN]),
-        ([ENTER, SPACE], undecided, bram_and_reply, &[DORN]),
-        ([ENTER, ENTER], undecided, bram_and_reply, &[DORN]),
+    let dorn_held: &[Together] = &[
+        (&[CALL, CALL], called, bram, &[DORN]),
+        (&[CALL, SPACE], called, bram, &[DORN]),
+        (&[SPACE, CALL], called, bram, &[DORN]),
+        (&[CALL, ENTER], called, bram_and_reply, &[DORN]),
+        (&[ENTER, CALL], called, bram_and_reply, &[DORN]),
+        (&[CALL, NEXT], called, bram, &[DORN]),
+        (&[NEXT, CALL], called, bram, &[DORN]),
+        (&[NEXT, NEXT], undecided, bram, &[DORN]),
+        (&[NEXT, SPACE], undecided, bram, &[DORN]),
+        (&[SPACE, NEXT], undecided, bram, &[DORN]),
+        (&[NEXT, ENTER], undecided, bram_and_reply, &[DORN]),
+        (&[ENTER, NEXT], undecided, bram_and_reply, &[DORN]),
+        (&[SPACE, SPACE], undecided, bram, &[DORN]),
+        (&[SPACE, ENTER], undecided, bram_and_reply, &[DORN]),
+        (&[ENTER, SPACE], undecided, bram_and_reply, &[DORN]),
+        (&[ENTER, ENTER], undecided, bram_and_reply, &[DORN]),
     ];
-    let hands = [
+    each_in_one_frame(&[
         ("bet-20", nobody_waits),
         ("calla-held-behind-bram", calla_held),
         ("dorn-held-behind-bram", dorn_held),
+    ]);
+}
+
+/// #65: presses that a slow frame holds together do what they do one after another. The pointer
+/// travels between the clicks in that time. An amount is bet as it was set, by More or by typing,
+/// a reply is sent whole, and Space reads nothing that was not on show when it was pressed.
+#[test]
+#[ignore = "opens a window: run scripts/check-window"]
+fn presses_in_one_frame_count_one_after_another() {
+    const BET: Input = Click("bet");
+    // This hand opens at the decision, with no amount in the field yet. The least bet is 2.
+    let to_bet: &[Together] = &[
+        (&[Click("more"), BET], "You bet 3.", "", &[]),
+        (&[Click("amount"), Type("20"), BET], "You bet 20.", "", &[]),
     ];
-    let pairs = hands.iter().flat_map(|(hand, pairs)| {
-        let pairs = pairs.iter();
-        pairs.map(move |pair| (*hand, pair))
+    const TYPED: Input = Type("Well folded, My friend");
+    let nobody_waits: &[Together] = &[(
+        &[Click("reply"), TYPED, ENTER, CONTINUE],
+        "Bram raises to 30",
+        "You Well folded, My friend",
+        &[BRAM],
+    )];
+    let bram_and_reply = "Bram All of it, then. You Fine";
+    let calla_held: &[Together] = &[(
+        &[ENTER, CONTINUE, SPACE],
+        "Dorn folds.",
+        bram_and_reply,
+        &[CALLA, DORN],
+    )];
+    each_in_one_frame(&[
+        ("the-flop", to_bet),
+        ("bet-20", nobody_waits),
+        ("calla-held-behind-bram", calla_held),
+    ]);
+}
+
+/// Tries each of these on its hand, and names every one that goes wrong.
+fn each_in_one_frame(hands: &[(&'static str, &[Together])]) {
+    let all = hands.iter().flat_map(|(hand, together)| {
+        let together = together.iter();
+        together.map(move |inputs| (*hand, inputs))
     });
-    let pairs: Vec<(&str, &Pair)> = pairs.collect();
+    let all: Vec<(&str, &Together)> = all.collect();
     let wrong: Vec<String> = std::thread::scope(|scope| {
-        let shares = pairs.chunks(pairs.len().div_ceil(SIDE_BY_SIDE));
+        let shares = all.chunks(all.len().div_ceil(SIDE_BY_SIDE));
         let windows = shares.map(|share| {
             scope.spawn(move || {
-                let wrong = share.iter().filter_map(|(hand, pair)| {
-                    let what = in_one_frame(hand, pair).err()?;
-                    Some(format!("{:?} on {hand}: {what}", pair.0))
+                let wrong = share.iter().filter_map(|(hand, inputs)| {
+                    let what = in_one_frame(hand, inputs).err()?;
+                    Some(format!("{:?} on {hand}: {what}", inputs.0))
                 });
                 wrong.collect::<Vec<String>>()
             })
@@ -445,17 +481,18 @@ fn two_inputs_in_one_frame_lose_no_line() {
         wrong.flatten().collect()
     });
     let count = wrong.len();
-    assert!(count == 0, "{count} pairs are wrong:\n{}", wrong.join("\n"));
+    assert!(count == 0, "{count} are wrong:\n{}", wrong.join("\n"));
 }
 
-/// Sends a pair in one frame to a window of its own on `hand`, with a reply typed if Enter is one
-/// of the two, and tells what is not as it should be.
-fn in_one_frame(hand: &str, (inputs, played, said, waits): &Pair) -> Result<(), String> {
-    // A step that waits in vain ends the test before it can name its pair.
+/// Sends inputs in one frame to a window of its own on `hand`, and tells what is not as it should
+/// be. If Enter is one of them and they type nothing to send, a reply is typed before.
+fn in_one_frame(hand: &str, (inputs, played, said, waits): &Together) -> Result<(), String> {
+    // A step that waits in vain ends the test before it can name its inputs.
     println!("{inputs:?} on {hand}");
-    let desk = &mut Desk::open_on(hand, "two_inputs_in_one_frame_lose_no_line", STILLS);
+    let desk = &mut Desk::open_on(hand, "in_one_frame", STILLS);
     let mut before = desk.look();
-    if inputs.contains(&ENTER) {
+    let types = inputs.iter().any(|it| matches!(it, Type(_)));
+    if inputs.contains(&ENTER) && !types {
         before = desk.press(&before, "reply");
         desk.type_text("Fine");
         before = desk.after(&before);
@@ -467,7 +504,8 @@ fn in_one_frame(hand: &str, (inputs, played, said, waits): &Pair) -> Result<(), 
         None => String::new(),
     };
     if !now.words().iter().any(|line| line.contains(played)) {
-        return Err(format!("{played:?} is not on show"));
+        let shown = now.words();
+        return Err(format!("{played:?} is not on show, only {shown:?}"));
     }
     let talk = within(&now, "table talk");
     if talk != *said {

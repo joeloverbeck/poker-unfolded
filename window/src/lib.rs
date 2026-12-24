@@ -6,9 +6,11 @@
 //! and the public history, [`controls`] for the action area, [`talk`] for what is said and
 //! Table Talk, [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or
 //! playing again, and [`sheet`] for Help. [`play`] holds what the owner has set, and what each
-//! press does. [`keys`] holds Space, the reply field and the keyboard's focus. The native test has
-//! two of its own: [`report`] for what is on show, and [`orders`] for how the systems run.
+//! press does. [`arrivals`] gives each frame its presses, and [`keys`] holds Space, the reply field
+//! and the keyboard's focus. The native test has two of its own: [`report`] for what is on show,
+//! and [`orders`] for how the systems run.
 
+mod arrivals;
 mod art;
 mod controls;
 mod keys;
@@ -18,6 +20,8 @@ mod orders;
 mod paint;
 mod pause;
 mod play;
+#[cfg(test)]
+mod played;
 mod report;
 mod sheet;
 mod table;
@@ -29,11 +33,9 @@ use std::time::Duration;
 
 use bevy::app::TerminalCtrlCHandlerPlugin;
 use bevy::camera::visibility::VisibilitySystems;
-use bevy::ecs::entity::EntityHashMap;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::PickingSystems;
-use bevy::picking::backend::HitData;
-use bevy::picking::hover::{HoverMap, PreviousHoverMap};
+use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -45,6 +47,7 @@ use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 use bevy::winit::{UpdateMode, WinitSettings};
 
+use arrivals::Arrivals;
 use art::{Art, GOLD};
 use paint::{STILL, at, set};
 pub use play::Deal;
@@ -85,7 +88,22 @@ impl Options {
 /// closes the window. Playing again deals it afresh.
 pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    app.add_plugins(DefaultPlugins.set(own_window()));
+    // Nothing moves by itself, so nothing is drawn until something happens to the window.
+    app.insert_resource(WinitSettings {
+        focused_mode: UpdateMode::reactive(Duration::MAX),
+        unfocused_mode: UpdateMode::reactive_low_power(Duration::MAX),
+    });
+    set_up(&mut app, Arc::new(deal));
+    if let Some(file) = options.report {
+        report::add(&mut app, file);
+        app.add_plugins(orders::StatedOrders);
+    }
+    app.run()
+}
+
+fn own_window() -> WindowPlugin {
+    WindowPlugin {
         primary_window: Some(Window {
             title: "The Side Pot".to_owned(),
             name: Some("poker-unfolded".to_owned()),
@@ -95,15 +113,14 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
             ..default()
         }),
         ..default()
-    }));
-    // Nothing moves by itself, so nothing is drawn until something happens to the window.
-    app.insert_resource(WinitSettings {
-        focused_mode: UpdateMode::reactive(Duration::MAX),
-        unfocused_mode: UpdateMode::reactive_low_power(Duration::MAX),
-    });
+    }
+}
+
+/// Everything of the window's own, for an app that has Bevy's plugins.
+fn set_up(app: &mut App, deal: Deal) {
     app.insert_resource(ClearColor(art::GROUND));
-    Art::add(&mut app);
-    app.insert_resource(Table::with(Arc::new(deal)));
+    Art::add(app);
+    app.insert_resource(Table::with(deal));
     app.init_resource::<Pressing>();
     app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
     app.add_observer(table::scroll);
@@ -119,8 +136,9 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
                 .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
         ),
     );
-    talk::add(&mut app);
-    keys::add(&mut app);
+    arrivals::add(app);
+    talk::add(app);
+    keys::add(app);
     // Once the edits of the frame are in the field, and before Bevy lays out what stands in it.
     let typed = typed.after(EditableTextSystems);
     app.add_systems(PostUpdate, typed.before(UiSystems::PostLayout));
@@ -138,11 +156,6 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
                 .after(UiSystems::Layout),
         ),
     );
-    if let Some(file) = options.report {
-        report::add(&mut app, file);
-        app.add_plugins(orders::StatedOrders);
-    }
-    app.run()
 }
 
 /// What is redrawn whenever the table changes, under the amount field and over it.
@@ -229,49 +242,43 @@ struct Pressing(HashMap<PointerId, Vec<Press>>);
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
 /// A control counts as the same while it does the same, and not as the same entity: the table
-/// is drawn anew after every change, so a press can land on a control that the next frame
-/// replaces. When a frame is slow, a double click on Call can come as the first click and the
-/// second press in one frame, and the second release in the next, over the "placed" button that
-/// took Call's place. Both submit the same action for the same decision, which then counts
-/// once. Bevy's own click knows controls by entity, so it lost that second click. A release
-/// counts over what was under the pointer in this frame or the one before, which is where
-/// Bevy's click looks.
+/// is drawn anew after every change, so a control can be replaced while the button is held down
+/// on it, as when Space reads a sentence. Bevy's own click knows controls by entity, and would
+/// lose that one. A frame is given one click at most, and no move after it, so what is under the
+/// pointer is what the button went down or up on.
 fn pressed(
     mut inputs: MessageReader<PointerInput>,
     hovered: Res<HoverMap>,
-    hovered_before: Res<PreviousHoverMap>,
     controls: Query<&Press>,
     mut pressing: ResMut<Pressing>,
     mut table: ResMut<Table>,
     mut talk: ResMut<Talk>,
 ) {
-    let under = |map: &HashMap<PointerId, EntityHashMap<HitData>>, pointer: &PointerId| {
-        let hits = map.get(pointer).into_iter().flat_map(|hits| hits.keys());
+    let under = |pointer: &PointerId| {
+        let hits = hovered
+            .get(pointer)
+            .into_iter()
+            .flat_map(|hits| hits.keys());
         hits.filter_map(|entity| controls.get(*entity).ok().copied())
             .collect::<Vec<Press>>()
     };
-    let tries = table.tries;
     for input in inputs.read() {
-        // Playing again discards what came with it from the try before.
-        if table.tries != tries {
-            pressing.0.clear();
-            continue;
-        }
         let pointer = &input.pointer_id;
         match input.action {
             PointerAction::Press(PointerButton::Primary) => {
-                pressing.0.insert(*pointer, under(&hovered, pointer));
+                pressing.0.insert(*pointer, under(pointer));
             }
             PointerAction::Release(PointerButton::Primary) => {
                 let pressed = pressing.0.remove(pointer).unwrap_or_default();
-                let mut there = under(&hovered, pointer);
-                there.extend(under(&hovered_before, pointer));
+                let there = under(pointer);
                 let mut done = Vec::new();
                 for press in pressed {
                     if there.contains(&press) && !done.contains(&press) {
                         done.push(press);
                         match press {
-                            Press::Next(shown) if !table.frozen() => talk.read(shown),
+                            Press::Next(shown) if !table.frozen() && shown == talk.seen() => {
+                                talk.read(shown);
+                            }
                             Press::Next(_) => {}
                             press => table.press(press),
                         }
@@ -280,9 +287,6 @@ fn pressed(
             }
             _ => {}
         }
-    }
-    if table.tries != tries {
-        pressing.0.clear();
     }
 }
 
@@ -321,9 +325,11 @@ fn draw(
     field.display = if open { Display::Flex } else { Display::None };
 }
 
-/// A fresh try at the hand starts with nothing said, typed or held over from the last one.
+/// A fresh try at the hand starts with nothing said, typed or held over from the last one, nor
+/// any press that was made there and still waits.
 fn afresh(
     table: Res<Table>,
+    mut arrivals: ResMut<Arrivals>,
     mut tries: Local<u32>,
     mut talk: ResMut<Talk>,
     mut fields: Query<&mut EditableText>,
@@ -334,6 +340,7 @@ fn afresh(
     }
     *tries = table.tries;
     *talk = Talk::default();
+    arrivals.forget_presses();
     // Through the field's own edits, in order with any key still on its way: text set
     // directly would leave the caret past the end for a key that comes in the same frame.
     for mut field in &mut fields {

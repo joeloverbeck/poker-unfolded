@@ -40,13 +40,15 @@ The hand is labelled as staged because its cards are chosen and the others' answ
 
 Bram, Calla and Dorn also have a few prepared lines, said on events everyone saw, so they tell you nothing the table does not show. One sentence waits at a time beside its speaker. **Next** or a fresh press of **Space** reads it into Table Talk, where everything said stays to be read again. Both do this only while Help is shut and the table is neither paused nor looked back at, and Space only while no field has the keyboard. A held key reads one sentence, and Space never places, sends or continues anything. Typing in the reply field and pressing Enter puts your words in Table Talk, and nobody acts on them. A reply or a legal action answers the waiting sentence, and the rest of that speech goes to Table Talk. A refused press leaves it waiting, and you can finish the hand without reading a line. **Pause** stops everything until **Resume**, and keeps what you have set, typed and are reading.
 
+When the window is slow, several presses can reach it in one frame. It takes them in the order they came, one click or one run of typed keys to a frame, so each meets what the one before it left on show. `window/src/arrivals.rs` does this, and says why Enter and Space can go with the click before them.
+
 `window/` depends on the game, `staged-hand/` and `words/`. The game depends on no other package here. The window draws the game's public views and submits your actions. It decides nothing by the rules. The sentences that tell you the game's facts are made in `words/`, a package that needs no screen, so `scripts/check` tests them. Words written in `window/` itself, such as those of the action area, are tested only by `scripts/check-window`.
 
 `scripts/check-window` lints and tests `window/`. Besides the tools below it needs Xvfb and xdotool, and it leaves your own screen alone. It plays the real window with a real mouse and keyboard in many short journeys, each on a display of its own:
 
 - What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills.
 - Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
-- Two inputs that reach the window in one frame, such as Enter in the reply field and a click, also at the smaller size only, to see that no spoken line is lost or skipped. The test names the pairs that it leaves out.
+- Presses that reach the window in one frame, such as a click on More and then one on Bet, or Enter in the reply field and a click, also at the smaller size only. They must count one after another, and no spoken line may be lost or skipped. The test names the one pair that it leaves out.
 - Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
 
 The last three use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
