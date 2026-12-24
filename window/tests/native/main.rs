@@ -120,8 +120,9 @@ fn chosen(still: &str) -> RgbImage {
     still.to_rgb8()
 }
 
-/// Fails unless the window draws a rectangle of the chosen still as the still does, but for the
-/// edges of letters and shapes, which another program softens a little differently.
+/// Fails unless the window draws a rectangle of the chosen still much as the still does. Another
+/// program softens the edges of letters and shapes a little differently, so up to 4% may differ.
+/// A few changed words in a large area are less than that, so this does not see them.
 fn expect_like(screen: &Screen, still: &RgbImage, what: &str, area: (f32, f32, f32, f32)) {
     let unlike = screen.unlike(still, area);
     println!("{what}: {:.2}% unlike the still", unlike * 100.0);
