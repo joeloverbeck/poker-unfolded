@@ -40,7 +40,7 @@ expect_check() {
     fi
 }
 
-# The check compiles the game last, so only the passing checks reach it. The first of them
+# The check compiles the game last, so only the two passing checks reach it. The first of them
 # builds the disposable checkout from nothing. The last one reuses that build.
 restore_config
 expect_check 'original configuration' 0
@@ -199,12 +199,6 @@ truncate -s $((32 * 1024 * 1024 + 1)) "$checkout/art/oversized.bin"
 expect_check 'regular file over 32 MiB' 1 'art/oversized.bin: exceeds 32 MiB scan limit'
 rm -- "$checkout/art/oversized.bin"
 
-# Valid empty ZIP and safe PK\x00\x03\x04 binary pass through without false archive errors.
-printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$checkout/art/empty.zip"
-printf 'PK\000\003\004clean binary\n' > "$checkout/art/not-zip-clean.bin"
-expect_check 'valid empty ZIP and safe PK\\0\\3\\4 binary pass' 0
-rm -- "$checkout/art/empty.zip" "$checkout/art/not-zip-clean.bin"
-
 printf 'x' >> "$checkout/art/fonts/Nunito-OFL.txt"
 expect_check 'changed licence text' 1 'art/fonts differs from art/fonts/SHA256SUMS'
 git -C "$checkout" checkout --quiet -- art/fonts/Nunito-OFL.txt
@@ -226,8 +220,9 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
 
-# The window's sentences must not come to need Bevy, to be built or to be tested: that is what lets
-# the hosted job test them. It has not fetched Bevy, so an empty package of that name stands in.
+# The window's sentences and the staged hand must not come to need Bevy, to be built or to be tested:
+# that is what lets the hosted job test them. It has not fetched Bevy, so an empty package of that
+# name stands in.
 mkdir -p -- "$checkout/bevy/src"
 printf '[package]\nname = "bevy"\nversion = "0.0.0"\nedition = "2024"\n' > "$checkout/bevy/Cargo.toml"
 printf '//! Nothing.\n' > "$checkout/bevy/src/lib.rs"
@@ -238,6 +233,11 @@ for kind in dependencies dev-dependencies; do
         "the window's sentences are built or tested from more than the game and the staged hand"
     git -C "$checkout" checkout --quiet -- words/Cargo.toml Cargo.lock
 done
+printf '\n[dev-dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/staged-hand/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package staged-hand > /dev/null 2>&1)
+expect_check 'staged hand with Bevy in its dev-dependencies' 1 \
+    'the staged hand is built or tested from more than the game'
+git -C "$checkout" checkout --quiet -- staged-hand/Cargo.toml Cargo.lock
 rm -r -- "${checkout:?}/bevy"
 
 # When cargo tree cannot list what the game is built from, the check says so, and not that the
@@ -256,10 +256,16 @@ printf 'use bevy::picking::events::PointerClick;\n' > "$checkout/window/src/clic
 expect_check 'window listening for a click on one entity' 1 'window/src/clicked.rs:1:use bevy::picking::events::PointerClick;'
 rm -- "$checkout/window/src/clicked.rs"
 
-# A fault in the game reaches the end of the check. This one stops before anything compiles.
+# A fault in the game reaches the end of the check. This one stops before anything compiles. The
+# file goes back with its time, or Cargo would build the game again for the last check.
+cp --preserve=timestamps -- "$checkout/src/lib.rs" "$scratch/lib.rs"
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'
-git -C "$checkout" checkout --quiet -- src/lib.rs
+cp --preserve=timestamps -- "$scratch/lib.rs" "$checkout/src/lib.rs"
 
-expect_check 'restored original configuration' 0
+# Everything is as it was at first, with two files that are safe. A valid empty ZIP and a binary
+# that begins PK\x00\x03\x04 pass through without false archive errors.
+printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$checkout/art/empty.zip"
+printf 'PK\000\003\004clean binary\n' > "$checkout/art/not-zip-clean.bin"
+expect_check 'restored original configuration, with a valid empty ZIP and a safe PK binary' 0
 [[ $failures == 0 ]]
