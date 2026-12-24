@@ -12,6 +12,7 @@
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Event, Moment, Seat, View};
+use poker_words as say;
 use staged_hand::{Speech, YOU, prepared_talk};
 
 use crate::art::{Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
@@ -19,7 +20,6 @@ use crate::keys::ReplyOnItsWay;
 use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
 use crate::play::{Press, Table, pressed};
 use crate::report::Control;
-use crate::words as say;
 
 /// Past the end of anything said. The layout brings it back to the end.
 const THE_END: f32 = 100_000.0;

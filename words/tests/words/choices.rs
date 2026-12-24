@@ -1,7 +1,7 @@
 //! What each action costs, what it could win, and why one is closed.
 
 use poker_unfolded::{Action, Evening, Help, Seat, Submission, View};
-use poker_window::words;
+use poker_words as words;
 use staged_hand::Next;
 
 use super::support::{expect, plain, play, table_of, view_of, with_the_button_at};

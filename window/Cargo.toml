@@ -12,6 +12,8 @@ default-run = "poker-window"
 [dependencies]
 poker-unfolded = { path = ".." }
 staged-hand = { path = "../staged-hand" }
+# The sentences, which are tested without the window.
+poker-words = { path = "../words" }
 # The family's Bevy, which every game holds at one version. The workspace's root manifest has
 # the family's patch for it. The window is flat, so Bevy's 3D rendering stays out.
 bevy = { version = "=0.20.1", default-features = false, features = [

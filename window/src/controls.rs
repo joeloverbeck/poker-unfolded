@@ -8,6 +8,7 @@
 
 use bevy::prelude::*;
 use poker_unfolded::{Action, Choice, Choices, Event, Status};
+use poker_words as say;
 use staged_hand::{Next, YOU};
 
 use crate::art::{
@@ -15,7 +16,6 @@ use crate::art::{
 };
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
-use crate::words as say;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.

@@ -3668,10 +3668,19 @@ dependencies = [
  "bevy",
  "image",
  "poker-unfolded",
+ "poker-words",
  "staged-hand",
  "unfolded-dev-tools",
  "winit",
  "x11rb",
+]
+
+[[package]]
+name = "poker-words"
+version = "0.1.0"
+dependencies = [
+ "poker-unfolded",
+ "staged-hand",
 ]
 
 [[package]]

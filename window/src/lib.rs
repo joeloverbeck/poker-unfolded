@@ -1,7 +1,7 @@
 //! The illustrated table of `art/rounds/01-table`, direction G, as a native window.
 //!
-//! The window draws what the game says the owner at seat A may know, in the words of
-//! [`words`], and sends their presses back to the game. It decides nothing by the rules of
+//! The window draws what the game says the owner at seat A may know, in the words of the package
+//! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
 //! poker. The modules follow what is on screen: [`table`] for the room, the members, the board
 //! and the public history, [`controls`] for the action area, [`talk`] for what is said and
 //! Table Talk, [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or
@@ -20,7 +20,6 @@ mod report;
 mod sheet;
 mod table;
 mod talk;
-pub mod words;
 
 use std::path::PathBuf;
 use std::sync::Arc;

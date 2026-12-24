@@ -1,7 +1,7 @@
 //! The best five: which cards play, and what the latest card did.
 
 use poker_unfolded::{Action, Help};
-use poker_window::words;
+use poker_words as words;
 
 use super::support::{expect, plain, table_of, view_with_a_board_of};
 

@@ -3,6 +3,7 @@
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Help, Member, Seat, Status, View};
+use poker_words as say;
 use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
@@ -12,7 +13,6 @@ use crate::paint::{
 };
 use crate::play::{Press, Table, pressed};
 use crate::report::Control;
-use crate::words as say;
 
 /// The pictures behind everything, which never change.
 pub fn room(parent: &mut Parent, art: &Art) {
