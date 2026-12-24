@@ -1,6 +1,6 @@
 //! Looking back at earlier moments, playing the hand again and leaving the table.
 //!
-//! Spec #36: "Pause and review freeze public play. Show each earlier moment read-only through the
+//! Issue #40: "Pause and review freeze public play. Show each earlier moment read-only through the
 //! game's historical view [...] Never leak later knowledge. [...] Return to the live decision,
 //! edits and same speaker, expression and sentence. Ignore Space and stale poker input while
 //! reviewing", and "leave after the hand or replay fresh. Restart the exact staged deal from the
@@ -58,7 +58,8 @@ fn back_to(desk: &mut Desk, screen: Screen, position: usize, live: usize) -> Scr
 
 /// Key, "Settlement" and "If A folds instead": "Revisiting the flop decision, the moment just
 /// after folding or the river before reveal uses the facts and statuses from that moment".
-/// The worked line has 20 moments: the river is the 17th and the decision at 88 the 11th.
+/// The worked line has 20 moments: the river is the 17th and the decision at 88 the 11th. On the
+/// flop your first decision is the 7th and Dorn's the 10th.
 pub fn looking_back_after_the_hand_tells_only_what_you_knew(desk: &mut Desk) {
     let flop = to_the_flop(desk);
     let mut screen = place(desk, &flop, "bet", "20");
@@ -80,6 +81,8 @@ pub fn looking_back_after_the_hand_tells_only_what_you_knew(desk: &mut Desk) {
         screen = go_on(desk, &screen, said);
     }
     let river = screen;
+    // Key: "B and C have no chips left to wager." Author-derived: you have 100 and can only watch.
+    river.expect("no more betting").expect("Continue to watch");
     let reveal = go_on(desk, &river, "Bram shows");
     let side = go_on(desk, &reveal, "The side pot, 136, is split");
     let end = go_on(desk, &side, "The main pot, 98, goes to Bram");
@@ -91,6 +94,8 @@ pub fn looking_back_after_the_hand_tells_only_what_you_knew(desk: &mut Desk) {
     assert!(back.control("back to now").is_some());
     let at_the_river = back_to(desk, back, 17, 20);
     at_the_river.expect("The river: six of spades.");
+    at_the_river.expect("no more betting");
+    at_the_river.expect_no("Continue to watch");
     for member in ["You show", "Bram shows", "Calla shows", "Dorn shows"] {
         at_the_river.expect_no(member);
     }
@@ -126,7 +131,17 @@ pub fn looking_back_after_the_hand_tells_only_what_you_knew(desk: &mut Desk) {
     // A press on a button of the time places nothing.
     let closed = desk.press_in_vain(&closed, "call");
 
-    let now = desk.press(&closed, "back to now");
+    // Issue #40: "Show each earlier moment read-only", with "rights as they were then".
+    let dorns = back_to(desk, closed, 10, 20);
+    dorns.expect("Dorn decides").expect("Nothing you press");
+    desk.keep(&dorns, "dorns-decision-looked-back-at");
+    let yours = back_to(desk, dorns, 7, 20);
+    yours.expect("Nothing you press");
+    // Key: "On the flop A acts first and can check, fold or bet 2–198."
+    assert_eq!(yours.words_in("bet"), "Bet to 2\u{2013}198");
+    desk.keep(&yours, "your-flop-decision-looked-back-at");
+
+    let now = desk.press(&yours, "back to now");
     assert!(now.frame == end.frame, "the end of the hand as it was left");
 }
 
