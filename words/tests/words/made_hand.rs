@@ -89,6 +89,29 @@ fn a_straight_flush_that_the_river_makes_is_named_with_its_article() {
     expect(&account, &["your high card into a straight flush:"]);
 }
 
+/// Author-derived from `house-rules.md`, "High-hand order": 7♣ 8♦ make these with the first four cards
+/// of two boards and with the flop of a third. "A" stands before one full house, and before no
+/// number of cards and no high card.
+#[test]
+fn your_best_five_are_named_with_their_article_or_without_one() {
+    let make = |board, cards| {
+        let (_, account) = said("7♣ 8♦", board, cards);
+        let (first, _) = account.split_once('.').expect("a sentence");
+        first.to_owned()
+    };
+    let named = [
+        make("7♠ 7♥ 5♦ 8♠ Q♣", 4),
+        make("7♠ 7♥ 5♦ 7♦ Q♣", 4),
+        make("A♠ K♥ 5♦ 7♠ Q♣", 3),
+    ];
+    let expected = [
+        "your best five make a full house, sevens and eights",
+        "your best five make four sevens",
+        "your best five make ace high",
+    ];
+    assert_eq!(named, expected);
+}
+
 /// Author-derived: a two on the turn is lower than all of A A K J 9.
 #[test]
 fn a_card_that_adds_nothing_is_said_to_change_nothing() {

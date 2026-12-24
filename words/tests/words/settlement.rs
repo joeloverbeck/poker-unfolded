@@ -334,6 +334,44 @@ fn two_odd_chips_go_one_each_to_the_first_two_after_the_button() {
     expect(pot, &["clockwise after the button"]);
 }
 
+/// Author-derived from `house-rules.md`, "High-hand order", "from strongest to weakest": on each
+/// board A's cards make the first hand named and Bram's the second. All nine categories are here.
+#[test]
+fn a_stronger_kind_of_hand_and_a_weaker_one_are_named_with_their_articles() {
+    let showdowns = [
+        (
+            ["J♠ T♠", "7♣ 7♦", "9♠ 8♠ 7♠ 7♥ 2♣"],
+            "a straight flush ranks above four of a kind",
+        ),
+        (
+            ["8♣ 8♦", "A♥ 3♥", "K♥ K♠ 8♥ 5♥ 2♣"],
+            "a full house ranks above a flush",
+        ),
+        (
+            ["J♦ T♥", "9♠ 9♦", "9♣ 8♦ 7♠ 2♥ K♣"],
+            "a straight ranks above three of a kind",
+        ),
+        (
+            ["Q♦ 9♠", "A♣ Q♥", "Q♣ 9♦ 5♠ 3♥ 2♣"],
+            "two pair ranks above a pair",
+        ),
+        (
+            ["Q♦ J♠", "A♣ K♥", "Q♣ 9♦ 5♠ 3♥ 2♣"],
+            "a pair ranks above high card",
+        ),
+    ];
+    let wrong = showdowns.iter().filter_map(|([yours, brams, board], why)| {
+        let members = [(Seat::A, 20, *yours), (Seat::B, 20, *brams)];
+        let mut evening = seated(Seat::A, &members, board);
+        play(&mut evening, &[Action::Call]);
+        play(&mut evening, &[Action::Check; 7]);
+        let pot = pots(&evening).remove(0);
+        (!pot.contains(&format!(": {why}."))).then(|| format!("no {why}: {pot}"))
+    });
+    let wrong: Vec<String> = wrong.collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Key, "Settlement": A and C tie for the side pot. Author-derived from `house-rules.md`,
 /// "High-hand order", "Equal comparisons through the whole best five tie": the board is the key's
 /// royal flush, so everyone who stays in has it. Dorn acts last on the flop, and folds or checks.
