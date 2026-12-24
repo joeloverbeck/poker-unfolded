@@ -33,6 +33,6 @@ doc = false
 
 # The native test reads the real window's bounds and pixels through the family's own calls.
 [dev-dependencies]
-unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 x11rb = { version = "=0.13.2", features = ["damage"] }

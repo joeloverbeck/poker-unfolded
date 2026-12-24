@@ -4519,7 +4519,7 @@ checksum = "214ca0b2191785cbc06209b9ca1861e048e39b5ba33574b3cedd58363d5bb5f6"
 [[package]]
 name = "unfolded-dev-tools"
 version = "0.1.0"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=46c4a549f900a67d4b8f8b92ee9bcd7af7602e24#46c4a549f900a67d4b8f8b92ee9bcd7af7602e24"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
 dependencies = [
  "anyhow",
  "clap",
@@ -4533,13 +4533,14 @@ dependencies = [
  "sha2",
  "syn 2.0.119",
  "tempfile",
+ "toml",
  "x11rb",
 ]
 
 [[package]]
 name = "unfolded-random"
 version = "0.1.0"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=46c4a549f900a67d4b8f8b92ee9bcd7af7602e24#46c4a549f900a67d4b8f8b92ee9bcd7af7602e24"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
 
 [[package]]
 name = "unicode-ident"
@@ -4846,7 +4847,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.2"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=46c4a549f900a67d4b8f8b92ee9bcd7af7602e24#46c4a549f900a67d4b8f8b92ee9bcd7af7602e24"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
 dependencies = [
  "android_system_properties",
  "arrayvec",

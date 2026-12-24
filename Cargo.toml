@@ -11,13 +11,13 @@ publish = false
 # The shuffle that the family of games shares, pinned at one full revision. It is the only
 # shared package the game itself uses.
 [dependencies]
-unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
 
 # The family's development tools, at the same revision. The example `plant-fault` runs the tool
 # of that name, to show that a test fails when what it guards is broken. `tests/shared_tools.rs`
 # checks the shared revisions and the lockfile's Bevy with them. Nothing in `src/` uses them.
 [dev-dependencies]
-unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
 
 # The game's clients are packages of their own, and the game depends on none of them. Without
 # `--workspace`, Cargo builds and tests the packages without a screen.
@@ -39,4 +39,4 @@ opt-level = 1
 # The family's repair to Bevy's graphics on the owner's card. A patch counts only in the
 # workspace's root manifest, and only the window's packages are built with it.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "46c4a549f900a67d4b8f8b92ee9bcd7af7602e24" }
+wgpu-hal = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }

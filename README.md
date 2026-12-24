@@ -104,9 +104,21 @@ systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OO
 
 It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. With `--receipt PATH`, a new path for each fault, it keeps the verdict there and the two runs' output in `PATH.first.log` and `PATH.log`, for whoever reviews the change. When the fault only adds to the old text, `--edit` refuses it, because the old text would still be there. Use `--edit-line FILE 'WHOLE LINE' 'FAULTY LINE'` then. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
 
+To plant several faults for one check, name each with `--fault` and give its edits after the name:
+
+```sh
+systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
+    cargo run --locked --quiet --example plant-fault -- --require-failed-test --receipt target/faults \
+    --fault 'first name' --edit src/help.rs 'OLD TEXT' 'FAULT' \
+    --fault 'second name' --edit-line words/src/hand.rs 'WHOLE LINE' 'FAULTY LINE' \
+    -- timeout 300 cargo test --locked
+```
+
+The tests run once on the unchanged code and once for each fault, which is planted by itself. A fault that is missed does not stop the others. The last lines give each fault's outcome with the first test that failed, and the command exits 0 only when every fault is caught, or missed as marked. `--expect-missed` and a name mark a fault that these tests are known not to see. With `--fault`, `--receipt` names a folder that must not exist yet, and puts a receipt and a log for each fault there. Faults that need different tests need a run for each command.
+
 Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 
-For a fault that only a native journey can catch, edit the file under `window/src/` or `words/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey twice.
+For a fault that only a native journey can catch, edit the file under `window/src/` or `words/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey once on the unchanged code and once for each fault.
 
 ## Sources and licenses
 
