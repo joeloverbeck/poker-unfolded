@@ -63,6 +63,31 @@ fn no_private_card_plays_when_the_board_is_the_hand() {
     expect(&account, &["an ace-high straight flush"]);
 }
 
+/// Author-derived from `house-rules.md`, "High-hand order": the last card on show makes the hand
+/// named, with 7♣ 8♦ or 7♦ 8♦. The last board is the key's royal flush.
+#[test]
+fn the_hand_that_the_latest_card_makes_is_named_with_its_article() {
+    let turned = |own, board, cards, into| {
+        let (_, account) = said(own, board, cards);
+        expect(&account, &[into]);
+    };
+    let two_suits = |board, into| turned("7♣ 8♦", board, 4, into);
+    two_suits("A♠ K♥ 5♦ 7♠ Q♣", "your high card into a pair:");
+    two_suits("7♠ K♥ 5♦ 8♠ Q♣", "your pair into two pair:");
+    two_suits("7♠ K♥ 5♦ 7♥ Q♣", "your pair into three of a kind:");
+    two_suits("5♠ 6♥ K♦ 9♥ Q♣", "your high card into a straight:");
+    two_suits("7♠ 7♥ 5♦ 8♠ Q♣", "your three of a kind into a full house:");
+    two_suits(
+        "7♠ 7♥ 5♦ 7♦ Q♣",
+        "your three of a kind into four of a kind:",
+    );
+
+    let diamonds = |board, cards, into| turned("7♦ 8♦", board, cards, into);
+    diamonds("A♦ K♦ 5♠ 9♦ Q♣", 4, "your high card into a flush:");
+    let royal_flush = "A♠ K♠ Q♠ J♠ T♠";
+    diamonds(royal_flush, 5, "your high card into a straight flush:");
+}
+
 /// Author-derived: a two on the turn is lower than all of A A K J 9.
 #[test]
 fn a_card_that_adds_nothing_is_said_to_change_nothing() {
