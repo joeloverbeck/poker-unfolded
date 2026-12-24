@@ -411,6 +411,14 @@ struct Arrived {
     pictures: u32,
 }
 
+/// What a hand does at once: a click on a named part of the window, or a tap of a single key, by
+/// xdotool's name for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input {
+    Click(&'static str),
+    Tap(&'static str),
+}
+
 /// The program at work, with its window open.
 pub struct Desk {
     /// The connection closes before its server does.
@@ -891,21 +899,32 @@ impl Desk {
         }
     }
 
-    /// Clicks a control, if one is given, and presses single keys, while the window gets no
-    /// processor time, as on a busy machine. It learns of all of them at once when it goes on, so
-    /// they come in one of its frames.
-    pub fn held_up(&mut self, control: Option<(&Screen, &str)>, keys: &[&str]) {
+    /// Sends `inputs` in their order while the window gets no processor time, as on a busy
+    /// machine. It learns of all of them at once when it goes on, so they come in one of its
+    /// frames. The pointer rests on the control before that, so every click has to be on the same
+    /// one.
+    pub fn held_up(&mut self, screen: &Screen, inputs: &[Input]) {
+        let mut clicks = inputs.iter().filter(|it| matches!(it, Input::Click(_)));
+        let first = clicks.next();
+        assert!(clicks.all(|it| Some(it) == first), "clicks on two controls");
         self.focus();
         let mut send = vec![];
-        if let Some((screen, name)) = control {
-            self.approach(screen, name);
-            send.extend(["mousedown", "1", "mouseup", "1"]);
+        let mut count = 0;
+        for input in inputs {
+            match input {
+                Input::Click(control) => {
+                    self.approach(screen, control);
+                    send.extend(["mousedown", "1", "mouseup", "1"]);
+                    count += 2;
+                }
+                Input::Tap(key) => {
+                    send.extend(["key", "--delay", "60", key]);
+                    count += 1;
+                }
+            }
         }
-        let inputs = 2 * u32::from(control.is_some()) + keys.len() as u32;
-        send.extend(["key", "--delay", "60"]);
-        send.extend(keys);
         let program = self.program.id().to_string();
-        self.handled(inputs, || {
+        self.handled(count, || {
             signal("STOP", &program);
             self.xdotool(&send);
             signal("CONT", &program);

@@ -1,13 +1,14 @@
 //! The window on staged hands that the owner is never dealt: other cards that A cannot see,
 //! prepared responses that are missing or illegal, and two short cases of
-//! `docs/rules/worked-answers.md`. The native test opens it with the name of a hand and then
-//! the window's own options. The playable program has the worked hand alone.
+//! `docs/rules/worked-answers.md`. It also opens on the owner's own hand, already played to a
+//! moment of the talk. The native test opens it with the name of a hand and then the window's own
+//! options. The playable program has the worked hand alone, from its start.
 
 use std::process::ExitCode;
 
 use poker_unfolded::{Action, BettingRound, Card, Choice, Rank, Seat, StagedDeal, Suit, View};
 use poker_window::{Options, run};
-use staged_hand::{Responses, StagedHand, cards, prepared, table};
+use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
 use Rank::*;
 use Suit::*;
@@ -28,6 +29,13 @@ fn main() -> ExitCode {
 }
 
 fn hand(name: &str) -> Option<StagedHand> {
+    // The worked hand once A has bet 20 on the flop, and so many public events after that.
+    match name {
+        "bet-20" => return Some(after_the_bet(0)),
+        "calla-held-behind-bram" => return Some(after_the_bet(2)),
+        "dorn-held-behind-bram" => return Some(after_the_bet(3)),
+        _ => {}
+    }
     let worked = [200, 32, 100, 200];
     let (stacks, deal, responses): (_, _, Responses) = match name {
         // Key, "Complete diagnostic deal": its two variants, and Calla with other cards too.
@@ -74,6 +82,23 @@ fn hand(name: &str) -> Option<StagedHand> {
         member.stack = stack;
     }
     Some(StagedHand::with(table, deal, responses).expect("a hand that can be staged"))
+}
+
+/// The worked hand as the owner plays it to their bet of 20 on the flop, and `events` further.
+/// Bram raises all-in and speaks, Calla calls and speaks, and Dorn folds and speaks.
+fn after_the_bet(events: usize) -> StagedHand {
+    let mut hand = StagedHand::start();
+    for action in [Action::Call, Action::Bet { to: 20 }] {
+        while hand.next() == Next::Continue {
+            hand.go_on();
+        }
+        let decision = hand.view().decision.expect("A decides").moment;
+        hand.submit(decision, action).expect("a legal action");
+    }
+    for _ in 0..events {
+        hand.go_on();
+    }
+    hand
 }
 
 /// A card as the key writes it, such as "A♣".

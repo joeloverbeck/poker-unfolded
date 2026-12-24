@@ -2,9 +2,10 @@
 //!
 //! One sentence waits at a time, in a balloon beside its speaker, until the owner reads it with
 //! Next or Space, sends a reply, or makes a legal move. A reply or a move answers the waiting
-//! sentence and puts the rest of that speech in Table Talk, where everything said stays to be
-//! read again. Nothing expires and nothing is replaced while it is on show. A stand-in who would
-//! speak while a sentence waits is held, and when the balloon is free the newest of them speaks.
+//! sentence, if its speech has been on show, and puts the rest of that speech in Table Talk, where
+//! everything said stays to be read again. Nothing expires and nothing is replaced while it is on
+//! show. A stand-in who would speak while a sentence waits is held, and when the balloon is free
+//! the newest of them speaks.
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
@@ -14,6 +15,7 @@ use poker_unfolded::{Event, Moment, Seat, View};
 use staged_hand::{Speech, YOU, prepared_talk};
 
 use crate::art::{Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
+use crate::keys::ReplyOnItsWay;
 use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
 use crate::play::{Press, Table, pressed};
 use crate::report::Control;
@@ -34,6 +36,9 @@ pub struct Talk {
     held: Option<Speech>,
     /// Counts every sentence put in the balloon, so a press says which one it read.
     shown: u32,
+    /// The last of them that the window had drawn when this frame began. One that came later has
+    /// not been seen yet.
+    drawn: u32,
     /// How far Table Talk is scrolled down.
     pub scrolled: f32,
 }
@@ -102,20 +107,28 @@ impl Talk {
         }
     }
 
-    /// The owner's reply, which is only text. It answers the waiting sentence.
+    /// The owner's reply, which is only text. It answers the waiting sentence, if
+    /// its speech has been on show.
     pub fn reply(&mut self, words: &str) {
         self.answer();
         self.say(YOU, words);
     }
 
-    /// The sentence on show and the rest of its speech go to Table Talk.
+    /// The sentence on show and the rest of its speech go to Table Talk. A speech that
+    /// the window had not drawn when this frame began has not been on show, so it stays.
     fn answer(&mut self) {
-        if let Some(waiting) = self.waiting.take() {
-            for line in &waiting.speech.lines[waiting.line..] {
-                self.say(waiting.speech.speaker, line);
-            }
-            self.start_held();
+        let Some(Waiting { speech, line }) = self.waiting else {
+            return;
+        };
+        let first = self.shown - line as u32;
+        if first > self.drawn {
+            return;
         }
+        self.waiting = None;
+        for line in &speech.lines[line..] {
+            self.say(speech.speaker, line);
+        }
+        self.start_held();
     }
 
     fn start(&mut self, speech: Speech) {
@@ -138,13 +151,32 @@ impl Talk {
 
 pub fn add(app: &mut App) {
     app.init_resource::<Talk>();
+    app.add_systems(First, note_the_drawn);
     app.add_observer(scroll);
+}
+
+/// Notes which sentence is drawn as a frame begins, before any press in it. The Next button of each
+/// sentence carries its number.
+fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
+    for press in &controls {
+        if let Press::Next(shown) = press {
+            // It changes nothing on show, so the table is not drawn again for it.
+            talk.bypass_change_detection().drawn = *shown;
+        }
+    }
 }
 
 /// Hears each moment that play has come to since the last one heard, before the table is drawn.
 /// Two quick presses can move play on twice in one frame, and the first moment can have a line
 /// of its own. An earlier moment on show is not heard again.
-pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>) {
+///
+/// While a reply is on its way, all of it waits for the next frame. The reply is handled at the
+/// end of this one, and until then the sentence that it answers is still on show: a new line
+/// would take the place of the one held behind it.
+pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<ReplyOnItsWay>) {
+    if reply.0 {
+        return;
+    }
     for view in table.since(talk.heard) {
         talk.hear(&view);
     }
@@ -361,31 +393,52 @@ mod tests {
     use std::sync::Arc;
 
     use bevy::camera::NormalizedRenderTarget;
-    use bevy::input_focus::InputFocus;
+    use bevy::input::ButtonState;
+    use bevy::input::keyboard::{Key, KeyboardInput};
+    use bevy::input_focus::{FocusCause, InputFocus, dispatch_focused_input};
     use bevy::picking::backend::HitData;
     use bevy::picking::hover::{HoverMap, PreviousHoverMap};
     use bevy::picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput};
+    use bevy::text::EditableText;
+    use bevy::window::{PrimaryWindow, RequestRedraw};
+    use bevy::winit::RawWinitWindowEvent;
     use poker_unfolded::Action;
     use staged_hand::{Next, StagedHand};
 
     use super::*;
 
-    /// The staged hand under the window's own press and talk systems, with no window around them.
-    /// Each call of [`Played::frame`] is one frame, and holds as many clicks as it is given.
+    /// The staged hand under the window's own systems for presses, keys, talk and drawing, with
+    /// no window around them. Each call of [`Played::frame`] is one frame, and holds as many
+    /// clicks as it is given, and what [`Played::enter`] sent. As on a real display, another frame
+    /// follows by itself only if the window asks for it.
     struct Played(App);
 
     impl Played {
         fn dealt() -> Self {
             let mut app = App::new();
             app.add_message::<PointerInput>();
+            app.add_message::<KeyboardInput>();
+            app.add_message::<RawWinitWindowEvent>();
+            app.add_message::<RequestRedraw>();
             app.init_resource::<HoverMap>();
             app.init_resource::<PreviousHoverMap>();
             app.init_resource::<InputFocus>();
             app.init_resource::<crate::Pressing>();
-            app.init_resource::<Talk>();
             app.insert_resource(Table::with(Arc::new(StagedHand::start)));
+            app.init_resource::<Art>();
             app.add_systems(PreUpdate, crate::pressed);
-            app.add_systems(Update, (crate::afresh, hear).chain());
+            app.add_systems(PreUpdate, dispatch_focused_input::<KeyboardInput>);
+            app.add_systems(Update, (crate::afresh, hear, crate::draw).chain());
+            add(&mut app);
+            crate::keys::add(&mut app);
+            let world = app.world_mut();
+            world.spawn((Window::default(), PrimaryWindow));
+            world.spawn((Node::default(), crate::Amount));
+            world.spawn((Node::default(), crate::Layer::Table));
+            let mut commands = world.commands();
+            let mut table = commands.spawn(Node::default());
+            table.with_children(crate::keys::reply_field);
+            world.flush();
             app.update();
             Played(app)
         }
@@ -400,7 +453,8 @@ mod tests {
             hand
         }
 
-        /// One frame in which a control that does `press` is clicked so many `times`.
+        /// A frame, as [`Self::next`] runs it, in which a control that does `press` is clicked so
+        /// many `times`.
         fn frame(&mut self, press: Press, times: usize) {
             let world = self.0.world_mut();
             let control = world.spawn(press).id();
@@ -422,8 +476,45 @@ mod tests {
                     world.write_message(input);
                 }
             }
-            self.0.update();
+            self.next();
             self.0.world_mut().despawn(control);
+        }
+
+        /// Leaves `words` in the reply field and the keyboard with it.
+        fn typed(&mut self, words: &str) {
+            let world = self.0.world_mut();
+            let mut fields = world.query::<(Entity, &mut EditableText)>();
+            let (field, mut text) = fields.single_mut(world).expect("the reply field");
+            text.editor_mut().set_text(words);
+            let mut focus = world.resource_mut::<InputFocus>();
+            focus.set(field, FocusCause::Pressed);
+        }
+
+        /// Sends Enter, which comes in the next frame with whatever else does.
+        fn enter(&mut self) {
+            let world = self.0.world_mut();
+            let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+            let window = windows.single(world).expect("the window");
+            world.write_message(KeyboardInput {
+                key_code: KeyCode::Enter,
+                logical_key: Key::Enter,
+                state: ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window,
+            });
+        }
+
+        /// A frame, and the one after it if the window asks for it.
+        fn next(&mut self) {
+            for _ in 0..2 {
+                self.0.update();
+                let world = self.0.world_mut();
+                let asked = world.resource_mut::<Messages<RequestRedraw>>();
+                if asked.into_inner().drain().count() == 0 {
+                    return;
+                }
+            }
         }
 
         fn table(&self) -> &Table {
@@ -504,6 +595,85 @@ mod tests {
             );
             assert!(said(hand.talk()).is_empty(), "{frames:?}");
         }
+    }
+
+    /// #61: a click on Continue in the frame of a reply brings its line only once the reply has
+    /// answered the sentence on show, as it does when they come one at a time.
+    #[test]
+    fn a_reply_and_a_click_on_continue_in_one_frame_lose_no_line() {
+        let mut hand = Played::bet_on_the_flop();
+        hand.frame(Press::Continue, 1);
+        hand.frame(Press::Continue, 1);
+        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, CALLA_SAYS));
+        hand.typed("Well folded.");
+        hand.enter();
+        hand.frame(Press::Continue, 1);
+        assert_eq!(said(hand.talk()), ["All of it, then.", "Well folded."]);
+        assert_eq!(on_show_and_held(hand.talk()), (CALLA_SAYS, DORN_SAYS));
+    }
+
+    /// The same with nobody waiting: the line that the click brings is not the one answered.
+    #[test]
+    fn a_reply_does_not_answer_a_line_that_came_with_it() {
+        let mut hand = Played::bet_on_the_flop();
+        hand.typed("Well folded.");
+        hand.enter();
+        hand.frame(Press::Continue, 1);
+        assert_eq!(said(hand.talk()), ["Well folded."]);
+        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, None));
+    }
+
+    /// Enter with nothing to send says nothing, and holds up no line that came with it: the window
+    /// asks for the frame that brings it. While the table is out of reach Enter sends nothing.
+    #[test]
+    fn enter_that_sends_nothing_keeps_no_line_back() {
+        for words in ["", "   "] {
+            let mut hand = Played::bet_on_the_flop();
+            hand.typed(words);
+            hand.enter();
+            hand.frame(Press::Continue, 1);
+            assert!(said(hand.talk()).is_empty(), "{words:?}");
+            assert_eq!(
+                on_show_and_held(hand.talk()),
+                (BRAM_SAYS, None),
+                "{words:?}"
+            );
+        }
+        for cover in [Press::Pause, Press::OpenHelp, Press::Earlier] {
+            let mut hand = Played::bet_on_the_flop();
+            hand.frame(Press::Continue, 1);
+            hand.frame(cover, 1);
+            hand.typed("Well folded.");
+            hand.enter();
+            hand.next();
+            assert!(said(hand.talk()).is_empty(), "{cover:?}");
+            assert_eq!(
+                on_show_and_held(hand.talk()),
+                (BRAM_SAYS, None),
+                "{cover:?}"
+            );
+        }
+    }
+
+    /// #61: a call in the frame of a reply leaves the held speech that the reply brings on show,
+    /// for it is not drawn yet.
+    #[test]
+    fn a_reply_and_a_call_in_one_frame_leave_the_held_speech_on_show() {
+        let mut hand = Played::bet_on_the_flop();
+        hand.go_on();
+        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, DORN_SAYS));
+        hand.typed("Well folded.");
+        hand.enter();
+        hand.act(Action::Call);
+        assert_eq!(hand.table().next(), Next::Continue, "the call is placed");
+        assert_eq!(said(hand.talk()), ["All of it, then.", "Well folded."]);
+        assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
+        // Dorn has been on show now, so the next answer takes his whole speech.
+        hand.typed("A long one.");
+        hand.enter();
+        hand.next();
+        assert_eq!(said(hand.talk()).len(), 6);
+        assert_eq!(on_show_and_held(hand.talk()), (None, None));
     }
 
     /// Every line of the hand is said once, and a look back and the return from it say nothing.
@@ -597,6 +767,7 @@ mod tests {
     fn a_reply_answers_the_rest_of_the_speech() {
         let mut talk = Talk::default();
         talk.start(THREE);
+        talk.drawn = talk.on_show();
         talk.read(talk.on_show());
         talk.held = Some(HELD);
         talk.reply("Well folded.");
@@ -604,5 +775,23 @@ mod tests {
         talk.read(talk.on_show());
         assert_eq!(said(&talk).last(), Some(&"Later."));
         assert!(!talk.waits());
+    }
+
+    /// #61: Space or Next can read the sentence on show in the frame of an answer. The speech that
+    /// was held behind it then takes the balloon, and no answer takes it before it is drawn.
+    #[test]
+    fn an_answer_leaves_a_speech_that_is_not_drawn_yet() {
+        let mut talk = Talk::default();
+        talk.start(HELD);
+        talk.drawn = talk.on_show();
+        talk.held = Some(THREE);
+        talk.read(talk.on_show());
+        talk.reply("Now?");
+        assert_eq!(said(&talk), ["Later.", "Now?"]);
+        assert!(talk.waits(), "the speech waits to be seen");
+        talk.drawn = talk.on_show();
+        talk.reply("I see.");
+        let everything = ["Later.", "Now?", "One.", "Two.", "Three.", "I see."];
+        assert_eq!(said(&talk), everything);
     }
 }

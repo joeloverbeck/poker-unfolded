@@ -58,6 +58,7 @@ pub fn suit_colour(suit: Suit) -> Color {
 pub const FACE: &str = "Nunito";
 
 #[derive(Resource)]
+#[cfg_attr(test, derive(Default))]
 pub struct Art {
     /// Kept so that the typeface stays loaded.
     _face: Handle<Font>,
@@ -76,6 +77,7 @@ pub struct Art {
     patterns: [Handle<Image>; 9],
 }
 
+#[cfg_attr(test, derive(Default))]
 pub struct Chips {
     pub coral: Handle<Image>,
     pub gold: Handle<Image>,
