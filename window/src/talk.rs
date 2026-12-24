@@ -2,7 +2,7 @@
 //!
 //! One sentence waits at a time, in a balloon beside its speaker, until the owner reads it with
 //! Next or Space, sends a reply, or makes a legal move. A reply or a move answers the waiting
-//! sentence, once that has been drawn, and puts the rest of the speech in Table Talk, where
+//! sentence, if its speech has been on show, and puts the rest of that speech in Table Talk, where
 //! everything said stays to be read again. Nothing expires and nothing is replaced while it is on
 //! show. A stand-in who would speak while a sentence waits is held, and when the balloon is free
 //! the newest of them speaks.
@@ -15,7 +15,7 @@ use poker_unfolded::{Event, Moment, Seat, View};
 use staged_hand::{Speech, YOU, prepared_talk};
 
 use crate::art::{Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
-use crate::keys::Send;
+use crate::keys::ReplyOnItsWay;
 use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
 use crate::play::{Press, Table, pressed};
 use crate::report::Control;
@@ -107,14 +107,15 @@ impl Talk {
         }
     }
 
-    /// The owner's reply, which is only text. It answers the waiting sentence, if that is drawn.
+    /// The owner's reply, which is only text. It answers the waiting sentence, if
+    /// its speech has been on show.
     pub fn reply(&mut self, words: &str) {
         self.answer();
         self.say(YOU, words);
     }
 
-    /// The sentence on show and the rest of its speech go to Table Talk. A speech that began in
-    /// this frame has not been on show, so it stays: another press just made room for it.
+    /// The sentence on show and the rest of its speech go to Table Talk. A speech that
+    /// the window had not drawn when this frame began has not been on show, so it stays.
     fn answer(&mut self) {
         let Some(Waiting { speech, line }) = self.waiting else {
             return;
@@ -172,8 +173,8 @@ fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
 /// While a reply is on its way, all of it waits for the next frame. The reply is handled at the
 /// end of this one, and until then the sentence that it answers is still on show: a new line
 /// would take the place of the one held behind it.
-pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<Send>) {
-    if reply.is_on_its_way() {
+pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<ReplyOnItsWay>) {
+    if reply.0 {
         return;
     }
     for view in table.since(talk.heard) {
@@ -408,8 +409,8 @@ mod tests {
 
     /// The staged hand under the window's own systems for presses, keys, talk and drawing, with
     /// no window around them. Each call of [`Played::frame`] is one frame, and holds as many
-    /// clicks as it is given, and what [`Played::enter`] sent. The next frame follows by itself
-    /// only if the window asks for it, as it does on a real display.
+    /// clicks as it is given, and what [`Played::enter`] sent. As on a real display, another frame
+    /// follows by itself only if the window asks for it.
     struct Played(App);
 
     impl Played {
@@ -452,7 +453,8 @@ mod tests {
             hand
         }
 
-        /// One frame in which a control that does `press` is clicked so many `times`.
+        /// A frame, as [`Self::next`] runs it, in which a control that does `press` is clicked so
+        /// many `times`.
         fn frame(&mut self, press: Press, times: usize) {
             let world = self.0.world_mut();
             let control = world.spawn(press).id();
@@ -621,8 +623,8 @@ mod tests {
         assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, None));
     }
 
-    /// Enter with nothing to send, or while the table is out of reach, says nothing and holds up
-    /// nobody: the window asks for the frame that brings the line.
+    /// Enter with nothing to send says nothing, and holds up no line that came with it: the window
+    /// asks for the frame that brings it. While the table is out of reach Enter sends nothing.
     #[test]
     fn enter_that_sends_nothing_keeps_no_line_back() {
         for words in ["", "   "] {
@@ -653,8 +655,8 @@ mod tests {
         }
     }
 
-    /// #61: a call in the frame of a reply answers the sentence that the reply brings on show no
-    /// sooner than it has been drawn. Its speech was held behind the one that was answered.
+    /// #61: a call in the frame of a reply leaves the held speech that the reply brings on show,
+    /// for it is not drawn yet.
     #[test]
     fn a_reply_and_a_call_in_one_frame_leave_the_held_speech_on_show() {
         let mut hand = Played::bet_on_the_flop();
@@ -775,8 +777,8 @@ mod tests {
         assert!(!talk.waits());
     }
 
-    /// #61: Space can read the sentence on show in the frame of an action. The speech that was
-    /// held behind it then takes the balloon, and no answer takes it before it is drawn.
+    /// #61: Space or Next can read the sentence on show in the frame of an answer. The speech that
+    /// was held behind it then takes the balloon, and no answer takes it before it is drawn.
     #[test]
     fn an_answer_leaves_a_speech_that_is_not_drawn_yet() {
         let mut talk = Talk::default();
@@ -784,11 +786,12 @@ mod tests {
         talk.drawn = talk.on_show();
         talk.held = Some(THREE);
         talk.read(talk.on_show());
-        talk.answer();
-        assert_eq!(said(&talk), ["Later."]);
+        talk.reply("Now?");
+        assert_eq!(said(&talk), ["Later.", "Now?"]);
         assert!(talk.waits(), "the speech waits to be seen");
         talk.drawn = talk.on_show();
-        talk.answer();
-        assert_eq!(said(&talk), ["Later.", "One.", "Two.", "Three."]);
+        talk.reply("I see.");
+        let everything = ["Later.", "Now?", "One.", "Two.", "Three.", "I see."];
+        assert_eq!(said(&talk), everything);
     }
 }

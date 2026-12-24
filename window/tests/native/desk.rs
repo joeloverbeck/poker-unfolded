@@ -904,6 +904,9 @@ impl Desk {
     /// frames. The pointer rests on the control before that, so every click has to be on the same
     /// one.
     pub fn held_up(&mut self, screen: &Screen, inputs: &[Input]) {
+        let mut clicks = inputs.iter().filter(|it| matches!(it, Input::Click(_)));
+        let first = clicks.next();
+        assert!(clicks.all(|it| Some(it) == first), "clicks on two controls");
         self.focus();
         let mut send = vec![];
         let mut count = 0;

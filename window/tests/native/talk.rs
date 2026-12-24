@@ -367,8 +367,9 @@ type Pair = (
     &'static [&'static str],
 );
 
-/// How many windows the pairs share out among them, side by side.
-const WINDOWS: usize = 4;
+/// How many pairs are tried side by side, each in a window of its own. A journey that compares two
+/// deals opens as many.
+const SIDE_BY_SIDE: usize = 2;
 
 /// #61: two inputs that a slow frame holds together lose no line, and put none in Table Talk that
 /// was never on show, apart from the rest of a speech that was.
@@ -429,7 +430,7 @@ fn two_inputs_in_one_frame_lose_no_line() {
     });
     let pairs: Vec<(&str, &Pair)> = pairs.collect();
     let wrong: Vec<String> = std::thread::scope(|scope| {
-        let shares = pairs.chunks(pairs.len().div_ceil(WINDOWS));
+        let shares = pairs.chunks(pairs.len().div_ceil(SIDE_BY_SIDE));
         let windows = shares.map(|share| {
             scope.spawn(move || {
                 let wrong = share.iter().filter_map(|(hand, pair)| {
@@ -450,6 +451,8 @@ fn two_inputs_in_one_frame_lose_no_line() {
 /// Sends a pair in one frame to a window of its own on `hand`, with a reply typed if Enter is one
 /// of the two, and tells what is not as it should be.
 fn in_one_frame(hand: &str, (inputs, played, said, waits): &Pair) -> Result<(), String> {
+    // A step that waits in vain ends the test before it can name its pair.
+    println!("{inputs:?} on {hand}");
     let desk = &mut Desk::open_on(hand, "two_inputs_in_one_frame_lose_no_line", STILLS);
     let mut before = desk.look();
     if inputs.contains(&ENTER) {

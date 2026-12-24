@@ -43,7 +43,7 @@ Bram, Calla and Dorn also have a few prepared lines, said on events everyone saw
 
 - What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills.
 - Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
-- Two inputs that reach the window in one frame, such as Enter in the reply field and a click, also at the smaller size only. No spoken line may be lost or skipped by them.
+- Two inputs that reach the window in one frame, such as Enter in the reply field and a click, also at the smaller size only, to see that no spoken line is lost or skipped. The test names the pairs that it leaves out.
 - Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
 
 The last three use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.

@@ -45,13 +45,7 @@ struct Placeholder;
 /// Enter was pressed in the reply field, and what it holds is not handled yet: this frame still
 /// puts the last keys typed into it.
 #[derive(Resource, Default)]
-pub struct Send(bool);
-
-impl Send {
-    pub fn is_on_its_way(&self) -> bool {
-        self.0
-    }
-}
+pub struct ReplyOnItsWay(pub bool);
 
 /// What Space is doing, from winit's own key events.
 #[derive(Default)]
@@ -64,7 +58,7 @@ struct SpaceKey {
 }
 
 pub fn add(app: &mut App) {
-    app.init_resource::<Send>();
+    app.init_resource::<ReplyOnItsWay>();
     // Before a click can read a sentence in the same frame and bring up one that is not drawn yet.
     let space = space.after(bevy::input::InputSystems);
     app.add_systems(PreUpdate, space.before(crate::pressed));
@@ -110,10 +104,10 @@ pub fn reply_field(parent: &mut Parent) {
         .observe(enter);
 }
 
-fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut send: ResMut<Send>) {
+fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyOnItsWay>) {
     let input = &pressed.input;
     if input.logical_key == Key::Enter && input.state == ButtonState::Pressed && !input.repeat {
-        send.0 = true;
+        on_its_way.0 = true;
     }
 }
 
@@ -121,7 +115,7 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut send: ResMut<Send>) {
 /// came in the same frame has waited for it and is heard in the next, whether or not there was
 /// anything to send. It also shows the field's placeholder while the field is empty.
 fn send(
-    mut send: ResMut<Send>,
+    mut on_its_way: ResMut<ReplyOnItsWay>,
     table: Res<Table>,
     mut talk: ResMut<Talk>,
     mut reply: Single<&mut EditableText, With<Reply>>,
@@ -130,8 +124,8 @@ fn send(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let looking_back = table.looking_back().is_some();
-    if send.0 {
-        send.0 = false;
+    if on_its_way.0 {
+        on_its_way.0 = false;
         redraw.write(RequestRedraw);
         let typed = reply.value().to_string();
         let words = typed.trim();
