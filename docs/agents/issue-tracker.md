@@ -8,7 +8,7 @@ GitHub Issues and pull requests own active work, readiness, priority and closure
 
 An explicit owner request to implement a bounded ticket or spec activates that scope. Carry forward its limits, evidence and stop conditions. A whole-spec request covers its tickets as their dependencies clear. Ticket publication, a ready label and an empty blocker list describe readiness only.
 
-Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first and record it in the issue or PR.
+Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first. Offer a decision that names every ticket it covers, so that one answer serves them all, and record it in the issue or PR.
 
 The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. The two count as one work item (the owner's standing choice, 2026-12-24).
 
