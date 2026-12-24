@@ -226,6 +226,20 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
 
+# The window's words must not come to need Bevy, to be built or to be tested: that is what lets the
+# hosted job test them. It has not fetched Bevy, so an empty package of that name stands in here.
+mkdir -p -- "$checkout/bevy/src"
+printf '[package]\nname = "bevy"\nversion = "0.0.0"\nedition = "2024"\n' > "$checkout/bevy/Cargo.toml"
+printf '//! Nothing.\n' > "$checkout/bevy/src/lib.rs"
+for kind in dependencies dev-dependencies; do
+    printf '\n[%s.bevy]\npath = "../bevy"\n' "$kind" >> "$checkout/words/Cargo.toml"
+    (cd -- "$checkout" && cargo tree --offline --package poker-words > /dev/null 2>&1)
+    expect_check "window's words with Bevy in their $kind" 1 \
+        "the window's words are built or tested from more than the game and the staged hand"
+    git -C "$checkout" checkout --quiet -- words/Cargo.toml Cargo.lock
+done
+rm -r -- "${checkout:?}/bevy"
+
 # When cargo tree cannot list what the game is built from, the check says so, and not that the
 # game is built from too much. A dependency the lockfile lacks makes `--locked` refuse.
 printf '\n[dependencies.missing]\npath = "missing"\n' >> "$checkout/Cargo.toml"
