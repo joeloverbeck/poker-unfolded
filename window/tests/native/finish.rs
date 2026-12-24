@@ -12,7 +12,7 @@ pub fn a_bet_that_everyone_folds_to_ends_the_hand(desk: &mut Desk) {
     assert_eq!(most.words_in("bet"), "Bet to 198 \u{b7} 0 left");
     let bet = desk.press(&most, "bet");
     bet.expect("You bet 198, all-in.");
-    // `house-rules.md`, "Betting decisions": "An all-in commits every remaining chip".
+    // Author-derived from "Betting decisions": "An all-in commits every remaining chip".
     bet.expect("All your chips are in");
     desk.keep(&bet, "all-in");
     let mut screen = bet;

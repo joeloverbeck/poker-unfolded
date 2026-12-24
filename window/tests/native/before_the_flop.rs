@@ -30,7 +30,7 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
 
     let calla = desk.press(&big, "continue");
     calla.expect("Calla calls 2.").expect("Dorn decides");
-    // Author-derived, "Betting decisions": the target is 2 and you have 1 in, so you would call.
+    // Key: "A has 1 in, can fold, call for 1 more", so there is something to call.
     calla.expect("not your decision");
     let waiting = calla.words_in("check or call, not now");
     assert!(waiting.starts_with("Call"), "it says {waiting:?}");

@@ -1,6 +1,6 @@
 //! Looking back at earlier moments, playing the hand again and leaving the table.
 //!
-//! Spec #36: "Pause and review freeze public play. Show each earlier moment read-only through the
+//! Issue #40: "Pause and review freeze public play. Show each earlier moment read-only through the
 //! game's historical view [...] Never leak later knowledge. [...] Return to the live decision,
 //! edits and same speaker, expression and sentence. Ignore Space and stale poker input while
 //! reviewing", and "leave after the hand or replay fresh. Restart the exact staged deal from the
@@ -81,7 +81,7 @@ pub fn looking_back_after_the_hand_tells_only_what_you_knew(desk: &mut Desk) {
         screen = go_on(desk, &screen, said);
     }
     let river = screen;
-    // Key: "B and C have no chips left to wager." You still have 100, and watch the rest.
+    // Key: "B and C have no chips left to wager." Author-derived: you have 100 and can only watch.
     river.expect("no more betting").expect("Continue to watch");
     let reveal = go_on(desk, &river, "Bram shows");
     let side = go_on(desk, &reveal, "The side pot, 136, is split");
