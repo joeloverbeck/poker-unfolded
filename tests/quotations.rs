@@ -1,6 +1,7 @@
 //! What a comment quotes from an accepted document stands there word for word. Tests take their
 //! expected values from the rules, and their comments quote the sentence that a value rests on. So
-//! a wrong quotation, a wrong source, or a rule that has changed since fails here.
+//! a wrong quotation, a wrong document, or a rule that has changed since fails here. Whether the
+//! section is the right one is for the reader.
 //!
 //! A quotation's source is the last one that its comment names before it, or the one right after
 //! it, as in: "Ending the hand" in the rules. Where a quotation leaves something out, it has `...`
@@ -48,19 +49,21 @@ struct Quotation {
     words: String,
 }
 
+/// Where `words` stand in `text` whole, and not as part of a longer word, name or number.
+fn places<'a>(text: &'a str, words: &'a str) -> impl Iterator<Item = usize> {
+    let goes_on = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let places = text.match_indices(words).map(|(at, _)| at);
+    places.filter(move |at| {
+        !text[..*at].ends_with(goes_on) && !text[at + words.len()..].starts_with(goes_on)
+    })
+}
+
 /// Every source that `text` names and where, in order.
 fn sources(text: &str) -> Vec<(usize, Source)> {
-    let in_a_word = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
     let mut named = Vec::new();
     for (index, (_, names)) in DOCUMENTS.iter().enumerate() {
         for name in *names {
-            for (at, _) in text.match_indices(name) {
-                let whole = !text[..at].ends_with(in_a_word)
-                    && !text[at + name.len()..].starts_with(in_a_word);
-                if whole {
-                    named.push((at, Source::Document(index)));
-                }
-            }
+            named.extend(places(text, name).map(|at| (at, Source::Document(index))));
         }
     }
     for (at, _) in text.match_indices('#') {
@@ -122,9 +125,11 @@ fn quotations(rust: &str) -> Vec<Quotation> {
                 let named = sources(&one_line(piece)).last().map(|(_, source)| *source);
                 named_before = named.or(named_before);
             } else {
-                // In `"A" and "B" in the rules` both are from the rules.
+                // In `"A" and from "B" in the rules` both are from the rules.
                 let following = pieces[index + 1..].iter().step_by(2);
-                let after = following.map(|it| one_line(it)).find(|it| it != "and");
+                let after = following
+                    .map(|it| one_line(it))
+                    .find(|it| it != "and" && it != "and from");
                 found.push(Quotation {
                     line,
                     source: after
@@ -151,7 +156,10 @@ fn missing(words: &str, document: &str) -> Option<String> {
     let words = plain(words).replace("[...]", "...");
     for part in words.split("...") {
         let part = part.trim().trim_end_matches(['.', ',', ';', ':']);
-        match rest.find(part) {
+        if part.is_empty() {
+            continue;
+        }
+        match places(rest, part).next() {
             Some(at) => rest = &rest[at + part.len()..],
             None => return Some(part.to_owned()),
         }
@@ -186,7 +194,8 @@ fn every_quotation_of_a_document_stands_in_it() {
     }
     assert!(
         wrong.is_empty(),
-        "quote the document word for word, or name the one that holds it before the quotation:\n{}",
+        "quote the document word for word, name the one that holds it before the quotation, or \
+         take the marks off words that are not quoted:\n{}",
         wrong.join("\n")
     );
     let [house_rules, worked_answers, ..] = looked_up;
@@ -235,6 +244,15 @@ fn a_source_right_after_a_quotation_is_its_source_and_the_next_ones() {
 }
 
 #[test]
+fn a_source_after_two_quotations_is_the_source_of_both() {
+    for between in ["and", "and from"] {
+        let line = format!("// From \"one\" {between} \"two\" in the rules.");
+        let expected = [(RULES, "one".to_owned()), (RULES, "two".to_owned())];
+        assert_eq!(read_as(&[&line]), expected, "{between}");
+    }
+}
+
+#[test]
 fn a_comment_names_no_source_for_another_or_with_part_of_a_word() {
     let lines = [
         "/// The rules.",
@@ -249,6 +267,15 @@ fn a_quotation_stands_on_the_line_where_it_opens() {
     let found = quotations("fn one() {}\n\n/// A line,\n/// and \"one\n/// two\", \"three\".");
     let lines: Vec<usize> = found.iter().map(|it| it.line).collect();
     assert_eq!(lines, [4, 5]);
+}
+
+#[test]
+fn a_quotation_cuts_no_word_or_number_short() {
+    let document = plain("The pot is 88. A cannot raise to 4\u{2013}100.");
+    let whole = |words| missing(words, &document).is_none();
+    assert!(whole("88. A cannot raise"));
+    let cut = ["the pot is 8", "a can", "raise to 4\u{2013}10", "8"];
+    assert_eq!(cut.map(whole), [false; 4]);
 }
 
 #[test]

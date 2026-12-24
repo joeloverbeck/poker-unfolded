@@ -278,7 +278,7 @@ fn a_win_by_folds_compares_nothing() {
     );
 }
 
-/// The side pot that A and Calla make before the flop with 60 each, after these actions on it.
+/// The side pot that A and Calla make before the flop with 60 each, after these actions on the flop.
 fn side_pot_after(flop: &[Action]) -> String {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     let raised = Action::Raise { to: 60 };

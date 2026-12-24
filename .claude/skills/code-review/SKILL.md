@@ -63,11 +63,13 @@ Issue both sub-agent calls together, wait for both reports, then aggregate them.
 
 The owner's standing choice in Claude Code (2026-12-20) is Opus, by the `opus` alias, at its usual effort for both reviewers. Launch them with that choice and say so. Ask first only to recommend a different model or effort.
 
+Give both the files that the runs behind the text's figures wrote, and the scripts that made them. Tell them to check a figure there instead of repeating its run, because the implementer repeats it after the fixes.
+
 **Standards sub-agent prompt** should include:
 
 - Both diff commands, the commit list, and the pull request's text, drafted or open, when there is one.
 - The list of standards-source files you found in step 3 and the smell baseline from step 3. Give the sub-agent the path to this skill and direct it to read the baseline if it can access the checkout. Otherwise paste the baseline in full.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure stands in the output of a run on it. Read the output and the script behind it. The implementer repeats the run after the fixes. `tests/quotations.rs` looks up what a Rust comment quotes from a document that it names. Compare every other quotation word for word with its source. Name each that fails, with the evidence and the smallest correction."
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure stands in the output of a run on it. `tests/quotations.rs` looks up what a Rust comment quotes from a document that it names. Compare every other quotation word for word with its source. Name each that fails, with the evidence and the smallest correction."
 
 **Spec sub-agent prompt** should include:
 
@@ -86,7 +88,7 @@ End with a one-line summary: total findings per axis, and the worst issue _withi
 
 When a fix adds a mechanism, where most only correct what stands there, send its commit back by its hash to the reviewer who raised the finding. They read that commit once, before the merge.
 
-Once the last runs are in, send the **Standards** reviewer the pull request's final text and the files that those runs wrote. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
+When there is a pull request, send the **Standards** reviewer its final text and the files that the last runs wrote, once those are in. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
 
 ## Why two axes
 
