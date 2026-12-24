@@ -18,50 +18,51 @@ impl Plugin for StatedOrders {
 
     /// Once every plugin has added its systems, and before the first frame.
     fn finish(&self, app: &mut App) {
-        let schedules = app.world().resource::<Schedules>().iter();
-        let labels: Vec<_> = schedules.map(|(_, schedule)| schedule.label()).collect();
-        let world = app.world_mut();
-        for label in labels {
-            world.schedule_scope(label, refuse_unstated);
-        }
-        // The world that draws can be built only in a frame, because it takes from this one. So
-        // Bevy looks at it then, and takes the orders that its own sync points give for stated.
-        let drawing = app.sub_app_mut(RenderApp).world_mut();
-        for (_, schedule) in drawing.resource_mut::<Schedules>().iter_mut() {
-            schedule.set_build_settings(refusing(schedule.get_build_settings()));
-        }
+        look_at(app.world_mut());
+        look_at(app.sub_app_mut(RenderApp).world_mut());
+    }
+}
+
+fn look_at(world: &mut World) {
+    let schedules = world.resource::<Schedules>().iter();
+    let labels: Vec<_> = schedules.map(|(_, schedule)| schedule.label()).collect();
+    for label in labels {
+        world.schedule_scope(label, refuse_unstated);
     }
 }
 
 /// Has Bevy build a schedule once without the sync points that it adds by itself. They put pairs in
 /// order by accident, and Bevy would take that for a stated order. For the first frame it builds
-/// the schedule again, with them, as in the window that the owner starts.
+/// the schedule again, with them, as in the window that the owner starts. An order that is stated
+/// to need no sync point would be lost by this. Neither Bevy nor the window has one.
+///
+/// Bevy adds none to a few schedules, and its own look at them in the first frame will do. One of
+/// them, `ExtractSchedule`, can be built only then.
 fn refuse_unstated(world: &mut World, schedule: &mut Schedule) {
-    let settings = schedule.get_build_settings();
-    schedule.set_build_settings(ScheduleBuildSettings {
-        auto_insert_apply_deferred: false,
-        ..refusing(settings.clone())
-    });
-    if let Err(error) = schedule.initialize(world) {
-        let error = error.to_string(schedule.graph(), world);
-        panic!("the schedule {:?} is refused: {error}", schedule.label());
+    let settings = ScheduleBuildSettings {
+        ambiguity_detection: LogLevel::Error,
+        ..schedule.get_build_settings()
+    };
+    if settings.auto_insert_apply_deferred {
+        schedule.set_build_settings(ScheduleBuildSettings {
+            auto_insert_apply_deferred: false,
+            ..settings.clone()
+        });
+        if let Err(error) = schedule.initialize(world) {
+            let error = error.to_string(schedule.graph(), world);
+            panic!("the schedule {:?} is refused: {error}", schedule.label());
+        }
+        // Bevy builds a schedule again only after a change to it.
+        schedule.configure_sets(Nothing);
     }
     schedule.set_build_settings(settings);
-    // Bevy builds a schedule again only after a change to it.
-    schedule.configure_sets(Nothing);
-}
-
-fn refusing(settings: ScheduleBuildSettings) -> ScheduleBuildSettings {
-    ScheduleBuildSettings {
-        ambiguity_detection: LogLevel::Error,
-        ..settings
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use bevy::ecs::schedule::ScheduleConfigs;
     use bevy::ecs::system::ScheduleSystem;
+    use bevy::render::Render;
 
     use super::*;
 
@@ -87,24 +88,54 @@ mod tests {
 
     /// Bevy uses one sync point after both of `make`. So `first` comes before `second` in any case,
     /// by accident.
-    fn told_by(first: ScheduleConfigs<ScheduleSystem>) -> Vec<&'static str> {
-        let mut world = World::new();
-        world.init_resource::<Told>();
-        let mut schedule = Schedule::new(Update);
-        schedule.add_systems(((first, make, || {}).chain(), (make, second).chain()));
-        refuse_unstated(&mut world, &mut schedule);
-        schedule.run(&mut world);
-        world.resource::<Told>().0.clone()
+    fn systems(first: ScheduleConfigs<ScheduleSystem>) -> ScheduleConfigs<ScheduleSystem> {
+        ((first, make, || {}).chain(), (make, second).chain()).into_configs()
+    }
+
+    /// Starts an app that has the accident in one of its worlds.
+    fn start(place: impl FnOnce(&mut App, ScheduleConfigs<ScheduleSystem>)) {
+        let mut app = App::new();
+        app.insert_sub_app(RenderApp, SubApp::new());
+        place(&mut app, systems(first.into_configs()));
+        app.add_plugins(StatedOrders);
+        app.finish();
     }
 
     #[test]
     #[should_panic(expected = "the schedule Update is refused: 1 pairs of systems")]
     fn an_order_that_only_a_sync_point_gives_is_refused() {
-        told_by(first.into_configs());
+        start(|app, accident| {
+            app.add_systems(Update, accident);
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "the schedule Render is refused: 1 pairs of systems")]
+    fn it_is_refused_in_the_world_that_draws_too() {
+        start(|app, accident| {
+            let drawing = app.sub_app_mut(RenderApp);
+            drawing.init_schedule(Render);
+            drawing.add_systems(Render, accident);
+        });
+    }
+
+    #[test]
+    fn a_pair_that_comes_after_the_check_is_refused_in_its_first_frame() {
+        let mut world = World::new();
+        let mut schedule = Schedule::new(Update);
+        refuse_unstated(&mut world, &mut schedule);
+        schedule.add_systems((first, second));
+        assert!(schedule.initialize(&mut world).is_err());
     }
 
     #[test]
     fn a_schedule_with_stated_orders_runs_with_its_sync_points() {
-        assert_eq!(told_by(first.before(second)), ["first", "made"]);
+        let mut world = World::new();
+        world.init_resource::<Told>();
+        let mut schedule = Schedule::new(Update);
+        schedule.add_systems(systems(first.before(second)));
+        refuse_unstated(&mut world, &mut schedule);
+        schedule.run(&mut world);
+        assert_eq!(world.resource::<Told>().0, ["first", "made"]);
     }
 }
