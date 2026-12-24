@@ -42,9 +42,16 @@ struct Reply;
 #[derive(Component)]
 struct Placeholder;
 
-/// Enter was pressed in the reply field.
+/// Enter was pressed in the reply field, and what it holds is not handled yet: this frame still
+/// puts the last keys typed into it.
 #[derive(Resource, Default)]
-struct Send(bool);
+pub struct Send(bool);
+
+impl Send {
+    pub fn is_on_its_way(&self) -> bool {
+        self.0
+    }
+}
 
 /// What Space is doing, from winit's own key events.
 #[derive(Default)]
@@ -110,8 +117,9 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut send: ResMut<Send>) {
     }
 }
 
-/// Sends what the reply field holds, once its edits are in: only as text in Table Talk. It also
-/// shows the field's placeholder while the field is empty.
+/// Sends what the reply field holds, once its edits are in: only as text in Table Talk. Talk that
+/// came in the same frame has waited for it and is heard in the next, whether or not there was
+/// anything to send. It also shows the field's placeholder while the field is empty.
 fn send(
     mut send: ResMut<Send>,
     table: Res<Table>,
@@ -122,13 +130,14 @@ fn send(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let looking_back = table.looking_back().is_some();
-    if std::mem::take(&mut send.0) && !table.frozen() && !reply.is_composing() {
+    if send.0 {
+        send.0 = false;
+        redraw.write(RequestRedraw);
         let typed = reply.value().to_string();
         let words = typed.trim();
-        if !words.is_empty() {
+        if !table.frozen() && !reply.is_composing() && !words.is_empty() {
             talk.reply(words);
             reply.editor_mut().set_text("");
-            redraw.write(RequestRedraw);
         }
     }
     // While the owner looks back the field and what it holds wait out of sight.

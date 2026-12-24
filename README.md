@@ -43,9 +43,10 @@ Bram, Calla and Dorn also have a few prepared lines, said on events everyone saw
 
 - What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills.
 - Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
+- Two inputs that reach the window in one frame, such as Enter in the reply field and a click, also at the smaller size only. No spoken line may be lost or skipped by them.
 - Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
 
-The last two use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
+The last three use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
 
 A whole run takes about 6 minutes once everything is built, half of them for each size. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
 
