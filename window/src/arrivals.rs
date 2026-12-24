@@ -111,9 +111,9 @@ pub fn hand_on(
     }
 }
 
-/// Input as Bevy tells it: all of it in order, and the kinds that press or type once more by
-/// themselves. The other kinds, such as the moves of the pointer, are left as Bevy wrote them, so by
-/// themselves they come at once and not with the frame's share.
+/// Input as Bevy tells it: all of it in order, and the kinds that press, type or scroll once more by
+/// themselves, with the loss of the keyboard. The other kinds, such as the moves of the pointer, are
+/// left as Bevy wrote them, so by themselves they come at once and not with the frame's share.
 #[derive(SystemParam)]
 pub struct Input<'w> {
     all: ResMut<'w, Messages<WindowEvent>>,

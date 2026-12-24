@@ -244,8 +244,8 @@ struct Pressing(HashMap<PointerId, Vec<Press>>);
 /// A control counts as the same while it does the same, and not as the same entity: the table
 /// is drawn anew after every change, so a control can be replaced while the button is held down
 /// on it, as when Space reads a sentence. Bevy's own click knows controls by entity, and would
-/// lose that one. A frame is given one click at most, and no move after it, so what is under the
-/// pointer is what the button went down or up on.
+/// lose that one. A frame is given one click at most, and no move after it, so the pointer is where
+/// the button went down or up.
 fn pressed(
     mut inputs: MessageReader<PointerInput>,
     hovered: Res<HoverMap>,
