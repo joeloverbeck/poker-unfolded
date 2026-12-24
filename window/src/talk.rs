@@ -25,7 +25,7 @@ const THE_END: f32 = 100_000.0;
 /// Everything said at the table, and the sentence that waits.
 #[derive(Resource, Default)]
 pub struct Talk {
-    /// The moment whose talk has been heard.
+    /// The last moment whose talk has been heard.
     heard: Option<Moment>,
     /// What Table Talk holds, oldest first.
     said: Vec<Said>,
@@ -371,10 +371,10 @@ mod tests {
     use super::*;
 
     /// The staged hand under the window's own press and talk systems, with no window around them.
-    /// Each call of [`Hand::frame`] is one frame, and holds as many clicks as it is given.
-    struct Hand(App);
+    /// Each call of [`Played::frame`] is one frame, and holds as many clicks as it is given.
+    struct Played(App);
 
-    impl Hand {
+    impl Played {
         fn dealt() -> Self {
             let mut app = App::new();
             app.add_message::<PointerInput>();
@@ -387,12 +387,12 @@ mod tests {
             app.add_systems(PreUpdate, crate::pressed);
             app.add_systems(Update, (crate::afresh, hear).chain());
             app.update();
-            Hand(app)
+            Played(app)
         }
 
         /// The flop, once A has bet 20 on it.
         fn bet_on_the_flop() -> Self {
-            let mut hand = Hand::dealt();
+            let mut hand = Played::dealt();
             hand.go_on();
             hand.act(Action::Call);
             hand.go_on();
@@ -460,29 +460,31 @@ mod tests {
         (shown, talk.held.map(|speech| speech.lines[0]))
     }
 
-    const BRAM: Option<&str> = Some("All of it, then.");
-    const CALLA: Option<&str> = Some("I\u{2019}ll look.");
-    const DORN: Option<&str> = Some("I threw away a six, and now the board shows me its twin.");
+    // What each of them says first after the bet of 20.
+    const BRAM_SAYS: Option<&str> = Some("All of it, then.");
+    const CALLA_SAYS: Option<&str> = Some("I\u{2019}ll look.");
+    const DORN_SAYS: Option<&str> =
+        Some("I threw away a six, and now the board shows me its twin.");
 
     /// #48: a slow frame can hold both clicks of a double click on Continue. Bram goes all-in and
     /// speaks, and Calla calls and speaks. Bram's line was the first, so it waits to be read.
     #[test]
     fn two_clicks_in_one_frame_lose_no_line() {
-        let mut hand = Hand::bet_on_the_flop();
+        let mut hand = Played::bet_on_the_flop();
         hand.frame(Press::Continue, 2);
-        assert_eq!(on_show_and_held(hand.talk()), (BRAM, CALLA));
+        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, CALLA_SAYS));
         assert!(said(hand.talk()).is_empty(), "nothing is read yet");
     }
 
     /// With Bram's line read, the same two clicks pass Calla's call and Dorn's fold.
     #[test]
     fn two_clicks_show_the_first_line_and_hold_the_next() {
-        let mut hand = Hand::bet_on_the_flop();
+        let mut hand = Played::bet_on_the_flop();
         hand.frame(Press::Continue, 1);
         hand.read();
         assert_eq!(on_show_and_held(hand.talk()), (None, None));
         hand.frame(Press::Continue, 2);
-        assert_eq!(on_show_and_held(hand.talk()), (CALLA, DORN));
+        assert_eq!(on_show_and_held(hand.talk()), (CALLA_SAYS, DORN_SAYS));
         assert_eq!(said(hand.talk()), ["All of it, then."]);
     }
 
@@ -491,20 +493,23 @@ mod tests {
     #[test]
     fn three_clicks_leave_the_same_talk_in_one_frame_as_in_three() {
         for frames in [&[3][..], &[1, 1, 1], &[1, 2], &[2, 1]] {
-            let mut hand = Hand::bet_on_the_flop();
+            let mut hand = Played::bet_on_the_flop();
             for clicks in frames {
                 hand.frame(Press::Continue, *clicks);
             }
-            assert_eq!(on_show_and_held(hand.talk()), (BRAM, DORN), "{frames:?}");
+            assert_eq!(
+                on_show_and_held(hand.talk()),
+                (BRAM_SAYS, DORN_SAYS),
+                "{frames:?}"
+            );
             assert!(said(hand.talk()).is_empty(), "{frames:?}");
         }
     }
 
-    /// Every line of the hand is said once, and a frame with nothing new, a look back and the
-    /// return from it say nothing. Playing again starts with nobody having spoken.
+    /// Every line of the hand is said once, and a look back and the return from it say nothing.
     #[test]
     fn no_line_is_said_twice() {
-        let mut hand = Hand::bet_on_the_flop();
+        let mut hand = Played::bet_on_the_flop();
         hand.frame(Press::Continue, 2);
         for press in [
             Press::Earlier,
@@ -513,13 +518,17 @@ mod tests {
             Press::BackToNow,
         ] {
             hand.frame(press, 1);
-            assert_eq!(on_show_and_held(hand.talk()), (BRAM, CALLA), "{press:?}");
+            assert_eq!(
+                on_show_and_held(hand.talk()),
+                (BRAM_SAYS, CALLA_SAYS),
+                "{press:?}"
+            );
         }
-        while hand.talk().waits() {
-            hand.read();
-        }
+        hand.read();
+        hand.read();
+        assert_eq!(on_show_and_held(hand.talk()), (None, None));
         hand.frame(Press::Continue, 1);
-        assert_eq!(on_show_and_held(hand.talk()), (DORN, None));
+        assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
         hand.act(Action::Call);
         hand.go_on();
         hand.act(Action::Fold);
@@ -536,6 +545,18 @@ mod tests {
 
         hand.go_on();
         assert_eq!(said(hand.talk()), everything, "nobody speaks after that");
+    }
+
+    /// Lines that wait and lines that were read both end with the try they were said in.
+    #[test]
+    fn playing_again_starts_with_nobody_having_spoken() {
+        let mut hand = Played::bet_on_the_flop();
+        hand.frame(Press::Continue, 1);
+        hand.read();
+        hand.frame(Press::Continue, 2);
+        hand.act(Action::Fold);
+        hand.go_on();
+        assert!(!said(hand.talk()).is_empty(), "there is talk to forget");
         for press in [Press::PlayAgain, Press::Continue] {
             hand.frame(press, 1);
             assert_eq!(on_show_and_held(hand.talk()), (None, None), "{press:?}");
