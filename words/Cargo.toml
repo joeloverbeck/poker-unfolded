@@ -1,0 +1,15 @@
+# The window's sentences: the game's facts in plain language, as the window says them to the owner
+# at seat A. They are made from the game's views and the staged hand, and need neither Bevy nor
+# a display. So they are a package of their own, which scripts/check tests in every pull request.
+# Only the window uses it. Whoever deletes the staged hand and the window deletes this too.
+[package]
+name = "poker-words"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }
+staged-hand = { path = "../staged-hand" }

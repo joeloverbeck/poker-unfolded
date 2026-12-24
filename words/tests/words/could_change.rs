@@ -2,7 +2,7 @@
 //! holding that already beats A's cards.
 
 use poker_unfolded::{Action, Evening, Help, Seat};
-use poker_window::words;
+use poker_words as words;
 
 use super::support::{plain, play, seated, table_of, view_of, view_with_a_board_of};
 

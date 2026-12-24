@@ -3,7 +3,7 @@
 //! the hand to its end.
 
 use poker_unfolded::{Action, Evening, Event, Help, Seat};
-use poker_window::words;
+use poker_words as words;
 
 use super::support::{expect, opening, plain, play, seated, table_of, view_of};
 

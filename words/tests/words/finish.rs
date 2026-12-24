@@ -1,7 +1,7 @@
 //! The public record of a hand's end: what goes back, which pot goes to whom, and why.
 
 use poker_unfolded::{Action, Evening, Event};
-use poker_window::words;
+use poker_words as words;
 
 use super::support::{expect, plain, play, table_of, view_of};
 

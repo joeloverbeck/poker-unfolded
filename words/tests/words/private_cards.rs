@@ -1,7 +1,7 @@
 //! Two private cards on their own.
 
 use poker_unfolded::Help;
-use poker_window::words;
+use poker_words as words;
 
 use super::support::{table_of, view_of};
 

@@ -8,10 +8,10 @@ use bevy::prelude::*;
 use poker_unfolded::{
     Action, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal, Seat, Sizes, View,
 };
+use poker_words as words;
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::report::Control;
-use crate::words;
 
 /// Deals the staged hand afresh, from the opening stacks and blinds.
 pub type Deal = Arc<dyn Fn() -> StagedHand + Send + Sync>;

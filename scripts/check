@@ -241,8 +241,9 @@ esac
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
 # The game stands alone. What it is built from is exactly its own package and the shared
-# shuffle, and the staged hand adds only itself. The game's development tools are more, but
-# nothing in them draws, opens a window or runs a client. This looks at every target and feature.
+# shuffle, and the staged hand adds only itself. The window's sentences add only themselves to
+# those, and so do their tests. The game's development tools are more, but nothing in them draws,
+# opens a window or runs a client. This looks at every target and feature.
 built_from() {
     local tree
     tree=$(cargo tree --locked --package "$1" --all-features --target all --edges "$2" \
@@ -254,14 +255,18 @@ built_from() {
 # different, and say the wrong thing.
 game=$(built_from poker-unfolded normal,build)
 staged=$(built_from staged-hand normal,build)
+words=$(built_from poker-words normal,build,dev)
 tools=$(built_from poker-unfolded normal,build,dev)
 [[ $game == 'poker-unfolded unfolded-random ' ]] ||
     fail 'the game is built from more than its own package and unfolded-random'
 [[ $staged == 'poker-unfolded staged-hand unfolded-random ' ]] ||
     fail 'the staged hand is built from more than the game'
+[[ $words == 'poker-unfolded poker-words staged-hand unfolded-random ' ]] ||
+    fail "the window's sentences are built or tested from more than the game and the staged hand"
 for package in $tools; do
     case $package in
         unfolded-random|unfolded-dev-tools) ;;
+        poker-words) fail "the game reaches $package, a client of its own" ;;
         poker-window|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|parley|vello*|\
         tokio*|hyper*|reqwest*|ureq*|rustls*)
             fail "the game reaches $package, which draws, plays or connects" ;;
@@ -271,12 +276,13 @@ done
 # The packages without a screen. These steps compile, so they come last: a checkout that fails
 # a check above never waits for them. The game is linted and tested by itself first.
 cargo fmt --all -- --check
-for package in poker-unfolded staged-hand; do
+for package in poker-unfolded staged-hand poker-words; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done
 # No test runs the example. Run it, so that a script in it that the game refuses fails here.
 cargo run --locked --quiet --example staged_hand > /dev/null
 
-echo 'check: passed, apart from the window. This check formats window/ and neither builds nor'
-echo 'check: tests it. Run scripts/check-window for that, on a machine with a display server.'
+echo 'check: passed, apart from the window. This check tests the window'\''s sentences in words/. It'
+echo 'check: formats window/ itself and neither builds nor tests it. Run scripts/check-window for'
+echo 'check: that, on a machine with a display server.'

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
 use poker_unfolded::Help;
+use poker_words as say;
 
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, RAISE_LILAC, WHITE,
@@ -15,7 +16,6 @@ use crate::paint::{
 };
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
-use crate::words as say;
 
 pub fn help_button(parent: &mut Parent) {
     let node = at(1062.0, 1574.0, 244.0, 82.0);

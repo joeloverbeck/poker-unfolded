@@ -5,7 +5,7 @@
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
 //! drawn in gold.
 //!
-//! [`happening`] is the public record, [`hand`] the owner's cards and [`choices`] their
+//! `happening` is the public record, `hand` the owner's cards and `choices` their
 //! decision. The words that all of them build with are here.
 
 mod choices;

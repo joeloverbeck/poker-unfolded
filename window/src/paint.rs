@@ -303,7 +303,7 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
                 at.x,
                 at.y,
                 set(size, 900, colour),
-                crate::words::rank_mark(card.rank),
+                poker_words::rank_mark(card.rank),
             );
             for (size, at) in face.small_pip.into_iter().chain([face.pip]).map(inside) {
                 picture(
