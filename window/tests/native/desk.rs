@@ -400,6 +400,22 @@ impl Drop for Server {
     }
 }
 
+/// Puts the dead accent on a key that has nothing on it. The display's keyboard has no such key, and
+/// xdotool would then change the key map for each tap and change it back. A program that is held up
+/// meanwhile learns of the change too late, and takes the accent for a key without a meaning.
+fn give_the_dead_key_a_place(display: &RustConnection) {
+    const DEAD_ACUTE: u32 = 0xfe51;
+    let (first, last) = (display.setup().min_keycode, display.setup().max_keycode);
+    let map = display.get_keyboard_mapping(first, last - first + 1);
+    let map = map.expect("the display").reply().expect("the key map");
+    let mut keys = map.keysyms.chunks(map.keysyms_per_keycode.into());
+    let free = keys.position(|key| key.iter().all(|it| *it == 0));
+    let free = first + free.expect("a key with nothing on it") as u8;
+    let changed = display.change_keyboard_mapping(1, free, 1, &[DEAD_ACUTE]);
+    let changed = changed.expect("the display").check();
+    changed.expect("the key takes the accent");
+}
+
 /// The pictures that have reached the X server since the window was last resized, by the server's
 /// own word. The driver sends a picture in pieces, from the top down.
 #[derive(Clone, Copy, Debug, Default)]
@@ -458,6 +474,7 @@ impl Desk {
         let server = Server::start(size);
         let connected = x11rb::connect(Some(&server.name));
         let (display, _) = connected.expect("the X11 display answers");
+        give_the_dead_key_a_place(&display);
         let folder = format!(
             "poker-window-{}-{journey}-{size}{}",
             std::process::id(),
