@@ -218,12 +218,14 @@ pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
     desk.keys(&["dead_acute", "space"]);
     unchanged(desk, &table, "a composed Space reads nothing");
 
-    // Space after a click on a control reads a sentence and leaves the control alone.
+    // Space after a click on a control reads a sentence and leaves the control alone. A second
+    // tap that comes in the same frame reads nothing: its sentence was not on show yet (#48).
     let more = desk.press(&table, "more");
     assert_eq!(more.words_in("amount"), "31");
-    desk.keys(&["space"]);
+    desk.keys_held_up(&["space", "space"]);
     let second = desk.after(&more);
     waiting(&second, &["grandmother", "2 of 3 "]);
+    unchanged(desk, &second, "the sentence that came on show stays");
     assert_eq!(
         second.words_in("amount"),
         "31",

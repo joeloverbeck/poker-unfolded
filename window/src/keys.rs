@@ -58,7 +58,9 @@ struct SpaceKey {
 
 pub fn add(app: &mut App) {
     app.init_resource::<Send>();
-    app.add_systems(PreUpdate, space.after(bevy::input::InputSystems));
+    // Before a click can read a sentence in the same frame and bring up one that is not drawn yet.
+    let space = space.after(bevy::input::InputSystems);
+    app.add_systems(PreUpdate, space.before(crate::pressed));
     // Edits are applied after the layout, so what this changes is laid out on the next frame.
     app.add_systems(PostUpdate, send.after(EditableTextSystems));
 }
@@ -153,7 +155,9 @@ fn send(
     }
 }
 
-/// Reads the waiting sentence on a fresh press of Space at the table.
+/// Reads the waiting sentence on a fresh press of Space at the table. A press counts for the
+/// sentence that was on show when the frame began, as one on Next does for the sentence it was
+/// drawn for. A slow frame can hold two presses, and the second then reads nothing.
 fn space(
     mut events: MessageReader<RawWinitWindowEvent>,
     mut key: Local<SpaceKey>,
@@ -162,6 +166,7 @@ fn space(
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
 ) {
+    let shown = talk.on_show();
     for raw in events.read() {
         let event = match &raw.event {
             WindowEvent::ModifiersChanged(modifiers) => {
@@ -197,7 +202,6 @@ fn space(
             }
         );
         if fresh && !synthetic && !composed && !key.modified && at_the_table && talk.waits() {
-            let shown = talk.on_show();
             talk.read(shown);
         }
     }

@@ -891,6 +891,18 @@ impl Desk {
         }
     }
 
+    /// The same for single keys, while the window gets no processor time, as on a busy machine. It
+    /// learns of all of them at once when it goes on, so they come in one of its frames.
+    pub fn keys_held_up(&mut self, keys: &[&str]) {
+        self.focus();
+        let program = self.program.id().to_string();
+        self.handled(keys.len() as u32, || {
+            signal("STOP", &program);
+            self.xdotool(&[&["key", "--delay", "60"], keys].concat());
+            signal("CONT", &program);
+        });
+    }
+
     /// Holds a key down, by xdotool's name for it, until [`Self::release`].
     pub fn hold(&mut self, key: &str) {
         self.focus();

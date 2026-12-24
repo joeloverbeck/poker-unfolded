@@ -181,6 +181,15 @@ impl Table {
         self.hand.view()
     }
 
+    /// What the owner knew at each moment after `heard`, in order, up to the live one. Without
+    /// `heard`, it starts with the hand.
+    pub fn since(&self, heard: Option<Moment>) -> impl Iterator<Item = View> {
+        let live = self.live_view().moment;
+        let next = heard.map_or(0, |heard| heard.position + 1);
+        let moments = (next..=live.position).map(move |position| Moment { position, ..live });
+        moments.filter_map(|moment| self.hand.view_then(moment))
+    }
+
     /// The earlier moment on show, while the owner looks back.
     pub fn looking_back(&self) -> Option<&View> {
         self.looking_back.as_ref()

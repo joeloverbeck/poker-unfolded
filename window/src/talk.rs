@@ -55,7 +55,7 @@ struct Waiting {
 pub struct TalkLines;
 
 impl Talk {
-    /// Takes in what happened at the moment on show: an action of the owner's answers the
+    /// Takes in what happened at the moment of `view`: an action of the owner's answers the
     /// waiting sentence, and a stand-in may speak.
     fn hear(&mut self, view: &View) {
         self.heard = Some(view.moment);
@@ -141,12 +141,12 @@ pub fn add(app: &mut App) {
     app.add_observer(scroll);
 }
 
-/// Hears the live moment once, before the table is drawn. An earlier moment on show is not
-/// heard again.
+/// Hears each moment that play has come to since the last one heard, before the table is drawn.
+/// Two quick presses can move play on twice in one frame, and the first moment can have a line
+/// of its own. An earlier moment on show is not heard again.
 pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>) {
-    let moment = table.live_view().moment;
-    if talk.heard != Some(moment) {
-        talk.hear(table.live_view());
+    for view in table.since(talk.heard) {
+        talk.hear(&view);
     }
 }
 
@@ -358,7 +358,190 @@ fn scroll(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::input_focus::InputFocus;
+    use bevy::picking::backend::HitData;
+    use bevy::picking::hover::{HoverMap, PreviousHoverMap};
+    use bevy::picking::pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput};
+    use poker_unfolded::Action;
+    use staged_hand::{Next, StagedHand};
+
     use super::*;
+
+    /// The staged hand under the window's own press and talk systems, with no window around them.
+    /// Each call of [`Hand::frame`] is one frame, and holds as many clicks as it is given.
+    struct Hand(App);
+
+    impl Hand {
+        fn dealt() -> Self {
+            let mut app = App::new();
+            app.add_message::<PointerInput>();
+            app.init_resource::<HoverMap>();
+            app.init_resource::<PreviousHoverMap>();
+            app.init_resource::<InputFocus>();
+            app.init_resource::<crate::Pressing>();
+            app.init_resource::<Talk>();
+            app.insert_resource(Table::with(Arc::new(StagedHand::start)));
+            app.add_systems(PreUpdate, crate::pressed);
+            app.add_systems(Update, (crate::afresh, hear).chain());
+            app.update();
+            Hand(app)
+        }
+
+        /// The flop, once A has bet 20 on it.
+        fn bet_on_the_flop() -> Self {
+            let mut hand = Hand::dealt();
+            hand.go_on();
+            hand.act(Action::Call);
+            hand.go_on();
+            hand.act(Action::Bet { to: 20 });
+            hand
+        }
+
+        /// One frame in which a control that does `press` is clicked so many `times`.
+        fn frame(&mut self, press: Press, times: usize) {
+            let world = self.0.world_mut();
+            let control = world.spawn(press).id();
+            let hit = HitData::new(control, 0.0, None, None);
+            let hits = [(control, hit)].into_iter().collect();
+            let mut hovered = world.resource_mut::<HoverMap>();
+            hovered.insert(PointerId::Mouse, hits);
+            let nowhere = Location {
+                target: NormalizedRenderTarget::None {
+                    width: 1,
+                    height: 1,
+                },
+                position: Vec2::ZERO,
+            };
+            for _ in 0..times {
+                for action in [PointerAction::Press, PointerAction::Release] {
+                    let action = action(PointerButton::Primary);
+                    let input = PointerInput::new(PointerId::Mouse, nowhere.clone(), action);
+                    world.write_message(input);
+                }
+            }
+            self.0.update();
+            self.0.world_mut().despawn(control);
+        }
+
+        fn table(&self) -> &Table {
+            self.0.world().resource()
+        }
+
+        fn talk(&self) -> &Talk {
+            self.0.world().resource()
+        }
+
+        fn act(&mut self, action: Action) {
+            let table = self.table();
+            let decision = table.view().decision.expect("A decides").moment;
+            let decision = table.asked(decision);
+            self.frame(Press::Act { decision, action }, 1);
+        }
+
+        /// A click on Next.
+        fn read(&mut self) {
+            self.frame(Press::Next(self.talk().on_show()), 1);
+        }
+
+        /// Clicks Continue, one a frame, until A decides or the hand is over.
+        fn go_on(&mut self) {
+            while self.table().next() == Next::Continue {
+                self.frame(Press::Continue, 1);
+            }
+        }
+    }
+
+    /// The sentence on show, and the first line of the speech held behind it.
+    fn on_show_and_held(talk: &Talk) -> (Option<&str>, Option<&str>) {
+        let shown = talk.waiting.map(|it| it.speech.lines[it.line]);
+        (shown, talk.held.map(|speech| speech.lines[0]))
+    }
+
+    const BRAM: Option<&str> = Some("All of it, then.");
+    const CALLA: Option<&str> = Some("I\u{2019}ll look.");
+    const DORN: Option<&str> = Some("I threw away a six, and now the board shows me its twin.");
+
+    /// #48: a slow frame can hold both clicks of a double click on Continue. Bram goes all-in and
+    /// speaks, and Calla calls and speaks. Bram's line was the first, so it waits to be read.
+    #[test]
+    fn two_clicks_in_one_frame_lose_no_line() {
+        let mut hand = Hand::bet_on_the_flop();
+        hand.frame(Press::Continue, 2);
+        assert_eq!(on_show_and_held(hand.talk()), (BRAM, CALLA));
+        assert!(said(hand.talk()).is_empty(), "nothing is read yet");
+    }
+
+    /// With Bram's line read, the same two clicks pass Calla's call and Dorn's fold.
+    #[test]
+    fn two_clicks_show_the_first_line_and_hold_the_next() {
+        let mut hand = Hand::bet_on_the_flop();
+        hand.frame(Press::Continue, 1);
+        hand.read();
+        assert_eq!(on_show_and_held(hand.talk()), (None, None));
+        hand.frame(Press::Continue, 2);
+        assert_eq!(on_show_and_held(hand.talk()), (CALLA, DORN));
+        assert_eq!(said(hand.talk()), ["All of it, then."]);
+    }
+
+    /// Only the newest line that comes while another waits is held, however the clicks fall into
+    /// frames.
+    #[test]
+    fn three_clicks_leave_the_same_talk_in_one_frame_as_in_three() {
+        for frames in [&[3][..], &[1, 1, 1], &[1, 2], &[2, 1]] {
+            let mut hand = Hand::bet_on_the_flop();
+            for clicks in frames {
+                hand.frame(Press::Continue, *clicks);
+            }
+            assert_eq!(on_show_and_held(hand.talk()), (BRAM, DORN), "{frames:?}");
+            assert!(said(hand.talk()).is_empty(), "{frames:?}");
+        }
+    }
+
+    /// Every line of the hand is said once, and a frame with nothing new, a look back and the
+    /// return from it say nothing. Playing again starts with nobody having spoken.
+    #[test]
+    fn no_line_is_said_twice() {
+        let mut hand = Hand::bet_on_the_flop();
+        hand.frame(Press::Continue, 2);
+        for press in [
+            Press::Earlier,
+            Press::Earlier,
+            Press::Later,
+            Press::BackToNow,
+        ] {
+            hand.frame(press, 1);
+            assert_eq!(on_show_and_held(hand.talk()), (BRAM, CALLA), "{press:?}");
+        }
+        while hand.talk().waits() {
+            hand.read();
+        }
+        hand.frame(Press::Continue, 1);
+        assert_eq!(on_show_and_held(hand.talk()), (DORN, None));
+        hand.act(Action::Call);
+        hand.go_on();
+        hand.act(Action::Fold);
+        let everything = [
+            "All of it, then.",
+            "I\u{2019}ll look.",
+            "I threw away a six, and now the board shows me its twin.",
+            "My grandmother always said that whoever folds first gets to tell the longest story \
+             afterwards.",
+            "So take your time, all of you, because I have nowhere else to be tonight.",
+            "Nothing left for me to do now but watch.",
+        ];
+        assert_eq!(said(hand.talk()), everything);
+
+        hand.go_on();
+        assert_eq!(said(hand.talk()), everything, "nobody speaks after that");
+        for press in [Press::PlayAgain, Press::Continue] {
+            hand.frame(press, 1);
+            assert_eq!(on_show_and_held(hand.talk()), (None, None), "{press:?}");
+            assert!(said(hand.talk()).is_empty(), "{press:?}");
+        }
+    }
 
     const THREE: Speech = Speech {
         speaker: Seat::D,
