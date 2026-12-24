@@ -12,7 +12,7 @@ const HIGH_HAND_ORDER: [(Category, &str, &[&str]); 9] = [
     (
         Category::StraightFlush,
         "Straight flush",
-        &["five ranks in a row", "one suit"],
+        &["five ranks in a row, all one suit"],
     ),
     (
         Category::FourOfAKind,
@@ -22,7 +22,7 @@ const HIGH_HAND_ORDER: [(Category, &str, &[&str]); 9] = [
     (
         Category::FullHouse,
         "Full house",
-        &["three of one rank", "two of another"],
+        &["three of one rank and two of another"],
     ),
     (Category::Flush, "Flush", &["five cards of one suit"]),
     (Category::Straight, "Straight", &["five ranks in a row"]),

@@ -129,20 +129,26 @@ fn the_closing_stacks_say_what_each_member_ends_with() {
 }
 
 /// Key, "Short cases", "Top-up, rebuy and departure": a member with 200 "falls to 37 and pays 163
-/// to top up to 200". How A comes to lose the 163, to Bram's three kings, is this test's own.
+/// to top up to 200". How the 163 are lost, to three kings or to two pair, is this test's own.
 #[test]
 fn a_top_up_says_who_buys_how_many_chips() {
     let members = [(Seat::A, 200, "A♣ Q♦"), (Seat::B, 200, "K♥ K♦")];
-    let mut evening = seated(Seat::A, &members, "K♠ 9♥ 7♦ 4♣ 2♠");
-    play(&mut evening, &[Action::Raise { to: 163 }, Action::Call]);
-    play(&mut evening, &[Action::Check; 6]);
-    let top_up = SubmissionBetweenHands {
-        after_hand: 1,
-        seat: Seat::A,
-        choice: BetweenHands::TopUp,
-    };
-    assert_eq!(evening.submit_between_hands(top_up), Ok(163));
-    expect(&latest(&view_of(&evening)), &["You buy 163"]);
+    let hands = [
+        ("K♠ 9♥ 7♦ 4♣ 2♠", Seat::A, "You buy 163"),
+        ("A♠ Q♥ 7♦ 4♣ 2♠", Seat::B, "Bram buys 163"),
+    ];
+    for (board, seat, said) in hands {
+        let mut evening = seated(Seat::A, &members, board);
+        play(&mut evening, &[Action::Raise { to: 163 }, Action::Call]);
+        play(&mut evening, &[Action::Check; 6]);
+        let top_up = SubmissionBetweenHands {
+            after_hand: 1,
+            seat,
+            choice: BetweenHands::TopUp,
+        };
+        assert_eq!(evening.submit_between_hands(top_up), Ok(163));
+        expect(&latest(&view_of(&evening)), &[said]);
+    }
 }
 
 /// Key, "Turn order and amounts": before the flop C may "raise to 4–100". `house-rules.md`,

@@ -278,29 +278,37 @@ fn a_win_by_folds_compares_nothing() {
     );
 }
 
-/// `house-rules.md`, "Ending the hand": "Each pot with one eligible member is awarded to that
-/// member". Author-derived: A and Calla put in 60 each before the flop and Bram his 32, so 28 of
-/// each make a side pot, and Calla folds on the flop.
-#[test]
-fn a_pot_that_only_you_could_win_compares_no_hands() {
+/// The side pot that A and Calla make before the flop with 60 each, after these actions on it.
+fn side_pot_after(flop: &[Action]) -> String {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     let raised = Action::Raise { to: 60 };
     play(
         &mut evening,
         &[raised, Action::Fold, Action::Call, Action::Call],
     );
-    play(&mut evening, &[Action::Bet { to: 20 }, Action::Fold]);
-    let side = &pots(&evening)[0];
-    expect(side, &["side pot, 56", "28 from you"]);
+    play(&mut evening, flop);
+    let side = pots(&evening).remove(0);
+    expect(&side, &["side pot, 56"]);
     expect(
-        side,
-        &["28 from Calla, who folded", "Only you could win it"],
-    );
-    expect(
-        side,
+        &side,
         &["Nobody else could win it, so no hands are compared"],
     );
-    expect(side, &["56 to you"]);
+    side
+}
+
+/// `house-rules.md`, "Ending the hand": "Each pot with one eligible member is awarded to that
+/// member". Author-derived: A and Calla put in 60 each before the flop and Bram his 32, so 28 of
+/// each make a side pot. On the flop one of the two bets and the other folds.
+#[test]
+fn a_pot_that_only_one_member_could_win_compares_no_hands() {
+    let bet = Action::Bet { to: 20 };
+    let calla_folds = side_pot_after(&[bet, Action::Fold]);
+    expect(&calla_folds, &["28 from you", "28 from Calla, who folded"]);
+    expect(&calla_folds, &["Only you could win it", "56 to you"]);
+
+    let you_fold = side_pot_after(&[Action::Check, bet, Action::Fold]);
+    expect(&you_fold, &["28 from Calla", "28 from you, who folded"]);
+    expect(&you_fold, &["Only Calla could win it", "56 to Calla"]);
 }
 
 /// `house-rules.md`, "Ending the hand": "Split a tied pot equally in whole chips, with any
