@@ -4,7 +4,7 @@
 //! What is on show comes from two places that check each other: the program's own report of its
 //! words and controls with their rectangles, and the pixels that the X server holds.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader};
@@ -424,7 +424,7 @@ pub struct Desk {
     /// The connection closes before its server does.
     display: RustConnection,
     server: Server,
-    program: Child,
+    program: RefCell<Child>,
     window: Window,
     size: Size,
     folder: PathBuf,
@@ -479,7 +479,7 @@ impl Desk {
         let mut desk = Desk {
             display,
             server,
-            program,
+            program: RefCell::new(program),
             window: 0,
             size,
             folder,
@@ -488,15 +488,8 @@ impl Desk {
             started,
             arrived: Cell::default(),
         };
-        desk.window = loop {
-            if let Some(window) = desk.own_window() {
-                break window;
-            }
-            let ended = desk.program.try_wait().expect("the program's state");
-            assert!(ended.is_none(), "the program ended: {}", desk.log());
-            assert!(started.elapsed() < PATIENCE, "no window: {}", desk.log());
-            std::thread::sleep(EVERY);
-        };
+        let no_window = || format!("no window: {}", desk.log());
+        desk.window = desk.wait_for(started, || desk.own_window(), no_window);
         assert_eq!(desk.title(), "The Side Pot", "the window's title");
         let watched = desk.display.damage_query_version(1, 1);
         let watched = watched.expect("the display").reply();
@@ -511,14 +504,10 @@ impl Desk {
         // opened with do not reach down to that corner. Those at this first size do not reach
         // across to the last one.
         desk.resize(size.width - ASIDE, size.height + ASIDE);
-        while desk.arrived() == 0 {
-            assert!(
-                started.elapsed() < PATIENCE,
-                "never drawn: {}",
-                desk.progress()
-            );
-            std::thread::sleep(EVERY);
-        }
+        let drawn = || (desk.arrived() > 0).then_some(());
+        desk.wait_for(started, drawn, || {
+            format!("never drawn: {}", desk.progress())
+        });
         desk.resize(size.width, size.height);
         desk.focus();
         desk.look();
@@ -586,7 +575,7 @@ impl Desk {
                 let pid = pid.try_into().map(u32::from_ne_bytes);
                 let attributes = self.display.get_window_attributes(child).ok()?.reply();
                 let mapped = attributes.is_ok_and(|it| it.map_state == MapState::VIEWABLE);
-                if mapped && pid == Ok(self.program.id()) {
+                if mapped && pid == Ok(self.program.borrow().id()) {
                     return Some(child);
                 }
                 windows.push(child);
@@ -674,17 +663,35 @@ impl Desk {
         Some((number(first)..=number(last), report.to_owned()))
     }
 
-    /// Waits until the window's report is as `so` wants it.
-    fn until(&self, what: &str, so: impl Fn(&str) -> bool) {
-        let started = Instant::now();
-        while !so(&self.read("report")) {
-            assert!(
-                started.elapsed() < PATIENCE,
-                "not yet: {what}: {}",
-                self.read("report")
-            );
+    /// Looks again and again until `look` finds something. Fails with `missing` when that has
+    /// taken too long since `started`, and at once when the program has ended, with the reason.
+    fn wait_for<T>(
+        &self,
+        started: Instant,
+        look: impl Fn() -> Option<T>,
+        missing: impl Fn() -> String,
+    ) -> T {
+        loop {
+            // Asked before the look, so that what the program did last still counts.
+            let ended = self.program.borrow_mut().try_wait();
+            if let Some(found) = look() {
+                return found;
+            }
+            if let Some(ended) = ended.expect("the program's state") {
+                panic!("the program ended, {ended}: {}", why_it_ended(&self.log()));
+            }
+            assert!(started.elapsed() < PATIENCE, "{}", missing());
             std::thread::sleep(EVERY);
         }
+    }
+
+    /// Waits until the window's report is as `so` wants it.
+    fn until(&self, what: &str, so: impl Fn(&str) -> bool) {
+        self.wait_for(
+            Instant::now(),
+            || so(&self.read("report")).then_some(()),
+            || format!("not yet: {what}: {}", self.read("report")),
+        );
     }
 
     /// What the window shows once all that it has handled is drawn. While a reported word has no
@@ -721,24 +728,17 @@ impl Desk {
 
     /// The report and its picture, once that is on the server.
     fn settled(&self) -> Screen {
-        let started = Instant::now();
-        let (report, frame) = loop {
-            assert!(
-                started.elapsed() < PATIENCE,
-                "it never settles: {}",
-                self.progress()
-            );
-            if let Some(report) = self.on_the_server() {
-                let frame = self.frame();
-                let blank = frame.pixels().all(|it| it == frame.get_pixel(0, 0));
-                // The window reported nothing new while the test read the pixels. A picture of the
-                // same report may have come, for each repeat of a held key, and is the same.
-                if !blank && self.on_the_server().as_ref() == Some(&report) {
-                    break (report, frame);
-                }
-            }
-            std::thread::sleep(EVERY);
+        let whole = || {
+            let report = self.on_the_server()?;
+            let frame = self.frame();
+            let blank = frame.pixels().all(|it| it == frame.get_pixel(0, 0));
+            // The window reported nothing new while the test read the pixels. A picture of the
+            // same report may have come, for each repeat of a held key, and is the same.
+            let still = !blank && self.on_the_server().as_ref() == Some(&report);
+            still.then_some((report, frame))
         };
+        let never = || format!("it never settles: {}", self.progress());
+        let (report, frame) = self.wait_for(Instant::now(), whole, never);
         let (mut controls, mut lines) = (Vec::new(), Vec::new());
         let mut window = None;
         for shown in report.lines().map(reported) {
@@ -856,7 +856,7 @@ impl Desk {
     /// Gives the window no processor time from now until `time` has passed, as a busy machine
     /// can. What is sent to it meanwhile waits for it.
     fn hold_up(&self, time: Duration) {
-        let program = self.program.id().to_string();
+        let program = self.program.borrow().id().to_string();
         signal("STOP", &program);
         std::thread::spawn(move || {
             std::thread::sleep(time);
@@ -923,7 +923,7 @@ impl Desk {
                 }
             }
         }
-        let program = self.program.id().to_string();
+        let program = self.program.borrow().id().to_string();
         self.handled(count, || {
             signal("STOP", &program);
             self.xdotool(&send);
@@ -1021,7 +1021,12 @@ impl Desk {
         self.click(before, name, 1);
         let started = Instant::now();
         let ended = loop {
-            if let Some(ended) = self.program.try_wait().expect("the program's state") {
+            if let Some(ended) = self
+                .program
+                .get_mut()
+                .try_wait()
+                .expect("the program's state")
+            {
                 break ended;
             }
             assert!(started.elapsed() < PATIENCE, "the program goes on");
@@ -1063,8 +1068,9 @@ impl Drop for Desk {
         };
         let time = self.started.elapsed().as_secs_f32();
         println!("{}: {}, {ended} {time:.1} s", self.journey, self.size);
-        let _ = self.program.kill();
-        let _ = self.program.wait();
+        let program = self.program.get_mut();
+        let _ = program.kill();
+        let _ = program.wait();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
@@ -1096,4 +1102,25 @@ fn reported(line: &str) -> Shown {
         },
         words: words.to_owned(),
     }
+}
+
+/// Why the program ended, from its log. Bevy quits when no memory is left to draw in, which other
+/// windows on the graphics card can cause. So what the card holds now is told as well.
+fn why_it_ended(log: &str) -> String {
+    if !log.contains("Caught rendering error: Out of Memory") {
+        return "its log says why".to_owned();
+    }
+    let mut card = Command::new("nvidia-smi");
+    let card = card.args([
+        "--query-gpu=memory.used,memory.total",
+        "--format=csv,noheader",
+    ]);
+    let held = card
+        .output()
+        .map(|it| String::from_utf8_lossy(&it.stdout).trim().to_owned());
+    let held = held.unwrap_or_else(|_| "unknown".to_owned());
+    format!(
+        "no memory was left to draw in. Play this journey again by itself: only if that fails too \
+         is the window at fault. In use on the graphics card now, and in all: {held}"
+    )
 }
