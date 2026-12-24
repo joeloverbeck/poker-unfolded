@@ -40,7 +40,7 @@ pub fn category(category: Category) -> (&'static str, &'static str) {
         Category::ThreeOfAKind => ("Three of a kind", "three cards of one rank"),
         Category::TwoPair => ("Two pair", "two cards of one rank, twice"),
         Category::OnePair => ("Pair", "two cards of one rank"),
-        Category::HighCard => ("High card", "none of these: the highest card decides"),
+        Category::HighCard => ("High card", "none of these: the highest cards decide"),
     }
 }
 
