@@ -57,6 +57,8 @@ A whole run takes about 8 minutes once everything is built, half of them for eac
 cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
 ```
 
+You can name several. One that fits no test is passed over without a word and the run still says "ok", so compare how many tests ran with how many you named.
+
 The test starts the window with `--report`. Started that way, the window ends at once if two of its systems use the same thing and nothing says which of them comes first, because Bevy would then pick one. So every journey then fails within seconds, and prints what Bevy found. Bevy leaves out the names of the two unless it is built with its `debug` feature. This shows them, after a build of about a minute and a half:
 
 ```sh
@@ -98,7 +100,7 @@ systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OO
     cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit src/help.rs 'OLD TEXT' 'FAULT' -- timeout 300 cargo test --locked
 ```
 
-It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
+It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. With `--receipt PATH`, a new path for each fault, it keeps both runs' output and the verdict in files, for whoever reviews the change. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
 
 Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 

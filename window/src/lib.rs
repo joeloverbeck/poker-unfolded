@@ -56,7 +56,8 @@ const USAGE: &str = "usage: poker-window [--report FILE]
 
 Opens the staged hand at The Side Pot. F11 changes between the full screen and a window with a
 title bar. --report writes what is on show to FILE after each change, and again to FILE.drawn once
-it is drawn, for the native test. It also ends the program if two systems have no stated order.";
+it is drawn, for the native test. It also ends the program if two systems use the same thing and
+nothing states their order.";
 
 /// How the window was started.
 #[derive(Default)]
