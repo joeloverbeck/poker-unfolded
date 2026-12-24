@@ -197,8 +197,8 @@ pub fn dorn_speaks_while_you_decide_at_88(desk: &mut Desk) {
 }
 
 /// A fresh press of Space reads one sentence. One that is held, modified, composed or typed in
-/// a field reads nothing, and a reply is text. On the flop A checks, Calla bets 10, and Dorn
-/// folds and speaks while A can call or raise.
+/// a field reads nothing, nor does a second one in the same frame, and a reply is text. On the
+/// flop A checks, Calla bets 10, and Dorn folds and speaks while A can call or raise.
 pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
     let flop = to_the_flop(desk);
     let checked = desk.press(&flop, "check");
@@ -218,12 +218,14 @@ pub fn space_reads_one_sentence_a_press(desk: &mut Desk) {
     desk.keys(&["dead_acute", "space"]);
     unchanged(desk, &table, "a composed Space reads nothing");
 
-    // Space after a click on a control reads a sentence and leaves the control alone.
+    // Space after a click on a control reads a sentence and leaves the control alone. A second
+    // tap that comes in the same frame reads nothing: its sentence was not on show yet (#48).
     let more = desk.press(&table, "more");
     assert_eq!(more.words_in("amount"), "31");
-    desk.keys(&["space"]);
+    desk.held_up(None, &["space", "space"]);
     let second = desk.after(&more);
     waiting(&second, &["grandmother", "2 of 3 "]);
+    unchanged(desk, &second, "the sentence that came on show stays");
     assert_eq!(
         second.words_in("amount"),
         "31",
@@ -299,7 +301,8 @@ pub fn focus_and_a_held_space_leave_the_sentence(desk: &mut Desk) {
     let decision = go_on(desk, &called, "Dorn folds.");
     waiting(&decision, &["Bram", "All of it, then."]);
     desk.keep(&decision, "bram-still-waits-at-88");
-    desk.keys(&["space"]);
+    // A click on Next and a tap of Space in one frame read the one sentence that was on show.
+    desk.held_up(Some((&decision, "next")), &["space"]);
     let dorn = desk.after(&decision);
     waiting(&dorn, &["Dorn", "I threw away a six", "1 of 3 "]);
     in_table_talk(&dorn, "Bram All of it, then.");

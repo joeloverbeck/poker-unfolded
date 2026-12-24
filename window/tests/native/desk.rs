@@ -891,6 +891,27 @@ impl Desk {
         }
     }
 
+    /// Clicks a control, if one is given, and presses single keys, while the window gets no
+    /// processor time, as on a busy machine. It learns of all of them at once when it goes on, so
+    /// they come in one of its frames.
+    pub fn held_up(&mut self, control: Option<(&Screen, &str)>, keys: &[&str]) {
+        self.focus();
+        let mut send = vec![];
+        if let Some((screen, name)) = control {
+            self.approach(screen, name);
+            send.extend(["mousedown", "1", "mouseup", "1"]);
+        }
+        let inputs = 2 * u32::from(control.is_some()) + keys.len() as u32;
+        send.extend(["key", "--delay", "60"]);
+        send.extend(keys);
+        let program = self.program.id().to_string();
+        self.handled(inputs, || {
+            signal("STOP", &program);
+            self.xdotool(&send);
+            signal("CONT", &program);
+        });
+    }
+
     /// Holds a key down, by xdotool's name for it, until [`Self::release`].
     pub fn hold(&mut self, key: &str) {
         self.focus();
