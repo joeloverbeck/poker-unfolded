@@ -152,11 +152,22 @@ fn called(name: &HandName) -> String {
 
 /// The same inside a sentence: "a pair of aces".
 fn with_article(name: &HandName) -> String {
-    match name.category {
+    article_before(name.category, &called(name))
+}
+
+/// A category inside a sentence: "a straight", "three of a kind".
+fn kind(of: Category) -> String {
+    article_before(of, &category(of).0.to_lowercase())
+}
+
+/// These words for a hand of this category with "a" or "an", unless they start with a number of
+/// cards or pairs, or call it by its highest card.
+fn article_before(of: Category, words: &str) -> String {
+    match of {
         Category::FourOfAKind | Category::ThreeOfAKind | Category::TwoPair | Category::HighCard => {
-            called(name)
+            words.to_owned()
         }
-        _ => a(&called(name)),
+        _ => a(words),
     }
 }
 

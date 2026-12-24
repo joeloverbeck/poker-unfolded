@@ -7,14 +7,13 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    AwardReason, AwardedPot, BestFive, Card, Category, Chips, Difference, Event, Help, Rank,
-    Return, Seat, Status, View,
+    AwardReason, AwardedPot, BestFive, Card, Chips, Difference, Event, Help, Rank, Return, Seat,
+    Status, View,
 };
 use staged_hand::YOU;
 
 use super::{
-    all_of, called, capital, category, doing, pot_name, round_name, singular, who, whose,
-    with_article,
+    all_of, called, capital, doing, kind, pot_name, round_name, singular, who, whose, with_article,
 };
 
 /// One pot as it was awarded: its chips by whom they came from, who could win it, and why it
@@ -217,14 +216,6 @@ fn tie(view: &View, seats: &[Seat], five: &BestFive) -> String {
         with_article(&five.name()),
         ranks(&five.cards)
     )
-}
-
-/// A category inside a sentence: "three of a kind", "a pair".
-fn kind(of: Category) -> String {
-    match of {
-        Category::OnePair => "a pair".to_owned(),
-        _ => category(of).0.to_lowercase(),
-    }
 }
 
 /// Ranks as on the cards, in the order they are compared: "A A K J 9".

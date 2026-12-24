@@ -6,8 +6,8 @@ use poker_unfolded::{
 };
 
 use super::{
-    a, all_of, any_of, called, capital, category, holding, listed, plural, singular, suit, unseen,
-    with_article,
+    a, all_of, any_of, called, capital, category, holding, kind, listed, plural, singular, suit,
+    unseen, with_article,
 };
 
 /// The name of the made hand, or of the two private cards before there is one.
@@ -152,14 +152,7 @@ fn changed(change: &Change, now: Category) -> String {
         Some(before) => format!(
             "The {latest} turned your {} into {}: {moved}.",
             category(before).0.to_lowercase(),
-            match now {
-                Category::OnePair
-                | Category::Straight
-                | Category::Flush
-                | Category::FullHouse
-                | Category::StraightFlush => a(&category(now).0.to_lowercase()),
-                _ => category(now).0.to_lowercase(),
-            }
+            kind(now)
         ),
         None => format!("The {latest} changed your best five: {moved}."),
     };
