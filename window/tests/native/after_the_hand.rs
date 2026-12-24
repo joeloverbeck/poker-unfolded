@@ -196,7 +196,7 @@ pub fn looking_back_mid_hand_keeps_your_place(desk: &mut Desk) {
     bet.expect("You bet 80.");
 }
 
-/// Plays to the end along the key's fold at 88: "Bram wins 88".
+/// Plays to the end along the key's fold at 88, where Bram wins all 88.
 fn fold_at_88(desk: &mut Desk) -> Screen {
     let flop = to_the_flop(desk);
     let mut screen = place(desk, &flop, "bet", "20");
@@ -273,9 +273,9 @@ pub fn leaving_after_this_hand_closes_the_table(desk: &mut Desk) {
     desk.press_to_close(&screen, "leave");
 }
 
-/// Spec #36: "If Bram holds Q\u{2665}5\u{2665} instead, C wins the 88 [after A folds]. On the
-/// call path, A and C split 98 as 49 each and 136 as 68 each." One window plays the call path,
-/// and then the fold, dealt again.
+/// Spec #36: "Try Bram's Q♥ 5♥ in the test deal. Calla now wins that 88. On the call path with
+/// this change, A and Calla each get 49 from the main pot and 68 from the side pot." One window
+/// plays the call path, and then the fold, dealt again.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn bram_dealt_otherwise_splits_the_call_and_gives_calla_the_fold() {

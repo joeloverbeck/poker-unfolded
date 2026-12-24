@@ -40,7 +40,8 @@ fn waiting(evening: &Evening) -> String {
 }
 
 /// Key, "Turn order and amounts": after A bets 20 on the flop and Bram goes all-in for 30, "C
-/// may fold, call 30, or raise to at least 50", Dorn too, and A "can only fold or call".
+/// may fold, call 30 (68 left), or raise to 50–98". Dorn "can fold, call 30 or raise to 50–198".
+/// Then "A may call 10 more, leaving 168, or fold", and "A cannot raise".
 #[test]
 fn while_others_decide_help_names_each_decision_still_to_come() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
@@ -64,7 +65,7 @@ fn while_others_decide_help_names_each_decision_still_to_come() {
         &call,
         &["Then nobody else has a decision in this round, and the turn comes."],
     );
-    // Key, "If A folds instead": "Bram wins 88, no further betting decision is needed".
+    // Key, "If A folds instead": "no further betting decision is needed".
     expect(
         &said(&evening, "Fold", None),
         &["Then nobody can bet any more in this hand: the rest of the board comes"],

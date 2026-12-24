@@ -50,9 +50,9 @@ pub fn a_bet_that_everyone_folds_to_ends_the_hand(desk: &mut Desk) {
 }
 
 /// `house-rules.md`: "If calling costs the entire remaining stack, identify the resulting pots
-/// the caller can win, whether another player could still add chips, and any immediate return."
-/// Author-derived: over a raise to 150 Dorn goes all-in to 200. Bram's 32 cap the main pot at
-/// 98, with Calla's 2 in it. A and Dorn have 168 more each above that, which is 336.
+/// the caller can win." Author-derived: over a raise to 150 Dorn goes all-in to 200. Bram's 32
+/// cap the main pot at 98, with Calla's 2 in it. A and Dorn have 168 more each above that, which
+/// is 336. Nobody can add to them, with Bram and Dorn all-in and Calla out.
 pub fn a_whole_stack_call_names_its_pots(desk: &mut Desk) {
     let first = to_your_first_decision(desk);
     let raised = place(desk, &first, "raise", "150");
