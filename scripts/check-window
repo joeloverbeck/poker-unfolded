@@ -3,10 +3,11 @@
 # fit in the hosted check's five minutes. Run it after a change to window/ or to what it uses.
 #
 # The last test plays the real window with a real mouse and keyboard, in many short journeys,
-# each on a display of its own. It says at which sizes they ran and what drew them. It passes
-# only if every journey works, plays both sizes even if one fails, and ends by naming what failed
-# at each. Four run side by side, and then those at the owner's size two at a time, which stays
-# well inside 6 GB: POKER_WINDOW_JOURNEYS and POKER_WINDOW_OWNERS_JOURNEYS set other numbers.
+# each on a display of its own. It says at which sizes they ran, what drew them and how long each
+# window was open. It passes only if every journey works, plays both sizes even if one fails, and
+# ends by naming what failed at each. Six run side by side, and then those at the owner's size
+# three at a time, which stays well inside 6 GB: POKER_WINDOW_JOURNEYS and
+# POKER_WINDOW_OWNERS_JOURNEYS set other numbers.
 # Everything is built in release, as the owner starts it. Set POKER_WINDOW_CAPTURES to a folder to
 # keep a picture of every step.
 set -euo pipefail
@@ -58,9 +59,9 @@ play() {
         -e '/^failures:$/,/^test result:/ s/^    //p' <<< "$played" | sort -u)
     results+=("$half: $result${names:+: ${names//$'\n'/, }}")
 }
-# A window at the owner's size takes about four times the memory of one at the still's. Four
-# journeys at the still's size peaked at 2.2 GiB, and two at the owner's size at 3.3 GiB.
-play "the still's size" "${POKER_WINDOW_JOURNEYS:-4}" --skip at_the_owners_size::
-play "the owner's size" "${POKER_WINDOW_OWNERS_JOURNEYS:-2}" at_the_owners_size::
+# A window at the owner's size takes about four times the memory of one at the still's, and a
+# journey that compares two deals opens two windows. The higher peak of the two halves was 4.2 GiB.
+play "the still's size" "${POKER_WINDOW_JOURNEYS:-6}" --skip at_the_owners_size::
+play "the owner's size" "${POKER_WINDOW_OWNERS_JOURNEYS:-3}" at_the_owners_size::
 printf 'check-window: %s\n' "${results[@]}"
 [[ $failed == false ]] || { echo 'check-window: failed' >&2; exit 1; }

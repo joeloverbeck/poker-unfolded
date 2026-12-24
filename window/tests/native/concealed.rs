@@ -200,9 +200,18 @@ const WON_BY_FOLDS: [&[&str]; 2] = [
     ],
 ];
 
+/// Runs two playings side by side, and gives what came of each.
+fn both<A: Send, B>(one: impl FnOnce() -> A + Send, other: impl FnOnce() -> B) -> (A, B) {
+    std::thread::scope(|scope| {
+        let one = scope.spawn(one);
+        let other = other();
+        (one.join().expect("both deals are played"), other)
+    })
+}
+
 /// A line on the worked deal that several comparisons share. Whichever needs it first plays it,
-/// and the others wait for it, so each comparison has only its other deal to play and they can
-/// run side by side.
+/// beside its own other deal, so each comparison has only that one to play and they can run side
+/// by side.
 struct Worked {
     journey: &'static str,
     line: [&'static [&'static str]; 2],
@@ -235,10 +244,11 @@ impl Worked {
         until: Option<&str>,
         disclosed: Option<usize>,
     ) {
-        let worked = self
-            .steps
-            .get_or_init(|| play(self.journey, None, &self.line, self.then_back));
-        let other = play(journey, Some(hand), &self.line, self.then_back);
+        let play_on = |journey, hand| play(journey, hand, &self.line, self.then_back);
+        let (other, worked) = both(
+            || play_on(journey, Some(hand)),
+            || self.steps.get_or_init(|| play_on(self.journey, None)),
+        );
         expect_alike(worked, &other, until, disclosed);
     }
 }
@@ -286,8 +296,8 @@ fn the_worked_line_never_shows_dorns_folded_cards() {
 #[ignore = "opens a window: run scripts/check-window"]
 fn a_fold_at_88_shows_nothing_that_was_concealed() {
     let journey = "a_fold_at_88_shows_nothing_that_was_concealed";
-    let worked = play(journey, None, &FOLD_AT_88, true);
-    let rivals = play(journey, Some("rivals-dealt-otherwise"), &FOLD_AT_88, true);
+    let play_on = |hand| play(journey, hand, &FOLD_AT_88, true);
+    let (rivals, worked) = both(|| play_on(Some("rivals-dealt-otherwise")), || play_on(None));
     expect_alike(&worked, &rivals, Some("Bram shows"), Some(15));
 }
 

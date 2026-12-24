@@ -1,12 +1,17 @@
 //! A plain account of what the window has on show, for the native test: every line of words and
 //! every control, with its rectangle in the window's own pixels. The window writes it to the
-//! file that `--report` names, after each change of its layout, and never without that option. A
-//! line also counts the input that the window has handled, so input that changes nothing on show
-//! changes the report too.
+//! file that `--report` names, after each change of its layout, and never without that option. Its
+//! first lines number the change, and say how much input the window has handled, where the pointer
+//! is and whether the window has the keyboard. So input that changes nothing on show changes the
+//! report too, and no report comes twice.
 //!
 //! The report comes before its picture. Once that is drawn, and the window has not asked to draw
-//! again, the same words are in a file beside it, whose name ends in `.drawn`: while the two
-//! differ, a picture is still to come.
+//! again, the same report is in a file beside it, whose name ends in `.drawn`. While the two
+//! differ, a picture is still to come. The file beside it begins with a line such as `3 to 5`: the
+//! first and the last picture so far that show the report, numbered since the window was last
+//! resized. A held key has the same picture drawn again and again. Whoever reads the pixels needs
+//! the numbers, because a picture that the window has handed over can still be on its way to the
+//! screen.
 //!
 //! It is read from the laid-out nodes, so it says what was laid out and where. That the words
 //! are really drawn there is for the pixels to show.
@@ -17,6 +22,7 @@ use std::path::{Path, PathBuf};
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input::mouse::{MouseButtonInput, MouseWheel};
 use bevy::prelude::*;
+use bevy::render::view::ExtractedWindow;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
@@ -33,10 +39,13 @@ pub struct Covers;
 #[derive(Resource)]
 struct Report {
     file: PathBuf,
+    /// The last report, under the number of its change.
     written: String,
+    changes: usize,
     /// The input that the window has handled since it opened: each press and each release of a
-    /// key or a button of the mouse, without the repeats of a held key, and each message of the
-    /// wheel. A press of a key that is composed into a letter in a field never arrives here.
+    /// button of the mouse, each message of the wheel, and each release of a key. The press of a
+    /// key is left out, because one that is composed into a letter in a field never arrives here.
+    /// Whoever counts the release knows that the press before it was handled too.
     inputs: usize,
     /// Whether the window has asked to draw again after the layout at hand.
     again: bool,
@@ -46,6 +55,7 @@ pub fn add(app: &mut App, file: PathBuf) {
     app.insert_resource(Report {
         file,
         written: String::new(),
+        changes: 0,
         inputs: 0,
         again: false,
     });
@@ -57,12 +67,19 @@ pub fn add(app: &mut App, file: PathBuf) {
     drawing.add_systems(Render, drawn.in_set(RenderSystems::Cleanup));
 }
 
-/// In the world that draws, the report of the picture being drawn, and the file that is to say so
-/// once it is.
+/// In the world that draws, the report of the picture being drawn, and the pictures that the window
+/// has handed over since it was last resized.
 #[derive(Resource, Default)]
 struct Picture {
     report: String,
+    /// The file that is to say so once the report is drawn.
     file: Option<PathBuf>,
+    /// The size of the last picture that was handed over.
+    size: UVec2,
+    /// How many of that size have been handed over.
+    handed_over: usize,
+    /// The number of the first one that shows the report, or none while that is still to come.
+    first: Option<usize>,
 }
 
 type Laid<'a> = (
@@ -81,7 +98,7 @@ fn count_input(
     mut wheel: MessageReader<MouseWheel>,
     mut again: MessageReader<RequestRedraw>,
 ) {
-    let keys = keys.read().filter(|key| !key.repeat).count();
+    let keys = keys.read().filter(|key| !key.state.is_pressed()).count();
     report.inputs += keys + buttons.read().count() + wheel.read().count();
     report.again = again.read().count() > 0;
 }
@@ -95,12 +112,17 @@ fn write(
     sheets: Query<(&ComputedStackIndex, &ComputedNode, &UiGlobalTransform), With<Covers>>,
     mut spans: TextUiReader,
 ) {
+    let pointer = window.physical_cursor_position().unwrap_or(Vec2::NEG_ONE);
     let mut found = format!(
-        "window\t0\t0\t{}\t{}\t{}\ninputs\t0\t0\t0\t0\t{}\n",
+        "window\t0\t0\t{}\t{}\t{}\ninputs\t0\t0\t0\t0\t{}\npointer\t{:.0}\t{:.0}\t0\t0\t\n\
+         keyboard\t0\t0\t0\t0\t{}\n",
         window.physical_width(),
         window.physical_height(),
         window.scale_factor(),
-        report.inputs
+        report.inputs,
+        pointer.x,
+        pointer.y,
+        if window.focused { "here" } else { "elsewhere" },
     );
     let mut shown = Vec::new();
     let mut line = |kind: &str, (node, place, visible, clip, order): Laid, words: &str| {
@@ -151,26 +173,51 @@ fn write(
     for (_, _, shown) in shown {
         let _ = writeln!(found, "{shown}");
     }
-    if found == report.written {
+    let last = report.written.split_once('\n');
+    if last.is_some_and(|(_, last)| last == found) {
         return;
     }
-    keep(&report.file, &found);
-    report.written = found;
+    // Focus that goes and comes back would otherwise give the same report again, and the picture
+    // from before it left would pass for the one still to come.
+    report.changes += 1;
+    report.written = format!("change\t0\t0\t0\t0\t{}\n{found}", report.changes);
+    keep(&report.file, &report.written);
 }
 
 /// Takes the report along with the layout that is about to be drawn, unless another picture
 /// follows it at once.
 fn take_along(report: Extract<Res<Report>>, mut picture: ResMut<Picture>) {
-    if !report.again && picture.report != report.written {
-        picture.report.clone_from(&report.written);
-        picture.file = Some(report.file.with_added_extension("drawn"));
+    if report.again {
+        (picture.file, picture.first) = (None, None);
+        return;
     }
+    if picture.report != report.written {
+        picture.report.clone_from(&report.written);
+        picture.first = None;
+    }
+    picture.file = Some(report.file.with_added_extension("drawn"));
 }
 
-/// Writes the report again, beside itself, once its picture is drawn.
-fn drawn(mut picture: ResMut<Picture>) {
+/// Counts the picture that was just handed over, and writes the report again, beside itself, under
+/// the pictures that show it.
+fn drawn(mut picture: ResMut<Picture>, windows: Query<&ExtractedWindow>) {
+    // Handing a picture over takes it from the window, and leaves the view that it was drawn in.
+    let was_handed_over = |window: &&ExtractedWindow| {
+        window.swap_chain_texture_view.is_some() && window.swap_chain_texture.is_none()
+    };
+    let Some(window) = windows.iter().find(was_handed_over) else {
+        return;
+    };
+    let size = UVec2::new(window.physical_width, window.physical_height);
+    if picture.size != size {
+        (picture.size, picture.handed_over, picture.first) = (size, 0, None);
+    }
+    picture.handed_over += 1;
     if let Some(file) = picture.file.take() {
-        keep(&file, &picture.report);
+        let last = picture.handed_over;
+        let first = *picture.first.get_or_insert(last);
+        let pictures = format!("pictures\t0\t0\t0\t0\t{first} to {last}\n");
+        keep(&file, &(pictures + &picture.report));
     }
 }
 
