@@ -4,14 +4,17 @@
 //! events. Winit's own key events cannot be made here, so a key held while the window gets the
 //! keyboard is left to the native test, and so is a modified Space.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
-use bevy::app::PluginsState;
+use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::log::LogPlugin;
+use bevy::picking::PickingSettings;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
@@ -40,7 +43,7 @@ pub struct Played {
     /// Where the pointer is once all that is coming has come.
     pointer: Vec2,
     /// What comes in the next frame, in this order.
-    coming: Vec<WindowEvent>,
+    pub coming: Vec<WindowEvent>,
 }
 
 impl Played {
@@ -55,7 +58,15 @@ impl Played {
             ..default()
         };
         let plugins = DefaultPlugins.set(crate::own_window()).set(nothing_drawn);
+        // It takes a stop signal for a wish to quit, which no test looks at, so that `timeout`
+        // would leave a test running that hangs.
+        let plugins = plugins.disable::<TerminalCtrlCHandlerPlugin>();
         app.add_plugins(plugins.disable::<WinitPlugin>().disable::<LogPlugin>());
+        // The tests click faster than a hand does. Two quick clicks on a field would select a word.
+        app.insert_resource(PickingSettings {
+            multi_click_interval: Duration::ZERO,
+            ..default()
+        });
         app.add_message::<RawWinitWindowEvent>();
         crate::set_up(&mut app, Arc::new(StagedHand::start));
         while app.plugins_state() == PluginsState::Adding {
@@ -80,11 +91,25 @@ impl Played {
     /// The flop, once A has bet 20 on it.
     pub fn bet_on_the_flop() -> Self {
         let mut hand = Played::dealt();
-        hand.go_on();
-        hand.act(Action::Call);
-        hand.go_on();
+        hand.reach_the_bet();
         hand.act(Action::Bet { to: 20 });
         hand
+    }
+
+    /// Goes on from the deal to the decision on the flop, where 2 is the least bet and stands in
+    /// the amount field.
+    pub fn reach_the_bet(&mut self) {
+        self.go_on();
+        self.act(Action::Call);
+        self.go_on();
+        assert_eq!(self.table().amount, "2");
+    }
+
+    /// The same hand from its start, as Play again deals it, with the pointer in the corner.
+    pub fn deal_again(&mut self) {
+        self.app.world_mut().resource_mut::<Table>().play_again();
+        self.move_to(Vec2::ONE);
+        self.next();
     }
 
     // ---- What comes in the next frame ----
@@ -106,9 +131,12 @@ impl Played {
             .next()
             .unwrap_or_else(|| panic!("{what} is not on show"));
         let position = place.translation * node.inverse_scale_factor();
-        if position == self.pointer {
-            return;
+        if position != self.pointer {
+            self.move_to(position);
         }
+    }
+
+    fn move_to(&mut self, position: Vec2) {
         self.pointer = position;
         self.coming.push(WindowEvent::CursorMoved(CursorMoved {
             window: self.window,
@@ -119,6 +147,11 @@ impl Played {
 
     pub fn point(&mut self, control: &str) {
         self.point_at(control, |it, _| it.0 == control);
+    }
+
+    /// The pointer moves by less than any control is wide.
+    pub fn move_a_little(&mut self) {
+        self.move_to(self.pointer + Vec2::ONE);
     }
 
     /// The left button goes down, or up, where the pointer is.
@@ -246,6 +279,11 @@ impl Played {
         focus.set(field, FocusCause::Pressed);
     }
 
+    /// Leaves the keyboard with no field.
+    pub fn leave_the_field(&mut self) {
+        self.app.world_mut().resource_mut::<InputFocus>().clear();
+    }
+
     pub fn act(&mut self, action: Action) {
         let control = match action {
             Action::Fold => "fold",
@@ -275,6 +313,20 @@ impl Played {
         }
     }
 
+    /// The controls on show that a click does something to.
+    pub fn offered(&mut self) -> Vec<&'static str> {
+        type Clicked = Or<(With<Press>, With<EditableText>)>;
+        let world = self.app.world_mut();
+        let mut controls =
+            world.query_filtered::<(&Control, &ComputedNode, &InheritedVisibility), Clicked>();
+        // One that is put away has no size, and still counts as visible.
+        let on_show = controls
+            .iter(world)
+            .filter(|(_, node, seen)| seen.get() && node.size() != Vec2::ZERO);
+        let names: BTreeSet<_> = on_show.map(|(control, _, _)| control.0).collect();
+        names.into_iter().collect()
+    }
+
     // ---- What came of it ----
 
     pub fn table(&self) -> &Table {
@@ -283,6 +335,13 @@ impl Played {
 
     pub fn talk(&self) -> &Talk {
         self.app.world().resource()
+    }
+
+    /// The field that has the keyboard.
+    pub fn has_the_keyboard(&self) -> Option<&'static str> {
+        let world = self.app.world();
+        let field = world.resource::<InputFocus>().get()?;
+        world.get::<Control>(field).map(|control| control.0)
     }
 
     /// What stands in a field.

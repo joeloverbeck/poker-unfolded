@@ -18,6 +18,8 @@ mod leave;
 mod look_back;
 mod orders;
 mod paint;
+#[cfg(test)]
+mod pairs;
 mod pause;
 mod play;
 #[cfg(test)]

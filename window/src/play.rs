@@ -387,7 +387,7 @@ impl Table {
     }
 
     /// The same hand dealt afresh, with nothing carried over from this try.
-    fn play_again(&mut self) {
+    pub fn play_again(&mut self) {
         let tries = self.tries + 1;
         *self = Table {
             tries,
