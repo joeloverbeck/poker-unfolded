@@ -38,6 +38,8 @@ pub struct Talk {
     held: Option<Speech>,
     /// Counts every sentence put in the balloon, so a press says which one it read.
     shown: u32,
+    /// The last of them that the window had drawn when this frame began.
+    drawn: u32,
     /// The last of them that was on show when the presses of this frame were made. One that came
     /// later has not been seen yet.
     seen: u32,
@@ -82,10 +84,19 @@ impl Talk {
         self.waiting.is_some()
     }
 
-    /// The sentence on show now, for a press that reads it.
+    /// The sentence on show now.
     #[cfg(test)]
     pub fn on_show(&self) -> u32 {
         self.shown
+    }
+
+    pub fn drawn(&self) -> u32 {
+        self.drawn
+    }
+
+    /// Notes the sentence that was on show when the presses of this frame were made.
+    pub fn presses_are_for(&mut self, shown: u32) {
+        self.seen = shown;
     }
 
     /// The sentence that was on show when the presses of this frame were made. They read no other.
@@ -167,22 +178,18 @@ impl Talk {
 
 pub fn add(app: &mut App) {
     app.init_resource::<Talk>();
-    // Presses that wait were made on an earlier drawing, and count for what was on show there.
-    let note = note_the_seen.run_if(arrivals::none_wait);
-    app.add_systems(
-        First,
-        note.before(MessageUpdateSystems).before(arrivals::hand_on),
-    );
+    let note = note_the_drawn.before(MessageUpdateSystems);
+    app.add_systems(First, note.before(arrivals::hand_on));
     app.add_observer(scroll);
 }
 
 /// Notes which sentence is drawn as a frame begins, before any press in it. The Next button of each
 /// sentence carries its number.
-fn note_the_seen(controls: Query<&Press>, mut talk: ResMut<Talk>) {
+fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
     for press in &controls {
         if let Press::Next(shown) = press {
             // It changes nothing on show, so the table is not drawn again for it.
-            talk.bypass_change_detection().seen = *shown;
+            talk.bypass_change_detection().drawn = *shown;
         }
     }
 }
@@ -414,21 +421,20 @@ mod tests {
     use poker_unfolded::Action;
     use staged_hand::Next;
 
-    use crate::played::Played;
+    use crate::played::{BRAM, CALLA, DORN, Played};
 
     use super::*;
 
     /// The sentence on show, and the first line of the speech held behind it.
     fn on_show_and_held(talk: &Talk) -> (Option<&str>, Option<&str>) {
-        let shown = talk.waiting.map(|it| it.speech.lines[it.line]);
-        (shown, talk.held.map(|speech| speech.lines[0]))
+        let (_, shown, held) = talk.told();
+        (shown, held)
     }
 
     // What each of them says first after the bet of 20.
-    const BRAM_SAYS: Option<&str> = Some("All of it, then.");
-    const CALLA_SAYS: Option<&str> = Some("I\u{2019}ll look.");
-    const DORN_SAYS: Option<&str> =
-        Some("I threw away a six, and now the board shows me its twin.");
+    const BRAM_SAYS: Option<&str> = Some(BRAM);
+    const CALLA_SAYS: Option<&str> = Some(CALLA);
+    const DORN_SAYS: Option<&str> = Some(DORN);
 
     /// #48: a slow frame can hold both clicks of a double click on Continue. Bram goes all-in and
     /// speaks, and Calla calls and speaks. Bram's line was the first, so it waits to be read.
@@ -617,7 +623,7 @@ mod tests {
     };
 
     fn said(talk: &Talk) -> Vec<&str> {
-        talk.said.iter().map(|said| said.words.as_str()).collect()
+        talk.told().0
     }
 
     /// A press carries the sentence it was drawn for, so a second press that comes before the

@@ -48,7 +48,7 @@ When the window is slow, several presses can reach it in one frame. It takes the
 
 - What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills.
 - Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
-- Presses that reach the window in one frame, such as a click on More and then one on Bet, or Enter in the reply field and a click, also at the smaller size only. They must count one after another, and no spoken line may be lost or skipped. The test names the one pair that it leaves out.
+- Presses that reach the window in one frame, such as a click on More and then one on Bet, or Enter in the reply field and a click, also at the smaller size only. They must count one after another, and no spoken line may be lost that would not be lost one at a time. The test names the one pair that it leaves out.
 - Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
 
 The last three use a second program, `other-staged-hands`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.

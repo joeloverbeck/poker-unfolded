@@ -3,12 +3,14 @@
 //! A slow frame can hold several presses. Bevy then looks only once, at the end, where the pointer
 //! is and which modifiers are held, and the window takes in what was typed only after it has done
 //! what was clicked and drawn the table. So each frame is given a share of what came, in the order
-//! it came: one click at most, or one run of keys. The rest waits for the next frame, and after
-//! keys for one more, which draws what came of them.
+//! it came: one click at most, or one run of keys. The rest waits for the next frame, and a click
+//! after keys for one more, which draws what came of them.
 //!
-//! Space and Enter are the exception. One that comes after a click goes with it: Enter sends the
-//! reply that was typed before, and Space at the table reads the sentence that was on show. While a
-//! field has the keyboard, Space waits as well, for the click takes the keyboard from the field.
+//! Enter and Space are the exception, for the click can take the keyboard from a field and bring up
+//! another sentence. While a field has the keyboard, Enter goes with the click before it, and sends
+//! the reply that was typed. While none has, Space does, and reads the sentence that was on show.
+//!
+//! What waits still counts for the sentence that was on show when it came.
 
 use std::collections::VecDeque;
 
@@ -25,6 +27,8 @@ use bevy::window::{Ime, PrimaryWindow, RequestRedraw, WindowEvent};
 use bevy::winit::RawWinitWindowEvent;
 use bevy::winit::converters::convert_keyboard_input;
 use winit::event::WindowEvent as WinitEvent;
+
+use crate::talk::Talk;
 
 /// A key that went down or up, with what Bevy's own message of it leaves out.
 #[derive(Message, Clone)]
@@ -55,9 +59,12 @@ impl Arrival {
 /// What has come and waits for its frame, in the order it came.
 #[derive(Resource, Default)]
 pub struct Arrivals {
-    waiting: VecDeque<Arrival>,
-    /// What was typed in the last frame is not drawn yet, so this one is given nothing.
-    only_draws: bool,
+    /// Each with the sentence that was on show when it came.
+    waiting: VecDeque<(Arrival, u32)>,
+    /// The sentence on show for what comes now.
+    on_show: u32,
+    /// Something was typed in the last frame, and what came of it is not drawn yet.
+    typed: bool,
     modified: bool,
 }
 
@@ -68,14 +75,9 @@ pub fn add(app: &mut App) {
     app.add_systems(First, hand_on.before(PickingSystems::Input));
 }
 
-/// Whether nothing waits, as a frame begins: what comes in it was then made on what is drawn.
-pub fn none_wait(arrivals: Res<Arrivals>) -> bool {
-    arrivals.waiting.is_empty()
-}
-
 /// Takes the messages of input that came since the last frame, and hands on this frame's share.
 pub fn hand_on(
-    mut arrivals: ResMut<Arrivals>,
+    (mut arrivals, mut talk): (ResMut<Arrivals>, ResMut<Talk>),
     (mut input, mut keyed): (Input, MessageWriter<Keyed>),
     mut taken: Local<MessageCursor<WindowEvent>>,
     mut winits: MessageReader<RawWinitWindowEvent>,
@@ -84,10 +86,14 @@ pub fn hand_on(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let came = taken.read(&input.all).cloned().collect();
+    arrivals.on_show = talk.drawn();
     arrivals.take_in(came, winits.read(), *window);
     input.clear();
     let typing = focus.get().is_some_and(|it| fields.contains(it));
-    for arrival in arrivals.share(typing) {
+    let (share, on_show) = arrivals.share(typing);
+    // It changes nothing on show, so the table is not drawn again for it.
+    talk.bypass_change_detection().presses_are_for(on_show);
+    for arrival in share {
         let event = match arrival {
             Arrival::Other(event) => event,
             Arrival::Keyed(key) => {
@@ -105,8 +111,9 @@ pub fn hand_on(
     }
 }
 
-/// Input as Bevy tells it: all of it in order, and each kind once more by itself. A kind that nobody
-/// reads by itself, such as the moves of the pointer, is left out.
+/// Input as Bevy tells it: all of it in order, and the kinds that press or type once more by
+/// themselves. The other kinds, such as the moves of the pointer, are left as Bevy wrote them, so by
+/// themselves they come at once and not with the frame's share.
 #[derive(SystemParam)]
 pub struct Input<'w> {
     all: ResMut<'w, Messages<WindowEvent>>,
@@ -168,11 +175,7 @@ impl Arrivals {
                 } => {
                     let input = convert_keyboard_input(event, window);
                     if *is_synthetic {
-                        self.waiting.push_back(Arrival::Keyed(Keyed {
-                            input,
-                            modified: self.modified,
-                            made_up: true,
-                        }));
+                        self.add_key(input, true);
                     } else {
                         let this = WindowEvent::KeyboardInput(input);
                         self.add_up_to(&mut events, |it| *it == this);
@@ -195,35 +198,41 @@ impl Arrivals {
     }
 
     fn add(&mut self, event: WindowEvent) {
-        self.waiting.push_back(match event {
-            WindowEvent::KeyboardInput(input) => Arrival::Keyed(Keyed {
-                input,
-                modified: self.modified,
-                made_up: false,
-            }),
-            event => Arrival::Other(event),
-        });
+        match event {
+            WindowEvent::KeyboardInput(input) => self.add_key(input, false),
+            event => self
+                .waiting
+                .push_back((Arrival::Other(event), self.on_show)),
+        }
     }
 
-    /// This frame's share. A field has the keyboard as the frame begins if `typing`.
-    fn share(&mut self, typing: bool) -> Vec<Arrival> {
-        if std::mem::take(&mut self.only_draws) {
-            return Vec::new();
-        }
+    fn add_key(&mut self, input: KeyboardInput, made_up: bool) {
+        let key = Keyed {
+            input,
+            modified: self.modified,
+            made_up,
+        };
+        self.waiting.push_back((Arrival::Keyed(key), self.on_show));
+    }
+
+    /// This frame's share, and the sentence that was on show when its presses came. A field has the
+    /// keyboard as the frame begins if `typing`.
+    fn share(&mut self, typing: bool) -> (Vec<Arrival>, u32) {
         let mut given = Given {
             typing,
+            undrawn: self.typed,
             ..default()
         };
-        let rest = self.waiting.iter().position(|next| !given.takes(next));
+        let rest = self.waiting.iter().position(|next| !given.try_take(next));
         let share = self.waiting.drain(..rest.unwrap_or(self.waiting.len()));
-        let share = share.collect();
-        self.only_draws = given.typed && !self.waiting.is_empty();
-        share
+        let share = share.map(|(arrival, _)| arrival).collect();
+        self.typed = given.typed;
+        (share, given.on_show.unwrap_or(self.on_show))
     }
 
     /// Drops the presses that wait. Whatever is let go, and where the pointer went, is still told.
     pub fn forget_presses(&mut self) {
-        self.waiting.retain(|it| !it.is_press());
+        self.waiting.retain(|(it, _)| !it.is_press());
     }
 }
 
@@ -232,38 +241,58 @@ impl Arrivals {
 struct Given {
     /// A field had the keyboard as the frame began.
     typing: bool,
+    /// What was typed in the last frame is not drawn yet.
+    undrawn: bool,
+    /// The sentence that was on show when the presses came.
+    on_show: Option<u32>,
     /// A button of the mouse went down or up.
     click: bool,
     /// Something was typed.
     typed: bool,
+    /// An input method or a dead key composed some of it. Bevy adds that after the frame's keys.
+    composed: bool,
     /// Enter was pressed, which sends what is typed, or Escape, which leaves the field.
     ended: bool,
 }
 
 impl Given {
-    /// Whether the frame can take `next` as well, and handle all of it as if it came one at a time.
-    fn takes(&mut self, next: &Arrival) -> bool {
-        let key = match next {
+    /// Takes `next` as well, if the frame can then handle all of it as if it came one at a time.
+    fn try_take(&mut self, (next, on_show): &(Arrival, u32)) -> bool {
+        let takes = match next {
             Arrival::Other(WindowEvent::CursorMoved(_)) => return !self.click,
+            Arrival::Keyed(key) if modifies(&key.input) => return !self.click && !self.typed,
             Arrival::Other(WindowEvent::MouseButtonInput(button)) => {
                 let second = self.click && button.state.is_pressed();
-                self.click = true;
-                return !second && !self.typed;
+                !second && !self.typed && !self.undrawn
             }
-            Arrival::Other(WindowEvent::Ime(_)) => None,
-            Arrival::Keyed(key) if modifies(&key.input) => return !self.typed,
-            Arrival::Keyed(key) if next.is_press() => Some(&key.input),
+            // Bevy does not say whether it adds what is composed before or after a click moves the
+            // keyboard.
+            Arrival::Other(WindowEvent::Ime(_)) => !self.click && !self.ended,
+            Arrival::Keyed(key) if next.is_press() => {
+                let with_a_click = match key.input.logical_key {
+                    Key::Enter => self.typing,
+                    Key::Space => !self.typing,
+                    _ => false,
+                };
+                !self.composed && !self.ended && (!self.click || with_a_click)
+            }
             _ => return true,
         };
-        let is = |these: &[Key]| key.is_some_and(|it| these.contains(&it.logical_key));
-        // One of these counts for what was there before the click. A click takes the keyboard from a
-        // field, so Space is no letter of its text any more, and waits until the field has lost it.
-        let before_the_click = is(&[Key::Enter]) || (is(&[Key::Space]) && !self.typing);
-        if self.ended || (self.click && !before_the_click) {
+        if !takes || self.on_show.is_some_and(|it| it != *on_show) {
             return false;
         }
-        self.typed = true;
-        self.ended = is(&[Key::Enter, Key::Escape]) && key.is_some_and(|it| !it.repeat);
+        self.on_show = Some(*on_show);
+        match next {
+            Arrival::Keyed(Keyed { input, .. }) => {
+                self.typed = true;
+                self.ended = matches!(input.logical_key, Key::Enter | Key::Escape) && !input.repeat;
+            }
+            Arrival::Other(WindowEvent::Ime(_)) => {
+                self.typed = true;
+                self.composed = true;
+            }
+            Arrival::Other(_) => self.click = true,
+        }
         true
     }
 }
@@ -292,12 +321,7 @@ mod tests {
     use staged_hand::{Next, YOU};
 
     use crate::play::Press;
-    use crate::played::Played;
-
-    // What each of them says first after the bet of 20.
-    const BRAM: &str = "All of it, then.";
-    const CALLA: &str = "I\u{2019}ll look.";
-    const DORN: &str = "I threw away a six, and now the board shows me its twin.";
+    use crate::played::{BRAM, CALLA, DORN, Played};
 
     /// The owner's decision on the flop, where 2 is the least bet and stands in the amount field.
     fn to_bet() -> Played {
@@ -552,13 +576,108 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_and_a_click_on_continue_in_one_frame_both_count() {
+    fn a_click_counts_though_a_move_after_the_last_one_still_waits() {
+        let mut hand = dorn_held();
+        hand.click("next");
+        hand.point("call");
+        hand.frame();
+        hand.click("next");
+        hand.next();
+        assert_eq!(talk(&hand).0, [BRAM, DORN]);
+    }
+
+    // Space comes once Dorn is on show, while the call that was made on Bram's line still waits. The
+    // call answers Bram alone, and Space reads one sentence.
+    #[test]
+    fn each_press_counts_for_what_was_on_show_when_it_came() {
+        let mut hand = dorn_held();
+        hand.click("next");
+        hand.click("call");
+        hand.frame();
+        assert_eq!(talk(&hand).1, Some(DORN));
+        hand.keys(" ");
+        hand.next();
+        assert_eq!(your_actions(&hand)[0], Action::Call);
+        assert_eq!(talk(&hand).0, [BRAM, DORN]);
+        assert!(hand.talk().waits());
+    }
+
+    #[test]
+    fn more_adds_to_an_amount_typed_in_the_frame_before() {
+        let mut hand = to_bet();
+        hand.fill("amount", "");
+        hand.next();
+        hand.keys("15");
+        hand.frame();
+        hand.click("more");
+        hand.next();
+        assert_eq!(hand.table().amount, "16");
+    }
+
+    #[test]
+    fn a_composed_letter_keeps_its_place() {
+        let mut hand = to_bet();
+        hand.click("reply");
+        hand.next();
+        hand.keys("caf");
+        hand.compose("\u{e9}");
+        hand.keys(" con");
+        hand.next();
+        assert_eq!(hand.typed_in("reply"), "caf\u{e9} con");
+    }
+
+    #[test]
+    fn a_composed_letter_after_a_click_or_enter_arrives_whole() {
+        let mut hand = to_bet();
+        hand.click("reply");
+        hand.compose("\u{e9}");
+        hand.enter();
+        hand.compose("\u{e0}");
+        hand.next();
+        assert_eq!(talk(&hand).0, ["\u{e9}"]);
+        assert_eq!(hand.typed_in("reply"), "\u{e0}");
+    }
+
+    // With Shift down a click selects up to its place, and the letter would replace all of it.
+    #[test]
+    fn shift_after_a_click_leaves_the_click_alone() {
+        let mut hand = to_bet();
+        hand.fill("reply", "fine");
+        hand.key(KeyCode::Home, Key::Home, Pressed);
+        hand.next();
+        hand.click("reply");
+        hand.keys("M");
+        hand.next();
+        assert_eq!(hand.typed_in("reply"), "fineM");
+    }
+
+    #[test]
+    fn enter_after_a_click_on_the_reply_sends_it() {
+        let mut hand = to_bet();
+        hand.fill("reply", "Fine");
+        hand.next();
+        hand.click("so far");
+        hand.next();
+        hand.click("reply");
+        hand.enter();
+        hand.next();
+        assert_eq!(talk(&hand).0, ["Fine"]);
+    }
+
+    #[test]
+    fn space_after_escape_is_no_letter_of_the_reply() {
         let mut hand = calla_held();
         hand.fill("reply", "Fine");
-        hand.enter();
-        hand.click("continue");
         hand.next();
-        assert_eq!(talk(&hand), (vec![BRAM, "Fine"], Some(CALLA), Some(DORN)));
+        hand.key(KeyCode::Escape, Key::Escape, Pressed);
+        hand.keys(" ");
+        hand.next();
+        assert_eq!(hand.typed_in("reply"), "Fine");
+        assert_eq!(talk(&hand), (vec![BRAM], Some(CALLA), None));
+    }
+
+    #[test]
+    fn enter_after_a_click_on_continue_sends_the_reply() {
         let mut hand = calla_held();
         hand.fill("reply", "Fine");
         hand.click("continue");

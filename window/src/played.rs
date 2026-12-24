@@ -1,6 +1,8 @@
 //! The staged hand in the window's own app, for the fast tests. Bevy lays the table out, finds what
 //! is under the pointer and fills the fields as it does on a display, but nothing is drawn and no
-//! display is there. What the mouse and the keyboard send is written where winit's events arrive.
+//! display is there. What the mouse and the keyboard send is written where Bevy hands on winit's
+//! events. Winit's own cannot be made here, and only they tell of a modified Space or of a key held
+//! while the window gets the keyboard, so those are left to the native test.
 
 use std::sync::Arc;
 
@@ -15,7 +17,7 @@ use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
 use bevy::text::{EditableText, TextEdit};
 use bevy::ui::UiGlobalTransform;
-use bevy::window::{CursorMoved, PrimaryWindow, RequestRedraw, WindowEvent};
+use bevy::window::{CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowEvent};
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 use staged_hand::{Next, StagedHand};
@@ -23,6 +25,11 @@ use staged_hand::{Next, StagedHand};
 use crate::play::{Press, Table};
 use crate::report::Control;
 use crate::talk::Talk;
+
+// What each of them says first after the bet of 20.
+pub const BRAM: &str = "All of it, then.";
+pub const CALLA: &str = "I\u{2019}ll look.";
+pub const DORN: &str = "I threw away a six, and now the board shows me its twin.";
 
 /// More frames than the window ever asks for after one frame's input.
 const TOO_MANY: usize = 200;
@@ -148,6 +155,14 @@ impl Played {
         self.coming.push(WindowEvent::KeyboardInput(key));
     }
 
+    /// Words that an input method or a dead key composes.
+    pub fn compose(&mut self, words: &str) {
+        self.coming.push(WindowEvent::Ime(Ime::Commit {
+            window: self.window,
+            value: words.into(),
+        }));
+    }
+
     /// Taps the keys that type `words`, with Shift around a capital, as a hand does.
     pub fn keys(&mut self, words: &str) {
         use ButtonState::{Pressed, Released};
@@ -183,6 +198,7 @@ impl Played {
                 WindowEvent::CursorMoved(it) => drop(world.write_message(it)),
                 WindowEvent::MouseButtonInput(it) => drop(world.write_message(it)),
                 WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
+                WindowEvent::Ime(it) => drop(world.write_message(it)),
                 other => panic!("the tests send no {other:?}"),
             }
             world.write_message(event);

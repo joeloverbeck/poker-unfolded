@@ -57,9 +57,11 @@ struct SpaceKey {
 
 pub fn add(app: &mut App) {
     app.init_resource::<ReplyOnItsWay>();
-    // Space and Enter count for the field that had the keyboard when they came, and Space for the
-    // sentence on show then. So both are looked at before a click in the same frame moves the
-    // keyboard or brings up another sentence, and Space before an Escape leaves the field.
+    // Space or Enter can come with the click before it, and counts for what was there before that
+    // click. So both are looked at before the click moves the keyboard or brings up another
+    // sentence. Space is also looked at before Bevy hands the frame's keys to the field that has
+    // the keyboard. An Escape among them takes the keyboard from it, and a Space before that would
+    // be typed there and also read a sentence.
     let space = space.before(InputFocusSystems::Dispatch);
     app.add_systems(PreUpdate, space.before(crate::pressed));
     app.configure_sets(
