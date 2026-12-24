@@ -54,7 +54,7 @@ A whole run takes about 6 minutes once everything is built, half of them for eac
 cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
 ```
 
-The whole check plays both sizes even if one fails, and names at the end what failed at each. It plays six journeys at a time, and at the owner's size three, which stays well inside 6 GB. `POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers, and `POKER_WINDOW_CAPTURES=FOLDER` keeps a picture of each step. One native run plays on the machine at a time. A second one waits for it and says so.
+The whole check plays both sizes even if one fails, and names at the end what failed at each. It plays six journeys at a time, and at the owner's size three, which stays inside 6 GB. `POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers, and `POKER_WINDOW_CAPTURES=FOLDER` keeps a picture of each step. One native run plays on the machine at a time. A second one waits for it and says so.
 
 Other work on the machine slows a run and should not fail it. After each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. The window also counts the pictures that it hands over, and the test counts those that reach its display whole, so it reads the pixels once the right picture is there. If that takes more than 90 seconds, the journey fails and gives both counts. After a change to how the test waits, play a few journeys on a machine made busy. This holds them to two processors' worth of time, handed out once a second, so that everything stops for part of each second. Build the test first with the command above:
 
