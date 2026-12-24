@@ -334,6 +334,29 @@ fn two_odd_chips_go_one_each_to_the_first_two_after_the_button() {
     expect(pot, &["clockwise after the button"]);
 }
 
+/// Key, "Settlement": A and C tie for the side pot. Author-derived from `house-rules.md`,
+/// "High-hand order", "Equal comparisons through the whole best five tie": the board is the key's
+/// royal flush, so all three who stay in have it.
+#[test]
+fn two_who_tie_both_have_the_hand_and_three_all_have_it() {
+    let two = &pots(&called(DEAL))[0];
+    expect(two, &["You and Calla both have two pair, aces and sixes"]);
+
+    let members = [
+        (Seat::A, 20, "2♥ 3♦"),
+        (Seat::B, 20, "4♥ 5♣"),
+        (Seat::C, 20, "6♦ 7♥"),
+    ];
+    let mut evening = seated(Seat::C, &members, "A♠ K♠ Q♠ J♠ T♠");
+    play(&mut evening, &[Action::Call, Action::Call, Action::Check]);
+    play(&mut evening, &[Action::Check; 9]);
+    let three = &pots(&evening)[0];
+    expect(
+        three,
+        &["You, Bram and Calla all have an ace-high straight flush"],
+    );
+}
+
 /// `house-rules.md`, "High-hand order": one pair is "Pair, then three kickers descending", and
 /// "Equal comparisons through the whole best five tie". Author-derived: Calla has an ace and a
 /// nine as well, so on the flop both have A A J 9 6.

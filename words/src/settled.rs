@@ -210,8 +210,9 @@ fn tie(view: &View, seats: &[Seat], five: &BestFive) -> String {
             )
         }
     };
+    let together = if all.len() > 2 { "all" } else { "both" };
     format!(
-        "{} both have {} ({}){beside}: an exact tie. Suits never break a tie.",
+        "{} {together} have {} ({}){beside}: an exact tie. Suits never break a tie.",
         all_of(&all),
         with_article(&five.name()),
         ranks(&five.cards)
