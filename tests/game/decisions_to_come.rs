@@ -321,7 +321,7 @@ fn a_fold_that_leaves_one_member_ends_the_betting_without_a_response() {
     assert_eq!(raising(&call.betting).len(), 1, "B keeps the option");
 }
 
-/// Spec #36: an earlier moment, revisited after the hand, tells only what was known then,
+/// Issue #40: an earlier moment, revisited after the hand, tells only what was known then,
 /// "including #29's Help, costs, dangers and rights as they were then". The expected values are
 /// the key's, as above: on the turn Calla can raise to 40–68 against a bet of 20, and against 80
 /// she can only call all-in for 68 or fold. At 88 A's raise to 50 is closed: "only 10 of the

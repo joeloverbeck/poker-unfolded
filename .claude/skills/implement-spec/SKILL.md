@@ -36,7 +36,7 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 6. Recheck [each dependency on the integrated revision](../../../docs/agents/issue-tracker.md#which-tickets-can-start) and start newly unblocked work within scope. If work is blocked, report the remaining dependency and preserve the integration branch.
 
-7. Review the integrated changes against repository standards and the spec in parallel, following the [review criteria](../code-review/SKILL.md). If fixes are needed, have one fresh **implementer subagent** address confirmed in-scope findings. Verify the final revision.
+7. Bring an open PR's body up to date, with a gap for the results of the final checks. Review it and the integrated changes against repository standards and the spec in parallel, following the [review criteria](../code-review/SKILL.md). If fixes are needed, have one fresh **implementer subagent** address confirmed in-scope findings. Verify the final revision.
 
 8. For an authorized PR, update its body and review evidence, reconcile closing references per the tracker guide and mark it ready when review passes. Complete any authorized merge and pull. Report the status of the whole spec, including any outstanding owner acceptance, even when delivery stops locally.
 
