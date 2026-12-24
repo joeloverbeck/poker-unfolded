@@ -161,7 +161,7 @@ fn kind(of: Category) -> String {
 }
 
 /// These words for a hand of this category with "a" or "an", unless they start with a number of
-/// cards or pairs, or call it by its highest card.
+/// cards or pairs, or the category is high card.
 fn article_before(of: Category, words: &str) -> String {
     match of {
         Category::FourOfAKind | Category::ThreeOfAKind | Category::TwoPair | Category::HighCard => {

@@ -86,7 +86,7 @@ Present the two reports under `## Standards` and `## Spec` headings, verbatim or
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
-Send each commit of fixes by its hash to a reviewer as soon as it is made, beside the long checks, because a finding in it means another round of them. One that adds a mechanism goes to the reviewer who raised the finding, and any other to the **Standards** reviewer. They read it once, with its message and comments.
+Send each commit of fixes by its hash to a reviewer as soon as it is made, beside the long checks, because a finding in it means another round of them. One that adds a mechanism goes to the reviewer who raised the finding, and any other to the **Standards** reviewer. They read it once, with its message and comments, and the merge waits for them.
 
 When there is a pull request, send the **Standards** reviewer its final text and the files that the last runs wrote, once those are in. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
 
