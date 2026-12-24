@@ -1,20 +1,13 @@
 //! The best five: which cards play, and what the latest card did.
 
-use poker_unfolded::{Action, Help};
+use poker_unfolded::Help;
 use poker_words as words;
 
-use super::support::{expect, plain, table_of, view_with_a_board_of};
-
-const CHECK: Action = Action::Check;
+use super::support::{BOARD, checked_down, expect, plain, view_with_a_board_of};
 
 /// Help for A with these cards, while the board has as many cards as given.
 fn help(own: &str, board: &str, cards: usize) -> Help {
-    // The rivals hold the lowest cards that no test here gives to A or to the board.
-    let mut evening = table_of([200; 4], [own, "2♥ 3♥", "2♣ 3♣", "4♥ 4♣"], board);
-    let calls = [Action::Call, Action::Call, Action::Call, CHECK];
-    super::support::play(&mut evening, &calls);
-    super::support::play(&mut evening, &[CHECK; 4 * 3]);
-    Help::of(&view_with_a_board_of(&evening, cards))
+    Help::of(&view_with_a_board_of(&checked_down(own, board), cards))
 }
 
 /// The line on the table and the account in Help.
@@ -24,19 +17,18 @@ fn said(own: &str, board: &str, cards: usize) -> (String, String) {
     (line, plain(&words::your_hand(&help)).to_lowercase())
 }
 
-const WORKED: &str = "A♥ J♠ 6♣ K♦ 6♠";
-
 /// Key, "The hand as each member can see it": on the flop A plays A♣ A♥ J♠ 9♦ 6♣.
 #[test]
 fn both_private_cards_play_on_the_worked_flop() {
-    let (_, account) = said("A♣ 9♦", WORKED, 3);
-    expect(&account, &["pair of aces", "jack, nine and six", "both"]);
+    let (_, account) = said("A♣ 9♦", BOARD, 3);
+    expect(&account, &["pair of aces", "both"]);
+    expect(&account, &["your other cards are jack, nine and six"]);
 }
 
 /// The same place: "On the turn K♦ replaces 6♣".
 #[test]
 fn the_king_is_said_to_displace_the_six() {
-    let (line, account) = said("A♣ 9♦", WORKED, 4);
+    let (line, account) = said("A♣ 9♦", BOARD, 4);
     expect(&line, &["king came in", "six dropped out"]);
     expect(&account, &["pair of aces", "king, jack and nine", "both"]);
     expect(&account, &["king of diamonds", "six dropped out"]);
@@ -47,7 +39,7 @@ fn the_king_is_said_to_displace_the_six() {
 /// everyone can use those sixes."
 #[test]
 fn one_private_card_plays_on_the_worked_river() {
-    let (line, account) = said("A♣ 9♦", WORKED, 5);
+    let (line, account) = said("A♣ 9♦", BOARD, 5);
     expect(&account, &["everyone can use those sixes"]);
     let displaced = ["sixes came in", "jack", "nine", "dropped out"];
     expect(&line, &displaced);
@@ -61,12 +53,14 @@ fn one_private_card_plays_on_the_worked_river() {
 }
 
 /// Key, "Short cases", "Board alone and odd split": the board is a royal flush and A has 2♥ 3♦,
-/// here 7♦ 8♦.
+/// here 7♦ 8♦. `house-rules.md`, "High-hand order": of the straight flushes "ace-high is royal
+/// flush".
 #[test]
 fn no_private_card_plays_when_the_board_is_the_hand() {
     let (line, account) = said("7♦ 8♦", "A♠ K♠ Q♠ J♠ T♠", 5);
     expect(&line, &["board alone", "everyone"]);
     expect(&account, &["neither of your own cards", "everyone"]);
+    expect(&account, &["an ace-high straight flush"]);
 }
 
 /// Author-derived: a two on the turn is lower than all of A A K J 9.
@@ -86,4 +80,31 @@ fn a_private_card_with_a_twin_on_the_board_is_said_to_be_interchangeable() {
     let (_, account) = said("T♣ 9♦", "9♠ 8♥ 7♦ 6♠ K♠", 4);
     expect(&account, &["ten-high straight", "the ten plays"]);
     expect(&account, &["another nine", "suits never break a tie"]);
+}
+
+/// Key, "The hand as each member can see it": on the flop A's "pair is the highest pair of the
+/// board ranks", Bram has "Pair 6 6 A J 5", and dealt otherwise "A Q J 6 5 high", which pairs
+/// nothing. Author-derived from `house-rules.md`, "High-hand order": two aces make three with the
+/// board's ace, and no rank is higher. On a board without one they stand above its king.
+#[test]
+fn on_the_flop_the_line_says_how_your_cards_stand_to_the_board() {
+    let on_the_flop = |own, board| said(own, board, 3).0;
+    let highest = on_the_flop("A♣ 9♦", BOARD);
+    expect(&highest, &["the highest pair on this board"]);
+    let lower = on_the_flop("6♥ 5♥", BOARD);
+    expect(&lower, &["the board has a higher rank"]);
+    expect(&on_the_flop("Q♥ 5♥", BOARD), &["no two cards match"]);
+    let three = on_the_flop("A♣ A♦", BOARD);
+    expect(&three, &["no rank on the board is higher"]);
+    let above = on_the_flop("A♣ A♦", "K♥ J♠ 6♣ 8♦ 7♠");
+    expect(&above, &["above every rank on the board"]);
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order": a flush is "Five cards of one suit;
+/// compare all five ranks descending", and here the king is the first.
+#[test]
+fn a_flush_is_named_by_its_highest_card() {
+    let (line, account) = said("K♥ 9♥", "J♥ 7♥ 5♥ 8♦ 6♠", 3);
+    expect(&line, &["five cards of one suit"]);
+    expect(&account, &["a king-high flush", "both of your own cards"]);
 }

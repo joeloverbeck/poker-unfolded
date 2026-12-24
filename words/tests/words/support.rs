@@ -1,8 +1,25 @@
 use poker_unfolded::{
-    Action, Card, Evening, Moment, Seat, StagedDeal, StagedMember, StagedTable, Submission, View,
+    Action, Card, Evening, Moment, Seat, StagedDeal, StagedMember, StagedTable, Status, Submission,
+    View,
 };
 
 pub const EVERYONE: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
+/// The private cards from A on and the board of the key's "Complete diagnostic deal".
+pub const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
+pub const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
+
+/// The key's line, "Turn order and amounts": three calls and Bram's check, then the flop up to A's
+/// decision at 88, and then A's call, a bet of 80 on the turn and Calla's all-in call. Nobody can
+/// bet any more.
+pub const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
+pub const TO_88: [Action; 4] = [
+    Action::Bet { to: 20 },
+    Action::Raise { to: 30 },
+    Action::Call,
+    Action::Fold,
+];
+pub const TO_THE_RIVER_BY_80: [Action; 3] = [Action::Call, Action::Bet { to: 80 }, Action::Call];
 
 /// Cards written as "A♣ 9♦".
 fn cards<const N: usize>(written: &str) -> [Card; N] {
@@ -102,18 +119,51 @@ pub fn play(evening: &mut Evening, actions: &[Action]) {
     }
 }
 
+/// The key's line up to A's decision at 88 with these private cards, and then these actions.
+pub fn at_88_then(own: [&str; 4], actions: &[Action]) -> Evening {
+    let mut evening = table_of([200, 32, 100, 200], own, BOARD);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &TO_88);
+    play(&mut evening, actions);
+    evening
+}
+
+/// A hand in which A holds these cards and everyone checks to the end. The rivals hold low cards,
+/// which neither A nor the board can have then.
+pub fn checked_down(own: &str, board: &str) -> Evening {
+    let mut evening = table_of([200; 4], [own, "2♥ 3♥", "2♣ 3♣", "4♥ 4♣"], board);
+    play(&mut evening, &TO_THE_FLOP);
+    play(&mut evening, &[Action::Check; 4 * 3]);
+    evening
+}
+
 /// A's view now.
 pub fn view_of(evening: &Evening) -> View {
     evening.view(Seat::A).expect("A is seated")
 }
 
-/// A's view while the board had this many cards, at the first such moment.
-pub fn view_with_a_board_of(evening: &Evening, cards: usize) -> View {
+/// A's view at every public moment of the hand, from before the blinds up to now.
+pub fn views(evening: &Evening) -> Vec<View> {
     let now = view_of(evening).moment;
     let moments = (0..=now.position).map(|position| Moment { position, ..now });
-    let mut views = moments.filter_map(|moment| evening.view_at(Seat::A, moment));
+    let views = moments.map(|moment| evening.view_at(Seat::A, moment));
+    views
+        .map(|view| view.expect("a moment of this hand"))
+        .collect()
+}
+
+/// A's view while the board had this many cards, at the first such moment.
+pub fn view_with_a_board_of(evening: &Evening, cards: usize) -> View {
+    let mut views = views(evening).into_iter();
     let view = views.find(|view| view.board.len() == cards);
     view.expect("the board came that far")
+}
+
+/// A's view just after A folded.
+pub fn view_after_your_fold(evening: &Evening) -> View {
+    let mut views = views(evening).into_iter();
+    let view = views.find(|view| view.members[&Seat::A].status == Status::Folded);
+    view.expect("A has folded")
 }
 
 /// The words with the marks around numbers taken out.

@@ -4,32 +4,14 @@
 use poker_unfolded::{Action, Evening, Help, Seat};
 use poker_words as words;
 
-use super::support::{plain, play, seated, table_of, view_of, view_with_a_board_of};
-
-const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
-const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
-const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
-const TO_88: [Action; 4] = [
-    Action::Bet { to: 20 },
-    Action::Raise { to: 30 },
-    Action::Call,
-    Action::Fold,
-];
+use super::support::{
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, plain, play, seated,
+    table_of, view_after_your_fold, view_of, view_with_a_board_of,
+};
 
 /// From A's decision at 88 to the river, where A decides again: A calls and checks the turn, and
 /// so does Calla.
 const TO_THE_RIVER_DECISION: [Action; 3] = [Action::Call, Action::Check, Action::Check];
-/// The same, but A bets 80 on the turn and Calla calls all-in. Nobody can bet any more.
-const TO_THE_RIVER_BY_80: [Action; 3] = [Action::Call, Action::Bet { to: 80 }, Action::Call];
-
-/// The key's line up to A's decision at 88 with these private cards, and then these actions.
-fn at_88_then(own: [&str; 4], actions: &[Action]) -> Evening {
-    let mut evening = table_of([200, 32, 100, 200], own, BOARD);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &TO_88);
-    play(&mut evening, actions);
-    evening
-}
 
 /// Every example that Help offers while the board has this many cards.
 fn examples(evening: &Evening, cards: usize) -> Vec<String> {
@@ -57,6 +39,11 @@ fn every_holding_that_beats_your_cards_now_is_an_example() {
     one_says(
         &flop,
         &["a rival holding", "an ace and a queen", "beat you now"],
+    );
+    // It is a pair of aces like A's, and only the queen beside it is higher.
+    one_says(
+        &flop,
+        &["pair of aces with a higher side card", "an ace and a queen"],
     );
     let turn = examples(&evening, 4);
     one_says(&turn, &["straight", "a queen and a ten", "beat you now"]);
@@ -244,4 +231,82 @@ fn after_a_fold_help_still_names_the_holdings_that_beat_your_cards() {
     let turn = examples(&at_88_then(DEAL, &[Action::Fold]), 4);
     assert!(turn[0].contains("You have folded"), "{turn:#?}");
     one_says(&turn, &["straight", "a queen and a ten"]);
+}
+
+/// Author-derived from `house-rules.md`. "High-hand order": A's cards are still two aces after the
+/// fold, and one more makes "Three matching ranks". "Betting decisions": "Fold gives up
+/// eligibility for every pot", so no card wins one.
+#[test]
+fn after_a_fold_help_says_what_a_card_would_still_make_of_your_cards() {
+    let evening = at_88_then(DEAL, &[Action::Fold]);
+    let help = Help::of(&view_after_your_fold(&evening));
+    let flop = words::could_change(&help).expect("Help has examples to offer");
+    let facts = [
+        "no card to come can win you a pot",
+        "An ace would still make your cards three aces",
+    ];
+    for fact in facts {
+        assert!(flop[0].contains(fact), "{fact:?} is missing: {flop:#?}");
+    }
+}
+
+/// Key, "Settlement": "On the turn the private nine and eight were the first difference after
+/// the aces, king and jack." Author-derived from `house-rules.md`, "High-hand order": with a queen
+/// on the river A has A A K Q J, and so has an ace with a two, which A's nine beat before. A ten
+/// makes the straight A K Q J T with it.
+#[test]
+fn a_card_that_replaces_your_side_card_is_said_to_cost_you_the_lead_it_gave() {
+    let turn = examples(&checked_down("A♣ 9♦", BOARD), 4);
+    one_says(
+        &turn,
+        &[
+            "A queen would give your pair of aces a higher side card",
+            "a rival holding a ten and a two would beat you",
+            "Your nine would drop out, turning your lead over an ace and a two into a tie",
+        ],
+    );
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order": straights "compare the highest rank
+/// of the sequence". A's ace and ten make A K Q J T, and no straight is higher. A ten on the
+/// board gives the same one to every ace. On 8 7 6 A's ten and nine make T 9 8 7 6. A ten on the
+/// board gives that to every nine, and J T 9 8 7 to a jack and a nine.
+#[test]
+fn a_card_that_gives_a_rival_your_straight_is_said_to_turn_your_lead_into_a_tie() {
+    let highest = examples(&checked_down("A♣ T♦", "K♥ Q♠ J♦ 5♣ 6♠"), 3);
+    one_says(
+        &highest,
+        &["A ten would turn your lead over an ace and a two into a tie"],
+    );
+    let lower = examples(&checked_down("T♣ 9♦", "8♥ 7♠ 6♦ 2♠ K♠"), 3);
+    one_says(
+        &lower,
+        &[
+            "With a ten, a rival holding a jack and a nine would beat you",
+            "It would also turn your lead over a nine and a two into a tie",
+        ],
+    );
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order": with A K Q J on the board, A's three
+/// and a rival's four are both too low to play, so two aces tie. "Suits and unused cards never
+/// break a pot tie." A four then gives that rival two pair, and three fours to a pair of them. A
+/// ten puts A K Q J T on the board, which everyone has.
+#[test]
+fn a_card_can_cost_you_a_tie_or_give_everyone_the_board() {
+    let turn = examples(&checked_down("A♣ 3♦", "A♥ K♠ Q♦ J♣ 7♠"), 4);
+    one_says(
+        &turn,
+        &[
+            "With a four, a rival holding two fours would beat you",
+            "A rival holding an ace and a four, who ties you now, would beat you too",
+        ],
+    );
+    one_says(
+        &turn,
+        &[
+            "A ten would give you an ace-high straight, and everyone could use it",
+            "It would also turn your lead over two twos into a tie",
+        ],
+    );
 }

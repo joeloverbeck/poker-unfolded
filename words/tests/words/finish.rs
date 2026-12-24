@@ -3,7 +3,7 @@
 use poker_unfolded::{Action, Evening, Event};
 use poker_words as words;
 
-use super::support::{expect, plain, play, table_of, view_of};
+use super::support::{BOARD, DEAL, TO_88, TO_THE_FLOP, expect, plain, play, table_of, view_of};
 
 /// The last public events, as many as asked, each in the window's words.
 fn last_words(evening: &Evening, events: usize) -> Vec<String> {
@@ -14,29 +14,20 @@ fn last_words(evening: &Evening, events: usize) -> Vec<String> {
         .collect()
 }
 
-const DEAL: [&str; 4] = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
-const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
-const TO_THE_FLOP: [Action; 4] = [Action::Call, Action::Call, Action::Call, Action::Check];
-
 /// Key, "Settlement": the side pot of 136 is split 68 and 68, and Bram takes the main pot of 98
 /// with trips.
 #[test]
 fn both_worked_awards_name_their_pot_and_who_took_it() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     play(&mut evening, &TO_THE_FLOP);
-    let flop = [
-        Action::Bet { to: 20 },
-        Action::Raise { to: 30 },
-        Action::Call,
-        Action::Fold,
-        Action::Call,
-    ];
-    play(&mut evening, &flop);
+    play(&mut evening, &TO_88);
+    play(&mut evening, &[Action::Call]);
     play(&mut evening, &[Action::Bet { to: 80 }, Action::Call]);
     let [side, main] = &last_words(&evening, 2)[..] else {
         panic!("two awards");
     };
     expect(side, &["side pot, 136", "68 to you", "68 to Calla"]);
+    expect(side, &["split between equal hands"]);
     expect(main, &["main pot, 98", "Bram", "three sixes"]);
 }
 
