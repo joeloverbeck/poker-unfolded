@@ -8,9 +8,9 @@ GitHub Issues and pull requests own active work, readiness, priority and closure
 
 An explicit owner request to implement a bounded ticket or spec activates that scope. Carry forward its limits, evidence and stop conditions. A whole-spec request covers its tickets as their dependencies clear. Ticket publication, a ready label and an empty blocker list describe readiness only.
 
-Before starting, use merged pull requests to count the work items completed since the last primary-path increment, and tell the owner the count. At three or more, get the owner's `WORK-3` decision first and record it in the issue or PR.
+Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first and record it in the issue or PR.
 
-The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. A ticket and its follow-up count as one work item only for an allocation where the owner has said so. Propose that counting again for each new allocation.
+The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. The two count as one work item (the owner's standing choice, 2026-12-24).
 
 When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
 
@@ -20,7 +20,7 @@ Verify the deliverable the owner selected. Run `scripts/check` on the final cand
 - **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
 - **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
 
-Carry out every authorized stage without asking again. The owner can include publication, merge and pull in the same request. For local work, report the branch and verified revision. When owner acceptance is due, state the concrete decision, the evidence already established, the artifact or action to inspect, and the expected owner effort. Link directly to the reviewable result, recommend a decision, and identify any unresolved source ruling separately with its consequences. Keep live client use and owner judgments within their own scope.
+Carry out every authorized stage without asking again. A request to implement a ticket covers its pull request, the merge, pulling main, and closing the ticket once every point of its acceptance is met (the owner's standing choice, 2026-12-24). Where a point needs the owner's own acceptance, ask for that before the merge. For a whole spec or other work, the owner can include these stages in the request. For local work, report the branch and verified revision. When owner acceptance is due, state the concrete decision, the evidence already established, the artifact or action to inspect, and the expected owner effort. Link directly to the reviewable result, recommend a decision, and identify any unresolved source ruling separately with its consequences. Keep live client use and owner judgments within their own scope.
 
 Bind acceptance to the accepted revision in the existing verification record or tracker, and link that record from the PR or issue. Keep approval and publication status there. Use stable wording in rules, examples and navigation links so the accepted decision-bearing content retains its exact identity through publication.
 

@@ -92,6 +92,8 @@ Plant the fault in what is reported or shown, such as `src/help.rs` or `window/s
 
 For a fault that only a native journey can catch, edit the file under `window/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey twice.
 
+Build every trial of the window into a folder of its own, a planted fault and a scratch worktree included: `export CARGO_TARGET_DIR=/path/to/this/checkout/target/scratch` first. The file is put back after a planted fault, but the program built with it is not, and `target/release/poker-window` is the one that the owner starts. The first build in the new folder takes about two minutes and 2 GB.
+
 ## Sources and licenses
 
 [MIT](LICENSE). The window's program contains the typeface Nunito, under the [SIL Open Font License](art/fonts/Nunito-OFL.txt). The core and all six modules come from [principles-for-repos, revision 2026-11-28.1](https://github.com/joeloverbeck/principles-for-repos/tree/d46a230a7b0da7519df20d6c8b56e4942c4be2ca/docs/principles). The [engineering and productivity skills](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills) are Matt Pocock's, under [their MIT license](LICENSE-mattpocock-skills). They are vendored in `.claude/skills` and visible through `.agents/skills`, with local invocation settings for Poker. Repository setup, `prototype` and `wizard` require explicit invocation.
