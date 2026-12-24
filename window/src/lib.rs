@@ -266,7 +266,10 @@ fn pressed(
         let pointer = &input.pointer_id;
         match input.action {
             PointerAction::Press(PointerButton::Primary) => {
-                pressing.0.insert(*pointer, under(pointer));
+                // One made on an earlier sentence is no press on the Next that is there now.
+                let mut pressed = under(pointer);
+                pressed.retain(|it| !matches!(it, Press::Next(shown) if *shown != talk.seen()));
+                pressing.0.insert(*pointer, pressed);
             }
             PointerAction::Release(PointerButton::Primary) => {
                 let pressed = pressing.0.remove(pointer).unwrap_or_default();
@@ -276,9 +279,7 @@ fn pressed(
                     if there.contains(&press) && !done.contains(&press) {
                         done.push(press);
                         match press {
-                            Press::Next(shown) if !table.frozen() && shown == talk.seen() => {
-                                talk.read(shown);
-                            }
+                            Press::Next(shown) if !table.frozen() => talk.read(shown),
                             Press::Next(_) => {}
                             press => table.press(press),
                         }

@@ -398,6 +398,23 @@ mod tests {
     }
 
     #[test]
+    fn a_double_click_on_next_reads_one_sentence_when_it_is_let_go_later() {
+        for frames in [1, 2] {
+            let mut hand = dorn_held();
+            hand.click("next");
+            hand.next();
+            hand.click("next");
+            hand.button(Pressed);
+            for _ in 0..frames {
+                hand.frame();
+            }
+            hand.button(Released);
+            hand.next();
+            assert_eq!(talk(&hand).0, [BRAM, DORN], "let go {frames} later");
+        }
+    }
+
+    #[test]
     fn a_call_and_then_next_in_one_frame_both_count() {
         let mut hand = dorn_held();
         hand.click("call");
@@ -587,7 +604,7 @@ mod tests {
     }
 
     // Space comes once Dorn is on show, while the call that was made on Bram's line still waits. The
-    // call answers Bram alone, and Space reads one sentence.
+    // call leaves Dorn on show, and Space reads one sentence.
     #[test]
     fn each_press_counts_for_what_was_on_show_when_it_came() {
         let mut hand = dorn_held();

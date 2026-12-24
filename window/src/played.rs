@@ -1,8 +1,8 @@
 //! The staged hand in the window's own app, for the fast tests. Bevy lays the table out, finds what
 //! is under the pointer and fills the fields as it does on a display, but nothing is drawn and no
 //! display is there. What the mouse and the keyboard send is written where Bevy hands on winit's
-//! events. Winit's own cannot be made here, and only they tell of a modified Space or of a key held
-//! while the window gets the keyboard, so those are left to the native test.
+//! events. Winit's own key events cannot be made here, so a key held while the window gets the
+//! keyboard is left to the native test, and so is a modified Space.
 
 use std::sync::Arc;
 
