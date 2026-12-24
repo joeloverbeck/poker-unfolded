@@ -323,13 +323,10 @@ mod tests {
     use crate::play::Press;
     use crate::played::{BRAM, CALLA, DORN, Played};
 
-    /// The owner's decision on the flop, where 2 is the least bet and stands in the amount field.
+    /// The owner's decision on the flop.
     fn to_bet() -> Played {
         let mut hand = Played::dealt();
-        hand.go_on();
-        hand.act(Action::Call);
-        hand.go_on();
-        assert_eq!(hand.table().amount, "2");
+        hand.reach_the_bet();
         hand
     }
 
