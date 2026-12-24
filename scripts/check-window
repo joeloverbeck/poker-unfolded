@@ -60,9 +60,9 @@ play() {
     results+=("$half: $result${names:+: ${names//$'\n'/, }}")
 }
 # A window at the owner's size takes about four times the memory of one at the still's, and a
-# journey that compares two deals opens two windows, as does the one that pairs inputs. The higher
-# peak of the two halves was 4.9 GiB.
+# journey that compares two deals opens two windows, as does the one that pairs inputs.
 play "the still's size" "${POKER_WINDOW_JOURNEYS:-6}" --skip at_the_owners_size::
 play "the owner's size" "${POKER_WINDOW_OWNERS_JOURNEYS:-3}" at_the_owners_size::
+results+=("$SECONDS s in all, with any building and any wait for another run")
 printf 'check-window: %s\n' "${results[@]}"
 [[ $failed == false ]] || { echo 'check-window: failed' >&2; exit 1; }

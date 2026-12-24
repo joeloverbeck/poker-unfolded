@@ -24,12 +24,15 @@ The shuffle is `unfolded-random` from the family's [shared repository](https://g
 
 ## The window
 
-`window/` opens the table of [art direction G](art/rounds/01-table/README.md) on an Ubuntu desktop with X11 or XWayland and a Vulkan driver. You sit at seat A of the [staged hand](docs/rules/first-hand.md), with Bram, Calla and Dorn. Build it in the checkout, then start it from any folder:
+`window/` opens the table of [art direction G](art/rounds/01-table/README.md) on an Ubuntu desktop with X11 or XWayland and a Vulkan driver. You sit at seat A of the [staged hand](docs/rules/first-hand.md), with Bram, Calla and Dorn. Build it in the checkout and put it in a place of its own, then start it from any folder:
 
 ```sh
 cargo build --locked --release --package poker-window --bin poker-window
-target/release/poker-window
+install -D target/release/poker-window target/play/poker-window
+target/play/poker-window
 ```
+
+`target/play/` holds the program that the owner starts, and only the second command writes there. The tests, `scripts/check-window` and a planted fault all build over `target/release/poker-window`.
 
 The program holds its pictures and its typeface, and needs no other checkout, editor, client or account. It fills the screen. F11 changes to a window with a title bar and back. **Continue** shows one public event at a time and never answers for you. At your decision, fold, check, call, or choose an amount and bet or raise. Setting an amount only shows what it would cost. A press that the rules do not allow, or that comes out of turn or twice, places nothing, and the line above the buttons says why. The table shows each member's chips in this round and in the whole hand, the pots, any chips that go back, the cards shown at the end, the awards and the closing stacks. **Help** explains your cards, the order of hands and your choices, with who would still decide after each. On the flop and the turn it gives one example at a time of what the next card could do, and of each holding that already beats your cards. On the river it gives those holdings alone, until the cards are shown. Its left column scrolls when it holds more than it shows, and a scrollbar beside it shows how far. **Look back**, at the top right, shows the hand as you saw it at an earlier moment, read-only, Help included, and its arrows step to earlier and later moments. **Back to now** returns to the live moment with what you typed, the waiting sentence and where you were reading. **Leave after this hand** says that you will go once the hand is over, and a second press takes it back. Once it is over, **Play again** deals the same hand afresh, and **Leave** closes the window. Nothing is saved: opening the window again deals the same hand afresh.
 
@@ -92,8 +95,6 @@ It runs the tests on the unchanged code, which must pass, puts the fault in, run
 Plant the fault in what is reported or shown, such as `src/help.rs` or `window/src/words/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 
 For a fault that only a native journey can catch, edit the file under `window/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey twice.
-
-Build every trial of the window into a folder of its own, a planted fault and a scratch worktree included: `export CARGO_TARGET_DIR=/path/to/this/checkout/target/scratch` first. The file is put back after a planted fault, but the program built with it is not, and `target/release/poker-window` is the one that the owner starts. The first build in the new folder takes about two minutes and 2 GB.
 
 ## Sources and licenses
 
