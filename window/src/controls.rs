@@ -64,7 +64,7 @@ fn situation(table: &Table) -> String {
     match (table.waits_for(), table.afterwards()) {
         (Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),
         _ if !over => say::situation(view, table.next()),
-        _ if table.leaving && table.over() => {
+        _ if table.leaving && table.can_leave() => {
             "The hand is over. You are leaving: Leave is at the top right.".to_owned()
         }
         (Some((seat, State::Thinking)), _) => say::may_buy_in(view, seat),
@@ -77,7 +77,8 @@ fn situation(table: &Table) -> String {
         (None, Some(Afterwards::BuyIn { .. })) => {
             "You have no chips left. Buy in again or leave, at the top right.".to_owned()
         }
-        // Another member's answer is still to come on show, or how the hand ended has just come.
+        // Something is still to come on show, or has just come: how the hand ended, or what a member
+        // or the owner did after it.
         (None, None) => "The hand is over.".to_owned(),
     }
 }
@@ -104,8 +105,8 @@ fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
     let settled = settling(view);
     if !settled.is_empty() {
-        // Each "Continue" of the staged hand waits until one pot has been read. In an evening the next
-        // comes by itself, so all of them stay.
+        // Each "Continue" of the staged hand waits until one pot has been read. In an
+        // evening the next comes by itself, so all of them stay.
         let from = match table.runs_by_itself() {
             true => 0,
             false => settled.len() - 1,

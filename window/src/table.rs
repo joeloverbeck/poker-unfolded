@@ -77,7 +77,7 @@ impl Won {
         self.hand.as_ref()?.winners.get(&seat)
     }
 
-    /// Everyone else folded, so chips were won and no cards.
+    /// Everyone else folded, or nobody else could win the pot, so chips were won and no cards.
     fn by_folds(&self) -> bool {
         self.hand.is_none() && !self.chips.is_empty()
     }
@@ -306,9 +306,9 @@ fn winners(parent: &mut Parent, view: &View) {
         return;
     };
     let (_, _, width, height) = WINNERS;
-    let least = (0.78 * height / lines.len() as f32).min(60.0);
+    let tallest = (0.78 * height / lines.len() as f32).min(60.0);
     // The longest line leaves some felt at both ends.
-    let largest = set(least, 900, WHITE).fitted(0.92 * width, longest);
+    let largest = set(tallest, 900, WHITE).fitted(0.92 * width, longest);
     let (x, y, ..) = WINNERS;
     let column = Node {
         flex_direction: FlexDirection::Column,

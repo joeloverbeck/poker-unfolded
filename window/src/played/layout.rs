@@ -82,8 +82,8 @@ impl Played {
         (lines, boxes)
     }
 
-    /// What cannot be read: a line of words that is not whole inside the window and inside its box, or
-    /// that runs into another line or another box.
+    /// What cannot be read: a line of words that is not whole inside the window and inside
+    /// its box, or that runs into another line or another box.
     pub fn unreadable(&mut self) -> Vec<String> {
         let (lines, boxes) = self.written();
         assert!(lines.len() > 10, "the table is laid out");
@@ -129,8 +129,8 @@ impl Played {
         let shapes: Vec<(Vec2, bool)> = shapes
             .iter(world)
             .map(|(node, place, edge)| {
-                let middle = place.translation - 0.5 * node.size();
-                (middle * node.inverse_scale_factor(), edge.top == GOLD)
+                let corner = place.translation - 0.5 * node.size();
+                (corner * node.inverse_scale_factor(), edge.top == GOLD)
             })
             .collect();
         let gold = CARDS.into_iter().filter(|&(_, x, y)| {

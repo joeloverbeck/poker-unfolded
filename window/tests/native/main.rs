@@ -1,6 +1,6 @@
 //! The real window on an X11 display, with real input: the owner plays the staged hand from the
 //! blinds to its end, along the worked line and away from it, and evenings that go on by
-//! themselves.  `scripts/check-window` runs it.
+//! themselves. `scripts/check-window` runs it.
 //!
 //! Every journey opens a window on a display of its own and shares nothing with the others, so
 //! they run side by side. The ones that a player can take run at the size of the chosen still

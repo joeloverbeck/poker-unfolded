@@ -9,7 +9,7 @@ use poker_unfolded::{
 };
 use running_evening::{Question, Reply, RunningEvening};
 
-use crate::answers::{Answers, Sends, calls, reply};
+use crate::answers::{Answers, Sends, calls, most, reply};
 use crate::play::{Afterwards, Label, Press, Underway};
 use crate::played::Played;
 
@@ -145,16 +145,6 @@ fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, most))]
 }
 
-/// Raises everything, or calls where that is closed.
-fn most(view: &View) -> Action {
-    match view.choices.as_ref().expect("a decision").raise {
-        Choice::Offered(sizes) => Action::Raise {
-            to: sizes.most.total,
-        },
-        Choice::Closed(_) => Action::Call,
-    }
-}
-
 fn never(_: &Question, _: u32) -> Vec<(Duration, Reply)> {
     Vec::new()
 }
@@ -225,12 +215,14 @@ fn an_event_takes_nothing_from_the_owner() {
     assert!(hand.table().choices().is_none());
     hand.fill("reply", "Bold of m");
     hand.next();
+    let end = hand.scrolled("history");
     hand.turn_the_wheel("so far", -1.0);
-    let read = hand.scrolled("so far");
+    let read = hand.scrolled("history");
+    assert!(read < end, "the wheel moved it from {end} to {read}");
     let before = hand.position();
     while hand.table().choices().is_none() {
         hand.until_due();
-        assert_eq!(hand.scrolled("so far"), read, "where they were reading");
+        assert_eq!(hand.scrolled("history"), read, "where they were reading");
         assert_eq!(hand.typed_in("reply"), "Bold of m");
         assert_eq!(hand.has_the_keyboard(), Some("reply"));
     }

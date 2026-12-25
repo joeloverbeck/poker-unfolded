@@ -163,8 +163,8 @@ pub enum Press {
     LeaveAfter {
         hand: u32,
     },
-    /// Leaves now that the hand is over. It is another press than the one before the end, so none that
-    /// was meant for that one leaves.
+    /// Leaves now that the hand is over. It is another press than the one before the end,
+    /// so none that was meant for that one leaves.
     Leave,
     /// Deals the same hand afresh, once it is over.
     PlayAgain,
@@ -295,7 +295,7 @@ impl Table {
             return false;
         };
         let shows = |evening: &RunningEvening| {
-            let waits_for = (evening.waits_for(), evening.over());
+            let waits_for = (evening.waits_for(), evening.can_leave());
             (evening.view().moment, waits_for)
         };
         let before = shows(&it.evening);
@@ -391,12 +391,12 @@ impl Table {
         }
     }
 
-    /// Whether the owner can leave now. In an evening the hand ends by itself, so that comes a moment
-    /// later than the end.
-    pub fn over(&self) -> bool {
+    /// Whether the owner can leave now. In an evening the hand ends by itself, so that
+    /// comes a moment later than the end.
+    pub fn can_leave(&self) -> bool {
         match &self.play {
             Play::Staged { .. } => self.next_live() == Next::HandOver,
-            Play::Evening(it) => it.evening.over(),
+            Play::Evening(it) => it.evening.can_leave(),
         }
     }
 
@@ -566,7 +566,7 @@ impl Table {
             {
                 self.leaving = !self.leaving;
             }
-            Press::Leave if self.over() => self.left = true,
+            Press::Leave if self.can_leave() => self.left = true,
             Press::PlayAgain if self.afterwards() == Some(Afterwards::PlayAgain) => {
                 self.play_again();
             }
@@ -670,8 +670,9 @@ impl Table {
         }
     }
 
-    /// Another moment of the evening is on show, by itself or after a press of the owner's. Where they
-    /// are reading stays, and an amount starts afresh only at a decision of theirs, which is new.
+    /// Another moment of the evening is on show, by itself or after a press of the owner's.
+    /// Where they are reading stays, and an amount starts afresh only at a decision of
+    /// theirs, which is new.
     fn came_on_show(&mut self) {
         self.help = Help::of(self.view());
         self.refusal = None;

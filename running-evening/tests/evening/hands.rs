@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{BetweenHands, Event, Seat, Seed, View};
+use poker_unfolded::{BetweenHands, Event, Refusal, Seat, Seed, View};
 use running_evening::{Asks, Refused, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
@@ -183,6 +183,8 @@ fn a_question_is_withdrawn_when_the_evening_ends() {
         seats.last().asks == Asks::BuyInOrLeave { after_hand: 1 }
     });
     let open = seats.last().number;
+    now += seconds(2.0);
+    evening.pass(now, &mut seats);
     assert_eq!(evening.choose(1, BetweenHands::Leave), Ok(0));
     evening.pass(now, &mut seats);
     assert_eq!(seats.withdrawn, [open]);
@@ -262,7 +264,10 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
         matches!(evening.view().history.last(), Some(Event::PotAwarded(_)))
     });
     assert_eq!(evening.waits_for(), WaitsFor::Time);
-    assert!(!evening.over());
+    assert!(!evening.can_leave());
+    for choice in [BetweenHands::Leave, BetweenHands::TopUp] {
+        assert_eq!(evening.choose(1, choice), Err(Refusal::HandBeingPlayed));
+    }
     let due = now + seconds(2.0);
     assert_eq!(
         evening.due(&seats),
@@ -277,7 +282,7 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
     evening.hold(false);
     evening.pass(now + seconds(60.0), &mut seats);
     assert_eq!(evening.waits_for(), WaitsFor::Deal);
-    assert!(evening.over());
+    assert!(evening.can_leave());
     assert_eq!(evening.due(&seats), None, "and now it waits for the owner");
 }
 
@@ -298,11 +303,11 @@ fn a_second_press_on_buying_in_deals_nothing() {
         evening.pass(now + seconds(later), &mut seats);
         assert_eq!(evening.waits_for(), WaitsFor::Time, "after {later} s");
         assert!(!evening.deal(Seed::recorded(1)));
-        assert!(evening.over());
+        assert!(evening.can_leave());
     }
     evening.pass(now + seconds(1.0), &mut seats);
     assert!(evening.deal(Seed::recorded(1)));
-    assert!(!evening.over());
+    assert!(!evening.can_leave());
 }
 
 /// A win by folds ends the hand without a question about cards, and the next can be dealt.

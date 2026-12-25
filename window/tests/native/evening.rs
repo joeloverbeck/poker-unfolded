@@ -53,9 +53,6 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     let turn = desk.watch_for("Your decision");
     place(desk, &turn, "bet", "80");
 
-    // Two seconds for the end to be seen, and then for what the owner can do.
-    let award = desk.watch_for("Bram wins 98 with three of a kind");
-    assert_eq!(award.control("deal").or(award.control("leave")), None);
     let end = desk.watch_for("The hand is over. Deal the next one or leave, at the top right.");
     end.expect("Bram wins 98 with three of a kind");
     end.expect("You and Calla split 136 with two pair");

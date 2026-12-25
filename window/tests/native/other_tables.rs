@@ -11,7 +11,7 @@ mod answers;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use answers::{Answers, Sends, calls, reply};
+use answers::{Answers, Sends, calls, most, reply};
 use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
     View,
@@ -92,13 +92,7 @@ fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
         Asks::Decide(_) => SOON,
         Asks::BuyInOrLeave { .. } => Duration::from_secs(4),
     };
-    let plays = |view: &View| match view.choices.as_ref().expect("a decision").raise {
-        Choice::Offered(sizes) => Action::Raise {
-            to: sizes.most.total,
-        },
-        Choice::Closed(_) => calls(view),
-    };
-    vec![(takes, reply(question, plays))]
+    vec![(takes, reply(question, most))]
 }
 
 /// Checks and calls, but folds rather than pay ten chips or more.

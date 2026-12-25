@@ -11,7 +11,7 @@ use crate::seats::{Answer, Asks, Happened, Question, Refused, Reply, Seats};
 /// How long an action stays on show, at the least, before the next public event follows.
 const ACTION_STAYS: Duration = Duration::from_secs(1);
 
-/// The same for new cards, on the board or shown at the end.
+/// The same for new cards, wherever they come, and for a pot that is awarded.
 const CARDS_STAY: Duration = Duration::from_secs(2);
 
 /// How long a member can be silent before they count as dozed off.
@@ -52,8 +52,8 @@ struct Open {
 /// What the evening waits for at the moment on show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WaitsFor {
-    /// Only time. The next public event follows by itself, or the last one is still to be followed
-    /// before the owner can go on.
+    /// Only time. The next public event follows by itself, or the last one has not had its time
+    /// yet and the owner cannot go on.
     Time,
     /// The answer of this member.
     Answer(Seat, State),
@@ -134,7 +134,7 @@ impl RunningEvening {
 
     /// The hand is over and the owner has had the time to see how it ended. From then on they can
     /// leave, whoever still has to say something before the next hand.
-    pub fn over(&self) -> bool {
+    pub fn can_leave(&self) -> bool {
         let between_hands = matches!(
             self.view.history.last(),
             Some(Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. })
@@ -225,10 +225,13 @@ impl RunningEvening {
         Ok(cost)
     }
 
-    /// What the owner does after the hand with this number, which comes on show at once. A
-    /// refusal changes nothing.
+    /// What the owner does after the hand with this number, which comes on show at once. It is
+    /// refused until they have seen how the hand ended, and a refusal changes nothing.
     pub fn choose(&mut self, after_hand: u32, choice: BetweenHands) -> Result<Chips, Refusal> {
         self.up_to_date()?;
+        if !self.can_leave() {
+            return Err(Refusal::HandBeingPlayed);
+        }
         let chips = self.evening.submit_between_hands(SubmissionBetweenHands {
             after_hand,
             seat: self.you,
@@ -249,9 +252,7 @@ impl RunningEvening {
             position: 0,
         };
         let view = self.evening.view_at(self.you, opening);
-        self.view = view.expect("the owner plays the next hand");
-        self.shown_at = None;
-        self.stood = false;
+        self.put_on_show(view.expect("the owner plays the next hand"));
         true
     }
 
@@ -297,10 +298,15 @@ impl RunningEvening {
         let event = view.history.last().expect("what led to it").clone();
         let hand = view.moment.hand;
         self.public.push(Happened { hand, event });
+        self.put_on_show(view);
+        true
+    }
+
+    /// Its time begins when time next passes.
+    fn put_on_show(&mut self, view: View) {
         self.view = view;
         self.shown_at = None;
         self.stood = false;
-        true
     }
 
     // ---- Asking and answering ----

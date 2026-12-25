@@ -1,8 +1,8 @@
 //! Leaving after this hand, or going on after it, at the top right of the room.
 //!
 //! The still's "Leave after this hand" pill says that the owner means to go once the hand is
-//! over, and a second press takes it back. Once the hand is over it reads "Leave" and closes the
-//! window. Unless the owner said they would leave, "Play again" deals the same staged hand afresh,
+//! over, and a second press takes it back. Once the hand is over, in an evening a moment later, it
+//! reads "Leave" and closes the window. Unless the owner said they would leave, "Play again" deals the same staged hand afresh,
 //! from the opening stacks and blinds, with nothing carried over. In an evening "Deal hand 2" takes
 //! its place, or "Buy in for 200" when the owner has no chips left.
 
@@ -22,7 +22,7 @@ pub fn pills(parent: &mut Parent, table: &Table) {
         hand: table.live_view().moment.hand,
     };
     let ended = table.next_live() == Next::HandOver;
-    let (press, text) = match (table.over(), table.leaving) {
+    let (press, text) = match (table.can_leave(), table.leaving) {
         (true, _) => (Some(Press::Leave), "Leave"),
         // For a moment after the end nothing can be pressed here. A press that was meant to take it
         // back then finds nothing, and not "Leave".
