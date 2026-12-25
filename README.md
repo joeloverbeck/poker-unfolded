@@ -76,7 +76,7 @@ Most journeys of an evening go by a clock that the test moves. It stands still u
 
 Whatever is not the staged hand from its start is on a table of a second program, `other-tables`, that only the test opens, except for the scripted evening. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
 
-A whole run takes about 15 minutes once everything is built. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
+A whole run takes 11 to 13 minutes once everything is built. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
 
 ```sh
 cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop

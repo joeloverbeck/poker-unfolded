@@ -6,12 +6,12 @@
 #
 # usage: scripts/plant-faults LIST...
 #
-#   evening   whom to ask, what is on show and for how long; 2 minutes
+#   evening   whom to ask, what is on show and for how long; a minute and a quarter
 #   talk      who may speak, when and for how long, and what may be said; a minute and a half
 #   words     who won, and who has dozed off; under a minute
-#   window    what an evening shows, and what a press does; 13 minutes
-#   said      what the window shows of the talk, and what it takes for a reply; 10 minutes
-#   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
+#   window    what an evening shows, and what a press does; 14 minutes
+#   said      what the window shows of the talk, and what it takes for a reply; 6 minutes
+#   waking    how the real window sleeps and wakes, on a display of its own; 4 minutes
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
