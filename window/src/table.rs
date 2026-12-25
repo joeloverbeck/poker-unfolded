@@ -171,7 +171,6 @@ const RIVALS: [Place; 3] = [
     },
 ];
 
-/// `waited_for` is how it is with a member who has been asked for an answer.
 fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
     let looks = table.looks_for_words().map(|it| (it.0, State::Thinking));
     let waited_for = table.waits_for().or(looks);
@@ -208,8 +207,12 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     words(parent, x + 336.0, y + 8.0, set(48.0, 900, GOLD), stack);
     let tag = match waited_for {
         Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),
-        // Without a decision in the hand it is about buying in again, or about something to say.
-        Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),
+        // Without a decision in the hand it is about something to say, or about buying in again.
+        // Whoever has folded or put everything in keeps that mark. Beside the talk stands who looks
+        // for words, and on the sheet who has to buy in.
+        Some(State::Thinking) if !deciding && !is_out(member) => {
+            Some(("Thinking", GREY_LILAC, NAVY))
+        }
         _ => None,
     };
     match tag {
@@ -260,8 +263,17 @@ fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won:
     }
 }
 
-/// The tag on a plate: folded, all-in, or whose decision it is. A member who has won or got
-/// chips back since going all-in has chips again, and is no longer marked.
+/// Whether somebody has folded or has no chips left to play with. A member who has won or got chips
+/// back since going all-in has chips again.
+fn is_out(member: &Member) -> bool {
+    match member.status {
+        Status::Folded => true,
+        Status::AllIn => member.stack == 0,
+        Status::In => false,
+    }
+}
+
+/// The tag on a plate: folded, all-in, or whose decision it is.
 fn mark(
     parent: &mut Parent,
     place: Vec2,
@@ -273,8 +285,8 @@ fn mark(
 ) {
     let (text, fill, ink, spacing) = match member.status {
         Status::Folded => ("FOLDED", art::FOLDED, WHITE, 1.0),
-        Status::AllIn if member.stack > 0 => return,
-        Status::AllIn => ("ALL-IN", CORAL, WHITE, 1.0),
+        Status::AllIn if is_out(member) => ("ALL-IN", CORAL, WHITE, 1.0),
+        Status::AllIn => return,
         Status::In if deciding => (decides, fill, ink, 0.0),
         Status::In => return,
     };
@@ -390,8 +402,16 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     if view.settlement.is_some() {
         return;
     }
+    // More than one pot is named beside the label. Two lines of them begin higher, for Dorn's cards
+    // leave no room at the right and the number of chips none below.
+    let small = set(24.0, 600, MINT);
+    let pots = say::pots(view).unwrap_or_default();
+    let higher = small.line * pots.matches('\n').count() as f32;
     let label = set(30.0, 900, MINT).spaced(3.0);
-    words(parent, 2060.0, 1176.0, label, "POT");
+    words(parent, 2060.0, 1176.0 - higher, label, "POT");
+    if !pots.is_empty() {
+        words(parent, 2150.0, 1181.0 - higher, small, pots);
+    }
     let total = view.pot.total();
     paint::pot_chips(parent, art, total);
     // Four figures as large would reach the public history.
@@ -401,10 +421,6 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
         (72.0, 13.0)
     };
     number(parent, 2242.0, 1220.0 + lower, size, total);
-    let small = set(24.0, 600, MINT);
-    if let Some(pots) = say::pots(view) {
-        words(parent, 2150.0, 1181.0, small, pots);
-    }
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
         words(parent, 2060.0, 1404.0, small, unmatched);

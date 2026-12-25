@@ -403,6 +403,8 @@ window() {
             --edit "$b" '    if evening.deal_waits() {' '    if evening.deal_waits() && chips == 0 {'
         --fault 'a deal that waits stays as it is'
             --edit "$p" '                    it.evening.take_back_deal(after);' '                    let _ = (it, after);'
+        --fault 'Back begins the sheet afresh'
+            --edit "$p" '                if !self.back_at_the_table() {' '                if !self.paused {'
         --fault 'the next hand leaves the owner where they are'
             --edit "$p" '        self.stands = Stands::AtTheTable;
         self.new_moment();' '        self.new_moment();'
@@ -445,7 +447,14 @@ said() {
     local a=window/src/table_talk.rs
     faults=(
         --fault 'a line alone is not drawn'
-            --edit "$p" 'let talk = (evening.said().len(), unread, evening.looks_for_words());' 'let talk = unread.filter(|_| false);'
+            --edit "$p" 'let talk = (evening.said().len(), unread, looks);' 'let _ = looks;
+            let talk = unread.filter(|_| false);'
+        --fault 'whoever is spoken to still looks for something to say'
+            --edit "$p" 'let looks = (evening.looks_for_words(), evening.looks_for_an_answer());' 'let looks = evening.looks_for_words();'
+        --fault 'whoever has folded is marked as thinking'
+            --edit "$h" 'if !deciding && !is_out(member) =>' 'if !deciding && (!is_out(member) || member.stack > 0) =>'
+        --fault 'whoever is all-in is marked as thinking'
+            --edit "$h" 'if !deciding && !is_out(member) =>' 'if !deciding && member.status != Status::Folded =>'
         --fault 'whoever looks back sees a line that was said later'
             --edit "$p" '    pub fn unread(&self) -> Option<&Said> {
         let evening = self.evening().filter(|_| self.looking_back.is_none());' '    pub fn unread(&self) -> Option<&Said> {

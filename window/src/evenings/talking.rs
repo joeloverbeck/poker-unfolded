@@ -20,13 +20,7 @@ fn who_say(says: Says) -> Played {
 }
 
 fn evening_of(deal: StagedDeal, sends: Sends, says: Says) -> Played {
-    let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
-    let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
-    let evening = Evening::staged(table, deal).expect("a legal deal");
-    let mut underway = shuffled(0, sends);
-    underway.evening = RunningEvening::start(evening, Seat::A);
-    underway.seats = Box::new(Answers::of(sends, |_| None).who_say(says));
-    Played::evening(underway)
+    first_dealt(deal, Answers::of(sends, |_| None).who_say(says))
 }
 
 /// Calla speaks to Bram as she calls, and Bram has an answer.
@@ -156,6 +150,38 @@ fn whoever_looks_for_an_answer_is_seen() {
     assert!(hand.quotes("Is she always like this?") && hand.says("sly, to you"));
     assert!(!hand.says("is thinking of"));
     assert_eq!(hand.position(), there);
+}
+
+/// Whoever has folded or is all-in and looks for an answer keeps that mark. Dorn has folded, and
+/// Bram and Calla have put everything in. Calla speaks to Dorn then, and he to Bram.
+#[test]
+fn a_folded_and_an_all_in_member_keep_their_mark() {
+    let sends: Sends = |question, _| {
+        let plays = |view: &View| match view.seat {
+            Seat::B => most(view),
+            Seat::D => Action::Fold,
+            _ => calls(view),
+        };
+        vec![(4 * SECOND, reply(question, plays))]
+    };
+    let says: Says = |question| match (question.seat, question.asks) {
+        (Seat::C, Asks::Decide(moment)) if moment.position > 5 => {
+            Some(line(To::Member(Seat::D), "Asleep, Dorn?"))
+        }
+        (Seat::D, Asks::Speak) => Some(line(To::Member(Seat::B), "Is he bluffing?")),
+        _ => None,
+    };
+    let mut hand = evening_of(staged_hand::cards(), sends, says);
+    hand.watch();
+    hand.act(Action::Call);
+    for name in ["Dorn", "Bram"] {
+        hand.listen();
+        hand.read();
+        assert!(hand.says(&format!("{name} is thinking of an answer\u{2026}")));
+        let marks = ["FOLDED", "ALL-IN", "Thinking"].map(|mark| hand.times(mark));
+        assert_eq!(marks, [1, 2, 0], "while {name} thinks");
+        hand.can_all_be_read();
+    }
 }
 
 /// Issue #88: "The owner goes on by button or Space, replies, or makes a legal action at their
@@ -383,6 +409,73 @@ fn the_sheet_has_the_talk() {
     assert!(hand.talk_has("I was asleep.") && hand.talk_has("Good night, Dorn."));
     assert_eq!(hand.typed_in("reply"), "");
     hand.can_all_be_read();
+}
+
+/// Only whoever was spoken to looks for an answer. The owner speaks to Calla while Bram looks for
+/// something to say, then to Bram while he still does, and in the end to the whole table.
+#[test]
+fn whoever_was_not_spoken_to_looks_for_something_to_say() {
+    let mut hand = who_say(|_| None);
+    hand.goes_to_the_sheet();
+    let say = |hand: &mut Played, words: &str| {
+        hand.fill("reply", words);
+        hand.next();
+        hand.enter();
+        hand.next();
+    };
+    let thinks = |hand: &mut Played| {
+        let lines = hand.words().into_iter();
+        let mut lines = lines.filter(|line| line.contains(" is thinking of "));
+        let line = lines.next();
+        assert_eq!(lines.next(), None);
+        line
+    };
+    say(&mut hand, "Good night, Calla.");
+    say(&mut hand, "And you, Bram?");
+    let mut seen = vec![thinks(&mut hand)];
+    while seen.last().unwrap().is_some() {
+        hand.later(SECOND);
+        seen.push(thinks(&mut hand));
+    }
+    seen.dedup();
+    let expected = [
+        "Bram is thinking of something to say\u{2026}",
+        "Bram is thinking of an answer\u{2026}",
+        "Calla is thinking of an answer\u{2026}",
+        "Dorn is thinking of something to say\u{2026}",
+    ];
+    let seen: Vec<_> = seen.iter().flatten().collect();
+    assert_eq!(seen, expected);
+    // Nobody has said anything tonight, so Bram has been silent longest.
+    say(&mut hand, "Well played, all of you.");
+    assert!(hand.says(expected[1]));
+}
+
+/// Issue #87: "'Back' returns to the sheet with nothing changed." So it does with a result and a
+/// talk that the owner has scrolled.
+#[test]
+fn back_returns_to_where_the_owner_was_reading() {
+    let at_length: Says = |question| {
+        let words = format!("This is what I say to question {}. ", question.number).repeat(5);
+        Some(line(To::Table, words.trim_end()))
+    };
+    let mut hand = three_pots(Answers::of(all_in, |_| None).who_say(at_length));
+    hand.goes_to_the_sheet();
+    hand.turn_the_wheel("result", 1.0);
+    hand.turn_the_wheel("table talk", -2.0);
+    let places = |hand: &mut Played| ["result", "table talk"].map(|it| hand.scrolled(it));
+    let read = places(&mut hand);
+    assert!(read[0] > 0.0);
+    hand.turn_the_wheel("table talk", 100.0);
+    assert!(
+        hand.scrolled("table talk") > read[1],
+        "it was not at its end"
+    );
+    hand.turn_the_wheel("table talk", -2.0);
+    assert_eq!(places(&mut hand), read);
+    hand.presses(Press::ToTheTable { after: 1 });
+    hand.presses(Press::ToTheSheet { after: 1 });
+    assert_eq!(places(&mut hand), read);
 }
 
 /// Issue #88: "'Deal' is open throughout, and somebody who is only looking for something to say

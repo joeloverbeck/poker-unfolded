@@ -273,7 +273,8 @@ pub fn pot_sources(view: &View) -> String {
     }
 }
 
-/// The matched chips pot by pot, once a short all-in has split them.
+/// The matched chips pot by pot, once a short all-in has split them. A line has room for two, and a
+/// dot at its end says that another line follows.
 pub fn pots(view: &View) -> Option<String> {
     if view.pots.len() < 2 {
         return None;
@@ -282,7 +283,9 @@ pub fn pots(view: &View) -> Option<String> {
         PotName::Main => format!("main {}", pot.amount),
         PotName::Side(_) => format!("side {}", pot.amount),
     });
-    Some(pots.collect::<Vec<_>>().join(" \u{b7} "))
+    let pots: Vec<_> = pots.collect();
+    let lines = pots.chunks(2).map(|two| two.join(" \u{b7} "));
+    Some(lines.collect::<Vec<_>>().join(" \u{b7}\n"))
 }
 
 /// The part of the pot that no rival has matched, which can still go back.

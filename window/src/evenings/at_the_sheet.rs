@@ -7,25 +7,15 @@ use crate::play::Table;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
-/// An evening whose first hand has these cards, with the button at D.
-fn first_dealt(deal: StagedDeal, sends: Sends, means: Means) -> Played {
-    let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
-    let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
-    let evening = Evening::staged(table, deal).expect("a legal deal");
-    let mut underway = who_mean(0, sends, means);
-    underway.evening = RunningEvening::start(evening, Seat::A);
-    Played::evening(underway)
-}
-
 /// The worked cards. With calls all round Bram's three sixes win 8, 2 from each.
 fn known_who_mean(means: Means) -> Played {
-    first_dealt(staged_hand::cards(), slowly, means)
+    first_dealt(staged_hand::cards(), Answers::of(slowly, means))
 }
 
 /// Everybody has kings and sixes. The owner's ace is the fifth card, and all four go all-in.
 fn you_win_all(at_zero: Sends, means: Means) -> Played {
     let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
-    let mut hand = first_dealt(deal, at_zero, means);
+    let mut hand = first_dealt(deal, Answers::of(at_zero, means));
     hand.play_to_the_end(most);
     hand
 }
@@ -73,11 +63,6 @@ impl Played {
                 "no {one:?} in {words:#?}"
             );
         }
-    }
-
-    /// How often this whole line stands on show.
-    fn times(&mut self, line: &str) -> usize {
-        self.words().iter().filter(|it| *it == line).count()
     }
 
     fn hand(&self) -> u32 {
@@ -213,7 +198,7 @@ fn an_owner_without_chips_buys_in_again_before_the_deal() {
 /// Three pots of the worked stacks take three lines, and two show at a time.
 #[test]
 fn a_long_result_scrolls_beside_its_scrollbar() {
-    let mut hand = at_the_table(staged_hand::table(), staged_hand::cards(), all_in);
+    let mut hand = three_pots(Answers::of(all_in, |_| None));
     hand.plays_up_to_the_sheet(most);
     assert!(hand.on_show("result scrollbar"));
     assert_eq!(hand.scrolled("result"), 0.0);

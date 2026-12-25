@@ -14,7 +14,7 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{RunningEvening, Said, Seats, State, To, Unsayable, WaitsFor};
+use running_evening::{RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::scrolling::LongText;
@@ -387,7 +387,8 @@ impl Table {
             let waits_for = (evening.waits_for(), evening.deal_waits());
             let over = (evening.between_hands(), evening.ending().is_some());
             let unread = evening.unread().map(|line| line.number);
-            let talk = (evening.said().len(), unread, evening.looks_for_words());
+            let looks = (evening.looks_for_words(), evening.looks_for_an_answer());
+            let talk = (evening.said().len(), unread, looks);
             (evening.view().moment, waits_for, over, talk)
         };
         let before = shows(&it.evening);
@@ -434,9 +435,8 @@ impl Table {
         let evening = self.evening().filter(|_| self.looking_back.is_none())?;
         let seat = evening.looks_for_words()?;
         let name = self.names().remove(&seat)?;
-        let spoken_to = |it: &Said| it.by == YOU || it.to == To::Member(seat);
-        let answer = evening.said().last().is_some_and(spoken_to);
-        Some((seat, words::looks_for_words(&name, answer)))
+        let thinking = words::looks_for_words(&name, evening.looks_for_an_answer());
+        Some((seat, thinking))
     }
 
     /// Whether play stops for the talk, and nobody is asked to decide anything before it goes on.
@@ -762,9 +762,12 @@ impl Table {
             Press::Leave if self.hand_is_over() => self.close(),
             Press::PlayAgain if self.plays_again() => self.play_again(),
             Press::ToTheSheet { .. } => {
+                // "Back" leads to the sheet as the owner left it.
+                if !self.back_at_the_table() {
+                    self.reading.result = 0.0;
+                    self.reading.talk_on_the_sheet = THE_END;
+                }
                 self.stands = Stands::AtTheSheet;
-                self.reading.result = 0.0;
-                self.reading.talk_on_the_sheet = THE_END;
             }
             Press::ToTheTable { .. } if self.at_the_sheet() => {
                 self.stands = Stands::BackAtTheTable;

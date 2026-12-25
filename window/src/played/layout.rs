@@ -39,8 +39,9 @@ struct Line {
 }
 
 impl Played {
-    /// Every line of words on show that does not scroll, and every box that words are written in.
-    /// What the small picture of the table says is left out, and what lies under a sheet or a veil.
+    /// Every line of words on show that does not scroll, and every box that words are written in,
+    /// with the backs of the cards, which have none. What the small picture of the table says is
+    /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
         type Laid<'a> = (
             &'a ComputedNode,
@@ -48,6 +49,8 @@ impl Played {
             &'a InheritedVisibility,
         );
         let world = self.app.world_mut();
+        let back = world.resource::<Art>().card_back.clone();
+        let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
         let mut texts = world.query::<(&Text, &TextFont, Laid, &ChildOf, &ComputedStackIndex)>();
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
@@ -69,11 +72,15 @@ impl Played {
             }
             false
         };
+        // It is small in the picture on the sheet.
+        let left_out = |place: &UiGlobalTransform, order: &ComputedStackIndex| {
+            let small = place.to_scale_angle_translation().0.x < 0.9;
+            small || covered_up_to.is_some_and(|cover| order.0 < cover)
+        };
         let mut lines = Vec::new();
         for (text, font, laid, parent, order) in texts.iter(world) {
             let (node, place, seen) = laid;
-            let small = place.to_scale_angle_translation().0.x < 0.9;
-            if small || covered_up_to.is_some_and(|cover| order.0 < cover) {
+            if left_out(place, order) {
                 continue;
             }
             if !seen.get() || node.size() == Vec2::ZERO || scrolls(parent.0) {
@@ -95,7 +102,12 @@ impl Played {
                 inside: inside.map(|(laid, _)| area(laid)),
             });
         }
-        let boxes = lines.iter().filter_map(|line| line.inside).collect();
+        let backs = images.iter(world);
+        let backs =
+            backs.filter(|(image, laid, order)| image.image == back && !left_out(laid.1, order));
+        let backs = backs.map(|(_, laid, _)| area(laid));
+        let boxes = lines.iter().filter_map(|line| line.inside);
+        let boxes = boxes.chain(backs).collect();
         (lines, boxes)
     }
 

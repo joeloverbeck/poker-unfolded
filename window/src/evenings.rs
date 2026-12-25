@@ -68,7 +68,7 @@ fn plays_anything(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, anything))]
 }
 
-/// Tops up below 100 chips, and leaves from the fifth hand on, one member before another.
+/// Tops up below 100 chips, and leaves from the sixth hand on, one member before another.
 fn means_anything(view: &View) -> Option<Afterwards> {
     let leaves = view.moment.hand == 4 + 2 * view.seat as u32;
     let short = view.members[&view.seat].stack < 100;
@@ -125,9 +125,14 @@ fn known(sends: Sends) -> Played {
 }
 
 fn dealt(deal: StagedDeal, sends: Sends) -> Played {
+    first_dealt(deal, Answers::of(sends, |_| None))
+}
+
+/// An evening whose first hand has these cards, with 200 for everyone and the button at D.
+fn first_dealt(deal: StagedDeal, members: Answers) -> Played {
     let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
     let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
-    at_the_table(table, deal, sends)
+    at_the_table(table, deal, members)
 }
 
 /// Two cards for each member from the owner on, and the board.
@@ -147,11 +152,18 @@ fn cards(each: [&str; 4], board: &str) -> StagedDeal {
     }
 }
 
-fn at_the_table(table: StagedTable, deal: StagedDeal, sends: Sends) -> Played {
+fn at_the_table(table: StagedTable, deal: StagedDeal, members: Answers) -> Played {
     let evening = Evening::staged(table, deal).expect("a legal deal");
-    let mut underway = shuffled(0, sends);
-    underway.evening = RunningEvening::start(evening, Seat::A);
-    Played::evening(underway)
+    Played::evening(Underway {
+        evening: RunningEvening::start(evening, Seat::A),
+        seats: Box::new(members),
+        ..shuffled(0, slowly)
+    })
+}
+
+/// The worked cards and stacks, which make three pots when everybody goes all-in.
+fn three_pots(members: Answers) -> Played {
+    at_the_table(staged_hand::table(), staged_hand::cards(), members)
 }
 
 fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
@@ -211,6 +223,11 @@ impl Played {
 
     fn says(&mut self, words: &str) -> bool {
         self.words().iter().any(|line| line.contains(words))
+    }
+
+    /// How often this whole line stands on show.
+    fn times(&mut self, line: &str) -> usize {
+        self.words().iter().filter(|it| *it == line).count()
     }
 
     /// Lets the evening go on by itself to the owner's next decision or the end of the hand.
@@ -396,14 +413,18 @@ fn pressed(down: i32, up: i32) -> Played {
 
 /// Spec #85, story 57: "each pot's eligible members, the first card that decided it or the exact
 /// tie". The worked stacks, all-in before the flop, make three pots. Each is awarded by itself,
-/// and why it went where it did stays below the one before.
+/// and why it went where it did stays below the one before. While they lie on the table, the line
+/// that names all three keeps clear of Dorn's cards.
 #[test]
 fn every_pot_stays_to_be_read() {
-    let mut hand = at_the_table(staged_hand::table(), staged_hand::cards(), all_in);
+    let mut hand = three_pots(Answers::of(all_in, |_| None));
     let pots = ["Side pot 2, 200:", "Side pot 1, 204:", "The main pot, 128:"];
     let mut to_read = Vec::new();
     let mut read = None;
+    let mut all_three = 0;
     while !hand.table().hand_is_over() {
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+        all_three += hand.times("main 128 \u{b7} side 204 \u{b7}\nside 200");
         let there = pots.map(|pot| hand.says(pot));
         to_read.push(there);
         if there == [true, true, false] && read.is_none() {
@@ -415,6 +436,7 @@ fn every_pot_stays_to_be_read() {
             None => hand.until_due(),
         }
     }
+    assert!(all_three > 3, "from the last call to the showdown");
     to_read.dedup();
     let one_more = [0, 1, 2, 3].map(|count| [0, 1, 2].map(|pot| pot < count));
     assert_eq!(to_read, one_more);
@@ -543,9 +565,11 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
     hand.turn_the_wheel("settled", 1.0);
     let read = hand.scrolled("settled");
     assert!(read > 0.0);
-    while !hand.says("Thinking") {
+    while hand.table().waits_for().is_none() {
         hand.until_due();
     }
+    // Calla keeps the mark that says why she is asked. The sheet has what she does now.
+    assert!(hand.says("ALL-IN") && !hand.says("Thinking"));
     while !hand.says("Calla buys 200.") {
         hand.until_due();
     }
