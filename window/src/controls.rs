@@ -15,8 +15,10 @@ use staged_hand::{Next, YOU};
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
-use crate::between_hands::{CORAL_BUTTON, large};
-use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
+use crate::paint::{
+    CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, placed, set, shape,
+    words,
+};
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText};
 

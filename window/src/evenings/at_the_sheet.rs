@@ -65,6 +65,14 @@ impl Played {
         }
     }
 
+    /// The second click of two, wherever the pointer still is.
+    fn clicks_again(&mut self) {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            self.button(state);
+            self.next();
+        }
+    }
+
     fn hand(&self) -> u32 {
         self.table().live_view().moment.hand
     }
@@ -185,10 +193,7 @@ fn an_owner_without_chips_buys_in_again_before_the_deal() {
     assert!(!hand.on_show("take back"), "nothing waits either");
     // A double click buys once, and does nothing else.
     hand.clicks(Press::BuyIn { after: 1 }, 1);
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        hand.button(state);
-        hand.next();
-    }
+    hand.clicks_again();
     assert_eq!((hand.hand(), hand.stack(Seat::A)), (1, 200));
     hand.says_all(&["bought in for 400", "Leave with 200"]);
     hand.deals();
@@ -617,10 +622,7 @@ fn the_second_click_of_two_does_nothing() {
     let twice = |hand: &mut Played, press: Press| {
         hand.clicks(press, 1);
         let words = hand.words();
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            hand.button(state);
-            hand.next();
-        }
+        hand.clicks_again();
         assert_eq!(hand.words(), words, "after {press:?}");
         hand.later(crate::JUST_NOW);
     };
@@ -690,10 +692,7 @@ fn a_press_to_take_a_deal_back_can_come_too_late() {
         hand.until_due();
     }
     let words = hand.words();
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        hand.button(state);
-        hand.next();
-    }
+    hand.clicks_again();
     assert_eq!(hand.words(), words);
     assert_eq!(hand.hand(), 2);
 }

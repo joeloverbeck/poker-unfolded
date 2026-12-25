@@ -1,5 +1,5 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
-//! between the hands is in `at_the_sheet`.
+//! between the hands is in `at_the_sheet`, and what is said in `talking`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

@@ -63,7 +63,7 @@ fn beside_the_heading(parent: &mut Parent, table: &Table, talk: &Talk, x: f32, y
 // ---- At the table ----
 
 /// The panel on the near edge, and the box behind the reply field. While the owner looks back it
-/// shows none of the talk, for it was said later.
+/// shows none of the talk, which waits for the live moment.
 pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
     let panel = at(1400.0, 1516.0, 620.0, 190.0);
     parent
@@ -144,9 +144,9 @@ fn spoken(parent: &mut Parent, node: Node, set: Type, (manner, own): (&str, Type
 
 // ---- On the sheet ----
 
-/// The column that direction M gives the talk, from its left edge to its right.
-const LEFT: f32 = 1813.0;
-const WIDTH: f32 = 1194.0;
+/// The column at the right of direction M: its left edge and its width. The talk fills it between
+/// the result and the two large buttons.
+pub const RIGHT: (f32, f32) = (1813.0, 1194.0);
 
 /// Where the words in it begin, and how wide they are.
 const WORDS: (f32, f32) = (1853.0, 1090.0);
@@ -169,10 +169,11 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     } else {
         (236.0, 1331.0)
     };
-    words(sheet, LEFT, top, set(30.0, 900, MINT), "TABLE TALK");
-    beside_the_heading(sheet, table, talk, LEFT + 220.0, top + 1.0, 28.0);
+    let (left, width) = RIGHT;
+    words(sheet, left, top, set(30.0, 900, MINT), "TABLE TALK");
+    beside_the_heading(sheet, table, talk, left + 220.0, top + 1.0, 28.0);
     let edge = art::over(NAVY, WHITE, 0.2);
-    let panel = at(LEFT, top + 41.0, WIDTH, bottom - top - 41.0);
+    let panel = at(left, top + 41.0, width, bottom - top - 41.0);
     sheet.spawn(shape(panel, 30.0, DEEP_NAVY, 3.0, edge));
 
     let shows_from = top + 68.0;

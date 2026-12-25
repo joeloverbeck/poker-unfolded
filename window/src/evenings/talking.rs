@@ -339,8 +339,8 @@ fn the_longest_line_scrolls_in_the_balloon() {
     assert!(!hand.on_show("line scrollbar"));
 }
 
-/// Spec #85: play "waits while Help is open, while looking back and while paused". So does a line,
-/// and Space reads nothing there.
+/// Spec #85: an answer "waits while Help is open, while I look back and while the table is paused".
+/// So does a line, and Space reads nothing there.
 #[test]
 fn a_line_waits_while_the_table_is_out_of_reach() {
     for (away, back) in [

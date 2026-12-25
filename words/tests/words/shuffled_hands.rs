@@ -225,7 +225,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                 }
             }
             for (seat, stack) in settlement.closing_stacks {
-                // From the fifth hand on, one after another goes home, with chips or without.
+                // From the seventh hand on, one after another goes home, with chips or without.
                 let goes_home =
                     seat != Seat::A && hand > 4 && (seat as u32 + hand).is_multiple_of(5);
                 let (what, choice) = match stack {

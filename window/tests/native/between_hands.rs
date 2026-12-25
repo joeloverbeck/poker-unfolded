@@ -1,5 +1,5 @@
-//! The sheet between two hands, and each way in which an evening ends: by "Leave", by closing the
-//! window, by a mark made during the hand, and by itself. The mark is in `evening.rs`.
+//! The sheet between two hands, and how an evening ends there: by closing the window, and by
+//! itself. "Leave", and a mark made during the hand, are in `evening.rs`.
 //!
 //! Issue #87 says what these journeys have to do with a real mouse and keyboard.
 

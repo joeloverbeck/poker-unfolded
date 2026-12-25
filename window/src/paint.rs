@@ -184,6 +184,55 @@ pub fn placed(parent: &mut Parent, set: Type, words: impl Into<String>) {
     ));
 }
 
+/// How a large button looks.
+pub struct Look {
+    pub fill: Color,
+    pub line: Color,
+    pub title: Color,
+    pub note: Color,
+    pub glows: bool,
+}
+
+/// What goes on.
+pub const CORAL_BUTTON: Look = Look {
+    fill: art::CORAL,
+    line: art::WHITE,
+    title: art::WHITE,
+    note: art::WHITE,
+    glows: true,
+};
+
+/// A button with a line under its title that says what it does.
+pub fn large(
+    parent: &mut Parent,
+    node: Node,
+    look: &Look,
+    title: &str,
+    note: &str,
+    press: impl Bundle,
+) {
+    let glow = match look.glows {
+        true => vec![glow(28.0, art::CORAL)],
+        false => Vec::new(),
+    };
+    let column = Node {
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        padding: UiRect::horizontal(px(28)),
+        ..node
+    };
+    parent
+        .spawn((
+            shape(column, 30.0, look.fill, 4.0, look.line),
+            BoxShadow(glow),
+        ))
+        .insert(press)
+        .with_children(|button| {
+            placed(button, set(52.0, 900, look.title).line(62.0), title);
+            placed(button, set(28.0, 700, look.note).line(40.0), note);
+        });
+}
+
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {
     parent.spawn((node, ImageNode::new(image), Pickable::IGNORE));
 }

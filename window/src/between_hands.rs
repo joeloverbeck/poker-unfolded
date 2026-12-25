@@ -11,14 +11,15 @@ use staged_hand::YOU;
 
 use crate::art::{self, Art, CORAL, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::paint::{
-    Parent, STILL, Type, at, centred, glass, glow, paragraph, picture, placed, set, shape, words,
+    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, glass, large, paragraph, picture, placed,
+    set, shape, words,
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
 use crate::table;
-use crate::table_talk;
+use crate::table_talk::{self, RIGHT};
 use crate::talk::Talk;
 
 /// The frame around the table, how wide its line is, and how round its corners are.
@@ -34,10 +35,7 @@ const ROW_TO_ROW: f32 = 152.0;
 /// Where the three columns of figures end, from the left edge of the rows.
 const COLUMNS: [f32; 3] = [729.0, 920.0, 1110.0];
 
-/// The column at the right: its left edge and its width.
-const RIGHT: (f32, f32) = (1813.0, 1194.0);
-
-/// The two large buttons under it: their tops, and their height.
+/// The two large buttons at the right: their tops, and their height.
 const DEAL: f32 = 1362.0;
 const LEAVE: f32 = 1530.0;
 const BUTTON: f32 = 145.0;
@@ -193,15 +191,12 @@ fn row(
         Figure::plain(say::change(standing.tonight())),
     ];
     let gone = matches!(standing.doing, Doing::Left { .. });
-    person(
-        parent,
-        art,
-        index,
-        (seat, &standing.name, gone),
-        &small,
-        figures,
-    )
-    .with_children(|row| match standing.doing {
+    let who = Person {
+        seat,
+        name: &standing.name,
+        gone,
+    };
+    person(parent, art, index, who, &small, figures).with_children(|row| match standing.doing {
         _ if seat == YOU => your_chips(row, view),
         Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
         Doing::AtZero(Some(State::DozedOff)) => state(row, "DOZED OFF", FOLDED),
@@ -233,8 +228,20 @@ fn total(
             ..Figure::large(account.net().map_or(String::new(), say::change))
         },
     ];
-    let who = (seat, &*standing.name, false);
+    let who = Person {
+        seat,
+        name: &standing.name,
+        gone: false,
+    };
     person(parent, art, index, who, &small, figures);
+}
+
+/// Whose row it is, and whether they have gone home.
+#[derive(Clone, Copy)]
+struct Person<'a> {
+    seat: Seat,
+    name: &'a str,
+    gone: bool,
 }
 
 /// A row with a face, a name, a line under it, and three figures.
@@ -242,7 +249,7 @@ fn person<'a>(
     parent: &'a mut Parent,
     art: &Art,
     index: usize,
-    (seat, name, gone): (Seat, &str, bool),
+    who: Person,
     small: &str,
     figures: [Figure; 3],
 ) -> EntityCommands<'a> {
@@ -250,17 +257,17 @@ fn person<'a>(
     let node = at(x, y + ROW_TO_ROW * index as f32, width, height);
     let stroke = 4.0;
     // The owner's own row is tinted and edged in gold.
-    let (fill, line) = match seat {
+    let (fill, line) = match who.seat {
         YOU => (Color::srgb_u8(0x36, 0x28, 0x32), GOLD),
         _ => [Color::srgb_u8(0x26, 0x20, 0x3a); 2].into(),
     };
-    let ink = |colour| if gone { GREY_LILAC } else { colour };
+    let ink = |colour| if who.gone { GREY_LILAC } else { colour };
     let mut row = parent.spawn(shape(node, 28.0, fill, stroke, line));
     row.with_children(|row| {
         // Places inside the row count from inside its line.
-        face(row, art, seat, name, gone, 14.0 - stroke, 12.0 - stroke);
+        face(row, art, who, 14.0 - stroke, 12.0 - stroke);
         let x = 157.0 - stroke;
-        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), name);
+        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), who.name);
         words(row, x, 78.0 - stroke, set(30.0, 600, LILAC), small);
         for (right, it) in COLUMNS.into_iter().zip(figures) {
             let set = set(it.size, it.weight, ink(it.colour));
@@ -301,20 +308,20 @@ impl Figure {
 }
 
 /// A rival's face, or the first letter of the owner's name.
-fn face(row: &mut Parent, art: &Art, seat: Seat, name: &str, gone: bool, x: f32, y: f32) {
+fn face(row: &mut Parent, art: &Art, who: Person, x: f32, y: f32) {
     let plum = Color::srgb_u8(0x6b, 0x3f, 0x57);
-    let fill = if seat == YOU { GOLD } else { plum };
+    let fill = if who.seat == YOU { GOLD } else { plum };
     let tile = Node {
         overflow: Overflow::clip(),
         ..centred(at(x, y, 116.0, 116.0))
     };
     row.spawn(shape(tile, 20.0, fill, 0.0, Color::NONE))
-        .with_children(|tile| match art.portrait(seat) {
+        .with_children(|tile| match art.portrait(who.seat) {
             // Whoever has left leaves an empty tile.
-            Some(_) if gone => {}
+            Some(_) if who.gone => {}
             Some(portrait) => picture(tile, at(-22.0, -19.0, 160.0, 192.0), portrait),
             None => {
-                let letter: String = name.chars().take(1).collect();
+                let letter: String = who.name.chars().take(1).collect();
                 placed(tile, set(72.0, 900, NAVY), letter);
             }
         });
@@ -485,24 +492,6 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
     button(parent, LEAVE, &WHITE_BUTTON, "Good night", note, press);
 }
 
-/// How one of the large buttons looks.
-pub struct Look {
-    fill: Color,
-    line: Color,
-    title: Color,
-    note: Color,
-    glows: bool,
-}
-
-/// What goes on.
-pub const CORAL_BUTTON: Look = Look {
-    fill: CORAL,
-    line: WHITE,
-    title: WHITE,
-    note: WHITE,
-    glows: true,
-};
-
 const WHITE_BUTTON: Look = Look {
     fill: WHITE,
     line: NAVY,
@@ -514,35 +503,4 @@ const WHITE_BUTTON: Look = Look {
 fn button(parent: &mut Parent, y: f32, look: &Look, title: &str, note: &str, press: impl Bundle) {
     let (x, width) = RIGHT;
     large(parent, at(x, y, width, BUTTON), look, title, note, press);
-}
-
-/// A button with a line under its title that says what it does.
-pub fn large(
-    parent: &mut Parent,
-    node: Node,
-    look: &Look,
-    title: &str,
-    note: &str,
-    press: impl Bundle,
-) {
-    let glow = match look.glows {
-        true => vec![glow(28.0, CORAL)],
-        false => Vec::new(),
-    };
-    let column = Node {
-        flex_direction: FlexDirection::Column,
-        justify_content: JustifyContent::Center,
-        padding: UiRect::horizontal(px(28)),
-        ..node
-    };
-    parent
-        .spawn((
-            shape(column, 30.0, look.fill, 4.0, look.line),
-            BoxShadow(glow),
-        ))
-        .insert(press)
-        .with_children(|button| {
-            placed(button, set(52.0, 900, look.title).line(62.0), title);
-            placed(button, set(28.0, 700, look.note).line(40.0), note);
-        });
 }

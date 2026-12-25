@@ -33,8 +33,8 @@ const EVERY: Duration = Duration::from_millis(5);
 /// How long it waits before it reads the pixels again, when they did not show what they should.
 const AGAIN: Duration = Duration::from_millis(500);
 
-/// How long the window takes no press after another scene has come up. A hand is slower than that,
-/// and a test is not.
+/// A little longer than the window takes no press after another scene has come up. A hand is slower
+/// than that, and a test is not.
 pub const NEW_SCENE: Duration = Duration::from_millis(450);
 
 /// By how many pixels the window is narrower and taller at first. The display has room for that. It
