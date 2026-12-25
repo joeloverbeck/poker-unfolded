@@ -5,7 +5,7 @@ use running_evening::RunningEvening;
 use scripted_members::ScriptedMembers;
 
 const OPENS: &str = "Opens an evening at The Side Pot against three scripted members. Nobody live \
-                     plays, and nobody speaks.";
+                     plays, and what they say was written beforehand.";
 
 fn main() -> AppExit {
     let options = match Options::parse("scripted-evening", OPENS, std::env::args().skip(1)) {
@@ -34,7 +34,7 @@ fn evening() -> Result<Underway, NoFreshSeed> {
         seeds: Box::new(|| Seed::fresh().ok()),
         label: Label {
             pill: "Scripted members",
-            line: "Bram, Calla and Dorn play by a script, and nobody speaks",
+            line: "Bram, Calla and Dorn play and talk by a script",
         },
     })
 }

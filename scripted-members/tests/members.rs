@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Evening, Event, Seat, Seed};
-use running_evening::{Answer, Question, Refused, RunningEvening, Seats, State, WaitsFor};
+use running_evening::{
+    Answer, Question, Refused, RunningEvening, Said, Seats, State, To, WaitsFor,
+};
 use scripted_members::{ScriptedMembers, TAKES};
 
 /// The members, and everything the evening asks and refuses.
@@ -59,20 +61,118 @@ fn act(evening: &mut RunningEvening, turn: usize) {
     evening.submit(decision, action).expect("a legal action");
 }
 
-/// Forty hands: every answer is legal, comes in time, and between them the members take every
-/// action and buy in again. So the owner meets bets, raises and shown cards while they judge the
-/// rhythm.
+/// A dozen evenings of up to twenty hands: every answer is legal, comes in time, and between them
+/// the members take every action, top up, buy in again, leave with chips and go home without. So
+/// the owner meets all of that while they judge the rhythm. Nobody leaves an evening that has
+/// hardly begun.
 #[test]
 fn they_answer_every_question_legally_and_in_their_time() {
-    let mut evening = evening(7);
+    let mut did: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut took = Vec::new();
+    for seed in 0..12 {
+        play(seed, &mut did, &mut took);
+    }
+    let (shortest, longest) = TAKES;
+    assert!(took.iter().all(|took| (shortest..=longest).contains(took)));
+    let spread = took.iter().max().unwrap().as_secs() - took.iter().min().unwrap().as_secs();
+    assert!(spread >= 8, "they always take as long");
+    println!("{did:#?}");
+    for what in [
+        "checks",
+        "bets",
+        "calls",
+        "raises",
+        "folds",
+        "showdowns",
+        "tops up",
+        "rebuys",
+        "leaves",
+        "goes home",
+    ] {
+        assert!(did.contains_key(what), "nobody ever {what}: {did:?}");
+    }
+    assert!(did["hands"] > 120, "the evenings are short: {did:?}");
+    assert!(did["lines"] > did["hands"], "they hardly speak: {did:?}");
+}
+
+/// A line that came with an action, silence, a line between two members, a reply to the owner's own
+/// words, and talk after a hand: whoever plays four hands of any evening, and says something once
+/// in each, meets all of it.
+#[test]
+fn four_hands_hold_every_kind_of_talk() {
+    for seed in 0..60 {
+        let mut evening = evening(seed);
+        let mut members = ScriptedMembers::new(seed);
+        let mut now = Duration::ZERO;
+        let (mut spoke_in, mut with_actions, mut silent, mut after_hands) = (0, 0, 0, 0);
+        for turn in 0..20_000 {
+            evening.pass(now, &mut members);
+            let (view, hand) = (evening.view(), evening.view().moment.hand);
+            let acted = match view.history.last() {
+                Some(Event::Acted { seat, .. }) if *seat != Seat::A => Some(*seat),
+                _ => None,
+            };
+            if let Some((line, by)) = evening.unread().map(|it| (it.number, it.by)) {
+                with_actions += usize::from(acted == Some(by));
+                evening.read(line);
+                continue;
+            }
+            let quiet = evening.said().last().is_none_or(|it| it.at != view.moment);
+            silent += usize::from(acted.is_some() && quiet);
+            match evening.waits_for() {
+                _ if evening.looks_for_words().is_some() => {
+                    now = evening.due(&members).expect("something is on its way");
+                }
+                WaitsFor::YourDecision if spoke_in < hand => {
+                    evening.say("You all look tired.", None).expect("words");
+                    spoke_in = hand;
+                }
+                WaitsFor::YourDecision => act(&mut evening, turn),
+                WaitsFor::YourBuyIn => {
+                    evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
+                }
+                WaitsFor::Deal => {
+                    after_hands += evening.said_after_the_hand().len();
+                    if hand == 4 {
+                        break;
+                    }
+                    assert!(evening.deal(hand, Seed::recorded(turn as u64)));
+                }
+                WaitsFor::Nothing => break,
+                _ => now = evening.due(&members).expect("something is on its way"),
+            }
+        }
+        let said = evening.said();
+        let of_members = || said.iter().filter(|it| it.by != Seat::A);
+        let to_another = |it: &&Said| matches!(it.to, To::Member(seat) if seat != Seat::A);
+        let replies = said.windows(2).filter(|two| {
+            two[0].by == Seat::A && two[1].by != Seat::A && two[1].to == To::Member(Seat::A)
+        });
+        let kinds = [
+            ("with an action", with_actions),
+            ("silence", silent),
+            (
+                "between two members",
+                of_members().filter(to_another).count(),
+            ),
+            ("replies to the owner", replies.count()),
+            ("after a hand", after_hands),
+        ];
+        for (kind, count) in kinds {
+            assert!(count > 0, "evening {seed} has none {kind}: {kinds:?}");
+        }
+    }
+}
+
+fn play(seed: u64, did: &mut BTreeMap<&str, usize>, took: &mut Vec<Duration>) {
+    let mut evening = evening(seed);
     let mut seats = Watched {
-        members: ScriptedMembers::new(7),
+        members: ScriptedMembers::new(seed),
         asked: Vec::new(),
         took: Vec::new(),
         refused: 0,
     };
     let mut now = Duration::ZERO;
-    let mut did: BTreeMap<&str, usize> = BTreeMap::new();
     let mut last = evening.view().moment;
     for turn in 0..20_000 {
         evening.pass(now, &mut seats);
@@ -88,46 +188,50 @@ fn they_answer_every_question_legally_and_in_their_time() {
                     Action::Fold => "folds",
                 },
                 Some(Event::Showdown { .. }) => "showdowns",
-                Some(Event::Rebought { .. }) => "rebuys",
+                Some(Event::Rebought { seat, .. }) if *seat != Seat::A => "rebuys",
+                Some(Event::ToppedUp { .. }) => "tops up",
+                Some(Event::Left { taken_away }) => {
+                    assert!(
+                        view.moment.hand > 3,
+                        "{taken_away:?} after {:?}",
+                        view.moment
+                    );
+                    match taken_away.values().sum() {
+                        0 => "goes home",
+                        _ => "leaves",
+                    }
+                }
                 _ => "other",
             };
             *did.entry(what).or_default() += 1;
         }
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            assert!(evening.read(line));
+            continue;
+        }
         match evening.waits_for() {
+            // The owner lets everybody finish.
+            _ if evening.looks_for_words().is_some() => {
+                now = evening.due(&seats).expect("something is on its way");
+            }
             WaitsFor::YourDecision => act(&mut evening, turn),
             WaitsFor::YourBuyIn => {
                 let hand = evening.view().moment.hand;
                 evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
             }
-            WaitsFor::Deal if evening.view().moment.hand == 40 => break,
-            WaitsFor::Deal => assert!(evening.deal(Seed::recorded(turn as u64))),
+            WaitsFor::Deal if evening.view().moment.hand == 20 => evening.end(),
+            WaitsFor::Deal => {
+                let hand = evening.view().moment.hand;
+                assert!(evening.deal(hand, Seed::recorded(turn as u64)));
+            }
             WaitsFor::Answer(seat, State::DozedOff) => panic!("{seat:?} dozed off"),
-            WaitsFor::Nothing => panic!("somebody left"),
+            WaitsFor::Nothing => break,
             _ => now = evening.due(&seats).expect("something is on its way"),
         }
     }
-    assert_eq!(evening.view().moment.hand, 40);
+    assert!(evening.ending().is_some());
     assert_eq!(seats.refused, 0);
-    let (shortest, longest) = TAKES;
-    assert!(
-        seats
-            .took
-            .iter()
-            .all(|took| (shortest..=longest).contains(took))
-    );
-    let spread =
-        seats.took.iter().max().unwrap().as_secs() - seats.took.iter().min().unwrap().as_secs();
-    assert!(spread >= 8, "they always take as long");
-    println!("{did:#?}");
-    for what in [
-        "checks",
-        "bets",
-        "calls",
-        "raises",
-        "folds",
-        "showdowns",
-        "rebuys",
-    ] {
-        assert!(did.contains_key(what), "nobody ever {what}: {did:?}");
-    }
+    *did.entry("lines").or_default() += evening.said().len();
+    *did.entry("hands").or_default() += evening.view().moment.hand as usize;
+    took.extend(seats.took);
 }

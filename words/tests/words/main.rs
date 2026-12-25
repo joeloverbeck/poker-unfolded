@@ -5,6 +5,7 @@
 //! Every expected fact cites the answer key, `docs/rules/worked-answers.md`, or is labelled
 //! "author-derived" with the rule of `docs/rules/house-rules.md` it follows from.
 
+mod between_hands;
 mod choices;
 mod could_change;
 mod finish;
@@ -15,4 +16,5 @@ mod private_cards;
 mod settlement;
 mod shuffled_hands;
 mod support;
+mod talk;
 mod winners;

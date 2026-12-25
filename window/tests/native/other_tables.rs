@@ -4,20 +4,22 @@
 //! Some are staged hands: other cards that A cannot see, prepared responses that are missing or
 //! illegal, and two short cases of `docs/rules/worked-answers.md`. It also opens on the owner's own
 //! hand, already played to a moment of the talk. The playable program has the worked hand alone,
-//! from its start. The others are evenings, whose members answer as the test needs them to.
+//! from its start. The others are evenings, whose members answer as the test needs them to. On all
+//! but two of them time stands still until the test lets it pass.
 
 mod answers;
 
+use std::io::{BufRead, BufReader};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use answers::{Answers, Sends, calls, most, reply};
+use answers::{Answers, Means, Says, Sends, calls, most, reply};
 use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
     View,
 };
-use poker_window::{Label, Options, Underway, run, run_evening};
-use running_evening::{Asks, Question, Reply, RunningEvening};
+use poker_window::{Label, Options, Underway, run, run_evening, run_evening_by};
+use running_evening::{Afterwards, Asks, Expression, Line, Question, Reply, RunningEvening, To};
 use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
 use Rank::*;
@@ -33,7 +35,11 @@ fn main() -> ExitCode {
     );
     let options = options.expect("the window's own options");
     let exit = if let Some(evening) = evening(&name) {
-        run_evening(options, evening)
+        match name.as_str() {
+            // How the window sleeps and wakes by itself shows only on the machine's own clock.
+            "worked-evening" | "dozing-evening" => run_evening(options, evening),
+            _ => run_evening_by(told(), options, evening),
+        }
     } else if hand(&name).is_some() {
         run(options, move || hand(&name).expect("a staged hand"))
     } else {
@@ -46,6 +52,13 @@ fn main() -> ExitCode {
     }
 }
 
+/// What the test writes to this program: one time on each line, in milliseconds.
+fn told() -> impl Iterator<Item = Duration> + Send {
+    let lines = BufReader::new(std::io::stdin()).lines();
+    let time = |line: String| Duration::from_millis(line.parse().expect("milliseconds"));
+    lines.map_while(Result::ok).map(time)
+}
+
 // ---- Evenings ----
 
 /// An evening that starts with cards the test knows. Later hands are shuffled from the seeds 1,
@@ -55,21 +68,30 @@ fn evening(name: &str) -> Option<Underway> {
         let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
         StagedTable::for_a_new_evening(names, Seat::A, Seat::D)
     };
-    let (table, deal, sends): (_, _, Sends) = match name {
+    let silent: Means = |_| None;
+    let (table, deal, sends, means): (_, _, Sends, Means) = match name {
         // The worked hand, whose members give their prepared responses.
-        "worked-evening" => (table(), cards(), as_prepared),
-        "all-in-evening" => (even(), cards(), all_in),
-        "quick-evening" => (even(), cards(), quickly),
-        "quick-evening-dealt-otherwise" => (even(), dealt_otherwise(), quickly),
-        "slow-evening" => (even(), cards(), slowly),
-        "dozing-evening" => (even(), cards(), calla_dozes_off),
+        "worked-evening" => (table(), cards(), as_prepared, silent),
+        "all-in-evening" => (even(), cards(), all_in, silent),
+        "quick-evening" => (even(), cards(), quickly, silent),
+        "quick-evening-dealt-otherwise" => (even(), dealt_otherwise(), quickly, silent),
+        "slow-evening" => (even(), cards(), slowly, silent),
+        "dozing-evening" => (even(), cards(), calla_dozes_off, silent),
+        "evening-of-departures" => (even(), cards(), quickly, all_go_home),
+        "talking-evening" => (even(), cards(), with_time_to_talk, silent),
+        "evening-with-talk-after-hands" => (even(), cards(), with_time_after_hands, silent),
         _ => return None,
+    };
+    let says: Says = match name {
+        "talking-evening" => say_during_the_hand,
+        "evening-with-talk-after-hands" => say_after_the_hand,
+        _ => |_| None,
     };
     let evening = Evening::staged(table, deal).expect("an evening that can be staged");
     let mut numbers = 1..;
     Some(Underway {
         evening: RunningEvening::start(evening, Seat::A),
-        seats: Box::new(Answers::of(sends)),
+        seats: Box::new(Answers::of(sends, means).who_say(says)),
         seeds: Box::new(move || Some(Seed::recorded(numbers.next().expect("a number")))),
         label: Label {
             pill: "Test evening",
@@ -86,11 +108,12 @@ fn as_prepared(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SOON, reply(question, plays))]
 }
 
-/// Whoever can raises all their chips in, and the others call. Buying in again takes a while.
+/// Whoever can raises all their chips in, and the others call. Buying in again takes so long that
+/// the owner can do something meanwhile.
 fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Decide(_) => SOON,
-        Asks::BuyInOrLeave { .. } => Duration::from_secs(4),
+        Asks::Decide(_) | Asks::Speak => SOON,
+        Asks::BuyInOrLeave { .. } => Duration::from_secs(10),
     };
     vec![(takes, reply(question, most))]
 }
@@ -107,6 +130,16 @@ fn quickly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SOON, reply(question, plays))]
 }
 
+/// Dorn leaves after the first hand, Calla after the second, and Bram after the third.
+fn all_go_home(view: &View) -> Option<Afterwards> {
+    let after = match view.seat {
+        Seat::D => 1,
+        Seat::C => 2,
+        _ => 3,
+    };
+    (view.moment.hand == after).then_some(Afterwards::Leave)
+}
+
 /// Checks and calls, but gives the test time to do something first.
 fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(Duration::from_secs(6), reply(question, calls))]
@@ -118,9 +151,88 @@ fn calla_dozes_off(question: &Question, refused: u32) -> Vec<(Duration, Reply)> 
     let call = reply(question, calls);
     match (question.seat, refused) {
         (Seat::C, 0..3) => vec![(SOON, Reply::Act(Action::Raise { to: 100_000 }))],
-        (Seat::C, _) => vec![(Duration::from_secs(10), call); 2],
+        (Seat::C, _) => vec![(Duration::from_secs(40), call); 2],
         _ => vec![(SOON, call)],
     }
+}
+
+/// Checks and calls. Whoever has something to say takes longer, so that the test can see that they
+/// look for it, and on the flop so that it can type meanwhile.
+fn with_time_to_talk(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let takes = match (question.asks, question.view.round) {
+        (Asks::Speak, _) => 8,
+        (_, BettingRound::Flop) => 10,
+        _ => 1,
+    };
+    vec![(Duration::from_secs(takes), reply(question, calls))]
+}
+
+/// Calla speaks to Bram as she calls, and he answers to the owner. Whatever the owner says, Bram
+/// has something to say to that. Dorn calls with a story of three sentences, the last of which is
+/// longer than the balloon, and on the flop everybody has a word for everybody.
+fn say_during_the_hand(question: &Question) -> Option<Line> {
+    let view = &question.view;
+    let heard = question.said.last().map(|said| said.by);
+    let story = "I had a six once. I bet the house on it. So I call, my friends, and I tell you: \
+                 never trust a six, a bar by a harbour, or a man who smiles at you and says that \
+                 he owns a house there.";
+    let (to, words, expression) = match (question.seat, question.asks, view.round) {
+        (Seat::C, Asks::Decide(_), BettingRound::BeforeTheFlop) => (
+            To::Member(Seat::B),
+            "You look like a man with a six.",
+            Expression::Sly,
+        ),
+        (Seat::B, Asks::Speak, _) if heard == Some(Seat::A) => (
+            To::Member(Seat::A),
+            "That explains a lot.",
+            Expression::Laughing,
+        ),
+        (Seat::B, Asks::Speak, _) => (
+            To::Member(Seat::A),
+            "Is she always like this?",
+            Expression::Amused,
+        ),
+        (Seat::D, Asks::Decide(_), BettingRound::BeforeTheFlop) => {
+            (To::Table, story, Expression::Smug)
+        }
+        (seat, Asks::Decide(_), BettingRound::Flop) => {
+            let words = ["", "Careful, friend.", "I am careful.", "I never was."];
+            (To::Table, words[seat as usize], Expression::Worried)
+        }
+        _ => return None,
+    };
+    Some(Line {
+        to,
+        words: words.to_owned(),
+        expression,
+    })
+}
+
+/// Checks and calls at once. Looking for words takes longer, so that the owner can see it on the
+/// sheet.
+fn with_time_after_hands(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let takes = match question.asks {
+        Asks::Speak => Duration::from_secs(12),
+        _ => SOON,
+    };
+    vec![(takes, reply(question, calls))]
+}
+
+/// Everybody has a line once the hand is over.
+fn say_after_the_hand(question: &Question) -> Option<Line> {
+    if question.asks != Asks::Speak {
+        return None;
+    }
+    let (words, expression) = match question.seat {
+        Seat::B => ("Three sixes. Nobody respects the six.", Expression::Smug),
+        Seat::C => ("I had almost forgotten them.", Expression::Bored),
+        _ => ("I was looking at the lamp.", Expression::Sincere),
+    };
+    Some(Line {
+        to: To::Table,
+        words: words.to_owned(),
+        expression,
+    })
 }
 
 // ---- Staged hands ----

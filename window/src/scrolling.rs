@@ -8,9 +8,9 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
 
-use crate::art::{self, LILAC, NAVY, WHITE};
+use crate::art::{self, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::paint::{self, Parent, at};
-use crate::play::Table;
+use crate::play::{Shown, THE_END, Table};
 use crate::report::Control;
 
 /// The texts that can be longer than their place. The table keeps how far each is scrolled.
@@ -20,6 +20,14 @@ pub enum LongText {
     Help,
     /// Why a pot went where it did, in the action area.
     Settled,
+    /// How a hand or the evening came out, on the sheet.
+    Result,
+    /// Table Talk, at the table.
+    Talk,
+    /// The same on the sheet, where it has more room.
+    TalkOnTheSheet,
+    /// What stands on show of a spoken line, while it waits to be read.
+    Line(Shown),
 }
 
 impl LongText {
@@ -28,6 +36,36 @@ impl LongText {
         match self {
             LongText::Help => 42.0,
             LongText::Settled => 34.0,
+            LongText::Result => 68.0,
+            LongText::Talk => 38.0,
+            LongText::TalkOnTheSheet => 60.0,
+            LongText::Line(_) => 46.0,
+        }
+    }
+
+    /// Whether whoever reads its end goes on reading the end when more is added.
+    const fn grows(self) -> bool {
+        matches!(self, LongText::Talk | LongText::TalkOnTheSheet)
+    }
+
+    /// The least height of the part of its scrollbar that moves.
+    const fn thumb(self) -> f32 {
+        match self {
+            // Two lines show, so its scrollbar is hardly higher than that.
+            LongText::Talk => 24.0,
+            _ => 64.0,
+        }
+    }
+
+    /// The colours of its scrollbar: what lies still, and what moves.
+    fn bar(self) -> [Color; 2] {
+        let dark = art::over(NAVY, WHITE, 0.12);
+        match self {
+            // It lies on white.
+            LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
+            // As on direction M.
+            LongText::TalkOnTheSheet => [dark, MINT],
+            _ => [dark, LILAC],
         }
     }
 
@@ -36,6 +74,9 @@ impl LongText {
         match self {
             LongText::Help => ["your hand in help", "help scrollbar"],
             LongText::Settled => ["settled", "settled scrollbar"],
+            LongText::Result => ["result", "result scrollbar"],
+            LongText::Talk | LongText::TalkOnTheSheet => ["table talk", "talk scrollbar"],
+            LongText::Line(_) => ["line", "line scrollbar"],
         }
     }
 }
@@ -79,6 +120,7 @@ pub fn column(
         .with_children(fill)
         .id();
     let (x, y, width, height) = bar;
+    let [still, moves] = which.bar();
     let rounded = BorderRadius::all(px(width / 2.0));
     let track = Node {
         border_radius: rounded,
@@ -87,8 +129,8 @@ pub fn column(
     parent
         .spawn((
             track,
-            BackgroundColor(art::over(NAVY, WHITE, 0.12)),
-            Scrollbar::new(column, ControlOrientation::Vertical, 64.0),
+            BackgroundColor(still),
+            Scrollbar::new(column, ControlOrientation::Vertical, which.thumb()),
             Control(bar_name),
             Bar(which),
             Visibility::Hidden,
@@ -99,7 +141,7 @@ pub fn column(
                     border_radius: rounded,
                     ..default()
                 },
-                BackgroundColor(LILAC),
+                BackgroundColor(moves),
             ));
         });
 }
@@ -122,14 +164,18 @@ pub fn add(app: &mut App) {
 
 /// Keeps where the owner has scrolled a column to, by the wheel or by the scrollbar, and puts a
 /// column drawn again back there. Runs before the layout.
-fn keep_the_place(mut columns: Query<(&mut ScrollPosition, &Column)>, mut table: ResMut<Table>) {
-    for (mut place, column) in &mut columns {
+fn keep_the_place(
+    mut columns: Query<(&mut ScrollPosition, &ComputedNode, &Column)>,
+    mut table: ResMut<Table>,
+) {
+    for (mut place, node, column) in &mut columns {
         let kept = table.reading.place(column.which);
         match column.laid {
             // Moved since it was laid out: the owner scrolled it.
             Some(laid) if laid != place.y => {
                 let reading = &mut table.bypass_change_detection().reading;
-                *reading.place_mut(column.which) = place.y;
+                let at_the_end = column.which.grows() && place.y >= paint::hidden(node);
+                *reading.place_mut(column.which) = if at_the_end { THE_END } else { place.y };
             }
             _ if place.y != kept => place.y = kept,
             _ => {}
@@ -141,14 +187,19 @@ fn keep_the_place(mut columns: Query<(&mut ScrollPosition, &Column)>, mut table:
 /// measured, which can bring it to its top. Once it can hold the kept place, it is drawn once
 /// more to show it there.
 fn laid_out(
-    mut columns: Query<(&ScrollPosition, &ComputedNode, &mut Column)>,
+    mut columns: Query<(&mut ScrollPosition, &ComputedNode, &mut Column)>,
     table: Res<Table>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    for (place, node, mut column) in &mut columns {
-        column.laid = Some(place.y);
+    for (mut place, node, mut column) in &mut columns {
         let kept = table.reading.place(column.which);
-        if place.y != kept && kept <= paint::hidden(node) {
+        let hidden = paint::hidden(node);
+        if column.which.grows() && kept > hidden {
+            // It is laid out at its end, and the scrollbar takes hold of it there.
+            place.y = hidden;
+        }
+        column.laid = Some(place.y);
+        if place.y != kept && kept <= hidden {
             redraw.write(RequestRedraw);
         }
     }

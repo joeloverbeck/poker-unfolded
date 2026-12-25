@@ -6,20 +6,9 @@ use poker_unfolded::{BetweenHands, Event, Refusal, Seat, Seed, View};
 use running_evening::{Asks, Refused, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Scripted, YOU, buy_in, calls, dealt, diagnostic_deal, evening, folds, seconds, to_the_end,
-    until, until_you, varies,
+    Scripted, YOU, all_in, buy_in, calls, dealt, diagnostic_deal, evening, folds, let_them_talk,
+    only_words_came_late, seconds, to_the_end, until, until_you, varies,
 };
-
-fn all_in(view: &View) -> Reply {
-    use poker_unfolded::{Action, Choice};
-    let choices = view.choices.as_ref().expect("a decision");
-    match &choices.raise {
-        Choice::Offered(sizes) => Reply::Act(Action::Raise {
-            to: sizes.most.total,
-        }),
-        Choice::Closed(_) => calls(view),
-    }
-}
 
 /// Everything at the table: the stacks and what lies in the middle.
 fn chips(view: &View) -> u32 {
@@ -54,7 +43,7 @@ fn hands_follow_one_another_and_no_chip_is_lost() {
         }
         assert_eq!(evening.waits_for(), WaitsFor::Deal, "after hand {hand}");
         assert_eq!(chips(evening.view()), bought);
-        assert!(evening.deal(Seed::recorded(100 + u64::from(hand))));
+        assert!(evening.deal(hand, Seed::recorded(100 + u64::from(hand))));
         // Everyone stays, so the button goes round the four seats.
         button = match button {
             Seat::A => Seat::B,
@@ -64,7 +53,7 @@ fn hands_follow_one_another_and_no_chip_is_lost() {
         };
     }
     assert!(rebuys > 0, "nobody ever bought in again");
-    assert_eq!(seats.refused, []);
+    assert!(only_words_came_late(&seats));
 }
 
 /// The same seeds and answers give the same evening.
@@ -75,28 +64,31 @@ fn an_evening_can_be_replayed_from_its_seeds() {
         let (mut now, mut shown) = (seconds(0.0), Vec::new());
         for hand in 1..=5 {
             shown.extend(to_the_end(&mut evening, &mut seats, &mut now, varies));
-            assert!(evening.deal(Seed::recorded(hand)));
+            assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
         }
         shown
     };
     assert_eq!(play(), play());
 }
 
-/// Nothing starts the next hand early: not during a hand, nor while somebody at zero still has to
-/// answer, nor while the owner has no chips.
+/// Nothing starts the next hand early: not during a hand, nor while the owner has no chips. How a
+/// deal waits for the others is tested in `ending.rs`.
 #[test]
-fn the_next_hand_waits_for_everyone_at_zero() {
+fn the_next_hand_does_not_start_early() {
     let mut evening = dealt(diagnostic_deal());
     let mut seats = Scripted::new(4.0, calls);
     let mut now = seconds(0.0);
-    assert!(!evening.deal(Seed::recorded(1)), "nothing has been played");
+    assert!(
+        !evening.deal(1, Seed::recorded(1)),
+        "nothing has been played"
+    );
     // B wins 800 with three sixes. A, C and D have nothing left.
     for _ in 0..2_000 {
         if evening.waits_for() == WaitsFor::YourBuyIn {
             break;
         }
         assert!(
-            !evening.deal(Seed::recorded(1)),
+            !evening.deal(1, Seed::recorded(1)),
             "at {:?}",
             evening.view().moment
         );
@@ -106,19 +98,14 @@ fn the_next_hand_waits_for_everyone_at_zero() {
         }
         now += seconds(0.5);
     }
-    let asked: Vec<_> = seats
-        .asked
-        .iter()
-        .rev()
-        .take(2)
-        .map(|it| (it.seat, it.asks))
-        .collect();
     let whether_they_stay = Asks::BuyInOrLeave { after_hand: 1 };
-    let expected = [Seat::D, Seat::C].map(|seat| (seat, whether_they_stay));
-    assert_eq!(asked, expected);
-    assert!(!evening.deal(Seed::recorded(1)), "A has no chips");
+    let asked = seats.asked.iter();
+    let asked: Vec<_> = asked.filter(|it| it.asks == whether_they_stay).collect();
+    let asked: Vec<_> = asked.iter().map(|it| it.seat).collect();
+    assert_eq!(asked, [Seat::C, Seat::D]);
+    assert!(!evening.deal(1, Seed::recorded(1)), "A has no chips");
     buy_in(&mut evening, &mut seats, &mut now);
-    assert!(evening.deal(Seed::recorded(1)));
+    assert!(evening.deal(1, Seed::recorded(1)));
     let stacks = evening.view().members.values().map(|member| member.stack);
     assert_eq!(stacks.collect::<Vec<_>>(), [200, 800, 200, 200]);
 }
@@ -148,7 +135,7 @@ fn the_evening_goes_on_without_those_who_left() {
     let seated = |view: &View| view.members.keys().copied().collect::<Vec<_>>();
     assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);
     buy_in(&mut evening, &mut seats, &mut now);
-    assert!(evening.deal(Seed::recorded(1)));
+    assert!(evening.deal(1, Seed::recorded(1)));
     assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);
 }
 
@@ -166,7 +153,7 @@ fn the_evening_is_over_once_nobody_else_is_left() {
     let asked = seats.asked.len();
     evening.pass(seconds(9000.0), &mut seats);
     assert_eq!(seats.asked.len(), asked);
-    assert!(!evening.deal(Seed::recorded(1)));
+    assert!(!evening.deal(1, Seed::recorded(1)));
 }
 
 /// "A question is withdrawn once it no longer matters." The owner leaves while C still thinks
@@ -189,7 +176,7 @@ fn a_question_is_withdrawn_when_the_evening_ends() {
     assert_eq!(seats.withdrawn, [open]);
     assert_eq!(evening.waits_for(), WaitsFor::Nothing);
     evening.pass(now + seconds(10.0), &mut seats);
-    let [(late, Refused::NotOpen)] = seats.refused[..] else {
+    let [(late, Refused::NotOpen)] = &seats.refused[..] else {
         panic!("{:?}", seats.refused);
     };
     assert_eq!(late.question, open);
@@ -210,7 +197,7 @@ fn a_member_is_told_everything_public_once() {
         }
         let events = evening.view().history.iter();
         record.extend(events.map(|event| (hand, event.clone())));
-        assert!(evening.deal(Seed::recorded(u64::from(hand))));
+        assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
     }
     for seat in [Seat::B, Seat::C, Seat::D] {
         let asked = seats.asked.iter().filter(|question| question.seat == seat);
@@ -238,7 +225,7 @@ fn the_next_hand_waits_until_the_end_of_this_one_is_on_show() {
     });
     let position = evening.view().moment.position;
     for _ in 0..3 {
-        if evening.waits_for() != WaitsFor::Deal && evening.deal(Seed::recorded(2)) {
+        if evening.waits_for() != WaitsFor::Deal && evening.deal(1, Seed::recorded(2)) {
             dealt_too_early.push(evening.view().moment);
         }
         now += seconds(0.3);
@@ -246,7 +233,7 @@ fn the_next_hand_waits_until_the_end_of_this_one_is_on_show() {
     }
     assert_eq!(dealt_too_early, [], "from position {position}");
     until_you(&mut evening, &mut seats, &mut now);
-    assert!(evening.deal(Seed::recorded(2)));
+    assert!(evening.deal(1, Seed::recorded(2)));
 }
 
 /// Between hands the owner's buttons come by themselves, where others stood a moment before. So
@@ -263,7 +250,7 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
         matches!(evening.view().history.last(), Some(Event::PotAwarded(_)))
     });
     assert_eq!(evening.waits_for(), WaitsFor::Time);
-    assert!(!evening.can_leave());
+    assert!(!evening.between_hands());
     for choice in [BetweenHands::Leave, BetweenHands::TopUp] {
         assert_eq!(evening.choose(1, choice), Err(Refusal::HandBeingPlayed));
     }
@@ -281,14 +268,16 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
     evening.hold(false);
     evening.pass(now + seconds(60.0), &mut seats);
     assert_eq!(evening.waits_for(), WaitsFor::Deal);
-    assert!(evening.can_leave());
+    assert!(evening.between_hands());
+    now += seconds(60.0);
+    let_them_talk(&mut evening, &mut seats, &mut now);
     assert_eq!(evening.due(&seats), None, "and now it waits for the owner");
 }
 
-/// The next hand can be dealt where the owner has just bought in, so that comes a second later too.
-/// They can leave all the while.
+/// What the owner buys is on show for its second like any other event. A deal waits for that, and
+/// they can leave all the while.
 #[test]
-fn a_second_press_on_buying_in_deals_nothing() {
+fn a_deal_comes_after_what_was_bought_has_had_its_time() {
     let mut evening = dealt(diagnostic_deal());
     let mut seats = Scripted::new(4.0, calls);
     let mut now = seconds(0.0);
@@ -298,15 +287,16 @@ fn a_second_press_on_buying_in_deals_nothing() {
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
     assert_eq!(evening.choose(1, BetweenHands::Rebuy), Ok(200));
     evening.pass(now, &mut seats);
+    assert!(evening.deal(1, Seed::recorded(1)));
     for later in [0.0, 0.9] {
         evening.pass(now + seconds(later), &mut seats);
         assert_eq!(evening.waits_for(), WaitsFor::Time, "after {later} s");
-        assert!(!evening.deal(Seed::recorded(1)));
-        assert!(evening.can_leave());
+        assert_eq!(evening.view().moment.hand, 1);
+        assert!(evening.between_hands());
     }
     evening.pass(now + seconds(1.0), &mut seats);
-    assert!(evening.deal(Seed::recorded(1)));
-    assert!(!evening.can_leave());
+    assert_eq!(evening.view().moment.hand, 2);
+    assert!(!evening.between_hands());
 }
 
 /// A win by folds ends the hand without a question about cards, and the next can be dealt.
@@ -319,6 +309,6 @@ fn a_hand_that_ends_by_folds_is_followed_by_the_next() {
     let last = evening.view().history.last();
     assert!(matches!(last, Some(Event::PotAwarded(_))), "{last:?}");
     assert_eq!(evening.waits_for(), WaitsFor::Deal);
-    assert!(evening.deal(Seed::recorded(2)));
+    assert!(evening.deal(1, Seed::recorded(2)));
     assert_eq!(evening.view().moment.hand, 2);
 }

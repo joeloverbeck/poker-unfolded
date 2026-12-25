@@ -5,13 +5,19 @@
 //! rough one: stronger cards put in more chips, and chance decides the close cases. It is no advice
 //! and no opponent worth beating. It exists so that an evening can be played at the pace of members
 //! who think.
+//!
+//! They talk too, from lines written for that, and often have nothing to say. No line depends on
+//! anybody's cards.
 
+mod lines;
 mod script;
 
 use std::time::Duration;
 
-use running_evening::{Answer, Question, Refused, Seats};
+use running_evening::{Answer, Asks, Question, Refused, Reply, Seats};
 use unfolded_random::SeededRandom;
+
+use lines::Talk;
 
 /// The shortest and the longest time that an answer takes.
 pub const TAKES: (Duration, Duration) = (Duration::from_secs(4), Duration::from_secs(14));
@@ -19,6 +25,7 @@ pub const TAKES: (Duration, Duration) = (Duration::from_secs(4), Duration::from_
 pub struct ScriptedMembers {
     chance: SeededRandom,
     takes: (Duration, Duration),
+    talk: Talk,
     /// The answer on its way, and when it comes.
     coming: Option<(Duration, Answer)>,
 }
@@ -34,6 +41,7 @@ impl ScriptedMembers {
         ScriptedMembers {
             chance: SeededRandom::new(seed),
             takes,
+            talk: Talk::default(),
             coming: None,
         }
     }
@@ -44,10 +52,22 @@ impl Seats for ScriptedMembers {
         let (shortest, longest) = self.takes;
         let between = longest.saturating_sub(shortest).as_millis() as usize;
         let more = self.chance.index(between + 1) as u64;
+        let mut chance = || self.chance.index(100) as u32;
+        let reply = match question.asks {
+            Asks::Speak => Reply::Speak,
+            _ => script::reply(&question.view, chance()),
+        };
+        // They say what they mean to do while the hand is still on.
+        let afterwards = match question.asks {
+            Asks::Decide(_) => script::afterwards(&question.view, chance()),
+            _ => None,
+        };
         let answer = Answer {
             question: question.number,
             seat: question.seat,
-            reply: script::reply(&question.view, self.chance.index(100) as u32),
+            reply,
+            line: self.talk.line(question, reply, (chance(), chance())),
+            afterwards,
         };
         let at = now + shortest + Duration::from_millis(more);
         self.coming = Some((at, answer));

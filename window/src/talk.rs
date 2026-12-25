@@ -1,32 +1,38 @@
-//! Table Talk: what the members say, apart from the public history.
+//! What somebody says, beside their face, until the owner has read it.
 //!
-//! One sentence waits at a time, in a balloon beside its speaker, until the owner reads it with
-//! Next or Space, sends a reply, or makes a legal move. A reply or a move answers the waiting
-//! sentence, if its speech has been on show, and puts the rest of that speech in Table Talk, where
-//! everything said stays to be read again. Nothing expires and nothing is replaced while it is on
-//! show. A stand-in who would speak while a sentence waits is held, and when the balloon is free
-//! the newest of them speaks.
+//! One line waits at a time, in a balloon, until the owner reads it with Next or Space, sends a
+//! reply, or makes a legal move. Then [`table_talk`](crate::table_talk) has it, where everything
+//! said stays to be read again. Nothing expires and nothing is replaced while it is on show.
+//!
+//! The balloon shows one sentence at a time, and counts them. In an evening the running evening
+//! knows what was said and which line waits, and [`Table`] which of its sentences the owner has
+//! come to. The line is read with its last sentence, or at once by a reply or a move. On the sheet
+//! between hands the whole line stands.
+//!
+//! The staged hand has prepared speeches, and [`Talk`] goes through their sentences. A reply or a
+//! move answers the waiting sentence, if its speech has been on show, and puts the rest of that
+//! speech in Table Talk. A stand-in who would speak while a sentence waits is held, and when the
+//! balloon is free the newest of them speaks.
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
 use bevy::ecs::message::MessageUpdateSystems;
-use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{Event, Moment, Seat, View};
 use poker_words as say;
+use running_evening::Unsayable;
 use staged_hand::{Speech, YOU, prepared_talk};
 
 use crate::arrivals;
-use crate::art::{Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
+use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::keys::ReplyOnItsWay;
-use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
-use crate::play::{Press, Table, pressed};
+use crate::paint::{Parent, Type, at, centred, placed, set, shape, words};
+use crate::play::{Press, Shown, Table, pressed};
 use crate::report::Control;
+use crate::scrolling::{self, LongText};
 
-/// Past the end of anything said. The layout brings it back to the end.
-const THE_END: f32 = 100_000.0;
-
-/// Everything said at the table, and the sentence that waits.
+/// Everything said at the staged hand and the sentence that waits there, and at any table which
+/// words the presses are for.
 #[derive(Resource, Default)]
 pub struct Talk {
     /// The last moment whose talk has been heard.
@@ -36,15 +42,22 @@ pub struct Talk {
     waiting: Option<Waiting>,
     /// A speech that came while a sentence waited. Only the newest is kept.
     held: Option<Speech>,
-    /// Counts every sentence put in the balloon, so a press says which one it read.
+    /// Counts every sentence of the staged hand put in the balloon, so a press says which one it
+    /// read.
     shown: u32,
-    /// The last of them that the window had drawn when this frame began.
-    drawn: u32,
-    /// The last of them that was on show when the presses of this frame were made. One that came
-    /// later has not been seen yet.
-    seen: u32,
-    /// How far Table Talk is scrolled down.
-    pub scrolled: f32,
+    /// What waited to be read in the last frame that the window had drawn when this one began.
+    drawn: Shown,
+    /// The same when the presses of this frame were made. What came later has not been seen yet.
+    seen: Shown,
+    pub not_said: Option<NotSaid>,
+}
+
+/// What the owner could not say.
+pub struct NotSaid {
+    /// The words as they typed them.
+    pub words: String,
+    /// The reason, as the window says it.
+    pub why: String,
 }
 
 struct Said {
@@ -58,10 +71,6 @@ struct Waiting {
     /// Which of its lines is on show.
     line: usize,
 }
-
-/// The lines of Table Talk, which the owner can scroll.
-#[derive(Component)]
-pub struct TalkLines;
 
 impl Talk {
     /// Takes in what happened at the moment of `view`: an action of the owner's answers the
@@ -79,9 +88,14 @@ impl Talk {
         }
     }
 
-    /// Whether a sentence waits in the balloon.
+    /// Whether a sentence of the staged hand waits in the balloon.
     pub fn waits(&self) -> bool {
         self.waiting.is_some()
+    }
+
+    /// Who said what at the staged hand and has been read, oldest first.
+    pub fn said(&self) -> impl Iterator<Item = (Seat, &str)> {
+        self.said.iter().map(|said| (said.seat, &said.words[..]))
     }
 
     /// The sentence on show now.
@@ -90,17 +104,17 @@ impl Talk {
         self.shown
     }
 
-    pub fn drawn(&self) -> u32 {
+    pub fn drawn(&self) -> Shown {
         self.drawn
     }
 
     /// Notes the sentence that was on show when the presses of this frame were made.
-    pub fn presses_are_for(&mut self, shown: u32) {
+    pub fn presses_are_for(&mut self, shown: Shown) {
         self.seen = shown;
     }
 
     /// The sentence that was on show when the presses of this frame were made. They read no other.
-    pub fn seen(&self) -> u32 {
+    pub fn seen(&self) -> Shown {
         self.seen
     }
 
@@ -148,7 +162,7 @@ impl Talk {
             return;
         };
         let first = self.shown - line as u32;
-        if first > self.seen {
+        if first > self.seen.line {
             return;
         }
         self.waiting = None;
@@ -172,7 +186,6 @@ impl Talk {
     fn say(&mut self, seat: Seat, words: &str) {
         let words = words.to_owned();
         self.said.push(Said { seat, words });
-        self.scrolled = THE_END;
     }
 }
 
@@ -180,11 +193,40 @@ pub fn add(app: &mut App) {
     app.init_resource::<Talk>();
     let note = note_the_drawn.before(MessageUpdateSystems);
     app.add_systems(First, note.before(arrivals::hand_on));
-    app.add_observer(scroll);
 }
 
-/// Notes which sentence is drawn as a frame begins, before any press in it. The Next button of each
-/// sentence carries its number.
+/// Whether a line waits to be read.
+pub fn waits(table: &Table, talk: &Talk) -> bool {
+    talk.waits() || table.unread().is_some()
+}
+
+/// The owner says something. `began_at` is the line that was on show when they began to write, and
+/// in an evening their words read no other. It says why, if they cannot be said.
+pub fn reply(
+    table: &mut Table,
+    talk: &mut Talk,
+    words: &str,
+    began_at: u32,
+) -> Result<(), Unsayable> {
+    match table.runs_by_itself() {
+        true => table.say(words, Some(began_at)),
+        false => {
+            talk.reply(words);
+            Ok(())
+        }
+    }
+}
+
+/// Goes on from what waits to be read, if it still stands on show.
+pub fn read(table: &mut Table, talk: &mut Talk, shown: Shown) {
+    match table.runs_by_itself() {
+        true => table.read(shown),
+        false => talk.read(shown.line),
+    }
+}
+
+/// Notes which sentence is drawn as a frame begins, before any press in it. The Next button carries
+/// it.
 fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
     for press in &controls {
         if let Press::Next(shown) = press {
@@ -225,18 +267,57 @@ fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     }
 }
 
-/// The waiting sentence, its speaker, its place in the speech and Next. While the owner looks
-/// back the sentence waits out of sight: it was said later than the moment on show.
+/// What waits to be read, as it stands on show, and what a press on Next has to name to go on.
+pub struct OnShow {
+    pub shown: Shown,
+    speaker: Seat,
+    pub name: String,
+    pub words: String,
+    /// Which sentence of the line this is, counted from 0, and how many there are.
+    count: Option<(usize, usize)>,
+    /// The speaker's face and their listener. The staged hand has neither.
+    pub manner: String,
+}
+
+/// The line that waits to be read. While the owner looks back it waits out of sight: it was said
+/// later than the moment on show.
+pub fn on_show(table: &Table, talk: &Talk) -> Option<OnShow> {
+    if table.looking_back().is_some() {
+        return None;
+    }
+    if let Some((said, shown)) = table.unread().zip(table.shown()) {
+        let names = table.names();
+        let sentences = say::sentences(&said.words);
+        let sentence = shown.sentence;
+        return Some(OnShow {
+            shown,
+            speaker: said.by,
+            name: names[&said.by].clone(),
+            words: sentence.map_or(&*said.words, |it| sentences[it]).to_owned(),
+            count: sentence.map(|it| (it, sentences.len())),
+            manner: say::manner(said, |seat| names[&seat].clone()),
+        });
+    }
+    let Waiting { speech, line } = talk.waiting?;
+    Some(OnShow {
+        shown: Shown {
+            line: talk.shown,
+            sentence: None,
+        },
+        speaker: speech.speaker,
+        name: say::name(table.view(), speech.speaker),
+        words: speech.lines[line].to_owned(),
+        count: Some((line, speech.lines.len())),
+        manner: String::new(),
+    })
+}
+
+/// The sentence on show, its speaker, its place in the line, how the line is said, and Next.
 pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
-    let Some(waiting) = &talk.waiting else {
+    let Some(line) = on_show(table, talk) else {
         return;
     };
-    if table.looking_back().is_some() {
-        return;
-    }
-    let view = table.view();
-    let speech = waiting.speech;
-    let (x, y, tail_left) = balloon_place(speech.speaker);
+    let (x, y, tail_left) = balloon_place(line.speaker);
     // The speaker's tab stands 20 above the picture, and belongs to the balloon.
     let place = at(x, y - 20.0, 640.0, 440.0);
     parent
@@ -257,165 +338,98 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
             balloon
                 .spawn(shape(tab, 28.0, CORAL, 4.0, NAVY))
                 .with_children(|tab| {
-                    placed(tab, set(32.0, 900, WHITE), say::name(view, speech.speaker));
+                    placed(tab, set(32.0, 900, WHITE), &*line.name);
                 });
 
-            let line = speech.lines[waiting.line];
-            // The still's sentence of 58 characters fills three lines at its size. A longer
-            // one is set smaller, in the same place, so that it ends above the count.
-            let (set_, width) = match line.chars().count() {
+            // The still's sentence of 58 characters fills three lines at its size. One of more than
+            // 60 is set smaller, four lines at a time, and the rest scrolls there.
+            let (set_, wraps) = match line.words.chars().count() {
                 ..=60 => (set(46.0, 800, NAVY).line(60.0), 470.0),
-                _ => (set(36.0, 800, NAVY).line(46.0), 560.0),
+                _ => (set(36.0, 800, NAVY).line(46.0), 530.0),
             };
-            let node = Node {
-                height: Val::Auto,
-                ..at(left + 48.0, 66.0, width, 0.0)
-            };
-            plain(balloon, node, set_, &format!("\u{201c}{line}\u{201d}"));
+            let shows = (left + 48.0, 66.0, wraps, 184.0);
+            let bar = (left + 590.0, 70.0, 12.0, 176.0);
+            let which = LongText::Line(line.shown);
+            scrolling::column(balloon, table, which, shows, bar, |column| {
+                quoted(column, set_, &line.words);
+            });
 
-            let count = speech.lines.len();
-            for dot in 0..count {
-                let colour = match dot == waiting.line {
-                    true => CORAL,
-                    false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
-                };
-                let node = at(left + 50.0 + 30.0 * dot as f32, 306.0, 20.0, 20.0);
-                balloon.spawn(shape(node, 10.0, colour, 0.0, colour));
+            // The still has one line of type beside Next, and here stand two. Between them they are
+            // as high as Next.
+            let small = set(26.0, 700, GREY_LILAC);
+            let (counts, says) = match line.manner.is_empty() {
+                true => (298.0, 0.0),
+                false => (278.0, 312.0),
+            };
+            if let Some(count) = line.count {
+                counted(balloon, left + 50.0, counts, small, count);
             }
-            let after_dots = left + 50.0 + 30.0 * count as f32 - 10.0 + 16.0;
-            let counter = format!("{} of {count} \u{b7} waiting", waiting.line + 1);
-            words(
-                balloon,
-                after_dots,
-                298.0,
-                set(26.0, 700, GREY_LILAC),
-                counter,
-            );
-
-            // Next, with the key that does the same beside its name.
-            let next = Node {
-                column_gap: px(10),
-                ..centred(at(left + 384.0, 282.0, 212.0, 60.0))
-            };
-            balloon
-                .spawn(shape(next, 30.0, CORAL, 4.0, NAVY))
-                .insert(pressed("next", Press::Next(talk.shown)))
-                .with_children(|next| {
-                    let key = centred(Node {
-                        padding: UiRect::axes(px(8), px(2)),
-                        ..default()
-                    });
-                    next.spawn(shape(
-                        key,
-                        8.0,
-                        crate::art::over(CORAL, WHITE, 0.2),
-                        2.0,
-                        WHITE,
-                    ))
-                    .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
-                    placed(next, set(32.0, 900, WHITE), "Next \u{203a}");
-                });
+            if !line.manner.is_empty() {
+                words(balloon, left + 50.0, says, small, line.manner);
+            }
+            next(balloon, left + 384.0, 282.0, line.shown);
         });
 }
 
-/// Words as they were said or typed, wrapped within `node`.
-fn plain(parent: &mut Parent, node: Node, set: crate::paint::Type, words: &str) {
-    parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
+/// Which sentence of how many this is: a dot for each, and the count in words. More than four dots
+/// would leave the words no room before Next, and then there are none.
+fn counted(balloon: &mut Parent, x: f32, y: f32, set: Type, (sentence, count): (usize, usize)) {
+    let dots = if count <= 4 { count } else { 0 };
+    for dot in 0..dots {
+        let colour = match dot == sentence {
+            true => CORAL,
+            false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
+        };
+        let node = at(x + 30.0 * dot as f32, y + 8.0, 20.0, 20.0);
+        balloon.spawn(shape(node, 10.0, colour, 0.0, colour));
+    }
+    let after_dots = if dots > 0 {
+        30.0 * dots as f32 + 6.0
+    } else {
+        0.0
+    };
+    let counter = format!("{} of {count} \u{b7} waiting", sentence + 1);
+    words(balloon, x + after_dots, y, set, counter);
 }
 
-// ---- Table Talk ----
+/// The words on show, as they were said.
+pub fn quoted(column: &mut Parent, set: Type, words: &str) {
+    let whole = Node {
+        flex_shrink: 0.0,
+        ..default()
+    };
+    column.spawn((
+        whole,
+        Text::new(format!("\u{201c}{words}\u{201d}")),
+        set.font(),
+        Pickable::IGNORE,
+    ));
+}
 
-/// The panel on the near edge: everything said, and the box behind the reply field. While the
-/// owner looks back it shows none of it, for it was said later.
-pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
-    let view = table.view();
-    let panel = at(1400.0, 1516.0, 620.0, 190.0);
+/// Next, with the key that does the same beside its name.
+pub fn next(parent: &mut Parent, x: f32, y: f32, shown: Shown) {
+    let next = Node {
+        column_gap: px(10),
+        ..centred(at(x, y, 212.0, 60.0))
+    };
     parent
-        .spawn(glass(panel, 24.0, (NEAR_EDGE, 0.9), (2.0, 0.2)))
-        .with_children(|panel| {
-            let heading = set(20.0, 900, MINT).spaced(3.0);
-            words(panel, 24.0, 12.0, heading, "TABLE TALK");
-            if table.looking_back().is_some() {
-                let waits = set(26.0, 600, GREY_LILAC).line(36.0);
-                let text = "What is said waits here until you are back at the live moment.";
-                let node = Node {
-                    height: Val::Auto,
-                    ..at(24.0, 44.0, 570.0, 0.0)
-                };
-                crate::paint::paragraph(panel, node, waits, waits, None, text);
-                return;
-            } else if talk.said.is_empty() {
-                let quiet = set(28.0, 600, GREY_LILAC);
-                words(panel, 24.0, 42.0, quiet, "Nobody has spoken yet.");
-            } else {
-                if talk.said.len() > 2 {
-                    let hint = set(20.0, 600, GREY_LILAC);
-                    words(panel, 214.0, 13.0, hint, "scroll for earlier lines");
-                }
-                lines(panel, view, talk);
-            }
-            // Inside the panel's line of 2: the still's field is at 1420, 1644.
-            let field = at(18.0, 126.0, 580.0, 48.0);
-            let line = crate::art::over(crate::art::mixed(NEAR_EDGE, NAVY, 0.9), WHITE, 0.2);
-            panel.spawn(shape(field, 24.0, DEEP_NAVY, 2.0, line));
+        .spawn(shape(next, 30.0, CORAL, 4.0, NAVY))
+        .insert(pressed("next", Press::Next(shown)))
+        .with_children(|next| {
+            let key = centred(Node {
+                padding: UiRect::axes(px(8), px(2)),
+                ..default()
+            });
+            next.spawn(shape(
+                key,
+                8.0,
+                crate::art::over(CORAL, WHITE, 0.2),
+                2.0,
+                WHITE,
+            ))
+            .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
+            placed(next, set(32.0, 900, WHITE), "Next \u{203a}");
         });
-}
-
-fn lines(panel: &mut Parent, view: &View, talk: &Talk) {
-    let area = Node {
-        flex_direction: FlexDirection::Column,
-        overflow: Overflow::scroll_y(),
-        ..at(24.0, 42.0, 576.0, 76.0)
-    };
-    panel
-        .spawn((
-            area,
-            ScrollPosition(Vec2::new(0.0, talk.scrolled)),
-            Pickable::default(),
-            Control("table talk"),
-            TalkLines,
-        ))
-        .with_children(|lines| {
-            for said in &talk.said {
-                let row = Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                };
-                lines.spawn((row, Pickable::IGNORE)).with_children(|row| {
-                    let name = Node {
-                        width: px(98),
-                        flex_shrink: 0.0,
-                        ..default()
-                    };
-                    let who = set(28.0, 800, GOLD).line(38.0);
-                    row.spawn((
-                        name,
-                        Text::new(say::name(view, said.seat)),
-                        who.font(),
-                        Pickable::IGNORE,
-                    ));
-                    let words = Node {
-                        width: px(476),
-                        ..default()
-                    };
-                    let set_ = set(28.0, 600, WHITE).line(38.0);
-                    plain(row, words, set_, &said.words);
-                });
-            }
-        });
-}
-
-/// Scrolls Table Talk. It changes nothing that is on show elsewhere.
-fn scroll(
-    turned: On<PointerScroll>,
-    mut panels: Query<(&mut ScrollPosition, &ComputedNode), With<TalkLines>>,
-    mut talk: ResMut<Talk>,
-) {
-    let Ok((mut position, node)) = panels.get_mut(turned.entity) else {
-        return;
-    };
-    position.y = crate::paint::scrolled(position.y, node, &turned, 38.0);
-    talk.bypass_change_detection().scrolled = position.y;
 }
 
 #[cfg(test)]
@@ -648,7 +662,7 @@ mod tests {
     fn a_reply_answers_the_rest_of_the_speech() {
         let mut talk = Talk::default();
         talk.start(THREE);
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.read(talk.on_show());
         talk.held = Some(HELD);
         talk.reply("Well folded.");
@@ -664,13 +678,13 @@ mod tests {
     fn an_answer_leaves_a_speech_that_is_not_drawn_yet() {
         let mut talk = Talk::default();
         talk.start(HELD);
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.held = Some(THREE);
         talk.read(talk.on_show());
         talk.reply("Now?");
         assert_eq!(said(&talk), ["Later.", "Now?"]);
         assert!(talk.waits(), "the speech waits to be seen");
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.reply("I see.");
         let everything = ["Later.", "Now?", "One.", "Two.", "Three.", "I see."];
         assert_eq!(said(&talk), everything);

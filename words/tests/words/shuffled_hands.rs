@@ -83,6 +83,7 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
     let awarded = help.awarded.iter().map(|pot| words::awarded(view, pot));
     said.extend(awarded.map(|it| ("awarded", it)));
     said.extend(words::winners(view).into_iter().map(|it| ("winners", it)));
+    said.extend(words::result(view).into_iter().map(|it| ("result", it)));
     if let Some(hand) = words::winning_hand(view) {
         said.push(("winning hand", hand.name));
         said.push(("winning line", hand.line));
@@ -142,7 +143,8 @@ fn check_who(view: &View) {
             assert!(named(&said).contains(seat), "{said}");
             return;
         }
-        Event::BoardDealt { .. } | Event::Left { .. } => Vec::new(),
+        Event::Left { taken_away } => taken_away.keys().copied().collect(),
+        Event::BoardDealt { .. } => Vec::new(),
     };
     let mut about = about;
     about.sort_unstable();
@@ -223,19 +225,36 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                 }
             }
             for (seat, stack) in settlement.closing_stacks {
-                if stack == 0 {
-                    *seen.entry("a member at zero").or_default() += 1;
-                    let choice = BetweenHands::Rebuy;
-                    let buys = SubmissionBetweenHands {
-                        after_hand: hand,
-                        seat,
-                        choice,
-                    };
-                    evening
-                        .submit_between_hands(buys)
-                        .expect("anybody at zero can");
-                    check_who(&view_of(&evening));
+                // From the seventh hand on, one after another goes home, with chips or without.
+                let goes_home =
+                    seat != Seat::A && hand > 4 && (seat as u32 + hand).is_multiple_of(5);
+                let (what, choice) = match stack {
+                    _ if goes_home => ("a member who leaves", BetweenHands::Leave),
+                    0 => ("a member at zero", BetweenHands::Rebuy),
+                    1..=150 => ("a top-up", BetweenHands::TopUp),
+                    _ => continue,
+                };
+                *seen.entry(what).or_default() += 1;
+                let submission = SubmissionBetweenHands {
+                    after_hand: hand,
+                    seat,
+                    choice,
+                };
+                evening
+                    .submit_between_hands(submission)
+                    .expect("they can do that between hands");
+                if evening.is_over() {
+                    break;
                 }
+                let view = view_of(&evening);
+                for (what, said) in everything(&evening, &view, true) {
+                    check(&view, what, &said);
+                }
+                check_who(&view);
+                check_winners(&view);
+            }
+            if evening.is_over() {
+                break;
             }
             let seed = Seed::recorded(1000 * number + u64::from(hand));
             evening.next_live_hand(seed).expect("everyone has chips");
@@ -243,6 +262,8 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
     }
     println!("{seen:#?}");
     let hoped_for = [
+        "a member who leaves",
+        "a top-up",
         "a member at zero",
         "a side pot",
         "a split pot",

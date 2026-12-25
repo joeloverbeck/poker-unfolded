@@ -3670,6 +3670,7 @@ dependencies = [
  "poker-unfolded",
  "poker-words",
  "running-evening",
+ "skrifa 0.44.0",
  "staged-hand",
  "unfolded-dev-tools",
  "winit",
@@ -3681,6 +3682,7 @@ name = "poker-words"
 version = "0.1.0"
 dependencies = [
  "poker-unfolded",
+ "running-evening",
  "staged-hand",
 ]
 

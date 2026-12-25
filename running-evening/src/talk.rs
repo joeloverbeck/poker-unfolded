@@ -1,0 +1,254 @@
+//! What is said at the table.
+
+use poker_unfolded::{Moment, Seat};
+
+/// The most characters that a line may have.
+pub const LONGEST_LINE: usize = 200;
+
+/// What a member says with an answer. Everybody at the table hears it, and it is speech and
+/// nothing else: no word of it reaches the game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub to: To,
+    pub words: String,
+    pub expression: Expression,
+}
+
+/// Whom a line is said to. Another member may answer it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    /// Everybody, or nobody in particular.
+    Table,
+    Member(Seat),
+}
+
+/// The face that goes with a line. The speaker chooses it as they choose the words, so it can
+/// deceive as well as they can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expression {
+    AtEase,
+    Amused,
+    Laughing,
+    Smug,
+    Sly,
+    Surprised,
+    Worried,
+    Annoyed,
+    Furious,
+    Sad,
+    Flustered,
+    Bored,
+    Sincere,
+}
+
+/// One line as it was heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    /// Its number in the evening, counted from 1.
+    pub number: u32,
+    /// What was on show when it was said. A line that came with an action belongs to the moment
+    /// after it.
+    pub at: Moment,
+    pub by: Seat,
+    pub to: To,
+    pub words: String,
+    /// The owner's own lines carry none.
+    pub expression: Option<Expression>,
+}
+
+/// How many lines from members may follow the one that begins an exchange, before play goes on.
+const MORE_LINES: u32 = 2;
+
+/// How many lines the members may say after a hand.
+const LINES_AFTER_A_HAND: u32 = 4;
+
+/// Who may say something next, and how much more is said before play goes on.
+#[derive(Debug, Default)]
+pub(crate) struct Floor {
+    /// How many lines from members may still follow.
+    more: u32,
+    /// Whoever has been spoken to and not been asked since. The first comes next.
+    spoken_to: Vec<Seat>,
+    /// After a hand, whoever still has the chance that everybody gets, in their order.
+    chances: Vec<Seat>,
+    /// Whether this is the talk after a hand, which has a most of its own.
+    after_a_hand: bool,
+}
+
+impl Floor {
+    /// A member said something with their action, which begins an exchange.
+    pub(crate) fn begins(&mut self, spoken_to: Option<Seat>) {
+        self.more = MORE_LINES;
+        self.wait(spoken_to);
+    }
+
+    /// A hand is over, and everybody gets their chance in this order.
+    pub(crate) fn opens_after_a_hand(&mut self, order: Vec<Seat>) {
+        self.more = LINES_AFTER_A_HAND;
+        self.chances = order;
+        self.after_a_hand = true;
+    }
+
+    /// A member said something that follows from what was said before, or after the hand.
+    pub(crate) fn follows(&mut self, spoken_to: Option<Seat>) {
+        self.more = self.more.saturating_sub(1);
+        match self.more {
+            0 => self.closes(),
+            _ => self.wait(spoken_to),
+        }
+    }
+
+    /// The owner said something, which begins an exchange too, unless the talk after a hand still
+    /// `goes_on`. Whoever may answer them comes first, and anybody spoken to before keeps their
+    /// chance.
+    pub(crate) fn owner_said(&mut self, answers: Seat, goes_on: bool) {
+        if !(self.after_a_hand && goes_on) {
+            self.more = MORE_LINES;
+            self.chances.clear();
+            self.after_a_hand = false;
+        }
+        self.spoken_to.retain(|seat| *seat != answers);
+        self.spoken_to.insert(0, answers);
+    }
+
+    /// Whether somebody has spoken to this member since they were last asked anything.
+    pub(crate) fn has_spoken_to(&self, seat: Seat) -> bool {
+        self.spoken_to.contains(&seat)
+    }
+
+    /// Whatever this member is asked, it is their chance to speak.
+    pub(crate) fn asked(&mut self, seat: Seat) {
+        self.spoken_to.retain(|it| *it != seat);
+        self.chances.retain(|it| *it != seat);
+    }
+
+    /// Nobody says any more for now.
+    pub(crate) fn closes(&mut self) {
+        *self = Floor::default();
+    }
+
+    /// The next member to be asked for something to say, among those who `may`.
+    pub(crate) fn next(&self, may: impl Fn(Seat) -> bool) -> Option<Seat> {
+        let in_order = self.spoken_to.iter().chain(&self.chances);
+        in_order.copied().find(|seat| may(*seat))
+    }
+
+    fn wait(&mut self, spoken_to: Option<Seat>) {
+        if let Some(seat) = spoken_to
+            && !self.spoken_to.contains(&seat)
+        {
+            self.spoken_to.push(seat);
+        }
+    }
+}
+
+/// Why a line may not be said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsayable {
+    /// Nothing in it can be read. Whoever says nothing gives no line.
+    NoWords,
+    /// It has more characters than [`LONGEST_LINE`].
+    TooLong { characters: usize },
+    /// The window's typeface has no such letter, or nobody would see it. A line break is one.
+    NotInTheTypeface(char),
+    /// Something in it reads as an email address.
+    EmailAddress,
+    /// It is said to somebody who is not at the table, or to the speaker.
+    ToNobody,
+}
+
+/// The member whom the words name first, as a whole word in capitals or not.
+pub(crate) fn named<'a>(
+    words: &str,
+    members: impl Iterator<Item = (Seat, &'a str)>,
+) -> Option<Seat> {
+    let words = words.to_lowercase();
+    let place = |name: &str| {
+        let name = name.to_lowercase();
+        let mut places = words.match_indices(&name).map(|(at, _)| at);
+        places.find(|at| {
+            let (before, after) = (&words[..*at], &words[at + name.len()..]);
+            let goes_on = |letter: Option<char>| letter.is_some_and(char::is_alphanumeric);
+            !goes_on(before.chars().next_back()) && !goes_on(after.chars().next())
+        })
+    };
+    let named = members.filter_map(|(seat, name)| Some((place(name)?, seat)));
+    named.min().map(|(_, seat)| seat)
+}
+
+/// Whether these words may be said, whoever says them. It does not judge what they mean.
+pub(crate) fn may_be_said(words: &str) -> Result<(), Unsayable> {
+    let characters = words.chars().count();
+    if words.trim().is_empty() {
+        return Err(Unsayable::NoWords);
+    }
+    if characters > LONGEST_LINE {
+        return Err(Unsayable::TooLong { characters });
+    }
+    let drawn = |letter: &char| {
+        let mut ranges = LETTERS.iter();
+        ranges.any(|(first, last)| (first..=last).contains(&letter))
+    };
+    if let Some(letter) = words.chars().find(|letter| !drawn(letter)) {
+        return Err(Unsayable::NotInTheTypeface(letter));
+    }
+    // An address has something right before its @ and right after it. Everything of that kind is
+    // refused, so that none gets through by an unusual spelling.
+    let mut signs = words.match_indices('@').map(|(at, _)| at);
+    let joins = |at: usize| {
+        let (before, after) = (&words[..at], &words[at + 1..]);
+        let touches = |letter: Option<char>| letter.is_some_and(|it| !it.is_whitespace());
+        touches(before.chars().next_back()) && touches(after.chars().next())
+    };
+    match signs.any(joins) {
+        true => Err(Unsayable::EmailAddress),
+        false => Ok(()),
+    }
+}
+
+/// The letters that a line may hold, as ranges with both ends: everything that the window's
+/// typeface can draw, `art/fonts/Nunito-wght.ttf`, but for the soft hyphen, the space without
+/// width and the one letter for private use. The window's tests compare it with the typeface.
+#[rustfmt::skip]
+pub const LETTERS: [(char, char); 121] = [
+    ('\u{20}', '\u{7e}'), ('\u{a0}', '\u{ac}'), ('\u{ae}', '\u{132}'), ('\u{134}', '\u{17e}'),
+    ('\u{181}', '\u{181}'), ('\u{18a}', '\u{18a}'), ('\u{18f}', '\u{18f}'),
+    ('\u{192}', '\u{192}'), ('\u{1a0}', '\u{1a1}'), ('\u{1af}', '\u{1b0}'),
+    ('\u{1b3}', '\u{1b4}'), ('\u{1c4}', '\u{1ce}'), ('\u{1d4}', '\u{1d4}'),
+    ('\u{1e5}', '\u{1e7}'), ('\u{1e9}', '\u{1eb}'), ('\u{1ef}', '\u{1ef}'),
+    ('\u{1fa}', '\u{21b}'), ('\u{21f}', '\u{21f}'), ('\u{226}', '\u{228}'),
+    ('\u{22a}', '\u{22d}'), ('\u{230}', '\u{233}'), ('\u{237}', '\u{237}'),
+    ('\u{253}', '\u{253}'), ('\u{257}', '\u{257}'), ('\u{259}', '\u{259}'),
+    ('\u{292}', '\u{292}'), ('\u{2b9}', '\u{2bc}'), ('\u{2be}', '\u{2bf}'),
+    ('\u{2c6}', '\u{2cc}'), ('\u{2d8}', '\u{2dd}'), ('\u{300}', '\u{304}'),
+    ('\u{306}', '\u{30c}'), ('\u{30f}', '\u{30f}'), ('\u{311}', '\u{312}'),
+    ('\u{31b}', '\u{31b}'), ('\u{323}', '\u{324}'), ('\u{326}', '\u{328}'),
+    ('\u{32e}', '\u{32e}'), ('\u{331}', '\u{331}'), ('\u{335}', '\u{335}'),
+    ('\u{337}', '\u{338}'), ('\u{394}', '\u{394}'), ('\u{3a3}', '\u{3a3}'),
+    ('\u{3a9}', '\u{3a9}'), ('\u{3bc}', '\u{3bc}'), ('\u{3c0}', '\u{3c0}'),
+    ('\u{400}', '\u{45f}'), ('\u{462}', '\u{463}'), ('\u{46a}', '\u{46b}'),
+    ('\u{472}', '\u{475}'), ('\u{48a}', '\u{4a5}'), ('\u{4a8}', '\u{4ff}'),
+    ('\u{510}', '\u{513}'), ('\u{51a}', '\u{51d}'), ('\u{524}', '\u{529}'),
+    ('\u{52e}', '\u{52f}'), ('\u{1e08}', '\u{1e09}'), ('\u{1e0c}', '\u{1e0f}'),
+    ('\u{1e14}', '\u{1e17}'), ('\u{1e1c}', '\u{1e1d}'), ('\u{1e20}', '\u{1e21}'),
+    ('\u{1e24}', '\u{1e25}'), ('\u{1e2a}', '\u{1e2b}'), ('\u{1e2e}', '\u{1e2f}'),
+    ('\u{1e36}', '\u{1e37}'), ('\u{1e3a}', '\u{1e3b}'), ('\u{1e42}', '\u{1e49}'),
+    ('\u{1e4c}', '\u{1e53}'), ('\u{1e5a}', '\u{1e5b}'), ('\u{1e5e}', '\u{1e69}'),
+    ('\u{1e6c}', '\u{1e6f}'), ('\u{1e78}', '\u{1e7b}'), ('\u{1e80}', '\u{1e85}'),
+    ('\u{1e8e}', '\u{1e8f}'), ('\u{1e92}', '\u{1e93}'), ('\u{1e97}', '\u{1e97}'),
+    ('\u{1e9e}', '\u{1e9e}'), ('\u{1ea0}', '\u{1ef9}'), ('\u{2007}', '\u{200a}'),
+    ('\u{2010}', '\u{2010}'), ('\u{2012}', '\u{2015}'), ('\u{2018}', '\u{201a}'),
+    ('\u{201c}', '\u{201e}'), ('\u{2020}', '\u{2022}'), ('\u{2026}', '\u{2026}'),
+    ('\u{2030}', '\u{2030}'), ('\u{2032}', '\u{2033}'), ('\u{2039}', '\u{203a}'),
+    ('\u{2044}', '\u{2044}'), ('\u{2052}', '\u{2052}'), ('\u{2070}', '\u{2070}'),
+    ('\u{2074}', '\u{2079}'), ('\u{2080}', '\u{2089}'), ('\u{20a1}', '\u{20a1}'),
+    ('\u{20a3}', '\u{20a4}'), ('\u{20a6}', '\u{20a7}'), ('\u{20a9}', '\u{20a9}'),
+    ('\u{20ab}', '\u{20ae}'), ('\u{20b1}', '\u{20b2}'), ('\u{20b4}', '\u{20b5}'),
+    ('\u{20b8}', '\u{20ba}'), ('\u{20bc}', '\u{20bd}'), ('\u{2113}', '\u{2113}'),
+    ('\u{2116}', '\u{2116}'), ('\u{2122}', '\u{2122}'), ('\u{2126}', '\u{2126}'),
+    ('\u{212e}', '\u{212e}'), ('\u{2202}', '\u{2202}'), ('\u{2205}', '\u{2206}'),
+    ('\u{220f}', '\u{220f}'), ('\u{2211}', '\u{2212}'), ('\u{2215}', '\u{2215}'),
+    ('\u{2219}', '\u{221a}'), ('\u{221e}', '\u{221e}'), ('\u{222b}', '\u{222b}'),
+    ('\u{2248}', '\u{2248}'), ('\u{2260}', '\u{2260}'), ('\u{2264}', '\u{2265}'),
+    ('\u{25ca}', '\u{25ca}'), ('\u{27e8}', '\u{27e9}'), ('\u{fb01}', '\u{fb02}'),
+];

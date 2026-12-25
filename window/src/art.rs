@@ -56,6 +56,7 @@ pub fn suit_colour(suit: Suit) -> Color {
 
 /// The family name that the shipped typeface carries.
 pub const FACE: &str = "Nunito";
+const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
 
 #[derive(Resource)]
 #[cfg_attr(test, derive(Default))]
@@ -102,8 +103,7 @@ macro_rules! element {
 impl Art {
     pub fn add(app: &mut App) {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
-        let face = include_bytes!("../../art/fonts/Nunito-wght.ttf");
-        let face = fonts.add(Font::from_bytes(face.to_vec()));
+        let face = fonts.add(Font::from_bytes(TYPEFACE.to_vec()));
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let images = &mut *images;
         let art = Art {
@@ -257,5 +257,34 @@ fn colour_the_clear_edge(pixels: &mut [u8], width: usize) {
         if let Some(visible) = beside.max_by_key(|it| it[3]).filter(|it| it[3] > 0) {
             pixel[..3].copy_from_slice(&visible[..3]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use running_evening::LETTERS;
+    use skrifa::{FontRef, MetadataProvider};
+
+    use super::*;
+
+    /// Issue #88: a line is said "in letters the window's typeface can draw". These are all of
+    /// them, but for control characters, two that show nothing and one that means nothing outside
+    /// this typeface.
+    #[test]
+    fn a_line_may_have_the_letters_of_the_typeface() {
+        let typeface = FontRef::new(TYPEFACE).expect("a typeface");
+        let drawn = typeface.charmap().mappings();
+        let mut drawn: BTreeSet<char> =
+            drawn.filter_map(|(code, _)| char::from_u32(code)).collect();
+        drawn.retain(|letter| !letter.is_control());
+        for unseen in ['\u{ad}', '\u{200b}', '\u{f8ff}'] {
+            assert!(drawn.remove(&unseen), "{unseen:?}");
+        }
+        let may_be_said: BTreeSet<char> =
+            LETTERS.iter().flat_map(|&(from, to)| from..=to).collect();
+        assert!(may_be_said.len() > 500);
+        assert_eq!(may_be_said, drawn);
     }
 }

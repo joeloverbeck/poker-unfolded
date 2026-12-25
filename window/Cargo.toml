@@ -36,4 +36,6 @@ doc = false
 [dev-dependencies]
 unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
+# Reads which letters the typeface has, as Bevy's own text layout does.
+skrifa = { version = "=0.44.0", default-features = false }
 x11rb = { version = "=0.13.2", features = ["damage"] }

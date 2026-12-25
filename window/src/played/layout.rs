@@ -4,13 +4,14 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
-use bevy::ui::{CalculatedClip, UiGlobalTransform};
+use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
+use poker_unfolded::Seat;
 
 use super::Played;
-use crate::art::GOLD;
+use crate::art::{Art, GOLD};
 use crate::paint::STILL;
-use crate::report::Control;
+use crate::report::{Control, Covers};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -38,7 +39,9 @@ struct Line {
 }
 
 impl Played {
-    /// Every line of words on show that does not scroll, and every box that words are written in.
+    /// Every line of words on show that does not scroll, and every box that words are written in,
+    /// with the backs of the cards, which have none. What the small picture of the table says is
+    /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
         type Laid<'a> = (
             &'a ComputedNode,
@@ -46,20 +49,41 @@ impl Played {
             &'a InheritedVisibility,
         );
         let world = self.app.world_mut();
-        let mut texts =
-            world.query::<(&Text, &TextFont, Laid, Option<&CalculatedClip>, &ChildOf)>();
+        let back = world.resource::<Art>().card_back.clone();
+        let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
+        let mut texts = world.query::<(&Text, &TextFont, Laid, &ChildOf, &ComputedStackIndex)>();
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
+        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
+        let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
         let area = |(node, place, _): Laid| {
             let scale = node.inverse_scale_factor();
             Rect::from_center_size(place.translation * scale, node.size() * scale)
         };
-        let whole = Rect::from_corners(Vec2::ZERO, STILL);
+        // What lies in a column that scrolls can be brought into view.
+        let panels = world.query::<(&Node, Option<&ChildOf>)>();
+        let world = &*world;
+        let scrolls = |mut it: Entity| {
+            while let Ok((node, parent)) = panels.get_manual(world, it) {
+                match parent {
+                    _ if node.overflow.y == OverflowAxis::Scroll => return true,
+                    Some(parent) => it = parent.0,
+                    None => return false,
+                }
+            }
+            false
+        };
+        // It is small in the picture on the sheet.
+        let left_out = |place: &UiGlobalTransform, order: &ComputedStackIndex| {
+            let small = place.to_scale_angle_translation().0.x < 0.9;
+            small || covered_up_to.is_some_and(|cover| order.0 < cover)
+        };
         let mut lines = Vec::new();
-        for (text, font, laid, clip, parent) in texts.iter(world) {
-            let (node, _, seen) = laid;
-            // Only the panels that scroll cut anything smaller than the table.
-            let cut = clip.is_some_and(|clip| !clip.contains_point(whole.center()));
-            if !seen.get() || node.size() == Vec2::ZERO || cut {
+        for (text, font, laid, parent, order) in texts.iter(world) {
+            let (node, place, seen) = laid;
+            if left_out(place, order) {
+                continue;
+            }
+            if !seen.get() || node.size() == Vec2::ZERO || scrolls(parent.0) {
                 continue;
             }
             let inside = boxes.get(world, parent.0).ok();
@@ -78,7 +102,12 @@ impl Played {
                 inside: inside.map(|(laid, _)| area(laid)),
             });
         }
-        let boxes = lines.iter().filter_map(|line| line.inside).collect();
+        let backs = images.iter(world);
+        let backs =
+            backs.filter(|(image, laid, order)| image.image == back && !left_out(laid.1, order));
+        let backs = backs.map(|(_, laid, _)| area(laid));
+        let boxes = lines.iter().filter_map(|line| line.inside);
+        let boxes = boxes.chain(backs).collect();
         (lines, boxes)
     }
 
@@ -86,7 +115,7 @@ impl Played {
     /// its box, or that runs into another line or another box.
     pub fn unreadable(&mut self) -> Vec<String> {
         let (lines, boxes) = self.written();
-        assert!(lines.len() > 10, "the table is laid out");
+        assert!(lines.len() >= 3, "something is laid out");
         let window = Rect::from_corners(Vec2::ZERO, STILL);
         let holds = |outer: Rect, inner: Rect| {
             let outer = outer.inflate(1.0);
@@ -122,6 +151,51 @@ impl Played {
 }
 
 impl Played {
+    /// Every line of words in a column on show, from its top down, scrolled out of sight or not.
+    pub fn lines_in(&mut self, column: &str) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut columns = world.query::<(Entity, &Control, &Node)>();
+        let that_scrolls = columns.iter(world).find(|(_, control, node)| {
+            control.0 == column && node.overflow.y == OverflowAxis::Scroll
+        });
+        let column = that_scrolls.expect("a column that scrolls").0;
+        let texts = world.query::<(Entity, &Text, &UiGlobalTransform)>();
+        let parents = world.query::<&ChildOf>();
+        let world = &*world;
+        let lies_in = |text: Entity| {
+            let up = |it: &Entity| parents.get_manual(world, *it).ok().map(|parent| parent.0);
+            std::iter::successors(Some(text), up).any(|it| it == column)
+        };
+        let lines = texts.iter_manual(world);
+        let lines = lines.filter(|(text, ..)| lies_in(*text));
+        let mut lines: Vec<_> = lines
+            .map(|(_, text, place)| (place.translation.y, text.0.clone()))
+            .collect();
+        lines.sort_by(|one, other| one.0.total_cmp(&other.0));
+        lines.into_iter().map(|(_, words)| words).collect()
+    }
+
+    /// Where the control of this name lies.
+    pub fn area_of(&mut self, name: &str) -> Rect {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
+        let control = controls.iter(world).find(|(it, ..)| it.0 == name);
+        let (_, node, place) = control.expect("the control");
+        let scale = node.inverse_scale_factor();
+        Rect::from_center_size(place.translation * scale, node.size() * scale)
+    }
+
+    /// The size of the type in which a text ends with these words.
+    pub fn size_of(&mut self, words: &str) -> f32 {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &TextFont)>();
+        let text = texts.iter(world).find(|(text, _)| text.0.ends_with(words));
+        match text.expect("the words").1.font_size {
+            FontSize::Px(size) => size,
+            other => panic!("no size in pixels: {other:?}"),
+        }
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
@@ -138,6 +212,23 @@ impl Played {
             shapes.iter().any(|&(at, gold)| gold && lies(at))
         });
         gold.map(|(card, ..)| card).collect()
+    }
+
+    /// How many dealer buttons lie on the table.
+    pub fn buttons(&mut self) -> usize {
+        let world = self.app.world_mut();
+        let button = world.resource::<Art>().button.clone();
+        let mut images = world.query::<&ImageNode>();
+        images.iter(world).filter(|it| it.image == button).count()
+    }
+
+    /// How often the portrait of whoever sits here is on show.
+    pub fn faces(&mut self, seat: Seat) -> usize {
+        let world = self.app.world_mut();
+        let face = world.resource::<Art>().portrait(seat);
+        let mut images = world.query::<&ImageNode>();
+        let images = images.iter(world).map(|it| Some(&it.image));
+        images.filter(|it| *it == face.as_ref()).count()
     }
 
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.

@@ -174,14 +174,6 @@ pub fn play_waits(view: &View, seat: Seat) -> String {
     )
 }
 
-/// A member without a chip, who is asked whether they stay.
-pub fn may_buy_in(view: &View, seat: Seat) -> String {
-    format!(
-        "{} no chips left, and is thinking about buying in again.",
-        does(view, seat, "have")
-    )
-}
-
 /// What the hand waits for when it waits for nobody's decision.
 fn between(view: &View, next: Next) -> &'static str {
     let over = matches!(view.betting, Some(Betting::Over));
@@ -281,7 +273,8 @@ pub fn pot_sources(view: &View) -> String {
     }
 }
 
-/// The matched chips pot by pot, once a short all-in has split them.
+/// The matched chips pot by pot, once a short all-in has split them. A line has room for two, and a
+/// dot at its end says that another line follows.
 pub fn pots(view: &View) -> Option<String> {
     if view.pots.len() < 2 {
         return None;
@@ -290,7 +283,9 @@ pub fn pots(view: &View) -> Option<String> {
         PotName::Main => format!("main {}", pot.amount),
         PotName::Side(_) => format!("side {}", pot.amount),
     });
-    Some(pots.collect::<Vec<_>>().join(" \u{b7} "))
+    let pots: Vec<_> = pots.collect();
+    let lines = pots.chunks(2).map(|two| two.join(" \u{b7} "));
+    Some(lines.collect::<Vec<_>>().join(" \u{b7}\n"))
 }
 
 /// The part of the pot that no rival has matched, which can still go back.

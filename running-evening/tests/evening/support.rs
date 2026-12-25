@@ -5,7 +5,10 @@ use std::time::Duration;
 use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
-use running_evening::{Answer, Question, Refused, Reply, RunningEvening, Seats, WaitsFor};
+use running_evening::{
+    Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, Seats,
+    To, WaitsFor,
+};
 
 pub const YOU: Seat = Seat::A;
 
@@ -61,12 +64,20 @@ pub fn dealt(deal: StagedDeal) -> RunningEvening {
 /// How a scripted member answers, from their own view.
 pub type Plays = fn(&View) -> Reply;
 
+/// What a scripted member says with an answer about the time after the hand.
+pub type Means = fn(&View) -> Option<Afterwards>;
+
+/// What a scripted member says to the others with an answer.
+pub type Says = fn(&Question) -> Option<Line>;
+
 /// Three scripted members. Each answers after the same wait, and everything that reaches them is
 /// kept.
 pub struct Scripted {
     /// `None` for members who never answer.
     pub wait: Option<Duration>,
     pub plays: Plays,
+    pub means: Means,
+    pub says: Says,
     pub asked: Vec<Question>,
     pub refused: Vec<(Answer, Refused)>,
     pub withdrawn: Vec<u32>,
@@ -79,6 +90,8 @@ impl Scripted {
         Scripted {
             wait: Some(seconds(wait)),
             plays,
+            means: |_| None,
+            says: |_| None,
             asked: Vec::new(),
             refused: Vec::new(),
             withdrawn: Vec::new(),
@@ -93,10 +106,18 @@ impl Scripted {
 
 impl Seats for Scripted {
     fn ask(&mut self, question: &Question, now: Duration) {
-        let reply = (self.plays)(&question.view);
+        let reply = match question.asks {
+            Asks::Speak => Reply::Speak,
+            _ => (self.plays)(&question.view),
+        };
+        let answer = Answer {
+            afterwards: (self.means)(&question.view),
+            line: (self.says)(question),
+            ..to(question, reply)
+        };
         self.asked.push(question.clone());
         if let Some(wait) = self.wait {
-            self.coming.push((now + wait, to(question, reply)));
+            self.coming.push((now + wait, answer));
         }
     }
 
@@ -112,12 +133,28 @@ impl Seats for Scripted {
     }
 
     fn refuse(&mut self, answer: &Answer, why: Refused, _now: Duration) {
-        self.refused.push((*answer, why));
+        self.refused.push((answer.clone(), why));
     }
 
     fn next_answer(&self) -> Option<Duration> {
         self.coming.iter().map(|(at, _)| *at).min()
     }
+}
+
+/// Each says something to the next of the three with whatever they answer.
+pub fn everybody_always_talks(question: &Question) -> Option<Line> {
+    let there = |seat: &Seat| question.view.members.contains_key(seat) && *seat != YOU;
+    let round = [Seat::B, Seat::C, Seat::D, Seat::B, Seat::C, Seat::D];
+    let after = round.into_iter().skip_while(|seat| *seat != question.seat);
+    let listener = after
+        .skip(1)
+        .find(|seat| there(seat) && *seat != question.seat);
+    let listener = listener.map_or(To::Table, To::Member);
+    Some(Line {
+        to: listener,
+        words: "And you?".to_owned(),
+        expression: Expression::Smug,
+    })
 }
 
 /// The answer to this question by the member it is for.
@@ -126,6 +163,8 @@ pub fn to(question: &Question, reply: Reply) -> Answer {
         question: question.number,
         seat: question.seat,
         reply,
+        line: None,
+        afterwards: None,
     }
 }
 
@@ -144,6 +183,19 @@ pub fn folds(view: &View) -> Reply {
         Some(choices) if is_free(choices) => Reply::Act(Action::Check),
         Some(_) => Reply::Act(Action::Fold),
         None => Reply::BetweenHands(BetweenHands::Rebuy),
+    }
+}
+
+/// Raises everything, or checks or calls where that is closed. Buys in again at zero.
+pub fn all_in(view: &View) -> Reply {
+    match &view.choices {
+        Some(Choices {
+            raise: Choice::Offered(sizes),
+            ..
+        }) => Reply::Act(Action::Raise {
+            to: sizes.most.total,
+        }),
+        _ => calls(view),
     }
 }
 
@@ -209,6 +261,24 @@ pub fn buy_in(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Dura
     until_you(evening, seats, now);
 }
 
+/// Passes time until everybody has had their chance to say something after the hand on show.
+pub fn let_them_talk(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration) {
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    until(evening, seats, now, |evening, _| {
+        assert_eq!(evening.unread(), None);
+        evening.looks_for_words().is_none()
+    });
+}
+
+/// Whether nothing was refused but what somebody still looked for when the owner went on.
+pub fn only_words_came_late(seats: &Scripted) -> bool {
+    let mut refused = seats.refused.iter();
+    refused.all(|(answer, why)| {
+        let withdrawn = seats.withdrawn.contains(&answer.question);
+        withdrawn && answer.reply == Reply::Speak && *why == Refused::NotOpen
+    })
+}
+
 /// Passes time in tenths of a second until `done`, for less than an hour.
 pub fn until(
     evening: &mut RunningEvening,
@@ -242,7 +312,9 @@ pub fn until_you(
             shown.push((*now, evening.view().clone()));
         }
         match evening.waits_for() {
-            WaitsFor::Time | WaitsFor::Answer(..) => *now += Duration::from_millis(100),
+            WaitsFor::Time | WaitsFor::Answer(..) | WaitsFor::Words(_) => {
+                *now += Duration::from_millis(100)
+            }
             _ => return shown,
         }
     }

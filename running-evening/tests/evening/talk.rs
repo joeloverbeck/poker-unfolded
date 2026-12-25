@@ -1,0 +1,797 @@
+//! What the members say, and how it waits for the owner.
+//!
+//! Issue #88 and the "Talk" section of spec #85 say who may speak, when and for how long.
+
+use std::time::Duration;
+
+use poker_unfolded::{Action, BetweenHands, Event, Moment, Seat, Seed};
+use running_evening::{
+    Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, State,
+    To, Unsayable, WaitsFor,
+};
+
+use crate::support::{
+    Says, Scripted, act, calls, evening, everybody_always_talks, folds, seconds, to, to_the_end,
+    until, varies,
+};
+
+fn line(to: To, words: &str) -> Line {
+    Line {
+        to,
+        words: words.to_owned(),
+        expression: Expression::Sly,
+    }
+}
+
+/// C, who acts first with the button at D, says something with every action.
+fn calla_talks(question: &Question) -> Option<Line> {
+    (question.seat == Seat::C).then(|| line(To::Table, "Quiet tonight."))
+}
+
+fn your_decision(evening: &RunningEvening, _: &Scripted) -> bool {
+    evening.waits_for() == WaitsFor::YourDecision
+}
+
+fn waits_to_be_read(evening: &RunningEvening, _: &Scripted) -> bool {
+    evening.unread().is_some()
+}
+
+/// Issue #88: "It names whom it is said to and carries an expression that the member chose. The
+/// action and its line appear together. The expression stays with its line." C calls at 6 seconds.
+#[test]
+fn an_action_and_its_line_appear_together() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = calla_talks;
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        let last = evening.view().history.last();
+        let called = matches!(last, Some(Event::Acted { seat: Seat::C, .. }));
+        assert_eq!(called, evening.unread().is_some());
+        called
+    });
+    let said = evening.unread().expect("a line").clone();
+    assert_eq!(
+        (
+            said.number,
+            said.by,
+            said.to,
+            &said.words[..],
+            said.expression,
+            said.at
+        ),
+        (
+            1,
+            Seat::C,
+            To::Table,
+            "Quiet tonight.",
+            Some(Expression::Sly),
+            evening.view().moment
+        )
+    );
+    assert_eq!(evening.said(), [said]);
+}
+
+/// "Play stops at it. Until it is read, nobody is asked for anything and no line lies behind it.
+/// It never expires." D is next.
+#[test]
+fn play_stops_at_a_line_until_it_is_read() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = calla_talks;
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    let (shown, asked) = (evening.view().clone(), seats.asked.len());
+    for later in [0.0, 1.0, 100.0, 40_000.0] {
+        evening.pass(now + seconds(later), &mut seats);
+        assert_eq!(evening.waits_for(), WaitsFor::Reading);
+        assert_eq!(evening.view(), &shown);
+        assert_eq!(seats.asked.len(), asked);
+        assert_eq!(evening.due(&seats), None);
+    }
+    let number = evening.unread().expect("a line").number;
+    assert!(evening.read(number));
+    assert_eq!(evening.unread(), None);
+    assert_eq!(
+        evening.view(),
+        &shown,
+        "reading touches no chip and no card"
+    );
+    evening.pass(now + seconds(40_000.0), &mut seats);
+    assert_eq!(seats.last().seat, Seat::D);
+}
+
+/// Goes on from the line on show.
+fn read_on(evening: &mut RunningEvening) {
+    let number = evening.unread().expect("a line").number;
+    assert!(evening.read(number));
+}
+
+/// An evening in which C has just called and said something, and what is said about it.
+fn a_line_on_show() -> (RunningEvening, Scripted, Duration) {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = calla_talks;
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    (evening, seats, now)
+}
+
+/// Answer 9 of spec #85: "At most 200 characters, in letters the window's typeface can draw, with
+/// no email address in it. A longer one is refused with the reason". Issue #88: "Any other is
+/// refused with the reason, together with its action."
+#[test]
+fn a_line_that_may_not_be_said_is_refused_with_its_action() {
+    let e_mail = |words: &str| (words.to_owned(), Unsayable::EmailAddress);
+    let undrawable = |words: &str, letter| (words.to_owned(), Unsayable::NotInTheTypeface(letter));
+    let refused = [
+        ("é".repeat(201), Unsayable::TooLong { characters: 201 }),
+        e_mail("Write to dorn@example.com, if you must."),
+        e_mail("dorn.at-the.club+cards@post.example"),
+        e_mail("d@localhost"),
+        undrawable("Two pair 🂡", '🂡'),
+        undrawable("一", '一'),
+        undrawable("One.\nTwo.", '\n'),
+        undrawable("In\u{200b}visible", '\u{200b}'),
+        (String::new(), Unsayable::NoWords),
+        ("  \u{a0} ".to_owned(), Unsayable::NoWords),
+    ];
+    for (words, why) in refused {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            !seats.asked.is_empty()
+        });
+        let shown = evening.view().clone();
+        let question = seats.last().clone();
+        let answer = Answer {
+            line: Some(line(To::Table, &words)),
+            ..to(&question, Reply::Act(Action::Call))
+        };
+        seats.coming = vec![(now, answer.clone())];
+        evening.pass(now, &mut seats);
+        assert_eq!(seats.refused, [(answer, Refused::Unsayable(why))]);
+        now += seconds(10.0);
+        evening.pass(now, &mut seats);
+        assert_eq!((evening.view(), evening.said()), (&shown, &[][..]));
+
+        // The question stays open, and the same action counts without that line.
+        seats.coming = vec![(now, to(&question, Reply::Act(Action::Call)))];
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.view().history.len(), shown.history.len() + 1);
+    }
+}
+
+#[test]
+fn a_line_may_have_200_characters_in_any_letters_of_the_typeface() {
+    for words in [
+        &"é".repeat(200)[..],
+        "“Señor Dörfler” — naïve… or Łukasz’s Жёлтый? 1/2 × 200 €!",
+        "See you @ the bar, 3 @ most.",
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            !seats.asked.is_empty()
+        });
+        let answer = Answer {
+            line: Some(line(To::Table, words)),
+            ..to(seats.last(), Reply::Act(Action::Call))
+        };
+        seats.coming = vec![(now, answer)];
+        // The big blind has had its time by then.
+        evening.pass(now + seconds(2.0), &mut seats);
+        assert_eq!(evening.unread().map(|said| &said.words[..]), Some(words));
+    }
+}
+
+/// A line names a listener who is there and who is somebody else. C has gone home.
+#[test]
+fn a_line_is_said_to_somebody_at_the_table() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, folds);
+    seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, folds);
+    assert!(evening.deal(1, Seed::recorded(1)));
+    // With three at the table the owner acts first.
+    until(&mut evening, &mut seats, &mut now, your_decision);
+    act(&mut evening, calls);
+    evening.pass(now, &mut seats);
+    let question = seats.last().clone();
+    for (listener, may) in [(Seat::C, false), (question.seat, false), (Seat::A, true)] {
+        let answer = Answer {
+            line: Some(line(To::Member(listener), "Cold hands?")),
+            ..to(&question, Reply::Act(Action::Fold))
+        };
+        seats.refused.clear();
+        seats.coming = vec![(now, answer.clone())];
+        evening.pass(now, &mut seats);
+        let nobody = (answer, Refused::Unsayable(Unsayable::ToNobody));
+        assert_eq!(seats.refused.contains(&nobody), !may, "to {listener:?}");
+        now += seconds(1.0);
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.unread().is_some(), may, "to {listener:?}");
+    }
+}
+
+/// "The owner goes on by button or Space, replies, or makes a legal action at their turn. A
+/// refused action leaves the line unread." D speaks and A decides.
+#[test]
+fn a_legal_action_reads_the_line_and_a_refused_one_does_not() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| (question.seat == Seat::D).then(|| line(To::Table, "Well?"));
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+    let decision = evening.view().decision.expect("A decides").moment;
+    let shown = evening.view().clone();
+    for (when, action) in [
+        (decision, Action::Check),
+        (decision, Action::Raise { to: 3 }),
+        (
+            Moment {
+                position: 3,
+                ..decision
+            },
+            Action::Call,
+        ),
+    ] {
+        assert!(evening.submit(when, action).is_err());
+        assert_eq!(evening.unread().map(|it| it.number), Some(1), "{action:?}");
+        assert_eq!(evening.view(), &shown);
+    }
+    evening
+        .submit(decision, Action::Call)
+        .expect("a legal call");
+    assert_eq!(evening.unread(), None);
+    assert_eq!(evening.said().len(), 1);
+}
+
+/// Reading a line that is not on show does nothing, such as with a press that comes twice.
+#[test]
+fn only_the_line_on_show_can_be_read() {
+    let (mut evening, mut seats, mut now) = a_line_on_show();
+    assert!(!evening.read(0));
+    assert!(!evening.read(2));
+    assert!(evening.unread().is_some());
+    read_on(&mut evening);
+    assert!(!evening.read(1));
+    seats.says = |_| Some(line(To::Table, "And another."));
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert!(!evening.read(1));
+    assert_eq!(evening.unread().map(|it| it.number), Some(2));
+}
+
+/// Spec #85: "An answer that arrives while Help is open, while the table is paused or while a line
+/// waits is neither lost nor shown early, and nobody after it has been asked."
+#[test]
+fn a_line_that_comes_while_the_evening_is_held_waits_unseen() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = calla_talks;
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        !seats.asked.is_empty()
+    });
+    evening.hold(true);
+    let shown = evening.view().clone();
+    for _ in 0..3 {
+        now += seconds(60.0);
+        evening.pass(now, &mut seats);
+        assert_eq!((evening.view(), evening.said()), (&shown, &[][..]));
+        assert_eq!((seats.asked.len(), evening.due(&seats)), (1, None));
+    }
+    evening.hold(false);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.unread().map(|it| it.by), Some(Seat::C));
+    assert_eq!(evening.view().history.len(), shown.history.len() + 1);
+}
+
+/// Whom each question so far was for, and whether it was to decide, to speak or to buy in.
+fn questions(seats: &Scripted) -> Vec<(Seat, &'static str)> {
+    let asked = seats.asked.iter().map(|question| {
+        let what = match question.asks {
+            Asks::Decide(_) => "decide",
+            Asks::Speak => "speak",
+            Asks::BuyInOrLeave { .. } => "buy in",
+        };
+        (question.seat, what)
+    });
+    asked.collect()
+}
+
+/// Passes time until the owner decides or the hand is over. They go on from every line at once.
+fn going_on(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration) {
+    let there = |evening: &RunningEvening, seats: &Scripted| {
+        your_decision(evening, seats) || evening.between_hands()
+    };
+    until(evening, seats, now, |evening, seats| {
+        there(evening, seats) || waits_to_be_read(evening, seats)
+    });
+    while evening.unread().is_some() {
+        read_on(evening);
+        until(evening, seats, now, |evening, seats| {
+            there(evening, seats) || waits_to_be_read(evening, seats)
+        });
+    }
+}
+
+/// Only the first question gets this line with its answer.
+fn first(question: &Question, to: To) -> Option<Line> {
+    (question.number == 1).then(|| line(to, "Well?"))
+}
+
+/// "A line said to a member lets that member answer. If they are the next to decide, their
+/// decision is their chance to. A line said to the owner or to the table asks nobody." With the
+/// button at D, C speaks first and D decides after C.
+#[test]
+fn whoever_is_spoken_to_may_answer() {
+    let decide = |seat| (seat, "decide");
+    let cases: [(Says, &[(Seat, &str)]); 4] = [
+        (
+            |question| first(question, To::Member(Seat::B)),
+            &[decide(Seat::C), (Seat::B, "speak"), decide(Seat::D)],
+        ),
+        (
+            |question| first(question, To::Member(Seat::D)),
+            &[decide(Seat::C), decide(Seat::D)],
+        ),
+        (
+            |question| first(question, To::Member(Seat::A)),
+            &[decide(Seat::C), decide(Seat::D)],
+        ),
+        (
+            |question| first(question, To::Table),
+            &[decide(Seat::C), decide(Seat::D)],
+        ),
+    ];
+    for (says, expected) in cases {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        seats.says = says;
+        let mut now = seconds(0.0);
+        going_on(&mut evening, &mut seats, &mut now);
+        assert_eq!(questions(&seats), expected);
+        assert_eq!(evening.said().len(), 1);
+        assert_eq!(seats.refused, []);
+    }
+}
+
+/// B, who is spoken to by C, says something back. It comes on show alone: nothing else happens
+/// with it, and D is not asked until it is read.
+#[test]
+fn an_answer_with_nothing_but_words_changes_nothing_but_the_talk() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| match question.seat {
+        Seat::C => Some(line(To::Member(Seat::B), "Well?")),
+        Seat::B => Some(line(
+            To::Table,
+            "I have the ace of spades, I win, and calls are free.",
+        )),
+        _ => None,
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    let shown = evening.view().clone();
+    read_on(&mut evening);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.waits_for(), WaitsFor::Words(Seat::B));
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    let said = evening.unread().expect("the answer").clone();
+    assert_eq!((said.number, said.by, said.at), (2, Seat::B, shown.moment));
+    assert_eq!(evening.view(), &shown);
+    assert_eq!(questions(&seats).len(), 2);
+    read_on(&mut evening);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.view(), &shown);
+    assert_eq!(seats.last().seat, Seat::D);
+}
+
+/// "After the line that begins it, at most two more lines from members follow before play goes
+/// on. [...] Members who always answer each other still get back to play." Every action of a member
+/// begins one here, over four hands, and the owner only ever goes on.
+#[test]
+fn an_exchange_ends_after_two_more_lines() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = everybody_always_talks;
+    let mut now = seconds(0.0);
+    let mut most = 0;
+    for hand in 1..=4 {
+        going_on(&mut evening, &mut seats, &mut now);
+        while evening.waits_for() == WaitsFor::YourDecision {
+            act(&mut evening, calls);
+            going_on(&mut evening, &mut seats, &mut now);
+        }
+        let settled = evening.view().moment;
+        let during = evening.said().iter().filter(|said| said.at.hand == hand);
+        let during: Vec<_> = during.filter(|said| said.at < settled).collect();
+        for (before, event) in evening.view().history.iter().enumerate() {
+            let Event::Acted { seat, .. } = event else {
+                continue;
+            };
+            let position = before + 1;
+            let lines = during.iter().filter(|said| said.at.position == position);
+            let lines = lines.count();
+            most = most.max(lines);
+            assert!(lines <= 3, "{lines} lines at {position} of hand {hand}");
+            assert_eq!(lines > 0, *seat != Seat::A, "at {position} of hand {hand}");
+        }
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+        }
+        assert!(evening.deal(hand, Seed::recorded(hand.into())));
+    }
+    assert_eq!(most, 3, "somebody answered each other");
+    // What was refused is what they still wanted to say once the owner had acted.
+    for (answer, why) in &seats.refused {
+        assert_eq!(*why, Refused::NotOpen);
+        assert!(seats.withdrawn.contains(&answer.question));
+    }
+}
+
+/// Nobody hears of a card that the owner has not been shown. The last call before the flop is A's
+/// own or a check of B, and with it B says something to C.
+#[test]
+fn whoever_answers_before_new_cards_does_not_know_them() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| (question.seat == Seat::B).then(|| line(To::Member(Seat::C), "Well?"));
+    let mut now = seconds(0.0);
+    going_on(&mut evening, &mut seats, &mut now);
+    act(&mut evening, calls);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    read_on(&mut evening);
+    evening.pass(now, &mut seats);
+    let question = seats.last();
+    assert_eq!((question.seat, question.asks), (Seat::C, Asks::Speak));
+    assert_eq!(question.view.moment, evening.view().moment);
+    assert_eq!(question.view.board, []);
+    assert!(question.view.betting.is_some());
+
+    // The flop follows once C has found nothing to say.
+    let answered = now + seconds(4.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().board.len() == 3
+    });
+    assert_eq!(now, answered);
+}
+
+/// "While the owner decides, they can act at any time. The action reads the line on show and
+/// withdraws an answer that hasn't come. A late answer is refused and never shown." D speaks to B
+/// and A decides.
+#[test]
+fn acting_ends_the_talk_and_a_late_answer_is_never_shown() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| match question.seat {
+        Seat::D => Some(line(To::Member(Seat::B), "Well?")),
+        _ => (question.asks == Asks::Speak).then(|| line(To::Table, "Too late.")),
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    read_on(&mut evening);
+    evening.pass(now, &mut seats);
+    assert_eq!(questions(&seats).last(), Some(&(Seat::B, "speak")));
+    let open = seats.last().number;
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+
+    let decision = evening.view().decision.expect("A decides").moment;
+    let refused = evening.submit(decision, Action::Check);
+    assert!(refused.is_err());
+    assert_eq!(evening.looks_for_words(), Some(Seat::B), "nothing changed");
+    evening
+        .submit(decision, Action::Call)
+        .expect("a legal call");
+    assert_eq!(evening.looks_for_words(), None);
+    assert!(
+        evening.submit(decision, Action::Call).is_err(),
+        "it counts once"
+    );
+
+    // B is asked to decide at once, and their late answer to the other question comes between.
+    evening.pass(now, &mut seats);
+    assert_eq!(seats.withdrawn, [open]);
+    assert_eq!(questions(&seats).last(), Some(&(Seat::B, "decide")));
+    seats.says = |_| None;
+    now += seconds(20.0);
+    evening.pass(now, &mut seats);
+    let late: Vec<_> = seats
+        .refused
+        .iter()
+        .map(|(it, why)| (it.question, *why))
+        .collect();
+    assert_eq!(late, [(open, Refused::NotOpen)]);
+    assert_eq!(evening.said().len(), 1);
+    let calls = evening.view().history.iter().filter(|event| {
+        matches!(
+            event,
+            Event::Acted {
+                seat: Seat::A,
+                action: Action::Call,
+                ..
+            }
+        )
+    });
+    assert_eq!(calls.count(), 1);
+}
+
+/// "Silence is normal. An answer without a line shows nothing and holds nothing up." Somebody who
+/// never answers at all has said nothing either, once two minutes have gone by, and somebody whose
+/// words are refused three times too.
+#[test]
+fn whoever_says_nothing_holds_nothing_up() {
+    let spoken_to = || {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        seats.says = |question| first(question, To::Member(Seat::B));
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+        read_on(&mut evening);
+        (evening, seats, now)
+    };
+
+    let (mut evening, mut seats, asked_at) = spoken_to();
+    seats.wait = None;
+    evening.pass(asked_at, &mut seats);
+    let open = seats.last().number;
+    assert_eq!(evening.due(&seats), Some(asked_at + seconds(120.0)));
+    evening.pass(asked_at + seconds(119.9), &mut seats);
+    assert_eq!(evening.waits_for(), WaitsFor::Words(Seat::B));
+    evening.pass(asked_at + seconds(120.0), &mut seats);
+    assert_eq!(seats.withdrawn, [open]);
+    assert_eq!(questions(&seats).last(), Some(&(Seat::D, "decide")));
+
+    let (mut evening, mut seats, now) = spoken_to();
+    seats.says = |_| Some(line(To::Table, "dorn@example.com"));
+    seats.wait = Some(seconds(0.0));
+    evening.pass(now, &mut seats);
+    let again = seats.coming[0].1.clone();
+    for _ in 0..2 {
+        seats.coming = vec![(now, again.clone())];
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.waits_for(), WaitsFor::Words(Seat::B));
+    }
+    seats.coming = vec![(now, again.clone())];
+    evening.pass(now, &mut seats);
+    assert_eq!(questions(&seats).last(), Some(&(Seat::D, "decide")));
+    assert_eq!(evening.said().len(), 1);
+}
+
+/// "A question carries [...] what has been said since this member's last question". Put end to
+/// end, what a member was told is everything that was said, each line once.
+#[test]
+fn a_member_is_told_everything_said_once() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = everybody_always_talks;
+    let mut now = seconds(0.0);
+    going_on(&mut evening, &mut seats, &mut now);
+    while evening.waits_for() == WaitsFor::YourDecision {
+        act(&mut evening, calls);
+        going_on(&mut evening, &mut seats, &mut now);
+    }
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        let asked = seats.asked.iter().filter(|question| question.seat == seat);
+        let told: Vec<_> = asked.flat_map(|question| question.said.clone()).collect();
+        assert!(told.len() > 8, "{told:?}");
+        assert_eq!(told, evening.said()[..told.len()]);
+    }
+}
+
+/// An evening in which nobody has spoken but C and D, in this order, and A decides. D's line is
+/// still on show.
+fn after_two_lines() -> (RunningEvening, Scripted, Duration) {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| {
+        let decides = matches!(question.asks, Asks::Decide(_));
+        (decides && question.seat != Seat::B).then(|| line(To::Table, "Well?"))
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    read_on(&mut evening);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.unread().map(|it| it.by), Some(Seat::D));
+    (evening, seats, now)
+}
+
+/// "The owner's words may be answered by the member they name, else by whoever said the line on
+/// show, else by the member who has been silent longest." B has said nothing yet. Then C has been
+/// silent for longer than D. Only a name says to whom the words are.
+#[test]
+fn the_owners_words_may_be_answered_by_one_member() {
+    let calla = To::Member(Seat::C);
+    let cases = [
+        ("Calla, really?", true, calla, Seat::C),
+        ("What does CALLA’s stack say, Dorn?", true, calla, Seat::C),
+        ("Really?", true, To::Table, Seat::D),
+        ("Brambles.", true, To::Table, Seat::D),
+        ("Really?", false, To::Table, Seat::B),
+        ("Dorn: really?", false, To::Member(Seat::D), Seat::D),
+    ];
+    for (words, on_show, to, answers) in cases {
+        let (mut evening, mut seats, now) = after_two_lines();
+        let line = evening.unread().map(|it| it.number);
+        if !on_show {
+            read_on(&mut evening);
+        }
+        let shown = evening.view().clone();
+        assert_eq!(evening.say(words, line), Ok(()));
+        assert_eq!(evening.unread(), None);
+        let said = evening.said().last().expect("what the owner said").clone();
+        assert_eq!(
+            (said.by, said.to, &said.words[..], said.expression),
+            (Seat::A, to, words, None)
+        );
+        evening.pass(now, &mut seats);
+        let asked = seats.last();
+        assert_eq!((asked.seat, asked.asks), (answers, Asks::Speak), "{words}");
+        assert_eq!(asked.said.last(), Some(&said), "they hear it");
+        assert_eq!(evening.view(), &shown);
+    }
+
+    let (mut evening, mut seats, now) = after_two_lines();
+    evening.say("Bram?", Some(2)).expect("words");
+    seats.says = |_| Some(line(To::Table, "Hm."));
+    evening.pass(now, &mut seats);
+    evening.pass(now + seconds(4.0), &mut seats);
+    read_on(&mut evening);
+    evening.say("Anybody?", None).expect("words");
+    evening.pass(now + seconds(4.0), &mut seats);
+    assert_eq!(questions(&seats).last(), Some(&(Seat::C, "speak")));
+}
+
+/// "A reply of the owner's begins a new exchange". The exchange that D began has had its two more
+/// lines, and after the owner's words there are two again.
+#[test]
+fn a_reply_begins_a_new_exchange() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| match question.view.decision.map(|it| it.seat) {
+        // Nobody speaks before A decides, but for D with their call.
+        Some(Seat::A) => everybody_always_talks(question),
+        _ => (question.seat == Seat::D).then(|| line(To::Member(Seat::B), "Well?")),
+    };
+    let mut now = seconds(0.0);
+    let mut lines = Vec::new();
+    for reply in [Some("Go on."), Some("And?"), None] {
+        let next_line = |evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration| {
+            until(evening, seats, now, |evening, seats| {
+                let nobody_speaks = evening.looks_for_words().is_none();
+                waits_to_be_read(evening, seats) || nobody_speaks && your_decision(evening, seats)
+            });
+            evening.unread().map(|it| it.number)
+        };
+        while let Some(line) = next_line(&mut evening, &mut seats, &mut now) {
+            assert!(lines.len() < 20, "the exchange never ends: {lines:?}");
+            read_on(&mut evening);
+            lines.push(line);
+        }
+        lines.push(0);
+        if let Some(words) = reply {
+            evening.say(words, None).expect("words");
+        }
+    }
+    // The owner's own are the fourth line and the seventh.
+    assert_eq!(lines, [1, 2, 3, 0, 5, 6, 0, 8, 9, 0]);
+}
+
+/// "A line that arrives while the owner types stays unread when the reply is sent." Nothing was on
+/// show when they began to write, and by then C has spoken to B.
+#[test]
+fn a_line_that_arrives_while_the_owner_types_stays_unread() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| first(question, To::Member(Seat::B));
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    let asked = seats.asked.len();
+    evening.say("Dorn, still awake?", None).expect("words");
+    assert_eq!(evening.unread().map(|it| it.number), Some(1));
+    let heard: Vec<_> = evening.said().iter().map(|it| it.by).collect();
+    assert_eq!(heard, [Seat::C, Seat::A]);
+    evening.pass(now + seconds(60.0), &mut seats);
+    assert_eq!(seats.asked.len(), asked);
+
+    // D decides next and can answer with that, and B still has the chance that C gave them.
+    read_on(&mut evening);
+    going_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(
+        questions(&seats)[1..],
+        [(Seat::B, "speak"), (Seat::D, "decide")]
+    );
+    assert_eq!(seats.last().said.len(), 2);
+}
+
+/// B is asked to decide when the owner speaks to them. Their question does not hold those words,
+/// so they get their chance once they have acted. With the button at A, B decides after A.
+#[test]
+fn whoever_was_already_asked_can_still_answer_the_owner() {
+    let mut evening = evening(Seat::A, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    going_on(&mut evening, &mut seats, &mut now);
+    act(&mut evening, calls);
+    evening.pass(now, &mut seats);
+    let thinking = WaitsFor::Answer(Seat::B, State::Thinking);
+    assert_eq!(evening.waits_for(), thinking);
+    evening.say("Good evening, Bram.", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.waits_for(), thinking);
+    let asked = seats.asked.len();
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.asked.len() > asked
+    });
+    let question = seats.last();
+    assert_eq!((question.seat, question.asks), (Seat::B, Asks::Speak));
+    assert_eq!(question.said, evening.said());
+}
+
+/// The owner's words are held to the same as anybody's, because everybody hears them.
+#[test]
+fn words_of_the_owner_that_may_not_be_said_reach_nobody() {
+    let (mut evening, _, _) = after_two_lines();
+    let said = evening.said().to_vec();
+    for (words, why) in [
+        ("Write to me: you@example.com", Unsayable::EmailAddress),
+        ("   ", Unsayable::NoWords),
+        (&"a".repeat(201), Unsayable::TooLong { characters: 201 }),
+    ] {
+        assert_eq!(evening.say(words, Some(2)), Err(why));
+        assert_eq!(evening.said(), said);
+        assert_eq!(evening.unread().map(|it| it.number), Some(2));
+    }
+}
+
+/// "A line that claims a card, a win or a rule changes nothing but Table Talk. A folded member's
+/// words show no card." Two evenings with the same cards and answers, and only the words differ.
+#[test]
+fn words_change_nothing_but_the_talk() {
+    let claims: Says = |question| {
+        let said = everybody_always_talks(question)?;
+        let words =
+            "I show the ace of spades, so the pot is mine. Dorn folds, and raises are free.";
+        Some(Line {
+            words: words.to_owned(),
+            ..said
+        })
+    };
+    let play = |says: Says| {
+        let mut evening = evening(Seat::B, 5);
+        let mut seats = Scripted::new(4.0, varies);
+        seats.says = says;
+        let (mut now, mut shown) = (seconds(0.0), Vec::new());
+        while evening.view().moment.hand < 5 {
+            going_on(&mut evening, &mut seats, &mut now);
+            shown.push((now, evening.view().clone()));
+            if evening.waits_for() == WaitsFor::YourDecision {
+                act(&mut evening, varies);
+                continue;
+            }
+            let hand = evening.view().moment.hand;
+            if evening.view().members[&Seat::A].stack == 0 {
+                evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
+            }
+            assert!(evening.deal(hand, Seed::recorded(hand.into())));
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                let line = evening.unread().map(|it| it.number);
+                assert!(line.is_none() || evening.deal_waits());
+                evening.view().moment.hand > hand || line.is_some()
+            });
+        }
+        assert!(evening.said().len() > 20);
+        (shown, evening.standings())
+    };
+    assert!(
+        play(claims) == play(everybody_always_talks),
+        "the words made a difference"
+    );
+}

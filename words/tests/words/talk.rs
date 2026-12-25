@@ -1,0 +1,115 @@
+//! How somebody said something, whom the talk waits for, and why the owner's words were not said.
+
+use poker_unfolded::{Moment, Seat};
+use poker_words as words;
+use running_evening::{Expression, Said, To, Unsayable};
+
+fn name_of(seat: Seat) -> String {
+    ["You", "Bram", "Calla", "Dorn"][seat as usize].to_owned()
+}
+
+fn manner(by: Seat, to: To, expression: Option<Expression>) -> String {
+    let said = Said {
+        number: 1,
+        at: Moment {
+            hand: 1,
+            position: 3,
+        },
+        by,
+        to,
+        words: "Really?".to_owned(),
+        expression,
+    };
+    words::manner(&said, name_of)
+}
+
+/// Issue #88: a line "names whom it is said to and carries an expression that the member chose".
+#[test]
+fn a_line_has_a_face_and_a_listener() {
+    let sly = Some(Expression::Sly);
+    let to = To::Member;
+    assert_eq!(manner(Seat::B, to(Seat::C), sly), "sly, to Calla");
+    assert_eq!(manner(Seat::B, to(Seat::A), sly), "sly, to you");
+    assert_eq!(manner(Seat::B, To::Table, sly), "sly");
+    let at_ease = Some(Expression::AtEase);
+    assert_eq!(manner(Seat::D, to(Seat::B), at_ease), "at ease, to Bram");
+    // The owner's words carry no face.
+    assert_eq!(manner(Seat::A, to(Seat::D), None), "to Dorn");
+    assert_eq!(manner(Seat::A, To::Table, None), "");
+}
+
+/// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,
+/// annoyed, furious, sad, flustered, bored and sincere".
+#[test]
+fn every_face_has_its_own_word() {
+    let faces = [
+        (Expression::AtEase, "at ease"),
+        (Expression::Amused, "amused"),
+        (Expression::Laughing, "laughing"),
+        (Expression::Smug, "smug"),
+        (Expression::Sly, "sly"),
+        (Expression::Surprised, "surprised"),
+        (Expression::Worried, "worried"),
+        (Expression::Annoyed, "annoyed"),
+        (Expression::Furious, "furious"),
+        (Expression::Sad, "sad"),
+        (Expression::Flustered, "flustered"),
+        (Expression::Bored, "bored"),
+        (Expression::Sincere, "sincere"),
+    ];
+    for (face, word) in faces {
+        assert_eq!(manner(Seat::B, To::Table, Some(face)), word);
+    }
+}
+
+/// `art/rounds/01-table`: a balloon shows "one sentence at a time with a count of the sentences".
+#[test]
+fn a_line_is_parted_into_its_sentences() {
+    let lines: [&[&str]; 9] = [
+        &["Fine."],
+        &["no stop at the end"],
+        &["Not this one.", "I have a bad knee and a good memory."],
+        &[
+            "Really?!",
+            "\u{201c}Never again.\u{201d}",
+            "That\u{2019}s what you said\u{2026}",
+        ],
+        // What goes on small, a number and a title end nothing.
+        &["\"No!\" said the bishop\u{2026} and 3.50 were gone, e.g. here."],
+        &[
+            "Mr. Dorn, isn't it?",
+            "(It is.)",
+            "\u{201a}So.\u{2019}",
+            "7 more?",
+        ],
+        &["One.", "Two.", "\u{c9}t\u{e9}.", "Four."],
+        // A title is one behind a mark that opens something, too.
+        &["(Mr. Bean) sat down.", "He asked: \u{201c}Dr. Six?\u{201d}"],
+        &["\u{ab}[St. Elmo] never lost.\u{bb}", "'Mrs. Six did.'"],
+    ];
+    for sentences in lines {
+        assert_eq!(words::sentences(&sentences.join(" ")), sentences);
+        let spaced = format!(" {}  ", sentences.join("   "));
+        assert_eq!(words::sentences(&spaced), sentences);
+    }
+}
+
+/// The picture of direction M: "Calla is thinking of an answer…"
+#[test]
+fn whoever_the_talk_waits_for_is_named() {
+    let thinking = "Calla is thinking of an answer\u{2026}";
+    assert_eq!(words::looks_for_words("Calla", true), thinking);
+    // Nobody has asked them anything.
+    let thinking = "Calla is thinking of something to say\u{2026}";
+    assert_eq!(words::looks_for_words("Calla", false), thinking);
+    assert!(words::line_waits("Calla").contains("Calla"));
+}
+
+/// Issue #88: "Any other is refused with the reason".
+#[test]
+fn words_that_are_not_said_have_their_reason() {
+    let why = |it| words::not_said(it);
+    assert!(why(Unsayable::TooLong { characters: 214 }).contains("214"));
+    assert!(why(Unsayable::EmailAddress).contains("email address"));
+    assert!(why(Unsayable::NotInTheTypeface('\u{1f0a1}')).contains("drawn"));
+}

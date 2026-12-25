@@ -3,6 +3,9 @@
 //! Once a pot is awarded, what stands on it follows direction M of `art/rounds/02-evening`: who won
 //! what above the board, the winning cards edged in gold, the chips before their winner, and the
 //! winning hand named where the owner's own stood. Nothing is cleared away.
+//!
+//! Between hands the same table is the picture on the sheet. The place of somebody who has left is
+//! empty in both.
 
 use std::collections::BTreeMap;
 
@@ -21,8 +24,8 @@ use crate::paint::{
 use crate::play::{Label, Press, THE_END, Table, pressed};
 use crate::report::Control;
 
-/// The pictures behind everything, which never change.
-pub fn room(parent: &mut Parent, art: &Art) {
+/// The room and whoever sits in it, behind the table.
+fn room(parent: &mut Parent, art: &Art, table: &Table) {
     let whole = || at(0.0, 0.0, paint::STILL.x, paint::STILL.y);
     picture(parent, whole(), art.wall.clone());
     for (seat, node) in [
@@ -30,38 +33,45 @@ pub fn room(parent: &mut Parent, art: &Art) {
         (Seat::C, at(1176.0, 30.0, 720.0, 864.0)),
         (Seat::D, at(2182.0, 60.0, 1040.0, 1248.0)),
     ] {
-        if let Some(portrait) = art.portrait(seat) {
+        if let Some(portrait) = art.portrait(seat)
+            && !table.has_left(seat)
+        {
             picture(parent, node, portrait);
         }
     }
     picture(parent, whole(), art.table.clone());
 }
 
-/// Everything on the table at the moment on show.
+/// The table as it is at the moment on show, with the words around it.
 pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
+    felt(parent, art, table);
+    title(parent, table.view(), table.label());
+    so_far(parent, table);
+}
+
+/// Everything that lies on the table, and whoever sits at it.
+pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
     let won = Won {
         chips: say::won(view),
         hand: say::winning_hand(view),
     };
-    title(parent, view, table.label());
+    room(parent, art, table);
     for place in &RIVALS {
-        let waited_for = table.waits_for().filter(|(seat, _)| *seat == place.seat);
-        rival(
-            parent,
-            art,
-            view,
-            place,
-            waited_for.map(|(_, how)| how),
-            &won,
-        );
+        let member = view.members.get(&place.seat);
+        if let Some(member) = member.filter(|_| !table.has_left(place.seat)) {
+            rival(parent, art, table, member, place, &won);
+        } else if let Some(member) = member.or(view.departed.get(&place.seat)) {
+            // The cards that they showed lie there until the next hand, as the hand left them: they
+            // are part of how it ended.
+            revealed(parent, art, member, place, &won);
+        }
     }
     button(parent, art, view.button);
     board(parent, art, view, help, &won);
     winners(parent, view);
     pot(parent, art, view);
     you(parent, art, view, help, &won);
-    so_far(parent, table);
 }
 
 /// What the pots awarded so far have come to. Both are empty until the first of them.
@@ -161,18 +171,16 @@ const RIVALS: [Place; 3] = [
     },
 ];
 
-/// `waited_for` is how it is with a member who has been asked for an answer.
-fn rival(
-    parent: &mut Parent,
-    art: &Art,
-    view: &View,
-    place: &Place,
-    waited_for: Option<State>,
-    won: &Won,
-) {
-    let member = &view.members[&place.seat];
+fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
+    let looks = table.looks_for_words().map(|it| (it.0, State::Thinking));
+    let waited_for = table.waits_for().or(looks);
+    let waited_for = waited_for.filter(|(seat, _)| *seat == place.seat);
+    let waited_for = waited_for.map(|(_, how)| how);
     let chips = won.chips.get(&place.seat);
-    let deciding = view.decision.is_some_and(|it| it.seat == place.seat);
+    let is_next = table.view().decision;
+    let is_next = is_next.is_some_and(|it| it.seat == place.seat);
+    // Nobody is asked to decide before the talk is over.
+    let deciding = is_next && !table.stops_for_the_talk();
     let Vec2 { x, y } = place.plate;
     let (stroke, line) = match (chips, deciding) {
         (Some(_), _) => (4.0, GOLD),
@@ -199,8 +207,12 @@ fn rival(
     words(parent, x + 336.0, y + 8.0, set(48.0, 900, GOLD), stack);
     let tag = match waited_for {
         Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),
-        // Without a decision in the hand it is about buying in again.
-        Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),
+        // Without a decision in the hand it is about something to say, or about buying in again.
+        // Whoever has folded or put everything in keeps that mark. Beside the talk stands who looks
+        // for words, and on the sheet who has to buy in.
+        Some(State::Thinking) if !deciding && !is_out(member) => {
+            Some(("Thinking", GREY_LILAC, NAVY))
+        }
         _ => None,
     };
     match tag {
@@ -210,11 +222,10 @@ fn rival(
         ),
     }
 
-    for (index, Vec2 { x, y }) in place.cards.into_iter().enumerate() {
-        if let Some(cards) = member.revealed_cards {
-            let edge = playing(won.five_of(place.seat), cards[index], (3.0, 6.0), 14.0);
-            paint::card(parent, art, x, y, &paint::SHOWN, cards[index], edge);
-        } else if member.holds_concealed_cards && member.status != Status::Folded {
+    if member.revealed_cards.is_some() {
+        revealed(parent, art, member, place, won);
+    } else if member.holds_concealed_cards && member.status != Status::Folded {
+        for Vec2 { x, y } in place.cards {
             picture(parent, at(x, y, 90.0, 126.0), art.card_back.clone());
         }
     }
@@ -243,8 +254,26 @@ fn rival(
     }
 }
 
-/// The tag on a plate: folded, all-in, or whose decision it is. A member who has won or got
-/// chips back since going all-in has chips again, and is no longer marked.
+/// The cards that a rival has shown.
+fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won: &Won) {
+    let cards = member.revealed_cards.into_iter().flatten();
+    for (card, Vec2 { x, y }) in cards.zip(place.cards) {
+        let edge = playing(won.five_of(place.seat), card, (3.0, 6.0), 14.0);
+        paint::card(parent, art, x, y, &paint::SHOWN, card, edge);
+    }
+}
+
+/// Whether somebody has folded or has no chips left to play with. A member who has won or got chips
+/// back since going all-in has chips again.
+fn is_out(member: &Member) -> bool {
+    match member.status {
+        Status::Folded => true,
+        Status::AllIn => member.stack == 0,
+        Status::In => false,
+    }
+}
+
+/// The tag on a plate: folded, all-in, or whose decision it is.
 fn mark(
     parent: &mut Parent,
     place: Vec2,
@@ -256,8 +285,8 @@ fn mark(
 ) {
     let (text, fill, ink, spacing) = match member.status {
         Status::Folded => ("FOLDED", art::FOLDED, WHITE, 1.0),
-        Status::AllIn if member.stack > 0 => return,
-        Status::AllIn => ("ALL-IN", CORAL, WHITE, 1.0),
+        Status::AllIn if is_out(member) => ("ALL-IN", CORAL, WHITE, 1.0),
+        Status::AllIn => return,
         Status::In if deciding => (decides, fill, ink, 0.0),
         Status::In => return,
     };
@@ -373,15 +402,25 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     if view.settlement.is_some() {
         return;
     }
+    // More than one pot is named beside the label. Two lines of them begin higher, for Dorn's cards
+    // leave no room at the right and the number of chips none below.
+    let small = set(24.0, 600, MINT);
+    let pots = say::pots(view).unwrap_or_default();
+    let higher = small.line * pots.matches('\n').count() as f32;
     let label = set(30.0, 900, MINT).spaced(3.0);
-    words(parent, 2060.0, 1176.0, label, "POT");
+    words(parent, 2060.0, 1176.0 - higher, label, "POT");
+    if !pots.is_empty() {
+        words(parent, 2150.0, 1181.0 - higher, small, pots);
+    }
     let total = view.pot.total();
     paint::pot_chips(parent, art, total);
-    number(parent, 2242.0, 1220.0, 92.0, total);
-    let small = set(24.0, 600, MINT);
-    if let Some(pots) = say::pots(view) {
-        words(parent, 2150.0, 1181.0, small, pots);
-    }
+    // Four figures as large would reach the public history.
+    let (size, lower) = if total < 1000 {
+        (92.0, 0.0)
+    } else {
+        (72.0, 13.0)
+    };
+    number(parent, 2242.0, 1220.0 + lower, size, total);
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
         words(parent, 2060.0, 1404.0, small, unmatched);

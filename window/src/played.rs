@@ -22,7 +22,9 @@ use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
 use bevy::text::{EditableText, TextEdit, TextElement};
 use bevy::ui::UiGlobalTransform;
-use bevy::window::{CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowEvent};
+use bevy::window::{
+    CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowCloseRequested, WindowEvent,
+};
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 use staged_hand::{Next, StagedHand};
@@ -75,6 +77,7 @@ impl Played {
         let now = self.app.world().resource::<Clock>().now();
         let due = self.table().due().expect("something is due");
         self.later(due.saturating_sub(now));
+        assert_ne!(self.table().due(), Some(due), "it is still due");
     }
 
     fn at(table: Table) -> Self {
@@ -268,6 +271,7 @@ impl Played {
                 WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
                 WindowEvent::MouseWheel(it) => drop(world.write_message(it)),
                 WindowEvent::Ime(it) => drop(world.write_message(it)),
+                WindowEvent::WindowCloseRequested(it) => drop(world.write_message(it)),
                 other => panic!("the tests send no {other:?}"),
             }
             world.write_message(event);
@@ -301,6 +305,16 @@ impl Played {
 
     // ---- What a player does ----
 
+    /// Closes the window by its title bar.
+    pub fn asks_to_close(&mut self) {
+        let asks = WindowCloseRequested {
+            window: self.window,
+        };
+        self.coming.push(WindowEvent::WindowCloseRequested(asks));
+        self.next();
+        self.later(crate::JUST_NOW);
+    }
+
     /// Leaves `words` in a field and the keyboard with it.
     pub fn fill(&mut self, field: &str, words: &str) {
         let world = self.app.world_mut();
@@ -320,6 +334,7 @@ impl Played {
         self.app.world_mut().resource_mut::<InputFocus>().clear();
     }
 
+    /// A click on this action, which has to be taken.
     pub fn act(&mut self, action: Action) {
         let control = match action {
             Action::Fold => "fold",
@@ -332,14 +347,19 @@ impl Played {
             self.fill("amount", &to.to_string());
             self.next();
         }
+        let before = self.table().live_view().moment;
         self.click(control);
         self.next();
+        assert_ne!(self.table().live_view().moment, before, "{action:?}");
     }
 
-    /// A click on Next.
+    /// A click on Next, which has to go on.
     pub fn read(&mut self) {
+        let shown = self.table().shown();
         self.click("next");
         self.next();
+        let now = self.table().shown();
+        assert!(shown.is_none() || now != shown, "{shown:?} is still there");
     }
 
     /// Clicks Continue, one a frame, until A decides or the hand is over.
@@ -385,9 +405,13 @@ impl Played {
     /// Every line of words on show, wherever it stands.
     pub fn words(&mut self) -> Vec<String> {
         let world = self.app.world_mut();
-        let mut texts = world.query_filtered::<(Entity, &InheritedVisibility), With<Text>>();
-        let seen = texts.iter(world).filter(|(_, seen)| seen.get());
-        let seen: Vec<Entity> = seen.map(|(text, _)| text).collect();
+        type Laid<'a> = (Entity, &'a ComputedNode, &'a InheritedVisibility);
+        let mut texts = world.query_filtered::<Laid, With<Text>>();
+        let on_show = |(_, node, seen): &(_, &ComputedNode, &InheritedVisibility)| {
+            seen.get() && node.size() != Vec2::ZERO
+        };
+        let seen = texts.iter(world).filter(on_show);
+        let seen: Vec<Entity> = seen.map(|(text, ..)| text).collect();
         let mut spans = SystemState::<TextUiReader>::new(world);
         let mut spans = spans.get_mut(world).expect("the texts");
         let whole = |text| {

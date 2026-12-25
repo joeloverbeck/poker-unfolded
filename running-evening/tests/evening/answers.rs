@@ -26,6 +26,8 @@ fn call(question: u32, seat: Seat) -> Answer {
         question,
         seat,
         reply: Reply::Act(Action::Call),
+        line: None,
+        afterwards: None,
     }
 }
 
@@ -75,7 +77,7 @@ fn an_answer_that_does_not_count_changes_nothing() {
     let wrong = cases.into_iter().filter_map(|(what, answer, expected)| {
         let (mut evening, mut seats) = asking_calla();
         let shown = evening.view().clone();
-        seats.coming.push((seconds(3.0), answer));
+        seats.coming.push((seconds(3.0), answer.clone()));
         for now in [3.0, 10.0] {
             evening.pass(seconds(now), &mut seats);
         }
@@ -108,7 +110,7 @@ fn an_answer_counts_once() {
         evening.pass(seconds(now), &mut seats);
     }
     let twice = (call(1, Seat::C), Refused::NotOpen);
-    assert_eq!(seats.refused, [twice, twice]);
+    assert_eq!(seats.refused, [twice.clone(), twice]);
     let actions = evening.view().history.iter();
     let actions = actions.filter(|event| matches!(event, Event::Acted { .. }));
     assert_eq!(actions.count(), 1);
@@ -158,9 +160,9 @@ fn three_refused_answers_make_a_member_doze_off() {
     let check = to(seats.last(), Reply::Act(Action::Check));
     let stray = call(0, Seat::C);
     for (at, answer, state) in [
-        (3.0, check, State::Thinking),
+        (3.0, check.clone(), State::Thinking),
         (4.0, stray, State::Thinking),
-        (5.0, check, State::Thinking),
+        (5.0, check.clone(), State::Thinking),
         (6.0, call(1, Seat::B), State::Thinking),
         (7.0, check, State::DozedOff),
     ] {

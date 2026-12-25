@@ -193,8 +193,11 @@ pub fn dorn_speaks_while_you_decide_at_88(desk: &mut Desk) {
     let bet = desk.press(&sized, "bet");
     bet.expect("You bet 80.");
     assert_eq!(bet.control("balloon"), None, "the bet answers Bram");
-    in_table_talk(&bet, "Bram Nothing left for me to do now but watch.");
+    // Issue #88: Table Talk "keeps its place when a line arrives". The owner has scrolled it up.
+    in_table_talk(&bet, "Bram All of it, then.");
     desk.keep(&bet, "the-bet-answers-bram");
+    let end = desk.wheel(&bet, "table talk", true, 20);
+    in_table_talk(&end, "Bram Nothing left for me to do now but watch.");
 }
 
 /// A fresh press of Space reads one sentence. One that is held, modified, composed or typed in

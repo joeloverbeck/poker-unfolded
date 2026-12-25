@@ -3,7 +3,9 @@
 //! file that `--report` names, after each change of its layout, and never without that option. Its
 //! first lines number the change, and say how much input the window has handled, where the pointer
 //! is and whether the window has the keyboard. So input that changes nothing on show changes the
-//! report too, and no report comes twice.
+//! report too, and no report comes twice. Where the clock stands still until the test moves it,
+//! they also say which time it shows and when the evening goes on by itself next, in milliseconds
+//! since the window opened.
 //!
 //! The report comes before its picture. Once that is drawn, and the window has not asked to draw
 //! again, the same report is in a file beside it, whose name ends in `.drawn`. While the two
@@ -30,6 +32,9 @@ use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::{ExitSystems, RequestRedraw};
 
+use crate::by_itself::Clock;
+use crate::play::Table;
+
 /// A part of the window that a test names.
 #[derive(Component, Clone, Copy)]
 pub struct Control(pub &'static str);
@@ -51,6 +56,8 @@ struct Report {
     inputs: usize,
     /// Whether the window has asked to draw again after the layout at hand.
     again: bool,
+    /// The two lines of a clock that stands still, or nothing.
+    clock: String,
 }
 
 /// The schedule after `Last`, which is the last of Bevy's own before the frame is drawn.
@@ -64,6 +71,7 @@ pub fn add(app: &mut App, file: PathBuf) {
         changes: 0,
         inputs: 0,
         again: false,
+        clock: String::new(),
     });
     // After all that can ask to draw again. When the window loses the keyboard, Bevy lets go of the
     // keys that were held. It does that after `ExitSystems`, so those count in the next frame.
@@ -73,7 +81,7 @@ pub fn add(app: &mut App, file: PathBuf) {
     app.init_schedule(Reporting);
     let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
     order.insert_after(Last, Reporting);
-    app.add_systems(Reporting, write);
+    app.add_systems(Reporting, (read_the_clock, write).chain());
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);
@@ -116,6 +124,15 @@ fn count_input(
     report.again = again.read().count() > 0;
 }
 
+fn read_the_clock(mut report: ResMut<Report>, clock: Res<Clock>, table: Res<Table>) {
+    if clock.stands {
+        let next = table.due().map(|due| due.as_millis().to_string());
+        let next = next.unwrap_or_else(|| "never".to_owned());
+        let now = clock.now().as_millis();
+        report.clock = format!("clock\t0\t0\t0\t0\t{now}\nnext\t0\t0\t0\t0\t{next}\n");
+    }
+}
+
 fn write(
     mut report: ResMut<Report>,
     window: Single<&Window>,
@@ -137,9 +154,11 @@ fn write(
         pointer.y,
         if window.focused { "here" } else { "elsewhere" },
     );
+    found += &report.clock;
     let mut shown = Vec::new();
     let mut line = |kind: &str, (node, place, visible, clip, order): Laid, words: &str| {
-        let size = node.size();
+        // The picture between hands is drawn smaller than it is laid out.
+        let size = node.size() * place.to_scale_angle_translation().0;
         // What has scrolled out of its panel, or lies under a sheet, is laid out and not seen.
         let middle = place.translation;
         let cut = clip.is_some_and(|panels| !panels.contains_point(middle));

@@ -1,7 +1,8 @@
-//! The keyboard at the table: Space, the reply field, and which field has the keyboard.
+//! The keyboard at the table and on the sheet between hands: Space, the reply field, and which
+//! field has the keyboard.
 //!
-//! One fresh, unmodified press of Space reads the waiting sentence, as a click on Next does. It
-//! does so only while the table itself has the keyboard: not while a field is being typed in or
+//! One fresh, unmodified press of Space reads the waiting line, as a click on Next does. It
+//! does so only while no field has the keyboard: not while a field is being typed in or
 //! composed, nor under Help or a pause. A press counts once. Holding the key, its repeats and a
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
@@ -21,26 +22,68 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle};
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
+use running_evening::LONGEST_LINE;
 
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, GREY_LILAC, WHITE};
-use crate::paint::{Parent, at, set};
+use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::report::Control;
 use crate::scrolling;
-use crate::talk::Talk;
+use crate::talk::{self, NotSaid, Talk};
 
-/// Where the reply is typed, in the still's field.
-const REPLY: (f32, f32, f32, f32) = (1442.0, 1651.0, 540.0, 34.0);
-
-/// The reply field.
+/// The reply field, and where it stands.
 #[derive(Component)]
-struct Reply;
+pub struct Reply(Place);
+
+/// Where the owner can say something.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// In the still's field, on the near edge.
+    Table,
+    /// Under the talk between two hands.
+    Sheet,
+    /// While they look back, and once nobody is there to hear it. What the field holds waits out of
+    /// sight.
+    Nowhere,
+}
+
+impl Place {
+    fn at(table: &Table) -> Self {
+        match table.at_the_sheet() {
+            _ if table.looking_back().is_some() || table.has_ended() => Place::Nowhere,
+            true => Place::Sheet,
+            false => Place::Table,
+        }
+    }
+
+    /// Its left edge, top and width, and the type of what is typed there.
+    fn looks(self) -> (f32, f32, f32, Type) {
+        match self {
+            Place::Sheet => (1872.0, 1247.0, 1078.0, set(32.0, 600, WHITE).line(44.0)),
+            Place::Table | Place::Nowhere => {
+                (1442.0, 1651.0, 540.0, set(25.0, 600, WHITE).line(34.0))
+            }
+        }
+    }
+
+    /// Its box, which has no size while it is nowhere.
+    fn node(self, shows: bool) -> Node {
+        let (x, y, width, set) = self.looks();
+        Node {
+            display: match shows && self != Place::Nowhere {
+                true => Display::Flex,
+                false => Display::None,
+            },
+            ..at(x, y, width, set.line)
+        }
+    }
+}
 
 /// What the reply field says while it is empty.
 #[derive(Component)]
-struct Placeholder;
+pub struct Placeholder;
 
 /// Enter was pressed in the reply field, and what it holds is not handled yet: this frame still
 /// puts the last keys typed into it.
@@ -79,28 +122,27 @@ pub fn add(app: &mut App) {
 /// The reply field and the words it shows while it is empty. They outlive every redrawing of the
 /// table, so that typing is never cut off.
 pub fn reply_field(parent: &mut Parent) {
-    let (x, y, width, height) = REPLY;
-    let placeholder = set(25.0, 600, GREY_LILAC).line(height);
+    let place = Place::Table;
+    let (.., typed) = place.looks();
     parent.spawn((
-        at(x, y, width, height),
+        place.node(true),
         Text::new("Say something to the table\u{2026}"),
         TextLayout::no_wrap(),
-        placeholder.font(),
+        quiet(typed).font(),
         Pickable::IGNORE,
         Placeholder,
     ));
-    let typed = set(25.0, 600, WHITE).line(height);
     parent
         .spawn((
-            at(x, y, width, height),
-            Reply,
+            place.node(true),
+            Reply(place),
             Control("reply"),
             TextInput,
             // With this a press on the field gives it the keyboard. A press elsewhere takes it
             // away.
             TabIndex(0),
             EditableText {
-                max_characters: Some(140),
+                max_characters: Some(LONGEST_LINE),
                 // The window sleeps between events, so a caret that blinks would stop anywhere.
                 cursor_blink_period: Duration::MAX,
                 ..default()
@@ -115,6 +157,34 @@ pub fn reply_field(parent: &mut Parent) {
         .observe(enter);
 }
 
+fn quiet(typed: Type) -> Type {
+    Type {
+        colour: GREY_LILAC,
+        ..typed
+    }
+}
+
+/// Puts the field where the owner now is, with all that it holds.
+pub fn put_the_field(
+    table: Res<Table>,
+    field: Single<(Entity, &EditableText, &mut Node, &mut Reply), Without<Placeholder>>,
+    placeholder: Single<(Entity, &mut Node), With<Placeholder>>,
+    mut commands: Commands,
+) {
+    let place = Place::at(&table);
+    let (field, text, mut node, mut reply) = field.into_inner();
+    if reply.0 == place {
+        return;
+    }
+    reply.0 = place;
+    *node = place.node(true);
+    let (.., typed) = place.looks();
+    commands.entity(field).insert(typed.font());
+    let (placeholder, mut node) = placeholder.into_inner();
+    *node = place.node(text.value().to_string().is_empty());
+    commands.entity(placeholder).insert(quiet(typed).font());
+}
+
 fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyOnItsWay>) {
     let input = &pressed.input;
     if input.logical_key == Key::Enter && input.state == ButtonState::Pressed && !input.repeat {
@@ -122,60 +192,73 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyO
     }
 }
 
+/// What the owner is writing.
+#[derive(Default)]
+pub struct Writing {
+    words: String,
+    /// The line that was on show when they began. One that comes later is not answered by it.
+    began_at: u32,
+}
+
 /// Sends what the reply field holds, once its edits are in: only as text in Table Talk. Talk that
 /// came in the same frame has waited for it and is heard in the next, whether or not there was
 /// anything to send. It also shows the field's placeholder while the field is empty.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,
-    table: Res<Table>,
+    mut table: ResMut<Table>,
     mut talk: ResMut<Talk>,
-    mut reply: Single<&mut EditableText, With<Reply>>,
-    mut placeholder: Single<&mut Node, (With<Placeholder>, Without<Reply>)>,
-    mut field: Single<&mut Node, (With<Reply>, Without<Placeholder>)>,
+    mut writing: Local<Writing>,
+    reply: Single<(&mut EditableText, &Reply)>,
+    mut placeholder: Single<&mut Node, With<Placeholder>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let looking_back = table.looking_back().is_some();
+    let (mut field, reply) = reply.into_inner();
+    if field.is_changed() {
+        let words = field.value().to_string();
+        if writing.words.is_empty() {
+            writing.began_at = talk.seen().line;
+        }
+        // Why something was not said is no longer on show once it reads otherwise.
+        if talk.not_said.as_ref().is_some_and(|it| it.words != words) {
+            talk.not_said = None;
+            redraw.write(RequestRedraw);
+        }
+        writing.words = words;
+    }
     if on_its_way.0 {
         on_its_way.0 = false;
         redraw.write(RequestRedraw);
-        let typed = reply.value().to_string();
-        let words = typed.trim();
-        if !table.frozen() && !reply.is_composing() && !words.is_empty() {
-            talk.reply(words);
-            reply.editor_mut().set_text("");
+        let words = writing.words.trim();
+        let sends = !table.frozen() && reply.0 != Place::Nowhere;
+        if sends && !field.is_composing() && !words.is_empty() {
+            match talk::reply(&mut table, &mut talk, words, writing.began_at) {
+                Ok(()) => {
+                    field.editor_mut().set_text("");
+                    writing.words.clear();
+                }
+                Err(why) => {
+                    talk.not_said = Some(NotSaid {
+                        words: writing.words.clone(),
+                        why: poker_words::not_said(why),
+                    });
+                }
+            }
         }
     }
-    // While the owner looks back the field and what it holds wait out of sight.
-    let shown = if looking_back {
-        Display::None
-    } else {
-        Display::Flex
-    };
-    if field.display != shown {
-        field.display = shown;
+    let display = reply.0.node(writing.words.is_empty()).display;
+    if placeholder.display != display {
+        placeholder.display = display;
         redraw.write(RequestRedraw);
-    }
-    if reply.is_changed() || table.is_changed() {
-        let empty = reply.value().to_string().is_empty();
-        let display = if empty && !looking_back {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if placeholder.display != display {
-            placeholder.display = display;
-            redraw.write(RequestRedraw);
-        }
     }
 }
 
-/// Reads the waiting sentence on a fresh press of Space at the table. A press counts for the
+/// Reads the waiting line on a fresh press of Space. A press counts for the
 /// sentence that was on show when it came, as one on Next does. A slow frame can hold two presses,
 /// and the second then reads nothing.
 fn space(
     mut keys: MessageReader<Keyed>,
     mut key: Local<SpaceKey>,
-    table: Res<Table>,
+    mut table: ResMut<Table>,
     mut talk: ResMut<Talk>,
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
@@ -202,16 +285,18 @@ fn space(
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let at_the_table = !table.frozen() && !field && !composing;
-        if fresh && !made_up && !composed && !modified && at_the_table && talk.waits() {
+        let in_reach = !table.frozen() && !field && !composing;
+        let waits = in_reach && talk::waits(&table, &talk);
+        if fresh && !made_up && !composed && !modified && waits {
             let seen = talk.seen();
-            talk.read(seen);
+            talk::read(&mut table, &mut talk, seen);
         }
     }
 }
 
-/// Help, a pause, a look back, or an amount field that is put away take the keyboard from any
-/// field.
+/// Help, a pause, a look back, the question before the end, the end itself, or an amount field that
+/// is put away take the keyboard from any field. The way to the sheet is a press elsewhere, which
+/// does so too.
 pub fn keep_focus(
     table: Res<Table>,
     amount: Single<Entity, With<Amount>>,
@@ -221,7 +306,7 @@ pub fn keep_focus(
         return;
     }
     let on_amount = focus.get() == Some(*amount);
-    if table.frozen() || (on_amount && table.wager().is_none()) {
+    if table.frozen() || table.has_ended() || (on_amount && table.wager().is_none()) {
         focus.clear();
     }
 }
