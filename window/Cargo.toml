@@ -11,6 +11,7 @@ default-run = "poker-window"
 
 [dependencies]
 poker-unfolded = { path = ".." }
+running-evening = { path = "../running-evening" }
 staged-hand = { path = "../staged-hand" }
 # The sentences, which are tested without the window.
 poker-words = { path = "../words" }
@@ -24,10 +25,10 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 # only by winit's synthetic key events, which Bevy passes on in winit's own types.
 winit = { version = "=0.30.13", default-features = false }
 
-# The same window on other staged hands, which the native test opens by name. Nobody plays it.
+# The same window on other tables, which the native test opens by name. Nobody plays there.
 [[bin]]
-name = "other-staged-hands"
-path = "tests/native/other_staged_hands.rs"
+name = "other-tables"
+path = "tests/native/other_tables.rs"
 test = false
 doc = false
 

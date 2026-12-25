@@ -1,26 +1,70 @@
-//! What the owner can do at the window, and what they have on show. The staged hand and the
-//! game behind it decide what follows.
+//! What the owner can do at the window, and what they have on show. The staged hand or the running
+//! evening, and the game behind both, decide what follows.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bevy::prelude::*;
 use poker_unfolded::{
-    Action, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal, Seat, Sizes, View,
+    Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal,
+    Seat, Seed, Sizes, View,
 };
 use poker_words as words;
+use running_evening::{RunningEvening, Seats, State, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
+
+use crate::scrolling::LongText;
 
 use crate::report::Control;
 
 /// Deals the staged hand afresh, from the opening stacks and blinds.
 pub type Deal = Arc<dyn Fn() -> StagedHand + Send + Sync>;
 
+/// An evening for the window to run, with whoever plays the members.
+pub struct Underway {
+    pub evening: RunningEvening,
+    pub seats: Box<dyn Seats + Send + Sync>,
+    /// Gives the seed that shuffles the next hand, or nothing if it could not get one.
+    pub seeds: Box<dyn FnMut() -> Option<Seed> + Send + Sync>,
+    pub label: Label,
+}
+
+/// What the top of the window says the play is, so that nobody takes it for something else.
+#[derive(Clone, Copy)]
+pub struct Label {
+    pub pill: &'static str,
+    pub line: &'static str,
+}
+
+const STAGED: Label = Label {
+    pill: "Staged hand",
+    line: "the cards and the others\u{2019} answers are prepared",
+};
+
+/// What is played at the table.
+enum Play {
+    /// The staged hand. Each public event waits for the owner to continue.
+    Staged { hand: Box<StagedHand>, deal: Deal },
+    /// An evening. Its events come on show by themselves.
+    Evening(Box<Underway>),
+}
+
+/// What the owner can do once the hand is over, beside leaving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Afterwards {
+    /// The staged hand once more.
+    PlayAgain,
+    /// The next hand after the one with this number.
+    Deal { after: u32 },
+    /// So many chips after losing everything in the hand with this number.
+    BuyIn { after: u32, chips: Chips },
+}
+
 /// The hand on show and everything the owner has set beside it.
 #[derive(Resource)]
 pub struct Table {
-    hand: StagedHand,
-    deal: Deal,
+    play: Play,
     /// Which try at the hand this is, counted from 0. Playing again starts the next.
     pub tries: u32,
     /// An earlier moment on show instead of the live one, read-only.
@@ -46,14 +90,15 @@ pub struct Table {
     pub paused: bool,
 }
 
-/// Where the owner is reading: how far the public history and Help's left column are scrolled
-/// down, and which of Help's examples is on show.
+/// Where the owner is reading: how far the public history and each column are scrolled down, and
+/// which of Help's examples is on show.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     pub history: f32,
     /// Which of Help's examples is on show, counted from the first.
     pub example: usize,
-    pub help: f32,
+    help: f32,
+    settled: f32,
 }
 
 impl Reading {
@@ -62,11 +107,27 @@ impl Reading {
         history: THE_END,
         example: 0,
         help: 0.0,
+        settled: 0.0,
     };
+
+    pub fn place(&self, column: LongText) -> f32 {
+        match column {
+            LongText::Help => self.help,
+            LongText::Settled => self.settled,
+        }
+    }
+
+    pub fn place_mut(&mut self, column: LongText) -> &mut f32 {
+        match column {
+            LongText::Help => &mut self.help,
+            LongText::Settled => &mut self.settled,
+        }
+    }
 }
 
-/// Past the end of any history. The layout brings it back to the end.
-const THE_END: f32 = 100_000.0;
+/// Past the end of any history. The layout brings it back to the end, and keeps it there when
+/// the history grows.
+pub const THE_END: f32 = 100_000.0;
 
 /// What a control does when it is pressed. An action carries the decision it was drawn for,
 /// so a press that comes late answers no other decision.
@@ -98,11 +159,23 @@ pub enum Press {
     Later,
     /// Shows the live moment again, as it was left.
     BackToNow,
-    /// Leaves once the hand is over, or now if it is. Before then a second press changes the
-    /// owner's mind.
+    /// Says that the owner leaves once this hand is over, or takes that back.
+    LeaveAfter {
+        hand: u32,
+    },
+    /// Leaves now that the hand is over. It is another press than the one before the end,
+    /// so none that was meant for that one leaves.
     Leave,
     /// Deals the same hand afresh, once it is over.
     PlayAgain,
+    /// Deals the next hand of the evening after the one with this number.
+    Deal {
+        after: u32,
+    },
+    /// Buys in again after the hand with this number.
+    BuyIn {
+        after: u32,
+    },
     /// Reads the waiting sentence into Table Talk, if it is still the one counted here. Table
     /// Talk does it, while the table is in reach.
     Next(u32),
@@ -146,11 +219,20 @@ impl Wager {
 impl Table {
     /// The table with the first try at the hand that `deal` deals.
     pub fn with(deal: Deal) -> Self {
-        let hand = deal();
+        let hand = Box::new(deal());
+        Self::showing(Help::of(hand.view()), Play::Staged { hand, deal })
+    }
+
+    /// The table with this evening.
+    pub fn at(underway: Underway) -> Self {
+        let help = Help::of(underway.evening.view());
+        Self::showing(help, Play::Evening(Box::new(underway)))
+    }
+
+    fn showing(help: Help, play: Play) -> Self {
         Table {
-            help: Help::of(hand.view()),
-            hand,
-            deal,
+            help,
+            play,
             tries: 0,
             looking_back: None,
             reading_now: None,
@@ -173,12 +255,99 @@ impl Table {
 
     /// The moment on show: the live one, or the earlier one the owner is looking back at.
     pub fn view(&self) -> &View {
-        self.looking_back.as_ref().unwrap_or(self.hand.view())
+        self.looking_back.as_ref().unwrap_or(self.live_view())
     }
 
     /// The live moment, whatever is on show.
     pub fn live_view(&self) -> &View {
-        self.hand.view()
+        match &self.play {
+            Play::Staged { hand, .. } => hand.view(),
+            Play::Evening(it) => it.evening.view(),
+        }
+    }
+
+    /// What the owner knew at an earlier moment of the hand on show.
+    fn view_then(&self, moment: Moment) -> Option<View> {
+        match &self.play {
+            Play::Staged { hand, .. } => hand.view_then(moment),
+            Play::Evening(it) => it.evening.view_then(moment),
+        }
+    }
+
+    /// Whether public events come on show by themselves, as in an evening. In the staged hand
+    /// each one waits for the owner.
+    pub fn runs_by_itself(&self) -> bool {
+        matches!(self.play, Play::Evening(_))
+    }
+
+    pub fn label(&self) -> Label {
+        match &self.play {
+            Play::Staged { .. } => STAGED,
+            Play::Evening(it) => it.label,
+        }
+    }
+
+    /// Lets the evening run on up to `now`, unless the table is out of reach. Says whether
+    /// that changed anything on show.
+    pub fn pass(&mut self, now: Duration) -> bool {
+        let frozen = self.frozen();
+        let Play::Evening(it) = &mut self.play else {
+            return false;
+        };
+        let shows = |evening: &RunningEvening| {
+            let waits_for = (evening.waits_for(), evening.can_leave());
+            (evening.view().moment, waits_for)
+        };
+        let before = shows(&it.evening);
+        it.evening.hold(frozen);
+        it.evening.pass(now, &mut *it.seats);
+        let after = shows(&it.evening);
+        if after.0 != before.0 {
+            self.came_on_show();
+        }
+        // What only the table shows is drawn once it is in reach again.
+        after != before && !frozen
+    }
+
+    /// When the evening goes on by itself, if nothing else happens before.
+    pub fn due(&self) -> Option<Duration> {
+        match &self.play {
+            Play::Staged { .. } => None,
+            Play::Evening(it) => it.evening.due(&*it.seats),
+        }
+    }
+
+    /// The member whose answer the live moment waits for, and how it is with them.
+    pub fn waits_for(&self) -> Option<(Seat, State)> {
+        let Play::Evening(it) = &self.play else {
+            return None;
+        };
+        match it.evening.waits_for() {
+            WaitsFor::Answer(seat, state) if self.looking_back.is_none() => Some((seat, state)),
+            _ => None,
+        }
+    }
+
+    /// What the owner can do now that the hand is over. Nothing while it is not, or while a
+    /// member still has to answer.
+    pub fn afterwards(&self) -> Option<Afterwards> {
+        let view = self.live_view();
+        let after = view.moment.hand;
+        match &self.play {
+            _ if self.leaving => None,
+            Play::Staged { hand, .. } => {
+                (hand.next() == Next::HandOver).then_some(Afterwards::PlayAgain)
+            }
+            Play::Evening(it) => match it.evening.waits_for() {
+                _ if self.looking_back.is_some() => None,
+                WaitsFor::Deal => Some(Afterwards::Deal { after }),
+                WaitsFor::YourBuyIn => match view.choices_between_hands.as_ref()?.rebuy {
+                    Choice::Offered(chips) => Some(Afterwards::BuyIn { after, chips }),
+                    Choice::Closed(_) => None,
+                },
+                _ => None,
+            },
+        }
     }
 
     /// What the owner knew at each moment after `heard`, a moment of this try, in order and up to
@@ -187,7 +356,7 @@ impl Table {
         let live = self.live_view().moment;
         let next = heard.map_or(0, |heard| heard.position + 1);
         let moments = (next..=live.position).map(move |position| Moment { position, ..live });
-        moments.map(|moment| self.hand.view_then(moment).expect("a moment play came to"))
+        moments.map(|moment| self.view_then(moment).expect("a moment play came to"))
     }
 
     /// The earlier moment on show, while the owner looks back.
@@ -205,13 +374,30 @@ impl Table {
         match &self.looking_back {
             Some(then) if then.choices.is_some() => Next::YourDecision,
             Some(_) => Next::Continue,
-            None => self.hand.next(),
+            None => self.next_live(),
         }
     }
 
-    /// What the live moment waits for, whatever is on show.
+    /// What the live moment waits for, whatever is on show. In an evening that runs by itself,
+    /// what is said to continue needs no press.
     pub fn next_live(&self) -> Next {
-        self.hand.next()
+        match &self.play {
+            Play::Staged { hand, .. } => hand.next(),
+            Play::Evening(it) => match it.evening.waits_for() {
+                WaitsFor::YourDecision => Next::YourDecision,
+                _ if it.evening.view().settlement.is_some() => Next::HandOver,
+                _ => Next::Continue,
+            },
+        }
+    }
+
+    /// Whether the owner can leave now. In an evening the hand ends by itself, so that
+    /// comes a moment later than the end.
+    pub fn can_leave(&self) -> bool {
+        match &self.play {
+            Play::Staged { .. } => self.next_live() == Next::HandOver,
+            Play::Evening(it) => it.evening.can_leave(),
+        }
     }
 
     /// A decision on show, in this try.
@@ -228,7 +414,7 @@ impl Table {
             position: 0,
             ..self.live_view().moment
         };
-        let start = self.hand.view_then(start).expect("the start of the hand");
+        let start = self.view_then(start).expect("the start of the hand");
         let stacks = start.members.iter();
         stacks.map(|(seat, member)| (*seat, member.stack)).collect()
     }
@@ -281,7 +467,7 @@ impl Table {
         let (wager, _) = self.wager()?;
         let decision = self.view().decision?.moment;
         self.looking_back.is_none().then_some(())?;
-        Some(self.hand.preview(decision, wager.to(self.total()?)))
+        Some(self.preview_of(decision, wager.to(self.total()?)))
     }
 
     /// The total of a bet or a raise that Help works with: the one on show, or at an earlier
@@ -299,10 +485,20 @@ impl Table {
     pub fn then(&self, action: Action) -> Option<Preview> {
         let decision = self.choices().and(self.view().decision)?.moment;
         let preview = match self.looking_back {
-            Some(_) => self.hand.preview_then(decision, action),
-            None => self.hand.preview(decision, action),
+            Some(_) => match &self.play {
+                Play::Staged { hand, .. } => hand.preview_then(decision, action),
+                Play::Evening(it) => it.evening.preview_then(decision, action),
+            },
+            None => self.preview_of(decision, action),
         };
         preview.ok()
+    }
+
+    fn preview_of(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
+        match &self.play {
+            Play::Staged { hand, .. } => hand.preview(decision, action),
+            Play::Evening(it) => it.evening.preview(decision, action),
+        }
     }
 
     pub fn press(&mut self, press: Press) {
@@ -312,7 +508,12 @@ impl Table {
         // Nothing goes on, and nothing is placed or sized, while the table is out of reach.
         let plays = matches!(
             press,
-            Press::Continue | Press::Act { .. } | Press::Wager { .. } | Press::Amount(_)
+            Press::Continue
+                | Press::Act { .. }
+                | Press::Wager { .. }
+                | Press::Amount(_)
+                | Press::Deal { .. }
+                | Press::BuyIn { .. }
         );
         if self.frozen() && plays {
             return;
@@ -325,8 +526,10 @@ impl Table {
         }
         match press {
             Press::Continue => {
-                self.hand.go_on();
-                self.new_moment();
+                if let Play::Staged { hand, .. } = &mut self.play {
+                    hand.go_on();
+                    self.new_moment();
+                }
             }
             Press::Act { decision, action } => self.submit(decision.moment, action),
             Press::Wager { decision, wager } => {
@@ -358,12 +561,29 @@ impl Table {
                 self.reading = self.reading_now.take().unwrap_or(Reading::AFRESH);
                 self.help = Help::of(self.view());
             }
-            Press::Leave if self.next_live() == Next::HandOver => self.left = true,
-            Press::Leave => self.leaving = !self.leaving,
-            Press::PlayAgain if self.next_live() == Next::HandOver && !self.leaving => {
+            Press::LeaveAfter { hand }
+                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>
+            {
+                self.leaving = !self.leaving;
+            }
+            Press::Leave if self.can_leave() => self.left = true,
+            Press::PlayAgain if self.afterwards() == Some(Afterwards::PlayAgain) => {
                 self.play_again();
             }
-            Press::PlayAgain | Press::Next(_) => {}
+            Press::Deal { after } if self.afterwards() == Some(Afterwards::Deal { after }) => {
+                self.next_hand();
+            }
+            Press::BuyIn { after } if matches!(self.afterwards(), Some(Afterwards::BuyIn { after: now, .. }) if now == after) =>
+            {
+                self.buy_in(after);
+            }
+            // A press that comes late finds nothing to do.
+            Press::LeaveAfter { .. }
+            | Press::Leave
+            | Press::PlayAgain
+            | Press::Deal { .. }
+            | Press::BuyIn { .. }
+            | Press::Next(_) => {}
         }
     }
 
@@ -382,17 +602,42 @@ impl Table {
         if self.looking_back.is_none() {
             self.reading_now = Some(self.reading);
         }
-        self.looking_back = self.hand.view_then(moment);
+        self.looking_back = self.view_then(moment);
         self.shown_afresh();
     }
 
     /// The same hand dealt afresh, with nothing carried over from this try.
     pub fn play_again(&mut self) {
+        let Play::Staged { deal, .. } = &self.play else {
+            return;
+        };
         let tries = self.tries + 1;
         *self = Table {
             tries,
-            ..Table::with(self.deal.clone())
+            ..Table::with(deal.clone())
         };
+    }
+
+    fn next_hand(&mut self) {
+        let Play::Evening(it) = &mut self.play else {
+            return;
+        };
+        match (it.seeds)() {
+            Some(seed) => {
+                if it.evening.deal(seed) {
+                    self.new_moment();
+                }
+            }
+            None => self.refusal = Some(words::NOT_SHUFFLED.to_owned()),
+        }
+    }
+
+    fn buy_in(&mut self, after: u32) {
+        if let Play::Evening(it) = &mut self.play
+            && it.evening.choose(after, BetweenHands::Rebuy).is_ok()
+        {
+            self.came_on_show();
+        }
     }
 
     /// Another moment is on show: its Help, the history at its end, and Help at its top and
@@ -411,12 +656,29 @@ impl Table {
     /// Every press on an action comes here, one that is late, out of turn or closed included,
     /// and the game judges it. What it refuses changes only the line that says so.
     fn submit(&mut self, decision: Moment, action: Action) {
-        match self.hand.submit(decision, action) {
+        let judged = match &mut self.play {
+            Play::Staged { hand, .. } => hand.submit(decision, action),
+            Play::Evening(it) => it.evening.submit(decision, action),
+        };
+        match judged {
+            Ok(_) if self.runs_by_itself() => self.came_on_show(),
             Ok(_) => self.new_moment(),
             Err(refusal) => {
                 let said = words::not_placed(self.view(), decision, action, refusal);
                 self.refusal = Some(said);
             }
+        }
+    }
+
+    /// Another moment of the evening is on show, by itself or after a press of the owner's.
+    /// Where they are reading stays, and an amount starts afresh only at a decision of
+    /// theirs, which is new.
+    fn came_on_show(&mut self) {
+        self.help = Help::of(self.view());
+        self.refusal = None;
+        if let Some((_, sizes)) = self.wager() {
+            self.amount = sizes.least.total.to_string();
+            self.amount_set = true;
         }
     }
 

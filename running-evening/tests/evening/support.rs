@@ -1,0 +1,250 @@
+//! Members who answer as a test tells them, and the owner at seat A.
+
+use std::time::Duration;
+
+use poker_unfolded::{
+    Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
+};
+use running_evening::{Answer, Question, Refused, Reply, RunningEvening, Seats, WaitsFor};
+
+pub const YOU: Seat = Seat::A;
+
+pub fn seconds(seconds: f32) -> Duration {
+    Duration::from_millis((seconds * 1000.0) as u64)
+}
+
+pub fn names() -> [String; 4] {
+    ["You", "Bram", "Calla", "Dorn"].map(str::to_owned)
+}
+
+/// The seed of an evening whose first button is at this seat.
+pub fn evening_seed_for(button: Seat) -> Seed {
+    let mut numbers = (0..).filter(|number| {
+        let evening = Evening::live(names(), YOU, Seed::recorded(*number), Seed::recorded(0));
+        evening.view(YOU).expect("the owner is seated").button == button
+    });
+    Seed::recorded(numbers.next().expect("each seat comes up"))
+}
+
+/// A live evening with the button at this seat, whose first deck is shuffled from `deck`.
+pub fn evening(button: Seat, deck: u64) -> RunningEvening {
+    let (first_button, deck) = (evening_seed_for(button), Seed::recorded(deck));
+    RunningEvening::start(Evening::live(names(), YOU, first_button, deck), YOU)
+}
+
+/// The cards of the complete diagnostic deal in `docs/rules/worked-answers.md`. When all four go
+/// all-in for the same stack, B wins with three sixes.
+pub fn diagnostic_deal() -> StagedDeal {
+    let two = |cards: &str| {
+        let (first, second) = cards.split_once(' ').expect("two cards");
+        [first, second].map(|card| card.parse().expect("a card"))
+    };
+    StagedDeal {
+        private_cards: [
+            (Seat::A, two("A♣ 9♦")),
+            (Seat::B, two("6♥ 5♥")),
+            (Seat::C, two("A♦ 8♣")),
+            (Seat::D, two("7♣ 2♠")),
+        ]
+        .into(),
+        board: ["A♥", "J♠", "6♣", "K♦", "6♠"].map(|card| card.parse().expect("a card")),
+    }
+}
+
+/// An evening that starts with these cards, with 200 for everyone and the button at D.
+pub fn dealt(deal: StagedDeal) -> RunningEvening {
+    let table = StagedTable::for_a_new_evening(names(), YOU, Seat::D);
+    let evening = Evening::staged(table, deal).expect("a legal deal");
+    RunningEvening::start(evening, YOU)
+}
+
+/// How a scripted member answers, from their own view.
+pub type Plays = fn(&View) -> Reply;
+
+/// Three scripted members. Each answers after the same wait, and everything that reaches them is
+/// kept.
+pub struct Scripted {
+    /// `None` for members who never answer.
+    pub wait: Option<Duration>,
+    pub plays: Plays,
+    pub asked: Vec<Question>,
+    pub refused: Vec<(Answer, Refused)>,
+    pub withdrawn: Vec<u32>,
+    /// The answers on their way, by when they come. A test can add its own.
+    pub coming: Vec<(Duration, Answer)>,
+}
+
+impl Scripted {
+    pub fn new(wait: f32, plays: Plays) -> Self {
+        Scripted {
+            wait: Some(seconds(wait)),
+            plays,
+            asked: Vec::new(),
+            refused: Vec::new(),
+            withdrawn: Vec::new(),
+            coming: Vec::new(),
+        }
+    }
+
+    pub fn last(&self) -> &Question {
+        self.asked.last().expect("somebody has been asked")
+    }
+}
+
+impl Seats for Scripted {
+    fn ask(&mut self, question: &Question, now: Duration) {
+        let reply = (self.plays)(&question.view);
+        self.asked.push(question.clone());
+        if let Some(wait) = self.wait {
+            self.coming.push((now + wait, to(question, reply)));
+        }
+    }
+
+    fn withdraw(&mut self, question: u32) {
+        self.withdrawn.push(question);
+    }
+
+    fn answers(&mut self, now: Duration) -> Vec<Answer> {
+        let coming = std::mem::take(&mut self.coming);
+        let (come, coming): (Vec<_>, Vec<_>) = coming.into_iter().partition(|(at, _)| *at <= now);
+        self.coming = coming;
+        come.into_iter().map(|(_, answer)| answer).collect()
+    }
+
+    fn refuse(&mut self, answer: &Answer, why: Refused, _now: Duration) {
+        self.refused.push((*answer, why));
+    }
+
+    fn next_answer(&self) -> Option<Duration> {
+        self.coming.iter().map(|(at, _)| *at).min()
+    }
+}
+
+/// The answer to this question by the member it is for.
+pub fn to(question: &Question, reply: Reply) -> Answer {
+    Answer {
+        question: question.number,
+        seat: question.seat,
+        reply,
+    }
+}
+
+/// Checks when it is free and calls otherwise. Buys in again at zero.
+pub fn calls(view: &View) -> Reply {
+    match &view.choices {
+        Some(choices) if is_free(choices) => Reply::Act(Action::Check),
+        Some(_) => Reply::Act(Action::Call),
+        None => Reply::BetweenHands(BetweenHands::Rebuy),
+    }
+}
+
+/// Checks when it is free and folds otherwise. Buys in again at zero.
+pub fn folds(view: &View) -> Reply {
+    match &view.choices {
+        Some(choices) if is_free(choices) => Reply::Act(Action::Check),
+        Some(_) => Reply::Act(Action::Fold),
+        None => Reply::BetweenHands(BetweenHands::Rebuy),
+    }
+}
+
+/// Folds, calls, bets, raises and goes all-in by turns. What it does follows from the moment, the
+/// seat and the choices, which are all public. Buys in again at zero.
+pub fn varies(view: &View) -> Reply {
+    let Some(choices) = &view.choices else {
+        return Reply::BetweenHands(BetweenHands::Rebuy);
+    };
+    let turn = view.moment.hand as usize * 5 + view.moment.position * 3 + view.seat as usize;
+    let sizes = match (&choices.bet, &choices.raise) {
+        (Choice::Offered(sizes), _) => Some((sizes, false)),
+        (_, Choice::Offered(sizes)) => Some((sizes, true)),
+        _ => None,
+    };
+    let wager = |to, raises| match raises {
+        true => Action::Raise { to },
+        false => Action::Bet { to },
+    };
+    let action = match (turn % 11, sizes) {
+        (0 | 5, _) if !is_free(choices) => Action::Fold,
+        (2 | 7, Some((sizes, raises))) => wager(sizes.least.total, raises),
+        (9, Some((sizes, raises))) => wager(sizes.most.total, raises),
+        _ if is_free(choices) => Action::Check,
+        _ => Action::Call,
+    };
+    Reply::Act(action)
+}
+
+pub fn is_free(choices: &Choices) -> bool {
+    matches!(choices.check, Choice::Offered(_))
+}
+
+/// Does as this scripted member would, at the owner's decision on show.
+pub fn act(evening: &mut RunningEvening, plays: Plays) {
+    let decision = evening.view().decision.expect("a decision").moment;
+    let Reply::Act(action) = plays(evening.view()) else {
+        panic!("no action at {decision:?}");
+    };
+    evening.submit(decision, action).expect("a legal action");
+}
+
+/// Plays to the end of the hand, with the owner doing as this scripted member would. Gives each
+/// moment that came on show by itself.
+pub fn to_the_end(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    you: Plays,
+) -> Vec<(Duration, View)> {
+    let mut shown = until_you(evening, seats, now);
+    while evening.waits_for() == WaitsFor::YourDecision {
+        act(evening, you);
+        shown.extend(until_you(evening, seats, now));
+    }
+    shown
+}
+
+/// The owner buys in after the hand on show, and sees it.
+pub fn buy_in(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration) {
+    let hand = evening.view().moment.hand;
+    assert_eq!(evening.choose(hand, BetweenHands::Rebuy), Ok(200));
+    until_you(evening, seats, now);
+}
+
+/// Passes time in tenths of a second until `done`, for less than an hour.
+pub fn until(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    done: impl Fn(&RunningEvening, &Scripted) -> bool,
+) {
+    for _ in 0..20_000 {
+        evening.pass(*now, seats);
+        if done(evening, seats) {
+            return;
+        }
+        *now += Duration::from_millis(100);
+    }
+    panic!("it never came, at {:?}", evening.view().moment);
+}
+
+/// Passes time in tenths of a second until play waits for the owner. Gives each moment that came
+/// on show, and when.
+pub fn until_you(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+) -> Vec<(Duration, View)> {
+    let mut shown = Vec::new();
+    let mut last = evening.view().moment;
+    for _ in 0..20_000 {
+        evening.pass(*now, seats);
+        if evening.view().moment != last {
+            last = evening.view().moment;
+            shown.push((*now, evening.view().clone()));
+        }
+        match evening.waits_for() {
+            WaitsFor::Time | WaitsFor::Answer(..) => *now += Duration::from_millis(100),
+            _ => return shown,
+        }
+    }
+    panic!("play never came back to the owner, at {last:?}");
+}

@@ -27,7 +27,11 @@ fn manifests() -> Vec<PathBuf> {
 #[test]
 fn every_shared_package_and_the_patch_name_one_full_commit() {
     let named = manifests();
-    let expected = ["Cargo.toml", "window/Cargo.toml"];
+    let expected = [
+        "Cargo.toml",
+        "scripted-members/Cargo.toml",
+        "window/Cargo.toml",
+    ];
     assert_eq!(named, expected.map(Path::new), "the manifests that name it");
     let manifests: Vec<PathBuf> = named.iter().map(|path| root().join(path)).collect();
     match shared_pins::check_files(&manifests) {

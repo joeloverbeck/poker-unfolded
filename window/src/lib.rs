@@ -2,17 +2,27 @@
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
-//! poker. The modules follow what is on screen: [`table`] for the room, the members, the board
-//! and the public history, [`controls`] for the action area, [`talk`] for what is said and
-//! Table Talk, [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or
-//! playing again, and [`sheet`] for Help. [`play`] holds what the owner has set, and what each
-//! press does. [`arrivals`] gives each frame its presses, and [`keys`] holds Space, the reply field
-//! and the keyboard's focus. The native test has two of its own: [`report`] for what is on show,
-//! and [`orders`] for how the systems run.
+//! poker. It plays either the staged hand, where the owner continues from one public event to the
+//! next, or an evening, whose events come on show by themselves.
+//!
+//! The modules follow what is on screen: [`table`] for the room, the members, the board and the
+//! public history, [`controls`] for the action area, [`talk`] for what is said and Table Talk,
+//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or going on after
+//! a hand, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than shows.
+//! [`play`] holds what the owner has set, and what each press does. [`by_itself`] lets an evening
+//! run on, also while the window sleeps. [`arrivals`] gives each frame its presses, and [`keys`]
+//! holds Space, the reply field and the keyboard's focus. The native test has two of its own:
+//! [`report`] for what is on show, and [`orders`] for how the systems run.
 
+#[cfg(test)]
+#[path = "../tests/native/answers.rs"]
+mod answers;
 mod arrivals;
 mod art;
+mod by_itself;
 mod controls;
+#[cfg(test)]
+mod evenings;
 mod keys;
 mod leave;
 mod look_back;
@@ -25,6 +35,7 @@ mod play;
 #[cfg(test)]
 mod played;
 mod report;
+mod scrolling;
 mod sheet;
 mod table;
 mod talk;
@@ -34,7 +45,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::TerminalCtrlCHandlerPlugin;
-use bevy::camera::visibility::VisibilitySystems;
 use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::PickingSystems;
 use bevy::picking::hover::HoverMap;
@@ -47,20 +57,18 @@ use bevy::text::{
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
-use bevy::winit::{UpdateMode, WinitSettings};
 
 use arrivals::Arrivals;
 use art::{Art, GOLD};
+use by_itself::Clock;
 use paint::{STILL, at, set};
-pub use play::Deal;
+pub use play::{Deal, Label, Underway};
 use play::{Press, Table};
 use staged_hand::StagedHand;
 use talk::Talk;
 
-const USAGE: &str = "usage: poker-window [--report FILE]
-
-Opens the staged hand at The Side Pot. F11 changes between the full screen and a window with a
-title bar. --report writes what is on show to FILE after each change, and again to FILE.drawn once
+const OPTIONS: &str = "F11 changes between the full screen and a window with a title bar.
+--report writes what is on show to FILE after each change, and again to FILE.drawn once
 it is drawn, for the native test. It also ends the program if two systems use the same thing and
 nothing states their order.";
 
@@ -71,15 +79,22 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Self, String> {
+    /// Reads what `program` was started with. The error tells its usage, which says what it
+    /// `opens`.
+    pub fn parse(
+        program: &str,
+        opens: &str,
+        mut arguments: impl Iterator<Item = String>,
+    ) -> Result<Self, String> {
+        let usage = || format!("usage: {program} [--report FILE]\n\n{opens}\n{OPTIONS}");
         let mut options = Options::default();
         while let Some(argument) = arguments.next() {
             match (argument.as_str(), &options.report) {
                 ("--report", None) => {
-                    let file = arguments.next().ok_or(USAGE)?;
+                    let file = arguments.next().ok_or_else(usage)?;
                     options.report = Some(file.into());
                 }
-                _ => return Err(USAGE.to_owned()),
+                _ => return Err(usage()),
             }
         }
         Ok(options)
@@ -89,14 +104,20 @@ impl Options {
 /// Opens the window on the hand that `deal` deals, and plays it until the owner leaves or
 /// closes the window. Playing again deals it afresh.
 pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
+    open_on(options, Table::with(Arc::new(deal)))
+}
+
+/// Opens the window on an evening, and plays it hand after hand until the owner leaves or closes
+/// the window.
+pub fn run_evening(options: Options, underway: Underway) -> AppExit {
+    open_on(options, Table::at(underway))
+}
+
+fn open_on(options: Options, table: Table) -> AppExit {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(own_window()));
-    // Nothing moves by itself, so nothing is drawn until something happens to the window.
-    app.insert_resource(WinitSettings {
-        focused_mode: UpdateMode::reactive(Duration::MAX),
-        unfocused_mode: UpdateMode::reactive_low_power(Duration::MAX),
-    });
-    set_up(&mut app, Arc::new(deal));
+    set_up(&mut app, table);
+    by_itself::wake(&mut app);
     if let Some(file) = options.report {
         report::add(&mut app, file);
         app.add_plugins(orders::StatedOrders);
@@ -119,10 +140,11 @@ fn own_window() -> WindowPlugin {
 }
 
 /// Everything of the window's own, for an app that has Bevy's plugins.
-fn set_up(app: &mut App, deal: Deal) {
+fn set_up(app: &mut App, table: Table) {
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(app);
-    app.insert_resource(Table::with(deal));
+    app.insert_resource(table);
+    app.init_resource::<Clock>();
     app.init_resource::<Pressing>();
     app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
     app.add_observer(table::scroll);
@@ -132,8 +154,17 @@ fn set_up(app: &mut App, deal: Deal) {
         (
             (full_screen, fit).chain(),
             redrawn,
-            (afresh, talk::hear, draw, set_the_field, keys::keep_focus).chain(),
+            (
+                afresh,
+                by_itself::go_on,
+                talk::hear,
+                draw,
+                set_the_field,
+                keys::keep_focus,
+            )
+                .chain(),
             leave
+                .after(by_itself::go_on)
                 .before(set_the_field)
                 .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
         ),
@@ -144,20 +175,7 @@ fn set_up(app: &mut App, deal: Deal) {
     // Once the edits of the frame are in the field, and before Bevy lays out what stands in it.
     let typed = typed.after(EditableTextSystems);
     app.add_systems(PostUpdate, typed.before(UiSystems::PostLayout));
-    // Help's left column scrolls, and keeps its place while Help is drawn again.
-    app.add_observer(sheet::scroll);
-    app.add_systems(
-        PostUpdate,
-        (
-            sheet::keep_the_place.before(UiSystems::Layout),
-            (
-                sheet::laid_out,
-                sheet::show_the_scrollbar.after(VisibilitySystems::VisibilityPropagate),
-            )
-                .chain()
-                .after(UiSystems::Layout),
-        ),
-    );
+    scrolling::add(app);
 }
 
 /// What is redrawn whenever the table changes, under the amount field and over it.

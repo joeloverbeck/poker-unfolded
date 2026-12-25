@@ -244,13 +244,14 @@ impl Screen {
         let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
         // The public history and Table Talk scroll, so an entry can be cut by its panel's edge.
         let panels = [self.control("history"), self.control("table talk")];
-        // Help's column scrolls too. Only a line its edge cuts is spared, as what is cut is
-        // reported by its visible part, so every whole line in Help is still checked.
-        let column = self.control("your hand in help");
+        // Help's column scrolls too, and so does why the pots went where they did. Only a line that
+        // an edge cuts is spared, as what is cut is reported by its visible part, so every whole
+        // line there is still checked.
+        let columns = [self.control("your hand in help"), self.control("settled")];
         let cut = |line: &Shown| {
-            column.is_some_and(|it| {
+            columns.iter().flatten().any(|it| {
                 let (top, foot) = (line.area.y, line.area.y + line.area.height);
-                line.area.starts_in(&it) && (top <= it.y + 1.0 || foot >= it.y + it.height - 1.0)
+                line.area.starts_in(it) && (top <= it.y + 1.0 || foot >= it.y + it.height - 1.0)
             })
         };
         let scrolls =
@@ -400,9 +401,10 @@ impl Drop for Server {
     }
 }
 
-/// Puts the dead accent on a key that has nothing on it. The display's keyboard has no such key, and
-/// xdotool would then change the key map for each tap and change it back. A program that is held up
-/// meanwhile learns of the change too late, and takes the accent for a key without a meaning.
+/// Puts the dead accent on a key that has nothing on it. The display's keyboard has no such key,
+/// and xdotool would then change the key map for each tap and change it back. A program that is
+/// held up meanwhile learns of the change too late, and takes the accent for a key without a
+/// meaning.
 fn give_the_dead_key_a_place(display: &RustConnection) {
     const DEAD_ACUTE: u32 = 0xfe51;
     let (first, last) = (display.setup().min_keycode, display.setup().max_keycode);
@@ -458,11 +460,21 @@ impl Desk {
         Desk::with(program, journey, size)
     }
 
-    /// Opens the same window on another staged hand of `other_staged_hands.rs`.
-    pub fn open_on(hand: &str, journey: &'static str, size: Size) -> Self {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_other-staged-hands"));
-        program.arg(hand);
+    /// Opens the same window on another table of `other_tables.rs`.
+    pub fn open_on(table: &str, journey: &'static str, size: Size) -> Self {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_other-tables"));
+        program.arg(table);
         Desk::with(program, journey, size)
+    }
+
+    /// Opens the evening with scripted members, a program of a package of its own. Cargo builds
+    /// only the programs of this package for the test, so `scripts/check-window` has built that
+    /// one beside them.
+    pub fn open_scripted(journey: &'static str, size: Size) -> Self {
+        let ours = Path::new(env!("CARGO_BIN_EXE_poker-window"));
+        let program = ours.with_file_name("scripted-evening");
+        assert!(program.exists(), "build the package scripted-evening first");
+        Desk::with(Command::new(program), journey, size)
     }
 
     /// Starts `program` from a folder outside the checkout, on a display of its own, and makes
@@ -557,6 +569,22 @@ impl Desk {
             corner: (width, height),
             pictures: 0,
         });
+    }
+
+    /// Waits until the window draws nothing more, and says how many pictures have come by then. The
+    /// last one can come twice: the window draws once more when it sets how long it sleeps.
+    pub fn asleep(&mut self) -> u32 {
+        let started = Instant::now();
+        let mut pictures = self.arrived();
+        loop {
+            std::thread::sleep(Duration::from_millis(300));
+            let now = self.arrived();
+            if now == pictures {
+                return now;
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "it draws on");
+            pictures = now;
+        }
     }
 
     /// How many pictures of its size have reached the server by now.
@@ -736,6 +764,27 @@ impl Desk {
             };
             assert!(started.elapsed() < PATIENCE, "{undrawn:?} is not drawn");
             std::thread::sleep(AGAIN);
+        }
+    }
+
+    /// Sends the window nothing and waits until it shows these words by itself.
+    pub fn watch_for(&mut self, words: &str) -> Screen {
+        self.watch_for_one_of(&[words])
+    }
+
+    pub fn watch_for_one_of(&mut self, those: &[&str]) -> Screen {
+        let shows = |shown: &str| those.iter().any(|words| shown.contains(words));
+        let started = Instant::now();
+        loop {
+            self.wait_for(
+                started,
+                || shows(&self.read("report")).then_some(()),
+                || format!("none of {those:?} ever came: {}", self.read("report")),
+            );
+            let screen = self.look();
+            if screen.words().into_iter().any(shows) {
+                return screen;
+            }
         }
     }
 

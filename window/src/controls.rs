@@ -9,13 +9,15 @@
 use bevy::prelude::*;
 use poker_unfolded::{Action, Choice, Choices, Event, Status};
 use poker_words as say;
+use running_evening::State;
 use staged_hand::{Next, YOU};
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
-use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
+use crate::play::{Afterwards, Asked, Placed, Press, Table, Wager, pressed};
+use crate::scrolling::{self, LongText};
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
@@ -55,38 +57,75 @@ pub fn controls(parent: &mut Parent, table: &Table) {
 /// Whose decision it is, or what the hand waits for. Once it is over, where to go from here.
 fn situation(table: &Table) -> String {
     let view = table.view();
-    match (table.looking_back(), table.next()) {
-        (None, Next::HandOver) if table.leaving => {
+    if table.looking_back().is_some() {
+        return say::situation(view, table.next());
+    }
+    let over = table.next() == Next::HandOver;
+    match (table.waits_for(), table.afterwards()) {
+        (Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),
+        _ if !over => say::situation(view, table.next()),
+        _ if table.leaving && table.can_leave() => {
             "The hand is over. You are leaving: Leave is at the top right.".to_owned()
         }
-        (None, Next::HandOver) => {
+        (Some((seat, State::Thinking)), _) => say::may_buy_in(view, seat),
+        (None, Some(Afterwards::PlayAgain)) => {
             "The hand is over. Play again or leave, at the top right.".to_owned()
         }
-        _ => say::situation(view, table.next()),
+        (None, Some(Afterwards::Deal { .. })) => {
+            "The hand is over. Deal the next one or leave, at the top right.".to_owned()
+        }
+        (None, Some(Afterwards::BuyIn { .. })) => {
+            "You have no chips left. Buy in again or leave, at the top right.".to_owned()
+        }
+        // Something is still to come on show, or has just come: how the hand ended, or what
+        // a member or the owner did after it.
+        (None, None) => "The hand is over.".to_owned(),
     }
 }
 
-/// What the last public event settled: chips that went back, or a pot and why it went where
-/// it did.
-fn settling(view: &poker_unfolded::View) -> Option<String> {
-    match view.history.last()? {
-        Event::Returned(back) => Some(say::came_back(view, back)),
-        Event::PotAwarded(pot) => Some(say::awarded(view, pot)),
-        _ => None,
+/// What has been settled up to now, in order: chips that went back, and each pot with why it went
+/// where it did. That stays to be read while the members see to their chips for the next hand.
+fn settling(view: &poker_unfolded::View) -> Vec<String> {
+    let mut settled = Vec::new();
+    for event in &view.history {
+        match event {
+            Event::Returned(back) => settled.push(say::came_back(view, back)),
+            Event::PotAwarded(pot) => settled.push(say::awarded(view, pot)),
+            Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. } => {}
+            // Chips can also go back before the last cards come, and play goes on from there.
+            _ => settled.clear(),
+        }
     }
+    settled
 }
 
 // ---- While the owner decides nothing ----
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    if let Some(settled) = settling(view) {
-        let place = Node {
-            height: Val::Auto,
-            ..at(2068.0, 1500.0, 950.0, 0.0)
+    let settled = settling(view);
+    if !settled.is_empty() {
+        // Each "Continue" of the staged hand waits until one pot has been read. In an
+        // evening the next comes by itself, so all of them stay.
+        let from = match table.runs_by_itself() {
+            true => 0,
+            false => settled.len() - 1,
         };
-        let (set_, gold) = (set(26.0, 600, LILAC).line(34.0), set(26.0, 900, GOLD));
-        paragraph(parent, place, set_, gold, None, &settled);
+        let line = LongText::Settled.line();
+        let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
+        let bar = (3026.0, 1500.0, 12.0, 208.0);
+        // Six lines show, and a pot between three or four hands can need more.
+        let shows = (2068.0, 1500.0, 950.0, 208.0);
+        scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
+            for (index, one) in settled[from..].iter().enumerate() {
+                let whole = Node {
+                    flex_shrink: 0.0,
+                    margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
+                    ..default()
+                };
+                paragraph(column, whole, set_, gold, None, one);
+            }
+        });
         return;
     }
     let own = &view.members[&YOU];
@@ -121,9 +160,10 @@ fn watching(parent: &mut Parent, table: &Table) {
             ..at(x, 1504.0, 3030.0 - x, 0.0)
         };
         let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
-        let text = match looking_back {
-            true => done,
-            false => format!("{done} Continue to watch it."),
+        let text = match (looking_back, table.runs_by_itself()) {
+            (true, _) => done,
+            (false, true) => format!("{done} {}", by_itself(table)),
+            (false, false) => format!("{done} Continue to watch it."),
         };
         paragraph(parent, place, set_, gold, None, &text);
         return;
@@ -157,12 +197,28 @@ fn watching(parent: &mut Parent, table: &Table) {
             }
         }
     }
-    let text = match (looking_back, view.big_blind) {
-        (true, _) => LOOKING_BACK,
-        (false, Some(_)) => "This is not your decision. Continue to see what happens next.",
-        (false, None) => "Your choices open at your decision. Continue to see what happens next.",
+    if looking_back {
+        under(parent, LOOKING_BACK);
+        return;
+    }
+    let why = match view.big_blind {
+        Some(_) => "This is not your decision.",
+        None => "Your choices open at your decision.",
     };
-    under(parent, text);
+    let then = match table.runs_by_itself() {
+        true => by_itself(table),
+        false => "Continue to see what happens next.".to_owned(),
+    };
+    under(parent, &format!("{why} {then}"));
+}
+
+/// In an evening nothing has to be pressed to see what the others do. It stops only for a member
+/// who has stopped answering.
+fn by_itself(table: &Table) -> String {
+    match table.waits_for() {
+        Some((seat, State::DozedOff)) => say::play_waits(table.view(), seat),
+        _ => "Play goes on by itself.".to_owned(),
+    }
 }
 
 /// Under the buttons while the owner looks back at an earlier moment.

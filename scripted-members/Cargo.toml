@@ -1,0 +1,16 @@
+# Three members who play by a script, for judging the rhythm of an evening before anybody live sits
+# down. They are no opponents and no characters. Only the program `scripted-evening` uses them, and
+# it says on screen that they are scripted. The window's own program never does.
+[package]
+name = "scripted-members"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }
+running-evening = { path = "../running-evening" }
+# For how long each answer takes, and so that the same cards are not always played the same way.
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }

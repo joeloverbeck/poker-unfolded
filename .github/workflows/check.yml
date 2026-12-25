@@ -30,9 +30,10 @@ jobs:
       # The packages without a screen, on every platform. The window's Bevy stays out: its build
       # does not fit in this job's five minutes. scripts/check says so when it passes, and
       # scripts/check-window builds and tests the window on a developer's machine.
-      - name: Fetch what the game, the staged hand and the window's sentences are built and tested from
+      - name: Fetch what every package without a screen is built and tested from
         run: >
-          cargo tree --locked --package poker-unfolded --package staged-hand --package poker-words
+          cargo tree --locked --package poker-unfolded --package running-evening
+          --package scripted-members --package staged-hand --package poker-words
           --all-features --target all > /dev/null
       # Offline from here on, as the README promises of a fetched checkout.
       - run: scripts/check

@@ -201,8 +201,10 @@ fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
 /// While a reply is on its way, all of it waits for the next frame. The reply is handled at the
 /// end of this one, and until then the sentence that it answers is still on show: a new line
 /// would take the place of the one held behind it.
+///
+/// Only the staged hand has prepared lines. In an evening nobody says any of them.
 pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<ReplyOnItsWay>) {
-    if reply.0 {
+    if reply.0 || table.runs_by_itself() {
         return;
     }
     for view in table.since(talk.heard) {

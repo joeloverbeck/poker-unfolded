@@ -1,0 +1,77 @@
+//! What a scripted member does. The numbers are made up, on a scale from 0 to about 100.
+
+use poker_unfolded::{
+    Action, BetweenHands, Card, Category, Chips, Choice, Help, PlaceOnBoard, Sizes, View,
+};
+use running_evening::Reply;
+
+/// The answer of whoever sees this view. `chance` is a number below 100.
+pub fn reply(view: &View, chance: u32) -> Reply {
+    let Some(choices) = &view.choices else {
+        return Reply::BetweenHands(BetweenHands::Rebuy);
+    };
+    let liking = strength(view) + chance * 3 / 10;
+    let pot = view.pot.total();
+    let action = match (&choices.check, &choices.bet, &choices.raise) {
+        (Choice::Offered(_), Choice::Offered(sizes), _) if liking >= 75 => Action::Bet {
+            to: within(sizes, pot / 2 + pot * chance / 200),
+        },
+        (Choice::Offered(_), _, Choice::Offered(sizes)) if liking >= 85 => Action::Raise {
+            to: within(sizes, view.target * 3),
+        },
+        (Choice::Offered(_), ..) => Action::Check,
+        (_, _, Choice::Offered(sizes)) if liking >= 104 => Action::Raise {
+            to: sizes.most.total,
+        },
+        (_, _, Choice::Offered(sizes)) if liking >= 84 => Action::Raise {
+            to: within(sizes, view.target * 2 + pot / 2),
+        },
+        _ if liking >= price(view) => Action::Call,
+        _ => Action::Fold,
+    };
+    Reply::Act(action)
+}
+
+fn within(sizes: &Sizes, total: Chips) -> Chips {
+    total.clamp(sizes.least.total, sizes.most.total)
+}
+
+/// How much a member must like their hand to pay what is asked: more, the more it is against the
+/// pot.
+fn price(view: &View) -> u32 {
+    let own = &view.members[&view.seat];
+    let asked = view.target.saturating_sub(own.commitment).min(own.stack);
+    40 + 60 * asked / (view.pot.total() + asked).max(1)
+}
+
+fn strength(view: &View) -> u32 {
+    let help = Help::of(view);
+    let Some(made) = &help.made_hand else {
+        return view.private_cards.map_or(0, before_the_flop);
+    };
+    if made.board_alone {
+        return 20;
+    }
+    match made.best_five.category {
+        Category::HighCard => 22,
+        Category::OnePair => match made.matching_ranks.first().map(|it| it.place) {
+            Some(PlaceOnBoard::Highest | PlaceOnBoard::Above) => 62,
+            _ => 44,
+        },
+        Category::TwoPair => 74,
+        Category::ThreeOfAKind => 82,
+        _ => 92,
+    }
+}
+
+fn before_the_flop(cards: [Card; 2]) -> u32 {
+    // A two counts as 0 and an ace as 12.
+    let mut ranks = cards.map(|card| card.rank as u32);
+    ranks.sort_unstable();
+    let [low, high] = ranks;
+    let one_suit = if cards[0].suit == cards[1].suit { 5 } else { 0 };
+    match low == high {
+        true => 55 + 3 * high,
+        false => 24 + 2 * high + low + one_suit,
+    }
+}

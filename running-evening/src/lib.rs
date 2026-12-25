@@ -1,0 +1,20 @@
+//! One evening at The Side Pot as it runs, for the owner and three members who answer in their
+//! own time.
+//!
+//! [`RunningEvening`] holds the [`Evening`](poker_unfolded::Evening) and decides everything
+//! around it that is no rule of poker: whom to ask, when the next public event comes on show, and
+//! who has stopped answering. The owner sees one [`Moment`](poker_unfolded::Moment) at a time.
+//! Play goes on from what is on show, so the next member is asked only once the owner has seen
+//! everything before.
+//!
+//! A member is asked a [`Question`] and gives one [`Answer`]. Whoever plays the members stands
+//! behind [`Seats`], and nothing here can tell what they are. The game judges every action alike.
+//!
+//! It reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
+//! [`RunningEvening::due`] says when to call it next.
+
+mod evening;
+mod seats;
+
+pub use evening::{RunningEvening, State, WaitsFor};
+pub use seats::{Answer, Asks, Happened, Question, Refused, Reply, Seats};

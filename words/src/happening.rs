@@ -157,6 +157,31 @@ pub fn situation(view: &View, next: Next) -> String {
     to_match(view, seat)
 }
 
+/// A member who has stopped answering, at their decision or between hands.
+pub fn dozed_off(view: &View, seat: Seat) -> String {
+    let name = who(view, seat);
+    format!(
+        "{} has dozed off. The answer stays with {name}.",
+        capital(&name)
+    )
+}
+
+/// What follows from that.
+pub fn play_waits(view: &View, seat: Seat) -> String {
+    format!(
+        "Play waits for {}, and nobody answers for them.",
+        who(view, seat)
+    )
+}
+
+/// A member without a chip, who is asked whether they stay.
+pub fn may_buy_in(view: &View, seat: Seat) -> String {
+    format!(
+        "{} no chips left, and is thinking about buying in again.",
+        does(view, seat, "have")
+    )
+}
+
 /// What the hand waits for when it waits for nobody's decision.
 fn between(view: &View, next: Next) -> &'static str {
     let over = matches!(view.betting, Some(Betting::Over));

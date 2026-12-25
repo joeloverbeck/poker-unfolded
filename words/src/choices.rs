@@ -377,6 +377,10 @@ pub fn judged(view: &View, seat: Seat, refusal: Refusal) -> String {
 /// What the owner is told when the amount field holds no number.
 pub const NO_AMOUNT: &str = "Not placed. Type a whole number of chips. Nothing changed.";
 
+/// What the owner is told when the system gives no random number to shuffle with.
+pub const NOT_SHUFFLED: &str =
+    "Not dealt. This computer gave no random number to shuffle with. Try again.";
+
 /// What the owner is told when the game does not take `action` for the decision at `decision`,
 /// in one line. The table on show is as it was.
 pub fn not_placed(view: &View, decision: Moment, action: Action, refusal: Refusal) -> String {
