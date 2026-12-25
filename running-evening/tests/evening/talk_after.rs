@@ -5,14 +5,14 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{BetweenHands, Event, Seat, Seed, StagedDeal};
+use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, StagedDeal};
 use running_evening::{
     Afterwards, Asks, Expression, Line, Question, Reply, RunningEvening, To, WaitsFor,
 };
 
 use crate::support::{
-    Plays, Says, Scripted, act, all_in, calls, dealt, diagnostic_deal, folds, seconds, to_the_end,
-    until,
+    Plays, Says, Scripted, act, all_in, calls, dealt, diagnostic_deal, folds, is_free, seconds,
+    to_the_end, until,
 };
 
 fn line(to: To) -> Option<Line> {
@@ -105,6 +105,34 @@ fn everybody_has_one_chance_and_whoever_changed_most_comes_first() {
     }
 }
 
+/// Losing counts as much as winning. A and B share a pot of 60 and have won 10 each, and C has lost
+/// 20 in it. D has folded for nothing.
+#[test]
+fn whoever_lost_the_most_comes_first_too() {
+    let mut deal = diagnostic_deal();
+    for (seat, cards) in [
+        (Seat::B, ["A♦", "8♣"]),
+        (Seat::C, ["7♣", "2♠"]),
+        (Seat::D, ["6♥", "5♥"]),
+    ] {
+        let cards = cards.map(|card| card.parse().expect("a card"));
+        deal.private_cards.insert(seat, cards);
+    }
+    let plays: Plays = |view| match &view.choices {
+        Some(choices) if view.seat == Seat::C && view.board.is_empty() && !is_free(choices) => {
+            Reply::Act(Action::Raise { to: 20 })
+        }
+        _ if view.seat == Seat::D => folds(view),
+        _ => calls(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(deal, plays, |_| None);
+    let standings = evening.standings().into_values();
+    let changes: Vec<_> = standings.map(|it| it.this_hand).collect();
+    assert_eq!(changes, [Some(10), Some(10), Some(-20), Some(0)]);
+    let (asked, _) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(asked, [Seat::C, Seat::D, Seat::B]);
+}
+
 /// B won. They speak to D, who comes next, and C still has a chance afterwards.
 #[test]
 fn whoever_is_spoken_to_comes_next() {
@@ -165,6 +193,55 @@ fn the_next_hand_starts_during_the_talk() {
             .filter(|it| it.asks == Asks::Speak);
         assert_eq!(speaking.count(), 0);
     }
+}
+
+/// A line that has come and is not on show yet doesn't hold up the next hand either, and it is not
+/// lost. It goes to Table Talk, and play doesn't stop at it. B's comes while the evening is held.
+#[test]
+fn a_line_on_its_way_does_not_hold_up_the_next_hand() {
+    let says: Says = |question| then(question, line(To::Member(Seat::C)));
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+    evening.hold(true);
+    now += seconds(10.0);
+    evening.pass(now, &mut seats);
+    assert_eq!((evening.unread(), evening.said()), (None, &[][..]));
+
+    assert!(evening.deal(1, Seed::recorded(1)));
+    assert_eq!(evening.view().moment.hand, 2);
+    assert_eq!(evening.unread(), None);
+    let heard = evening.said().iter().map(|it| (it.by, it.at.hand));
+    assert_eq!(heard.collect::<Vec<_>>(), [(Seat::B, 1)]);
+    evening.hold(false);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.looks_for_words(), None, "C has no chance any more");
+    assert_eq!((seats.withdrawn, seats.refused), (vec![], vec![]));
+}
+
+/// A member who has been spoken to looks for an answer, and whoever only has their chance after
+/// the hand doesn't. The owner speaks to C while B still looks for something to say, and later to
+/// the whole table, where B has been silent longest.
+#[test]
+fn whoever_was_spoken_to_looks_for_an_answer() {
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, |_| None);
+    let mut looks = |evening: &mut RunningEvening| {
+        evening.pass(now, &mut seats);
+        let before = seats.asked.len();
+        let looks = (evening.looks_for_words(), evening.looks_for_an_answer());
+        until(evening, &mut seats, &mut now, |evening, seats| {
+            seats.asked.len() > before || evening.looks_for_words().is_none()
+        });
+        looks
+    };
+    evening.say("Good night, Calla.", None).expect("words");
+    assert_eq!(looks(&mut evening), (Some(Seat::B), false));
+    assert_eq!(looks(&mut evening), (Some(Seat::C), true));
+    assert_eq!(looks(&mut evening), (Some(Seat::D), false));
+    assert_eq!(looks(&mut evening), (None, false));
+
+    evening.say("Good night, all.", None).expect("words");
+    assert_eq!(looks(&mut evening), (Some(Seat::B), true));
+    assert_eq!(looks(&mut evening), (None, false));
 }
 
 /// "If the owner speaks after that, an exchange follows as during a hand." While the talk goes on
@@ -307,6 +384,33 @@ fn the_owner_leaves_while_somebody_looks_for_words() {
     }
     assert!(evening.ending().is_some());
     assert_eq!(seats.withdrawn, [open]);
+}
+
+/// D goes home at zero with a word for the table, and the owner replies while it is on show. D has
+/// gone and can't answer, so whoever has been silent longest may: C, for B spoke as they bought in.
+#[test]
+fn words_to_somebody_who_has_gone_are_answered_by_another() {
+    let says: Says = |question| match question.seat {
+        Seat::C => None,
+        _ => then(question, line(To::Table)),
+    };
+    let plays: Plays = |view| match (view.seat, &view.choices) {
+        (Seat::D, None) => Reply::BetweenHands(BetweenHands::Leave),
+        _ => all_in(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::A), plays, says);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    assert!(evening.read(1));
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    assert_eq!(evening.unread().map(|it| it.by), Some(Seat::D));
+    assert!(!evening.view().members.contains_key(&Seat::D));
+    evening.say("Safe home.", Some(2)).expect("words");
+    let (asked, _) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(asked, [Seat::C]);
 }
 
 /// If the owner goes home after the hand, nobody is asked for a word before they do.

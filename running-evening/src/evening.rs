@@ -71,6 +71,8 @@ pub struct RunningEvening {
 /// The question that has no answer yet.
 struct Open {
     question: Question,
+    /// Whether they had been spoken to and not been asked since.
+    spoken_to: bool,
     asked_at: Duration,
     refused: u32,
 }
@@ -82,8 +84,8 @@ struct Told {
     lines: usize,
 }
 
-/// A line that waits to be shown, and what its speaker was asked. Together with an action it comes
-/// on show as the action does, and otherwise by itself.
+/// A line that waits to be shown, and what its speaker was asked. Together with an action, a buy-in
+/// or going home it comes on show as that does, and otherwise by itself.
 struct Coming {
     by: Seat,
     asks: Asks,
@@ -223,8 +225,8 @@ impl RunningEvening {
     }
 
     /// Lets time pass up to `now`. It takes the answers that have come, shows the next public
-    /// event if that is due, and asks the next member once everything has been on show. It never
-    /// answers for anyone.
+    /// event if that is due, and asks the next member once everything has been on show or, for
+    /// words, whoever has just been spoken to. It never answers for anyone.
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
         let shown_at = *self.shown_at.get_or_insert(self.now);
@@ -388,6 +390,17 @@ impl RunningEvening {
         }
     }
 
+    /// Whether the member who looks for something to say has been spoken to, and so looks for an
+    /// answer. After a hand everybody gets a chance to speak, also those to whom nobody has said
+    /// anything.
+    pub fn looks_for_an_answer(&self) -> bool {
+        let spoken_to = |seat| match &self.open {
+            Some(open) => open.spoken_to,
+            None => self.floor.has_spoken_to(seat),
+        };
+        self.looks_for_words().is_some_and(spoken_to)
+    }
+
     // ---- The owner's decisions ----
 
     /// What `action` would cost the owner at this decision and where the betting would stand
@@ -438,11 +451,17 @@ impl RunningEvening {
 
     /// Starts the hand after the one with this number, with a deck shuffled from `seed`: at once
     /// if the evening waits for nothing else, and otherwise by itself as soon as it does. Says
-    /// whether it was taken, which it is not while the owner has no chips.
+    /// whether it was taken, which it is not while the owner has no chips. Whoever deals has read
+    /// the line on show, and nobody looks for something to say any more.
     pub fn deal(&mut self, after_hand: u32, seed: Seed) -> bool {
         let on_show = after_hand == self.view.moment.hand && self.between_hands();
         if self.is_over() || !on_show || self.view.members[&self.you].stack == 0 {
             return false;
+        }
+        // What somebody has just found to say is not on show yet. It is heard, and play goes on.
+        // What comes with a buy-in is shown together with it.
+        if let Some(line) = self.coming.take_if(|it| it.asks == Asks::Speak) {
+            self.hear(line);
         }
         self.unread = None;
         self.nobody_looks_for_words();
@@ -876,6 +895,7 @@ impl RunningEvening {
         // What is still to come on show is told to nobody.
         let view = self.evening.view_at(seat, self.view.moment);
         let view = view.expect("whoever is asked is seated");
+        let spoken_to = self.floor.has_spoken_to(seat);
         self.floor.asked(seat);
         let now_told = Told {
             events: self.public.len(),
@@ -891,6 +911,7 @@ impl RunningEvening {
                 since: self.public[told.events..].to_vec(),
                 said: self.said[told.lines..].to_vec(),
             },
+            spoken_to,
             asked_at: self.now,
             refused: 0,
         });

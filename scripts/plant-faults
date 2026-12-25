@@ -234,6 +234,20 @@ talk() {
         match' '        self.unread = None;
         match'
             --edit "$f" '.filter(|_| !after_the_hand)' ''
+        --fault 'a line on its way holds up a deal'
+            --edit "$f" '        if let Some(line) = self.coming.take_if(|it| it.asks == Asks::Speak) {
+            self.hear(line);
+        }
+' ''
+        --fault 'a line on its way is lost with a deal'
+            --edit "$f" 'self.hear(line);' 'drop(line);'
+        --fault 'everybody who looks for words looks for an answer'
+            --edit "$f" 'Some(open) => open.spoken_to,' 'Some(_) => true,'
+        --fault 'only a gain counts as a change'
+            --edit "$f" '.this_hand.map_or(0, i64::abs)' '.this_hand.unwrap_or(0)'
+        --fault 'the owner waits for an answer from somebody who has gone'
+            --edit "$f" '        let on_show = on_show.filter(|seat| others().any(|(other, _)| other == *seat));
+' ''
         --fault 'somebody begins to talk while a deal waits'
             --edit "$f" 'None if self.dealing.is_some() => None,' ''
         --fault 'a hand starts over a line'

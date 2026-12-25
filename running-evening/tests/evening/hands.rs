@@ -74,7 +74,7 @@ fn an_evening_can_be_replayed_from_its_seeds() {
 /// Nothing starts the next hand early: not during a hand, nor while the owner has no chips. How a
 /// deal waits for the others is tested in `ending.rs`.
 #[test]
-fn the_next_hand_waits_for_everyone_at_zero() {
+fn the_next_hand_does_not_start_early() {
     let mut evening = dealt(diagnostic_deal());
     let mut seats = Scripted::new(4.0, calls);
     let mut now = seconds(0.0);

@@ -71,7 +71,7 @@ pub(crate) struct Floor {
     spoken_to: Vec<Seat>,
     /// After a hand, whoever still has the chance that everybody gets, in their order.
     chances: Vec<Seat>,
-    /// Whether this is the talk after a hand, and no exchange.
+    /// Whether this is the talk after a hand, which has a most of its own.
     after_a_hand: bool,
 }
 
@@ -109,6 +109,11 @@ impl Floor {
         }
         self.spoken_to.retain(|seat| *seat != answers);
         self.spoken_to.insert(0, answers);
+    }
+
+    /// Whether somebody has spoken to this member since they were last asked anything.
+    pub(crate) fn has_spoken_to(&self, seat: Seat) -> bool {
+        self.spoken_to.contains(&seat)
     }
 
     /// Whatever this member is asked, it is their chance to speak.

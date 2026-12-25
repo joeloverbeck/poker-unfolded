@@ -117,9 +117,9 @@ fn a_line_on_show() -> (RunningEvening, Scripted, Duration) {
     (evening, seats, now)
 }
 
-/// Answer 9 of spec #85: "At most 200 characters, in letters that the window's typeface can draw,
-/// and with no email address in it. A longer one is refused with the reason". Issue #88: "Any
-/// other is refused with the reason, together with its action."
+/// Answer 9 of spec #85: "At most 200 characters, in letters the window's typeface can draw, with
+/// no email address in it. A longer one is refused with the reason". Issue #88: "Any other is
+/// refused with the reason, together with its action."
 #[test]
 fn a_line_that_may_not_be_said_is_refused_with_its_action() {
     let e_mail = |words: &str| (words.to_owned(), Unsayable::EmailAddress);
@@ -266,8 +266,8 @@ fn only_the_line_on_show_can_be_read() {
     assert_eq!(evening.unread().map(|it| it.number), Some(2));
 }
 
-/// "An answer that arrives while Help, a pause or a line holds play is neither lost nor shown
-/// early, and nobody after it is asked."
+/// Spec #85: "An answer that arrives while Help is open, while the table is paused or while a line
+/// waits is neither lost nor shown early, and nobody after it has been asked."
 #[test]
 fn a_line_that_comes_while_the_evening_is_held_waits_unseen() {
     let mut evening = evening(Seat::D, 1);
@@ -394,8 +394,8 @@ fn an_answer_with_nothing_but_words_changes_nothing_but_the_talk() {
 }
 
 /// "After the line that begins it, at most two more lines from members follow before play goes
-/// on. [...] Members who always answer each other still get back to play." Every action begins one
-/// here, over four hands, and the owner only ever goes on.
+/// on. [...] Members who always answer each other still get back to play." Every action of a member
+/// begins one here, over four hands, and the owner only ever goes on.
 #[test]
 fn an_exchange_ends_after_two_more_lines() {
     let mut evening = evening(Seat::D, 1);
@@ -662,17 +662,15 @@ fn a_reply_begins_a_new_exchange() {
     let mut now = seconds(0.0);
     let mut lines = Vec::new();
     for reply in [Some("Go on."), Some("And?"), None] {
-        loop {
-            now += seconds(5.0);
-            evening.pass(now, &mut seats);
-            now += seconds(5.0);
-            evening.pass(now, &mut seats);
-            let Some(line) = evening.unread().map(|it| it.number) else {
-                if evening.waits_for() == WaitsFor::YourDecision {
-                    break;
-                }
-                continue;
-            };
+        let next_line = |evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration| {
+            until(evening, seats, now, |evening, seats| {
+                let nobody_speaks = evening.looks_for_words().is_none();
+                waits_to_be_read(evening, seats) || nobody_speaks && your_decision(evening, seats)
+            });
+            evening.unread().map(|it| it.number)
+        };
+        while let Some(line) = next_line(&mut evening, &mut seats, &mut now) {
+            assert!(lines.len() < 20, "the exchange never ends: {lines:?}");
             read_on(&mut evening);
             lines.push(line);
         }

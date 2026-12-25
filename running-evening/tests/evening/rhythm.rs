@@ -227,7 +227,7 @@ fn an_action_after_a_long_think_stays_as_long_as_any_other() {
 /// goes on from every line at once and lets everybody finish.
 #[test]
 fn waking_only_when_something_is_due_misses_nothing() {
-    // The quickest answer before what is on show has had its time.
+    // The quickest answers come before what is on show has had its time.
     for (wait, says, lines) in [
         (4.0, (|_| None) as Says, 0),
         (4.0, everybody_always_talks, 60),

@@ -48,9 +48,10 @@ fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
     pair.map(|card| card.parse().expect("a card"))
 }
 
-/// Nor is it by anything that is said, before a hand is over or after it. Issue #86: "The same
-/// scripted evening with different concealed cards and the same public play gives every other seat
-/// the same questions, and the owner the same picture, until a showdown reveals the difference."
+/// Issue #86: "The same scripted evening with different concealed cards and the same public play
+/// gives every other seat the same questions, and the owner the same picture, until a showdown
+/// reveals the difference." Nothing that is said gives it away either, before a hand is over or
+/// after it.
 #[test]
 fn concealed_cards_change_nothing_for_anybody_else() {
     // The board and everybody else's cards stay the same. These lie nowhere in the deal.
