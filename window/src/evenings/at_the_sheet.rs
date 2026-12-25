@@ -33,7 +33,7 @@ fn you_win_all(at_zero: Sends, means: Means) -> Played {
 /// Goes all-in, and at zero buys in again after four seconds.
 fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Decide(_) => SECOND,
+        Asks::Decide(_) | Asks::Speak => SECOND,
         Asks::BuyInOrLeave { .. } => 4 * SECOND,
     };
     vec![(takes, reply(question, most))]
@@ -42,8 +42,8 @@ fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 /// Goes all-in, and never says anything at zero.
 fn silent_at_zero(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     match question.asks {
-        Asks::Decide(_) => vec![(SECOND, reply(question, most))],
         Asks::BuyInOrLeave { .. } => Vec::new(),
+        _ => vec![(SECOND, reply(question, most))],
     }
 }
 
@@ -132,8 +132,8 @@ fn the_sheet_says_how_everyone_stands() {
     // The owner, Calla and Dorn lost 2 in the hand, which is all they have lost tonight.
     assert_eq!([hand.times("\u{2212}2"), hand.times("+6")], [6, 2]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
-    // What the table offers is away, and what was typed waits.
-    assert!(!hand.on_show("reply") && !hand.on_show("amount") && !hand.on_show("pause"));
+    // What the table offers is away. The reply field has come along, with what was typed.
+    assert!(!hand.on_show("amount") && !hand.on_show("pause") && hand.on_show("reply"));
     assert_eq!(hand.has_the_keyboard(), None);
     assert_eq!(hand.typed_in("reply"), "Well played");
 }
@@ -294,6 +294,9 @@ fn a_member_who_is_silent_at_zero_is_seen_to_doze_off() {
 fn the_picture_opens_the_table_and_back_returns() {
     let mut hand = known(slowly);
     hand.plays_up_to_the_sheet(calls);
+    while hand.table().looks_for_words().is_some() {
+        hand.until_due();
+    }
     let sheet = hand.words();
     let moment = hand.table().view().moment;
     hand.presses(Press::ToTheTable { after: 1 });

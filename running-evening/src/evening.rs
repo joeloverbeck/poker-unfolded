@@ -489,6 +489,8 @@ impl RunningEvening {
         if self.is_over() {
             return;
         }
+        // A line on show stays among all that was said. There is nothing left to go on with.
+        self.unread = None;
         if self.view.settlement.is_some() {
             self.leave();
         } else {

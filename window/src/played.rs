@@ -398,9 +398,13 @@ impl Played {
     /// Every line of words on show, wherever it stands.
     pub fn words(&mut self) -> Vec<String> {
         let world = self.app.world_mut();
-        let mut texts = world.query_filtered::<(Entity, &InheritedVisibility), With<Text>>();
-        let seen = texts.iter(world).filter(|(_, seen)| seen.get());
-        let seen: Vec<Entity> = seen.map(|(text, _)| text).collect();
+        type Laid<'a> = (Entity, &'a ComputedNode, &'a InheritedVisibility);
+        let mut texts = world.query_filtered::<Laid, With<Text>>();
+        let on_show = |(_, node, seen): &(_, &ComputedNode, &InheritedVisibility)| {
+            seen.get() && node.size() != Vec2::ZERO
+        };
+        let seen = texts.iter(world).filter(on_show);
+        let seen: Vec<Entity> = seen.map(|(text, ..)| text).collect();
         let mut spans = SystemState::<TextUiReader>::new(world);
         let mut spans = spans.get_mut(world).expect("the texts");
         let whole = |text| {

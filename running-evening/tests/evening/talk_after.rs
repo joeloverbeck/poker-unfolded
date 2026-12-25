@@ -377,3 +377,18 @@ fn what_is_said_after_a_hand_is_known_from_the_rest() {
     assert!(evening.deal(1, Seed::recorded(1)));
     assert_eq!(evening.said_after_the_hand(), []);
 }
+
+/// The owner ends the evening over a line they have not read. It stays among all that was said,
+/// and there is nothing left to go on with.
+#[test]
+fn an_evening_can_be_ended_over_a_line() {
+    let says: Says = |question| then(question, line(To::Member(Seat::A)));
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    let said = evening.said().to_vec();
+    evening.end();
+    assert_eq!(evening.unread(), None);
+    assert_eq!(evening.said(), said);
+}

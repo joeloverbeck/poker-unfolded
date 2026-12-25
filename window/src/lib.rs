@@ -40,6 +40,7 @@ mod report;
 mod scrolling;
 mod sheet;
 mod table;
+mod table_talk;
 mod talk;
 
 use std::path::PathBuf;
@@ -163,7 +164,7 @@ fn set_up(app: &mut App, table: Table) {
                 leave::asked_to_close,
                 by_itself::go_on,
                 talk::hear,
-                (draw, note_the_scene).chain(),
+                (draw, keys::put_the_field, note_the_scene).chain(),
                 set_the_field,
                 keys::keep_focus,
             )
@@ -183,12 +184,13 @@ fn set_up(app: &mut App, table: Table) {
     scrolling::add(app);
 }
 
-/// What is redrawn whenever the table changes, under the amount field and over it.
+/// What is redrawn whenever the table changes: under the two fields the table and the sheet between
+/// hands, and the rest over them.
 #[derive(Component)]
 enum Layer {
     Table,
-    Help,
     BetweenHands,
+    Help,
     Pause,
     Question,
 }
@@ -225,10 +227,10 @@ fn open(mut commands: Commands) {
                 .with_children(|still| {
                     let whole = || (at(0.0, 0.0, STILL.x, STILL.y), Pickable::IGNORE);
                     still.spawn((whole(), Layer::Table));
+                    still.spawn((whole(), Layer::BetweenHands));
                     amount_field(still);
                     keys::reply_field(still);
                     still.spawn((whole(), Layer::Help));
-                    still.spawn((whole(), Layer::BetweenHands));
                     still.spawn((whole(), Layer::Pause));
                     still.spawn((whole(), Layer::Question));
                 });
@@ -320,7 +322,9 @@ fn pressed(
                     if there.contains(&press) && !done.contains(&press) {
                         done.push(press);
                         match press {
-                            Press::Next(shown) if !table.frozen() => talk.read(shown),
+                            Press::Next(shown) if !table.frozen() => {
+                                talk::read(&mut table, &mut talk, shown);
+                            }
                             Press::Next(_) => {}
                             press => table.press(press),
                         }
@@ -362,7 +366,7 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                talk::panel(parent, &table, &talk);
+                table_talk::panel(parent, &table, &talk);
                 controls::controls(parent, &table);
                 talk::balloon(parent, &art, &table, &talk);
                 look_back::pill(parent, &table);
@@ -372,7 +376,7 @@ fn draw(
             Layer::Help if table.help_open => sheet::sheet(parent, &art, &table),
             Layer::Help => {}
             Layer::BetweenHands if table.at_the_sheet() => {
-                between_hands::sheet(parent, &art, &table);
+                between_hands::sheet(parent, &art, &table, &talk);
             }
             Layer::BetweenHands => {}
             Layer::Pause if table.paused => pause::veil(parent),

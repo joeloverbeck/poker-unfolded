@@ -15,6 +15,7 @@ use crate::play::{Label, Press, Underway};
 use crate::played::Played;
 
 mod at_the_sheet;
+mod talking;
 
 const SECOND: Duration = Duration::from_secs(1);
 

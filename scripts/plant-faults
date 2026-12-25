@@ -244,6 +244,9 @@ talk() {
         --fault 'the last words are lost'
             --edit "$f" '            && let Some(last) = self.coming.take()' '            && self.held
             && let Some(last) = self.coming.take()'
+        --fault 'a line waits for an owner who has gone'
+            --edit "$f" '        self.unread = None;
+        if self.view.settlement.is_some() {' '        if self.view.settlement.is_some() {'
         --fault 'the talk of the hand is taken for the talk after it'
             --edit "$f" 'self.said_before = self.said.len();' 'self.said_before = 0;'
         --fault 'nothing wakes the window for words alone'

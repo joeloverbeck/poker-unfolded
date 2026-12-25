@@ -66,6 +66,9 @@ fn situation(table: &Table) -> String {
         return say::situation(view, table.next());
     }
     let next = table.next();
+    if let Some((stops_for, _)) = the_talk(table) {
+        return stops_for;
+    }
     match table.waits_for() {
         Some((seat, State::DozedOff)) => say::dozed_off(view, seat),
         _ if next != Next::HandOver => say::situation(view, next),
@@ -241,8 +244,25 @@ fn watching(parent: &mut Parent, table: &Table) {
 fn by_itself(table: &Table) -> String {
     match table.waits_for() {
         Some((seat, State::DozedOff)) => say::play_waits(table.view(), seat),
-        _ => "Play goes on by itself.".to_owned(),
+        _ => match the_talk(table) {
+            Some((_, goes_on)) => goes_on.to_owned(),
+            None => "Play goes on by itself.".to_owned(),
+        },
     }
+}
+
+/// What play stops for while the talk holds it up, and how it goes on.
+fn the_talk(table: &Table) -> Option<(String, &'static str)> {
+    table.stops_for_the_talk().then_some(())?;
+    if let Some(line) = table.unread() {
+        let name = table.names().remove(&line.by)?;
+        return Some((
+            say::line_waits(&name),
+            "Play goes on once you have read it.",
+        ));
+    }
+    let (_, name) = table.looks_for_words()?;
+    Some((say::looks_for_words(&name), "Play goes on by itself."))
 }
 
 /// Under the buttons while the owner looks back at an earlier moment.

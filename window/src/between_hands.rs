@@ -1,8 +1,7 @@
 //! The sheet between two hands, direction M of `art/rounds/02-evening`: the table drawn back into a
-//! picture, everyone's chips in rows under it, and how the hand came out at the right. Once the
-//! evening has ended, the same sheet has its totals.
-//!
-//! The place under the result, from y 246 to 1331, is for the talk between hands.
+//! picture, everyone's chips in rows under it, and at the right how the hand came out and the
+//! talk, which [`table_talk`](crate::table_talk) draws. Once the evening has ended, the same sheet
+//! has its totals.
 
 use bevy::prelude::*;
 use poker_unfolded::{Choice, Seat, View};
@@ -18,6 +17,8 @@ use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
 use crate::table;
+use crate::table_talk;
+use crate::talk::Talk;
 
 /// The frame around the table, how wide its line is, and how round its corners are.
 const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
@@ -40,7 +41,7 @@ const DEAL: f32 = 1362.0;
 const LEAVE: f32 = 1530.0;
 const BUTTON: f32 = 145.0;
 
-pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
+pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
     let Some(evening) = table.evening() else {
         return;
     };
@@ -66,13 +67,16 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
                 }
                 None => {
                     columns(sheet, ["chips", "this hand", "tonight"]);
+                    let looks = table.looks_for_words().map(|(seat, _)| seat);
                     for (index, (seat, standing)) in standings.iter().enumerate() {
-                        row(sheet, art, table.view(), index, *seat, standing);
+                        let looks = looks == Some(*seat);
+                        row(sheet, art, table.view(), index, (*seat, standing), looks);
                     }
                     result(sheet, table);
                     go_on(sheet, table, evening);
                 }
             }
+            table_talk::on_the_sheet(sheet, table, talk);
         });
 }
 
@@ -160,8 +164,16 @@ fn figure(parent: &mut Parent, right: Vec2, set: Type, text: impl Into<String>) 
         .with_children(|column| placed(column, set, text));
 }
 
-/// How somebody stands between two hands, and what they do now.
-fn row(parent: &mut Parent, art: &Art, view: &View, index: usize, seat: Seat, standing: &Standing) {
+/// How somebody stands between two hands, and what they do now, such as that they look for something
+/// to say.
+fn row(
+    parent: &mut Parent,
+    art: &Art,
+    view: &View,
+    index: usize,
+    (seat, standing): (Seat, &Standing),
+    looks_for_words: bool,
+) {
     let small = match standing.doing {
         _ if seat == YOU => format!("bought in for {}", standing.account.total_buy_ins()),
         Doing::Staying => "staying".to_owned(),
@@ -192,6 +204,7 @@ fn row(parent: &mut Parent, art: &Art, view: &View, index: usize, seat: Seat, st
         Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
         Doing::AtZero(Some(State::DozedOff)) => state(row, "DOZED OFF", FOLDED),
         Doing::Left { .. } => state(row, "LEFT", FOLDED),
+        _ if looks_for_words => state(row, "THINKING", FOLDED),
         _ => {}
     });
 }

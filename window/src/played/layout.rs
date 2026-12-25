@@ -4,7 +4,7 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
-use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
+use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
 
@@ -48,14 +48,7 @@ impl Played {
             &'a InheritedVisibility,
         );
         let world = self.app.world_mut();
-        let mut texts = world.query::<(
-            &Text,
-            &TextFont,
-            Laid,
-            Option<&CalculatedClip>,
-            &ChildOf,
-            &ComputedStackIndex,
-        )>();
+        let mut texts = world.query::<(&Text, &TextFont, Laid, &ChildOf, &ComputedStackIndex)>();
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
@@ -63,17 +56,27 @@ impl Played {
             let scale = node.inverse_scale_factor();
             Rect::from_center_size(place.translation * scale, node.size() * scale)
         };
-        let whole = Rect::from_corners(Vec2::ZERO, STILL);
+        // What lies in a column that scrolls can be brought into view.
+        let panels = world.query::<(&Node, Option<&ChildOf>)>();
+        let world = &*world;
+        let scrolls = |mut it: Entity| {
+            while let Ok((node, parent)) = panels.get_manual(world, it) {
+                match parent {
+                    _ if node.overflow.y == OverflowAxis::Scroll => return true,
+                    Some(parent) => it = parent.0,
+                    None => return false,
+                }
+            }
+            false
+        };
         let mut lines = Vec::new();
-        for (text, font, laid, clip, parent, order) in texts.iter(world) {
+        for (text, font, laid, parent, order) in texts.iter(world) {
             let (node, place, seen) = laid;
             let small = place.to_scale_angle_translation().0.x < 0.9;
             if small || covered_up_to.is_some_and(|cover| order.0 < cover) {
                 continue;
             }
-            // Only the panels that scroll cut anything smaller than the table.
-            let cut = clip.is_some_and(|clip| !clip.contains_point(whole.center()));
-            if !seen.get() || node.size() == Vec2::ZERO || cut {
+            if !seen.get() || node.size() == Vec2::ZERO || scrolls(parent.0) {
                 continue;
             }
             let inside = boxes.get(world, parent.0).ok();

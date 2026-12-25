@@ -58,11 +58,9 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     };
     room(parent, art, table);
     for place in &RIVALS {
-        let waited_for = table.waits_for().filter(|(seat, _)| *seat == place.seat);
-        let waited_for = waited_for.map(|(_, how)| how);
         let member = view.members.get(&place.seat);
         if let Some(member) = member.filter(|_| !table.has_left(place.seat)) {
-            rival(parent, art, (view, member), place, waited_for, &won);
+            rival(parent, art, table, member, place, &won);
         } else if let Some(member) = member.or(view.departed.get(&place.seat)) {
             // The cards that they showed lie there until the next hand, as the hand left them: they
             // are part of how it ended.
@@ -174,16 +172,16 @@ const RIVALS: [Place; 3] = [
 ];
 
 /// `waited_for` is how it is with a member who has been asked for an answer.
-fn rival(
-    parent: &mut Parent,
-    art: &Art,
-    (view, member): (&View, &Member),
-    place: &Place,
-    waited_for: Option<State>,
-    won: &Won,
-) {
+fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
+    let looks = table.looks_for_words().map(|it| (it.0, State::Thinking));
+    let waited_for = table.waits_for().or(looks);
+    let waited_for = waited_for.filter(|(seat, _)| *seat == place.seat);
+    let waited_for = waited_for.map(|(_, how)| how);
     let chips = won.chips.get(&place.seat);
-    let deciding = view.decision.is_some_and(|it| it.seat == place.seat);
+    let is_next = table.view().decision;
+    let is_next = is_next.is_some_and(|it| it.seat == place.seat);
+    // Nobody is asked to decide before the talk is over.
+    let deciding = is_next && !table.stops_for_the_talk();
     let Vec2 { x, y } = place.plate;
     let (stroke, line) = match (chips, deciding) {
         (Some(_), _) => (4.0, GOLD),
@@ -210,7 +208,7 @@ fn rival(
     words(parent, x + 336.0, y + 8.0, set(48.0, 900, GOLD), stack);
     let tag = match waited_for {
         Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),
-        // Without a decision in the hand it is about buying in again.
+        // Without a decision in the hand it is about buying in again, or about something to say.
         Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),
         _ => None,
     };
@@ -396,7 +394,13 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     words(parent, 2060.0, 1176.0, label, "POT");
     let total = view.pot.total();
     paint::pot_chips(parent, art, total);
-    number(parent, 2242.0, 1220.0, 92.0, total);
+    // Four figures as large would reach the public history.
+    let (size, lower) = if total < 1000 {
+        (92.0, 0.0)
+    } else {
+        (72.0, 13.0)
+    };
+    number(parent, 2242.0, 1220.0 + lower, size, total);
     let small = set(24.0, 600, MINT);
     if let Some(pots) = say::pots(view) {
         words(parent, 2150.0, 1181.0, small, pots);

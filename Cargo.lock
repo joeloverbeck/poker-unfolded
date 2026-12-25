@@ -3670,6 +3670,7 @@ dependencies = [
  "poker-unfolded",
  "poker-words",
  "running-evening",
+ "skrifa 0.44.0",
  "staged-hand",
  "unfolded-dev-tools",
  "winit",

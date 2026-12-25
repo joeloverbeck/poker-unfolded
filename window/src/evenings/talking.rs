@@ -1,0 +1,527 @@
+//! What is said in an evening: the line on show, Table Talk and the owner's own words, at the table
+//! and on the sheet between hands.
+
+use running_evening::{Asks, Expression, LONGEST_LINE, Line, Said, To};
+
+use super::*;
+use crate::answers::Says;
+
+fn line(to: To, words: &str) -> Line {
+    Line {
+        to,
+        words: words.to_owned(),
+        expression: Expression::Sly,
+    }
+}
+
+/// The worked cards with calls all round, each after four seconds, by members who say this.
+fn who_say(says: Says) -> Played {
+    evening_of(staged_hand::cards(), slowly, says)
+}
+
+fn evening_of(deal: StagedDeal, sends: Sends, says: Says) -> Played {
+    let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
+    let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
+    let evening = Evening::staged(table, deal).expect("a legal deal");
+    let mut underway = shuffled(0, sends);
+    underway.evening = RunningEvening::start(evening, Seat::A);
+    underway.seats = Box::new(Answers::of(sends, |_| None).who_say(says));
+    Played::evening(underway)
+}
+
+/// Calla speaks to Bram as she calls, and Bram has an answer.
+fn calla_and_bram(question: &Question) -> Option<Line> {
+    match (question.seat, question.asks, question.view.moment.position) {
+        (Seat::C, Asks::Decide(_), 2) => {
+            let words = "You look like a man with a six.";
+            Some(line(To::Member(Seat::B), words))
+        }
+        (Seat::B, Asks::Speak, _) => Some(line(To::Member(Seat::A), "Is she always like this?")),
+        _ => None,
+    }
+}
+
+/// Everybody has a line of their own for the table whenever they are asked.
+fn chatter(question: &Question) -> Option<Line> {
+    let words = format!("This is what I say to question {}.", question.number);
+    Some(line(To::Table, &words))
+}
+
+/// Everybody speaks once the hand is over, to nobody in particular.
+fn after_the_hand(question: &Question) -> Option<Line> {
+    let words = ["", "Sixes!", "Well.", "I was asleep."][question.seat as usize];
+    (question.asks == Asks::Speak).then(|| line(To::Table, words))
+}
+
+impl Played {
+    fn unread(&self) -> Option<&Said> {
+        self.table().evening().expect("an evening").unread()
+    }
+
+    /// Lets time pass until somebody has said something.
+    fn listen(&mut self) {
+        while self.unread().is_none() {
+            self.until_due();
+        }
+    }
+
+    /// Reads whatever is said on the way to the owner's next decision or the end of the hand.
+    fn listens_up_to_the_decision(&mut self) {
+        while self.table().choices().is_none() && !self.table().hand_is_over() {
+            match self.unread().is_some() {
+                true => self.read(),
+                false => self.until_due(),
+            }
+        }
+    }
+
+    fn goes_to_the_sheet(&mut self) {
+        while !self.table().hand_is_over() {
+            self.listens_up_to_the_decision();
+            if self.table().choices().is_some() {
+                self.act(calls(self.table().view()));
+            }
+        }
+        self.presses(Press::ToTheSheet { after: 1 });
+    }
+
+    /// Whether these words stand in Table Talk, scrolled out of sight or not. What waits to be read
+    /// ends with a quotation mark.
+    fn talk_has(&mut self, words: &str) -> bool {
+        self.words().iter().any(|it| it.ends_with(words))
+    }
+
+    /// The balloon and the box on the sheet put a line in quotation marks.
+    fn quotes(&mut self, words: &str) -> bool {
+        self.talk_has(&format!("\u{201c}{words}\u{201d}"))
+    }
+
+    fn can_all_be_read(&mut self) {
+        assert_eq!(self.unreadable(), Vec::<String>::new());
+    }
+}
+
+const SIX: &str = "You look like a man with a six.";
+
+// ---- At the table ----
+
+/// Issue #88: "It names whom it is said to and carries an expression that the member chose. The
+/// action and its line appear together." "Play stops at it. Until it is read, nobody is asked for
+/// anything [...] It never expires."
+#[test]
+fn a_line_stands_beside_its_speaker_with_the_action_it_came_with() {
+    let mut hand = who_say(calla_and_bram);
+    while !hand.on_show("balloon") {
+        assert!(
+            !hand.says("Calla calls 2."),
+            "the call came without its line"
+        );
+        hand.until_due();
+    }
+    assert!(hand.says("Calla calls 2."));
+    assert!(hand.quotes(SIX) && hand.says("sly, to Bram"));
+    assert!(hand.says("Calla has said something."));
+    assert!(!hand.says("Deciding"), "nobody is asked yet");
+    assert!(!hand.says("Play goes on by itself."));
+    assert!(!hand.talk_has(SIX), "nobody has read it yet");
+    hand.can_all_be_read();
+    let there = hand.position();
+    hand.later(3600 * SECOND);
+    assert_eq!(hand.position(), there);
+    assert!(hand.quotes(SIX));
+    assert_eq!(hand.table().due(), None, "there is nothing to wake up for");
+
+    hand.read();
+    assert!(!hand.on_show("balloon") && hand.talk_has(SIX));
+    assert_eq!(hand.position(), there, "reading plays nothing");
+}
+
+/// Issue #88: "A line said to a member lets that member answer." Play waits for that, and whoever
+/// watches sees for whom.
+#[test]
+fn whoever_looks_for_an_answer_is_seen() {
+    let mut hand = who_say(calla_and_bram);
+    hand.listen();
+    assert!(!hand.says("Thinking"));
+    hand.read();
+    let there = hand.position();
+    for _ in 0..3 {
+        assert!(hand.says("Bram is thinking of an answer\u{2026}"));
+        assert!(hand.says("Thinking"), "on Bram's plate");
+        assert!(!hand.says("Deciding") && !hand.says("Dorn decides"));
+        hand.can_all_be_read();
+        hand.later(SECOND);
+    }
+    hand.listen();
+    assert!(hand.quotes("Is she always like this?") && hand.says("sly, to you"));
+    assert!(!hand.says("is thinking of an answer"));
+    assert_eq!(hand.position(), there);
+}
+
+/// Issue #88: "The owner goes on by button or Space, replies, or makes a legal action at their
+/// turn. A refused action leaves the line unread."
+#[test]
+fn a_line_is_read_in_three_ways() {
+    let dorn: Says = |question| match (question.seat, question.asks) {
+        (Seat::D, Asks::Decide(_)) => Some(line(To::Member(Seat::A), "Your turn, friend.")),
+        _ => None,
+    };
+    let words = "Your turn, friend.";
+    let at_your_turn = || {
+        let mut hand = who_say(dorn);
+        hand.listen();
+        while hand.table().choices().is_none() {
+            hand.until_due();
+        }
+        assert!(hand.quotes(words));
+        hand.can_all_be_read();
+        hand
+    };
+    let is_read = |hand: &mut Played| !hand.on_show("balloon") && hand.talk_has(words);
+
+    let mut hand = at_your_turn();
+    hand.keys(" ");
+    hand.next();
+    assert!(is_read(&mut hand) && hand.table().choices().is_some());
+
+    let mut hand = at_your_turn();
+    hand.fill("reply", "Friend?");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(is_read(&mut hand) && hand.talk_has("Friend?"));
+    assert_eq!(hand.typed_in("reply"), "");
+    assert!(hand.table().choices().is_some(), "words are only words");
+    assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
+    hand.can_all_be_read();
+
+    let mut hand = at_your_turn();
+    hand.fill("amount", "3");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    assert!(hand.says("Not placed"), "{:#?}", hand.words());
+    assert!(hand.quotes(words), "a refused action reads nothing");
+    hand.act(Action::Call);
+    assert!(is_read(&mut hand));
+}
+
+/// Issue #88: "stays unread when the reply is sent. The typed text stays as it was until then."
+#[test]
+fn a_line_that_arrives_while_the_owner_types_is_still_to_be_read() {
+    let mut hand = who_say(calla_and_bram);
+    hand.fill("reply", "Deal me something goo");
+    hand.next();
+    hand.listen();
+    assert_eq!(hand.typed_in("reply"), "Deal me something goo");
+    assert_eq!(hand.has_the_keyboard(), Some("reply"));
+    hand.keys("d");
+    hand.enter();
+    hand.next();
+    assert!(hand.talk_has("Deal me something good"));
+    assert_eq!(hand.typed_in("reply"), "");
+    assert!(
+        hand.quotes(SIX) && !hand.talk_has(SIX),
+        "it is still to be read"
+    );
+    // What is written now is written with that line on show.
+    hand.keys("So");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(hand.talk_has(SIX) && !hand.on_show("balloon"));
+}
+
+/// Issue #88: "with no email address in it. Any other is refused with the reason". The owner's
+/// words follow the same rule, and what they typed stays theirs to change.
+#[test]
+fn words_that_cannot_be_said_stay_in_the_field() {
+    let mut hand = who_say(calla_and_bram);
+    hand.listen();
+    for (words, why) in [
+        ("write to me at a@b.example", "it has an email address"),
+        ("a card: \u{1f0a1}", "a sign in it can\u{2019}t be drawn"),
+    ] {
+        hand.fill("reply", words);
+        hand.next();
+        hand.enter();
+        hand.next();
+        assert!(hand.says(why), "{:#?}", hand.words());
+        assert_eq!(hand.typed_in("reply"), words);
+        assert!(!hand.talk_has(words) && hand.quotes(SIX));
+        hand.can_all_be_read();
+        hand.keys("!");
+        hand.next();
+        assert!(
+            !hand.says("Not said"),
+            "it is about words that have changed"
+        );
+    }
+}
+
+/// Issue #88: "It scrolls beside a visible scrollbar and keeps its place when a line arrives."
+/// Whoever reads its end goes on reading the end, as in the public history.
+#[test]
+fn table_talk_keeps_its_place() {
+    let mut hand = who_say(chatter);
+    hand.listens_up_to_the_decision();
+    hand.act(Action::Call);
+    hand.listens_up_to_the_decision();
+    assert!(hand.on_show("talk scrollbar"));
+    let end = hand.scrolled("table talk");
+    hand.turn_the_wheel("table talk", -2.0);
+    let read = hand.scrolled("table talk");
+    assert!(read < end, "the wheel moved it from {end} to {read}");
+    let said = hand.table().evening().unwrap().said().len();
+    hand.act(Action::Check);
+    hand.listens_up_to_the_decision();
+    assert!(hand.table().evening().unwrap().said().len() > said + 2);
+    assert_eq!(hand.scrolled("table talk"), read);
+    hand.turn_the_wheel("table talk", 100.0);
+    let end = hand.scrolled("table talk");
+    assert!(end > read);
+    hand.act(Action::Check);
+    hand.listens_up_to_the_decision();
+    assert!(hand.scrolled("table talk") > end, "it follows its end");
+}
+
+/// Issue #88: "A line is at most 200 characters". The longest does not fit the balloon at its size,
+/// so it scrolls there beside a scrollbar, and starts at its top.
+#[test]
+fn the_longest_line_scrolls_in_the_balloon() {
+    let longest: Says = |question| {
+        let words = "Seven wide women waited while Willem won. ".repeat(5);
+        let words: String = words.chars().take(LONGEST_LINE).collect();
+        let words = format!("{}{}", question.number % 10, &words[1..]);
+        Some(line(To::Table, &words))
+    };
+    let mut hand = who_say(longest);
+    for _ in 0..2 {
+        hand.listen();
+        assert_eq!(hand.unread().unwrap().words.chars().count(), LONGEST_LINE);
+        assert!(hand.on_show("line scrollbar"));
+        assert_eq!(hand.scrolled("line"), 0.0);
+        hand.can_all_be_read();
+        hand.turn_the_wheel("line", 20.0);
+        assert!(hand.scrolled("line") > 0.0);
+        hand.read();
+    }
+    let mut hand = who_say(calla_and_bram);
+    hand.listen();
+    assert!(!hand.on_show("line scrollbar"));
+}
+
+/// Spec #85: play "waits while Help is open, while looking back and while paused". So does a line,
+/// and Space reads nothing there.
+#[test]
+fn a_line_waits_while_the_table_is_out_of_reach() {
+    for (away, back) in [
+        (Press::Pause, Press::Resume),
+        (Press::OpenHelp, Press::CloseHelp),
+        (Press::Earlier, Press::BackToNow),
+    ] {
+        let mut hand = who_say(calla_and_bram);
+        hand.listen();
+        hand.clicks(away, 1);
+        hand.keys(" ");
+        hand.next();
+        hand.later(60 * SECOND);
+        if away == Press::Earlier {
+            assert!(!hand.on_show("balloon"), "it was said later than that");
+            assert!(!hand.says("has said something"));
+        }
+        hand.clicks(back, 1);
+        assert!(hand.quotes(SIX), "{away:?}");
+    }
+}
+
+/// Two quick clicks on Next, or two taps of Space, in one frame read the line on show, and not the
+/// one that is to come.
+#[test]
+fn a_late_press_on_next_reads_nothing_more() {
+    let mut hand = who_say(chatter);
+    hand.listen();
+    let first = hand.unread().unwrap().number;
+    hand.clicks(Press::Next(first), 2);
+    hand.keys("  ");
+    hand.next();
+    hand.listen();
+    assert_eq!(hand.unread().unwrap().number, first + 1);
+}
+
+// ---- On the sheet ----
+
+/// Issue #88: "Between hands the sheet has the talk and a field for it." Direction M sets what was
+/// said before the hand ended apart, and holds the line on show in a box with a coral edge.
+#[test]
+fn the_sheet_has_the_talk() {
+    let mut hand = who_say(after_the_hand);
+    hand.goes_to_the_sheet();
+    assert!(hand.says("TABLE TALK") && hand.talk_has("Hand 1 ended"));
+    assert!(hand.says("Say something to the table"));
+    // Bram has won, so his chips changed most.
+    assert!(hand.says("Bram is thinking of an answer\u{2026}") && hand.talk_has("THINKING"));
+    hand.can_all_be_read();
+    hand.listen();
+    assert!(hand.quotes("Sixes!") && hand.talk_has("sly"));
+    assert!(!hand.says("is thinking of an answer") && !hand.talk_has("THINKING"));
+    hand.can_all_be_read();
+    hand.read();
+    assert!(hand.talk_has("Sixes!") && !hand.quotes("Sixes!"));
+    assert!(hand.says("Calla is thinking of an answer\u{2026}"));
+    // Space does the same, and so does a reply.
+    hand.listen();
+    hand.keys(" ");
+    hand.next();
+    assert!(hand.talk_has("Well."));
+    hand.listen();
+    hand.fill("reply", "Good night, Dorn.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(hand.talk_has("I was asleep.") && hand.talk_has("Good night, Dorn."));
+    assert_eq!(hand.typed_in("reply"), "");
+    hand.can_all_be_read();
+}
+
+/// Issue #88: "'Deal' is open throughout, and somebody who is only looking for something to say
+/// doesn't hold it up." So it is with a line that nobody has read.
+#[test]
+fn the_owner_deals_during_the_talk() {
+    for reads_it_first in [false, true] {
+        let mut hand = who_say(after_the_hand);
+        hand.goes_to_the_sheet();
+        if reads_it_first {
+            hand.listen();
+        }
+        hand.fill("reply", "Deal alrea");
+        hand.next();
+        assert!(hand.says("everyone is ready"));
+        hand.presses(Press::Deal { after: 1 });
+        assert_eq!(hand.table().live_view().moment.hand, 2);
+        assert!(!hand.table().at_the_sheet());
+        assert_eq!(hand.talk_has("Sixes!"), reads_it_first);
+        assert_eq!(hand.typed_in("reply"), "Deal alrea");
+        hand.can_all_be_read();
+    }
+}
+
+/// The talk of a whole hand is longer than its place on the sheet. It shows the end of it, and it
+/// stays where the owner has scrolled it.
+#[test]
+fn the_talk_on_the_sheet_keeps_its_place() {
+    let mut hand = who_say(chatter);
+    hand.goes_to_the_sheet();
+    assert!(hand.on_show("talk scrollbar"));
+    let end = hand.scrolled("table talk");
+    assert!(end > 0.0);
+    hand.turn_the_wheel("table talk", -3.0);
+    let read = hand.scrolled("table talk");
+    assert!(read < end, "the wheel moved it from {end} to {read}");
+    for _ in 0..2 {
+        hand.listen();
+        assert_eq!(hand.scrolled("table talk"), read);
+        hand.can_all_be_read();
+        hand.read();
+        assert_eq!(hand.scrolled("table talk"), read);
+    }
+}
+
+/// The longest line on the sheet, which scrolls in its box there.
+#[test]
+fn the_longest_line_can_be_read_on_the_sheet() {
+    let says: Says = |question| {
+        let words = "Seven wide women waited while Willem won. ".repeat(5);
+        let words: String = words.chars().take(LONGEST_LINE).collect();
+        (question.asks == Asks::Speak).then(|| line(To::Member(Seat::A), &words))
+    };
+    let mut hand = who_say(says);
+    hand.goes_to_the_sheet();
+    hand.listen();
+    assert!(hand.on_show("line scrollbar"));
+    hand.can_all_be_read();
+    hand.turn_the_wheel("line", 20.0);
+    assert!(hand.scrolled("line") > 0.0);
+}
+
+/// Table Talk "holds everything said tonight", also once the evening is over. Nobody hears the
+/// owner any more, so there is no field.
+#[test]
+fn the_talk_can_be_read_after_the_evening() {
+    let mut hand = who_say(after_the_hand);
+    hand.goes_to_the_sheet();
+    hand.listen();
+    hand.fill("reply", "Good ni");
+    hand.next();
+    hand.presses(Press::AskToEnd);
+    hand.presses(Press::EndIt);
+    assert!(hand.table().has_ended());
+    assert!(hand.talk_has("Sixes!"));
+    assert!(!hand.on_show("reply") && !hand.says("Say something to the table"));
+    assert_eq!(hand.has_the_keyboard(), None);
+    hand.can_all_be_read();
+}
+
+// ---- Whole evenings ----
+
+/// Says something of any length to anybody, or nothing. What it does follows from the question
+/// alone.
+fn says_anything(question: &Question) -> Option<Line> {
+    let number = question.number as usize;
+    let others = question.view.members.keys().copied();
+    let others: Vec<Seat> = others.filter(|seat| *seat != question.seat).collect();
+    let to = match number % 5 {
+        0 => return None,
+        1 | 2 => To::Table,
+        _ => To::Member(others[number % others.len()]),
+    };
+    let words = "Wait, was that my card? ".repeat(9);
+    let words: String = words.chars().take(4 + number * 37 % 197).collect();
+    let expression = [Expression::Flustered, Expression::AtEase][number % 2];
+    Some(Line {
+        expression,
+        ..line(to, &words)
+    })
+}
+
+/// Everything on show can be read, whoever says what, for as long as an evening goes.
+#[test]
+fn every_moment_of_the_talk_can_be_read() {
+    let mut problems = BTreeMap::new();
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for number in 0..3 {
+        let mut underway = who_mean(number, plays_anything, means_anything);
+        underway.seats =
+            Box::new(Answers::of(plays_anything, means_anything).who_say(says_anything));
+        let mut hand = Played::evening(underway);
+        while hand.table().view().moment.hand < 5 && !hand.table().has_ended() {
+            for problem in hand.unreadable() {
+                let at = hand.table().view().moment;
+                problems.entry(problem).or_insert((number, at));
+            }
+            let at_the_sheet = hand.table().at_the_sheet();
+            let does = match hand.unread().map(|line| line.number) {
+                Some(line) => {
+                    hand.clicks(Press::Next(line), 1);
+                    if at_the_sheet {
+                        "reading there"
+                    } else {
+                        "reading"
+                    }
+                }
+                None if at_the_sheet && hand.table().looks_for_words().is_some() => {
+                    hand.until_due();
+                    "listening"
+                }
+                None => hand.plays_on(),
+            };
+            *seen.entry(does).or_default() += 1;
+        }
+    }
+    println!("{seen:?}");
+    assert!(
+        seen["reading"] > 50 && seen["reading there"] > 10,
+        "{seen:?}"
+    );
+    assert!(problems.is_empty(), "{problems:#?}");
+}

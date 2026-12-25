@@ -14,7 +14,7 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{RunningEvening, Seats, State, WaitsFor};
+use running_evening::{RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::scrolling::LongText;
@@ -117,6 +117,10 @@ pub struct Reading {
     help: f32,
     settled: f32,
     result: f32,
+    talk: f32,
+    talk_on_the_sheet: f32,
+    /// The number of a spoken line, and how far that one is scrolled. Any other is at its top.
+    line: (u32, f32),
 }
 
 impl Reading {
@@ -127,6 +131,9 @@ impl Reading {
         help: 0.0,
         settled: 0.0,
         result: 0.0,
+        talk: THE_END,
+        talk_on_the_sheet: THE_END,
+        line: (0, 0.0),
     };
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -134,6 +141,10 @@ impl Reading {
             LongText::Help => self.help,
             LongText::Settled => self.settled,
             LongText::Result => self.result,
+            LongText::Talk => self.talk,
+            LongText::TalkOnTheSheet => self.talk_on_the_sheet,
+            LongText::Line(number) if number == self.line.0 => self.line.1,
+            LongText::Line(_) => 0.0,
         }
     }
 
@@ -142,6 +153,12 @@ impl Reading {
             LongText::Help => &mut self.help,
             LongText::Settled => &mut self.settled,
             LongText::Result => &mut self.result,
+            LongText::Talk => &mut self.talk,
+            LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
+            LongText::Line(number) => {
+                self.line.0 = number;
+                &mut self.line.1
+            }
         }
     }
 }
@@ -369,7 +386,9 @@ impl Table {
         let shows = |evening: &RunningEvening| {
             let waits_for = (evening.waits_for(), evening.deal_waits());
             let over = (evening.between_hands(), evening.ending().is_some());
-            (evening.view().moment, waits_for, over)
+            let unread = evening.unread().map(|line| line.number);
+            let talk = (evening.said().len(), unread, evening.looks_for_words());
+            (evening.view().moment, waits_for, over, talk)
         };
         let before = shows(&it.evening);
         it.evening.hold(frozen);
@@ -400,6 +419,57 @@ impl Table {
         match it.evening.waits_for() {
             WaitsFor::Answer(seat, state) if self.looking_back.is_none() => Some((seat, state)),
             _ => None,
+        }
+    }
+
+    /// The line of an evening that the owner has not read yet. While they look back it waits out of
+    /// sight: it was said later than the moment on show.
+    pub fn unread(&self) -> Option<&Said> {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());
+        evening?.unread()
+    }
+
+    /// The member who looks for something to say, and how the window calls them.
+    pub fn looks_for_words(&self) -> Option<(Seat, String)> {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());
+        let seat = evening?.looks_for_words()?;
+        Some((seat, self.names().remove(&seat)?))
+    }
+
+    /// Whether play stops for the talk, and nobody is asked to decide anything before it goes on.
+    pub fn stops_for_the_talk(&self) -> bool {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());
+        let waits_for = evening.map(RunningEvening::waits_for);
+        matches!(waits_for, Some(WaitsFor::Reading | WaitsFor::Words(_)))
+    }
+
+    /// The name of everybody who sat down, also of whoever has left since.
+    pub fn names(&self) -> BTreeMap<Seat, String> {
+        match self.evening() {
+            Some(evening) => {
+                let standings = evening.standings().into_iter();
+                standings.map(|(seat, it)| (seat, it.name)).collect()
+            }
+            None => {
+                let members = self.view().members.iter();
+                members.map(|(&seat, it)| (seat, it.name.clone())).collect()
+            }
+        }
+    }
+
+    /// The owner has read this line and goes on. A press for any other line does nothing.
+    pub fn read(&mut self, line: u32) {
+        if let Play::Evening(it) = &mut self.play {
+            it.evening.read(line);
+        }
+    }
+
+    /// The owner says something in an evening. `read` is the line that was on show when they began
+    /// to write.
+    pub fn say(&mut self, words: &str, read: Option<u32>) -> Result<(), Unsayable> {
+        match &mut self.play {
+            Play::Staged { .. } => Ok(()),
+            Play::Evening(it) => it.evening.say(words, read),
         }
     }
 
@@ -691,6 +761,7 @@ impl Table {
             Press::ToTheSheet { .. } => {
                 self.stands = Stands::AtTheSheet;
                 self.reading.result = 0.0;
+                self.reading.talk_on_the_sheet = THE_END;
             }
             Press::ToTheTable { .. } if self.at_the_sheet() => {
                 self.stands = Stands::BackAtTheTable;
@@ -790,10 +861,15 @@ impl Table {
     }
 
     /// Another moment is on show: its Help, the history at its end, and Help at its top and
-    /// first example.
+    /// first example. The talk goes on from hand to hand, so its place stays.
     fn shown_afresh(&mut self) {
         self.help = Help::of(self.view());
-        self.reading = Reading::AFRESH;
+        let Reading { talk, line, .. } = self.reading;
+        self.reading = Reading {
+            talk,
+            line,
+            ..Reading::AFRESH
+        };
     }
 
     /// The owner typed in the amount field. Nothing is placed.

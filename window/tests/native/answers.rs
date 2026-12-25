@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, View};
-use running_evening::{Afterwards, Answer, Asks, Question, Refused, Reply, Seats};
+use running_evening::{Afterwards, Answer, Asks, Line, Question, Refused, Reply, Seats};
 
 /// The answers that a member sends, and how long each takes, once they are asked or the game has
 /// refused what they sent. The number says how often it has refused them at this question.
@@ -13,9 +13,13 @@ pub type Sends = fn(&Question, u32) -> Vec<(Duration, Reply)>;
 /// What a member says with an answer that they mean to do after the hand.
 pub type Means = fn(&View) -> Option<Afterwards>;
 
+/// The line that comes with an answer.
+pub type Says = fn(&Question) -> Option<Line>;
+
 pub struct Answers {
     sends: Sends,
     means: Means,
+    says: Says,
     asked: Option<(Question, u32)>,
     coming: Vec<(Duration, Answer)>,
 }
@@ -25,9 +29,15 @@ impl Answers {
         Answers {
             sends,
             means,
+            says: |_| None,
             asked: None,
             coming: Vec::new(),
         }
+    }
+
+    /// The same members, who also talk.
+    pub fn who_say(self, says: Says) -> Self {
+        Answers { says, ..self }
     }
 
     fn send(&mut self, now: Duration) {
@@ -39,7 +49,7 @@ impl Answers {
                 question: question.number,
                 seat: question.seat,
                 reply,
-                line: None,
+                line: (self.says)(question),
                 afterwards: (self.means)(&question.view),
             };
             self.coming.push((now + takes, answer));
@@ -81,6 +91,7 @@ pub fn reply(question: &Question, plays: impl Fn(&View) -> Action) -> Reply {
     match question.asks {
         Asks::Decide(_) => Reply::Act(plays(&question.view)),
         Asks::BuyInOrLeave { .. } => Reply::BetweenHands(BetweenHands::Rebuy),
+        Asks::Speak => Reply::Speak,
     }
 }
 

@@ -18,6 +18,7 @@ mod between_hands;
 mod concealed;
 mod desk;
 mod evening;
+mod evening_talk;
 mod finish;
 mod refused;
 mod short_cases;
@@ -85,6 +86,9 @@ fn place(desk: &mut Desk, screen: &Screen, button: &str, total: &str) -> Screen 
 }
 
 journeys! { at_the_stills_size, STILLS:
+    evening_talk::lines_are_read_answered_and_played_through at "talking-evening",
+    evening_talk::a_line_arrives_while_you_type at "talking-evening",
+    evening_talk::talking_and_dealing_on_the_sheet at "evening-with-talk-after-hands",
     between_hands::topping_up_and_seeing_the_table_again at "quick-evening",
     between_hands::buying_in_again_and_dealing_early at "all-in-evening",
     between_hands::the_others_go_home_one_by_one at "evening-of-departures",
@@ -110,6 +114,9 @@ journeys! { at_the_stills_size, STILLS:
 }
 
 journeys! { at_the_owners_size, OWNERS:
+    evening_talk::lines_are_read_answered_and_played_through at "talking-evening",
+    evening_talk::a_line_arrives_while_you_type at "talking-evening",
+    evening_talk::talking_and_dealing_on_the_sheet at "evening-with-talk-after-hands",
     between_hands::topping_up_and_seeing_the_table_again at "quick-evening",
     between_hands::buying_in_again_and_dealing_early at "all-in-evening",
     between_hands::the_others_go_home_one_by_one at "evening-of-departures",

@@ -8,7 +8,7 @@ use super::place;
 
 /// Plays the first hand of the worked cards with a call and checks. Everybody pays 2, and Bram's
 /// three sixes win 8.
-fn to_the_end_of_the_first_hand(desk: &mut Desk) -> Screen {
+pub fn to_the_end_of_the_first_hand(desk: &mut Desk) -> Screen {
     for (round, button) in [
         ("You have 1 in.", "call"),
         ("The flop: ", "check"),
@@ -24,7 +24,7 @@ fn to_the_end_of_the_first_hand(desk: &mut Desk) -> Screen {
     end
 }
 
-/// What was typed for the table waits while the sheet is there. The picture opens the table as the
+/// What was typed for the table stands on the sheet too. The picture opens the table as the
 /// hand left it, "Back" returns, and only what is bought changes anything.
 pub fn topping_up_and_seeing_the_table_again(desk: &mut Desk) {
     let end = to_the_end_of_the_first_hand(desk);
@@ -36,7 +36,8 @@ pub fn topping_up_and_seeing_the_table_again(desk: &mut Desk) {
         .expect("staying")
         .expect("Leave with 198");
     assert_eq!(sheet.words_in("top up"), "Top up 2");
-    assert_eq!(sheet.control("reply"), None);
+    // What was typed at the table has come along.
+    assert_eq!(sheet.typed_in("reply"), "Three six");
     desk.keep(&sheet, "the-sheet");
     // The keys do nothing here.
     desk.keys(&["space", "Return"]);
