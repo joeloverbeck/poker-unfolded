@@ -1,0 +1,264 @@
+//! Everything the window can say, at every moment of many shuffled hands that nobody staged. Issue
+//! #86: "No sentence is missing or names the wrong member, over many random evenings that include
+//! split pots, side pots and short stacks."
+
+use std::collections::BTreeMap;
+
+use poker_unfolded::{
+    Action, BetweenHands, Choice, Evening, Event, Help, Moment, PotName, Seat, Seed, Submission,
+    SubmissionBetweenHands, View,
+};
+use poker_words as words;
+use staged_hand::Next;
+
+use super::support::{EVERYONE, opening, plain, view_of};
+
+const NAMES: [&str; 4] = ["You", "Bram", "Calla", "Dorn"];
+
+/// Folds, calls, bets, raises and goes all-in by turns, whatever the cards are.
+fn some_action(view: &View, turn: usize) -> Action {
+    let choices = view.choices.as_ref().expect("a decision");
+    let free = matches!(choices.check, Choice::Offered(_));
+    let wager = match (&choices.bet, &choices.raise) {
+        (Choice::Offered(sizes), _) => Some((*sizes, false)),
+        (_, Choice::Offered(sizes)) => Some((*sizes, true)),
+        _ => None,
+    };
+    let to = |to, raises| match raises {
+        true => Action::Raise { to },
+        false => Action::Bet { to },
+    };
+    match (turn % 13, wager) {
+        (0 | 6, _) if !free => Action::Fold,
+        (2 | 7, Some((sizes, raises))) => to(sizes.least.total, raises),
+        (9, Some((sizes, raises))) => to(sizes.most.total, raises),
+        _ if free => Action::Check,
+        _ => Action::Call,
+    }
+}
+
+/// Everything said at this moment, each with what it is.
+fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, String)> {
+    let help = Help::of(view);
+    let mut said = Vec::new();
+    let next = if over { Next::HandOver } else { Next::Continue };
+    if let Some(event) = view.history.last() {
+        said.push(("happened", words::happened(view, event)));
+    }
+    said.push(("situation", words::situation(view, next)));
+    said.push(("pot sources", words::pot_sources(view)));
+    said.push(("hand name", words::hand_name(&help)));
+    said.push(("hand line", words::hand_line(&help)));
+    said.push(("your hand", words::your_hand(&help)));
+    let sizing = view
+        .choices
+        .as_ref()
+        .and_then(|choices| match (&choices.bet, &choices.raise) {
+            (Choice::Offered(sizes), _) | (_, Choice::Offered(sizes)) => Some(sizes.least.total),
+            _ => None,
+        });
+    let then = |action| {
+        let decision = view.choices.as_ref().and(view.decision)?;
+        let (decision, seat) = (decision.moment, Seat::A);
+        evening
+            .preview_at(Submission {
+                decision,
+                seat,
+                action,
+            })
+            .ok()
+    };
+    let (heading, choices) = words::choices(view, &help, next, sizing, &then);
+    said.push(("choices", heading));
+    said.extend(choices.into_iter().map(|choice| ("a choice", choice.text)));
+    let examples = words::could_change(&help).into_iter().flatten();
+    said.extend(examples.map(|example| ("could change", example)));
+    said.extend(
+        words::compared(view, &help)
+            .into_iter()
+            .map(|it| ("compared", it)),
+    );
+    let back = help.returns.iter().map(|back| words::came_back(view, back));
+    said.extend(back.map(|it| ("came back", it)));
+    let awarded = help.awarded.iter().map(|pot| words::awarded(view, pot));
+    said.extend(awarded.map(|it| ("awarded", it)));
+    said.extend(words::winners(view).into_iter().map(|it| ("winners", it)));
+    if let Some(hand) = words::winning_hand(view) {
+        said.push(("winning hand", hand.name));
+        said.push(("winning line", hand.line));
+    }
+    let optional = [
+        ("pots", words::pots(view)),
+        ("unmatched", words::unmatched(view)),
+        ("closing stacks", words::closing_stacks(view)),
+        ("every chip", words::every_chip(view, &opening(evening))),
+    ];
+    said.extend(
+        optional
+            .into_iter()
+            .filter_map(|(what, it)| Some((what, it?))),
+    );
+    said
+}
+
+/// The seats that a sentence names. "You" and "you" are the owner.
+fn named(said: &str) -> Vec<Seat> {
+    let words = said.split(|letter: char| !letter.is_alphabetic());
+    let words: Vec<String> = words.map(str::to_lowercase).collect();
+    let is_named = |name: &str| words.iter().any(|word| word == &name.to_lowercase());
+    let seats = EVERYONE.into_iter().zip(NAMES);
+    seats
+        .filter(|(_, name)| is_named(name))
+        .map(|(seat, _)| seat)
+        .collect()
+}
+
+fn check(view: &View, what: &str, said: &str) {
+    let at = view.moment;
+    assert!(!said.trim().is_empty(), "{what} is empty at {at:?}");
+    assert!(
+        !said.contains("Seat "),
+        "{what} has no name at {at:?}: {said}"
+    );
+    assert!(!said.contains("  "), "{what} has a gap at {at:?}: {said}");
+    assert_eq!(said.matches('*').count() % 2, 0, "{what} at {at:?}: {said}");
+}
+
+/// What the last public event says names whom the game says it was about, and nobody else.
+fn check_who(view: &View) {
+    let Some(event) = view.history.last() else {
+        return;
+    };
+    let said = plain(&words::happened(view, event));
+    let about = match event {
+        Event::Acted { seat, .. } | Event::ToppedUp { seat, .. } | Event::Rebought { seat, .. } => {
+            vec![*seat]
+        }
+        Event::Returned(back) => vec![back.seat],
+        Event::Showdown { private_cards } => private_cards.keys().copied().collect(),
+        Event::PotAwarded(pot) => pot.awards.iter().map(|award| award.seat).collect(),
+        // The big blind's sentence names whom the deal starts with too.
+        Event::BlindPosted { seat, .. } => {
+            assert!(named(&said).contains(seat), "{said}");
+            return;
+        }
+        Event::BoardDealt { .. } | Event::Left { .. } => Vec::new(),
+    };
+    let mut about = about;
+    about.sort_unstable();
+    assert_eq!(named(&said), about, "at {:?}: {said}", view.moment);
+}
+
+/// What stands above the board adds up to every pot awarded so far, and names only winners.
+fn check_winners(view: &View) {
+    let pots = view.history.iter().filter_map(|event| match event {
+        Event::PotAwarded(pot) => Some(pot),
+        _ => None,
+    });
+    let (mut amount, mut winners) = (0, Vec::new());
+    for pot in pots {
+        amount += pot.pot.amount;
+        winners.extend(pot.awards.iter().map(|award| award.seat));
+    }
+    if winners.is_empty() {
+        return;
+    }
+    winners.sort_unstable();
+    winners.dedup();
+    let lines = words::winners(view);
+    let said: u32 = lines
+        .iter()
+        .map(|line| {
+            let number = line.split('*').nth(1).expect("an amount");
+            number.parse::<u32>().expect("a number")
+        })
+        .sum();
+    assert_eq!(said, amount, "{lines:?}");
+    let first_words = lines.join(" ").replace("everyone else folded", "");
+    assert_eq!(named(&plain(&first_words)), winners, "{lines:?}");
+}
+
+#[test]
+fn every_moment_of_many_shuffled_hands_has_its_words() {
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for number in 0..12_u64 {
+        let names = NAMES.map(str::to_owned);
+        let seeds = (Seed::recorded(number), Seed::recorded(1000 * number));
+        let mut evening = Evening::live(names, Seat::A, seeds.0, seeds.1);
+        for hand in 1..=12_u32 {
+            for turn in 0.. {
+                let Some(decision) = view_of(&evening).decision else {
+                    break;
+                };
+                let own = evening
+                    .view(decision.seat)
+                    .expect("whoever decides is seated");
+                let turn = turn * 3 + number as usize + hand as usize * 5;
+                let submission = Submission {
+                    decision: decision.moment,
+                    seat: decision.seat,
+                    action: some_action(&own, turn),
+                };
+                evening.submit(submission).expect("a legal action");
+            }
+            let last = view_of(&evening).moment;
+            for position in 0..=last.position {
+                let moment = Moment { position, ..last };
+                let view = evening.view_at(Seat::A, moment).expect("A stays");
+                let over = position == last.position;
+                for (what, said) in everything(&evening, &view, over) {
+                    check(&view, what, &said);
+                    *seen.entry(what).or_default() += 1;
+                }
+                check_who(&view);
+                check_winners(&view);
+            }
+            let settlement = view_of(&evening).settlement.expect("the hand is over");
+            for pot in &settlement.pots {
+                if pot.awards.len() > 1 {
+                    *seen.entry("a split pot").or_default() += 1;
+                }
+                if matches!(pot.pot.name, PotName::Side(_)) {
+                    *seen.entry("a side pot").or_default() += 1;
+                }
+            }
+            for (seat, stack) in settlement.closing_stacks {
+                if stack == 0 {
+                    *seen.entry("a member at zero").or_default() += 1;
+                    let choice = BetweenHands::Rebuy;
+                    let buys = SubmissionBetweenHands {
+                        after_hand: hand,
+                        seat,
+                        choice,
+                    };
+                    evening
+                        .submit_between_hands(buys)
+                        .expect("anybody at zero can");
+                    check_who(&view_of(&evening));
+                }
+            }
+            let seed = Seed::recorded(1000 * number + u64::from(hand));
+            evening.next_live_hand(seed).expect("everyone has chips");
+        }
+    }
+    println!("{seen:#?}");
+    let hoped_for = [
+        "a member at zero",
+        "a side pot",
+        "a split pot",
+        "awarded",
+        "came back",
+        "compared",
+        "could change",
+        "every chip",
+        "pots",
+        "unmatched",
+        "winning hand",
+    ];
+    let missing = hoped_for.iter().filter(|what| !seen.contains_key(*what));
+    assert_eq!(
+        missing.collect::<Vec<_>>(),
+        Vec::<&&str>::new(),
+        "never came up"
+    );
+}

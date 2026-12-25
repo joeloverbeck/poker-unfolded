@@ -26,8 +26,9 @@ pub struct RunningEvening {
     you: Seat,
     /// The owner's view at the moment on show, which can be earlier than the evening's latest.
     view: View,
-    /// When that moment came on show.
-    shown_at: Duration,
+    /// Since when that moment is on show. It counts from the next time that passes, so none that
+    /// went by unseen is taken from it.
+    shown_at: Option<Duration>,
     now: Duration,
     held: bool,
     open: Option<Open>,
@@ -84,7 +85,7 @@ impl RunningEvening {
             view: view.expect("the owner is seated"),
             evening,
             you,
-            shown_at: Duration::ZERO,
+            shown_at: None,
             now: Duration::ZERO,
             held: false,
             open: None,
@@ -129,6 +130,7 @@ impl RunningEvening {
     /// answers for anyone.
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
+        let shown_at = *self.shown_at.get_or_insert(self.now);
         for answer in seats.answers(self.now) {
             if let Err(why) = self.take(&answer) {
                 seats.refuse(&answer, why, self.now);
@@ -142,8 +144,8 @@ impl RunningEvening {
         if self.held {
             return;
         }
-        if self.now >= self.shown_at + stays(&self.view) {
-            self.show_next();
+        if self.now >= shown_at + stays(&self.view) && self.show_next() {
+            self.shown_at = Some(self.now);
         }
         if self.next_view().is_none()
             && self.open.is_none()
@@ -157,7 +159,7 @@ impl RunningEvening {
     /// When [`Self::pass`] has something to do without anything else happening before.
     pub fn due(&self, seats: &dyn Seats) -> Option<Duration> {
         let next_event = self.next_view().filter(|_| !self.held);
-        let next_event = next_event.map(|_| self.shown_at + stays(&self.view));
+        let next_event = next_event.map(|_| self.shown_at.unwrap_or(self.now) + stays(&self.view));
         let to_ask = self.open.is_none() && !self.held && next_event.is_none();
         let ask = (to_ask && self.to_ask().is_some()).then_some(self.now);
         let thinking = self.open.as_ref();
@@ -225,7 +227,7 @@ impl RunningEvening {
         };
         let view = self.evening.view_at(self.you, opening);
         self.view = view.expect("the owner plays the next hand");
-        self.shown_at = self.now;
+        self.shown_at = None;
         true
     }
 
@@ -263,15 +265,17 @@ impl RunningEvening {
         self.evening.view_at(self.you, next)
     }
 
-    fn show_next(&mut self) {
+    /// Shows the moment after the one on show, if there is one, and says whether it did.
+    fn show_next(&mut self) -> bool {
         let Some(view) = self.next_view() else {
-            return;
+            return false;
         };
         let event = view.history.last().expect("what led to it").clone();
         let hand = view.moment.hand;
         self.public.push(Happened { hand, event });
         self.view = view;
-        self.shown_at = self.now;
+        self.shown_at = None;
+        true
     }
 
     // ---- Asking and answering ----

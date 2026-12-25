@@ -13,4 +13,6 @@ mod made_hand;
 mod order_of_hands;
 mod private_cards;
 mod settlement;
+mod shuffled_hands;
 mod support;
+mod winners;

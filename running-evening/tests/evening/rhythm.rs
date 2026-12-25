@@ -150,6 +150,33 @@ fn events_that_were_held_back_come_one_at_a_time() {
     }
 }
 
+/// A window that sleeps lets no time pass while the owner thinks. Their own action still gets its
+/// full second, counted from when time passes again. Here the owner's call ends the betting, so the
+/// flop follows from it.
+#[test]
+fn an_action_after_a_long_think_stays_as_long_as_any_other() {
+    let mut evening = evening(Seat::C, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    // The button is at C, so D and A have the blinds. B and C call, then D, and A checks.
+    until_you(&mut evening, &mut seats, &mut now);
+    now += seconds(600.0);
+    act(&mut evening, calls);
+    let yours = evening.view().moment;
+    let acted = evening.view().history.last();
+    assert!(
+        matches!(acted, Some(Event::Acted { seat: Seat::A, .. })),
+        "{acted:?}"
+    );
+    for after in [0.0, 0.9] {
+        evening.pass(now + seconds(after), &mut seats);
+        assert_eq!(evening.view().moment, yours, "after {after} s");
+    }
+    assert_eq!(evening.due(&seats), Some(now + seconds(1.0)));
+    evening.pass(now + seconds(1.0), &mut seats);
+    assert_eq!(evening.view().board.len(), 3);
+}
+
 /// The window sleeps until [`RunningEvening::due`] says that something follows. Waking only then
 /// must show the same events at the same times as looking ten times a second.
 #[test]
