@@ -439,7 +439,7 @@ fn a_line_is_read_sentence_by_sentence() {
     assert!(hand.talk_has(&STORY.join(" ")));
 }
 
-/// A reply or a legal move reads all of a line, "as in the staged hand", and a refused one nothing.
+/// A reply or a legal move reads all of a line, as in the staged hand, and a refused one nothing.
 #[test]
 fn a_reply_or_a_move_reads_every_sentence() {
     let whole = STORY.join(" ");
@@ -487,8 +487,8 @@ fn the_sentence_waits_while_the_table_is_out_of_reach() {
     }
 }
 
-/// On the sheet "the whole line stands at once, as direction M draws it", and one Next reads it.
-/// At the table it is where the owner had come to.
+/// On the sheet the whole line stands at once, as direction M draws it, and one Next reads it. At
+/// the table it is where the owner had come to.
 #[test]
 fn the_sheet_has_the_whole_line() {
     let after: Says = |question| {
