@@ -257,6 +257,12 @@ fn an_evening_goes_on_while_the_owner_watches() {
     let before = hand.position();
     hand.later(3600 * SECOND);
     assert_eq!(hand.position(), before, "nobody hurries the owner");
+    hand.act(Action::Fold);
+    while hand.table().live_view().settlement.is_none() {
+        hand.until_due();
+    }
+    // It has just ended. The way on comes two seconds later, and is not that of the staged hand.
+    assert!(hand.says("The hand is over.") && !hand.says("Play again"));
 }
 
 /// Issue #86: "An event changes no scroll place, no open Help page and no typed text. The amount

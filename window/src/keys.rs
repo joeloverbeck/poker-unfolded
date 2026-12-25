@@ -141,7 +141,7 @@ fn send(
         redraw.write(RequestRedraw);
         let typed = reply.value().to_string();
         let words = typed.trim();
-        if !table.frozen() && !away && !reply.is_composing() && !words.is_empty() {
+        if !table.frozen() && !reply.is_composing() && !words.is_empty() {
             talk.reply(words);
             reply.editor_mut().set_text("");
         }
@@ -198,7 +198,7 @@ fn space(
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let at_the_table = !table.frozen() && !table.at_the_sheet() && !field && !composing;
+        let at_the_table = !table.frozen() && !field && !composing;
         if fresh && !made_up && !composed && !modified && at_the_table && talk.waits() {
             let seen = talk.seen();
             talk.read(seen);
@@ -206,8 +206,8 @@ fn space(
     }
 }
 
-/// Help, a pause, a look back, the sheet, or an amount field that is put away take the keyboard
-/// from any field.
+/// Help, a pause, a look back, the question before the end, or an amount field that is put away
+/// take the keyboard from any field. The way to the sheet is a press elsewhere, which does so too.
 pub fn keep_focus(
     table: Res<Table>,
     amount: Single<Entity, With<Amount>>,
@@ -217,7 +217,7 @@ pub fn keep_focus(
         return;
     }
     let on_amount = focus.get() == Some(*amount);
-    if table.frozen() || table.at_the_sheet() || (on_amount && table.wager().is_none()) {
+    if table.frozen() || (on_amount && table.wager().is_none()) {
         focus.clear();
     }
 }

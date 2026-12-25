@@ -6,9 +6,10 @@ use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
+use poker_unfolded::Seat;
 
 use super::Played;
-use crate::art::GOLD;
+use crate::art::{Art, GOLD};
 use crate::paint::STILL;
 use crate::report::{Control, Covers};
 
@@ -151,6 +152,15 @@ impl Played {
             shapes.iter().any(|&(at, gold)| gold && lies(at))
         });
         gold.map(|(card, ..)| card).collect()
+    }
+
+    /// How often the portrait of whoever sits here is on show.
+    pub fn faces(&mut self, seat: Seat) -> usize {
+        let world = self.app.world_mut();
+        let face = world.resource::<Art>().portrait(seat);
+        let mut images = world.query::<&ImageNode>();
+        let images = images.iter(world).map(|it| Some(&it.image));
+        images.filter(|it| *it == face.as_ref()).count()
     }
 
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.

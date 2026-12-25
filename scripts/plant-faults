@@ -8,7 +8,7 @@
 #
 #   evening   whom to ask, what is on show and for how long; half a minute once built
 #   words     who won, and who has dozed off; half a minute
-#   window    what an evening shows, and what a press does; 6 minutes
+#   window    what an evening shows, and what a press does; 10 minutes
 #   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
@@ -141,7 +141,7 @@ evening() {
 }
 
 words() {
-    local w=words/src/winners.rs h=words/src/happening.rs
+    local w=words/src/winners.rs h=words/src/happening.rs b=words/src/between_hands.rs
     faults=(
         --fault 'a second pot adds nothing'
             --edit "$w" '                win.amount += pot.pot.amount;
@@ -156,7 +156,7 @@ words() {
             --edit "$w" 'let pot = pots(view).last()?;' 'let pot = pots(view).next()?;'
         --fault 'a hand without a pot has no end'
             --edit "$w" '    if let (true, Some(settlement)) = (wins.is_empty(), &view.settlement) {
-        return went_back(view, settlement).into_iter().collect();
+        return went_back(view, settlement, over).into_iter().collect();
     }
 ' ''
         --fault 'odd chips are not counted'
@@ -168,6 +168,14 @@ words() {
     let _ = seat;
     format!(
         "{} has dozed off.'
+        --fault 'a loss has no sign'
+            --edit "$b" 'loss => format!("\u{2212}{}", loss.unsigned_abs()),' 'loss => format!("{}", loss.unsigned_abs()),'
+        --fault 'a loss is a gain in the totals'
+            --edit "$b" 'loss => format!("which is *{}* down", loss.unsigned_abs()),' 'loss => format!("which is *{}* up", loss.unsigned_abs()),'
+        --fault 'a hand that is over is told as it happens'
+            --edit "$w" '    lines(view, true)' '    lines(view, false)'
+        --fault 'whoever has left is not known any more'
+            --edit words/src/lib.rs '    view.members.get(&seat).or(view.departed.get(&seat))' '    view.members.get(&seat)'
         --fault 'the wrong member is waited for'
             --edit "$h" '        "Play waits for {}, and nobody answers for them.",
         who(view, seat)' '        "Play waits for {}, and nobody answers for them.",
@@ -178,7 +186,7 @@ words() {
 
 window() {
     local p=window/src/play.rs t=window/src/table.rs c=window/src/controls.rs
-    local s=window/src/scrolling.rs l=window/src/leave.rs
+    local s=window/src/scrolling.rs l=window/src/leave.rs b=window/src/between_hands.rs
     faults=(
         --fault 'a change is not drawn' --edit window/src/by_itself.rs '        table.set_changed();' '        '
         --fault 'play is not held'
@@ -216,7 +224,7 @@ window() {
         --fault 'nobody is seen to doze'
             --edit "$t" 'Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),' 'Some(State::DozedOff) => None,'
         --fault 'the doze is not said'
-            --edit "$c" '(Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),' '(Some((seat, State::DozedOff)), _) => say::situation(view, table.next()),'
+            --edit "$c" 'Some((seat, State::DozedOff)) => say::dozed_off(view, seat),' 'Some((_, State::DozedOff)) => say::situation(view, next),'
         --fault 'names run into Table Talk' --edit window/src/paint.rs 'size: self.size.min(size),' 'size: self.size.max(size.min(1.0)),'
         --fault 'the winner is not named'
             --edit "$t" '    winners(parent, view);' ''
@@ -224,34 +232,74 @@ window() {
             --edit "$s" 'true => Visibility::Inherited,' 'true => Visibility::Hidden,'
         --fault 'Continue in an evening'
             --edit "$t" ' && !table.runs_by_itself() {' ' {'
-        --fault 'Leave stands there at once'
-            --edit "$p" 'Play::Evening(it) => it.evening.between_hands(),' 'Play::Evening(_) => self.next_live() == Next::HandOver,'
-        --fault 'one press for before and after the end'
-            --edit "$l" '(true, _) => (Some(Press::Leave), "Leave"),' '(true, _) => (Some(after), "Leave"),'
-            --edit "$p" '            Press::Leave if self.can_leave() =>' '            Press::Leave | Press::LeaveAfter { .. } if self.can_leave() =>'
+        --fault 'the way to the sheet stands there at once'
+            --edit "$p" 'it.evening.between_hands() || self.has_ended(),' 'it.evening.view().settlement.is_some() || self.has_ended(),'
         --fault 'taken back after the end'
             --edit "$l" '(false, true) => ((!ended).then_some(after), ' '(false, true) => (Some(after), ' --edit "$p" '                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>' '                if self.live_view().moment.hand == hand =>'
         --fault 'only the last pot stays to be read'
             --edit "$c" '            true => 0,
-            false => settled.len() - 1,' '            _ => settled.len() - 1,'
+            false => so_far.len() - 1,' '            _ => so_far.len() - 1,'
         --fault 'folded and told to press Continue'
             --edit "$c" '(false, true) => format!("{done} {}", by_itself(table)),' '(false, true) => format!("{done} Continue to watch it."),'
         --fault 'Play again in an evening'
-            --edit "$c" '            "The hand is over. Deal the next one or leave, at the top right.".to_owned()' '            "The hand is over. Play again or leave, at the top right.".to_owned()'
+            --edit "$c" '_ if table.runs_by_itself() => "The hand is over.".to_owned(),' '_ if table.runs_by_itself() => "The hand is over. Play again or leave, at the top right.".to_owned(),'
         --fault 'no word of a hand that was not shuffled'
-            --edit "$p" '            None => self.refusal = Some(words::NOT_SHUFFLED.to_owned()),' '            None => {}'
+            --edit "$p" '            self.refusal = Some(words::NOT_SHUFFLED.to_owned());
+' ''
         --fault 'gold on the board after a win by folds'
             --edit "$t" 'yours.filter(|_| !won.by_folds())' 'yours'
         --fault 'gold on your cards after a win by folds'
             --edit "$t" '_ if folded || won.by_folds() =>' '_ if folded =>'
         --fault 'the cards of the member who won are not gold'
-            --edit "$t" 'playing(won.five_of(place.seat), cards[index], (3.0, 6.0), 14.0)' 'playing(None, cards[index], (3.0, 6.0), 14.0)'
+            --edit "$t" 'playing(won.five_of(place.seat), card, (3.0, 6.0), 14.0)' 'playing(None, card, (3.0, 6.0), 14.0)'
         --fault 'your cards that won are not gold'
             --edit "$t" '(Some(_), _) => playing(won.five_of(YOU),' '(Some(_), _) => playing(None,'
         --fault 'one of two winners on the board'
             --edit "$t" 'Some(hand) => hand.winners.values().collect(),' 'Some(hand) => hand.winners.values().take(1).collect(),'
         --fault 'what you put in is not said beside what you won'
             --edit "$t" '            words(parent, x, 1440.0, mint, format!("yours: {this_hand}"));' '            let _ = (x, mint, this_hand);'
+        --fault 'the two columns are the same'
+            --edit "$b" 'Figure::plain(say::change(standing.tonight())),' 'Figure::plain(standing.this_hand.map_or(String::new(), say::change)),'
+        --fault 'a top-up is not told'
+            --edit "$b" 'Doing::ToppedUp(chips) => format!("topped up {chips}"),' 'Doing::ToppedUp(_) => "staying".to_owned(),'
+        --fault 'Deal is open to an owner without chips'
+            --edit "$b" '} else if chips == 0 {' '} else if chips == 0 && wait.len() > 3 {'
+        --fault 'a deal that waits does not say so'
+            --edit "$b" '    if evening.deal_waits() {' '    if evening.deal_waits() && chips == 0 {'
+        --fault 'a deal that waits stays as it is'
+            --edit "$p" '                    it.evening.take_back_deal(after);' '                    let _ = (it, after);'
+        --fault 'the next hand leaves the owner where they are'
+            --edit "$p" '        self.stands = Stands::AtTheTable;
+        self.new_moment();' '        self.new_moment();'
+        --fault 'the second click of two counts'
+            --edit window/src/lib.rs 'JUST_NOW: Duration = Duration::from_millis(400);' 'JUST_NOW: Duration = Duration::ZERO;'
+        --fault 'a press for a sheet that is gone counts'
+            --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && !self.hand_is_over()'
+        --fault 'a press for a sheet that is not there yet counts'
+            --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && after != self.live_view().moment.hand'
+        --fault 'the reply field stays when the sheet comes'
+            --edit window/src/keys.rs 'let away = table.looking_back().is_some() || table.at_the_sheet();' 'let away = table.looking_back().is_some();'
+        --fault 'whoever has left still sits there'
+            --edit "$t" '            && !table.has_left(seat)
+' ''
+        --fault 'the last to go still sits there'
+            --edit "$p" ' || (at_the_end && self.looking_back.is_none())' ' || (at_the_end && self.paused)'
+        --fault 'the cards of a winner go home with them'
+            --edit "$t" 'member.or(view.departed.get(&place.seat))' 'member'
+        --fault 'closing asks nothing'
+            --edit "$p" 'true => self.asks_to_end = true,' 'true => self.left = true,'
+        --fault 'leaving asks nothing'
+            --edit "$p" 'Press::AskToEnd => self.asks_to_end = self.runs_by_itself() && !self.has_ended(),' 'Press::AskToEnd => self.end(),'
+        --fault 'to stay ends it too'
+            --edit "$p" 'Press::Stay => self.asks_to_end = false,' 'Press::Stay => self.end(),'
+        --fault 'play goes on under the question'
+            --edit "$p" 'self.paused || self.help_open || self.asks_to_end || ' 'self.paused || self.help_open || '
+        --fault 'the question is silent about the hand'
+            --edit "$l" 'let unfinished = view.settlement.is_none().then_some(view.moment.hand);' 'let unfinished = None;'
+        --fault 'the last sheet is silent about the hand'
+            --edit "$b" 'if let Some(hand) = ending.unfinished {' 'if let Some(hand) = ending.unfinished.filter(|_| table.paused) {'
+        --fault 'the last sheet has everyone stay to the end'
+            --edit "$b" 'match ending.left.get(&seat) {' 'match ending.left.get(&seat).filter(|_| index > 3) {'
         --fault 'Thinking is not marked'
             --edit "$t" 'Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),' 'Some(State::Thinking) if !deciding => None,'
     )

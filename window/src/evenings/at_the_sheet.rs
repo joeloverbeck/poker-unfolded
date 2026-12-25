@@ -3,6 +3,7 @@
 use running_evening::Asks;
 
 use super::*;
+use crate::play::Table;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -155,6 +156,28 @@ fn the_owner_tops_up() {
         !hand.table().at_the_sheet(),
         "a hand is played at the table"
     );
+}
+
+/// Issue #87: ""This hand" is the change of the stack from the start of the hand to its settlement
+/// [...]. "Tonight" is the stack less all buy-ins." In the second hand everybody folds to Calla.
+#[test]
+fn this_hand_and_tonight_differ_after_a_second_hand() {
+    let calls_then_folds: Sends = |question, _| {
+        let plays = |view: &View| match view.moment.hand {
+            1 => calls(view),
+            _ => Action::Fold,
+        };
+        vec![(SECOND, reply(question, plays))]
+    };
+    let mut hand = known(calls_then_folds);
+    hand.plays_up_to_the_sheet(calls);
+    hand.presses(Press::TopUp { after: 1 });
+    hand.deals();
+    hand.plays_up_to_the_sheet(|_| Action::Fold);
+    // The first hand brought Bram 6 and cost each of the others 2. The second cost Bram his small
+    // blind of 1, which Calla won.
+    let times = ["\u{2212}1", "+1", "+5", "\u{2212}2"].map(|change| hand.times(change));
+    assert_eq!(times, [2, 1, 1, 2]);
 }
 
 /// Issue #87: "Buy in again for 200 at zero, where "Deal" is closed and says why and "Leave with 0"
@@ -319,7 +342,11 @@ fn whoever_has_left_leaves_an_empty_place() {
         [hand.times("Bram"), hand.times("Calla"), hand.times("Dorn")],
         [2, 1, 1]
     );
+    // Whoever is there has a face in both.
+    let others = [Seat::B, Seat::C, Seat::D];
+    assert_eq!(others.map(|seat| hand.faces(seat)), [2, 0, 0]);
     hand.deals();
+    assert_eq!(others.map(|seat| hand.faces(seat)), [1, 0, 0]);
     // Key, "Button movement": "If C and D leave, B had the most recent big blind and takes the
     // button and small blind, A the big blind." B acts first preflop.
     let view = hand.table().live_view();
@@ -521,6 +548,47 @@ fn the_second_click_of_two_does_nothing() {
     twice(&mut hand, Press::AskToEnd);
     twice(&mut hand, Press::EndIt);
     assert!(hand.table().has_ended() && !hand.table().left);
+}
+
+/// Each press says after which hand it was made. No control is left that could send one of these,
+/// so they come to the table itself.
+#[test]
+fn a_press_counts_only_at_its_own_sheet() {
+    let mut table = Table::at(shuffled(0, slowly));
+    let plays_a_hand = |table: &mut Table| {
+        while !table.hand_is_over() {
+            match table.view().decision.filter(|_| table.choices().is_some()) {
+                Some(decision) => table.press(Press::Act {
+                    decision: table.asked(decision.moment),
+                    action: Action::Fold,
+                }),
+                None => {
+                    table.pass(table.due().expect("something is due"));
+                }
+            }
+        }
+    };
+    let of_the_first = [
+        Press::ToTheSheet { after: 1 },
+        Press::ToTheTable { after: 1 },
+        Press::TopUp { after: 1 },
+        Press::Deal { after: 1 },
+    ];
+    let nothing_happens = |table: &mut Table, hand| {
+        for press in of_the_first {
+            table.press(press);
+            let at = (table.view().moment.hand, table.at_the_sheet());
+            assert_eq!(at, (hand, false), "{press:?}");
+        }
+    };
+    nothing_happens(&mut table, 1);
+    plays_a_hand(&mut table);
+    table.press(Press::ToTheSheet { after: 1 });
+    assert!(table.at_the_sheet());
+    table.press(Press::Deal { after: 1 });
+    nothing_happens(&mut table, 2);
+    plays_a_hand(&mut table);
+    nothing_happens(&mut table, 2);
 }
 
 /// The hand that was asked for starts under the pointer of an owner who is about to take it back.
