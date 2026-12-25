@@ -554,7 +554,7 @@ mod tests {
         hand.next();
         assert_eq!(hand.table().tries, 1);
         assert_eq!(hand.table().view().moment.position, 0);
-        assert!(!hand.table().leaving);
+        assert!(!hand.table().leaving());
     }
 
     #[test]

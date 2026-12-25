@@ -19,7 +19,9 @@ use unfolded_dev_tools::window_capture;
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
 use x11rb::protocol::damage::{ConnectionExt as _, Damage, NotifyEvent, ReportLevel};
-use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt, MapState, Window};
+use x11rb::protocol::xproto::{
+    AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt, EventMask, MapState, Window,
+};
 use x11rb::rust_connection::RustConnection;
 
 /// How long the window may take to open, or to show what was asked of it.
@@ -30,6 +32,10 @@ const EVERY: Duration = Duration::from_millis(5);
 
 /// How long it waits before it reads the pixels again, when they did not show what they should.
 const AGAIN: Duration = Duration::from_millis(500);
+
+/// How long the window takes no press after another scene has come up. A hand is slower than that,
+/// and a test is not.
+pub const NEW_SCENE: Duration = Duration::from_millis(450);
 
 /// By how many pixels the window is narrower and taller at first. The display has room for that. It
 /// has to be more than the driver adds to the rows of a picture, which it rounds up: a window 3064
@@ -244,10 +250,10 @@ impl Screen {
         let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
         // The public history and Table Talk scroll, so an entry can be cut by its panel's edge.
         let panels = [self.control("history"), self.control("table talk")];
-        // Help's column scrolls too, and so does why the pots went where they did. Only a line that
-        // an edge cuts is spared, as what is cut is reported by its visible part, so every whole
-        // line there is still checked.
-        let columns = [self.control("your hand in help"), self.control("settled")];
+        // Help's column scrolls too, and so do why the pots went where they did and how the hand
+        // came out. Only a line that an edge cuts is spared, as what is cut is reported by its
+        // visible part, so every whole line there is still checked.
+        let columns = ["your hand in help", "settled", "result"].map(|it| self.control(it));
         let cut = |line: &Shown| {
             columns.iter().flatten().any(|it| {
                 let (top, foot) = (line.area.y, line.area.y + line.area.height);
@@ -1091,6 +1097,36 @@ impl Desk {
         self.after(before)
     }
 
+    /// The same where another scene comes up, such as the sheet or the question before the end. It
+    /// gives the window time to take a press again.
+    pub fn go(&mut self, before: &Screen, name: &str) -> Screen {
+        let there = self.press(before, name);
+        std::thread::sleep(NEW_SCENE);
+        there
+    }
+
+    /// Asks the window to close as the button in a title bar does, and gives what it then shows.
+    pub fn ask_to_close(&mut self, before: &Screen) -> Screen {
+        self.send_the_wish_to_close();
+        let there = self.after(before);
+        std::thread::sleep(NEW_SCENE);
+        there
+    }
+
+    fn send_the_wish_to_close(&self) {
+        let (protocols, wish) = (self.atom("WM_PROTOCOLS"), self.atom("WM_DELETE_WINDOW"));
+        let message = ClientMessageEvent::new(32, self.window, protocols, [wish, 0, 0, 0, 0]);
+        let display = &self.display;
+        let sent = display.send_event(false, self.window, EventMask::NO_EVENT, message);
+        sent.expect("the display").check().expect("the message");
+    }
+
+    /// Closes the window by its title bar where nothing is asked any more.
+    pub fn close(&mut self) {
+        self.send_the_wish_to_close();
+        self.ends_well();
+    }
+
     /// Clicks a control that must do nothing, and fails unless the window then shows what it
     /// showed before.
     pub fn press_in_vain(&mut self, before: &Screen, name: &str) -> Screen {
@@ -1107,6 +1143,10 @@ impl Desk {
     /// itself and well.
     pub fn press_to_close(&mut self, before: &Screen, name: &str) {
         self.click(before, name, 1);
+        self.ends_well();
+    }
+
+    fn ends_well(&mut self) {
         let started = Instant::now();
         let ended = loop {
             if let Some(ended) = self

@@ -20,6 +20,8 @@ pub enum LongText {
     Help,
     /// Why a pot went where it did, in the action area.
     Settled,
+    /// How a hand or the evening came out, on the sheet.
+    Result,
 }
 
 impl LongText {
@@ -28,6 +30,7 @@ impl LongText {
         match self {
             LongText::Help => 42.0,
             LongText::Settled => 34.0,
+            LongText::Result => 68.0,
         }
     }
 
@@ -36,6 +39,7 @@ impl LongText {
         match self {
             LongText::Help => ["your hand in help", "help scrollbar"],
             LongText::Settled => ["settled", "settled scrollbar"],
+            LongText::Result => ["result", "result scrollbar"],
         }
     }
 }

@@ -14,6 +14,7 @@
 
 mod after_the_hand;
 mod before_the_flop;
+mod between_hands;
 mod concealed;
 mod desk;
 mod evening;
@@ -84,6 +85,9 @@ fn place(desk: &mut Desk, screen: &Screen, button: &str, total: &str) -> Screen 
 }
 
 journeys! { at_the_stills_size, STILLS:
+    between_hands::topping_up_and_seeing_the_table_again at "quick-evening",
+    between_hands::buying_in_again_and_dealing_early at "all-in-evening",
+    between_hands::the_others_go_home_one_by_one at "evening-of-departures",
     evening::the_worked_hand_plays_by_itself at "worked-evening",
     evening::nothing_is_pulled_away at "slow-evening",
     before_the_flop::calling_brings_the_flop,
@@ -106,6 +110,9 @@ journeys! { at_the_stills_size, STILLS:
 }
 
 journeys! { at_the_owners_size, OWNERS:
+    between_hands::topping_up_and_seeing_the_table_again at "quick-evening",
+    between_hands::buying_in_again_and_dealing_early at "all-in-evening",
+    between_hands::the_others_go_home_one_by_one at "evening-of-departures",
     evening::the_worked_hand_plays_by_itself at "worked-evening",
     evening::nothing_is_pulled_away at "slow-evening",
     before_the_flop::calling_brings_the_flop,

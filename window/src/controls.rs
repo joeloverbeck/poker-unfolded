@@ -15,8 +15,9 @@ use staged_hand::{Next, YOU};
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
+use crate::between_hands::{CORAL_BUTTON, large};
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
-use crate::play::{Afterwards, Asked, Placed, Press, Table, Wager, pressed};
+use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText};
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
@@ -26,6 +27,10 @@ pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 pub fn controls(parent: &mut Parent, table: &Table) {
     let view = table.view();
     let looking_back = table.looking_back().is_some();
+    if table.runs_by_itself() && table.hand_is_over() && !looking_back {
+        to_the_sheet(parent, table);
+        return;
+    }
     let (line, ink) = match &table.refusal {
         // A refusal belongs to the live moment, and waits there.
         Some(why) if !looking_back => (why.clone(), CORAL_WORDS),
@@ -60,26 +65,16 @@ fn situation(table: &Table) -> String {
     if table.looking_back().is_some() {
         return say::situation(view, table.next());
     }
-    let over = table.next() == Next::HandOver;
-    match (table.waits_for(), table.afterwards()) {
-        (Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),
-        _ if !over => say::situation(view, table.next()),
-        _ if table.leaving && table.can_leave() => {
+    let next = table.next();
+    match table.waits_for() {
+        Some((seat, State::DozedOff)) => say::dozed_off(view, seat),
+        _ if next != Next::HandOver => say::situation(view, next),
+        // It ended by itself, and the owner has a moment to see it.
+        _ if table.runs_by_itself() => "The hand is over.".to_owned(),
+        _ if table.leaving() => {
             "The hand is over. You are leaving: Leave is at the top right.".to_owned()
         }
-        (Some((seat, State::Thinking)), _) => say::may_buy_in(view, seat),
-        (None, Some(Afterwards::PlayAgain)) => {
-            "The hand is over. Play again or leave, at the top right.".to_owned()
-        }
-        (None, Some(Afterwards::Deal { .. })) => {
-            "The hand is over. Deal the next one or leave, at the top right.".to_owned()
-        }
-        (None, Some(Afterwards::BuyIn { .. })) => {
-            "You have no chips left. Buy in again or leave, at the top right.".to_owned()
-        }
-        // Something is still to come on show, or has just come: how the hand ended, or what
-        // a member or the owner did after it.
-        (None, None) => "The hand is over.".to_owned(),
+        _ => "The hand is over. Play again or leave, at the top right.".to_owned(),
     }
 }
 
@@ -99,33 +94,62 @@ fn settling(view: &poker_unfolded::View) -> Vec<String> {
     settled
 }
 
+/// Why the pots went where they did, from `y` on. A pot between three or four hands can need more
+/// lines than its `height` shows.
+fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): (f32, f32)) {
+    let line = LongText::Settled.line();
+    let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
+    let bar = (3026.0, y, 12.0, height);
+    let shows = (2068.0, y, 950.0, height);
+    scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
+        for (index, one) in settled.iter().enumerate() {
+            let whole = Node {
+                flex_shrink: 0.0,
+                margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
+                ..default()
+            };
+            paragraph(column, whole, set_, gold, None, one);
+        }
+    });
+}
+
+/// The end of a hand in an evening, as `shared-hand-ends` of the second round has it: one large
+/// button that goes on to the sheet. Why the pots went where they did stays above it. For an owner
+/// who has come back from the sheet the button goes back there.
+fn to_the_sheet(parent: &mut Parent, table: &Table) {
+    let view = table.view();
+    // Three whole lines.
+    settled(parent, table, &settling(view), (1454.0, 102.0));
+    let after = view.moment.hand;
+    let what = match table.has_ended() {
+        true => "everyone\u{2019}s totals",
+        false => "everyone\u{2019}s chips and the next hand",
+    };
+    let (name, title, note) = match table.back_at_the_table() {
+        true => ("back", "Back", format!("to {what}")),
+        false => {
+            let note = format!("Hand {after} is over. On to {what}.");
+            ("continue", "Continue", note)
+        }
+    };
+    let press = pressed(name, Press::ToTheSheet { after });
+    let node = at(2064.0, 1574.0, 952.0, 132.0);
+    large(parent, node, &CORAL_BUTTON, title, &note, press);
+}
+
 // ---- While the owner decides nothing ----
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    let settled = settling(view);
-    if !settled.is_empty() {
+    let so_far = settling(view);
+    if !so_far.is_empty() {
         // Each "Continue" of the staged hand waits until one pot has been read. In an
         // evening the next comes by itself, so all of them stay.
         let from = match table.runs_by_itself() {
             true => 0,
-            false => settled.len() - 1,
+            false => so_far.len() - 1,
         };
-        let line = LongText::Settled.line();
-        let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
-        let bar = (3026.0, 1500.0, 12.0, 208.0);
-        // Six lines show, and a pot between three or four hands can need more.
-        let shows = (2068.0, 1500.0, 950.0, 208.0);
-        scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
-            for (index, one) in settled[from..].iter().enumerate() {
-                let whole = Node {
-                    flex_shrink: 0.0,
-                    margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
-                    ..default()
-                };
-                paragraph(column, whole, set_, gold, None, one);
-            }
-        });
+        settled(parent, table, &so_far[from..], (1500.0, 208.0));
         return;
     }
     let own = &view.members[&YOU];

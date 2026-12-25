@@ -139,7 +139,8 @@ fn write(
     );
     let mut shown = Vec::new();
     let mut line = |kind: &str, (node, place, visible, clip, order): Laid, words: &str| {
-        let size = node.size();
+        // The picture between hands is drawn smaller than it is laid out.
+        let size = node.size() * place.to_scale_angle_translation().0;
         // What has scrolled out of its panel, or lies under a sheet, is laid out and not seen.
         let middle = place.translation;
         let cut = clip.is_some_and(|panels| !panels.contains_point(middle));

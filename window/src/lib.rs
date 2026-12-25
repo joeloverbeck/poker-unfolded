@@ -7,8 +7,9 @@
 //!
 //! The modules follow what is on screen: [`table`] for the room, the members, the board and the
 //! public history, [`controls`] for the action area, [`talk`] for what is said and Table Talk,
-//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or going on after
-//! a hand, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than shows.
+//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving and the question
+//! before it, [`between_hands`] for the sheet with everyone's chips, [`sheet`] for Help, and
+//! [`scrolling`] for the columns that can hold more than shows.
 //! [`play`] holds what the owner has set, and what each press does. [`by_itself`] lets an evening
 //! run on, also while the window sleeps. [`arrivals`] gives each frame its presses, and [`keys`]
 //! holds Space, the reply field and the keyboard's focus. The native test has two of its own:
@@ -19,6 +20,7 @@
 mod answers;
 mod arrivals;
 mod art;
+mod between_hands;
 mod by_itself;
 mod controls;
 #[cfg(test)]
@@ -63,7 +65,7 @@ use art::{Art, GOLD};
 use by_itself::Clock;
 use paint::{STILL, at, set};
 pub use play::{Deal, Label, Underway};
-use play::{Press, Table};
+use play::{Press, Scene, Table};
 use staged_hand::StagedHand;
 use talk::Talk;
 
@@ -135,6 +137,8 @@ fn own_window() -> WindowPlugin {
             resolution: WindowResolution::new(STILL.x as u32, STILL.y as u32),
             ..default()
         }),
+        // The window asks before it ends an evening: see `leave`.
+        close_when_requested: false,
         ..default()
     }
 }
@@ -156,14 +160,15 @@ fn set_up(app: &mut App, table: Table) {
             redrawn,
             (
                 afresh,
+                leave::asked_to_close,
                 by_itself::go_on,
                 talk::hear,
-                draw,
+                (draw, note_the_scene).chain(),
                 set_the_field,
                 keys::keep_focus,
             )
                 .chain(),
-            leave
+            go_away
                 .after(by_itself::go_on)
                 .before(set_the_field)
                 .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
@@ -182,15 +187,17 @@ fn set_up(app: &mut App, table: Table) {
 #[derive(Component)]
 enum Layer {
     Table,
-    Sheet,
+    Help,
+    BetweenHands,
     Pause,
+    Question,
 }
 
 /// The amount field.
 #[derive(Component)]
 struct Amount;
 
-fn open(mut commands: Commands, art: Res<Art>) {
+fn open(mut commands: Commands) {
     commands.spawn(Camera2d);
     commands
         .spawn((
@@ -217,14 +224,13 @@ fn open(mut commands: Commands, art: Res<Art>) {
                 ))
                 .with_children(|still| {
                     let whole = || (at(0.0, 0.0, STILL.x, STILL.y), Pickable::IGNORE);
-                    still
-                        .spawn(whole())
-                        .with_children(|room| table::room(room, &art));
                     still.spawn((whole(), Layer::Table));
                     amount_field(still);
                     keys::reply_field(still);
-                    still.spawn((whole(), Layer::Sheet));
+                    still.spawn((whole(), Layer::Help));
+                    still.spawn((whole(), Layer::BetweenHands));
                     still.spawn((whole(), Layer::Pause));
+                    still.spawn((whole(), Layer::Question));
                 });
         });
 }
@@ -257,7 +263,16 @@ fn amount_field(parent: &mut paint::Parent) {
 
 /// What each pointer pressed its primary button on, by what those controls do.
 #[derive(Resource, Default)]
-struct Pressing(HashMap<PointerId, Vec<Press>>);
+struct Pressing {
+    down: HashMap<PointerId, Vec<Press>>,
+    /// What the window last showed as a whole, and when it changed from something else to that.
+    scene: Option<Scene>,
+    changed: Option<Duration>,
+}
+
+/// For so long after such a change the button of the mouse can still go down for what was there
+/// before: the second time of a double click, or by a hand that was already on its way.
+const JUST_NOW: Duration = Duration::from_millis(400);
 
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
@@ -271,9 +286,12 @@ fn pressed(
     hovered: Res<HoverMap>,
     controls: Query<&Press>,
     mut pressing: ResMut<Pressing>,
+    clock: Res<Clock>,
     mut table: ResMut<Table>,
     mut talk: ResMut<Talk>,
 ) {
+    let changed = pressing.changed;
+    let too_soon = || changed.is_some_and(|at| clock.now() < at + JUST_NOW);
     let under = |pointer: &PointerId| {
         let hits = hovered
             .get(pointer)
@@ -285,14 +303,17 @@ fn pressed(
     for input in inputs.read() {
         let pointer = &input.pointer_id;
         match input.action {
+            PointerAction::Press(PointerButton::Primary) if too_soon() => {
+                pressing.down.remove(pointer);
+            }
             PointerAction::Press(PointerButton::Primary) => {
                 // One made on an earlier sentence is no press on the Next that is there now.
                 let mut pressed = under(pointer);
                 pressed.retain(|it| !matches!(it, Press::Next(shown) if *shown != talk.seen()));
-                pressing.0.insert(*pointer, pressed);
+                pressing.down.insert(*pointer, pressed);
             }
             PointerAction::Release(PointerButton::Primary) => {
-                let pressed = pressing.0.remove(pointer).unwrap_or_default();
+                let pressed = pressing.down.remove(pointer).unwrap_or_default();
                 let there = under(pointer);
                 let mut done = Vec::new();
                 for press in pressed {
@@ -311,6 +332,17 @@ fn pressed(
     }
 }
 
+/// Notes when another scene comes up.
+fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pressing>) {
+    if !table.is_changed() {
+        return;
+    }
+    let scene = table.scene();
+    if pressing.scene.replace(scene).is_some_and(|it| it != scene) {
+        pressing.changed = Some(clock.now());
+    }
+}
+
 /// Draws the table again after every change to it.
 fn draw(
     mut commands: Commands,
@@ -326,6 +358,7 @@ fn draw(
     for (layer, which) in &layers {
         commands.entity(layer).despawn_children();
         commands.entity(layer).with_children(|parent| match which {
+            Layer::Table if table.at_the_sheet() => {}
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
@@ -336,13 +369,20 @@ fn draw(
                 pause::pill(parent);
                 leave::pills(parent, &table);
             }
-            Layer::Sheet if table.help_open => sheet::sheet(parent, &art, &table),
-            Layer::Sheet => {}
+            Layer::Help if table.help_open => sheet::sheet(parent, &art, &table),
+            Layer::Help => {}
+            Layer::BetweenHands if table.at_the_sheet() => {
+                between_hands::sheet(parent, &art, &table);
+            }
+            Layer::BetweenHands => {}
             Layer::Pause if table.paused => pause::veil(parent),
             Layer::Pause => {}
+            Layer::Question if table.asks_to_end() => leave::question(parent, &table),
+            Layer::Question => {}
         });
     }
-    let open = table.wager().is_some() && table.looking_back().is_none();
+    let there = table.looking_back().is_none() && !table.at_the_sheet();
+    let open = there && table.wager().is_some();
     field.display = if open { Display::Flex } else { Display::None };
 }
 
@@ -372,7 +412,7 @@ fn afresh(
 }
 
 /// Closes the window once the owner leaves.
-fn leave(table: Res<Table>, mut exit: MessageWriter<AppExit>) {
+fn go_away(table: Res<Table>, mut exit: MessageWriter<AppExit>) {
     if table.is_changed() && table.left {
         exit.write(AppExit::Success);
     }

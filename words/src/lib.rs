@@ -29,8 +29,8 @@ pub use choices::{
 };
 pub use hand::{could_change, could_change_heading, hand_line, hand_name, source, your_hand};
 pub use happening::{
-    betting_is_over, closing_stacks, dozed_off, happened, may_buy_in, play_waits, pot_sources,
-    pots, situation, stopped, this_hand, unmatched,
+    betting_is_over, closing_stacks, dozed_off, happened, play_waits, pot_sources, pots, situation,
+    stopped, this_hand, unmatched,
 };
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
 pub use winners::{WinningHand, result, winners, winning_hand, won};

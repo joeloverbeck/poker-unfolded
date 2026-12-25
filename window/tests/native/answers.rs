@@ -4,22 +4,27 @@
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, View};
-use running_evening::{Answer, Asks, Question, Refused, Reply, Seats};
+use running_evening::{Afterwards, Answer, Asks, Question, Refused, Reply, Seats};
 
 /// The answers that a member sends, and how long each takes, once they are asked or the game has
 /// refused what they sent. The number says how often it has refused them at this question.
 pub type Sends = fn(&Question, u32) -> Vec<(Duration, Reply)>;
 
+/// What a member says with an answer that they mean to do after the hand.
+pub type Means = fn(&View) -> Option<Afterwards>;
+
 pub struct Answers {
     sends: Sends,
+    means: Means,
     asked: Option<(Question, u32)>,
     coming: Vec<(Duration, Answer)>,
 }
 
 impl Answers {
-    pub fn of(sends: Sends) -> Self {
+    pub fn of(sends: Sends, means: Means) -> Self {
         Answers {
             sends,
+            means,
             asked: None,
             coming: Vec::new(),
         }
@@ -34,7 +39,7 @@ impl Answers {
                 question: question.number,
                 seat: question.seat,
                 reply,
-                afterwards: None,
+                afterwards: (self.means)(&question.view),
             };
             self.coming.push((now + takes, answer));
         }

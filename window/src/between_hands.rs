@@ -1,0 +1,529 @@
+//! The sheet between two hands, direction M of `art/rounds/02-evening`: the table drawn back into a
+//! picture, everyone's chips in rows under it, and how the hand came out at the right. Once the
+//! evening has ended, the same sheet has its totals.
+//!
+//! The place under the result, from y 246 to 1331, is for the talk between hands.
+
+use bevy::prelude::*;
+use poker_unfolded::{Choice, Seat, View};
+use poker_words as say;
+use running_evening::{Doing, Ending, RunningEvening, Standing, State};
+use staged_hand::YOU;
+
+use crate::art::{self, Art, CORAL, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::paint::{
+    Parent, STILL, Type, at, centred, glass, glow, paragraph, picture, placed, set, shape, words,
+};
+use crate::play::{Press, Table, pressed};
+use crate::report::{Control, Covers};
+use crate::scrolling::{self, LongText};
+use crate::table;
+
+/// The frame around the table, how wide its line is, and how round its corners are.
+const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
+const RIM: f32 = 6.0;
+const ROUND: f32 = 40.0;
+
+/// The rows: their left edge, the first one's top, their width and height, and from one to the next.
+const ROWS: (f32, f32, f32, f32) = (64.0, 1077.0, 1689.0, 140.0);
+const ROW_TO_ROW: f32 = 152.0;
+
+/// Where the three columns of figures end, from the left edge of the rows.
+const COLUMNS: [f32; 3] = [729.0, 920.0, 1110.0];
+
+/// The column at the right: its left edge and its width.
+const RIGHT: (f32, f32) = (1813.0, 1194.0);
+
+/// The two large buttons under it: their tops, and their height.
+const DEAL: f32 = 1362.0;
+const LEAVE: f32 = 1530.0;
+const BUTTON: f32 = 145.0;
+
+pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
+    let Some(evening) = table.evening() else {
+        return;
+    };
+    parent
+        .spawn((
+            at(0.0, 0.0, STILL.x, STILL.y),
+            BackgroundColor(NAVY),
+            BackgroundGradient::from(ground(0.0)),
+            Pickable::default(),
+            Covers,
+            Control("sheet"),
+        ))
+        .with_children(|sheet| {
+            the_table(sheet, art, table);
+            let standings = evening.standings();
+            match evening.ending() {
+                Some(ending) => {
+                    columns(sheet, ["bought in", "taken away", "net"]);
+                    for (index, (seat, standing)) in standings.iter().enumerate() {
+                        total(sheet, art, index, *seat, standing, &ending);
+                    }
+                    the_end(sheet, table, &ending);
+                }
+                None => {
+                    columns(sheet, ["chips", "this hand", "tonight"]);
+                    for (index, (seat, standing)) in standings.iter().enumerate() {
+                        row(sheet, art, table.view(), index, *seat, standing);
+                    }
+                    result(sheet, table);
+                    go_on(sheet, table, evening);
+                }
+            }
+        });
+}
+
+// ---- The table as a picture ----
+
+/// The colour behind everything, which darkens from the top of the still down. It is for a box that
+/// begins at `top`, and takes the same colour there that the whole sheet has.
+fn ground(top: f32) -> LinearGradient {
+    let stops = [
+        (0.0, Color::srgb_u8(0x2b, 0x17, 0x45)),
+        (STILL.y / 2.0, Color::srgb_u8(0x1a, 0x10, 0x33)),
+        (STILL.y, art::DEEP_NAVY),
+    ];
+    let stops = stops.map(|(y, colour)| ColorStop::new(colour, px(y - top)));
+    LinearGradient::to_bottom(stops.into())
+}
+
+/// The whole table, smaller. It opens the table itself as the hand left it, unless that hand was
+/// cut short: then there is only this picture of it.
+fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
+    let view = table.view();
+    let (x, y, width, height) = FRAME;
+    let inside = Vec2::new(width, height) - Vec2::splat(2.0 * RIM);
+    let frame = Node {
+        overflow: Overflow::clip(),
+        ..at(x, y, width, height)
+    };
+    let mut frame = parent.spawn(shape(frame, ROUND, NAVY, RIM, NAVY));
+    frame.with_children(|frame| {
+        // It is laid out at its own size around the middle of the frame, and drawn smaller.
+        let corner = (inside - STILL) / 2.0;
+        frame
+            .spawn((
+                at(corner.x, corner.y, STILL.x, STILL.y),
+                UiTransform::from_scale(Vec2::splat(inside.x / STILL.x)),
+                Pickable::IGNORE,
+                Control("picture"),
+            ))
+            .with_children(|room| table::felt(room, art, table));
+        if view.settlement.is_some() {
+            let pill = centred(at(inside.x - 294.0, inside.y - 88.0, 266.0, 60.0));
+            frame
+                .spawn(glass(pill, 30.0, (NAVY, 0.8), (2.0, 0.4)))
+                .with_children(|pill| placed(pill, set(27.0, 700, WHITE), "See the table"));
+        }
+    });
+    if view.settlement.is_some() {
+        let after = view.moment.hand;
+        frame.insert(pressed("see the table", Press::ToTheTable { after }));
+    }
+    // A frame cuts what is in it with square corners. So the ground is drawn over them once more,
+    // as wide a line as covers them, and the rim lies on its inner edge.
+    let wide = 20.0;
+    let around = |by: f32| at(x - by, y - by, width + 2.0 * by, height + 2.0 * by);
+    parent
+        .spawn(shape(
+            around(wide - 1.0),
+            ROUND + wide - 1.0,
+            Color::NONE,
+            wide,
+            NAVY,
+        ))
+        .insert(BorderGradient::from(ground(y - wide + 1.0)));
+    let honey = Color::srgb_u8(0xc9, 0x82, 0x40);
+    parent.spawn(shape(around(0.0), ROUND, Color::NONE, RIM, honey));
+}
+
+// ---- Everyone's chips ----
+
+fn columns(parent: &mut Parent, headings: [&str; 3]) {
+    for (right, heading) in COLUMNS.into_iter().zip(headings) {
+        let place = Vec2::new(ROWS.0 + right, 1030.0);
+        figure(parent, place, set(28.0, 700, LILAC), heading);
+    }
+}
+
+/// One line that ends at this place.
+fn figure(parent: &mut Parent, right: Vec2, set: Type, text: impl Into<String>) {
+    let node = Node {
+        justify_content: JustifyContent::End,
+        ..at(right.x - 400.0, right.y, 400.0, set.line)
+    };
+    parent
+        .spawn((node, Pickable::IGNORE))
+        .with_children(|column| placed(column, set, text));
+}
+
+/// How somebody stands between two hands, and what they do now.
+fn row(parent: &mut Parent, art: &Art, view: &View, index: usize, seat: Seat, standing: &Standing) {
+    let small = match standing.doing {
+        _ if seat == YOU => format!("bought in for {}", standing.account.total_buy_ins()),
+        Doing::Staying => "staying".to_owned(),
+        Doing::ToppedUp(chips) => format!("topped up {chips}"),
+        Doing::BoughtInAgain(chips) => format!("bought in again for {chips}"),
+        Doing::AtZero(None) => "no chips left".to_owned(),
+        Doing::AtZero(Some(State::Thinking)) => "buy in again, or go home?".to_owned(),
+        Doing::AtZero(Some(State::DozedOff)) => "no answer so far".to_owned(),
+        Doing::Left { after_hand } => format!("left after hand {after_hand}"),
+    };
+    let this_hand = standing.this_hand.map_or(String::new(), say::change);
+    let figures = [
+        Figure::large(standing.chips.to_string()),
+        Figure::plain(this_hand),
+        Figure::plain(say::change(standing.tonight())),
+    ];
+    let gone = matches!(standing.doing, Doing::Left { .. });
+    person(
+        parent,
+        art,
+        index,
+        (seat, &standing.name, gone),
+        &small,
+        figures,
+    )
+    .with_children(|row| match standing.doing {
+        _ if seat == YOU => your_chips(row, view),
+        Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
+        Doing::AtZero(Some(State::DozedOff)) => state(row, "DOZED OFF", FOLDED),
+        Doing::Left { .. } => state(row, "LEFT", FOLDED),
+        _ => {}
+    });
+}
+
+/// What somebody bought in for and took away, in chips.
+fn total(
+    parent: &mut Parent,
+    art: &Art,
+    index: usize,
+    seat: Seat,
+    standing: &Standing,
+    ending: &Ending,
+) {
+    let small = match ending.left.get(&seat) {
+        Some(hand) => format!("left after hand {hand}"),
+        None => "stayed to the end".to_owned(),
+    };
+    let account = &ending.accounts[&seat];
+    let figures = [
+        Figure::plain(account.total_buy_ins().to_string()),
+        Figure::plain(account.taken_away.unwrap_or(0).to_string()),
+        Figure {
+            size: 50.0,
+            ..Figure::large(account.net().map_or(String::new(), say::change))
+        },
+    ];
+    let who = (seat, &*standing.name, false);
+    person(parent, art, index, who, &small, figures);
+}
+
+/// A row with a face, a name, a line under it, and three figures.
+fn person<'a>(
+    parent: &'a mut Parent,
+    art: &Art,
+    index: usize,
+    (seat, name, gone): (Seat, &str, bool),
+    small: &str,
+    figures: [Figure; 3],
+) -> EntityCommands<'a> {
+    let (x, y, width, height) = ROWS;
+    let node = at(x, y + ROW_TO_ROW * index as f32, width, height);
+    let stroke = 4.0;
+    // The owner's own row is tinted and edged in gold.
+    let (fill, line) = match seat {
+        YOU => (Color::srgb_u8(0x36, 0x28, 0x32), GOLD),
+        _ => [Color::srgb_u8(0x26, 0x20, 0x3a); 2].into(),
+    };
+    let ink = |colour| if gone { GREY_LILAC } else { colour };
+    let mut row = parent.spawn(shape(node, 28.0, fill, stroke, line));
+    row.with_children(|row| {
+        // Places inside the row count from inside its line.
+        face(row, art, seat, name, gone, 14.0 - stroke, 12.0 - stroke);
+        let x = 157.0 - stroke;
+        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), name);
+        words(row, x, 78.0 - stroke, set(30.0, 600, LILAC), small);
+        for (right, it) in COLUMNS.into_iter().zip(figures) {
+            let set = set(it.size, it.weight, ink(it.colour));
+            let place = Vec2::new(right, (height - set.line) / 2.0) - Vec2::splat(stroke);
+            figure(row, place, set, it.text);
+        }
+    });
+    row
+}
+
+/// A number of chips in one of the columns.
+struct Figure {
+    text: String,
+    size: f32,
+    weight: u16,
+    colour: Color,
+}
+
+impl Figure {
+    fn plain(text: String) -> Self {
+        Figure {
+            text,
+            size: 44.0,
+            weight: 800,
+            colour: WHITE,
+        }
+    }
+
+    /// The one that counts most.
+    fn large(text: String) -> Self {
+        Figure {
+            text,
+            size: 66.0,
+            weight: 900,
+            colour: GOLD,
+        }
+    }
+}
+
+/// A rival's face, or the first letter of the owner's name.
+fn face(row: &mut Parent, art: &Art, seat: Seat, name: &str, gone: bool, x: f32, y: f32) {
+    let plum = Color::srgb_u8(0x6b, 0x3f, 0x57);
+    let fill = if seat == YOU { GOLD } else { plum };
+    let tile = Node {
+        overflow: Overflow::clip(),
+        ..centred(at(x, y, 116.0, 116.0))
+    };
+    row.spawn(shape(tile, 20.0, fill, 0.0, Color::NONE))
+        .with_children(|tile| match art.portrait(seat) {
+            // Whoever has left leaves an empty tile.
+            Some(_) if gone => {}
+            Some(portrait) => picture(tile, at(-22.0, -19.0, 160.0, 192.0), portrait),
+            None => {
+                let letter: String = name.chars().take(1).collect();
+                placed(tile, set(72.0, 900, NAVY), letter);
+            }
+        });
+}
+
+/// What somebody does now, in a pill.
+fn state(row: &mut Parent, text: &str, fill: Color) {
+    let pill = Node {
+        width: Val::Auto,
+        padding: UiRect::horizontal(px(26)),
+        ..centred(at(1164.0, 40.0, 0.0, 52.0))
+    };
+    row.spawn(shape(pill, 26.0, fill, 0.0, Color::NONE))
+        .with_children(|pill| placed(pill, set(27.0, 900, WHITE), text));
+}
+
+/// What the owner can add to their own stack.
+fn your_chips(row: &mut Parent, view: &View) {
+    let after = view.moment.hand;
+    let Some(choices) = &view.choices_between_hands else {
+        return;
+    };
+    let (name, press, text, note) = match (&choices.top_up, &choices.rebuy) {
+        (Choice::Offered(chips), _) => {
+            let press = Press::TopUp { after };
+            let full = view.members[&YOU].stack + chips;
+            let (text, note) = (format!("Top up {chips}"), format!("back to {full}"));
+            ("top up", press, text, note)
+        }
+        (_, Choice::Offered(chips)) => {
+            let press = Press::BuyIn { after };
+            (
+                "buy in",
+                press,
+                format!("Buy in again for {chips}"),
+                String::new(),
+            )
+        }
+        _ => return,
+    };
+    let line = Node {
+        align_items: AlignItems::Center,
+        column_gap: px(26),
+        ..at(1164.0, 0.0, 510.0, 132.0)
+    };
+    row.spawn((line, Pickable::IGNORE)).with_children(|line| {
+        let pill = Node {
+            height: px(70),
+            padding: UiRect::horizontal(px(29)),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        };
+        line.spawn(shape(pill, 35.0, NAVY, 3.0, GOLD))
+            .insert(pressed(name, press))
+            .with_children(|pill| placed(pill, set(30.0, 800, WHITE), text));
+        if !note.is_empty() {
+            placed(line, set(30.0, 600, LILAC), note);
+        }
+    });
+}
+
+// ---- At the right ----
+
+/// How the hand came out, in words.
+fn result(parent: &mut Parent, table: &Table) {
+    let (x, width) = RIGHT;
+    let view = table.view();
+    let heading = format!("AFTER HAND {}", view.moment.hand);
+    words(parent, x, 52.0, set(30.0, 900, GOLD), heading);
+    // Two lines show, and three pots can need more.
+    let shows = (x, 98.0, width - 36.0, 136.0);
+    let bar = (x + width - 12.0, 98.0, 12.0, 136.0);
+    let line = LongText::Result.line();
+    let white = set(56.0, 900, WHITE).line(line);
+    scrolling::column(parent, table, LongText::Result, shows, bar, |column| {
+        for won in say::result(view) {
+            let whole = Node {
+                flex_shrink: 0.0,
+                ..default()
+            };
+            paragraph(column, whole, white, white, None, &won);
+        }
+    });
+}
+
+/// "Deal", which is all that has to be pressed, and "Leave".
+fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
+    let view = table.view();
+    let after = view.moment.hand;
+    let at_zero = |(_, standing): &(&Seat, &Standing)| matches!(standing.doing, Doing::AtZero(_));
+    let standings = evening.standings();
+    let wait = standings.iter().filter(|(seat, _)| **seat != YOU);
+    let wait: Vec<String> = wait
+        .filter(at_zero)
+        .map(|(_, standing)| standing.name.clone())
+        .collect();
+    let chips = view.members[&YOU].stack;
+    let deal = format!("Deal hand {}", after + 1);
+    if evening.deal_waits() {
+        let look = Look {
+            fill: NAVY,
+            line: GOLD,
+            title: WHITE,
+            note: GOLD,
+            glows: false,
+        };
+        let title = format!("Hand {} is next", after + 1);
+        let press = pressed("take back", Press::TakeBackTheDeal { after });
+        button(parent, DEAL, &look, &title, &say::deal_waits(&wait), press);
+    } else if chips == 0 {
+        let look = Look {
+            fill: art::mixed(NAVY, WHITE, 0.08),
+            line: art::mixed(NAVY, WHITE, 0.33),
+            title: GREY_LILAC,
+            note: LILAC,
+            glows: false,
+        };
+        let why = "You have no chips left. Buy in again, or leave.";
+        button(parent, DEAL, &look, &deal, why, Control("deal, closed"));
+    } else {
+        let note = match (&table.refusal, &wait[..]) {
+            (Some(why), _) => why.clone(),
+            (None, []) => "everyone is ready".to_owned(),
+            (None, wait) => say::starts_once(wait),
+        };
+        let press = pressed("deal", Press::Deal { after });
+        button(parent, DEAL, &CORAL_BUTTON, &deal, &note, press);
+    }
+    let press = pressed("leave", Press::AskToEnd);
+    let (leave, note) = (
+        format!("Leave with {chips}"),
+        "ends the evening for everyone",
+    );
+    button(parent, LEAVE, &WHITE_BUTTON, &leave, note, press);
+}
+
+/// How the evening came out for the owner, and the way out of the window.
+fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
+    let (x, width) = RIGHT;
+    words(parent, x, 52.0, set(30.0, 900, GOLD), "THE EVENING IS OVER");
+    let account = &ending.accounts[&YOU];
+    let how = say::how_you_leave(account.taken_away.unwrap_or(0), account.net().unwrap_or(0));
+    let mut said = vec![(how, set(56.0, 900, WHITE).line(LongText::Result.line()))];
+    let body = set(34.0, 600, LILAC).line(48.0);
+    if let Some(hand) = ending.unfinished {
+        said.push((say::unfinished(hand), body));
+    } else if ending.left.len() + 1 == ending.accounts.len() {
+        said.push(("Everybody else has gone home.".to_owned(), body));
+    }
+    let shows = (x, 98.0, width - 36.0, 420.0);
+    let bar = (x + width - 12.0, 98.0, 12.0, 420.0);
+    scrolling::column(parent, table, LongText::Result, shows, bar, |column| {
+        for (index, (text, set_)) in said.iter().enumerate() {
+            let whole = Node {
+                flex_shrink: 0.0,
+                margin: UiRect::top(px(if index > 0 { 24 } else { 0 })),
+                ..default()
+            };
+            paragraph(column, whole, *set_, *set_, None, text);
+        }
+    });
+    let press = pressed("close", Press::Leave);
+    let note = "closes the window";
+    button(parent, LEAVE, &WHITE_BUTTON, "Good night", note, press);
+}
+
+/// How one of the large buttons looks.
+pub struct Look {
+    fill: Color,
+    line: Color,
+    title: Color,
+    note: Color,
+    glows: bool,
+}
+
+/// What goes on.
+pub const CORAL_BUTTON: Look = Look {
+    fill: CORAL,
+    line: WHITE,
+    title: WHITE,
+    note: WHITE,
+    glows: true,
+};
+
+const WHITE_BUTTON: Look = Look {
+    fill: WHITE,
+    line: NAVY,
+    title: NAVY,
+    note: FOLDED,
+    glows: false,
+};
+
+fn button(parent: &mut Parent, y: f32, look: &Look, title: &str, note: &str, press: impl Bundle) {
+    let (x, width) = RIGHT;
+    large(parent, at(x, y, width, BUTTON), look, title, note, press);
+}
+
+/// A button with a line under its title that says what it does.
+pub fn large(
+    parent: &mut Parent,
+    node: Node,
+    look: &Look,
+    title: &str,
+    note: &str,
+    press: impl Bundle,
+) {
+    let glow = match look.glows {
+        true => vec![glow(28.0, CORAL)],
+        false => Vec::new(),
+    };
+    let column = Node {
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        padding: UiRect::horizontal(px(28)),
+        ..node
+    };
+    parent
+        .spawn((
+            shape(column, 30.0, look.fill, 4.0, look.line),
+            BoxShadow(glow),
+        ))
+        .insert(press)
+        .with_children(|button| {
+            placed(button, set(52.0, 900, look.title).line(62.0), title);
+            placed(button, set(28.0, 700, look.note).line(40.0), note);
+        });
+}

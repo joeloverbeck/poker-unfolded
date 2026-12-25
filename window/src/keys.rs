@@ -134,30 +134,26 @@ fn send(
     mut field: Single<&mut Node, (With<Reply>, Without<Placeholder>)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    let looking_back = table.looking_back().is_some();
+    // While the owner looks back or is at the sheet, the field and what it holds wait out of sight.
+    let away = table.looking_back().is_some() || table.at_the_sheet();
     if on_its_way.0 {
         on_its_way.0 = false;
         redraw.write(RequestRedraw);
         let typed = reply.value().to_string();
         let words = typed.trim();
-        if !table.frozen() && !reply.is_composing() && !words.is_empty() {
+        if !table.frozen() && !away && !reply.is_composing() && !words.is_empty() {
             talk.reply(words);
             reply.editor_mut().set_text("");
         }
     }
-    // While the owner looks back the field and what it holds wait out of sight.
-    let shown = if looking_back {
-        Display::None
-    } else {
-        Display::Flex
-    };
+    let shown = if away { Display::None } else { Display::Flex };
     if field.display != shown {
         field.display = shown;
         redraw.write(RequestRedraw);
     }
     if reply.is_changed() || table.is_changed() {
         let empty = reply.value().to_string().is_empty();
-        let display = if empty && !looking_back {
+        let display = if empty && !away {
             Display::Flex
         } else {
             Display::None
@@ -202,7 +198,7 @@ fn space(
         }
         let field = focus.get().is_some_and(|it| fields.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let at_the_table = !table.frozen() && !field && !composing;
+        let at_the_table = !table.frozen() && !table.at_the_sheet() && !field && !composing;
         if fresh && !made_up && !composed && !modified && at_the_table && talk.waits() {
             let seen = talk.seen();
             talk.read(seen);
@@ -210,8 +206,8 @@ fn space(
     }
 }
 
-/// Help, a pause, a look back, or an amount field that is put away take the keyboard from any
-/// field.
+/// Help, a pause, a look back, the sheet, or an amount field that is put away take the keyboard
+/// from any field.
 pub fn keep_focus(
     table: Res<Table>,
     amount: Single<Entity, With<Amount>>,
@@ -221,7 +217,7 @@ pub fn keep_focus(
         return;
     }
     let on_amount = focus.get() == Some(*amount);
-    if table.frozen() || (on_amount && table.wager().is_none()) {
+    if table.frozen() || table.at_the_sheet() || (on_amount && table.wager().is_none()) {
         focus.clear();
     }
 }

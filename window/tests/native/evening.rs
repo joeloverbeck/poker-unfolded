@@ -1,11 +1,12 @@
-//! An evening whose hands play by themselves, on the tables of `other_tables.rs`.
+//! An evening whose hands play by themselves, on the tables of `other_tables.rs`. What the owner
+//! does between hands is in `between_hands.rs`.
 //!
 //! Issue #86: "With no input at all, the next event is drawn when it is due. When nothing is due,
 //! the window draws nothing." Wherever a journey watches for words, it sends the window nothing.
 
 use std::time::{Duration, Instant};
 
-use super::desk::{Desk, STILLS, Screen};
+use super::desk::{Desk, NEW_SCENE, STILLS, Screen};
 use super::{help_opens_and_closes, place};
 
 const GOLD: [u8; 3] = [0xff, 0xc9, 0x4d];
@@ -53,7 +54,7 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     let turn = desk.watch_for("Your decision");
     place(desk, &turn, "bet", "80");
 
-    let end = desk.watch_for("The hand is over. Deal the next one or leave, at the top right.");
+    let end = desk.watch_for("Hand 1 is over.");
     end.expect("Bram wins 98 with three of a kind");
     end.expect("You and Calla split 136 with two pair");
     end.expect("Bram\u{2019}s three of a kind")
@@ -68,13 +69,20 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     read.expect("The main pot, 98: 32 each from you, Bram and Calla; 2 from Dorn, who folded.");
     desk.keep(&read, "why-the-main-pot-went-to-bram");
     let end = desk.wheel(&read, "settled", false, 9);
-    help_opens_and_closes(desk, &end, "deal");
+    help_opens_and_closes(desk, &end, "continue");
     let back = desk.press(&end, "look back");
     back.expect("moment 19 of 20").expect_no("Bram wins 98");
     let end = desk.press(&back, "back to now");
     end.expect("Bram wins 98 with three of a kind");
 
-    let dealt = desk.press(&end, "deal");
+    // Key, the settlement: 168, 98, 68 and 198 from stacks of 200, 32, 100 and 200.
+    let sheet = desk.go(&end, "continue");
+    for change in ["\u{2212}32", "+66", "\u{2212}2"] {
+        sheet.expect(change);
+    }
+    sheet.expect("Leave with 168");
+    desk.keep(&sheet, "the-sheet");
+    let dealt = desk.press(&sheet, "deal");
     dealt.expect("Hand 2").expect_no("Bram wins 98");
     let second = desk.watch_for("Your decision");
     let at_dorn = second.still(2290.0, 1010.0, 92.0, 92.0);
@@ -88,8 +96,7 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     let leaving = desk.press(&second, "leave");
     assert_eq!(leaving.words_in("leave"), "Leaving after this hand");
     desk.press(&leaving, "fold");
-    let over = desk.watch_for("You are leaving: Leave is at the top right.");
-    assert_eq!(over.control("deal"), None, "no other hand");
+    let over = desk.watch_for("On to everyone\u{2019}s totals.");
     let dimmed = over.changed(&second, over.still(140.0, 1560.0, 150.0, 120.0));
     assert!(dimmed > 0.9, "your folded cards are dimmed");
     for x in [215.0, 461.0] {
@@ -97,7 +104,12 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
         assert!(edge[0] < 100, "gold is for the cards that won: {edge:?}");
     }
     desk.keep(&over, "the-end-of-the-second-hand");
-    desk.press_to_close(&over, "leave");
+    std::thread::sleep(NEW_SCENE);
+    let totals = desk.go(&over, "continue");
+    totals.expect("THE EVENING IS OVER");
+    assert_eq!(totals.control("deal"), None, "no other hand");
+    desk.keep(&totals, "the-totals");
+    desk.press_to_close(&totals, "close");
 }
 
 /// Issue #86: "While Help is open, while the owner looks back and while the table is paused, an
@@ -164,32 +176,9 @@ fn a_member_dozes_off_and_wakes() {
     assert_eq!(desk.asleep(), pictures, "it waits for the owner, asleep");
 }
 
-/// Everybody goes all-in, and Bram wins it. Whoever has nothing left says whether they stay, one
-/// after another, and the owner buys in by hand. Rules, "Sit down and leave".
-#[test]
-#[ignore = "opens a window: run scripts/check-window"]
-fn whoever_has_no_chips_buys_in_again() {
-    let journey = "whoever_has_no_chips_buys_in_again";
-    let mut desk = Desk::open_on("all-in-evening", journey, STILLS);
-    let desk = &mut desk;
-    let yours = desk.watch_for("Your decision");
-    desk.press(&yours, "call");
-    let calla = desk.watch_for("Calla has no chips left, and is thinking about buying in again.");
-    calla.expect("Thinking").expect("Bram wins 800");
-    assert_eq!(calla.control("deal"), None, "not before everybody has said");
-    desk.keep(&calla, "calla-thinks-about-buying-in");
-    let yours = desk.watch_for("You have no chips left.");
-    yours.expect("Dorn buys 200.");
-    assert_eq!(yours.words_in("buy in"), "Buy in for 200");
-    let bought = desk.press(&yours, "buy in");
-    bought.expect("You buy 200.");
-    let dealt = desk.watch_for("Deal hand 2");
-    let dealt = desk.press(&dealt, "deal");
-    dealt.expect("Hand 2");
-}
-
 /// Issue #86: "The button and blinds move after every hand and are drawn where they lie, at any
-/// seat." Four hands, one to its showdown and three that everybody folds to a raise or a bet.
+/// seat." Four hands, one to its showdown and three that everybody folds to a raise or a bet. After
+/// the last the owner leaves, and that ends the evening.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn hand_follows_hand() {
@@ -221,8 +210,8 @@ fn hand_follows_hand() {
                     .into_iter()
                     .find(|it| yours.control(it).is_some());
                 desk.press(&yours, button.expect("a check or a call"));
-                let now = desk.watch_for_one_of(&["Your decision", "The hand is over. Deal"]);
-                match now.control("deal") {
+                let now = desk.watch_for_one_of(&["Your decision", "Hand 2 is over."]);
+                match now.control("continue") {
                     Some(_) => break now,
                     None => yours = now,
                 }
@@ -232,13 +221,23 @@ fn hand_follows_hand() {
                 .into_iter()
                 .find(|it| yours.control(it).is_some());
             place(desk, &yours, button.expect("a bet or a raise"), "30");
-            let over = desk.watch_for("The hand is over. Deal");
+            let over = desk.watch_for(&format!("Hand {hand} is over."));
             over.expect("You win ").expect(": everyone else folded");
             over
         };
-        let deal = format!("Deal hand {}", hand + 1);
-        assert_eq!(over.words_in("deal"), deal);
-        desk.press(&over, "deal");
+        let sheet = desk.go(&over, "continue");
+        sheet.expect(&format!("AFTER HAND {hand}"));
+        if hand < 4 {
+            let deal = format!("Deal hand {} everyone is ready", hand + 1);
+            assert_eq!(sheet.words_in("deal"), deal);
+            desk.press(&sheet, "deal");
+            continue;
+        }
+        let asked = desk.go(&sheet, "leave");
+        asked.expect("End the evening for everyone?");
+        let totals = desk.go(&asked, "end it");
+        totals.expect("THE EVENING IS OVER");
+        desk.press_to_close(&totals, "close");
     }
 }
 
@@ -265,8 +264,8 @@ fn concealed_cards_change_nothing_on_show() {
         one.press(this, button);
         other.press(that, button);
     }
-    let this = one.watch_for("The hand is over.");
-    let that = other.watch_for("The hand is over.");
+    let this = one.watch_for("Hand 1 is over.");
+    let that = other.watch_for("Hand 1 is over.");
     this.expect("Bram wins 8 with three of a kind");
     that.expect_no("Bram wins 8");
 }

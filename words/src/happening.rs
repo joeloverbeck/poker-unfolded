@@ -174,14 +174,6 @@ pub fn play_waits(view: &View, seat: Seat) -> String {
     )
 }
 
-/// A member without a chip, who is asked whether they stay.
-pub fn may_buy_in(view: &View, seat: Seat) -> String {
-    format!(
-        "{} no chips left, and is thinking about buying in again.",
-        does(view, seat, "have")
-    )
-}
-
 /// What the hand waits for when it waits for nobody's decision.
 fn between(view: &View, next: Next) -> &'static str {
     let over = matches!(view.betting, Some(Betting::Over));

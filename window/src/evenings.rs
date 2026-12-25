@@ -1,4 +1,5 @@
-//! Evenings of shuffled hands in the window's own app, laid out and never drawn.
+//! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
+//! between the hands is in `at_the_sheet`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -7,23 +8,29 @@ use bevy::input::ButtonState;
 use poker_unfolded::{
     Action, Card, Choice, Evening, Event, Seat, Seed, StagedDeal, StagedTable, View,
 };
-use running_evening::{Question, Reply, RunningEvening};
+use running_evening::{Afterwards, Question, Reply, RunningEvening};
 
-use crate::answers::{Answers, Sends, calls, most, reply};
-use crate::play::{Afterwards, Label, Press, Underway};
+use crate::answers::{Answers, Means, Sends, calls, most, reply};
+use crate::play::{Label, Press, Underway};
 use crate::played::Played;
+
+mod at_the_sheet;
 
 const SECOND: Duration = Duration::from_secs(1);
 
 /// An evening of hands that are shuffled from this number and those after it.
 fn shuffled(number: u64, sends: Sends) -> Underway {
+    who_mean(number, sends, |_| None)
+}
+
+fn who_mean(number: u64, sends: Sends, means: Means) -> Underway {
     let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
     let seeds = (Seed::recorded(number), Seed::recorded(1000 * number));
     let evening = Evening::live(names, Seat::A, seeds.0, seeds.1);
     let mut numbers = 1000 * number + 1..;
     Underway {
         evening: RunningEvening::start(evening, Seat::A),
-        seats: Box::new(Answers::of(sends)),
+        seats: Box::new(Answers::of(sends, means)),
         seeds: Box::new(move || Some(Seed::recorded(numbers.next().expect("a number")))),
         label: Label {
             pill: "Test evening",
@@ -60,15 +67,27 @@ fn plays_anything(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, anything))]
 }
 
+/// Tops up below 100 chips, and leaves from the fifth hand on, one member before another.
+fn means_anything(view: &View) -> Option<Afterwards> {
+    let leaves = view.moment.hand == 4 + 2 * view.seat as u32;
+    let short = view.members[&view.seat].stack < 100;
+    match (leaves, short) {
+        (true, _) => Some(Afterwards::Leave),
+        (false, true) => Some(Afterwards::TopUp),
+        (false, false) => Some(Afterwards::Stay),
+    }
+}
+
 /// Issue #86: "Everything that the staged hand shows and explains holds for shuffled hands", with
-/// "split pots, side pots and short stacks".
+/// "split pots, side pots and short stacks". Issue #87: "After a departure the evening goes on
+/// with three or two."
 #[test]
 fn every_moment_of_shuffled_hands_can_be_read() {
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
     let mut problems = BTreeMap::new();
     for number in 0..6 {
-        let mut hand = Played::evening(shuffled(number, plays_anything));
-        while hand.table().view().moment.hand < 9 {
+        let mut hand = Played::evening(who_mean(number, plays_anything, means_anything));
+        while hand.table().view().moment.hand < 9 && !hand.table().has_ended() {
             for problem in hand.unreadable() {
                 let at = hand.table().view().moment;
                 problems.entry(problem).or_insert((number, at));
@@ -78,23 +97,20 @@ fn every_moment_of_shuffled_hands_can_be_read() {
                 *seen.entry("pots").or_default() += 1;
                 *seen.entry("split pots").or_default() += usize::from(pot.awards.len() > 1);
             }
-            let table = hand.table();
-            match (table.choices(), table.afterwards()) {
-                (Some(_), _) if table.looking_back().is_none() => {
-                    let action = anything(table.view());
-                    hand.act(action);
-                }
-                (_, Some(Afterwards::Deal { after })) => hand.clicks(Press::Deal { after }, 1),
-                (_, Some(Afterwards::BuyIn { after, .. })) => {
-                    *seen.entry("buying in").or_default() += 1;
-                    hand.clicks(Press::BuyIn { after }, 1);
-                }
-                _ => hand.until_due(),
+            if hand.table().view().members.len() < 4 {
+                *seen.entry("empty places").or_default() += 1;
             }
+            *seen.entry(hand.plays_on()).or_default() += 1;
         }
     }
     println!("{seen:?}");
-    for what in ["buying in", "split pots"] {
+    for what in [
+        "buying in",
+        "topping up",
+        "split pots",
+        "empty places",
+        "a deal that waits",
+    ] {
         assert!(seen.get(what).is_some_and(|times| *times > 0), "no {what}");
     }
     assert!(problems.is_empty(), "{problems:#?}");
@@ -150,6 +166,44 @@ fn never(_: &Question, _: u32) -> Vec<(Duration, Reply)> {
 }
 
 impl Played {
+    /// Clicks the control that does this, and lets the time pass in which a second click would
+    /// still count for what was there before.
+    fn presses(&mut self, press: Press) {
+        self.clicks(press, 1);
+        self.later(crate::JUST_NOW);
+    }
+
+    /// Does what comes next for an owner who keeps 200 chips and plays on, and says what it was.
+    fn plays_on(&mut self) -> &'static str {
+        if self.table().choices().is_some() {
+            self.act(anything(self.table().view()));
+            return "decisions";
+        }
+        let after = self.table().live_view().moment.hand;
+        if !self.table().at_the_sheet() {
+            match self.table().hand_is_over() {
+                true => self.presses(Press::ToTheSheet { after }),
+                false => self.until_due(),
+            }
+            return "watching";
+        }
+        let offered = self.offered();
+        let there = |name| offered.contains(&name);
+        if there("buy in") {
+            self.presses(Press::BuyIn { after });
+            "buying in"
+        } else if there("top up") {
+            self.presses(Press::TopUp { after });
+            "topping up"
+        } else if there("deal") {
+            self.presses(Press::Deal { after });
+            "dealing"
+        } else {
+            self.until_due();
+            "a deal that waits"
+        }
+    }
+
     fn position(&self) -> usize {
         self.table().live_view().moment.position
     }
@@ -160,7 +214,7 @@ impl Played {
 
     /// Lets the evening go on by itself to the owner's next decision or the end of the hand.
     fn watch(&mut self) {
-        while self.table().choices().is_none() && self.table().afterwards().is_none() {
+        while self.table().choices().is_none() && !self.table().hand_is_over() {
             self.until_due();
         }
     }
@@ -169,7 +223,7 @@ impl Played {
 impl Played {
     /// Plays on until the owner can go on after the hand.
     fn play_to_the_end(&mut self, plays: impl Fn(&View) -> Action) {
-        while self.table().afterwards().is_none() {
+        while !self.table().hand_is_over() {
             match self.table().choices() {
                 Some(_) => self.act(plays(self.table().view())),
                 None => self.until_due(),
@@ -292,45 +346,23 @@ fn a_silent_member_is_seen_to_doze_off() {
     assert_eq!(hand.table().due(), None, "the window sleeps");
 }
 
-/// A hand is dealt once, however often the button is pressed, and it starts with an empty history.
-#[test]
-fn the_next_hand_is_dealt_once() {
-    let mut hand = known(slowly);
-    hand.play_to_the_end(calls);
-    assert!(hand.says("The hand is over. Deal the next one or leave, at the top right."));
-    assert!(hand.says("Bram wins 8 with three of a kind"));
-    assert!(hand.says("Bram\u{2019}s three of a kind"));
-    let deal = Press::Deal { after: 1 };
-    assert_eq!(
-        hand.table().afterwards(),
-        Some(Afterwards::Deal { after: 1 })
-    );
-    hand.clicks(deal, 2);
-    let view = hand.table().live_view();
-    assert_eq!((view.moment.hand, view.moment.position), (2, 0));
-    assert_eq!(view.button, Seat::A, "it moved on from D");
-    assert!(!hand.says("Bram wins 8"));
-}
-
 /// The hand ends by itself, under the pointer of an owner who is just about to say that they stay
 /// after all. Spec #85: "A press made for the last question, the last hand or a sheet that has
-/// just closed does nothing." So "Leave" is there two seconds after the end, and is another button.
+/// just closed does nothing."
 #[test]
-fn a_press_to_stay_does_not_leave() {
+fn a_press_to_stay_comes_too_late_once_the_hand_has_ended() {
     // How long after the end of the hand the button of the mouse goes down and comes up again.
-    let presses = [(-1, 0), (-1, 3), (0, 0), (0, 1), (1, 1), (1, 3)];
-    let left = presses.into_iter().filter(|&(down, up)| {
-        let hand = pressed(down, up);
+    for (down, up) in [(-1, 0), (-1, 3), (0, 0), (0, 1), (1, 1), (1, 3), (2, 2)] {
+        let mut hand = pressed(down, up);
         assert!(
-            hand.table().leaving,
+            hand.table().leaving(),
             "{down} s, {up} s: it takes nothing back"
         );
-        hand.table().left
-    });
-    assert_eq!(left.collect::<Vec<_>>(), []);
-
-    assert!(!pressed(-1, -1).table().leaving, "in time, it does");
-    assert!(pressed(2, 2).table().left, "\"Leave\" leaves");
+        assert!(!hand.table().left);
+        hand.later(2 * SECOND);
+        assert!(hand.table().has_ended());
+    }
+    assert!(!pressed(-1, -1).table().leaving(), "in time, it does");
 }
 
 /// The owner has folded and said that they leave after this hand, and the pointer stays there. The
@@ -340,7 +372,7 @@ fn pressed(down: i32, up: i32) -> Played {
     hand.watch();
     hand.act(Action::Fold);
     hand.clicks(Press::LeaveAfter { hand: 1 }, 1);
-    assert!(hand.table().leaving && hand.says("Leaving after this hand"));
+    assert!(hand.table().leaving() && hand.says("Leaving after this hand"));
     // The cards are shown two seconds before the pot is awarded.
     hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
     let mut now = -2;
@@ -355,28 +387,6 @@ fn pressed(down: i32, up: i32) -> Played {
     hand
 }
 
-/// Where the owner has bought in, the next hand can be dealt. The second click of two finds
-/// nothing.
-#[test]
-fn a_double_click_on_buying_in_deals_nothing() {
-    let deal = cards(["5♣ 4♦", "A♥ 3♥", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
-    let mut hand = dealt(deal, all_in);
-    hand.play_to_the_end(most);
-    assert!(hand.says("You have no chips left. Buy in again or leave, at the top right."));
-    hand.clicks(Press::BuyIn { after: 1 }, 1);
-    // One after the other, as two clicks reach the window.
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        hand.button(state);
-        hand.next();
-    }
-    assert_eq!(hand.table().live_view().moment.hand, 1);
-    assert_eq!(hand.table().live_view().members[&Seat::A].stack, 200);
-    assert!(hand.says("You buy 200."));
-    hand.later(SECOND);
-    hand.clicks(Press::Deal { after: 1 }, 1);
-    assert_eq!(hand.table().live_view().moment.hand, 2);
-}
-
 /// Spec #85, story 57: "each pot's eligible members, the first card that decided it or the exact
 /// tie". The worked stacks, all-in before the flop, make three pots. Each is awarded by itself,
 /// and why it went where it did stays below the one before.
@@ -386,7 +396,7 @@ fn every_pot_stays_to_be_read() {
     let pots = ["Side pot 2, 200:", "Side pot 1, 204:", "The main pot, 128:"];
     let mut to_read = Vec::new();
     let mut read = None;
-    while hand.table().afterwards().is_none() {
+    while !hand.table().hand_is_over() {
         let there = pots.map(|pot| hand.says(pot));
         to_read.push(there);
         if there == [true, true, false] && read.is_none() {
@@ -403,6 +413,8 @@ fn every_pot_stays_to_be_read() {
     assert_eq!(to_read, one_more);
     let place = hand.scrolled("settled");
     assert!(place > 0.0 && read == Some(place), "{read:?}, then {place}");
+    // It has made room for "Continue", and all of it is still there.
+    assert!(hand.on_show("continue") && hand.on_show("settled scrollbar"));
 }
 
 // ---- How a hand ends ----
@@ -496,11 +508,12 @@ fn a_hand_that_cannot_be_shuffled_is_not_dealt() {
     });
     let mut hand = Played::evening(underway);
     hand.play_to_the_end(|_| Action::Fold);
-    hand.clicks(Press::Deal { after: 1 }, 1);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 1);
     assert!(hand.says("Not dealt.") && hand.says("Try again."));
     assert_eq!(hand.unreadable(), Vec::<String>::new());
-    hand.clicks(Press::Deal { after: 1 }, 1);
+    hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 2);
     assert!(!hand.says("Not dealt."));
 }
@@ -523,7 +536,9 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
     hand.turn_the_wheel("settled", 1.0);
     let read = hand.scrolled("settled");
     assert!(read > 0.0);
-    assert!(hand.says("Calla has no chips left") && hand.says("Thinking"));
+    while !hand.says("Thinking") {
+        hand.until_due();
+    }
     while !hand.says("Calla buys 200.") {
         hand.until_due();
     }

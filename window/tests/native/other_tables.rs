@@ -11,13 +11,13 @@ mod answers;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use answers::{Answers, Sends, calls, most, reply};
+use answers::{Answers, Means, Sends, calls, most, reply};
 use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
     View,
 };
 use poker_window::{Label, Options, Underway, run, run_evening};
-use running_evening::{Asks, Question, Reply, RunningEvening};
+use running_evening::{Afterwards, Asks, Question, Reply, RunningEvening};
 use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
 use Rank::*;
@@ -55,21 +55,23 @@ fn evening(name: &str) -> Option<Underway> {
         let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
         StagedTable::for_a_new_evening(names, Seat::A, Seat::D)
     };
-    let (table, deal, sends): (_, _, Sends) = match name {
+    let silent: Means = |_| None;
+    let (table, deal, sends, means): (_, _, Sends, Means) = match name {
         // The worked hand, whose members give their prepared responses.
-        "worked-evening" => (table(), cards(), as_prepared),
-        "all-in-evening" => (even(), cards(), all_in),
-        "quick-evening" => (even(), cards(), quickly),
-        "quick-evening-dealt-otherwise" => (even(), dealt_otherwise(), quickly),
-        "slow-evening" => (even(), cards(), slowly),
-        "dozing-evening" => (even(), cards(), calla_dozes_off),
+        "worked-evening" => (table(), cards(), as_prepared, silent),
+        "all-in-evening" => (even(), cards(), all_in, silent),
+        "quick-evening" => (even(), cards(), quickly, silent),
+        "quick-evening-dealt-otherwise" => (even(), dealt_otherwise(), quickly, silent),
+        "slow-evening" => (even(), cards(), slowly, silent),
+        "dozing-evening" => (even(), cards(), calla_dozes_off, silent),
+        "evening-of-departures" => (even(), cards(), quickly, all_go_home),
         _ => return None,
     };
     let evening = Evening::staged(table, deal).expect("an evening that can be staged");
     let mut numbers = 1..;
     Some(Underway {
         evening: RunningEvening::start(evening, Seat::A),
-        seats: Box::new(Answers::of(sends)),
+        seats: Box::new(Answers::of(sends, means)),
         seeds: Box::new(move || Some(Seed::recorded(numbers.next().expect("a number")))),
         label: Label {
             pill: "Test evening",
@@ -86,11 +88,12 @@ fn as_prepared(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SOON, reply(question, plays))]
 }
 
-/// Whoever can raises all their chips in, and the others call. Buying in again takes a while.
+/// Whoever can raises all their chips in, and the others call. Buying in again takes so long that
+/// the owner can do something meanwhile.
 fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
         Asks::Decide(_) => SOON,
-        Asks::BuyInOrLeave { .. } => Duration::from_secs(4),
+        Asks::BuyInOrLeave { .. } => Duration::from_secs(10),
     };
     vec![(takes, reply(question, most))]
 }
@@ -105,6 +108,16 @@ fn quickly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
         }
     };
     vec![(SOON, reply(question, plays))]
+}
+
+/// Dorn leaves after the first hand, Calla after the second, and Bram after the third.
+fn all_go_home(view: &View) -> Option<Afterwards> {
+    let after = match view.seat {
+        Seat::D => 1,
+        Seat::C => 2,
+        _ => 3,
+    };
+    (view.moment.hand == after).then_some(Afterwards::Leave)
 }
 
 /// Checks and calls, but gives the test time to do something first.

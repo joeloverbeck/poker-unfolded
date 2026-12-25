@@ -182,7 +182,7 @@ fn came(hand: &mut Played) -> Came {
         amount: table.amount.clone(),
         help_open: table.help_open,
         paused: table.paused,
-        leaving: table.leaving,
+        leaving: table.leaving(),
         in_the_reply,
         in_the_amount,
         keyboard: hand.has_the_keyboard(),

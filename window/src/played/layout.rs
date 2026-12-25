@@ -4,13 +4,13 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
-use bevy::ui::{CalculatedClip, UiGlobalTransform};
+use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
 
 use super::Played;
 use crate::art::GOLD;
 use crate::paint::STILL;
-use crate::report::Control;
+use crate::report::{Control, Covers};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -39,6 +39,7 @@ struct Line {
 
 impl Played {
     /// Every line of words on show that does not scroll, and every box that words are written in.
+    /// What the small picture of the table says is left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
         type Laid<'a> = (
             &'a ComputedNode,
@@ -46,17 +47,29 @@ impl Played {
             &'a InheritedVisibility,
         );
         let world = self.app.world_mut();
-        let mut texts =
-            world.query::<(&Text, &TextFont, Laid, Option<&CalculatedClip>, &ChildOf)>();
+        let mut texts = world.query::<(
+            &Text,
+            &TextFont,
+            Laid,
+            Option<&CalculatedClip>,
+            &ChildOf,
+            &ComputedStackIndex,
+        )>();
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
+        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
+        let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
         let area = |(node, place, _): Laid| {
             let scale = node.inverse_scale_factor();
             Rect::from_center_size(place.translation * scale, node.size() * scale)
         };
         let whole = Rect::from_corners(Vec2::ZERO, STILL);
         let mut lines = Vec::new();
-        for (text, font, laid, clip, parent) in texts.iter(world) {
-            let (node, _, seen) = laid;
+        for (text, font, laid, clip, parent, order) in texts.iter(world) {
+            let (node, place, seen) = laid;
+            let small = place.to_scale_angle_translation().0.x < 0.9;
+            if small || covered_up_to.is_some_and(|cover| order.0 < cover) {
+                continue;
+            }
             // Only the panels that scroll cut anything smaller than the table.
             let cut = clip.is_some_and(|clip| !clip.contains_point(whole.center()));
             if !seen.get() || node.size() == Vec2::ZERO || cut {
@@ -86,7 +99,7 @@ impl Played {
     /// its box, or that runs into another line or another box.
     pub fn unreadable(&mut self) -> Vec<String> {
         let (lines, boxes) = self.written();
-        assert!(lines.len() > 10, "the table is laid out");
+        assert!(lines.len() > 3, "something is laid out");
         let window = Rect::from_corners(Vec2::ZERO, STILL);
         let holds = |outer: Rect, inner: Rect| {
             let outer = outer.inflate(1.0);

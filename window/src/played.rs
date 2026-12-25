@@ -22,7 +22,9 @@ use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
 use bevy::text::{EditableText, TextEdit, TextElement};
 use bevy::ui::UiGlobalTransform;
-use bevy::window::{CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowEvent};
+use bevy::window::{
+    CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowCloseRequested, WindowEvent,
+};
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 use staged_hand::{Next, StagedHand};
@@ -268,6 +270,7 @@ impl Played {
                 WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
                 WindowEvent::MouseWheel(it) => drop(world.write_message(it)),
                 WindowEvent::Ime(it) => drop(world.write_message(it)),
+                WindowEvent::WindowCloseRequested(it) => drop(world.write_message(it)),
                 other => panic!("the tests send no {other:?}"),
             }
             world.write_message(event);
@@ -300,6 +303,16 @@ impl Played {
     }
 
     // ---- What a player does ----
+
+    /// Closes the window by its title bar.
+    pub fn asks_to_close(&mut self) {
+        let asks = WindowCloseRequested {
+            window: self.window,
+        };
+        self.coming.push(WindowEvent::WindowCloseRequested(asks));
+        self.next();
+        self.later(crate::JUST_NOW);
+    }
 
     /// Leaves `words` in a field and the keyboard with it.
     pub fn fill(&mut self, field: &str, words: &str) {

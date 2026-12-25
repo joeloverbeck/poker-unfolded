@@ -3,6 +3,9 @@
 //! Once a pot is awarded, what stands on it follows direction M of `art/rounds/02-evening`: who won
 //! what above the board, the winning cards edged in gold, the chips before their winner, and the
 //! winning hand named where the owner's own stood. Nothing is cleared away.
+//!
+//! Between hands the same table is the picture on the sheet. The place of somebody who has left is
+//! empty in both.
 
 use std::collections::BTreeMap;
 
@@ -21,8 +24,8 @@ use crate::paint::{
 use crate::play::{Label, Press, THE_END, Table, pressed};
 use crate::report::Control;
 
-/// The pictures behind everything, which never change.
-pub fn room(parent: &mut Parent, art: &Art) {
+/// The room and whoever sits in it, behind the table.
+fn room(parent: &mut Parent, art: &Art, table: &Table) {
     let whole = || at(0.0, 0.0, paint::STILL.x, paint::STILL.y);
     picture(parent, whole(), art.wall.clone());
     for (seat, node) in [
@@ -30,38 +33,47 @@ pub fn room(parent: &mut Parent, art: &Art) {
         (Seat::C, at(1176.0, 30.0, 720.0, 864.0)),
         (Seat::D, at(2182.0, 60.0, 1040.0, 1248.0)),
     ] {
-        if let Some(portrait) = art.portrait(seat) {
+        if let Some(portrait) = art.portrait(seat)
+            && !table.has_left(seat)
+        {
             picture(parent, node, portrait);
         }
     }
     picture(parent, whole(), art.table.clone());
 }
 
-/// Everything on the table at the moment on show.
+/// The table as it is at the moment on show, with the words around it.
 pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
+    felt(parent, art, table);
+    title(parent, table.view(), table.label());
+    so_far(parent, table);
+}
+
+/// Everything that lies on the table, and whoever sits at it.
+pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
     let won = Won {
         chips: say::won(view),
         hand: say::winning_hand(view),
     };
-    title(parent, view, table.label());
+    room(parent, art, table);
     for place in &RIVALS {
         let waited_for = table.waits_for().filter(|(seat, _)| *seat == place.seat);
-        rival(
-            parent,
-            art,
-            view,
-            place,
-            waited_for.map(|(_, how)| how),
-            &won,
-        );
+        let waited_for = waited_for.map(|(_, how)| how);
+        let member = view.members.get(&place.seat);
+        if let Some(member) = member.filter(|_| !table.has_left(place.seat)) {
+            rival(parent, art, (view, member), place, waited_for, &won);
+        } else if let Some(member) = member.or(view.departed.get(&place.seat)) {
+            // The cards that they showed lie there until the next hand, as the hand left them: they
+            // are part of how it ended.
+            revealed(parent, art, member, place, &won);
+        }
     }
     button(parent, art, view.button);
     board(parent, art, view, help, &won);
     winners(parent, view);
     pot(parent, art, view);
     you(parent, art, view, help, &won);
-    so_far(parent, table);
 }
 
 /// What the pots awarded so far have come to. Both are empty until the first of them.
@@ -165,12 +177,11 @@ const RIVALS: [Place; 3] = [
 fn rival(
     parent: &mut Parent,
     art: &Art,
-    view: &View,
+    (view, member): (&View, &Member),
     place: &Place,
     waited_for: Option<State>,
     won: &Won,
 ) {
-    let member = &view.members[&place.seat];
     let chips = won.chips.get(&place.seat);
     let deciding = view.decision.is_some_and(|it| it.seat == place.seat);
     let Vec2 { x, y } = place.plate;
@@ -210,11 +221,10 @@ fn rival(
         ),
     }
 
-    for (index, Vec2 { x, y }) in place.cards.into_iter().enumerate() {
-        if let Some(cards) = member.revealed_cards {
-            let edge = playing(won.five_of(place.seat), cards[index], (3.0, 6.0), 14.0);
-            paint::card(parent, art, x, y, &paint::SHOWN, cards[index], edge);
-        } else if member.holds_concealed_cards && member.status != Status::Folded {
+    if member.revealed_cards.is_some() {
+        revealed(parent, art, member, place, won);
+    } else if member.holds_concealed_cards && member.status != Status::Folded {
+        for Vec2 { x, y } in place.cards {
             picture(parent, at(x, y, 90.0, 126.0), art.card_back.clone());
         }
     }
@@ -240,6 +250,15 @@ fn rival(
             _ => place.this_hand,
         };
         words(parent, x, y, set(24.0, 600, MINT), this_hand);
+    }
+}
+
+/// The cards that a rival has shown.
+fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won: &Won) {
+    let cards = member.revealed_cards.into_iter().flatten();
+    for (card, Vec2 { x, y }) in cards.zip(place.cards) {
+        let edge = playing(won.five_of(place.seat), card, (3.0, 6.0), 14.0);
+        paint::card(parent, art, x, y, &paint::SHOWN, card, edge);
     }
 }
 
