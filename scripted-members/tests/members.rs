@@ -95,9 +95,9 @@ fn they_answer_every_question_legally_and_in_their_time() {
     assert!(did["lines"] > did["hands"], "they hardly speak: {did:?}");
 }
 
-/// Issue #88: "a line that came with an action, silence, a line between two members, a reply to
-/// the owner's own words, and talk after a hand". Whoever plays four hands of any evening, and says
-/// something once in each, meets all of it.
+/// A line that came with an action, silence, a line between two members, a reply to the owner's own
+/// words, and talk after a hand: whoever plays four hands of any evening, and says something once
+/// in each, meets all of it.
 #[test]
 fn four_hands_hold_every_kind_of_talk() {
     for seed in 0..60 {

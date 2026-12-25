@@ -8,8 +8,8 @@ use running_evening::{Afterwards, Reply};
 /// Nobody goes home before this many hands have been played.
 const EVERYONE_PLAYS: u32 = 3;
 
-/// What this member says of the time after the hand: they top up once a quarter of the first stack
-/// is gone, and now and then somebody goes home. `chance` is a number below 100.
+/// What this member says of the time after the hand: they top up once more than a quarter of the
+/// first stack is gone, and now and then somebody goes home. `chance` is a number below 100.
 pub fn afterwards(view: &View, chance: u32) -> Option<Afterwards> {
     if view.moment.hand > EVERYONE_PLAYS && chance == 0 {
         return Some(Afterwards::Leave);

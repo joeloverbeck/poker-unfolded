@@ -3,6 +3,8 @@
 //! What a member says follows from what was done and said in public, and from chance. Their cards
 //! have no part in it.
 
+use std::collections::BTreeMap;
+
 use poker_unfolded::{Action, Seat};
 use running_evening::{Asks, Expression, Line, Question, Reply, Said, To};
 
@@ -17,7 +19,8 @@ const OWNER: Seat = Seat::A;
 /// Words and the face that goes with them. `{}` stands for the name of whoever they are said to.
 type Written = (&'static str, Expression);
 
-/// One member's lines. They take the next one of a kind each time and begin again at the end.
+/// One member's lines. They take the next one of a kind each time and begin again at the end. None
+/// describes the owner's face, breathing or mood, says anything of folded cards or gives advice.
 struct Lines {
     /// With an action that puts chips in.
     paying: [Written; 5],
@@ -33,6 +36,32 @@ struct Lines {
     replies_to_you: [Written; 4],
     /// Once a hand is over.
     afterwards: [Written; 5],
+}
+
+/// When a line is said, and to whom.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Paying,
+    HoldingBack,
+    Needling,
+    ToYou,
+    Reply,
+    ReplyToYou,
+    Afterwards,
+}
+
+impl Lines {
+    fn of(&self, kind: Kind) -> &[Written] {
+        match kind {
+            Kind::Paying => &self.paying,
+            Kind::HoldingBack => &self.holding_back,
+            Kind::Needling => &self.needling,
+            Kind::ToYou => &self.to_you,
+            Kind::Reply => &self.replies,
+            Kind::ReplyToYou => &self.replies_to_you,
+            Kind::Afterwards => &self.afterwards,
+        }
+    }
 }
 
 const BRAM: Lines = Lines {
@@ -72,7 +101,10 @@ const BRAM: Lines = Lines {
         ),
     ],
     to_you: [
-        ("You're very calm over there. I don't like it.", Worried),
+        (
+            "You didn't lend my brother-in-law any money, did you?",
+            Worried,
+        ),
         (
             "Is it always this warm in here, or is it only my chair?",
             Flustered,
@@ -146,7 +178,7 @@ const CALLA: Lines = Lines {
     ],
     to_you: [
         (
-            "You haven't blinked for a while. Are you quite well?",
+            "Does that draught reach you too? The window never shuts.",
             Worried,
         ),
         (
@@ -173,7 +205,7 @@ const CALLA: Lines = Lines {
             Sincere,
         ),
         ("I'd answer that, but I would have to be honest.", Sly),
-        ("You're kinder than this table deserves.", AtEase),
+        ("That's kinder than this table deserves.", AtEase),
         (
             "Really? I had it down as Dorn's fault. Most things are.",
             Amused,
@@ -203,8 +235,8 @@ const DORN: Lines = Lines {
     ],
     holding_back: [
         ("Pass the olives.", Bored),
-        ("Nothing to see at this end.", AtEase),
-        ("I don't chase. I'm too old and it's too late.", Sincere),
+        ("I'll keep the chair warm.", AtEase),
+        ("At my age you choose your stairs.", Sincere),
         ("Hmph.", Annoyed),
         ("I've made my peace with it.", Sad),
     ],
@@ -218,10 +250,7 @@ const DORN: Lines = Lines {
         ),
     ],
     to_you: [
-        (
-            "You've got the look of somebody with an early start tomorrow.",
-            Sly,
-        ),
+        ("If a grey cat comes by, don't feed it. It's working.", Sly),
         ("Good evening's work so far?", AtEase),
     ],
     replies: [
@@ -257,7 +286,7 @@ const DORN: Lines = Lines {
 /// How far each member has come with each kind of line.
 #[derive(Default)]
 pub struct Talk {
-    taken: [[usize; 7]; 3],
+    taken: BTreeMap<(Seat, Kind), usize>,
 }
 
 impl Talk {
@@ -285,15 +314,16 @@ impl Talk {
         let others = others.filter(|seat| ![question.seat, OWNER].contains(seat));
         let others: Vec<Seat> = others.collect();
         let (kind, to) = match (spoken_to, question.asks, reply) {
-            (Some(said), ..) if said.by == OWNER => (5, To::Member(OWNER)),
-            (Some(said), ..) if others.contains(&said.by) => (4, To::Member(said.by)),
-            (_, Asks::Speak | Asks::BuyInOrLeave { .. }, _) => (6, To::Table),
+            (Some(said), ..) if said.by == OWNER => (Kind::ReplyToYou, To::Member(OWNER)),
+            (Some(said), ..) if others.contains(&said.by) => (Kind::Reply, To::Member(said.by)),
+            (_, Asks::Speak | Asks::BuyInOrLeave { .. }, _) => (Kind::Afterwards, To::Table),
             _ if whom < 45 && !others.is_empty() => {
-                (2, To::Member(others[whom as usize % others.len()]))
+                let other = others[whom as usize % others.len()];
+                (Kind::Needling, To::Member(other))
             }
-            _ if whom < 60 => (3, To::Member(OWNER)),
-            (.., Reply::Act(Action::Check | Action::Fold)) => (1, To::Table),
-            _ => (0, To::Table),
+            _ if whom < 60 => (Kind::ToYou, To::Member(OWNER)),
+            (.., Reply::Act(Action::Check | Action::Fold)) => (Kind::HoldingBack, To::Table),
+            _ => (Kind::Paying, To::Table),
         };
         let (words, expression) = self.next(question.seat, kind)?;
         let name = match to {
@@ -307,15 +337,15 @@ impl Talk {
         })
     }
 
-    fn next(&mut self, seat: Seat, kind: usize) -> Option<Written> {
-        let (member, lines) = match seat {
+    fn next(&mut self, seat: Seat, kind: Kind) -> Option<Written> {
+        let lines = match seat {
             Seat::A => return None,
-            Seat::B => (0, &BRAM),
-            Seat::C => (1, &CALLA),
-            Seat::D => (2, &DORN),
+            Seat::B => &BRAM,
+            Seat::C => &CALLA,
+            Seat::D => &DORN,
         };
-        let written = kinds(lines)[kind];
-        let taken = &mut self.taken[member][kind];
+        let written = lines.of(kind);
+        let taken = self.taken.entry((seat, kind)).or_default();
         *taken += 1;
         Some(written[(*taken - 1) % written.len()])
     }
@@ -330,18 +360,6 @@ fn is_for(question: &Question, said: &Said) -> bool {
     }
 }
 
-fn kinds(lines: &Lines) -> [&[Written]; 7] {
-    [
-        &lines.paying,
-        &lines.holding_back,
-        &lines.needling,
-        &lines.to_you,
-        &lines.replies,
-        &lines.replies_to_you,
-        &lines.afterwards,
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,9 +367,20 @@ mod tests {
 
     /// Issue #88: "A line is at most 200 characters, in letters the window's typeface can draw,
     /// with no email address in it." One that is not would be refused together with its action.
+    ///
+    /// This reads the lines themselves, because no evening is sure to come to every one of them.
     #[test]
     fn every_line_can_be_said() {
-        let written = [BRAM, CALLA, DORN].map(|lines| kinds(&lines).concat());
+        let kinds = [
+            Kind::Paying,
+            Kind::HoldingBack,
+            Kind::Needling,
+            Kind::ToYou,
+            Kind::Reply,
+            Kind::ReplyToYou,
+            Kind::Afterwards,
+        ];
+        let written = [BRAM, CALLA, DORN].map(|lines| kinds.map(|kind| lines.of(kind)).concat());
         for (words, _) in written.concat() {
             let said = words.replace("{}", "Calla");
             assert!(said.chars().count() <= LONGEST_LINE, "{said}");
