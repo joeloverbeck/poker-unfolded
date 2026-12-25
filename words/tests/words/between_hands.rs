@@ -90,16 +90,21 @@ fn a_deal_names_whom_it_waits_for() {
         "starts once Bram has decided"
     );
     assert_eq!(
-        words::deal_waits(&names[..1]),
+        words::deal_waits(&names[..1], None),
         "waits for Bram. Press to take it back."
     );
     assert_eq!(
-        words::deal_waits(&names),
+        words::deal_waits(&names, None),
         "waits for Bram and Dorn. Press to take it back."
     );
     assert_eq!(
-        words::deal_waits(&[]),
+        words::deal_waits(&[], None),
         "starts in a moment. Press to take it back."
+    );
+    // Nobody is asked before the owner has read that.
+    assert_eq!(
+        words::deal_waits(&names[1..], Some("Bram")),
+        "waits until you have read what Bram said. Press to take it back."
     );
 }
 

@@ -243,8 +243,9 @@ talk() {
         --fault 'nobody leaves with their words'
             --edit "$f" 'if let (Asks::Decide(_) | Asks::Speak, Some(afterwards)) =' 'if let (Asks::Decide(_), Some(afterwards)) ='
         --fault 'the last words are lost'
-            --edit "$f" '            && let Some(last) = self.coming.take()' '            && self.held
-            && let Some(last) = self.coming.take()'
+            --edit "$f" '            && let Some(last) = self.coming.take()
+' '            && let Some(last) = self.coming.take().filter(|_| self.held)
+'
         --fault 'a line waits for an owner who has gone'
             --edit "$f" '        self.unread = None;
         if self.view.settlement.is_some() {' '        if self.view.settlement.is_some() {'
@@ -451,8 +452,10 @@ said() {
         --fault 'nobody is told why their words were not said'
             --edit "$k" 'talk.not_said = Some((writing.words.clone(), poker_words::not_said(why)));' 'let _ = why;'
         --fault 'words that were not said are gone'
-            --edit "$k" '                Err(why) => {' '                Err(why) => {
-                    field.editor_mut().set_text("");'
+            --edit "$k" '                Err(why) => {
+                    talk.not_said' '                Err(why) => {
+                    field.editor_mut().set_text("");
+                    talk.not_said'
         --fault 'the reason stays when the words change'
             --edit "$k" '            talk.not_said = None;
 ' ''

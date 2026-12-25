@@ -422,7 +422,9 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
         };
         let title = format!("Hand {} is next", after + 1);
         let press = pressed("take back", Press::TakeBackTheDeal { after });
-        button(parent, DEAL, &look, &title, &say::deal_waits(&wait), press);
+        let unread = table.unread().map(|line| standings[&line.by].name.as_str());
+        let note = say::deal_waits(&wait, unread);
+        button(parent, DEAL, &look, &title, &note, press);
     } else if chips == 0 {
         let look = Look {
             fill: art::mixed(NAVY, WHITE, 0.08),

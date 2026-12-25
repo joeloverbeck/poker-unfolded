@@ -20,12 +20,13 @@ pub fn starts_once(names: &[String]) -> String {
     format!("starts once {} {have} decided", all_of(names))
 }
 
-/// What it waits for once the owner has asked for it. With nobody left to decide, only what
-/// they decided still has to be seen.
-pub fn deal_waits(names: &[String]) -> String {
-    let what = match names {
-        [] => "starts in a moment".to_owned(),
-        names => format!("waits for {}", all_of(names)),
+/// What it waits for once the owner has asked for it: first that they read what somebody said, then
+/// whoever still decides. With nobody left to decide, only what they decided still has to be seen.
+pub fn deal_waits(names: &[String], unread: Option<&str>) -> String {
+    let what = match (unread, names) {
+        (Some(name), _) => format!("waits until you have read what {name} said"),
+        (None, []) => "starts in a moment".to_owned(),
+        (None, names) => format!("waits for {}", all_of(names)),
     };
     format!("{what}. Press to take it back.")
 }

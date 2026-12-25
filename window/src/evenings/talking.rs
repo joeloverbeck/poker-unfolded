@@ -407,6 +407,34 @@ fn the_owner_deals_during_the_talk() {
     }
 }
 
+/// The three others buy in again with a word for the owner, who asks for the next hand at the first
+/// of them. It waits for each of the other lines to be read, and the button says so.
+#[test]
+fn a_deal_waits_until_you_have_read_what_was_said() {
+    let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
+    let says: Says = |question| {
+        let at_zero = matches!(question.asks, Asks::BuyInOrLeave { .. });
+        at_zero.then(|| line(To::Member(Seat::A), "Again."))
+    };
+    let mut hand = evening_of(deal, all_in, says);
+    hand.play_to_the_end(most);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.listen();
+    hand.presses(Press::Deal { after: 1 });
+    for name in ["Calla", "Dorn"] {
+        hand.listen();
+        let waits = format!("waits until you have read what {name} said.");
+        assert!(hand.says(&waits), "{:#?}", hand.words());
+        hand.can_all_be_read();
+        hand.later(60 * SECOND);
+        assert_eq!(hand.table().live_view().moment.hand, 1);
+        hand.read();
+    }
+    while hand.table().live_view().moment.hand == 1 {
+        hand.until_due();
+    }
+}
+
 /// The talk of a whole hand is longer than its place on the sheet. It shows the end of it, and it
 /// stays where the owner has scrolled it.
 #[test]
