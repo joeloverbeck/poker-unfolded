@@ -431,11 +431,15 @@ said() {
     local a=window/src/table_talk.rs
     faults=(
         --fault 'a line alone is not drawn'
-            --edit "$p" 'let talk = (evening.said().len(), unread, evening.looks_for_words());' 'let talk = unread.min(Some(0));'
-        --fault 'a line on show waits when it was said later than that'
+            --edit "$p" 'let talk = (evening.said().len(), unread, evening.looks_for_words());' 'let talk = unread.filter(|_| false);'
+        --fault 'whoever looks back sees a line that was said later'
             --edit "$p" '    pub fn unread(&self) -> Option<&Said> {
         let evening = self.evening().filter(|_| self.looking_back.is_none());' '    pub fn unread(&self) -> Option<&Said> {
         let evening = self.evening();'
+            --edit "$t" '    if table.looking_back().is_some() {
+        return None;
+    }
+    if let Some(said) = table.unread() {' '    if let Some(said) = table.unread() {'
         --fault 'Space reads nothing'
             --edit "$k" '            talk::read(&mut table, &mut talk, seen);' '            let _ = seen;'
         --fault 'Space reads a line under Help'

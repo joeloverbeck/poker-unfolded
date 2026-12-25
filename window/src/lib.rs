@@ -6,10 +6,11 @@
 //! next, or an evening, whose events come on show by themselves.
 //!
 //! The modules follow what is on screen: [`table`] for the room, the members, the board and the
-//! public history, [`controls`] for the action area, [`talk`] for what is said and Table Talk,
-//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving and the question
-//! before it, [`between_hands`] for the sheet with everyone's chips, [`sheet`] for Help, and
-//! [`scrolling`] for the columns that can hold more than shows.
+//! public history, [`controls`] for the action area, [`talk`] for a line beside its speaker,
+//! [`table_talk`] for everything said so far, at the table and on the sheet, [`pause`] for Pause,
+//! [`look_back`] for earlier moments, [`leave`] for leaving and the question before it,
+//! [`between_hands`] for the sheet with everyone's chips, [`sheet`] for Help, and [`scrolling`] for
+//! the columns that can hold more than shows.
 //! [`play`] holds what the owner has set, and what each press does. [`by_itself`] lets an evening
 //! run on, also while the window sleeps. [`arrivals`] gives each frame its presses, and [`keys`]
 //! holds Space, the reply field and the keyboard's focus. The native test has two of its own:

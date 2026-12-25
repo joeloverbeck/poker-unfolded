@@ -341,3 +341,22 @@ fn kinds(lines: &Lines) -> [&[Written]; 7] {
         &lines.afterwards,
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use running_evening::{LETTERS, LONGEST_LINE};
+
+    /// Issue #88: "A line is at most 200 characters, in letters the window's typeface can draw,
+    /// with no email address in it." One that is not would be refused together with its action.
+    #[test]
+    fn every_line_can_be_said() {
+        let written = [BRAM, CALLA, DORN].map(|lines| kinds(&lines).concat());
+        for (words, _) in written.concat() {
+            let said = words.replace("{}", "Calla");
+            assert!(said.chars().count() <= LONGEST_LINE, "{said}");
+            let drawn = |it: char| LETTERS.iter().any(|(from, to)| (*from..=*to).contains(&it));
+            assert!(said.chars().all(drawn) && !said.contains('@'), "{said}");
+        }
+    }
+}
