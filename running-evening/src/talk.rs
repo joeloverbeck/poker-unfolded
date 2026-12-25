@@ -59,6 +59,9 @@ pub struct Said {
 /// How many lines from members may follow the one that begins an exchange, before play goes on.
 const MORE_LINES: u32 = 2;
 
+/// How many lines the members may say after a hand.
+const LINES_AFTER_A_HAND: u32 = 4;
+
 /// Who may say something next, and how much more is said before play goes on.
 #[derive(Debug, Default)]
 pub(crate) struct Floor {
@@ -66,6 +69,10 @@ pub(crate) struct Floor {
     more: u32,
     /// Whoever has been spoken to and not been asked since. The first comes next.
     spoken_to: Vec<Seat>,
+    /// After a hand, whoever still has the chance that everybody gets, in their order.
+    chances: Vec<Seat>,
+    /// Whether this is the talk after a hand, and no exchange.
+    after_a_hand: bool,
 }
 
 impl Floor {
@@ -75,7 +82,14 @@ impl Floor {
         self.wait(spoken_to);
     }
 
-    /// A member said something that follows from what was said before.
+    /// A hand is over, and everybody gets their chance in this order.
+    pub(crate) fn opens_after_a_hand(&mut self, order: Vec<Seat>) {
+        self.more = LINES_AFTER_A_HAND;
+        self.chances = order;
+        self.after_a_hand = true;
+    }
+
+    /// A member said something that follows from what was said before, or after the hand.
     pub(crate) fn follows(&mut self, spoken_to: Option<Seat>) {
         self.more = self.more.saturating_sub(1);
         match self.more {
@@ -84,17 +98,23 @@ impl Floor {
         }
     }
 
-    /// The owner said something, which begins an exchange too. Whoever may answer them comes
-    /// first, and anybody spoken to before keeps their chance.
-    pub(crate) fn owner_said(&mut self, answers: Seat) {
-        self.more = MORE_LINES;
+    /// The owner said something, which begins an exchange too, unless the talk after a hand still
+    /// `goes_on`. Whoever may answer them comes first, and anybody spoken to before keeps their
+    /// chance.
+    pub(crate) fn owner_said(&mut self, answers: Seat, goes_on: bool) {
+        if !(self.after_a_hand && goes_on) {
+            self.more = MORE_LINES;
+            self.chances.clear();
+            self.after_a_hand = false;
+        }
         self.spoken_to.retain(|seat| *seat != answers);
         self.spoken_to.insert(0, answers);
     }
 
-    /// Whatever this member is asked, it is their chance to answer.
+    /// Whatever this member is asked, it is their chance to speak.
     pub(crate) fn asked(&mut self, seat: Seat) {
         self.spoken_to.retain(|it| *it != seat);
+        self.chances.retain(|it| *it != seat);
     }
 
     /// Nobody says any more for now.
@@ -104,7 +124,8 @@ impl Floor {
 
     /// The next member to be asked for something to say, among those who `may`.
     pub(crate) fn next(&self, may: impl Fn(Seat) -> bool) -> Option<Seat> {
-        self.spoken_to.iter().copied().find(|seat| may(*seat))
+        let in_order = self.spoken_to.iter().chain(&self.chances);
+        in_order.copied().find(|seat| may(*seat))
     }
 
     fn wait(&mut self, spoken_to: Option<Seat>) {

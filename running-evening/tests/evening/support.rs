@@ -6,7 +6,8 @@ use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{
-    Afterwards, Answer, Asks, Line, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
+    Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, Seats,
+    To, WaitsFor,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -140,6 +141,22 @@ impl Seats for Scripted {
     }
 }
 
+/// Each says something to the next of the three with whatever they answer.
+pub fn everybody_always_talks(question: &Question) -> Option<Line> {
+    let there = |seat: &Seat| question.view.members.contains_key(seat) && *seat != YOU;
+    let round = [Seat::B, Seat::C, Seat::D, Seat::B, Seat::C, Seat::D];
+    let after = round.into_iter().skip_while(|seat| *seat != question.seat);
+    let listener = after
+        .skip(1)
+        .find(|seat| there(seat) && *seat != question.seat);
+    let listener = listener.map_or(To::Table, To::Member);
+    Some(Line {
+        to: listener,
+        words: "And you?".to_owned(),
+        expression: Expression::Smug,
+    })
+}
+
 /// The answer to this question by the member it is for.
 pub fn to(question: &Question, reply: Reply) -> Answer {
     Answer {
@@ -166,6 +183,19 @@ pub fn folds(view: &View) -> Reply {
         Some(choices) if is_free(choices) => Reply::Act(Action::Check),
         Some(_) => Reply::Act(Action::Fold),
         None => Reply::BetweenHands(BetweenHands::Rebuy),
+    }
+}
+
+/// Raises everything, or checks or calls where that is closed. Buys in again at zero.
+pub fn all_in(view: &View) -> Reply {
+    match &view.choices {
+        Some(Choices {
+            raise: Choice::Offered(sizes),
+            ..
+        }) => Reply::Act(Action::Raise {
+            to: sizes.most.total,
+        }),
+        _ => calls(view),
     }
 }
 
@@ -229,6 +259,24 @@ pub fn buy_in(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Dura
     let hand = evening.view().moment.hand;
     assert_eq!(evening.choose(hand, BetweenHands::Rebuy), Ok(200));
     until_you(evening, seats, now);
+}
+
+/// Passes time until everybody has had their chance to say something after the hand on show.
+pub fn let_them_talk(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration) {
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    until(evening, seats, now, |evening, _| {
+        assert_eq!(evening.unread(), None);
+        evening.looks_for_words().is_none()
+    });
+}
+
+/// Whether nothing was refused but what somebody still looked for when the owner went on.
+pub fn only_words_came_late(seats: &Scripted) -> bool {
+    let mut refused = seats.refused.iter();
+    refused.all(|(answer, why)| {
+        let withdrawn = seats.withdrawn.contains(&answer.question);
+        withdrawn && answer.reply == Reply::Speak && *why == Refused::NotOpen
+    })
 }
 
 /// Passes time in tenths of a second until `done`, for less than an hour.

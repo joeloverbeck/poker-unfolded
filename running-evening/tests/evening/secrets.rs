@@ -1,30 +1,54 @@
 //! Nobody is told what they could not know.
 
 use poker_unfolded::{Event, Seat, Seed, StagedDeal, View};
-use running_evening::Question;
+use running_evening::{Question, Said, WaitsFor};
 
-use crate::support::{Plays, Scripted, dealt, diagnostic_deal, folds, seconds, to_the_end, varies};
+use crate::support::{
+    Plays, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds, varies,
+};
 
-/// Two hands, the first with these cards and the second the same for every caller.
-fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<View>) {
+/// Two hands, the first with these cards and the second the same for every caller. Everybody
+/// always talks, and the owner says something at each of their decisions. Gives what each member
+/// was asked, and what was on show with everything said by then.
+fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<(View, Vec<Said>)>) {
     let mut evening = dealt(deal);
     let mut seats = Scripted::new(4.0, plays);
-    let mut now = seconds(0.0);
-    let mut shown = to_the_end(&mut evening, &mut seats, &mut now, plays);
-    if evening.deal(1, Seed::recorded(77)) {
-        shown.extend(to_the_end(&mut evening, &mut seats, &mut now, plays));
+    seats.says = everybody_always_talks;
+    let (mut now, mut spoke, mut shown) = (seconds(0.0), None, Vec::new());
+    for _ in 0..20_000 {
+        evening.pass(now, &mut seats);
+        let on_show = (evening.view().clone(), evening.said().to_vec());
+        if shown.last() != Some(&on_show) {
+            shown.push(on_show);
+        }
+        let moment = evening.view().moment;
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+        } else if evening.looks_for_words().is_some() {
+            now += seconds(0.1);
+        } else {
+            match evening.waits_for() {
+                WaitsFor::YourDecision if spoke != Some(moment) => {
+                    evening.say("Anybody?", None).expect("words");
+                    spoke = Some(moment);
+                }
+                WaitsFor::YourDecision => act(&mut evening, plays),
+                WaitsFor::Deal if moment.hand == 1 => {
+                    assert!(evening.deal(1, Seed::recorded(77)));
+                }
+                WaitsFor::Deal | WaitsFor::YourBuyIn => return (seats.asked, shown),
+                _ => now += seconds(0.1),
+            }
+        }
     }
-    (
-        seats.asked,
-        shown.into_iter().map(|(_, view)| view).collect(),
-    )
+    panic!("it never ended, at {:?}", evening.view().moment);
 }
 
 fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
     pair.map(|card| card.parse().expect("a card"))
 }
 
-/// Issue #86: "The same scripted evening with different concealed cards and the same public play
+/// Nor is it by anything that is said, before a hand is over or after it. Issue #86: "The same scripted evening with different concealed cards and the same public play
 /// gives every other seat the same questions, and the owner the same picture, until a showdown
 /// reveals the difference."
 #[test]
@@ -48,7 +72,7 @@ fn concealed_cards_change_nothing_for_anybody_else() {
                 };
                 let first_hand_ends_shown = shown
                     .iter()
-                    .any(|view| view.moment.hand == 1 && showdown(view));
+                    .any(|(view, _)| view.moment.hand == 1 && showdown(view));
                 let comparable = |view: &View| match first_hand_ends_shown {
                     true => view.moment.hand == 1 && !showdown(view),
                     false => true,
@@ -70,10 +94,10 @@ fn concealed_cards_change_nothing_for_anybody_else() {
                     "{how}, cards of {seat:?}"
                 );
                 if seat != Seat::A {
-                    let seen = |shown: &[View]| -> Vec<View> {
+                    let seen = |shown: &[(View, Vec<Said>)]| -> Vec<(View, Vec<Said>)> {
                         shown
                             .iter()
-                            .filter(|view| comparable(view))
+                            .filter(|(view, _)| comparable(view))
                             .cloned()
                             .collect()
                     };

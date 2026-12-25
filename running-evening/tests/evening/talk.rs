@@ -4,13 +4,16 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{Action, Event, Moment, Seat, Seed};
+use poker_unfolded::{Action, BetweenHands, Event, Moment, Seat, Seed};
 use running_evening::{
     Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, State,
     To, Unsayable, WaitsFor,
 };
 
-use crate::support::{Says, Scripted, act, calls, evening, folds, seconds, to, to_the_end, until};
+use crate::support::{
+    Says, Scripted, act, calls, evening, everybody_always_talks, folds, seconds, to, to_the_end,
+    until, varies,
+};
 
 fn line(to: To, words: &str) -> Line {
     Line {
@@ -390,18 +393,6 @@ fn an_answer_with_nothing_but_words_changes_nothing_but_the_talk() {
     assert_eq!(seats.last().seat, Seat::D);
 }
 
-/// Each says something to the next of the three with whatever they answer.
-fn everybody_always_talks(question: &Question) -> Option<Line> {
-    let there = |seat: &Seat| question.view.members.contains_key(seat) && *seat != Seat::A;
-    let round = [Seat::B, Seat::C, Seat::D, Seat::B, Seat::C, Seat::D];
-    let after = round.into_iter().skip_while(|seat| *seat != question.seat);
-    let listener = after
-        .skip(1)
-        .find(|seat| there(seat) && *seat != question.seat);
-    let listener = listener.map_or(To::Table, To::Member);
-    Some(line(listener, "And you?"))
-}
-
 /// "After the line that begins it, at most two more lines from members follow before play goes
 /// on. [...] Members who always answer each other still get back to play." Every action begins one
 /// here, over four hands, and the owner only ever goes on.
@@ -759,4 +750,49 @@ fn words_of_the_owner_that_may_not_be_said_reach_nobody() {
         assert_eq!(evening.said(), said);
         assert_eq!(evening.unread().map(|it| it.number), Some(2));
     }
+}
+
+/// "A line that claims a card, a win or a rule changes nothing but Table Talk. A folded member's
+/// words show no card." Two evenings with the same cards and answers, and only the words differ.
+#[test]
+fn words_change_nothing_but_the_talk() {
+    let claims: Says = |question| {
+        let said = everybody_always_talks(question)?;
+        let words =
+            "I show the ace of spades, so the pot is mine. Dorn folds, and raises are free.";
+        Some(Line {
+            words: words.to_owned(),
+            ..said
+        })
+    };
+    let play = |says: Says| {
+        let mut evening = evening(Seat::B, 5);
+        let mut seats = Scripted::new(4.0, varies);
+        seats.says = says;
+        let (mut now, mut shown) = (seconds(0.0), Vec::new());
+        while evening.view().moment.hand < 5 {
+            going_on(&mut evening, &mut seats, &mut now);
+            shown.push((now, evening.view().clone()));
+            if evening.waits_for() == WaitsFor::YourDecision {
+                act(&mut evening, varies);
+                continue;
+            }
+            let hand = evening.view().moment.hand;
+            if evening.view().members[&Seat::A].stack == 0 {
+                evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
+            }
+            assert!(evening.deal(hand, Seed::recorded(hand.into())));
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                let line = evening.unread().map(|it| it.number);
+                assert!(line.is_none() || evening.deal_waits());
+                evening.view().moment.hand > hand || line.is_some()
+            });
+        }
+        assert!(evening.said().len() > 20);
+        (shown, evening.standings())
+    };
+    assert!(
+        play(claims) == play(everybody_always_talks),
+        "the words made a difference"
+    );
 }

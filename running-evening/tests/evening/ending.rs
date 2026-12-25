@@ -6,10 +6,9 @@ use std::time::Duration;
 use poker_unfolded::{Account, Action, BetweenHands, Event, Refusal, Seat, Seed, StagedDeal, View};
 use running_evening::{Afterwards, Asks, Doing, Refused, Reply, RunningEvening, State, WaitsFor};
 
-use crate::between_hands::all_in;
 use crate::support::{
-    Scripted, YOU, act, calls, dealt, diagnostic_deal, evening, folds, is_free, seconds,
-    to_the_end, until, until_you, varies,
+    Scripted, YOU, act, all_in, calls, dealt, diagnostic_deal, evening, folds, is_free,
+    let_them_talk, seconds, to_the_end, until, until_you, varies,
 };
 
 /// Whoever left with these chips after sitting down with 200.
@@ -290,6 +289,7 @@ fn the_mark_can_be_taken_back_until_the_hand_has_ended() {
 fn a_hand_that_is_cut_short_counts_for_nobody() {
     let (mut evening, mut seats, mut now) = started(diagnostic_deal());
     to_the_end(&mut evening, &mut seats, &mut now, calls);
+    let_them_talk(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(1, Seed::recorded(1)));
     until_you(&mut evening, &mut seats, &mut now);
     act(&mut evening, all_in);

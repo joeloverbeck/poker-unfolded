@@ -10,8 +10,8 @@ use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, View};
 use running_evening::{Afterwards, Answer, Asks, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Means, Plays, Scripted, act, buy_in, calls, dealt, diagnostic_deal, evening, folds, seconds,
-    to, to_the_end, until, until_you,
+    Means, Plays, Scripted, act, all_in, buy_in, calls, dealt, diagnostic_deal, evening, folds,
+    seconds, to, to_the_end, until, until_you,
 };
 
 /// The events since the last pot was awarded, each with when it came on show.
@@ -186,16 +186,6 @@ fn at_zero_only_a_member_who_leaves_anyway_is_not_asked() {
     ];
     assert_eq!(since, expected);
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
-}
-
-pub fn all_in(view: &View) -> Reply {
-    let choices = view.choices.as_ref().expect("a decision");
-    match &choices.raise {
-        poker_unfolded::Choice::Offered(sizes) => Reply::Act(Action::Raise {
-            to: sizes.most.total,
-        }),
-        poker_unfolded::Choice::Closed(_) => calls(view),
-    }
 }
 
 /// Two departures after one hand, C's and D's, as in the worked answers' "Button movement": "If C

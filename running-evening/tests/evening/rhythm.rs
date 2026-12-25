@@ -6,7 +6,8 @@ use poker_unfolded::{Action, BetweenHands, Blind, Event, Seat, Seed, View};
 use running_evening::{Afterwards, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Scripted, act, calls, dealt, diagnostic_deal, evening, seconds, until, until_you, varies,
+    Says, Scripted, act, calls, dealt, diagnostic_deal, evening, everybody_always_talks, seconds,
+    until, until_you, varies,
 };
 
 /// Spec #85, stories 18 and 20: each action appears by itself once its member commits it, and
@@ -222,20 +223,33 @@ fn an_action_after_a_long_think_stays_as_long_as_any_other() {
 }
 
 /// The window sleeps until [`RunningEvening::due`] says that something follows. Waking only then
-/// must show the same events at the same times as looking ten times a second.
+/// must show the same events and lines at the same times as looking ten times a second. The owner
+/// goes on from every line at once and lets everybody finish.
 #[test]
 fn waking_only_when_something_is_due_misses_nothing() {
+    for (says, lines) in [((|_| None) as Says, 0), (everybody_always_talks, 60)] {
+        waking_misses_nothing(says, lines);
+    }
+}
+
+fn waking_misses_nothing(says: Says, lines: usize) {
     let play = |step: &dyn Fn(&RunningEvening, &Scripted, Duration) -> Duration| {
         let (mut evening, mut seats) = (evening(Seat::B, 5), Scripted::new(4.0, varies));
         seats.means = |_| Some(Afterwards::TopUp);
+        seats.says = says;
         let (mut now, mut shown) = (seconds(0.0), Vec::new());
         for _ in 0..20_000 {
             if evening.view().moment.hand == 6 {
                 break;
             }
             evening.pass(now, &mut seats);
-            shown.push((now, evening.view().moment));
+            shown.push((now, (evening.view().moment, evening.said().len())));
+            if let Some(line) = evening.unread().map(|it| it.number) {
+                evening.read(line);
+                continue;
+            }
             match evening.waits_for() {
+                _ if evening.looks_for_words().is_some() => now = step(&evening, &seats, now),
                 WaitsFor::YourDecision => act(&mut evening, varies),
                 WaitsFor::YourBuyIn => {
                     let hand = evening.view().moment.hand;
@@ -249,7 +263,8 @@ fn waking_only_when_something_is_due_misses_nothing() {
             }
         }
         assert_eq!(evening.view().moment.hand, 6, "five hands are over");
-        shown.dedup_by_key(|(_, moment)| *moment);
+        assert!(evening.said().len() >= lines);
+        shown.dedup_by_key(|(_, on_show)| *on_show);
         shown
     };
     let often = play(&|_, _, now| now + Duration::from_millis(100));

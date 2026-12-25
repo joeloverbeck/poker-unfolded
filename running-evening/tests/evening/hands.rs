@@ -6,20 +6,9 @@ use poker_unfolded::{BetweenHands, Event, Refusal, Seat, Seed, View};
 use running_evening::{Asks, Refused, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Scripted, YOU, buy_in, calls, dealt, diagnostic_deal, evening, folds, seconds, to_the_end,
-    until, until_you, varies,
+    Scripted, YOU, all_in, buy_in, calls, dealt, diagnostic_deal, evening, folds, let_them_talk,
+    only_words_came_late, seconds, to_the_end, until, until_you, varies,
 };
-
-fn all_in(view: &View) -> Reply {
-    use poker_unfolded::{Action, Choice};
-    let choices = view.choices.as_ref().expect("a decision");
-    match &choices.raise {
-        Choice::Offered(sizes) => Reply::Act(Action::Raise {
-            to: sizes.most.total,
-        }),
-        Choice::Closed(_) => calls(view),
-    }
-}
 
 /// Everything at the table: the stacks and what lies in the middle.
 fn chips(view: &View) -> u32 {
@@ -64,7 +53,7 @@ fn hands_follow_one_another_and_no_chip_is_lost() {
         };
     }
     assert!(rebuys > 0, "nobody ever bought in again");
-    assert_eq!(seats.refused, []);
+    assert!(only_words_came_late(&seats));
 }
 
 /// The same seeds and answers give the same evening.
@@ -109,16 +98,11 @@ fn the_next_hand_waits_for_everyone_at_zero() {
         }
         now += seconds(0.5);
     }
-    let asked: Vec<_> = seats
-        .asked
-        .iter()
-        .rev()
-        .take(2)
-        .map(|it| (it.seat, it.asks))
-        .collect();
     let whether_they_stay = Asks::BuyInOrLeave { after_hand: 1 };
-    let expected = [Seat::D, Seat::C].map(|seat| (seat, whether_they_stay));
-    assert_eq!(asked, expected);
+    let asked = seats.asked.iter();
+    let asked: Vec<_> = asked.filter(|it| it.asks == whether_they_stay).collect();
+    let asked: Vec<_> = asked.iter().map(|it| it.seat).collect();
+    assert_eq!(asked, [Seat::C, Seat::D]);
     assert!(!evening.deal(1, Seed::recorded(1)), "A has no chips");
     buy_in(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(1, Seed::recorded(1)));
@@ -285,6 +269,8 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
     evening.pass(now + seconds(60.0), &mut seats);
     assert_eq!(evening.waits_for(), WaitsFor::Deal);
     assert!(evening.between_hands());
+    now += seconds(60.0);
+    let_them_talk(&mut evening, &mut seats, &mut now);
     assert_eq!(evening.due(&seats), None, "and now it waits for the owner");
 }
 

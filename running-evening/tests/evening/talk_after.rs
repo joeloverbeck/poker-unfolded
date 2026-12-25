@@ -1,0 +1,296 @@
+//! The talk after a hand.
+//!
+//! Issue #88: "Up to four lines may be said after a hand. The member whose chips changed most is
+//! asked first, then the others clockwise, once each, and whoever is spoken to comes next."
+
+use std::time::Duration;
+
+use poker_unfolded::{BetweenHands, Event, Seat, Seed, StagedDeal};
+use running_evening::{
+    Afterwards, Asks, Expression, Line, Question, Reply, RunningEvening, To, WaitsFor,
+};
+
+use crate::support::{
+    Plays, Says, Scripted, act, all_in, calls, dealt, diagnostic_deal, folds, seconds, to_the_end,
+    until,
+};
+
+fn line(to: To) -> Option<Line> {
+    Some(Line {
+        to,
+        words: "Well played.".to_owned(),
+        expression: Expression::Amused,
+    })
+}
+
+/// The diagnostic deal, in which B wins, or with B's cards for this seat instead.
+fn won_by(winner: Seat) -> StagedDeal {
+    let mut deal = diagnostic_deal();
+    let (best, other) = (deal.private_cards[&Seat::B], deal.private_cards[&winner]);
+    deal.private_cards.insert(Seat::B, other);
+    deal.private_cards.insert(winner, best);
+    deal
+}
+
+/// The evening just after a hand, once the owner can go on. Nobody has had the time to answer.
+fn after_a_hand(
+    deal: StagedDeal,
+    plays: Plays,
+    says: Says,
+) -> (RunningEvening, Scripted, Duration) {
+    let mut evening = dealt(deal);
+    let mut seats = Scripted::new(4.0, plays);
+    seats.says = says;
+    let mut now = seconds(0.0);
+    while !evening.between_hands() {
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.between_hands() || evening.waits_for() == WaitsFor::YourDecision
+        });
+        if evening.waits_for() == WaitsFor::YourDecision {
+            act(&mut evening, plays);
+        }
+    }
+    (evening, seats, now)
+}
+
+/// After the hand, and only then, whoever is asked something says this.
+fn then(question: &Question, line: Option<Line>) -> Option<Line> {
+    line.filter(|_| !matches!(question.asks, Asks::Decide(_)))
+}
+
+/// Lets five minutes pass, with an owner who goes on from every line. Gives who was asked for
+/// something to say after the hand, and who said something.
+fn goes_on(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+) -> (Vec<Seat>, Vec<Seat>) {
+    let lines = evening.said().len();
+    for _ in 0..3000 {
+        evening.pass(*now, seats);
+        assert_ne!(evening.waits_for(), WaitsFor::YourDecision);
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+        }
+        *now += Duration::from_millis(100);
+    }
+    let asked = seats.asked.iter().filter(|it| it.asks == Asks::Speak);
+    let said = evening.said()[lines..].iter().map(|it| it.by);
+    (asked.map(|it| it.seat).collect(), said.collect())
+}
+
+/// Everybody has put in 2, so whoever wins has changed by 6 and the others by 2.
+#[test]
+fn everybody_has_one_chance_and_whoever_changed_most_comes_first() {
+    for (winner, order) in [
+        (Seat::B, [Seat::B, Seat::C, Seat::D]),
+        (Seat::C, [Seat::C, Seat::D, Seat::B]),
+        (Seat::D, [Seat::D, Seat::B, Seat::C]),
+        // A won, and the three others have changed alike.
+        (Seat::A, [Seat::B, Seat::C, Seat::D]),
+    ] {
+        for (says, lines) in [
+            ((|_| None) as Says, 0),
+            (|question| then(question, line(To::Table)), 3),
+            (|question| then(question, line(To::Member(Seat::A))), 3),
+        ] {
+            let (mut evening, mut seats, mut now) = after_a_hand(won_by(winner), calls, says);
+            let shown = evening.view().clone();
+            let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+            assert_eq!(asked, order, "{winner:?} won");
+            assert_eq!(said, order[..lines], "{winner:?} won");
+            assert_eq!(evening.view(), &shown);
+            assert_eq!(evening.due(&seats), None, "the talk is over");
+        }
+    }
+}
+
+/// B won. They speak to D, who comes next, and C still has a chance afterwards.
+#[test]
+fn whoever_is_spoken_to_comes_next() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::D))),
+        _ => None,
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(asked, [Seat::B, Seat::D, Seat::C]);
+    assert_eq!(said, [Seat::B]);
+}
+
+/// "Members who always answer each other still get back to play after two more lines, and after
+/// four between hands." B and C speak to each other, so D has no chance.
+#[test]
+fn the_talk_ends_after_four_lines() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::C))),
+        Seat::C => then(question, line(To::Member(Seat::B))),
+        _ => then(question, line(To::Table)),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(said, [Seat::B, Seat::C, Seat::B, Seat::C]);
+    assert_eq!(asked, said);
+}
+
+/// "'Deal' is open throughout, and somebody who is only looking for something to say doesn't hold
+/// it up." It starts at once while B looks for words, and reads the line that B has said.
+#[test]
+fn the_next_hand_starts_during_the_talk() {
+    let says: Says = |question| then(question, line(To::Member(Seat::C)));
+    for said in [false, true] {
+        let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+        if said {
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                evening.unread().is_some()
+            });
+        } else {
+            assert_eq!(evening.looks_for_words(), Some(Seat::B));
+        }
+        assert_eq!(evening.waits_for(), WaitsFor::Deal);
+        let open = seats.last().number;
+        assert!(evening.deal(1, Seed::recorded(1)));
+        assert_eq!(evening.view().moment.hand, 2);
+        assert_eq!((evening.unread(), evening.looks_for_words()), (None, None));
+
+        // What B still wanted to say comes too late, and nobody goes on with that talk.
+        now += seconds(10.0);
+        let asked = seats.asked.len();
+        evening.pass(now, &mut seats);
+        assert_eq!(seats.withdrawn, [open][usize::from(said)..]);
+        assert_eq!(seats.refused.len(), usize::from(!said));
+        assert_eq!(evening.said().len(), usize::from(said));
+        let speaking = seats.asked[asked..]
+            .iter()
+            .filter(|it| it.asks == Asks::Speak);
+        assert_eq!(speaking.count(), 0);
+    }
+}
+
+/// "If the owner speaks after that, an exchange follows as during a hand." While the talk goes on
+/// their words only settle who comes next, and four lines remain the most.
+#[test]
+fn the_owner_can_speak_during_the_talk_and_after_it() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::C))),
+        _ => then(question, line(To::Member(Seat::B))),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    evening
+        .say("Were you ever ahead, Dorn?", Some(1))
+        .expect("words");
+    let (_, said) = goes_on(&mut evening, &mut seats, &mut now);
+    // B's line was the first of the four. C has been spoken to as well, after D.
+    assert_eq!(said, [Seat::D, Seat::C, Seat::B]);
+
+    for _ in 0..2 {
+        evening.say("Good hand, Dorn.", None).expect("words");
+        let (_, said) = goes_on(&mut evening, &mut seats, &mut now);
+        assert_eq!(said, [Seat::D, Seat::B]);
+    }
+}
+
+/// Whoever has lost everything is asked for that first, and it is their chance to speak too. All
+/// but B have: C buys in again and D goes home. What they say counts among the four.
+#[test]
+fn a_member_at_zero_speaks_as_they_buy_in_or_go_home() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::C))),
+        _ => then(question, line(To::Member(Seat::B))),
+    };
+    let plays: Plays = |view| match (view.seat, &view.choices) {
+        (Seat::D, None) => Reply::BetweenHands(BetweenHands::Leave),
+        _ => all_in(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), plays, says);
+    let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(said, [Seat::C, Seat::D, Seat::B, Seat::C]);
+    assert_eq!(asked, [Seat::B, Seat::C], "for something to say");
+
+    // Their words came on show together with what they did.
+    let did = |line: usize| {
+        let position = evening.said()[line].at.position;
+        evening.view().history[position - 1].clone()
+    };
+    assert!(matches!(did(0), Event::Rebought { seat: Seat::C, .. }));
+    assert!(matches!(did(1), Event::Left { taken_away } if taken_away.contains_key(&Seat::D)));
+    assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
+    assert_eq!(seats.refused, []);
+}
+
+/// The owner deals while C still has to buy in, so the hand waits for C, and nobody else is asked
+/// for something to say. What C says then has to be read before the hand starts.
+#[test]
+fn a_line_that_comes_while_a_deal_waits_is_read_first() {
+    let says: Says = |question| then(question, line(To::Table));
+    let plays: Plays = |view| match view.seat {
+        Seat::D => folds(view),
+        _ => all_in(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::A), plays, says);
+    assert!(evening.deal(1, Seed::recorded(1)));
+    assert!(evening.deal_waits());
+    for _ in 0..2 {
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.unread().is_some()
+        });
+        now += seconds(60.0);
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.waits_for(), WaitsFor::Reading);
+        assert_eq!(evening.view().moment.hand, 1);
+        let line = evening.unread().expect("a line").number;
+        evening.read(line);
+    }
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().moment.hand == 2
+    });
+    assert!(seats.asked.iter().all(|it| it.asks != Asks::Speak));
+}
+
+/// A deal that is taken back lets the others go on talking.
+#[test]
+fn the_talk_goes_on_when_a_deal_is_taken_back() {
+    let plays: Plays = |view| match view.seat {
+        Seat::D => folds(view),
+        _ => all_in(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::A), plays, |_| None);
+    assert!(evening.deal(1, Seed::recorded(1)));
+    evening.take_back_deal(1);
+    let (asked, _) = goes_on(&mut evening, &mut seats, &mut now);
+    // B and C had their chance as they bought in.
+    assert_eq!(asked, [Seat::D]);
+}
+
+/// Somebody can say goodbye and go. "It may also say what the member means to do after this hand".
+#[test]
+fn a_member_can_leave_with_their_words() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::C))),
+        _ => None,
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(
+        (&asked[..], &said[..]),
+        (&[Seat::B, Seat::C, Seat::D][..], &[Seat::B][..])
+    );
+    assert!(!evening.view().members.contains_key(&Seat::C));
+    assert!(evening.deal(1, Seed::recorded(1)));
+    assert_eq!(evening.view().members.len(), 3);
+}
+
+/// If the owner goes home after the hand, nobody is asked for a word before they do.
+#[test]
+fn nobody_is_asked_when_the_owner_leaves() {
+    let mut evening = dealt(won_by(Seat::B));
+    let mut seats = Scripted::new(4.0, calls);
+    assert!(evening.leave_after(1, true));
+    to_the_end(&mut evening, &mut seats, &mut seconds(0.0), calls);
+    assert!(evening.ending().is_some());
+    assert!(seats.asked.iter().all(|it| it.asks != Asks::Speak));
+}
