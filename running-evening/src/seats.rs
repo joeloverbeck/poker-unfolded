@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, View};
 
-use crate::talk::{Line, Unsayable};
+use crate::talk::{Line, Said, Unsayable};
 
 /// What one member is asked. There is one open question at a time.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub struct Question {
     pub view: View,
     /// What happened in public since this member was last asked, or since the evening began.
     pub since: Vec<Happened>,
+    /// What has been said since then, by anybody.
+    pub said: Vec<Said>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +29,8 @@ pub enum Asks {
     Decide(Moment),
     /// Whether to buy in again or leave, after losing every chip in the hand with this number.
     BuyInOrLeave { after_hand: u32 },
+    /// Something to say, if they like. Silence is as good an answer.
+    Speak,
 }
 
 /// One public event and the number of its hand.
@@ -53,6 +57,8 @@ pub struct Answer {
 pub enum Reply {
     Act(Action),
     BetweenHands(BetweenHands),
+    /// Nothing but the line, or silence where there is none.
+    Speak,
 }
 
 /// What a member means to do after the hand. It holds until they say something else, and until

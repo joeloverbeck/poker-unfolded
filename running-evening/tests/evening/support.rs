@@ -6,7 +6,7 @@ use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{
-    Afterwards, Answer, Line, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
+    Afterwards, Answer, Asks, Line, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -105,10 +105,14 @@ impl Scripted {
 
 impl Seats for Scripted {
     fn ask(&mut self, question: &Question, now: Duration) {
+        let reply = match question.asks {
+            Asks::Speak => Reply::Speak,
+            _ => (self.plays)(&question.view),
+        };
         let answer = Answer {
             afterwards: (self.means)(&question.view),
             line: (self.says)(question),
-            ..to(question, (self.plays)(&question.view))
+            ..to(question, reply)
         };
         self.asked.push(question.clone());
         if let Some(wait) = self.wait {
@@ -260,7 +264,9 @@ pub fn until_you(
             shown.push((*now, evening.view().clone()));
         }
         match evening.waits_for() {
-            WaitsFor::Time | WaitsFor::Answer(..) => *now += Duration::from_millis(100),
+            WaitsFor::Time | WaitsFor::Answer(..) | WaitsFor::Words(_) => {
+                *now += Duration::from_millis(100)
+            }
             _ => return shown,
         }
     }

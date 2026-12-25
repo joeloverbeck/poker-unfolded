@@ -56,6 +56,66 @@ pub struct Said {
     pub expression: Option<Expression>,
 }
 
+/// How many lines from members may follow the one that begins an exchange, before play goes on.
+const MORE_LINES: u32 = 2;
+
+/// Who may say something next, and how much more is said before play goes on.
+#[derive(Debug, Default)]
+pub(crate) struct Floor {
+    /// How many lines from members may still follow.
+    more: u32,
+    /// Whoever has been spoken to and not been asked since. The first comes next.
+    spoken_to: Vec<Seat>,
+}
+
+impl Floor {
+    /// A member said something with their action, which begins an exchange.
+    pub(crate) fn begins(&mut self, spoken_to: Option<Seat>) {
+        self.more = MORE_LINES;
+        self.wait(spoken_to);
+    }
+
+    /// A member said something that follows from what was said before.
+    pub(crate) fn follows(&mut self, spoken_to: Option<Seat>) {
+        self.more = self.more.saturating_sub(1);
+        match self.more {
+            0 => self.closes(),
+            _ => self.wait(spoken_to),
+        }
+    }
+
+    /// The owner said something, which begins an exchange too. Whoever may answer them comes
+    /// first, and anybody spoken to before keeps their chance.
+    pub(crate) fn owner_said(&mut self, answers: Seat) {
+        self.more = MORE_LINES;
+        self.spoken_to.retain(|seat| *seat != answers);
+        self.spoken_to.insert(0, answers);
+    }
+
+    /// Whatever this member is asked, it is their chance to answer.
+    pub(crate) fn asked(&mut self, seat: Seat) {
+        self.spoken_to.retain(|it| *it != seat);
+    }
+
+    /// Nobody says any more for now.
+    pub(crate) fn closes(&mut self) {
+        *self = Floor::default();
+    }
+
+    /// The next member to be asked for something to say, among those who `may`.
+    pub(crate) fn next(&self, may: impl Fn(Seat) -> bool) -> Option<Seat> {
+        self.spoken_to.iter().copied().find(|seat| may(*seat))
+    }
+
+    fn wait(&mut self, spoken_to: Option<Seat>) {
+        if let Some(seat) = spoken_to
+            && !self.spoken_to.contains(&seat)
+        {
+            self.spoken_to.push(seat);
+        }
+    }
+}
+
 /// Why a line may not be said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unsayable {
@@ -69,6 +129,25 @@ pub enum Unsayable {
     EmailAddress,
     /// It is said to somebody who is not at the table, or to the speaker.
     ToNobody,
+}
+
+/// The member whom the words name first, as a whole word in capitals or not.
+pub(crate) fn named<'a>(
+    words: &str,
+    members: impl Iterator<Item = (Seat, &'a str)>,
+) -> Option<Seat> {
+    let words = words.to_lowercase();
+    let place = |name: &str| {
+        let name = name.to_lowercase();
+        let mut places = words.match_indices(&name).map(|(at, _)| at);
+        places.find(|at| {
+            let (before, after) = (&words[..*at], &words[at + name.len()..]);
+            let goes_on = |letter: Option<char>| letter.is_some_and(char::is_alphanumeric);
+            !goes_on(before.chars().next_back()) && !goes_on(after.chars().next())
+        })
+    };
+    let named = members.filter_map(|(seat, name)| Some((place(name)?, seat)));
+    named.min().map(|(_, seat)| seat)
 }
 
 /// Whether these words may be said, whoever says them. It does not judge what they mean.
