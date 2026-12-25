@@ -39,6 +39,7 @@ impl Answers {
                 question: question.number,
                 seat: question.seat,
                 reply,
+                line: None,
                 afterwards: (self.means)(&question.view),
             };
             self.coming.push((now + takes, answer));

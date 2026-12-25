@@ -48,6 +48,7 @@ impl Seats for ScriptedMembers {
             question: question.number,
             seat: question.seat,
             reply: script::reply(&question.view, self.chance.index(100) as u32),
+            line: None,
             afterwards: script::afterwards(&question.view, self.chance.index(100) as u32),
         };
         let at = now + shortest + Duration::from_millis(more);

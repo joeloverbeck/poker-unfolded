@@ -192,7 +192,7 @@ fn a_question_is_withdrawn_when_the_evening_ends() {
     assert_eq!(seats.withdrawn, [open]);
     assert_eq!(evening.waits_for(), WaitsFor::Nothing);
     evening.pass(now + seconds(10.0), &mut seats);
-    let [(late, Refused::NotOpen)] = seats.refused[..] else {
+    let [(late, Refused::NotOpen)] = &seats.refused[..] else {
         panic!("{:?}", seats.refused);
     };
     assert_eq!(late.question, open);

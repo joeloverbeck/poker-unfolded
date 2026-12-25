@@ -10,3 +10,4 @@ mod hands;
 mod rhythm;
 mod secrets;
 mod support;
+mod talk;

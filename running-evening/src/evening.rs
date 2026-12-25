@@ -8,6 +8,7 @@ use poker_unfolded::{
 
 use crate::seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
 use crate::standing::{self, Doing, Ending, Standing};
+use crate::talk::{self, Line, Said, To, Unsayable};
 
 /// How long an action stays on show, at the least, before the next public event follows.
 const ACTION_STAYS: Duration = Duration::from_secs(1);
@@ -45,6 +46,12 @@ pub struct RunningEvening {
     told: BTreeMap<Seat, usize>,
     /// What each member said last about the time after the hand being played.
     meant: BTreeMap<Seat, Afterwards>,
+    /// The line of an answer that was taken, until what its member did comes on show with it.
+    coming: Option<(Seat, Line)>,
+    /// Everything that has been said this evening, in the order it was heard.
+    said: Vec<Said>,
+    /// The number of the line that the owner has not read yet. There is never a second.
+    unread: Option<u32>,
     /// Whether the owner leaves after the hand being played.
     leaving: bool,
     /// The deck of a hand that the owner has asked for and that cannot start yet.
@@ -71,6 +78,8 @@ pub enum WaitsFor {
     Time,
     /// The answer of this member.
     Answer(Seat, State),
+    /// The owner, who has not read the line on show.
+    Reading,
     /// The owner's own decision, which only [`RunningEvening::submit`] answers.
     YourDecision,
     /// The hand is over and the owner has no chips. They buy in again or leave.
@@ -113,6 +122,9 @@ impl RunningEvening {
             public: Vec::new(),
             told: BTreeMap::new(),
             meant: BTreeMap::new(),
+            coming: None,
+            said: Vec::new(),
+            unread: None,
             leaving: false,
             dealing: None,
             cut_short: false,
@@ -137,6 +149,13 @@ impl RunningEvening {
         if self.is_over() {
             return WaitsFor::Nothing;
         }
+        match self.view.decision {
+            Some(decision) if decision.seat == self.you && self.next_view().is_none() => {
+                return WaitsFor::YourDecision;
+            }
+            _ if self.unread.is_some() => return WaitsFor::Reading,
+            _ => {}
+        }
         if self.next_view().is_some() {
             return WaitsFor::Time;
         }
@@ -144,7 +163,6 @@ impl RunningEvening {
             return WaitsFor::Answer(open.question.seat, self.state(open));
         }
         match self.view.decision {
-            Some(decision) if decision.seat == self.you => WaitsFor::YourDecision,
             // Whoever is next is asked as soon as time passes.
             _ if let Some((seat, _)) = self.to_ask() => WaitsFor::Answer(seat, State::Thinking),
             // What the owner can press now was not there a moment ago, so it is not there yet: a
@@ -184,10 +202,17 @@ impl RunningEvening {
         if self.held || self.is_over() {
             return;
         }
-        if self.now >= shown_at + stays(&self.view) {
-            match self.show_next() {
-                true => self.shown_at = Some(self.now),
-                false => self.stood = true,
+        let had_its_time = self.now >= shown_at + stays(&self.view);
+        if had_its_time && self.next_view().is_none() {
+            self.stood = true;
+        }
+        if self.unread.is_some() {
+            return;
+        }
+        if had_its_time && self.show_next() {
+            self.shown_at = Some(self.now);
+            if self.unread.is_some() {
+                return;
             }
         }
         self.go_on_after_the_hand();
@@ -207,11 +232,13 @@ impl RunningEvening {
             return self.open.is_some().then_some(self.now);
         }
         let next_event = self.next_view().is_some();
+        let unread = self.unread.is_some();
         // The last event of a hand has something to follow too: what the owner can do then.
-        let follows = next_event || self.view.settlement.is_some() && !self.stood;
+        let follows =
+            next_event && !unread || !next_event && self.view.settlement.is_some() && !self.stood;
         let follows =
             (follows && !self.held).then(|| self.shown_at.unwrap_or(self.now) + stays(&self.view));
-        let to_ask = self.open.is_none() && !self.held && !next_event;
+        let to_ask = self.open.is_none() && !self.held && !next_event && !unread;
         let ask = (to_ask && self.to_ask().is_some()).then_some(self.now);
         let thinking = self.open.as_ref();
         let thinking = thinking.filter(|open| self.state(open) == State::Thinking);
@@ -224,6 +251,29 @@ impl RunningEvening {
     /// arrives counts, and comes on show afterwards.
     pub fn hold(&mut self, held: bool) {
         self.held = held;
+    }
+
+    // ---- What is said ----
+
+    /// Everything that has been said this evening, in the order it was heard.
+    pub fn said(&self) -> &[Said] {
+        &self.said
+    }
+
+    /// The line on show that the owner has not read yet.
+    pub fn unread(&self) -> Option<&Said> {
+        let number = self.unread?;
+        self.said.iter().find(|said| said.number == number)
+    }
+
+    /// The owner has read the line with this number and goes on. Says whether that line was
+    /// waiting to be read.
+    pub fn read(&mut self, line: u32) -> bool {
+        let waits = self.unread == Some(line);
+        if waits {
+            self.unread = None;
+        }
+        waits
     }
 
     // ---- The owner's decisions ----
@@ -245,10 +295,12 @@ impl RunningEvening {
     }
 
     /// The owner's action for the decision they were shown, which comes on show at once. The
-    /// game accepts it once, and a refusal changes nothing.
+    /// game accepts it once, and a refusal changes nothing. Whoever acts has read the line on
+    /// show.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
         self.up_to_date()?;
         let cost = self.evening.submit(self.yours(decision, action))?;
+        self.unread = None;
         self.show_next();
         Ok(cost)
     }
@@ -428,7 +480,24 @@ impl RunningEvening {
         let hand = view.moment.hand;
         self.public.push(Happened { hand, event });
         self.put_on_show(view);
+        if let Some((by, line)) = self.coming.take() {
+            self.hear(by, line);
+        }
         true
+    }
+
+    /// The line comes on show, and waits there to be read.
+    fn hear(&mut self, by: Seat, line: Line) {
+        let number = self.said.len() as u32 + 1;
+        self.said.push(Said {
+            number,
+            at: self.view.moment,
+            by,
+            to: line.to,
+            words: line.words,
+            expression: Some(line.expression),
+        });
+        self.unread = Some(number);
     }
 
     /// Its time begins when time next passes.
@@ -623,6 +692,13 @@ impl RunningEvening {
             return Err(Refused::NotAskedOfYou);
         }
         let (seat, asks) = (question.seat, question.asks);
+        // The line comes first, so that an action goes nowhere without its own.
+        if let Some(line) = &answer.line
+            && let Err(why) = may_say(seat, line, &self.view)
+        {
+            open.refused += 1;
+            return Err(Refused::Unsayable(why));
+        }
         let judged = match (asks, answer.reply) {
             (Asks::Decide(decision), Reply::Act(action)) => {
                 let submission = Submission {
@@ -648,6 +724,7 @@ impl RunningEvening {
         match judged {
             Ok(()) => {
                 self.open = None;
+                self.coming = answer.line.clone().map(|line| (seat, line));
                 // Between hands the reply itself says what they do.
                 if let (Asks::Decide(_), Some(afterwards)) = (asks, answer.afterwards) {
                     self.meant.insert(seat, afterwards);
@@ -659,6 +736,18 @@ impl RunningEvening {
                 Err(Refused::ByTheGame(refusal))
             }
         }
+    }
+}
+
+/// Whether this member may say this line to whom they say it, with everybody at the table in
+/// `view`.
+fn may_say(speaker: Seat, line: &Line, view: &View) -> Result<(), Unsayable> {
+    talk::may_be_said(&line.words)?;
+    match line.to {
+        To::Member(listener) if listener == speaker || !view.members.contains_key(&listener) => {
+            Err(Unsayable::ToNobody)
+        }
+        _ => Ok(()),
     }
 }
 

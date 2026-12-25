@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, View};
 
+use crate::talk::{Line, Unsayable};
+
 /// What one member is asked. There is one open question at a time.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
@@ -35,12 +37,14 @@ pub struct Happened {
 }
 
 /// What a member answers. It counts once, for the open question it names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answer {
     pub question: u32,
     /// The member who gives it.
     pub seat: Seat,
     pub reply: Reply,
+    /// What they say with it, if anything. It comes on show together with what they do.
+    pub line: Option<Line>,
     /// What they mean to do once the hand they are playing is over, if they say so.
     pub afterwards: Option<Afterwards>,
 }
@@ -75,6 +79,8 @@ pub enum Refused {
     NotWhatWasAsked,
     /// The game does not allow it. The question stays open.
     ByTheGame(Refusal),
+    /// Its line may not be said, and so its action does not count either. The question stays open.
+    Unsayable(Unsayable),
 }
 
 /// Whoever plays the members.

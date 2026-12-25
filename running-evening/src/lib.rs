@@ -16,7 +16,9 @@
 mod evening;
 mod seats;
 mod standing;
+mod talk;
 
 pub use evening::{RunningEvening, State, WaitsFor};
 pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
 pub use standing::{Doing, Ending, Standing};
+pub use talk::{Expression, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};

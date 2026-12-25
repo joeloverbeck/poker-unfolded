@@ -6,7 +6,7 @@ use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{
-    Afterwards, Answer, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
+    Afterwards, Answer, Line, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -66,6 +66,9 @@ pub type Plays = fn(&View) -> Reply;
 /// What a scripted member says with an answer about the time after the hand.
 pub type Means = fn(&View) -> Option<Afterwards>;
 
+/// What a scripted member says to the others with an answer.
+pub type Says = fn(&Question) -> Option<Line>;
+
 /// Three scripted members. Each answers after the same wait, and everything that reaches them is
 /// kept.
 pub struct Scripted {
@@ -73,6 +76,7 @@ pub struct Scripted {
     pub wait: Option<Duration>,
     pub plays: Plays,
     pub means: Means,
+    pub says: Says,
     pub asked: Vec<Question>,
     pub refused: Vec<(Answer, Refused)>,
     pub withdrawn: Vec<u32>,
@@ -86,6 +90,7 @@ impl Scripted {
             wait: Some(seconds(wait)),
             plays,
             means: |_| None,
+            says: |_| None,
             asked: Vec::new(),
             refused: Vec::new(),
             withdrawn: Vec::new(),
@@ -102,6 +107,7 @@ impl Seats for Scripted {
     fn ask(&mut self, question: &Question, now: Duration) {
         let answer = Answer {
             afterwards: (self.means)(&question.view),
+            line: (self.says)(question),
             ..to(question, (self.plays)(&question.view))
         };
         self.asked.push(question.clone());
@@ -122,7 +128,7 @@ impl Seats for Scripted {
     }
 
     fn refuse(&mut self, answer: &Answer, why: Refused, _now: Duration) {
-        self.refused.push((*answer, why));
+        self.refused.push((answer.clone(), why));
     }
 
     fn next_answer(&self) -> Option<Duration> {
@@ -136,6 +142,7 @@ pub fn to(question: &Question, reply: Reply) -> Answer {
         question: question.number,
         seat: question.seat,
         reply,
+        line: None,
         afterwards: None,
     }
 }
