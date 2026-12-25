@@ -1,5 +1,5 @@
-//! The keyboard at the table and on the sheet between hands: Space, the reply field, and which field
-//! has the keyboard.
+//! The keyboard at the table and on the sheet between hands: Space, the reply field, and which
+//! field has the keyboard.
 //!
 //! One fresh, unmodified press of Space reads the waiting line, as a click on Next does. It
 //! does so only while no field has the keyboard: not while a field is being typed in or
@@ -292,7 +292,8 @@ fn space(
 }
 
 /// Help, a pause, a look back, the question before the end, the end itself, or an amount field that
-/// is put away take the keyboard from any field. The way to the sheet is a press elsewhere, which does so too.
+/// is put away take the keyboard from any field. The way to the sheet is a press elsewhere, which
+/// does so too.
 pub fn keep_focus(
     table: Res<Table>,
     amount: Single<Entity, With<Amount>>,

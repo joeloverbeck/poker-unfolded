@@ -164,8 +164,8 @@ fn figure(parent: &mut Parent, right: Vec2, set: Type, text: impl Into<String>) 
         .with_children(|column| placed(column, set, text));
 }
 
-/// How somebody stands between two hands, and what they do now, such as that they look for something
-/// to say.
+/// How somebody stands between two hands, and what they do now, such as that they look for
+/// something to say.
 fn row(
     parent: &mut Parent,
     art: &Art,

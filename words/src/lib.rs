@@ -6,7 +6,8 @@
 //! drawn in gold.
 //!
 //! `happening` is the public record, `hand` the owner's cards, `choices` their decision,
-//! `between_hands` the sheet and `talk` what is said there and at the table. The words that all of them build with are here.
+//! `between_hands` the sheet and `talk` what is said there and at the table. The words that all of
+//! them build with are here.
 
 mod between_hands;
 mod choices;
