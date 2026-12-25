@@ -50,6 +50,19 @@ enum Kind {
     Afterwards,
 }
 
+impl Kind {
+    /// The members count how far they are in each of these.
+    const ALL: [Kind; 7] = [
+        Kind::Paying,
+        Kind::HoldingBack,
+        Kind::Needling,
+        Kind::ToYou,
+        Kind::Reply,
+        Kind::ReplyToYou,
+        Kind::Afterwards,
+    ];
+}
+
 impl Lines {
     fn of(&self, kind: Kind) -> &[Written] {
         match kind {
@@ -78,7 +91,7 @@ const BRAM: Lines = Lines {
     holding_back: [
         ("I'll sit here and look dangerous.", AtEase),
         (
-            "Not this one. I have a bad knee and a good memory.",
+            "I have a bad knee and a good memory. Both hurt when it rains.",
             Sincere,
         ),
         ("Wake me when it gets interesting.", Bored),
@@ -284,9 +297,18 @@ const DORN: Lines = Lines {
 };
 
 /// How far each member has come with each kind of line.
-#[derive(Default)]
 pub struct Talk {
     taken: BTreeMap<(Seat, Kind), usize>,
+}
+
+impl Default for Talk {
+    fn default() -> Self {
+        let members = [Seat::B, Seat::C, Seat::D].into_iter();
+        let none = members.flat_map(|seat| Kind::ALL.map(|kind| ((seat, kind), 0)));
+        Talk {
+            taken: none.collect(),
+        }
+    }
 }
 
 impl Talk {
@@ -345,7 +367,8 @@ impl Talk {
             Seat::D => &DORN,
         };
         let written = lines.of(kind);
-        let taken = self.taken.entry((seat, kind)).or_default();
+        let taken = self.taken.get_mut(&(seat, kind));
+        let taken = taken.expect("every kind stands in Kind::ALL");
         *taken += 1;
         Some(written[(*taken - 1) % written.len()])
     }
@@ -371,16 +394,8 @@ mod tests {
     /// This reads the lines themselves, because no evening is sure to come to every one of them.
     #[test]
     fn every_line_can_be_said() {
-        let kinds = [
-            Kind::Paying,
-            Kind::HoldingBack,
-            Kind::Needling,
-            Kind::ToYou,
-            Kind::Reply,
-            Kind::ReplyToYou,
-            Kind::Afterwards,
-        ];
-        let written = [BRAM, CALLA, DORN].map(|lines| kinds.map(|kind| lines.of(kind)).concat());
+        let all_of = |lines: Lines| Kind::ALL.map(|kind| lines.of(kind)).concat();
+        let written = [BRAM, CALLA, DORN].map(all_of);
         for (words, _) in written.concat() {
             let said = words.replace("{}", "Calla");
             assert!(said.chars().count() <= LONGEST_LINE, "{said}");
