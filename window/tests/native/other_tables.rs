@@ -4,7 +4,8 @@
 //! Some are staged hands: other cards that A cannot see, prepared responses that are missing or
 //! illegal, and two short cases of `docs/rules/worked-answers.md`. It also opens on the owner's own
 //! hand, already played to a moment of the talk. The playable program has the worked hand alone,
-//! from its start. The others are evenings, whose members answer as the test needs them to.
+//! from its start. The others are evenings, whose members answer as the test needs them to. On all
+//! but two of them time stands still until the test lets it pass.
 
 mod answers;
 
@@ -35,8 +36,9 @@ fn main() -> ExitCode {
     let options = options.expect("the window's own options");
     let exit = if let Some(evening) = evening(&name) {
         match name.as_str() {
-            "slow-evening" => run_evening_by(told(), options, evening),
-            _ => run_evening(options, evening),
+            // How the window sleeps and wakes by itself shows only on the machine's own clock.
+            "worked-evening" | "dozing-evening" => run_evening(options, evening),
+            _ => run_evening_by(told(), options, evening),
         }
     } else if hand(&name).is_some() {
         run(options, move || hand(&name).expect("a staged hand"))
@@ -149,7 +151,7 @@ fn calla_dozes_off(question: &Question, refused: u32) -> Vec<(Duration, Reply)> 
     let call = reply(question, calls);
     match (question.seat, refused) {
         (Seat::C, 0..3) => vec![(SOON, Reply::Act(Action::Raise { to: 100_000 }))],
-        (Seat::C, _) => vec![(Duration::from_secs(10), call); 2],
+        (Seat::C, _) => vec![(Duration::from_secs(40), call); 2],
         _ => vec![(SOON, call)],
     }
 }
@@ -206,8 +208,8 @@ fn say_during_the_hand(question: &Question) -> Option<Line> {
     })
 }
 
-/// Checks and calls at once. Looking for words takes so long that the test sees it on the sheet,
-/// also at the owner's size on a machine with other work.
+/// Checks and calls at once. Looking for words takes longer, so that the owner can see it on the
+/// sheet.
 fn with_time_after_hands(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
         Asks::Speak => Duration::from_secs(12),

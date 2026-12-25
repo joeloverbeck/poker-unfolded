@@ -4,6 +4,8 @@
 //!
 //! Issue #88 names each of these.
 
+use std::time::Duration;
+
 use super::between_hands::to_the_end_of_the_first_hand;
 use super::desk::{Desk, Screen};
 
@@ -31,7 +33,7 @@ pub fn lines_are_read_answered_and_played_through(desk: &mut Desk) {
         .expect("What you have read comes here.");
     assert!(calla.words_in("balloon").contains("sly, to Bram"));
     desk.keep(&calla, "a-line-with-its-action");
-    desk.asleep();
+    desk.let_pass(Duration::from_secs(5));
     assert!(desk.look().frame == calla.frame, "nothing goes on");
 
     let read = desk.press(&calla, "next");
@@ -54,9 +56,8 @@ pub fn lines_are_read_answered_and_played_through(desk: &mut Desk) {
     assert_eq!(sent.typed_in("reply"), "");
     let bram = desk.watch_for("That explains a lot.");
 
-    // Space goes on once the keyboard is out of the field. Dorn answers a second later, so where a
-    // picture takes longer his story is on show already, in a balloon of its own. That Bram's line
-    // is read shows in Table Talk, which has no line before that.
+    // Space goes on once the keyboard is out of the field. That Bram's line is read shows in Table
+    // Talk, which has no line before that.
     desk.click(&bram, "so far", 1);
     desk.keys(&["space"]);
     let read = desk.after(&bram);

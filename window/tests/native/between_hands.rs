@@ -148,12 +148,17 @@ pub fn the_others_go_home_one_by_one(desk: &mut Desk) {
     let end = to_the_end_of_the_first_hand(desk);
     let sheet = desk.go(&end, "continue");
     desk.keep(&sheet, "before-anyone-leaves");
-    let sheet = desk.watch_for("left after hand 1");
+    let mut sheet = desk.watch_for("left after hand 1");
     sheet.expect("LEFT").expect("everyone is ready");
     desk.keep(&sheet, "dorn-has-left");
-    let mut dealt = desk.go(&sheet, "deal");
     for hand in [2, 3] {
-        dealt.expect(&format!("Hand {hand}")).expect_no("Dorn");
+        // Who has left stays on show for a second, and then the hand starts.
+        desk.go(&sheet, "deal");
+        let dealt = desk.watch_for(&format!("Blinds 1 / 2 \u{b7} Hand {hand}"));
+        dealt.expect_no("Dorn");
+        if hand == 3 {
+            dealt.expect_no("Calla");
+        }
         let yours = desk.watch_for("Your decision");
         desk.keep(&yours, &format!("hand-{hand}-with-fewer"));
         let button = ["bet", "raise"].into_iter();
@@ -163,13 +168,11 @@ pub fn the_others_go_home_one_by_one(desk: &mut Desk) {
         over.expect("You win ").expect(": everyone else folded");
         if hand == 2 {
             desk.go(&over, "continue").expect("AFTER HAND 2");
-            let sheet = desk.watch_for("left after hand 2");
-            dealt = desk.go(&sheet, "deal");
-            dealt.expect_no("Calla");
+            sheet = desk.watch_for("left after hand 2");
         }
     }
     let over = desk.watch_for("On to everyone\u{2019}s totals.");
-    std::thread::sleep(NEW_SCENE);
+    desk.let_pass(NEW_SCENE);
     let totals = desk.go(&over, "continue");
     totals
         .expect("THE EVENING IS OVER")

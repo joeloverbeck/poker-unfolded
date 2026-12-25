@@ -2,7 +2,8 @@
 //! does between hands is in `between_hands.rs`.
 //!
 //! Issue #86: "With no input at all, the next event is drawn when it is due. When nothing is due,
-//! the window draws nothing." Wherever a journey watches for words, it sends the window nothing.
+//! the window draws nothing." Wherever a journey watches for words, it only lets time pass, and
+//! sends the window no input.
 
 use std::time::{Duration, Instant};
 
@@ -104,7 +105,7 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
         assert!(edge[0] < 100, "gold is for the cards that won: {edge:?}");
     }
     desk.keep(&over, "the-end-of-the-second-hand");
-    std::thread::sleep(NEW_SCENE);
+    desk.let_pass(NEW_SCENE);
     let totals = desk.go(&over, "continue");
     totals.expect("THE EVENING IS OVER");
     assert_eq!(totals.control("deal"), None, "no other hand");
@@ -114,8 +115,8 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
 
 /// Issue #86: "While Help is open, while the owner looks back and while the table is paused, an
 /// arriving answer is neither lost nor shown, and nobody after it is asked." Each member takes six
-/// seconds, and each time the table is out of reach for seven. Whoever were asked behind Help would
-/// have an answer to come.
+/// seconds, and each time the table is out of reach for seven. If somebody were asked meanwhile,
+/// their answer would be the next event.
 pub fn nothing_is_pulled_away(desk: &mut Desk) {
     let ways = [
         ("Calla decides", "Calla calls 2.", "help", "close help"),
@@ -150,27 +151,31 @@ pub fn nothing_is_pulled_away(desk: &mut Desk) {
 
 /// Issue #86: after "three refusals in a row, they are seen to have dozed off, play is held, and
 /// nobody acts for them. An answer that still comes to an open question counts, and they are awake
-/// again." Meanwhile nothing is due, and the window draws nothing. The answer comes ten seconds
-/// later, also when the window loses the keyboard in between.
+/// again." Meanwhile nothing is due, and the window draws nothing. The answer comes forty seconds
+/// later, also when the window loses the keyboard in between. This goes by the machine's clock.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn a_member_dozes_off_and_wakes() {
     let mut desk = Desk::open_on("dozing-evening", "a_member_dozes_off_and_wakes", STILLS);
     let desk = &mut desk;
     let dozing = desk.watch_for("Calla has dozed off.");
-    let since = Instant::now();
     dozing.expect("Dozed off").expect_no("Deciding");
     desk.keep(&dozing, "dozed-off");
     let pictures = desk.asleep();
-    std::thread::sleep(Duration::from_secs(3));
+    std::thread::sleep(Duration::from_secs(10));
     assert_eq!(desk.asleep(), pictures, "the window sleeps");
+    desk.look().expect("Calla has dozed off.");
+    // When the keyboard goes, the window's wait for her answer begins again. If it began with all of
+    // the forty seconds, the answer could not come before another forty are over. More than ten
+    // have passed by now, so a busy machine may take that long to show the answer.
+    let since = Instant::now();
     desk.focus_away();
     let awake = desk.watch_for("Calla calls 2.");
     let waited = since.elapsed();
     awake.expect_no("Dozed off");
     assert!(
-        (Duration::from_secs(8)..Duration::from_secs(13)).contains(&waited),
-        "it came after {waited:?}"
+        waited < Duration::from_secs(40),
+        "it waited for {waited:?} afresh"
     );
     // The same answer once more changes nothing.
     desk.focus();
@@ -285,10 +290,13 @@ fn the_scripted_evening_says_what_it_is() {
     opening.expect("Scripted members");
     opening.expect("Bram, Calla and Dorn play and talk by a script");
     assert_eq!(opening.control("continue"), None);
-    let big_blind = desk.watch_for("the big blind, 2.");
-    // Each takes four to fourteen seconds, or the owner decides at once.
-    if big_blind.control("fold").is_none() {
-        let acted = desk.after(&big_blind);
-        acted.expect("Scripted members");
+    // The blind has scrolled away after a few actions. The other two stay until the owner acts.
+    let played =
+        desk.watch_for_one_of(&["the big blind, 2.", "Your decision", "has said something."]);
+    // Each takes four to fourteen seconds, or it is the owner's turn.
+    let words = played.words();
+    let yours = |it: &&str| it.contains("Your decision") || it.contains("has said something.");
+    if !words.iter().any(yours) {
+        desk.after(&played).expect("Scripted members");
     }
 }

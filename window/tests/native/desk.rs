@@ -1170,7 +1170,7 @@ impl Desk {
     /// gives the window time to take a press again.
     pub fn go(&mut self, before: &Screen, name: &str) -> Screen {
         let there = self.press(before, name);
-        std::thread::sleep(NEW_SCENE);
+        self.let_pass(NEW_SCENE);
         there
     }
 
@@ -1178,7 +1178,7 @@ impl Desk {
     pub fn ask_to_close(&mut self, before: &Screen) -> Screen {
         self.send_the_wish_to_close();
         let there = self.after(before);
-        std::thread::sleep(NEW_SCENE);
+        self.let_pass(NEW_SCENE);
         there
     }
 
