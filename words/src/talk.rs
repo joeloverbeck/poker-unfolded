@@ -35,6 +35,42 @@ fn face(expression: Expression) -> &'static str {
     }
 }
 
+/// What closes after the mark that ends a sentence.
+const CLOSES: [char; 7] = ['"', '\'', '\u{201d}', '\u{2019}', '\u{bb}', ')', ']'];
+
+/// The sentences of a line, which the balloon shows one after another. Only the spaces between them
+/// are left out.
+///
+/// A sentence ends with its mark, and with the quotation or the bracket that closes after it. A
+/// small letter goes on with the same sentence, and so does the name after a title.
+pub fn sentences(line: &str) -> Vec<&str> {
+    let mut sentences = Vec::new();
+    let mut rest = line.trim();
+    while let Some(end) = first_ends(rest) {
+        let (sentence, more) = rest.split_at(end);
+        sentences.push(sentence);
+        rest = more.trim_start();
+    }
+    if !rest.is_empty() {
+        sentences.push(rest);
+    }
+    sentences
+}
+
+/// Where the first of these sentences ends, if another follows it.
+fn first_ends(words: &str) -> Option<usize> {
+    let mut spaces = words.match_indices(char::is_whitespace).map(|(at, _)| at);
+    spaces.find(|at| {
+        let (before, after) = words.split_at(*at);
+        let ends = before.trim_end_matches(CLOSES);
+        let ends = ends.ends_with(['.', '!', '?', '\u{2026}']);
+        let title = before.rsplit(char::is_whitespace).next();
+        let title = title.is_some_and(|it| ["Mr.", "Mrs.", "Ms.", "Dr.", "St."].contains(&it));
+        let goes_on = after.chars().find(|letter| letter.is_alphanumeric());
+        ends && !title && !goes_on.is_some_and(char::is_lowercase)
+    })
+}
+
 /// While somebody looks for something to say. They have an `answer` to find if they were spoken to.
 pub fn looks_for_words(name: &str, answer: bool) -> String {
     let what = if answer {

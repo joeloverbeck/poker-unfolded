@@ -311,6 +311,11 @@ words() {
             --edit words/src/talk.rs 'To::Member(YOU) => Some("to you".to_owned()),' 'To::Member(YOU) => None,'
         --fault 'a line comes without its face'
             --edit words/src/talk.rs 'let face = said.expression.map(|it| face(it).to_owned());' 'let face = said.expression.filter(|_| said.number > 1).map(|it| face(it).to_owned());'
+        --fault 'a title ends a sentence'
+            --edit words/src/talk.rs '        ends && !title && ' '        let _ = title;
+        ends && '
+        --fault 'a small letter begins a sentence'
+            --edit words/src/talk.rs ' && !goes_on.is_some_and(char::is_lowercase)' ' && goes_on.is_some()'
         --fault 'the wrong member is waited for'
             --edit "$h" '        "Play waits for {}, and nobody answers for them.",
         who(view, seat)' '        "Play waits for {}, and nobody answers for them.",
@@ -436,7 +441,9 @@ window() {
         --fault 'the last sheet has everyone stay to the end'
             --edit "$b" 'match ending.left.get(&seat) {' 'match ending.left.get(&seat).filter(|_| index > 3) {'
         --fault 'Thinking is not marked'
-            --edit "$t" 'Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),' 'Some(State::Thinking) if !deciding => None,'
+            --edit "$t" '            Some(("Thinking", GREY_LILAC, NAVY))
+' '            None
+'
     )
     plant window timeout 200 cargo test --locked --release --package poker-window --lib evenings
 }
@@ -462,13 +469,28 @@ said() {
             --edit "$t" '    if table.looking_back().is_some() {
         return None;
     }
-    if let Some(said) = table.unread() {' '    if let Some(said) = table.unread() {'
+    if let Some((said, shown))' '    if let Some((said, shown))'
         --fault 'Space reads nothing'
             --edit "$k" '            talk::read(&mut table, &mut talk, seen);' '            let _ = seen;'
         --fault 'Space reads a line under Help'
             --edit "$k" 'let in_reach = !table.frozen() && !field' 'let in_reach = !field'
         --fault 'Next reads nothing'
-            --edit "$p" '            it.evening.read(line);' '            let _ = (it, line);'
+            --edit "$p" '                it.evening.read(shown.line);' '                let _ = it;'
+        --fault 'Next reads the sentences that nobody has seen'
+            --edit "$p" 'if line.is_some_and(|count| sentence + 1 < count) =>' 'if line.is_some_and(|count| sentence + 99 < count) =>'
+        --fault 'a late press on Next goes past the next sentence'
+            --edit "$p" '        if self.shown() != Some(shown) {
+            return;
+        }' '        let Some(shown) = self.shown().filter(|it| it.line == shown.line) else {
+            return;
+        };'
+        --fault 'whoever looked back begins the line again'
+            --edit "$p" '                self.reading = self.reading_now.take().unwrap_or(Reading::AFRESH);' '                self.reading = Reading {
+                    sentence: (0, 0),
+                    ..self.reading_now.take().unwrap_or(Reading::AFRESH)
+                };'
+        --fault 'the sheet goes through the sentences too'
+            --edit "$p" 'sentence: (!self.at_the_sheet()).then_some(sentence),' 'sentence: Some(sentence),'
         --fault 'a reply reads a line that came meanwhile'
             --edit "$t" 'true => table.say(words, Some(began_at)),' 'true => {
             let now = table.unread().map(|line| line.number.max(began_at));
@@ -477,7 +499,12 @@ said() {
         --fault 'a reply reads nothing'
             --edit "$t" 'true => table.say(words, Some(began_at)),' 'true => table.say(words, Some(began_at).filter(|_| false)),'
         --fault 'nobody is told why their words were not said'
-            --edit "$k" 'talk.not_said = Some((writing.words.clone(), poker_words::not_said(why)));' 'let _ = why;'
+            --edit "$k" '                    talk.not_said = Some(NotSaid {
+                        words: writing.words.clone(),
+                        why: poker_words::not_said(why),
+                    });' '                    let _ = why;'
+        --fault 'a line stops play and seems not to'
+            --edit window/src/controls.rs '"Play goes on once you have read it.",' '"Play goes on by itself.",'
         --fault 'words that were not said are gone'
             --edit "$k" '                Err(why) => {
                     talk.not_said' '                Err(why) => {
@@ -492,7 +519,7 @@ said() {
         --fault 'Table Talk does not follow its end'
             --edit "$s" 'let at_the_end = column.which.grows() && place.y >= paint::hidden(node);' 'let at_the_end = column.which.grows() && place.y > paint::hidden(node);'
         --fault 'a line begins where the last one was left'
-            --edit "$p" 'LongText::Line(number) if number == self.line.0 => self.line.1,' 'LongText::Line(number) if number >= self.line.0 => self.line.1,'
+            --edit "$p" 'LongText::Line(shown) if shown == self.line.0 => self.line.1,' 'LongText::Line(shown) if shown.line >= self.line.0.line => self.line.1,'
         --fault 'whoever looks for words is not marked'
             --edit "$h" 'let waited_for = table.waits_for().or(looks);' 'let waited_for = table.waits_for().or(looks.filter(|_| false));'
         --fault 'somebody decides before the talk is over'

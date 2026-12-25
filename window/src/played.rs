@@ -349,10 +349,13 @@ impl Played {
         self.next();
     }
 
-    /// A click on Next.
+    /// A click on Next, which has to go on.
     pub fn read(&mut self) {
+        let shown = self.table().shown();
         self.click("next");
         self.next();
+        let now = self.table().shown();
+        assert!(shown.is_none() || now != shown, "{shown:?} is still there");
     }
 
     /// Clicks Continue, one a frame, until A decides or the hand is over.

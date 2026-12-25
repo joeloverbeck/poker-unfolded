@@ -28,6 +28,7 @@ use bevy::winit::RawWinitWindowEvent;
 use bevy::winit::converters::convert_keyboard_input;
 use winit::event::WindowEvent as WinitEvent;
 
+use crate::play::Shown;
 use crate::talk::Talk;
 
 /// A key that went down or up, with what Bevy's own message of it leaves out.
@@ -60,9 +61,9 @@ impl Arrival {
 #[derive(Resource, Default)]
 pub struct Arrivals {
     /// Each with the sentence that was on show when it came.
-    waiting: VecDeque<(Arrival, u32)>,
+    waiting: VecDeque<(Arrival, Shown)>,
     /// The sentence on show for what comes now.
-    on_show: u32,
+    on_show: Shown,
     /// Something was typed in the last frame, and what came of it is not drawn yet.
     typed: bool,
     modified: bool,
@@ -217,7 +218,7 @@ impl Arrivals {
 
     /// This frame's share, and the sentence that was on show when its presses came. A field has the
     /// keyboard as the frame begins if `typing`.
-    fn share(&mut self, typing: bool) -> (Vec<Arrival>, u32) {
+    fn share(&mut self, typing: bool) -> (Vec<Arrival>, Shown) {
         let mut given = Given {
             typing,
             undrawn: self.typed,
@@ -244,7 +245,7 @@ struct Given {
     /// What was typed in the last frame is not drawn yet.
     undrawn: bool,
     /// The sentence that was on show when the presses came.
-    on_show: Option<u32>,
+    on_show: Option<Shown>,
     /// A button of the mouse went down or up.
     click: bool,
     /// Something was typed.
@@ -257,7 +258,7 @@ struct Given {
 
 impl Given {
     /// Takes `next` as well, if the frame can then handle all of it as if it came one at a time.
-    fn try_take(&mut self, (next, on_show): &(Arrival, u32)) -> bool {
+    fn try_take(&mut self, (next, on_show): &(Arrival, Shown)) -> bool {
         let takes = match next {
             Arrival::Other(WindowEvent::CursorMoved(_)) => return !self.click,
             Arrival::Keyed(key) if modifies(&key.input) => return !self.click && !self.typed,

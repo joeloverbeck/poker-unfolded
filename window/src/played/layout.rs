@@ -175,6 +175,17 @@ impl Played {
         lines.into_iter().map(|(_, words)| words).collect()
     }
 
+    /// The size of the type in which a text ends with these words.
+    pub fn size_of(&mut self, words: &str) -> f32 {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &TextFont)>();
+        let text = texts.iter(world).find(|(text, _)| text.0.ends_with(words));
+        match text.expect("the words").1.font_size {
+            FontSize::Px(size) => size,
+            other => panic!("no size in pixels: {other:?}"),
+        }
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();

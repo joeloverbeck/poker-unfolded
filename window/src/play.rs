@@ -119,8 +119,11 @@ pub struct Reading {
     result: f32,
     talk: f32,
     talk_on_the_sheet: f32,
-    /// The number of a spoken line, and how far that one is scrolled. Any other is at its top.
-    line: (u32, f32),
+    /// The number of a spoken line, and which of its sentences is on show at the table. Any other
+    /// line is at its first.
+    sentence: (u32, usize),
+    /// How far these words of a spoken line are scrolled. Any others are at their top.
+    line: (Shown, f32),
 }
 
 impl Reading {
@@ -133,7 +136,14 @@ impl Reading {
         result: 0.0,
         talk: THE_END,
         talk_on_the_sheet: THE_END,
-        line: (0, 0.0),
+        sentence: (0, 0),
+        line: (
+            Shown {
+                line: 0,
+                sentence: None,
+            },
+            0.0,
+        ),
     };
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -143,7 +153,7 @@ impl Reading {
             LongText::Result => self.result,
             LongText::Talk => self.talk,
             LongText::TalkOnTheSheet => self.talk_on_the_sheet,
-            LongText::Line(number) if number == self.line.0 => self.line.1,
+            LongText::Line(shown) if shown == self.line.0 => self.line.1,
             LongText::Line(_) => 0.0,
         }
     }
@@ -155,16 +165,25 @@ impl Reading {
             LongText::Result => &mut self.result,
             LongText::Talk => &mut self.talk,
             LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
-            LongText::Line(number) => {
-                self.line.0 = number;
+            LongText::Line(shown) => {
+                self.line.0 = shown;
                 &mut self.line.1
             }
         }
     }
 }
 
-/// Past the end of any history. The layout brings it back to the end, and keeps it there when
-/// the history grows.
+/// What stands on show of a line that waits to be read: the number of the line, and at the table
+/// of an evening which of its sentences, counted from 0. On the sheet the whole line stands. The
+/// staged hand counts each of its sentences as a line. Lines are counted from 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub line: u32,
+    pub sentence: Option<usize>,
+}
+
+/// Past the end of any history or talk. The layout brings it back to the end, and keeps it there
+/// when that grows.
 pub const THE_END: f32 = 100_000.0;
 
 /// What a control does when it is pressed. An action carries the decision it was drawn for,
@@ -237,9 +256,9 @@ pub enum Press {
     EndIt,
     /// Answers that it does not. Everything is as it was.
     Stay,
-    /// Reads the waiting sentence into Table Talk, if it is still the one counted here. Table
-    /// Talk does it, while the table is in reach.
-    Next(u32),
+    /// Goes on from what waits to be read, if it still stands on show. Table Talk does it, while
+    /// the table is in reach.
+    Next(Shown),
 }
 
 /// A decision in one try at the hand. A press drawn in an earlier try answers no decision of
@@ -460,10 +479,35 @@ impl Table {
         }
     }
 
-    /// The owner has read this line and goes on. A press for any other line does nothing.
-    pub fn read(&mut self, line: u32) {
-        if let Play::Evening(it) = &mut self.play {
-            it.evening.read(line);
+    /// What stands on show of the line that waits to be read: at the table one sentence after
+    /// another, and on the sheet the whole of it.
+    pub fn shown(&self) -> Option<Shown> {
+        let line = self.unread()?.number;
+        let sentence = match self.reading.sentence {
+            (begun, sentence) if begun == line => sentence,
+            _ => 0,
+        };
+        Some(Shown {
+            line,
+            sentence: (!self.at_the_sheet()).then_some(sentence),
+        })
+    }
+
+    /// The owner has read what stands on show and goes on, to the next sentence or from the whole
+    /// line. A press for anything else does nothing.
+    pub fn read(&mut self, shown: Shown) {
+        if self.shown() != Some(shown) {
+            return;
+        }
+        let line = self.unread().map(|it| words::sentences(&it.words).len());
+        match (shown.sentence, &mut self.play) {
+            (Some(sentence), _) if line.is_some_and(|count| sentence + 1 < count) => {
+                self.reading.sentence = (shown.line, sentence + 1);
+            }
+            (_, Play::Evening(it)) => {
+                it.evening.read(shown.line);
+            }
+            (_, Play::Staged { .. }) => {}
         }
     }
 

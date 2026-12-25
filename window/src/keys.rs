@@ -31,7 +31,7 @@ use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::report::Control;
 use crate::scrolling;
-use crate::talk::{self, Talk};
+use crate::talk::{self, NotSaid, Talk};
 
 /// The reply field, and where it stands.
 #[derive(Component)]
@@ -216,10 +216,10 @@ fn send(
     if field.is_changed() {
         let words = field.value().to_string();
         if writing.words.is_empty() {
-            writing.began_at = talk.seen();
+            writing.began_at = talk.seen().line;
         }
         // Why something was not said is no longer on show once it reads otherwise.
-        if talk.not_said.as_ref().is_some_and(|it| it.0 != words) {
+        if talk.not_said.as_ref().is_some_and(|it| it.words != words) {
             talk.not_said = None;
             redraw.write(RequestRedraw);
         }
@@ -237,7 +237,10 @@ fn send(
                     writing.words.clear();
                 }
                 Err(why) => {
-                    talk.not_said = Some((writing.words.clone(), poker_words::not_said(why)));
+                    talk.not_said = Some(NotSaid {
+                        words: writing.words.clone(),
+                        why: poker_words::not_said(why),
+                    });
                 }
             }
         }

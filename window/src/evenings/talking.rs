@@ -114,6 +114,7 @@ fn a_line_stands_beside_its_speaker_with_the_action_it_came_with() {
     }
     assert!(hand.says("Calla calls 2."));
     assert!(hand.quotes(SIX) && hand.says("sly, to Bram"));
+    assert!(hand.says("1 of 1 \u{b7} waiting"));
     assert!(hand.says("Calla has said something."));
     assert!(!hand.says("Deciding"), "nobody is asked yet");
     assert!(!hand.says("Play goes on by itself."));
@@ -311,12 +312,12 @@ fn table_talk_keeps_its_place() {
     assert!(hand.scrolled("table talk") > end, "it follows its end");
 }
 
-/// Issue #88: "A line is at most 200 characters". The longest does not fit the balloon at its size,
-/// so it scrolls there beside a scrollbar, and starts at its top.
+/// Issue #88: "A line is at most 200 characters". The longest that is one sentence does not fit the
+/// balloon at its size, so it scrolls there beside a scrollbar, and starts at its top.
 #[test]
 fn the_longest_line_scrolls_in_the_balloon() {
     let longest: Says = |question| {
-        let words = "Seven wide women waited while Willem won. ".repeat(5);
+        let words = "Seven wide women waited while Willem won, ".repeat(5);
         let words: String = words.chars().take(LONGEST_LINE).collect();
         let words = format!("{}{}", question.number % 10, &words[1..]);
         Some(line(To::Table, &words))
@@ -368,11 +369,191 @@ fn a_late_press_on_next_reads_nothing_more() {
     let mut hand = who_say(chatter);
     hand.listen();
     let first = hand.unread().unwrap().number;
-    hand.clicks(Press::Next(first), 2);
+    let shown = hand.table().shown().unwrap();
+    hand.clicks(Press::Next(shown), 2);
     hand.keys("  ");
     hand.next();
     hand.listen();
     assert_eq!(hand.unread().unwrap().number, first + 1);
+
+    // Nor do they pass over a sentence of the same line.
+    let mut hand = who_say(dorn_tells);
+    hand.listen();
+    let shown = hand.table().shown().unwrap();
+    hand.clicks(Press::Next(shown), 2);
+    assert!(hand.quotes(STORY[1]));
+    hand.keys("  ");
+    hand.next();
+    assert!(hand.quotes(STORY[2]));
+}
+
+// ---- Sentence by sentence ----
+
+/// Dorn's story, which he tells the owner as he calls. Its sentences have 49, 29 and 103
+/// characters.
+const STORY: [&str; 3] = [
+    "I worked nights at a lighthouse for eleven years.",
+    "Nobody bluffed me there once.",
+    "Nobody spoke to me either, I grant you, but when the fog came down I always knew exactly \
+     where I stood.",
+];
+
+fn dorn_tells(question: &Question) -> Option<Line> {
+    let tells = question.seat == Seat::D && matches!(question.asks, Asks::Decide(_));
+    tells.then(|| line(To::Member(Seat::A), &STORY.join(" ")))
+}
+
+impl Played {
+    /// This sentence alone stands in the balloon, with its place in the line.
+    fn has_come_to(&mut self, sentence: usize) {
+        for (index, words) in STORY.into_iter().enumerate() {
+            assert_eq!(self.quotes(words), index == sentence, "{words}");
+        }
+        assert!(self.says(&format!("{} of 3 \u{b7} waiting", sentence + 1)));
+        assert!(self.says("sly, to you"));
+        assert!(!self.talk_has(STORY[2]), "nobody has read the line yet");
+        self.can_all_be_read();
+    }
+}
+
+/// `art/rounds/01-table`, "A spoken line": "showing one sentence at a time with a count of the
+/// sentences and "Next"". The last Next or Space reads the line.
+#[test]
+fn a_line_is_read_sentence_by_sentence() {
+    let mut hand = who_say(dorn_tells);
+    hand.listen();
+    hand.has_come_to(0);
+    hand.read();
+    hand.has_come_to(1);
+    let there = hand.position();
+    hand.later(60 * SECOND);
+    assert_eq!(hand.position(), there, "play waits for the whole line");
+    hand.keys(" ");
+    hand.next();
+    hand.has_come_to(2);
+    hand.read();
+    assert!(!hand.on_show("balloon"));
+    assert!(hand.talk_has(&STORY.join(" ")));
+}
+
+/// A reply or a legal move reads all of a line, "as in the staged hand", and a refused one nothing.
+#[test]
+fn a_reply_or_a_move_reads_every_sentence() {
+    let whole = STORY.join(" ");
+    let at_the_second = || {
+        let mut hand = who_say(dorn_tells);
+        hand.listen();
+        hand.read();
+        hand.watch();
+        hand.has_come_to(1);
+        hand
+    };
+    let mut hand = at_the_second();
+    hand.fill("reply", "Go on.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(!hand.on_show("balloon") && hand.talk_has(&whole));
+
+    let mut hand = at_the_second();
+    hand.fill("amount", "3");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    hand.has_come_to(1);
+    hand.act(Action::Call);
+    assert!(!hand.on_show("balloon") && hand.talk_has(&whole));
+}
+
+/// Help, a pause and a look back leave the owner at the sentence they had come to.
+#[test]
+fn the_sentence_waits_while_the_table_is_out_of_reach() {
+    for (away, back) in [
+        (Press::Pause, Press::Resume),
+        (Press::OpenHelp, Press::CloseHelp),
+        (Press::Earlier, Press::BackToNow),
+    ] {
+        let mut hand = who_say(dorn_tells);
+        hand.listen();
+        hand.read();
+        hand.clicks(away, 1);
+        hand.keys(" ");
+        hand.next();
+        hand.clicks(back, 1);
+        hand.has_come_to(1);
+    }
+}
+
+/// On the sheet "the whole line stands at once, as direction M draws it", and one Next reads it.
+/// At the table it is where the owner had come to.
+#[test]
+fn the_sheet_has_the_whole_line() {
+    let after: Says = |question| {
+        let tells = question.seat == Seat::B && question.asks == Asks::Speak;
+        tells.then(|| line(To::Member(Seat::A), &STORY.join(" ")))
+    };
+    let mut hand = who_say(after);
+    while !hand.table().hand_is_over() {
+        hand.watch();
+        if hand.table().choices().is_some() {
+            hand.act(calls(hand.table().view()));
+        }
+    }
+    hand.listen();
+    hand.read();
+    hand.has_come_to(1);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    assert!(hand.quotes(&STORY.join(" ")) && !hand.says(" of 3"));
+    hand.can_all_be_read();
+    hand.presses(Press::TopUp { after: 1 });
+    hand.presses(Press::ToTheTable { after: 1 });
+    hand.has_come_to(1);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.read();
+    assert!(hand.unread().is_none() && hand.talk_has(&STORY.join(" ")));
+}
+
+/// The type goes by the sentence on show. The still sets one of 58 characters at 46, and one that
+/// is longer than 60 is set at 36. Each begins at its top, whatever the one before it needed.
+#[test]
+fn each_sentence_has_its_own_type_and_begins_at_its_top() {
+    let says: Says = |question| {
+        let long = "Seven wide women waited while Willem won, and nobody said a word to them, ";
+        let long = format!("{}until it rained.", long.repeat(2));
+        let words = format!("Listen. {long} Yes.");
+        (question.seat == Seat::C).then(|| line(To::Table, &words))
+    };
+    let mut hand = who_say(says);
+    hand.listen();
+    assert_eq!(hand.size_of("\u{201c}Listen.\u{201d}"), 46.0);
+    assert!(!hand.on_show("line scrollbar"));
+    hand.read();
+    assert_eq!(hand.size_of("until it rained.\u{201d}"), 36.0);
+    assert!(hand.on_show("line scrollbar"));
+    assert_eq!(hand.scrolled("line"), 0.0);
+    hand.turn_the_wheel("line", 20.0);
+    assert!(hand.scrolled("line") > 0.0);
+    hand.can_all_be_read();
+    hand.read();
+    assert_eq!(hand.size_of("\u{201c}Yes.\u{201d}"), 46.0);
+    assert_eq!(hand.scrolled("line"), 0.0);
+}
+
+/// A line can have more sentences than there is room for dots.
+#[test]
+fn many_short_sentences_are_counted() {
+    let says: Says = |question| {
+        let words = "No. ".repeat(LONGEST_LINE / 4);
+        (question.seat == Seat::C).then(|| line(To::Member(Seat::B), words.trim_end()))
+    };
+    let mut hand = who_say(says);
+    hand.listen();
+    for sentence in 1..=50 {
+        assert!(hand.says(&format!("{sentence} of 50 \u{b7} waiting")));
+        hand.can_all_be_read();
+        hand.read();
+    }
+    assert!(!hand.on_show("balloon"));
 }
 
 // ---- On the sheet ----
@@ -640,9 +821,10 @@ fn every_moment_of_the_talk_can_be_read() {
                 problems.entry(problem).or_insert((number, at));
             }
             let at_the_sheet = hand.table().at_the_sheet();
-            let does = match hand.unread().map(|line| line.number) {
-                Some(line) => {
-                    hand.clicks(Press::Next(line), 1);
+            let does = match hand.table().shown() {
+                Some(shown) => {
+                    hand.clicks(Press::Next(shown), 1);
+                    assert_ne!(hand.table().shown(), Some(shown), "Next goes on");
                     if at_the_sheet {
                         "reading there"
                     } else {

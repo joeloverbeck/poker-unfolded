@@ -53,8 +53,8 @@ fn all_read(table: &Table, talk: &Talk) -> Vec<Read> {
 
 /// Why the owner's words were not said, or else who looks for something to say.
 fn beside_the_heading(parent: &mut Parent, table: &Table, talk: &Talk, x: f32, y: f32, size: f32) {
-    if let Some((_, why)) = &talk.not_said {
-        words(parent, x, y, set(size, 700, CORAL_WORDS), &**why);
+    if let Some(not_said) = &talk.not_said {
+        words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
     } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
         words(parent, x, y, set(size, 600, GREY_LILAC), thinking);
     }
@@ -304,16 +304,16 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
                 .with_children(|row| {
                     crate::paint::placed(row, set(34.0, 800, deep), &*line.name);
                     let manner = set(28.0, 700, art::FOLDED);
-                    crate::paint::placed(row, manner, line.manner());
+                    crate::paint::placed(row, manner, &*line.manner);
                 });
             let shows = (22.0, 58.0, wraps, tall);
             let bar = (22.0 + wraps + 12.0, 62.0, 12.0, tall - 8.0);
-            let which = LongText::Line(line.number);
+            let which = LongText::Line(line.shown);
             scrolling::column(white, table, which, shows, bar, |column| {
                 talk::quoted(column, set_, &line.words);
             });
             let next_x = width - 10.0 - 212.0 - 18.0;
-            talk::next(white, next_x, height - 10.0 - 60.0 - 14.0, line.number);
+            talk::next(white, next_x, height - 10.0 - 60.0 - 14.0, line.shown);
         });
     top
 }

@@ -4,11 +4,15 @@
 //! reply, or makes a legal move. Then [`table_talk`](crate::table_talk) has it, where everything
 //! said stays to be read again. Nothing expires and nothing is replaced while it is on show.
 //!
-//! In an evening the running evening knows what was said and what waits, and the balloon shows
-//! that. The staged hand has prepared speeches of several sentences, which [`Talk`] goes through
-//! one by one. A reply or a move answers the waiting sentence, if its speech has been on show, and
-//! puts the rest of that speech in Table Talk. A stand-in who would speak while a sentence waits is
-//! held, and when the balloon is free the newest of them speaks.
+//! The balloon shows one sentence at a time, and counts them. In an evening the running evening
+//! knows what was said and which line waits, and [`Table`] which of its sentences the owner has
+//! come to. The line is read with its last sentence, or at once by a reply or a move. On the sheet
+//! between hands the whole line stands.
+//!
+//! The staged hand has prepared speeches, and [`Talk`] goes through their sentences. A reply or a
+//! move answers the waiting sentence, if its speech has been on show, and puts the rest of that
+//! speech in Table Talk. A stand-in who would speak while a sentence waits is held, and when the
+//! balloon is free the newest of them speaks.
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
@@ -22,13 +26,13 @@ use staged_hand::{Speech, YOU, prepared_talk};
 use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::keys::ReplyOnItsWay;
-use crate::paint::{Parent, at, centred, placed, set, shape, words};
-use crate::play::{Press, Table, pressed};
+use crate::paint::{Parent, Type, at, centred, placed, set, shape, words};
+use crate::play::{Press, Shown, Table, pressed};
 use crate::report::Control;
 use crate::scrolling::{self, LongText};
 
 /// Everything said at the staged hand and the sentence that waits there, and at any table which
-/// line the presses are for.
+/// words the presses are for.
 #[derive(Resource, Default)]
 pub struct Talk {
     /// The last moment whose talk has been heard.
@@ -38,15 +42,22 @@ pub struct Talk {
     waiting: Option<Waiting>,
     /// A speech that came while a sentence waited. Only the newest is kept.
     held: Option<Speech>,
-    /// Counts every sentence put in the balloon, so a press says which one it read.
+    /// Counts every sentence of the staged hand put in the balloon, so a press says which one it
+    /// read.
     shown: u32,
-    /// The last of them that the window had drawn when this frame began.
-    drawn: u32,
-    /// The last of them that was on show when the presses of this frame were made. One that came
-    /// later has not been seen yet.
-    seen: u32,
-    /// What the owner could not say, as they typed it, and why.
-    pub not_said: Option<(String, String)>,
+    /// What waited to be read in the last frame that the window had drawn when this one began.
+    drawn: Shown,
+    /// The same when the presses of this frame were made. What came later has not been seen yet.
+    seen: Shown,
+    pub not_said: Option<NotSaid>,
+}
+
+/// What the owner could not say.
+pub struct NotSaid {
+    /// The words as they typed them.
+    pub words: String,
+    /// The reason, as the window says it.
+    pub why: String,
 }
 
 struct Said {
@@ -93,17 +104,17 @@ impl Talk {
         self.shown
     }
 
-    pub fn drawn(&self) -> u32 {
+    pub fn drawn(&self) -> Shown {
         self.drawn
     }
 
     /// Notes the sentence that was on show when the presses of this frame were made.
-    pub fn presses_are_for(&mut self, shown: u32) {
+    pub fn presses_are_for(&mut self, shown: Shown) {
         self.seen = shown;
     }
 
     /// The sentence that was on show when the presses of this frame were made. They read no other.
-    pub fn seen(&self) -> u32 {
+    pub fn seen(&self) -> Shown {
         self.seen
     }
 
@@ -151,7 +162,7 @@ impl Talk {
             return;
         };
         let first = self.shown - line as u32;
-        if first > self.seen {
+        if first > self.seen.line {
             return;
         }
         self.waiting = None;
@@ -206,16 +217,16 @@ pub fn reply(
     }
 }
 
-/// Reads the line on show, if it is still the one counted here.
-pub fn read(table: &mut Table, talk: &mut Talk, shown: u32) {
+/// Goes on from what waits to be read, if it still stands on show.
+pub fn read(table: &mut Table, talk: &mut Talk, shown: Shown) {
     match table.runs_by_itself() {
         true => table.read(shown),
-        false => talk.read(shown),
+        false => talk.read(shown.line),
     }
 }
 
-/// Notes which sentence is drawn as a frame begins, before any press in it. The Next button of each
-/// sentence carries its number.
+/// Notes which sentence is drawn as a frame begins, before any press in it. The Next button carries
+/// it.
 fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
     for press in &controls {
         if let Press::Next(shown) = press {
@@ -256,30 +267,16 @@ fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     }
 }
 
-/// The line on show, and what a press on Next has to name to read it.
+/// What waits to be read, as it stands on show, and what a press on Next has to name to go on.
 pub struct OnShow {
-    pub number: u32,
+    pub shown: Shown,
     speaker: Seat,
     pub name: String,
     pub words: String,
-    under: Under,
-}
-
-/// What stands under the words in the balloon.
-enum Under {
-    /// Which sentence of the speech this is, counted from 0, and how many there are.
-    Count(usize, usize),
-    /// The speaker's face and their listener.
-    Manner(String),
-}
-
-impl OnShow {
-    pub fn manner(&self) -> &str {
-        match &self.under {
-            Under::Manner(manner) => manner,
-            Under::Count(..) => "",
-        }
-    }
+    /// Which sentence of the line this is, counted from 0, and how many there are.
+    count: Option<(usize, usize)>,
+    /// The speaker's face and their listener. The staged hand has neither.
+    pub manner: String,
 }
 
 /// The line that waits to be read. While the owner looks back it waits out of sight: it was said
@@ -288,27 +285,34 @@ pub fn on_show(table: &Table, talk: &Talk) -> Option<OnShow> {
     if table.looking_back().is_some() {
         return None;
     }
-    if let Some(said) = table.unread() {
+    if let Some((said, shown)) = table.unread().zip(table.shown()) {
         let names = table.names();
+        let sentences = say::sentences(&said.words);
+        let sentence = shown.sentence;
         return Some(OnShow {
-            number: said.number,
+            shown,
             speaker: said.by,
             name: names[&said.by].clone(),
-            words: said.words.clone(),
-            under: Under::Manner(say::manner(said, |seat| names[&seat].clone())),
+            words: sentence.map_or(&*said.words, |it| sentences[it]).to_owned(),
+            count: sentence.map(|it| (it, sentences.len())),
+            manner: say::manner(said, |seat| names[&seat].clone()),
         });
     }
     let Waiting { speech, line } = talk.waiting?;
     Some(OnShow {
-        number: talk.shown,
+        shown: Shown {
+            line: talk.shown,
+            sentence: None,
+        },
         speaker: speech.speaker,
         name: say::name(table.view(), speech.speaker),
         words: speech.lines[line].to_owned(),
-        under: Under::Count(line, speech.lines.len()),
+        count: Some((line, speech.lines.len())),
+        manner: String::new(),
     })
 }
 
-/// The line on show, its speaker, how it is said or its place in the speech, and Next.
+/// The sentence on show, its speaker, its place in the line, how the line is said, and Next.
 pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
     let Some(line) = on_show(table, talk) else {
         return;
@@ -337,44 +341,59 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                     placed(tab, set(32.0, 900, WHITE), &*line.name);
                 });
 
-            // The still's sentence of 58 characters fills three lines at its size. A longer one is
-            // set smaller, four lines at a time, and the rest scrolls there.
+            // The still's sentence of 58 characters fills three lines at its size. One of more than
+            // 60 is set smaller, four lines at a time, and the rest scrolls there.
             let (set_, wraps) = match line.words.chars().count() {
                 ..=60 => (set(46.0, 800, NAVY).line(60.0), 470.0),
                 _ => (set(36.0, 800, NAVY).line(46.0), 530.0),
             };
             let shows = (left + 48.0, 66.0, wraps, 184.0);
             let bar = (left + 590.0, 70.0, 12.0, 176.0);
-            let which = LongText::Line(line.number);
+            let which = LongText::Line(line.shown);
             scrolling::column(balloon, table, which, shows, bar, |column| {
                 quoted(column, set_, &line.words);
             });
 
+            // The still has one line of type beside Next, and here stand two. Between them they are
+            // as high as Next.
             let small = set(26.0, 700, GREY_LILAC);
-            match &line.under {
-                Under::Count(sentence, count) => {
-                    for dot in 0..*count {
-                        let colour = match dot == *sentence {
-                            true => CORAL,
-                            false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
-                        };
-                        let node = at(left + 50.0 + 30.0 * dot as f32, 306.0, 20.0, 20.0);
-                        balloon.spawn(shape(node, 10.0, colour, 0.0, colour));
-                    }
-                    let after_dots = left + 50.0 + 30.0 * *count as f32 - 10.0 + 16.0;
-                    let counter = format!("{} of {count} \u{b7} waiting", sentence + 1);
-                    words(balloon, after_dots, 298.0, small, counter);
-                }
-                Under::Manner(manner) => {
-                    words(balloon, left + 50.0, 298.0, small, manner.clone());
-                }
+            let (counts, says) = match line.manner.is_empty() {
+                true => (298.0, 0.0),
+                false => (278.0, 312.0),
+            };
+            if let Some(count) = line.count {
+                counted(balloon, left + 50.0, counts, small, count);
             }
-            next(balloon, left + 384.0, 282.0, line.number);
+            if !line.manner.is_empty() {
+                words(balloon, left + 50.0, says, small, line.manner);
+            }
+            next(balloon, left + 384.0, 282.0, line.shown);
         });
 }
 
-/// The words of the line on show, as they were said.
-pub fn quoted(column: &mut Parent, set: crate::paint::Type, words: &str) {
+/// Which sentence of how many this is: a dot for each, and the count in words. More than four dots
+/// would leave the words no room before Next, and then there are none.
+fn counted(balloon: &mut Parent, x: f32, y: f32, set: Type, (sentence, count): (usize, usize)) {
+    let dots = if count <= 4 { count } else { 0 };
+    for dot in 0..dots {
+        let colour = match dot == sentence {
+            true => CORAL,
+            false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
+        };
+        let node = at(x + 30.0 * dot as f32, y + 8.0, 20.0, 20.0);
+        balloon.spawn(shape(node, 10.0, colour, 0.0, colour));
+    }
+    let after_dots = if dots > 0 {
+        30.0 * dots as f32 + 6.0
+    } else {
+        0.0
+    };
+    let counter = format!("{} of {count} \u{b7} waiting", sentence + 1);
+    words(balloon, x + after_dots, y, set, counter);
+}
+
+/// The words on show, as they were said.
+pub fn quoted(column: &mut Parent, set: Type, words: &str) {
     let whole = Node {
         flex_shrink: 0.0,
         ..default()
@@ -388,14 +407,14 @@ pub fn quoted(column: &mut Parent, set: crate::paint::Type, words: &str) {
 }
 
 /// Next, with the key that does the same beside its name.
-pub fn next(parent: &mut Parent, x: f32, y: f32, number: u32) {
+pub fn next(parent: &mut Parent, x: f32, y: f32, shown: Shown) {
     let next = Node {
         column_gap: px(10),
         ..centred(at(x, y, 212.0, 60.0))
     };
     parent
         .spawn(shape(next, 30.0, CORAL, 4.0, NAVY))
-        .insert(pressed("next", Press::Next(number)))
+        .insert(pressed("next", Press::Next(shown)))
         .with_children(|next| {
             let key = centred(Node {
                 padding: UiRect::axes(px(8), px(2)),
@@ -643,7 +662,7 @@ mod tests {
     fn a_reply_answers_the_rest_of_the_speech() {
         let mut talk = Talk::default();
         talk.start(THREE);
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.read(talk.on_show());
         talk.held = Some(HELD);
         talk.reply("Well folded.");
@@ -659,13 +678,13 @@ mod tests {
     fn an_answer_leaves_a_speech_that_is_not_drawn_yet() {
         let mut talk = Talk::default();
         talk.start(HELD);
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.held = Some(THREE);
         talk.read(talk.on_show());
         talk.reply("Now?");
         assert_eq!(said(&talk), ["Later.", "Now?"]);
         assert!(talk.waits(), "the speech waits to be seen");
-        talk.seen = talk.on_show();
+        talk.seen.line = talk.on_show();
         talk.reply("I see.");
         let everything = ["Later.", "Now?", "One.", "Two.", "Three.", "I see."];
         assert_eq!(said(&talk), everything);

@@ -10,7 +10,7 @@ use bevy::window::RequestRedraw;
 
 use crate::art::{self, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::paint::{self, Parent, at};
-use crate::play::{THE_END, Table};
+use crate::play::{Shown, THE_END, Table};
 use crate::report::Control;
 
 /// The texts that can be longer than their place. The table keeps how far each is scrolled.
@@ -26,8 +26,8 @@ pub enum LongText {
     Talk,
     /// The same on the sheet, where it has more room.
     TalkOnTheSheet,
-    /// The spoken line with this number, while it waits to be read.
-    Line(u32),
+    /// What stands on show of a spoken line, while it waits to be read.
+    Line(Shown),
 }
 
 impl LongText {

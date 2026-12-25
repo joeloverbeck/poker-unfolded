@@ -60,14 +60,27 @@ pub fn lines_are_read_answered_and_played_through(desk: &mut Desk) {
     let read = desk.after(&bram);
     assert_eq!(read.control("balloon"), None);
 
-    // Dorn's story comes just before the owner's turn. It is longer than the balloon.
-    desk.watch_for("I had a six once");
-    let story = desk.watch_for("Your decision");
-    assert!(story.control("line scrollbar").is_some());
-    desk.keep(&story, "a-story-at-your-turn");
-    let end = desk.wheel(&story, "line", true, 10);
-    let line = story.area_of("line");
-    assert!(end.changed(&story, line) > 0.02, "the story scrolls");
+    // Dorn's story comes just before the owner's turn, one sentence at a time.
+    desk.watch_for("I had a six once.");
+    let first = desk.watch_for("Your decision");
+    first.expect("1 of 3");
+    assert_eq!(first.control("line scrollbar"), None);
+    desk.keep(&first, "a-story-at-its-first-sentence");
+    let second = desk.press(&first, "next");
+    second.expect("I bet the house on it.").expect("2 of 3");
+    // Its last sentence is longer than the balloon.
+    let last = desk.press(&second, "next");
+    last.expect("3 of 3");
+    let talk = last.words_in("table talk");
+    assert!(
+        !talk.contains("I had a six"),
+        "it is not read yet: {talk:?}"
+    );
+    assert!(last.control("line scrollbar").is_some());
+    desk.keep(&last, "a-story-at-its-last-sentence");
+    let end = desk.wheel(&last, "line", true, 10);
+    let line = last.area_of("line");
+    assert!(end.changed(&last, line) > 0.02, "the sentence scrolls");
     desk.keep(&end, "the-end-of-the-story");
     let called = desk.press(&end, "call");
     assert_eq!(called.control("balloon"), None, "the call goes past it");

@@ -155,14 +155,14 @@ fn with_time_to_talk(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 }
 
 /// Calla speaks to Bram as she calls, and he answers to the owner. Whatever the owner says, Bram
-/// has something to say to that. Dorn calls with a story of almost 200 characters, and on the flop
-/// everybody has a word for everybody.
+/// has something to say to that. Dorn calls with a story of three sentences, the last of which is
+/// longer than the balloon, and on the flop everybody has a word for everybody.
 fn say_during_the_hand(question: &Question) -> Option<Line> {
     let view = &question.view;
     let heard = question.said.last().map(|said| said.by);
-    let story = "I had a six once, in a bar by the harbour. I bet the house on it, and the house was \
-                 not even mine. So I call, my friends, and I tell you: never trust a six, a harbour \
-                 or a man who owns a house there.";
+    let story = "I had a six once. I bet the house on it. So I call, my friends, and I tell you: \
+                 never trust a six, a bar by a harbour, or a man who smiles at you and says that \
+                 he owns a house there.";
     let (to, words, expression) = match (question.seat, question.asks, view.round) {
         (Seat::C, Asks::Decide(_), BettingRound::BeforeTheFlop) => (
             To::Member(Seat::B),

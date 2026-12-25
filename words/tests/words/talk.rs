@@ -38,6 +38,35 @@ fn a_line_has_a_face_and_a_listener() {
     assert_eq!(manner(Seat::A, To::Table, None), "");
 }
 
+/// `art/rounds/01-table`: a balloon shows "one sentence at a time with a count of the sentences".
+#[test]
+fn a_line_is_parted_into_its_sentences() {
+    let lines: [&[&str]; 7] = [
+        &["Fine."],
+        &["no stop at the end"],
+        &["Not this one.", "I have a bad knee and a good memory."],
+        &[
+            "Really?!",
+            "\u{201c}Never again.\u{201d}",
+            "That\u{2019}s what you said\u{2026}",
+        ],
+        // What goes on small, a number and a title end nothing.
+        &["\"No!\" said the bishop\u{2026} and 3.50 were gone, e.g. here."],
+        &[
+            "Mr. Dorn, isn't it?",
+            "(It is.)",
+            "\u{201a}So.\u{2019}",
+            "7 more?",
+        ],
+        &["One.", "Two.", "\u{c9}t\u{e9}.", "Four."],
+    ];
+    for sentences in lines {
+        assert_eq!(words::sentences(&sentences.join(" ")), sentences);
+        let spaced = format!(" {}  ", sentences.join("   "));
+        assert_eq!(words::sentences(&spaced), sentences);
+    }
+}
+
 /// The picture of direction M: "Calla is thinking of an answer…"
 #[test]
 fn whoever_the_talk_waits_for_is_named() {
