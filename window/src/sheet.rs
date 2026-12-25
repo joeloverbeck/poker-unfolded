@@ -13,7 +13,7 @@ use crate::paint::{
 };
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
-use crate::scrolling::{self, Which};
+use crate::scrolling::{self, LongText};
 
 pub fn help_button(parent: &mut Parent) {
     let node = at(1062.0, 1574.0, 244.0, 82.0);
@@ -31,7 +31,7 @@ pub fn help_button(parent: &mut Parent) {
 
 const HEADING: Type = set(24.0, 900, MINT).spaced(3.0);
 // Set to fit the longest that Help says, at the river and at a call for the whole stack.
-const BODY: Type = set(30.0, 600, WHITE).line(42.0);
+const BODY: Type = set(30.0, 600, WHITE).line(LongText::Help.line());
 const NUMBER: Type = set(30.0, 900, GOLD);
 
 /// The sheet. The veil behind it takes every press, so nothing on the table can be pressed
@@ -79,7 +79,7 @@ const SENTENCES_AT: f32 = 706.0;
 fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
     let (x, y, width, height) = COLUMN;
     let bar = (1454.0, y, 16.0, height);
-    scrolling::column(parent, table, Which::Help, COLUMN, bar, |column| {
+    scrolling::column(parent, table, LongText::Help, COLUMN, bar, |column| {
         let top = Node {
             width: px(width),
             height: px(SENTENCES_AT - y),

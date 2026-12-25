@@ -31,7 +31,7 @@ fn evening() -> Result<Underway, NoFreshSeed> {
     Ok(Underway {
         evening: RunningEvening::start(evening, Seat::A),
         seats: Box::new(ScriptedMembers::new(Seed::fresh()?.number())),
-        seeds: Box::new(Seed::fresh),
+        seeds: Box::new(|| Seed::fresh().ok()),
         label: Label {
             pill: "Scripted members",
             line: "Bram, Calla and Dorn play by a script, and nobody speaks",

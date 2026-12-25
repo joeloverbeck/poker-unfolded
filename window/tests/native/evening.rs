@@ -1,7 +1,7 @@
 //! An evening whose hands play by themselves, on the tables of `other_tables.rs`.
 //!
-//! Issue #86: "With no input at all, the next event is drawn when it is due. When nothing is due, the
-//! window draws nothing." Wherever a journey watches for words, it sends the window nothing.
+//! Issue #86: "With no input at all, the next event is drawn when it is due. When nothing is due,
+//! the window draws nothing." Wherever a journey watches for words, it sends the window nothing.
 
 use std::time::{Duration, Instant};
 
@@ -18,8 +18,8 @@ fn colour(screen: &Screen, x: f32, y: f32) -> [u8; 3] {
     screen.frame.get_pixel(pixel(place.x), pixel(place.y)).0
 }
 
-/// Fails unless the middle of each card's upper edge has the colour that is said, for the five cards
-/// of the board.
+/// Fails unless the middle of each card's upper edge has the colour that is said, for the five
+/// cards of the board.
 fn board_edges(screen: &Screen, edges: [[u8; 3]; 5]) {
     for (x, edge) in [1071.0, 1261.0, 1451.0, 1641.0, 1831.0]
         .into_iter()
@@ -34,9 +34,9 @@ fn board_edges(screen: &Screen, edges: [[u8; 3]; 5]) {
     }
 }
 
-/// The members of the worked hand give their answers by themselves, and the end of the hand stands as
-/// direction M has it. Key, the settlement: Bram wins the main pot of 98, and you and Calla split the side
-/// pot of 136, 68 each.
+/// The members of the worked hand give their answers by themselves, and the end of the hand stands
+/// as direction M has it. Key, the settlement: Bram wins the main pot of 98, and you and Calla
+/// split the side pot of 136, 68 each.
 pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     let opening = desk.look();
     assert_eq!(opening.control("continue"), None, "nothing to press");
@@ -53,16 +53,24 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
     let turn = desk.watch_for("Your decision");
     place(desk, &turn, "bet", "80");
 
-    let end = desk.watch_for("Bram wins 98 with three of a kind");
+    // Two seconds for the end to be seen, and then for what the owner can do.
+    let award = desk.watch_for("Bram wins 98 with three of a kind");
+    assert_eq!(award.control("deal").or(award.control("leave")), None);
+    let end = desk.watch_for("The hand is over. Deal the next one or leave, at the top right.");
+    end.expect("Bram wins 98 with three of a kind");
     end.expect("You and Calla split 136 with two pair");
     end.expect("Bram\u{2019}s three of a kind")
         .expect("three sixes");
     end.expect("+98").expect("+68");
-    end.expect("The hand is over. Deal the next one or leave, at the top right.");
-    end.expect("The main pot, 98: 32 each from you, Bram and Calla; 2 from Dorn, who folded.");
+    end.expect("The side pot, 136: 68 each from you and Calla.");
     // Bram's third six and both sixes of the board, with the ace and the king beside them.
     board_edges(&end, [GOLD, NAVY, GOLD, GOLD, GOLD]);
     desk.keep(&end, "the-end-of-the-hand");
+    // The main pot went after the side pot, so why it did stands below.
+    let read = desk.wheel(&end, "settled", true, 9);
+    read.expect("The main pot, 98: 32 each from you, Bram and Calla; 2 from Dorn, who folded.");
+    desk.keep(&read, "why-the-main-pot-went-to-bram");
+    let end = desk.wheel(&read, "settled", false, 9);
     help_opens_and_closes(desk, &end, "deal");
     let back = desk.press(&end, "look back");
     back.expect("moment 19 of 20").expect_no("Bram wins 98");
@@ -159,8 +167,8 @@ fn a_member_dozes_off_and_wakes() {
     assert_eq!(desk.asleep(), pictures, "it waits for the owner, asleep");
 }
 
-/// Everybody goes all-in, and Bram wins it. Whoever has nothing left says whether they stay, one after
-/// another, and the owner buys in by hand. Rules, "Sit down and leave".
+/// Everybody goes all-in, and Bram wins it. Whoever has nothing left says whether they stay, one
+/// after another, and the owner buys in by hand. Rules, "Sit down and leave".
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn whoever_has_no_chips_buys_in_again() {
@@ -183,8 +191,8 @@ fn whoever_has_no_chips_buys_in_again() {
     dealt.expect("Hand 2");
 }
 
-/// Issue #86: "The button and blinds move after every hand and are drawn where they lie, at any seat."
-/// Four hands, one to its showdown and three that everybody folds to a raise or a bet.
+/// Issue #86: "The button and blinds move after every hand and are drawn where they lie, at any
+/// seat." Four hands, one to its showdown and three that everybody folds to a raise or a bet.
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn hand_follows_hand() {
@@ -216,7 +224,7 @@ fn hand_follows_hand() {
                     .into_iter()
                     .find(|it| yours.control(it).is_some());
                 desk.press(&yours, button.expect("a check or a call"));
-                let now = desk.watch_for_one_of(&["Your decision", "The hand is over."]);
+                let now = desk.watch_for_one_of(&["Your decision", "The hand is over. Deal"]);
                 match now.control("deal") {
                     Some(_) => break now,
                     None => yours = now,
@@ -227,7 +235,7 @@ fn hand_follows_hand() {
                 .into_iter()
                 .find(|it| yours.control(it).is_some());
             place(desk, &yours, button.expect("a bet or a raise"), "30");
-            let over = desk.watch_for("The hand is over.");
+            let over = desk.watch_for("The hand is over. Deal");
             over.expect("You win ").expect(": everyone else folded");
             over
         };
@@ -237,8 +245,8 @@ fn hand_follows_hand() {
     }
 }
 
-/// Issue #86: "The same scripted evening with different concealed cards and the same public play gives
-/// [...] the owner the same picture, until a showdown reveals the difference."
+/// Issue #86: "The same scripted evening with different concealed cards and the same public play
+/// gives [...] the owner the same picture, until a showdown reveals the difference."
 #[test]
 #[ignore = "opens a window: run scripts/check-window"]
 fn concealed_cards_change_nothing_on_show() {
@@ -277,7 +285,7 @@ fn the_scripted_evening_says_what_it_is() {
     opening.expect("Bram, Calla and Dorn play by a script, and nobody speaks");
     assert_eq!(opening.control("continue"), None);
     let big_blind = desk.watch_for("the big blind, 2.");
-    // Each takes four to fourteen seconds, or it is the owner's turn at once.
+    // Each takes four to fourteen seconds, or the owner decides at once.
     if big_blind.control("fold").is_none() {
         let acted = desk.after(&big_blind);
         acted.expect("Scripted members");

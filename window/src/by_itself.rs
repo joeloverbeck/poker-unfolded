@@ -67,9 +67,10 @@ fn sleeping(at_most: Duration) -> WinitSettings {
 /// early by the time that a frame took before the wait was worked out.
 const SOON: Duration = Duration::from_millis(50);
 
-/// Sets how long the window sleeps when that changes: with the time of the next event, and with the
-/// keyboard's coming or going, for which winit starts the wait again from its beginning. Every other
-/// frame leaves the wait as it is. A new one would have the window draw once more, and then again.
+/// Sets how long the window sleeps when that changes: with the time of the next event, and with
+/// the keyboard's coming or going, for which winit starts the wait again from its beginning. Every
+/// other frame leaves the wait as it is. A new one would have the window draw once more, and then
+/// again.
 fn wake_when_due(
     table: Res<Table>,
     clock: Res<Clock>,

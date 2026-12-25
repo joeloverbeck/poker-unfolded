@@ -1,7 +1,7 @@
 # The staged hand that the window plays: its deal, and the prepared responses of Bram, Calla
-# and Dorn. It uses the game as any client does and draws nothing. Nothing in the game or in an
-# ordinary evening depends on it, so deleting this package, the window that shows it and the
-# sentences in words/ leaves the game whole.
+# and Dorn. It uses the game as any client does and draws nothing. Nothing in the game or in
+# running-evening/ depends on it, so deleting this package, the window that shows it with its
+# scripted evening, and the sentences in words/ leaves those two whole.
 [package]
 name = "staged-hand"
 version = "0.1.0"

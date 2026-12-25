@@ -47,7 +47,7 @@ fn evening(seed: u64) -> RunningEvening {
     RunningEvening::start(Evening::live(names, Seat::A, seeds.0, seeds.1), Seat::A)
 }
 
-/// The owner checks or calls, and folds every fifth time that costs something.
+/// The owner checks or calls, and folds now and then.
 fn act(evening: &mut RunningEvening, turn: usize) {
     let decision = evening.view().decision.expect("a decision").moment;
     let choices = evening.view().choices.as_ref().expect("the owner's");
@@ -59,8 +59,9 @@ fn act(evening: &mut RunningEvening, turn: usize) {
     evening.submit(decision, action).expect("a legal action");
 }
 
-/// Forty hands: every answer is legal, comes in time, and between them the members do all that a
-/// member can do. So the owner meets bets, raises and shown cards while they judge the rhythm.
+/// Forty hands: every answer is legal, comes in time, and between them the members take every
+/// action and buy in again. So the owner meets bets, raises and shown cards while they judge the
+/// rhythm.
 #[test]
 fn they_answer_every_question_legally_and_in_their_time() {
     let mut evening = evening(7);

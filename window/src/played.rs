@@ -1,9 +1,9 @@
 //! A table in the window's own app, for the fast tests: the staged hand, or an evening whose clock
-//! the test sets. Bevy lays the table out, finds what
-//! is under the pointer and fills the fields as it does on a display, but nothing is drawn and no
-//! display is there. What the mouse and the keyboard send is written where Bevy hands on winit's
-//! events. Winit's own key events cannot be made here, so a key held while the window gets the
-//! keyboard is left to the native test, and so is a modified Space.
+//! the test sets. Bevy lays the table out, finds what is under the pointer and fills the fields
+//! as it does on a display, but nothing is drawn and no display is there. What the mouse and the
+//! keyboard send is written where Bevy hands on winit's events. Winit's own key events cannot be
+//! made here, so a key held while the window gets the keyboard is left to the native test, and so
+//! is a modified Space.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -27,6 +27,8 @@ use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 use staged_hand::{Next, StagedHand};
 
+mod layout;
+
 use crate::by_itself::Clock;
 use crate::play::{Press, Table, Underway};
 use crate::report::Control;
@@ -41,7 +43,7 @@ pub const DORN: &str = "I threw away a six, and now the board shows me its twin.
 const TOO_MANY: usize = 200;
 
 pub struct Played {
-    pub app: App,
+    app: App,
     window: Entity,
     /// Where the pointer is once all that is coming has come.
     pointer: Vec2,
@@ -264,6 +266,7 @@ impl Played {
                 WindowEvent::CursorMoved(it) => drop(world.write_message(it)),
                 WindowEvent::MouseButtonInput(it) => drop(world.write_message(it)),
                 WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
+                WindowEvent::MouseWheel(it) => drop(world.write_message(it)),
                 WindowEvent::Ime(it) => drop(world.write_message(it)),
                 other => panic!("the tests send no {other:?}"),
             }

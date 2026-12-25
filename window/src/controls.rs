@@ -17,7 +17,7 @@ use crate::art::{
 };
 use crate::paint::{Parent, Type, at, centred, glass, glow, paragraph, placed, set, shape, words};
 use crate::play::{Afterwards, Asked, Placed, Press, Table, Wager, pressed};
-use crate::scrolling::{self, Which};
+use crate::scrolling::{self, LongText};
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
@@ -64,7 +64,7 @@ fn situation(table: &Table) -> String {
     match (table.waits_for(), table.afterwards()) {
         (Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),
         _ if !over => say::situation(view, table.next()),
-        _ if table.leaving => {
+        _ if table.leaving && table.over() => {
             "The hand is over. You are leaving: Leave is at the top right.".to_owned()
         }
         (Some((seat, State::Thinking)), _) => say::may_buy_in(view, seat),
@@ -77,43 +77,53 @@ fn situation(table: &Table) -> String {
         (None, Some(Afterwards::BuyIn { .. })) => {
             "You have no chips left. Buy in again or leave, at the top right.".to_owned()
         }
-        // Another member's answer is still to come on show.
+        // Another member's answer is still to come on show, or how the hand ended has just come.
         (None, None) => "The hand is over.".to_owned(),
     }
 }
 
-/// What the last public event settled: chips that went back, or a pot and why it went where
-/// it did. That stays to be read while the members see to their chips for the next hand.
-fn settling(view: &poker_unfolded::View) -> Option<String> {
-    let mut events = view.history.iter().rev();
-    let between_hands = |event: &&Event| {
-        matches!(
-            event,
-            Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. }
-        )
-    };
-    match events.find(|event| !between_hands(event))? {
-        Event::Returned(back) => Some(say::came_back(view, back)),
-        Event::PotAwarded(pot) => Some(say::awarded(view, pot)),
-        _ => None,
+/// What has been settled up to now, in order: chips that went back, and each pot with why it went
+/// where it did. That stays to be read while the members see to their chips for the next hand.
+fn settling(view: &poker_unfolded::View) -> Vec<String> {
+    let mut settled = Vec::new();
+    for event in &view.history {
+        match event {
+            Event::Returned(back) => settled.push(say::came_back(view, back)),
+            Event::PotAwarded(pot) => settled.push(say::awarded(view, pot)),
+            Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. } => {}
+            // Chips can also go back before the last cards come, and play goes on from there.
+            _ => settled.clear(),
+        }
     }
+    settled
 }
 
 // ---- While the owner decides nothing ----
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    if let Some(settled) = settling(view) {
-        let (set_, gold) = (set(26.0, 600, LILAC).line(34.0), set(26.0, 900, GOLD));
+    let settled = settling(view);
+    if !settled.is_empty() {
+        // Each "Continue" of the staged hand waits until one pot has been read. In an evening the next
+        // comes by itself, so all of them stay.
+        let from = match table.runs_by_itself() {
+            true => 0,
+            false => settled.len() - 1,
+        };
+        let line = LongText::Settled.line();
+        let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
         let bar = (3026.0, 1500.0, 12.0, 208.0);
         // Six lines show, and a pot between three or four hands can need more.
         let shows = (2068.0, 1500.0, 950.0, 208.0);
-        scrolling::column(parent, table, Which::Settled, shows, bar, |column| {
-            let whole = Node {
-                flex_shrink: 0.0,
-                ..default()
-            };
-            paragraph(column, whole, set_, gold, None, &settled);
+        scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
+            for (index, one) in settled[from..].iter().enumerate() {
+                let whole = Node {
+                    flex_shrink: 0.0,
+                    margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
+                    ..default()
+                };
+                paragraph(column, whole, set_, gold, None, one);
+            }
         });
         return;
     }
@@ -201,8 +211,8 @@ fn watching(parent: &mut Parent, table: &Table) {
     under(parent, &format!("{why} {then}"));
 }
 
-/// In an evening nothing has to be pressed to see what the others do. It stops only for a member who
-/// has stopped answering.
+/// In an evening nothing has to be pressed to see what the others do. It stops only for a member
+/// who has stopped answering.
 fn by_itself(table: &Table) -> String {
     match table.waits_for() {
         Some((seat, State::DozedOff)) => say::play_waits(table.view(), seat),

@@ -79,7 +79,7 @@ fn nobody_has_won_before_a_pot_is_awarded() {
     assert!(before.all(|view| lines(&view).is_empty() && hand(&view).is_none()));
 }
 
-/// Key, "If A folds instead": Bram wins 88, with Calla the last to give up. Spec #85, story
+/// Author-derived: C raises to 10 before the flop, and everyone else folds. Spec #85, story
 /// 58: "a win by folds explained without a word about better cards".
 #[test]
 fn a_win_by_folds_names_no_hand() {

@@ -7,12 +7,12 @@
 //!
 //! The modules follow what is on screen: [`table`] for the room, the members, the board and the
 //! public history, [`controls`] for the action area, [`talk`] for what is said and Table Talk,
-//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or going on after a
-//! hand, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than shows.
-//! [`play`] holds what the owner has set, and what each press does. [`by_itself`] lets an evening run
-//! on, also while the window sleeps. [`arrivals`] gives each frame its presses, and [`keys`] holds
-//! Space, the reply field and the keyboard's focus. The native test has two of its own: [`report`]
-//! for what is on show, and [`orders`] for how the systems run.
+//! [`pause`] for Pause, [`look_back`] for earlier moments, [`leave`] for leaving or going on after
+//! a hand, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than shows.
+//! [`play`] holds what the owner has set, and what each press does. [`by_itself`] lets an evening
+//! run on, also while the window sleeps. [`arrivals`] gives each frame its presses, and [`keys`]
+//! holds Space, the reply field and the keyboard's focus. The native test has two of its own:
+//! [`report`] for what is on show, and [`orders`] for how the systems run.
 
 #[cfg(test)]
 #[path = "../tests/native/answers.rs"]
@@ -79,7 +79,7 @@ pub struct Options {
 }
 
 impl Options {
-    /// Reads what `program` was started with. The error tells its usage, which begins with what it
+    /// Reads what `program` was started with. The error tells its usage, which says what it
     /// `opens`.
     pub fn parse(
         program: &str,
@@ -107,8 +107,8 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
     open_on(options, Table::with(Arc::new(deal)))
 }
 
-/// Opens the window on an evening, and plays it hand after hand until the owner leaves or closes the
-/// window.
+/// Opens the window on an evening, and plays it hand after hand until the owner leaves or closes
+/// the window.
 pub fn run_evening(options: Options, underway: Underway) -> AppExit {
     open_on(options, Table::at(underway))
 }

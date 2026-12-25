@@ -1,0 +1,163 @@
+//! What the layout has put where: words that cannot be read, cards edged in gold, and columns that
+//! scroll.
+
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input::touch::TouchPhase;
+use bevy::prelude::*;
+use bevy::ui::{CalculatedClip, UiGlobalTransform};
+use bevy::window::WindowEvent;
+
+use super::Played;
+use crate::art::GOLD;
+use crate::paint::STILL;
+use crate::report::Control;
+
+/// Where each card of the table lies: the board, yours, and the others' once they are shown.
+const CARDS: [(&str, f32, f32); 13] = [
+    ("board 1", 1071.0, 1166.0),
+    ("board 2", 1261.0, 1166.0),
+    ("board 3", 1451.0, 1166.0),
+    ("board 4", 1641.0, 1166.0),
+    ("board 5", 1831.0, 1166.0),
+    ("yours 1", 100.0, 1384.0),
+    ("yours 2", 346.0, 1384.0),
+    ("Bram 1", 610.0, 1092.0),
+    ("Bram 2", 708.0, 1092.0),
+    ("Calla 1", 1366.0, 884.0),
+    ("Calla 2", 1464.0, 884.0),
+    ("Dorn 1", 2408.0, 1080.0),
+    ("Dorn 2", 2506.0, 1080.0),
+];
+
+/// Words on show, and what they lie in or on.
+struct Line {
+    words: String,
+    area: Rect,
+    /// The box that they are written in, such as a button or a card.
+    inside: Option<Rect>,
+}
+
+impl Played {
+    /// Every line of words on show that does not scroll, and every box that words are written in.
+    fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
+        type Laid<'a> = (
+            &'a ComputedNode,
+            &'a UiGlobalTransform,
+            &'a InheritedVisibility,
+        );
+        let world = self.app.world_mut();
+        let mut texts =
+            world.query::<(&Text, &TextFont, Laid, Option<&CalculatedClip>, &ChildOf)>();
+        let mut boxes = world.query::<(Laid, &BackgroundColor)>();
+        let area = |(node, place, _): Laid| {
+            let scale = node.inverse_scale_factor();
+            Rect::from_center_size(place.translation * scale, node.size() * scale)
+        };
+        let whole = Rect::from_corners(Vec2::ZERO, STILL);
+        let mut lines = Vec::new();
+        for (text, font, laid, clip, parent) in texts.iter(world) {
+            let (node, _, seen) = laid;
+            // Only the panels that scroll cut anything smaller than the table.
+            let cut = clip.is_some_and(|clip| !clip.contains_point(whole.center()));
+            if !seen.get() || node.size() == Vec2::ZERO || cut {
+                continue;
+            }
+            let inside = boxes.get(world, parent.0).ok();
+            let inside = inside.filter(|(_, colour)| colour.0.alpha() > 0.5);
+            // The letters leave some of a line's height empty, above and below.
+            let mut letters = area(laid);
+            let empty = match font.font_size {
+                FontSize::Px(size) => 0.18 * size,
+                _ => 0.0,
+            };
+            letters.min.y += empty;
+            letters.max.y -= empty;
+            lines.push(Line {
+                words: text.0.clone(),
+                area: letters,
+                inside: inside.map(|(laid, _)| area(laid)),
+            });
+        }
+        let boxes = lines.iter().filter_map(|line| line.inside).collect();
+        (lines, boxes)
+    }
+
+    /// What cannot be read: a line of words that is not whole inside the window and inside its box, or
+    /// that runs into another line or another box.
+    pub fn unreadable(&mut self) -> Vec<String> {
+        let (lines, boxes) = self.written();
+        assert!(lines.len() > 10, "the table is laid out");
+        let window = Rect::from_corners(Vec2::ZERO, STILL);
+        let holds = |outer: Rect, inner: Rect| {
+            let outer = outer.inflate(1.0);
+            outer.contains(inner.min) && outer.contains(inner.max)
+        };
+        let meet = |one: Rect, other: Rect| !one.intersect(other).inflate(-0.5).is_empty();
+        let mut problems = Vec::new();
+        for (
+            index,
+            Line {
+                words,
+                area,
+                inside,
+            },
+        ) in lines.iter().enumerate()
+        {
+            if !holds(inside.unwrap_or(window), *area) {
+                problems.push(format!("{words:?} leaves {inside:?}: {area:?}"));
+            }
+            for other in lines[index + 1..].iter().filter(|it| meet(*area, it.area)) {
+                let (there, it) = (other.area, &other.words);
+                problems.push(format!("{words:?} {area:?} meets {it:?} {there:?}"));
+            }
+            for it in boxes
+                .iter()
+                .filter(|it| !holds(**it, *area) && meet(*area, **it))
+            {
+                problems.push(format!("{words:?} {area:?} runs into a box at {it:?}"));
+            }
+        }
+        problems
+    }
+}
+
+impl Played {
+    /// The cards that have a gold edge.
+    pub fn gold(&mut self) -> Vec<&'static str> {
+        let world = self.app.world_mut();
+        let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
+        let shapes: Vec<(Vec2, bool)> = shapes
+            .iter(world)
+            .map(|(node, place, edge)| {
+                let middle = place.translation - 0.5 * node.size();
+                (middle * node.inverse_scale_factor(), edge.top == GOLD)
+            })
+            .collect();
+        let gold = CARDS.into_iter().filter(|&(_, x, y)| {
+            let lies = |at: Vec2| at.distance(Vec2::new(x, y)) < 1.0;
+            shapes.iter().any(|&(at, gold)| gold && lies(at))
+        });
+        gold.map(|(card, ..)| card).collect()
+    }
+
+    /// Turns the wheel over a column by so many notches, down where that is more than nothing.
+    pub fn turn_the_wheel(&mut self, over: &str, notches: f32) {
+        self.point(over);
+        self.coming.push(WindowEvent::MouseWheel(MouseWheel {
+            unit: MouseScrollUnit::Line,
+            x: 0.0,
+            y: -notches,
+            window: self.window,
+            phase: TouchPhase::Moved,
+        }));
+        self.next();
+    }
+
+    /// How far a column on show is scrolled.
+    pub fn scrolled(&mut self, column: &str) -> f32 {
+        let world = self.app.world_mut();
+        let mut columns = world.query::<(&Control, &ScrollPosition)>();
+        let place = columns.iter(world).find(|(it, _)| it.0 == column);
+        place.unwrap_or_else(|| panic!("no {column:?} scrolls")).1.y
+    }
+}

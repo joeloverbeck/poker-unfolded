@@ -1,11 +1,13 @@
 //! Hand after hand, and what happens between two of them.
 
+use std::time::Duration;
+
 use poker_unfolded::{BetweenHands, Event, Seat, Seed, View};
 use running_evening::{Asks, Refused, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Scripted, YOU, calls, dealt, diagnostic_deal, evening, folds, seconds, to_the_end, until,
-    until_you, varies,
+    Scripted, YOU, buy_in, calls, dealt, diagnostic_deal, evening, folds, seconds, to_the_end,
+    until, until_you, varies,
 };
 
 fn all_in(view: &View) -> Reply {
@@ -25,7 +27,7 @@ fn chips(view: &View) -> u32 {
     stacks + view.pot.total()
 }
 
-/// "Move the button and the blinds after every hand" and buy-ins are the only chips that come in.
+/// The button and the blinds move after every hand, and buy-ins are the only chips that come in.
 /// Twenty hands with folds, raises and all-ins, in which everyone at zero buys in again.
 #[test]
 fn hands_follow_one_another_and_no_chip_is_lost() {
@@ -46,7 +48,7 @@ fn hands_follow_one_another_and_no_chip_is_lost() {
             assert_eq!(chips(&view), bought, "{:?}", view.moment);
         }
         if evening.waits_for() == WaitsFor::YourBuyIn {
-            assert_eq!(evening.choose(hand, BetweenHands::Rebuy), Ok(200));
+            buy_in(&mut evening, &mut seats, &mut now);
             bought += 200;
             rebuys += 1;
         }
@@ -112,17 +114,20 @@ fn the_next_hand_waits_for_everyone_at_zero() {
         .take(2)
         .map(|it| (it.seat, it.asks))
         .collect();
-    let buy_in = Asks::BuyInOrLeave { after_hand: 1 };
-    assert_eq!(asked, [(Seat::D, buy_in), (Seat::C, buy_in)]);
+    let whether_they_stay = Asks::BuyInOrLeave { after_hand: 1 };
+    let expected = [Seat::D, Seat::C].map(|seat| (seat, whether_they_stay));
+    assert_eq!(asked, expected);
     assert!(!evening.deal(Seed::recorded(1)), "A has no chips");
-    assert_eq!(evening.choose(1, BetweenHands::Rebuy), Ok(200));
+    buy_in(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(Seed::recorded(1)));
     let stacks = evening.view().members.values().map(|member| member.stack);
     assert_eq!(stacks.collect::<Vec<_>>(), [200, 800, 200, 200]);
 }
 
 /// Everybody calls A's all-in, and whoever has nothing left goes home.
-fn everyone_leaves_at_zero(deal: poker_unfolded::StagedDeal) -> (RunningEvening, Scripted) {
+fn everyone_leaves_at_zero(
+    deal: poker_unfolded::StagedDeal,
+) -> (RunningEvening, Scripted, Duration) {
     let leaves = |view: &View| match view.choices {
         Some(_) => calls(view),
         None => Reply::BetweenHands(BetweenHands::Leave),
@@ -133,22 +138,22 @@ fn everyone_leaves_at_zero(deal: poker_unfolded::StagedDeal) -> (RunningEvening,
     until_you(&mut evening, &mut seats, &mut now);
     crate::support::act(&mut evening, all_in);
     until_you(&mut evening, &mut seats, &mut now);
-    (evening, seats)
+    (evening, seats, now)
 }
 
 /// Those who go home are gone, and the evening goes on with whoever is left.
 #[test]
 fn the_evening_goes_on_without_those_who_left() {
-    let (mut evening, _) = everyone_leaves_at_zero(diagnostic_deal());
+    let (mut evening, mut seats, mut now) = everyone_leaves_at_zero(diagnostic_deal());
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
     let seated = |view: &View| view.members.keys().copied().collect::<Vec<_>>();
     assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);
-    assert_eq!(evening.choose(1, BetweenHands::Rebuy), Ok(200));
+    buy_in(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(Seed::recorded(1)));
     assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);
 }
 
-/// "The evening ends when the human leaves or fewer than two members remain." With the cards of A
+/// The evening ends once fewer than two members remain. With the cards of A
 /// and B exchanged, A wins everything and the others go home.
 #[test]
 fn the_evening_is_over_once_nobody_else_is_left() {
@@ -156,7 +161,7 @@ fn the_evening_is_over_once_nobody_else_is_left() {
     let (a, b) = (deal.private_cards[&Seat::A], deal.private_cards[&Seat::B]);
     deal.private_cards.insert(Seat::A, b);
     deal.private_cards.insert(Seat::B, a);
-    let (mut evening, mut seats) = everyone_leaves_at_zero(deal);
+    let (mut evening, mut seats, _) = everyone_leaves_at_zero(deal);
     assert_eq!(evening.waits_for(), WaitsFor::Nothing);
     assert_eq!(evening.due(&seats), None);
     let asked = seats.asked.len();
@@ -200,7 +205,7 @@ fn a_member_is_told_everything_public_once() {
     for hand in 1..=8 {
         to_the_end(&mut evening, &mut seats, &mut now, varies);
         if evening.waits_for() == WaitsFor::YourBuyIn {
-            evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
+            buy_in(&mut evening, &mut seats, &mut now);
         }
         let events = evening.view().history.iter();
         record.extend(events.map(|event| (hand, event.clone())));
@@ -228,7 +233,7 @@ fn the_next_hand_waits_until_the_end_of_this_one_is_on_show() {
     crate::support::act(&mut evening, folds);
     let mut dealt_too_early = Vec::new();
     until(&mut evening, &mut seats, &mut now, |evening, _| {
-        evening.waits_for() == WaitsFor::NextEvent
+        evening.waits_for() == WaitsFor::Time
     });
     let position = evening.view().moment.position;
     for _ in 0..3 {
@@ -241,6 +246,63 @@ fn the_next_hand_waits_until_the_end_of_this_one_is_on_show() {
     assert_eq!(dealt_too_early, [], "from position {position}");
     until_you(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(Seed::recorded(2)));
+}
+
+/// Between hands the owner's buttons come by themselves, where others stood a moment before. So
+/// nothing can be pressed until the end of the hand has been there for its time. Spec #85: "A press
+/// made for the last question, the last hand or a sheet that has just closed does nothing."
+#[test]
+fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
+    let mut evening = evening(Seat::A, 1);
+    let mut seats = Scripted::new(4.0, folds);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    crate::support::act(&mut evening, folds);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        matches!(evening.view().history.last(), Some(Event::PotAwarded(_)))
+    });
+    assert_eq!(evening.waits_for(), WaitsFor::Time);
+    assert!(!evening.over());
+    let due = now + seconds(2.0);
+    assert_eq!(
+        evening.due(&seats),
+        Some(due),
+        "it wakes the window for that"
+    );
+    // Time that passes while the table is out of reach brings no button either.
+    evening.hold(true);
+    evening.pass(now + seconds(60.0), &mut seats);
+    assert_eq!(evening.waits_for(), WaitsFor::Time);
+    assert_eq!(evening.due(&seats), None);
+    evening.hold(false);
+    evening.pass(now + seconds(60.0), &mut seats);
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    assert!(evening.over());
+    assert_eq!(evening.due(&seats), None, "and now it waits for the owner");
+}
+
+/// The next hand can be dealt where the owner has just bought in, so that comes a second later too.
+/// They can leave all the while.
+#[test]
+fn a_second_press_on_buying_in_deals_nothing() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    crate::support::act(&mut evening, all_in);
+    until_you(&mut evening, &mut seats, &mut now);
+    assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
+    assert_eq!(evening.choose(1, BetweenHands::Rebuy), Ok(200));
+    evening.pass(now, &mut seats);
+    for later in [0.0, 0.9] {
+        evening.pass(now + seconds(later), &mut seats);
+        assert_eq!(evening.waits_for(), WaitsFor::Time, "after {later} s");
+        assert!(!evening.deal(Seed::recorded(1)));
+        assert!(evening.over());
+    }
+    evening.pass(now + seconds(1.0), &mut seats);
+    assert!(evening.deal(Seed::recorded(1)));
+    assert!(!evening.over());
 }
 
 /// A win by folds ends the hand without a question about cards, and the next can be dealt.

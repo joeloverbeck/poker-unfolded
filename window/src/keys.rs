@@ -69,7 +69,7 @@ pub fn add(app: &mut App) {
         InputFocusSystems::Dispatch.before(PickingSystems::Hover),
     );
     // Edits are applied after the layout, so what this changes is laid out on the next frame. It
-    // comes after Help's column, which is laid out by then too, and before the amount.
+    // comes after the columns that scroll, which are laid out by then too, and before the amount.
     let send = send
         .after(EditableTextSystems)
         .after(scrolling::show_the_scrollbar);

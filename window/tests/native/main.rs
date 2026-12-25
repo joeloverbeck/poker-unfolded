@@ -1,10 +1,11 @@
 //! The real window on an X11 display, with real input: the owner plays the staged hand from the
-//! blinds to its end, along the worked line and away from it. `scripts/check-window` runs it.
+//! blinds to its end, along the worked line and away from it, and evenings that go on by
+//! themselves.  `scripts/check-window` runs it.
 //!
 //! Every journey opens a window on a display of its own and shares nothing with the others, so
 //! they run side by side. The ones that a player can take run at the size of the chosen still
-//! and at the owner's. The short cases, the presses that come in one frame and the comparisons
-//! of deals run at the still's size.
+//! and at the owner's. The short cases, the presses that come in one frame, the comparisons
+//! of deals and most evenings run at the still's size.
 //!
 //! Expected numbers cite `docs/rules/worked-answers.md`, the key, or are labelled
 //! "author-derived" with the rule of `docs/rules/house-rules.md` they follow from. What the
@@ -26,8 +27,8 @@ mod worked_hand;
 use desk::{Desk, Screen};
 use image::RgbImage;
 
-/// Makes each journey at each of its sizes a test of its own. It starts at the staged hand, or at the
-/// table of `other_tables.rs` that it names.
+/// Makes each journey at each of its sizes a test of its own. It starts at the staged hand, or
+/// at the table of `other_tables.rs` that it names.
 macro_rules! journeys {
     (@open $name:ident, $size:ident) => {
         super::desk::Desk::open($name, super::desk::$size)

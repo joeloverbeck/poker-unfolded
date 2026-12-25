@@ -297,5 +297,5 @@ done
 cargo run --locked --quiet --example staged_hand > /dev/null
 
 echo 'check: passed, apart from the window. This check tests the window'\''s sentences in words/. It'
-echo 'check: formats window/ itself and neither builds nor tests it. Run scripts/check-window for'
-echo 'check: that, on a machine with a display server.'
+echo 'check: formats window/ and scripted-evening/, and neither builds nor tests them. Run'
+echo 'check: scripts/check-window for that, on a machine with a display server.'

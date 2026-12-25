@@ -13,29 +13,29 @@ use crate::paint::{self, Parent, at};
 use crate::play::Table;
 use crate::report::Control;
 
-/// The columns. The table keeps the place of each.
+/// The texts that can be longer than their place. The table keeps how far each is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Which {
+pub enum LongText {
     /// Help's left column.
     Help,
     /// Why a pot went where it did, in the action area.
     Settled,
 }
 
-impl Which {
-    /// How far one notch of the wheel moves it.
-    fn line(self) -> f32 {
+impl LongText {
+    /// The height of a line, which is also how far one notch of the wheel moves it.
+    pub const fn line(self) -> f32 {
         match self {
-            Which::Help => 42.0,
-            Which::Settled => 34.0,
+            LongText::Help => 42.0,
+            LongText::Settled => 34.0,
         }
     }
 
     /// What a test calls the column and its scrollbar.
     fn names(self) -> [&'static str; 2] {
         match self {
-            Which::Help => ["your hand in help", "help scrollbar"],
-            Which::Settled => ["settled", "settled scrollbar"],
+            LongText::Help => ["your hand in help", "help scrollbar"],
+            LongText::Settled => ["settled", "settled scrollbar"],
         }
     }
 }
@@ -43,13 +43,13 @@ impl Which {
 /// A column, and where its last layout left it scrolled to.
 #[derive(Component)]
 pub struct Column {
-    pub which: Which,
+    which: LongText,
     laid: Option<f32>,
 }
 
 /// The scrollbar beside a column.
 #[derive(Component)]
-pub struct Bar(Which);
+pub struct Bar(LongText);
 
 type Area = (f32, f32, f32, f32);
 
@@ -57,7 +57,7 @@ type Area = (f32, f32, f32, f32);
 pub fn column(
     parent: &mut Parent,
     table: &Table,
-    which: Which,
+    which: LongText,
     (x, y, width, height): Area,
     bar: Area,
     fill: impl FnOnce(&mut Parent),

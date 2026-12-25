@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use poker_unfolded::{
-    Action, BetweenHands, Chips, Cost, Evening, Event, Moment, Preview, Refusal, Seat, Seed,
+    Action, BetweenHands, Blind, Chips, Cost, Evening, Event, Moment, Preview, Refusal, Seat, Seed,
     Submission, SubmissionBetweenHands, View,
 };
 
@@ -29,6 +29,8 @@ pub struct RunningEvening {
     /// Since when that moment is on show. It counts from the next time that passes, so none that
     /// went by unseen is taken from it.
     shown_at: Option<Duration>,
+    /// Whether it has been there for its time.
+    stood: bool,
     now: Duration,
     held: bool,
     open: Option<Open>,
@@ -50,8 +52,9 @@ struct Open {
 /// What the evening waits for at the moment on show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WaitsFor {
-    /// Nobody. The next public event follows by itself.
-    NextEvent,
+    /// Only time. The next public event follows by itself, or the last one is still to be followed
+    /// before the owner can go on.
+    Time,
     /// The answer of this member.
     Answer(Seat, State),
     /// The owner's own decision, which only [`RunningEvening::submit`] answers.
@@ -68,8 +71,8 @@ pub enum WaitsFor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Thinking,
-    /// They have been silent for two minutes, or three of their answers did not count. Nothing
-    /// is decided for them, and an answer that still comes counts.
+    /// They have been silent for two minutes, or three answers to this question were refused.
+    /// Nothing is decided for them, and an answer that still comes counts.
     DozedOff,
 }
 
@@ -86,6 +89,7 @@ impl RunningEvening {
             evening,
             you,
             shown_at: None,
+            stood: false,
             now: Duration::ZERO,
             held: false,
             open: None,
@@ -110,7 +114,7 @@ impl RunningEvening {
 
     pub fn waits_for(&self) -> WaitsFor {
         if self.next_view().is_some() {
-            return WaitsFor::NextEvent;
+            return WaitsFor::Time;
         }
         if let Some(open) = &self.open {
             return WaitsFor::Answer(open.question.seat, self.state(open));
@@ -120,9 +124,22 @@ impl RunningEvening {
             None if self.evening.is_over() => WaitsFor::Nothing,
             // Whoever is next is asked as soon as time passes.
             _ if let Some((seat, _)) = self.to_ask() => WaitsFor::Answer(seat, State::Thinking),
+            // What the owner can press now was not there a moment ago, so it is not there yet: a
+            // press that was meant for what stood in its place finds nothing.
+            _ if !self.stood => WaitsFor::Time,
             None if self.view.members[&self.you].stack == 0 => WaitsFor::YourBuyIn,
             _ => WaitsFor::Deal,
         }
+    }
+
+    /// The hand is over and the owner has had the time to see how it ended. From then on they can
+    /// leave, whoever still has to say something before the next hand.
+    pub fn over(&self) -> bool {
+        let between_hands = matches!(
+            self.view.history.last(),
+            Some(Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. })
+        );
+        self.view.settlement.is_some() && (self.stood || between_hands)
     }
 
     /// Lets time pass up to `now`. It takes the answers that have come, shows the next public
@@ -144,8 +161,11 @@ impl RunningEvening {
         if self.held {
             return;
         }
-        if self.now >= shown_at + stays(&self.view) && self.show_next() {
-            self.shown_at = Some(self.now);
+        if self.now >= shown_at + stays(&self.view) {
+            match self.show_next() {
+                true => self.shown_at = Some(self.now),
+                false => self.stood = true,
+            }
         }
         if self.next_view().is_none()
             && self.open.is_none()
@@ -158,14 +178,17 @@ impl RunningEvening {
 
     /// When [`Self::pass`] has something to do without anything else happening before.
     pub fn due(&self, seats: &dyn Seats) -> Option<Duration> {
-        let next_event = self.next_view().filter(|_| !self.held);
-        let next_event = next_event.map(|_| self.shown_at.unwrap_or(self.now) + stays(&self.view));
-        let to_ask = self.open.is_none() && !self.held && next_event.is_none();
+        let next_event = self.next_view().is_some();
+        // The last event of a hand has something to follow too: what the owner can do then.
+        let follows = next_event || self.view.settlement.is_some() && !self.stood;
+        let follows =
+            (follows && !self.held).then(|| self.shown_at.unwrap_or(self.now) + stays(&self.view));
+        let to_ask = self.open.is_none() && !self.held && !next_event;
         let ask = (to_ask && self.to_ask().is_some()).then_some(self.now);
         let thinking = self.open.as_ref();
         let thinking = thinking.filter(|open| self.state(open) == State::Thinking);
         let doze = thinking.map(|open| open.asked_at + PATIENCE);
-        let due = [next_event, ask, doze, seats.next_answer()];
+        let due = [follows, ask, doze, seats.next_answer()];
         due.into_iter().flatten().min()
     }
 
@@ -228,6 +251,7 @@ impl RunningEvening {
         let view = self.evening.view_at(self.you, opening);
         self.view = view.expect("the owner plays the next hand");
         self.shown_at = None;
+        self.stood = false;
         true
     }
 
@@ -275,6 +299,7 @@ impl RunningEvening {
         self.public.push(Happened { hand, event });
         self.view = view;
         self.shown_at = None;
+        self.stood = false;
         true
     }
 
@@ -378,10 +403,16 @@ impl RunningEvening {
     }
 }
 
-/// How long the moment on show stays before the next.
+/// How long the moment on show stays before the next. A pot that is awarded turns other cards gold.
 fn stays(view: &View) -> Duration {
     match view.history.last() {
-        Some(Event::BoardDealt { .. } | Event::Showdown { .. }) => CARDS_STAY,
+        Some(Event::BoardDealt { .. } | Event::Showdown { .. } | Event::PotAwarded(_)) => {
+            CARDS_STAY
+        }
+        // The private cards come with the big blind.
+        Some(Event::BlindPosted {
+            blind: Blind::Big, ..
+        }) => CARDS_STAY,
         _ => ACTION_STAYS,
     }
 }

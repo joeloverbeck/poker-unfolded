@@ -72,31 +72,29 @@ fn an_answer_that_does_not_count_changes_nothing() {
             *why == Refused::NotOpen
         }),
     ];
-    for (what, answer, expected) in cases {
+    let wrong = cases.into_iter().filter_map(|(what, answer, expected)| {
         let (mut evening, mut seats) = asking_calla();
         let shown = evening.view().clone();
         seats.coming.push((seconds(3.0), answer));
         for now in [3.0, 10.0] {
             evening.pass(seconds(now), &mut seats);
         }
-        let [(refused, why)] = seats.refused[..] else {
-            panic!("{what}: {:?}", seats.refused);
-        };
-        assert_eq!(refused, answer, "{what}");
-        assert!(expected(&why), "{what}: {why:?}");
-        assert_eq!(evening.view(), &shown, "{what}");
-        let waits = WaitsFor::Answer(Seat::C, State::Thinking);
-        assert_eq!(evening.waits_for(), waits, "{what}");
+        let refused = matches!(&seats.refused[..], [(it, why)] if *it == answer && expected(why));
+        let unchanged = evening.view() == &shown
+            && evening.waits_for() == WaitsFor::Answer(Seat::C, State::Thinking);
 
         // The question is still open for an answer that counts.
         seats.coming.push((seconds(11.0), call(1, Seat::C)));
         evening.pass(seconds(11.0), &mut seats);
         let called = evening.view().history.last();
-        assert!(
-            matches!(called, Some(Event::Acted { seat: Seat::C, .. })),
-            "{what}"
-        );
-    }
+        let counted = matches!(called, Some(Event::Acted { seat: Seat::C, .. }));
+        (!(refused && unchanged && counted)).then(|| {
+            let refusals = &seats.refused;
+            format!("{what}: {refusals:?}, unchanged {unchanged}, the next one counts {counted}")
+        })
+    });
+    let wrong: Vec<String> = wrong.collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// The same answer twice, at once and again after the next member has been asked.
@@ -190,11 +188,11 @@ fn the_owner_answers_only_their_own_decision_on_show() {
     let early = evening.submit(decision, Action::Call);
     assert!(early.is_err(), "{early:?}");
     // C's and D's calls are in, and only C's is on show.
-    seats.coming.push((seconds(3.0), call(1, Seat::C)));
-    evening.pass(seconds(3.0), &mut seats);
+    seats.coming.push((seconds(4.0), call(1, Seat::C)));
+    evening.pass(seconds(4.0), &mut seats);
     evening.hold(true);
-    seats.coming.push((seconds(3.5), call(2, Seat::D)));
-    evening.pass(seconds(3.5), &mut seats);
+    seats.coming.push((seconds(4.5), call(2, Seat::D)));
+    evening.pass(seconds(4.5), &mut seats);
     let next = evening.view().moment.position + 1;
     let unseen = poker_unfolded::Moment {
         hand: 1,
@@ -204,7 +202,7 @@ fn the_owner_answers_only_their_own_decision_on_show() {
     assert_eq!(evening.view_then(unseen), None);
     assert!(evening.preview_then(unseen, Action::Call).is_err());
     evening.hold(false);
-    evening.pass(seconds(4.0), &mut seats);
+    evening.pass(seconds(5.0), &mut seats);
     assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
     assert!(evening.submit(unseen, Action::Call).is_ok());
 }

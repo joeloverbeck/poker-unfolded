@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use poker_unfolded::{
-    Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, NoFreshSeed, Preview,
-    Refusal, Seat, Seed, Sizes, View,
+    Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal,
+    Seat, Seed, Sizes, View,
 };
 use poker_words as words;
 use running_evening::{RunningEvening, Seats, State, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
-use crate::scrolling::Which;
+use crate::scrolling::LongText;
 
 use crate::report::Control;
 
@@ -25,8 +25,8 @@ pub type Deal = Arc<dyn Fn() -> StagedHand + Send + Sync>;
 pub struct Underway {
     pub evening: RunningEvening,
     pub seats: Box<dyn Seats + Send + Sync>,
-    /// Gives the seed that shuffles the next hand.
-    pub seeds: Box<dyn FnMut() -> Result<Seed, NoFreshSeed> + Send + Sync>,
+    /// Gives the seed that shuffles the next hand, or nothing if it could not get one.
+    pub seeds: Box<dyn FnMut() -> Option<Seed> + Send + Sync>,
     pub label: Label,
 }
 
@@ -110,17 +110,17 @@ impl Reading {
         settled: 0.0,
     };
 
-    pub fn place(&self, column: Which) -> f32 {
+    pub fn place(&self, column: LongText) -> f32 {
         match column {
-            Which::Help => self.help,
-            Which::Settled => self.settled,
+            LongText::Help => self.help,
+            LongText::Settled => self.settled,
         }
     }
 
-    pub fn place_mut(&mut self, column: Which) -> &mut f32 {
+    pub fn place_mut(&mut self, column: LongText) -> &mut f32 {
         match column {
-            Which::Help => &mut self.help,
-            Which::Settled => &mut self.settled,
+            LongText::Help => &mut self.help,
+            LongText::Settled => &mut self.settled,
         }
     }
 }
@@ -159,8 +159,12 @@ pub enum Press {
     Later,
     /// Shows the live moment again, as it was left.
     BackToNow,
-    /// Leaves once the hand is over, or now if it is. Before then a second press changes the
-    /// owner's mind.
+    /// Says that the owner leaves once this hand is over, or takes that back.
+    LeaveAfter {
+        hand: u32,
+    },
+    /// Leaves now that the hand is over. It is another press than the one before the end, so none that
+    /// was meant for that one leaves.
     Leave,
     /// Deals the same hand afresh, once it is over.
     PlayAgain,
@@ -290,10 +294,14 @@ impl Table {
         let Play::Evening(it) = &mut self.play else {
             return false;
         };
-        let before = (it.evening.view().moment, it.evening.waits_for());
+        let shows = |evening: &RunningEvening| {
+            let waits_for = (evening.waits_for(), evening.over());
+            (evening.view().moment, waits_for)
+        };
+        let before = shows(&it.evening);
         it.evening.hold(frozen);
         it.evening.pass(now, &mut *it.seats);
-        let after = (it.evening.view().moment, it.evening.waits_for());
+        let after = shows(&it.evening);
         if after.0 != before.0 {
             self.came_on_show();
         }
@@ -380,6 +388,15 @@ impl Table {
                 _ if it.evening.view().settlement.is_some() => Next::HandOver,
                 _ => Next::Continue,
             },
+        }
+    }
+
+    /// Whether the owner can leave now. In an evening the hand ends by itself, so that comes a moment
+    /// later than the end.
+    pub fn over(&self) -> bool {
+        match &self.play {
+            Play::Staged { .. } => self.next_live() == Next::HandOver,
+            Play::Evening(it) => it.evening.over(),
         }
     }
 
@@ -544,8 +561,12 @@ impl Table {
                 self.reading = self.reading_now.take().unwrap_or(Reading::AFRESH);
                 self.help = Help::of(self.view());
             }
-            Press::Leave if self.next_live() == Next::HandOver => self.left = true,
-            Press::Leave => self.leaving = !self.leaving,
+            Press::LeaveAfter { hand }
+                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>
+            {
+                self.leaving = !self.leaving;
+            }
+            Press::Leave if self.over() => self.left = true,
             Press::PlayAgain if self.afterwards() == Some(Afterwards::PlayAgain) => {
                 self.play_again();
             }
@@ -557,7 +578,12 @@ impl Table {
                 self.buy_in(after);
             }
             // A press that comes late finds nothing to do.
-            Press::PlayAgain | Press::Deal { .. } | Press::BuyIn { .. } | Press::Next(_) => {}
+            Press::LeaveAfter { .. }
+            | Press::Leave
+            | Press::PlayAgain
+            | Press::Deal { .. }
+            | Press::BuyIn { .. }
+            | Press::Next(_) => {}
         }
     }
 
@@ -597,12 +623,12 @@ impl Table {
             return;
         };
         match (it.seeds)() {
-            Ok(seed) => {
+            Some(seed) => {
                 if it.evening.deal(seed) {
                     self.new_moment();
                 }
             }
-            Err(_) => self.refusal = Some(words::NOT_SHUFFLED.to_owned()),
+            None => self.refusal = Some(words::NOT_SHUFFLED.to_owned()),
         }
     }
 
@@ -644,15 +670,11 @@ impl Table {
         }
     }
 
-    /// Another moment of the evening is on show, and the owner did not ask for it. Where they
+    /// Another moment of the evening is on show, by itself or after a press of the owner's. Where they
     /// are reading stays, and an amount starts afresh only at a decision of theirs, which is new.
     fn came_on_show(&mut self) {
         self.help = Help::of(self.view());
         self.refusal = None;
-        if let Some(Event::Returned(_) | Event::PotAwarded(_)) = self.view().history.last() {
-            // Why it went where it did is another text now, and begins at its top.
-            self.reading.settled = 0.0;
-        }
         if let Some((_, sizes)) = self.wager() {
             self.amount = sizes.least.total.to_string();
             self.amount_set = true;

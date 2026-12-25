@@ -244,13 +244,14 @@ impl Screen {
         let behind = |area: &Area| sheet.is_some_and(|sheet| !sheet.has_middle_of(area));
         // The public history and Table Talk scroll, so an entry can be cut by its panel's edge.
         let panels = [self.control("history"), self.control("table talk")];
-        // Help's column scrolls too. Only a line its edge cuts is spared, as what is cut is
-        // reported by its visible part, so every whole line in Help is still checked.
-        let column = self.control("your hand in help");
+        // Help's column scrolls too, and so does why the pots went where they did. Only a line that
+        // an edge cuts is spared, as what is cut is reported by its visible part, so every whole
+        // line there is still checked.
+        let columns = [self.control("your hand in help"), self.control("settled")];
         let cut = |line: &Shown| {
-            column.is_some_and(|it| {
+            columns.iter().flatten().any(|it| {
                 let (top, foot) = (line.area.y, line.area.y + line.area.height);
-                line.area.starts_in(&it) && (top <= it.y + 1.0 || foot >= it.y + it.height - 1.0)
+                line.area.starts_in(it) && (top <= it.y + 1.0 || foot >= it.y + it.height - 1.0)
             })
         };
         let scrolls =
@@ -400,9 +401,10 @@ impl Drop for Server {
     }
 }
 
-/// Puts the dead accent on a key that has nothing on it. The display's keyboard has no such key, and
-/// xdotool would then change the key map for each tap and change it back. A program that is held up
-/// meanwhile learns of the change too late, and takes the accent for a key without a meaning.
+/// Puts the dead accent on a key that has nothing on it. The display's keyboard has no such key,
+/// and xdotool would then change the key map for each tap and change it back. A program that is
+/// held up meanwhile learns of the change too late, and takes the accent for a key without a
+/// meaning.
 fn give_the_dead_key_a_place(display: &RustConnection) {
     const DEAD_ACUTE: u32 = 0xfe51;
     let (first, last) = (display.setup().min_keycode, display.setup().max_keycode);
@@ -459,14 +461,15 @@ impl Desk {
     }
 
     /// Opens the same window on another table of `other_tables.rs`.
-    pub fn open_on(hand: &str, journey: &'static str, size: Size) -> Self {
+    pub fn open_on(table: &str, journey: &'static str, size: Size) -> Self {
         let mut program = Command::new(env!("CARGO_BIN_EXE_other-tables"));
-        program.arg(hand);
+        program.arg(table);
         Desk::with(program, journey, size)
     }
 
-    /// Opens the evening with scripted members, a program of a package of its own. Cargo builds only the
-    /// programs of this package for the test, so `scripts/check-window` has built that one beside them.
+    /// Opens the evening with scripted members, a program of a package of its own. Cargo builds
+    /// only the programs of this package for the test, so `scripts/check-window` has built that
+    /// one beside them.
     pub fn open_scripted(journey: &'static str, size: Size) -> Self {
         let ours = Path::new(env!("CARGO_BIN_EXE_poker-window"));
         let program = ours.with_file_name("scripted-evening");

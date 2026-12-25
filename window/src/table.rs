@@ -76,6 +76,11 @@ impl Won {
     fn five_of(&self, seat: Seat) -> Option<&BestFive> {
         self.hand.as_ref()?.winners.get(&seat)
     }
+
+    /// Everyone else folded, so chips were won and no cards.
+    fn by_folds(&self) -> bool {
+        self.hand.is_none() && !self.chips.is_empty()
+    }
 }
 
 fn title(parent: &mut Parent, view: &View, label: Label) {
@@ -290,19 +295,20 @@ fn number(parent: &mut Parent, x: f32, y: f32, size: f32, chips: impl ToString) 
     ));
 }
 
-/// Who won what, in the felt between Calla's cards and the board. It is as large as the longest line
-/// and the number of lines allow.
+/// Who won what, in the felt between Calla's cards and the board. It is as large as the longest
+/// line and the number of lines allow.
 fn winners(parent: &mut Parent, view: &View) {
     let lines: Vec<String> = say::winners(view)
         .iter()
         .map(|line| paint::plain(line))
         .collect();
-    let Some(longest) = lines.iter().map(|line| line.chars().count()).max() else {
+    let Some(longest) = lines.iter().max_by_key(|line| line.chars().count()) else {
         return;
     };
     let (_, _, width, height) = WINNERS;
-    let size = (1.85 * width / longest as f32).min(0.78 * height / lines.len() as f32);
-    let size = size.min(60.0);
+    let least = (0.78 * height / lines.len() as f32).min(60.0);
+    // The longest line leaves some felt at both ends.
+    let largest = set(least, 900, WHITE).fitted(0.92 * width, longest);
     let (x, y, ..) = WINNERS;
     let column = Node {
         flex_direction: FlexDirection::Column,
@@ -311,8 +317,8 @@ fn winners(parent: &mut Parent, view: &View) {
     parent
         .spawn((column, Pickable::IGNORE))
         .with_children(|column| {
-            for line in lines {
-                placed(column, set(size, 900, WHITE), line);
+            for line in &lines {
+                placed(column, largest, line);
             }
         });
 }
@@ -322,9 +328,10 @@ const WINNERS: (f32, f32, f32, f32) = (1101.0, 1036.0, 870.0, 124.0);
 
 fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     let yours = help.made_hand.as_ref().map(|made| &made.best_five);
-    let five = match &won.hand {
-        Some(hand) => Some(&hand.best_five),
-        None => yours.filter(|_| won.chips.is_empty()),
+    // Where a pot is shared, the winners can use different cards of the board.
+    let fives: Vec<&BestFive> = match &won.hand {
+        Some(hand) => hand.winners.values().collect(),
+        None => yours.filter(|_| !won.by_folds()).into_iter().collect(),
     };
     for (index, x) in [1071.0, 1261.0, 1451.0, 1641.0, 1831.0]
         .into_iter()
@@ -334,24 +341,24 @@ fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
             parent.spawn(empty_place(at(x, 1166.0, 170.0, 238.0), 20.0));
             continue;
         };
-        let edge = playing(five, *card, (4.0, 8.0), 22.0);
+        let edge = playing(fives.iter().copied(), *card, (4.0, 8.0), 22.0);
         paint::card(parent, art, x, 1166.0, &paint::ON_THE_BOARD, *card, edge);
     }
 }
 
-/// The edge of a card: thin gold when it is in the best five, and wide with a glow when it is
-/// part of what names the hand.
-fn playing(
-    five: Option<&BestFive>,
+/// The edge of a card: thin gold when it is in one of these best fives, and wide with a glow when
+/// it is part of what names the hand.
+fn playing<'a>(
+    fives: impl IntoIterator<Item = &'a BestFive>,
     card: Card,
     (thin, wide): (f32, f32),
     glow: f32,
 ) -> paint::Edge {
-    let place = five.and_then(|five| {
+    let places = fives.into_iter().filter_map(|five| {
         let place = five.cards.iter().position(|playing| *playing == card)?;
         Some(place < say::making(five))
     });
-    match place {
+    match places.max() {
         Some(true) => paint::Edge {
             glow,
             ..edge(wide, GOLD)
@@ -434,7 +441,7 @@ fn you(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
             Some(cards) => {
                 let edge = match (&won.hand, made) {
                     // Gold marks the cards that won.
-                    _ if folded => edge(3.0, NAVY),
+                    _ if folded || won.by_folds() => edge(3.0, NAVY),
                     (Some(_), _) => playing(won.five_of(YOU), cards[index], (5.0, 9.0), 28.0),
                     (None, Some(_)) => playing(made, cards[index], (5.0, 9.0), 28.0),
                     // Before the flop both are all there is of a hand.

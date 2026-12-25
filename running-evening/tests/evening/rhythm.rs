@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, View};
+use poker_unfolded::{Action, BetweenHands, Blind, Event, Seat, Seed, View};
 use running_evening::{RunningEvening, WaitsFor};
 
 use crate::support::{
@@ -11,7 +11,7 @@ use crate::support::{
 
 /// Spec #85, stories 18 and 20: each action appears by itself once its member commits it, and
 /// every event stays long enough to follow. With the button at D, A posts the small blind and B
-/// the big one, C and D act, and then it is A's turn.
+/// the big one, C and D act, and then A decides.
 #[test]
 fn actions_appear_by_themselves_until_your_decision() {
     let mut evening = evening(Seat::D, 1);
@@ -106,7 +106,7 @@ fn an_answer_that_comes_while_play_is_held_waits_and_counts() {
     }
     assert_eq!(seats.asked.len(), 1, "D was not asked meanwhile");
     assert_eq!(seats.refused, []);
-    assert_eq!(evening.waits_for(), WaitsFor::NextEvent);
+    assert_eq!(evening.waits_for(), WaitsFor::Time);
     let nobody = Scripted::new(4.0, calls);
     assert_eq!(
         evening.due(&nobody),
@@ -123,6 +123,50 @@ fn an_answer_that_comes_while_play_is_held_waits_and_counts() {
     );
     assert_eq!(seats.last().seat, Seat::D, "and now D is asked");
     assert_eq!(seats.asked.len(), 2);
+}
+
+/// Issue #86: "new cards for at least two before the next event". The owner's two cards come with
+/// the big blind, and the award of a pot turns other cards gold. The members answer at once.
+#[test]
+fn your_two_cards_and_an_awarded_pot_stay_as_long_as_the_board() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(0.0, calls);
+    let mut now = seconds(0.0);
+    let mut shown = until_you(&mut evening, &mut seats, &mut now);
+    let decision = evening.view().decision.expect("A decides").moment;
+    let all = Action::Raise { to: 200 };
+    evening.submit(decision, all).expect("all-in");
+    shown.extend(until_you(&mut evening, &mut seats, &mut now));
+    let stayed = |which: fn(&Event) -> bool| {
+        let from = shown
+            .iter()
+            .position(|(_, view)| which(view.history.last().expect("an event")));
+        let from = from.expect("it came");
+        shown[from + 1].0 - shown[from].0
+    };
+    let your_cards = stayed(|it| {
+        matches!(
+            it,
+            Event::BlindPosted {
+                blind: Blind::Big,
+                ..
+            }
+        )
+    });
+    let first_pot = stayed(|it| matches!(it, Event::PotAwarded(_)));
+    let small_blind = stayed(|it| {
+        matches!(
+            it,
+            Event::BlindPosted {
+                blind: Blind::Small,
+                ..
+            }
+        )
+    });
+    assert_eq!(
+        [your_cards, first_pot, small_blind],
+        [2.0, 2.0, 1.0].map(seconds)
+    );
 }
 
 /// The same with several events on the way: each still gets its time once play goes on.
@@ -151,8 +195,8 @@ fn events_that_were_held_back_come_one_at_a_time() {
 }
 
 /// A window that sleeps lets no time pass while the owner thinks. Their own action still gets its
-/// full second, counted from when time passes again. Here the owner's call ends the betting, so the
-/// flop follows from it.
+/// full second, counted from when time passes again. Here the owner's check ends the betting, so
+/// the flop follows from it.
 #[test]
 fn an_action_after_a_long_think_stays_as_long_as_any_other() {
     let mut evening = evening(Seat::C, 1);

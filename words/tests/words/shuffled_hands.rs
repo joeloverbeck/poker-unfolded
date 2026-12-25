@@ -1,6 +1,6 @@
-//! Everything the window can say, at every moment of many shuffled hands that nobody staged. Issue
-//! #86: "No sentence is missing or names the wrong member, over many random evenings that include
-//! split pots, side pots and short stacks."
+//! What `words/` says of a hand and in Help, at every moment of many shuffled hands that nobody
+//! staged. Issue #86: "No sentence is missing or names the wrong member, over many random evenings
+//! that include split pots, side pots and short stacks."
 
 use std::collections::BTreeMap;
 

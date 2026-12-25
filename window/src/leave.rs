@@ -6,23 +6,28 @@
 //! from the opening stacks and blinds, with nothing carried over. In an evening "Deal hand 2" takes
 //! its place, or "Buy in for 200" when the owner has no chips left.
 
-use crate::art::{self, GOLD, NAVY, WHITE};
+use crate::art::{self, GOLD, GREY_LILAC, NAVY, WHITE};
 use crate::paint::{Parent, at, centred, glass, placed, set, shape};
 use crate::play::{Afterwards, Press, Table, pressed};
 use staged_hand::Next;
 
 /// The still's pill.
 const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
-/// Left of "Look back", in the same look: its right edge, its top, and its height. Its words say how
-/// wide it is.
+/// Left of "Look back", in the same look: its right edge, its top, and its height. Its words say
+/// how wide it is.
 const AFTERWARDS: (f32, f32, f32) = (2354.0, 44.0, 60.0);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
-    let over = table.next_live() == Next::HandOver;
-    let text = match (over, table.leaving) {
-        (true, _) => "Leave",
-        (false, true) => "Leaving after this hand",
-        (false, false) => "Leave after this hand",
+    let after = Press::LeaveAfter {
+        hand: table.live_view().moment.hand,
+    };
+    let ended = table.next_live() == Next::HandOver;
+    let (press, text) = match (table.over(), table.leaving) {
+        (true, _) => (Some(Press::Leave), "Leave"),
+        // For a moment after the end nothing can be pressed here. A press that was meant to take it
+        // back then finds nothing, and not "Leave".
+        (false, true) => ((!ended).then_some(after), "Leaving after this hand"),
+        (false, false) => ((!ended).then_some(after), "Leave after this hand"),
     };
     let (x, y, width, height) = LEAVE;
     let node = centred(at(x, y, width, height));
@@ -37,8 +42,11 @@ pub fn pills(parent: &mut Parent, table: &Table) {
         )),
         false => parent.spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4))),
     };
-    pill.insert(pressed("leave", Press::Leave))
-        .with_children(|pill| placed(pill, set(25.0, 700, WHITE), text));
+    let ink = if press.is_some() { WHITE } else { GREY_LILAC };
+    pill.with_children(|pill| placed(pill, set(25.0, 700, ink), text));
+    if let Some(press) = press {
+        pill.insert(pressed("leave", press));
+    }
     let Some(afterwards) = table.afterwards() else {
         return;
     };

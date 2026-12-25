@@ -202,6 +202,13 @@ pub fn to_the_end(
     shown
 }
 
+/// The owner buys in after the hand on show, and sees it.
+pub fn buy_in(evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration) {
+    let hand = evening.view().moment.hand;
+    assert_eq!(evening.choose(hand, BetweenHands::Rebuy), Ok(200));
+    until_you(evening, seats, now);
+}
+
 /// Passes time in tenths of a second until `done`, for less than an hour.
 pub fn until(
     evening: &mut RunningEvening,
@@ -235,7 +242,7 @@ pub fn until_you(
             shown.push((*now, evening.view().clone()));
         }
         match evening.waits_for() {
-            WaitsFor::NextEvent | WaitsFor::Answer(..) => *now += Duration::from_millis(100),
+            WaitsFor::Time | WaitsFor::Answer(..) => *now += Duration::from_millis(100),
             _ => return shown,
         }
     }

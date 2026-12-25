@@ -48,8 +48,8 @@ fn main() -> ExitCode {
 
 // ---- Evenings ----
 
-/// An evening that starts with cards the test knows. Later hands are shuffled from the seeds 1, 2, 3
-/// and so on.
+/// An evening that starts with cards the test knows. Later hands are shuffled from the seeds 1,
+/// 2, 3 and so on.
 fn evening(name: &str) -> Option<Underway> {
     let even = || {
         let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
@@ -70,7 +70,7 @@ fn evening(name: &str) -> Option<Underway> {
     Some(Underway {
         evening: RunningEvening::start(evening, Seat::A),
         seats: Box::new(Answers::of(sends)),
-        seeds: Box::new(move || Ok(Seed::recorded(numbers.next().expect("a number")))),
+        seeds: Box::new(move || Some(Seed::recorded(numbers.next().expect("a number")))),
         label: Label {
             pill: "Test evening",
             line: "the members answer as a test tells them",
