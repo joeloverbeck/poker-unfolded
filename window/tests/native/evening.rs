@@ -166,15 +166,16 @@ fn a_member_dozes_off_and_wakes() {
     assert_eq!(desk.asleep(), pictures, "the window sleeps");
     desk.look().expect("Calla has dozed off.");
     // When the keyboard goes, the window's wait for her answer begins again. If it began with all
-    // of the forty seconds, the answer could not come before another forty are over. More than ten
-    // have passed by now, so a busy machine may take that long to show the answer.
+    // of the forty seconds, the answer could not come before another forty are over. The bound is
+    // two seconds less, so that such a wait is well past it. More than ten of the forty have passed
+    // by now, so the answer is due within thirty, and a busy machine has eight more to show it.
     let since = Instant::now();
     desk.focus_away();
     let awake = desk.watch_for("Calla calls 2.");
     let waited = since.elapsed();
     awake.expect_no("Dozed off");
     assert!(
-        waited < Duration::from_secs(40),
+        waited < Duration::from_secs(38),
         "it waited for {waited:?} afresh"
     );
     // The same answer once more changes nothing.

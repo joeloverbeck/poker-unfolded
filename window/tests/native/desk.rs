@@ -24,7 +24,8 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-/// How long the window may take to open, or to show what was asked of it.
+/// How long the window may take to open, or to show what was asked of it. On a clock that the test
+/// moves, [`Desk::watch_for_one_of`] also lets no more time than this pass before it gives up.
 const PATIENCE: Duration = Duration::from_secs(90);
 
 /// How often the test looks whether what it waits for has come.

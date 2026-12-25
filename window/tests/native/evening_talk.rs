@@ -57,7 +57,7 @@ pub fn lines_are_read_answered_and_played_through(desk: &mut Desk) {
     let bram = desk.watch_for("That explains a lot.");
 
     // Space goes on once the keyboard is out of the field. That Bram's line is read shows in Table
-    // Talk, which has no line before that.
+    // Talk, where a line stands only once it has been read.
     desk.click(&bram, "so far", 1);
     desk.keys(&["space"]);
     let read = desk.after(&bram);
