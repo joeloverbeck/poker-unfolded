@@ -2,9 +2,9 @@
 //!
 //! The still's "Leave after this hand" pill says that the owner means to go once the hand is
 //! over, and a second press takes it back. Once the hand is over, in an evening a moment later, it
-//! reads "Leave" and closes the window. Unless the owner said they would leave, "Play again" deals the same staged hand afresh,
-//! from the opening stacks and blinds, with nothing carried over. In an evening "Deal hand 2" takes
-//! its place, or "Buy in for 200" when the owner has no chips left.
+//! reads "Leave" and closes the window. Unless the owner said they would leave, "Play again" deals
+//! the same staged hand afresh, from the opening stacks and blinds, with nothing carried over. In
+//! an evening "Deal hand 2" takes its place, or "Buy in for 200" when the owner has no chips left.
 
 use crate::art::{self, GOLD, GREY_LILAC, NAVY, WHITE};
 use crate::paint::{Parent, at, centred, glass, placed, set, shape};

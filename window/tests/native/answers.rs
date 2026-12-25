@@ -77,13 +77,13 @@ pub fn reply(question: &Question, plays: impl Fn(&View) -> Action) -> Reply {
     }
 }
 
-/// Raises everything, or calls where that is closed.
+/// Raises everything, or checks or calls where that is closed.
 pub fn most(view: &View) -> Action {
     match view.choices.as_ref().expect("a decision").raise {
         Choice::Offered(sizes) => Action::Raise {
             to: sizes.most.total,
         },
-        Choice::Closed(_) => Action::Call,
+        Choice::Closed(_) => calls(view),
     }
 }
 

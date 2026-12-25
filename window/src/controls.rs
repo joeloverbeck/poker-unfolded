@@ -77,8 +77,8 @@ fn situation(table: &Table) -> String {
         (None, Some(Afterwards::BuyIn { .. })) => {
             "You have no chips left. Buy in again or leave, at the top right.".to_owned()
         }
-        // Something is still to come on show, or has just come: how the hand ended, or what a member
-        // or the owner did after it.
+        // Something is still to come on show, or has just come: how the hand ended, or what
+        // a member or the owner did after it.
         (None, None) => "The hand is over.".to_owned(),
     }
 }

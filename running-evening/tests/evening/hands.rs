@@ -75,8 +75,7 @@ fn an_evening_can_be_replayed_from_its_seeds() {
         let (mut now, mut shown) = (seconds(0.0), Vec::new());
         for hand in 1..=5 {
             shown.extend(to_the_end(&mut evening, &mut seats, &mut now, varies));
-            let _ = evening.choose(hand, BetweenHands::Rebuy);
-            assert!(evening.deal(Seed::recorded(u64::from(hand))));
+            assert!(evening.deal(Seed::recorded(hand)));
         }
         shown
     };
