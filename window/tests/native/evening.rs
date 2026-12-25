@@ -113,8 +113,8 @@ pub fn the_worked_hand_plays_by_itself(desk: &mut Desk) {
 }
 
 /// Issue #86: "While Help is open, while the owner looks back and while the table is paused, an
-/// arriving answer is neither lost nor shown, and nobody after it is asked." Each member takes six
-/// seconds, and each time the table is out of reach for longer.
+/// arriving answer is neither lost nor shown, and nobody after it is asked." Each member takes
+/// twelve seconds, and each time the table is out of reach for longer.
 pub fn nothing_is_pulled_away(desk: &mut Desk) {
     let ways = [
         ("Calla decides", "Calla calls 2.", "help", "close help"),
@@ -124,7 +124,7 @@ pub fn nothing_is_pulled_away(desk: &mut Desk) {
         let before = desk.watch_for(decides);
         let typed = desk.type_into(&before, "reply", "Take your");
         let gone = desk.press(&typed, away);
-        std::thread::sleep(Duration::from_secs(7));
+        std::thread::sleep(Duration::from_secs(13));
         let still = desk.look();
         assert!(still.frame == gone.frame, "nothing moves behind {away:?}");
         desk.press(&still, back);
@@ -136,7 +136,7 @@ pub fn nothing_is_pulled_away(desk: &mut Desk) {
     let bram = desk.watch_for("Bram decides");
     let back = desk.press(&bram, "look back");
     back.expect("LOOKING BACK");
-    std::thread::sleep(Duration::from_secs(7));
+    std::thread::sleep(Duration::from_secs(13));
     assert!(desk.look().frame == back.frame, "nothing moves meanwhile");
     desk.press(&back, "back to now");
     let flop = desk.watch_for("The flop: ");

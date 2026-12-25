@@ -129,7 +129,7 @@ fn all_go_home(view: &View) -> Option<Afterwards> {
 
 /// Checks and calls, but gives the test time to do something first.
 fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
-    vec![(Duration::from_secs(6), reply(question, calls))]
+    vec![(Duration::from_secs(12), reply(question, calls))]
 }
 
 /// Calla asks for more chips than she has, three times. Much later she calls after all, and says
