@@ -230,7 +230,7 @@ for kind in dependencies dev-dependencies; do
     printf '\n[%s.bevy]\npath = "../bevy"\n' "$kind" >> "$checkout/words/Cargo.toml"
     (cd -- "$checkout" && cargo tree --offline --package poker-words > /dev/null 2>&1)
     expect_check "window's sentences with Bevy in their $kind" 1 \
-        "the window's sentences are built or tested from more than the game and the staged hand"
+        "the window's sentences are built or tested from more than the game, the staged hand and the running evening"
     git -C "$checkout" checkout --quiet -- words/Cargo.toml Cargo.lock
 done
 printf '\n[dev-dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/staged-hand/Cargo.toml"
