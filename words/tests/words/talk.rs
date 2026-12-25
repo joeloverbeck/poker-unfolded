@@ -65,7 +65,7 @@ fn every_face_has_its_own_word() {
 /// `art/rounds/01-table`: a balloon shows "one sentence at a time with a count of the sentences".
 #[test]
 fn a_line_is_parted_into_its_sentences() {
-    let lines: [&[&str]; 7] = [
+    let lines: [&[&str]; 9] = [
         &["Fine."],
         &["no stop at the end"],
         &["Not this one.", "I have a bad knee and a good memory."],
@@ -83,6 +83,9 @@ fn a_line_is_parted_into_its_sentences() {
             "7 more?",
         ],
         &["One.", "Two.", "\u{c9}t\u{e9}.", "Four."],
+        // A title is one behind a mark that opens something, too.
+        &["(Mr. Bean) sat down.", "He asked: \u{201c}Dr. Six?\u{201d}"],
+        &["\u{ab}[St. Elmo] never lost.\u{bb}", "'Mrs. Six did.'"],
     ];
     for sentences in lines {
         assert_eq!(words::sentences(&sentences.join(" ")), sentences);
