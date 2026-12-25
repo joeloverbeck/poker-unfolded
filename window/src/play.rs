@@ -122,8 +122,10 @@ pub struct Reading {
     /// The number of a spoken line, and which of its sentences is on show at the table. Any other
     /// line is at its first.
     sentence: (u32, usize),
-    /// How far these words of a spoken line are scrolled. Any others are at their top.
-    line: (Shown, f32),
+    /// How far a spoken line is scrolled where the whole of it stands, as on the sheet, and how far
+    /// one of its sentences at the table. Any others are at their top.
+    whole_line: (Shown, f32),
+    one_sentence: (Shown, f32),
 }
 
 impl Reading {
@@ -137,13 +139,8 @@ impl Reading {
         talk: THE_END,
         talk_on_the_sheet: THE_END,
         sentence: (0, 0),
-        line: (
-            Shown {
-                line: 0,
-                sentence: None,
-            },
-            0.0,
-        ),
+        whole_line: (Shown::NOTHING, 0.0),
+        one_sentence: (Shown::NOTHING, 0.0),
     };
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -153,8 +150,13 @@ impl Reading {
             LongText::Result => self.result,
             LongText::Talk => self.talk,
             LongText::TalkOnTheSheet => self.talk_on_the_sheet,
-            LongText::Line(shown) if shown == self.line.0 => self.line.1,
-            LongText::Line(_) => 0.0,
+            LongText::Line(shown) => {
+                let (scrolled, place) = match shown.sentence {
+                    None => self.whole_line,
+                    Some(_) => self.one_sentence,
+                };
+                if scrolled == shown { place } else { 0.0 }
+            }
         }
     }
 
@@ -166,8 +168,12 @@ impl Reading {
             LongText::Talk => &mut self.talk,
             LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
             LongText::Line(shown) => {
-                self.line.0 = shown;
-                &mut self.line.1
+                let line = match shown.sentence {
+                    None => &mut self.whole_line,
+                    Some(_) => &mut self.one_sentence,
+                };
+                line.0 = shown;
+                &mut line.1
             }
         }
     }
@@ -180,6 +186,14 @@ impl Reading {
 pub struct Shown {
     pub line: u32,
     pub sentence: Option<usize>,
+}
+
+impl Shown {
+    /// The default, for a constant.
+    const NOTHING: Shown = Shown {
+        line: 0,
+        sentence: None,
+    };
 }
 
 /// Past the end of any history or talk. The layout brings it back to the end, and keeps it there
@@ -914,10 +928,10 @@ impl Table {
     /// first example. The talk goes on from hand to hand, so its place stays.
     fn shown_afresh(&mut self) {
         self.help = Help::of(self.view());
-        let Reading { talk, line, .. } = self.reading;
         self.reading = Reading {
-            talk,
-            line,
+            talk: self.reading.talk,
+            whole_line: self.reading.whole_line,
+            one_sentence: self.reading.one_sentence,
             ..Reading::AFRESH
         };
     }

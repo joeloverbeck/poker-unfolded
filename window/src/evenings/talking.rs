@@ -662,6 +662,35 @@ fn back_returns_to_where_the_owner_was_reading() {
     assert_eq!(places(&mut hand), read);
 }
 
+/// The sheet shows a whole line and the balloon one sentence of it, and each scrolls by itself.
+/// What the owner scrolls in the one changes nothing in the other.
+#[test]
+fn the_line_on_the_sheet_and_its_sentence_keep_their_own_places() {
+    let says: Says = |question| {
+        let long = "Seven wide women waited while Willem won, and nobody said a word to them, ";
+        let words = format!("Listen. {long}{long}until it rained.");
+        (question.asks == Asks::Speak).then(|| line(To::Table, &words))
+    };
+    let mut hand = who_say(says);
+    hand.goes_to_the_sheet();
+    hand.listen();
+    hand.turn_the_wheel("line", 1.0);
+    let sheet = hand.scrolled("line");
+    assert!(sheet > 0.0);
+    hand.presses(Press::ToTheTable { after: 1 });
+    hand.read();
+    assert_eq!(hand.scrolled("line"), 0.0, "the sentence begins at its top");
+    hand.turn_the_wheel("line", 20.0);
+    let table = hand.scrolled("line");
+    assert!(table > 0.0 && table != sheet);
+    for _ in 0..2 {
+        hand.presses(Press::ToTheSheet { after: 1 });
+        assert_eq!(hand.scrolled("line"), sheet);
+        hand.presses(Press::ToTheTable { after: 1 });
+        assert_eq!(hand.scrolled("line"), table);
+    }
+}
+
 /// Issue #88: "'Deal' is open throughout, and somebody who is only looking for something to say
 /// doesn't hold it up." So it is with a line that nobody has read.
 #[test]

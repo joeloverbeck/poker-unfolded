@@ -545,7 +545,12 @@ said() {
         --fault 'Table Talk does not follow its end'
             --edit "$s" 'let at_the_end = column.which.grows() && place.y >= paint::hidden(node);' 'let at_the_end = column.which.grows() && place.y > paint::hidden(node);'
         --fault 'a line begins where the last one was left'
-            --edit "$p" 'LongText::Line(shown) if shown == self.line.0 => self.line.1,' 'LongText::Line(shown) if shown.line >= self.line.0.line => self.line.1,'
+            --edit "$p" 'if scrolled == shown { place } else { 0.0 }' 'if shown.line >= scrolled.line { place } else { 0.0 }'
+        --fault 'the balloon and the sheet share one place'
+            --edit "$p" '                    None => self.whole_line,
+                    Some(_) => self.one_sentence,' '                    None | Some(_) => self.one_sentence,'
+            --edit "$p" '                    None => &mut self.whole_line,
+                    Some(_) => &mut self.one_sentence,' '                    None | Some(_) => &mut self.one_sentence,'
         --fault 'whoever looks for words is not marked'
             --edit "$h" 'let waited_for = table.waits_for().or(looks);' 'let waited_for = table.waits_for().or(looks.filter(|_| false));'
         --fault 'somebody decides before the talk is over'
