@@ -35,9 +35,14 @@ fn face(expression: Expression) -> &'static str {
     }
 }
 
-/// While somebody looks for something to say.
-pub fn looks_for_words(name: &str) -> String {
-    format!("{name} is thinking of an answer\u{2026}")
+/// While somebody looks for something to say. They have an `answer` to find if they were spoken to.
+pub fn looks_for_words(name: &str, answer: bool) -> String {
+    let what = if answer {
+        "an answer"
+    } else {
+        "something to say"
+    };
+    format!("{name} is thinking of {what}\u{2026}")
 }
 
 /// While the line of this member is on show and not read.

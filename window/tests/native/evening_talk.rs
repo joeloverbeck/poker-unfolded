@@ -119,12 +119,11 @@ pub fn talking_and_dealing_on_the_sheet(desk: &mut Desk) {
     sheet
         .expect("TABLE TALK")
         .expect("Hand 1 ended")
-        .expect("Bram is thinking of an answer\u{2026}")
+        .expect("Bram is thinking of something to say\u{2026}")
         .expect("THINKING");
     desk.keep(&sheet, "somebody-looks-for-words-on-the-sheet");
     let bram = desk.watch_for("Three sixes. Nobody respects the six.");
-    bram.expect_no("is thinking of an answer")
-        .expect("everyone is ready");
+    bram.expect_no("is thinking of").expect("everyone is ready");
     assert!(bram.words_in("line on show").contains("smug"));
     desk.keep(&bram, "a-line-on-the-sheet");
 
@@ -142,11 +141,11 @@ pub fn talking_and_dealing_on_the_sheet(desk: &mut Desk) {
     in_table_talk(&read, "I had almost forgotten them.");
 
     // Dorn is still looking for something to say, and the hand starts at once.
-    read.expect("Dorn is thinking of an answer\u{2026}");
+    read.expect("Dorn is thinking of something to say\u{2026}");
     let second = desk.go(&read, "deal");
     second
         .expect("Blinds 1 / 2 \u{b7} Hand 2")
-        .expect_no("is thinking of an answer");
+        .expect_no("is thinking of");
     in_table_talk(&second, "I had almost forgotten them.");
     desk.keep(&second, "dealt-during-the-talk");
 }

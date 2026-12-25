@@ -14,7 +14,7 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
+use running_evening::{RunningEvening, Said, Seats, State, To, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::scrolling::LongText;
@@ -429,11 +429,14 @@ impl Table {
         evening?.unread()
     }
 
-    /// The member who looks for something to say, and how the window calls them.
+    /// The member who looks for something to say, and what the window says of them.
     pub fn looks_for_words(&self) -> Option<(Seat, String)> {
-        let evening = self.evening().filter(|_| self.looking_back.is_none());
-        let seat = evening?.looks_for_words()?;
-        Some((seat, self.names().remove(&seat)?))
+        let evening = self.evening().filter(|_| self.looking_back.is_none())?;
+        let seat = evening.looks_for_words()?;
+        let name = self.names().remove(&seat)?;
+        let spoken_to = |it: &Said| it.by == YOU || it.to == To::Member(seat);
+        let answer = evening.said().last().is_some_and(spoken_to);
+        Some((seat, words::looks_for_words(&name, answer)))
     }
 
     /// Whether play stops for the talk, and nobody is asked to decide anything before it goes on.

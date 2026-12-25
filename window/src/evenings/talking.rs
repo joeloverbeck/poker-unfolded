@@ -154,7 +154,7 @@ fn whoever_looks_for_an_answer_is_seen() {
     }
     hand.listen();
     assert!(hand.quotes("Is she always like this?") && hand.says("sly, to you"));
-    assert!(!hand.says("is thinking of an answer"));
+    assert!(!hand.says("is thinking of"));
     assert_eq!(hand.position(), there);
 }
 
@@ -360,15 +360,16 @@ fn the_sheet_has_the_talk() {
     assert!(hand.says("TABLE TALK") && hand.talk_has("Hand 1 ended"));
     assert!(hand.says("Say something to the table"));
     // Bram has won, so his chips changed most.
-    assert!(hand.says("Bram is thinking of an answer\u{2026}") && hand.talk_has("THINKING"));
+    assert!(hand.says("Bram is thinking of something to say\u{2026}"));
+    assert!(hand.talk_has("THINKING"));
     hand.can_all_be_read();
     hand.listen();
     assert!(hand.quotes("Sixes!") && hand.talk_has("sly"));
-    assert!(!hand.says("is thinking of an answer") && !hand.talk_has("THINKING"));
+    assert!(!hand.says("is thinking of") && !hand.talk_has("THINKING"));
     hand.can_all_be_read();
     hand.read();
     assert!(hand.talk_has("Sixes!") && !hand.quotes("Sixes!"));
-    assert!(hand.says("Calla is thinking of an answer\u{2026}"));
+    assert!(hand.says("Calla is thinking of something to say\u{2026}"));
     // Space does the same, and so does a reply.
     hand.listen();
     hand.keys(" ");
@@ -425,6 +426,24 @@ fn the_talk_on_the_sheet_keeps_its_place() {
         hand.read();
         assert_eq!(hand.scrolled("table talk"), read);
     }
+}
+
+/// Direction M: what was said while the hand was played stands above the line that says it ended,
+/// and what was said since below it.
+#[test]
+fn the_end_of_the_hand_parts_the_talk() {
+    let mut hand = who_say(chatter);
+    hand.goes_to_the_sheet();
+    let before = hand.table().evening().unwrap().said().len();
+    hand.listen();
+    hand.read();
+    let lines = hand.lines_in("table talk");
+    let is_said = |line: &&String| line.starts_with("This is what I say");
+    let ended = lines.iter().position(|line| line == "Hand 1 ended");
+    let ended = ended.expect("the end of the hand");
+    let above = lines[..ended].iter().filter(is_said).count();
+    let below = lines[ended..].iter().filter(is_said).count();
+    assert_eq!((above, below), (before, 1), "{lines:#?}");
 }
 
 /// The longest line on the sheet, which scrolls in its box there.

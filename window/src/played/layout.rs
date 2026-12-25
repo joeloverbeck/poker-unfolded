@@ -139,6 +139,30 @@ impl Played {
 }
 
 impl Played {
+    /// Every line of words in a column on show, from its top down, scrolled out of sight or not.
+    pub fn lines_in(&mut self, column: &str) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut columns = world.query::<(Entity, &Control, &Node)>();
+        let that_scrolls = columns.iter(world).find(|(_, control, node)| {
+            control.0 == column && node.overflow.y == OverflowAxis::Scroll
+        });
+        let column = that_scrolls.expect("a column that scrolls").0;
+        let texts = world.query::<(Entity, &Text, &UiGlobalTransform)>();
+        let parents = world.query::<&ChildOf>();
+        let world = &*world;
+        let lies_in = |text: Entity| {
+            let up = |it: &Entity| parents.get_manual(world, *it).ok().map(|parent| parent.0);
+            std::iter::successors(Some(text), up).any(|it| it == column)
+        };
+        let lines = texts.iter_manual(world);
+        let lines = lines.filter(|(text, ..)| lies_in(*text));
+        let mut lines: Vec<_> = lines
+            .map(|(_, text, place)| (place.translation.y, text.0.clone()))
+            .collect();
+        lines.sort_by(|one, other| one.0.total_cmp(&other.0));
+        lines.into_iter().map(|(_, words)| words).collect()
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();

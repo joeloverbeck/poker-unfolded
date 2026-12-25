@@ -10,6 +10,7 @@
 #   talk      who may speak, when and for how long, and what may be said; a minute
 #   words     who won, and who has dozed off; half a minute
 #   window    what an evening shows, and what a press does; 10 minutes
+#   said      what the window shows of the talk, and what it takes for a reply; 6 minutes
 #   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
@@ -19,7 +20,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|waking...' >&2; exit 2; }
+usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|said|waking...' >&2; exit 2; }
 
 # plant LIST COMMAND: plants the faults in `faults`. A faulted program can run away, so its scope
 # has no swap and no MemoryHigh, and the kernel ends that program alone.
@@ -291,6 +292,10 @@ words() {
             --edit "$w" '    lines(view, true)' '    lines(view, false)'
         --fault 'whoever has left is not known any more'
             --edit words/src/lib.rs '    view.members.get(&seat).or(view.departed.get(&seat))' '    view.members.get(&seat)'
+        --fault 'nobody is told whom a line is for'
+            --edit words/src/talk.rs 'To::Member(YOU) => Some("to you".to_owned()),' 'To::Member(YOU) => None,'
+        --fault 'a line comes without its face'
+            --edit words/src/talk.rs 'let face = said.expression.map(|it| face(it).to_owned());' 'let face = said.expression.filter(|_| said.number > 1).map(|it| face(it).to_owned());'
         --fault 'the wrong member is waited for'
             --edit "$h" '        "Play waits for {}, and nobody answers for them.",
         who(view, seat)' '        "Play waits for {}, and nobody answers for them.",
@@ -392,8 +397,6 @@ window() {
             --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && !self.hand_is_over()'
         --fault 'a press for a sheet that is not there yet counts'
             --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && after != self.live_view().moment.hand'
-        --fault 'the reply field stays when the sheet comes'
-            --edit window/src/keys.rs 'let away = table.looking_back().is_some() || table.at_the_sheet();' 'let away = table.looking_back().is_some();'
         --fault 'whoever has left still sits there'
             --edit "$t" '            && !table.has_left(seat)
 ' ''
@@ -421,6 +424,67 @@ window() {
     plant window timeout 200 cargo test --locked --release --package poker-window --lib evenings
 }
 
+said() {
+    local p=window/src/play.rs k=window/src/keys.rs s=window/src/scrolling.rs
+    local h=window/src/table.rs t=window/src/talk.rs b=window/src/between_hands.rs
+    local a=window/src/table_talk.rs
+    faults=(
+        --fault 'a line alone is not drawn'
+            --edit "$p" 'let talk = (evening.said().len(), unread, evening.looks_for_words());' 'let talk = unread.min(Some(0));'
+        --fault 'a line on show waits when it was said later than that'
+            --edit "$p" '    pub fn unread(&self) -> Option<&Said> {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());' '    pub fn unread(&self) -> Option<&Said> {
+        let evening = self.evening();'
+        --fault 'Space reads nothing'
+            --edit "$k" '            talk::read(&mut table, &mut talk, seen);' '            let _ = seen;'
+        --fault 'Space reads a line under Help'
+            --edit "$k" 'let in_reach = !table.frozen() && !field' 'let in_reach = !field'
+        --fault 'Next reads nothing'
+            --edit "$p" '            it.evening.read(line);' '            let _ = (it, line);'
+        --fault 'a reply reads a line that came meanwhile'
+            --edit "$t" 'true => table.say(words, Some(began_at)),' 'true => {
+            let now = table.unread().map(|line| line.number.max(began_at));
+            table.say(words, now)
+        }'
+        --fault 'a reply reads nothing'
+            --edit "$t" 'true => table.say(words, Some(began_at)),' 'true => table.say(words, Some(began_at).filter(|_| false)),'
+        --fault 'nobody is told why their words were not said'
+            --edit "$k" 'talk.not_said = Some((writing.words.clone(), poker_words::not_said(why)));' 'let _ = why;'
+        --fault 'words that were not said are gone'
+            --edit "$k" '                Err(why) => {' '                Err(why) => {
+                    field.editor_mut().set_text("");'
+        --fault 'the reason stays when the words change'
+            --edit "$k" '            talk.not_said = None;
+' ''
+        --fault 'Table Talk goes to its end'
+            --edit "$s" 'let at_the_end = column.which.grows() && place.y >= paint::hidden(node);' 'let _ = node;
+                let at_the_end = column.which.grows();'
+        --fault 'Table Talk does not follow its end'
+            --edit "$s" 'let at_the_end = column.which.grows() && place.y >= paint::hidden(node);' 'let at_the_end = column.which.grows() && place.y > paint::hidden(node);'
+        --fault 'a line begins where the last one was left'
+            --edit "$p" 'LongText::Line(number) if number == self.line.0 => self.line.1,' 'LongText::Line(number) if number >= self.line.0 => self.line.1,'
+        --fault 'whoever looks for words is not marked'
+            --edit "$h" 'let waited_for = table.waits_for().or(looks);' 'let waited_for = table.waits_for().or(looks.filter(|_| false));'
+        --fault 'somebody decides before the talk is over'
+            --edit "$h" 'let deciding = is_next && !table.stops_for_the_talk();' 'let deciding = is_next;'
+        --fault 'a line is read before the owner has read it'
+            --edit "$a" 'Some(said.number) != unread;' 'said.number > 0 || unread.is_none();'
+        --fault 'the end of the hand stands in the wrong place'
+            --edit "$a" 'since.is_some_and(|first| said.number >= first)' 'since.is_some_and(|first| said.number > first)'
+        --fault 'whoever looks for words is not marked on the sheet'
+            --edit "$b" '        _ if looks_for_words => state(row, "THINKING", FOLDED),
+' ''
+        --fault 'the sheet has no field'
+            --edit "$k" 'true => Place::Sheet,' 'true => Place::Nowhere,'
+        --fault 'the field stays when the evening is over'
+            --edit "$k" 'table.looking_back().is_some() || table.has_ended() => Place::Nowhere,' 'table.looking_back().is_some() => Place::Nowhere,'
+        --fault 'a letter that the typeface has not may be said'
+            --edit running-evening/src/talk.rs "('\u{20}', '\u{7e}')" "('\u{20}', '\u{7f}')"
+    )
+    plant said timeout 200 cargo test --locked --release --package poker-window --lib -- \
+        evenings::talking art::tests
+}
+
 waking() {
     local b=window/src/by_itself.rs
     faults=(
@@ -437,7 +501,7 @@ waking() {
 
 (($# > 0)) || usage
 for list in "$@"; do
-    [[ $list =~ ^(evening|talk|words|window|waking)$ ]] || usage
+    [[ $list =~ ^(evening|talk|words|window|said|waking)$ ]] || usage
 done
 # A fault of one list can reach the tests of another, so one run plants at a time.
 mkdir -p target/faults

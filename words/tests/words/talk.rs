@@ -42,7 +42,10 @@ fn a_line_has_a_face_and_a_listener() {
 #[test]
 fn whoever_the_talk_waits_for_is_named() {
     let thinking = "Calla is thinking of an answer\u{2026}";
-    assert_eq!(words::looks_for_words("Calla"), thinking);
+    assert_eq!(words::looks_for_words("Calla", true), thinking);
+    // Nobody has asked them anything.
+    let thinking = "Calla is thinking of something to say\u{2026}";
+    assert_eq!(words::looks_for_words("Calla", false), thinking);
     assert!(words::line_waits("Calla").contains("Calla"));
 }
 

@@ -10,6 +10,10 @@
 //! A member is asked a [`Question`] and gives one [`Answer`]. Whoever plays the members stands
 //! behind [`Seats`], and nothing here can tell what they are. The game judges every action alike.
 //!
+//! A [`Line`] can come with an answer. Play stops at it until the owner has read it, and whoever it
+//! is said to may answer it. How much is said before play goes on is decided here too. Words change
+//! nothing else, and nobody judges what they mean.
+//!
 //! It reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
 //! [`RunningEvening::due`] says when to call it next.
 

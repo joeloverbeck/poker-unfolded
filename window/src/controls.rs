@@ -261,8 +261,8 @@ fn the_talk(table: &Table) -> Option<(String, &'static str)> {
             "Play goes on once you have read it.",
         ));
     }
-    let (_, name) = table.looks_for_words()?;
-    Some((say::looks_for_words(&name), "Play goes on by itself."))
+    let (_, thinking) = table.looks_for_words()?;
+    Some((thinking, "Play goes on by itself."))
 }
 
 /// Under the buttons while the owner looks back at an earlier moment.

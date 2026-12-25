@@ -55,8 +55,7 @@ fn all_read(table: &Table, talk: &Talk) -> Vec<Read> {
 fn beside_the_heading(parent: &mut Parent, table: &Table, talk: &Talk, x: f32, y: f32, size: f32) {
     if let Some((_, why)) = &talk.not_said {
         words(parent, x, y, set(size, 700, CORAL_WORDS), &**why);
-    } else if let Some((_, name)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
-        let thinking = say::looks_for_words(&name);
+    } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
         words(parent, x, y, set(size, 600, GREY_LILAC), thinking);
     }
 }
@@ -187,10 +186,10 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     }
     if let Some(line) = talk::on_show(table, talk) {
         shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
-    } else if let Some((_, name)) = table.looks_for_words() {
+    } else if let Some((_, thinking)) = table.looks_for_words() {
         let set = set(32.0, 600, GREY_LILAC);
         shows_to -= set.line;
-        words(sheet, WORDS.0, shows_to, set, say::looks_for_words(&name));
+        words(sheet, WORDS.0, shows_to, set, thinking);
         shows_to -= 12.0;
     }
 

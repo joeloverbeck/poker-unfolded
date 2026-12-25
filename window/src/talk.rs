@@ -343,8 +343,8 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                 ..=60 => (set(46.0, 800, NAVY).line(60.0), 470.0),
                 _ => (set(36.0, 800, NAVY).line(46.0), 530.0),
             };
-            let shows = (left + 48.0, 72.0, wraps, 184.0);
-            let bar = (left + 590.0, 76.0, 12.0, 176.0);
+            let shows = (left + 48.0, 66.0, wraps, 184.0);
+            let bar = (left + 590.0, 70.0, 12.0, 176.0);
             let which = LongText::Line(line.number);
             scrolling::column(balloon, table, which, shows, bar, |column| {
                 quoted(column, set_, &line.words);
