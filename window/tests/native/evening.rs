@@ -278,7 +278,7 @@ fn the_scripted_evening_says_what_it_is() {
     let mut desk = Desk::open_scripted("the_scripted_evening_says_what_it_is", STILLS);
     let opening = desk.look();
     opening.expect("Scripted members");
-    opening.expect("Bram, Calla and Dorn play by a script, and nobody speaks");
+    opening.expect("Bram, Calla and Dorn play and talk by a script");
     assert_eq!(opening.control("continue"), None);
     let big_blind = desk.watch_for("the big blind, 2.");
     // Each takes four to fourteen seconds, or the owner decides at once.

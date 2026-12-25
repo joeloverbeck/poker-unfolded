@@ -284,6 +284,31 @@ fn a_member_can_leave_with_their_words() {
     assert_eq!(evening.view().members.len(), 3);
 }
 
+/// The mark can still be set while the end of the hand is on show. By then B looks for words, and
+/// the owner does not wait for them.
+#[test]
+fn the_owner_leaves_while_somebody_looks_for_words() {
+    let mut evening = dealt(won_by(Seat::B));
+    let mut seats = Scripted::new(60.0, calls);
+    let mut now = seconds(0.0);
+    while evening.looks_for_words().is_none() {
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.looks_for_words().is_some() || evening.waits_for() == WaitsFor::YourDecision
+        });
+        if evening.waits_for() == WaitsFor::YourDecision {
+            act(&mut evening, calls);
+        }
+    }
+    let open = seats.last().number;
+    assert!(evening.leave_after(1, true));
+    for _ in 0..2 {
+        now += seconds(2.0);
+        evening.pass(now, &mut seats);
+    }
+    assert!(evening.ending().is_some());
+    assert_eq!(seats.withdrawn, [open]);
+}
+
 /// If the owner goes home after the hand, nobody is asked for a word before they do.
 #[test]
 fn nobody_is_asked_when_the_owner_leaves() {
@@ -293,4 +318,62 @@ fn nobody_is_asked_when_the_owner_leaves() {
     to_the_end(&mut evening, &mut seats, &mut seconds(0.0), calls);
     assert!(evening.ending().is_some());
     assert!(seats.asked.iter().all(|it| it.asks != Asks::Speak));
+}
+
+/// The last of the others goes home with a word for the owner. That ends the evening, and what
+/// they said is still heard. "It never expires."
+#[test]
+fn the_last_words_of_an_evening_are_heard() {
+    let says: Says = |question| then(question, line(To::Member(Seat::A)));
+    let plays: Plays = |view| match &view.choices {
+        None => Reply::BetweenHands(BetweenHands::Leave),
+        _ => all_in(view),
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::A), plays, says);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        if let Some(line) = evening.unread() {
+            assert_ne!(line.by, Seat::D, "nothing is left to go on with");
+        }
+        evening.ending().is_some() || evening.unread().is_some()
+    });
+    while evening.ending().is_none() {
+        let line = evening.unread().expect("a farewell").number;
+        evening.read(line);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.ending().is_some() || evening.unread().is_some()
+        });
+    }
+    let heard: Vec<_> = evening.said().iter().map(|it| it.by).collect();
+    assert_eq!(heard, [Seat::B, Seat::C, Seat::D]);
+    assert_eq!(evening.unread(), None);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.said().len(), 3);
+}
+
+/// What was said since the last pot was awarded, which the sheet sets apart from the rest.
+#[test]
+fn what_is_said_after_a_hand_is_known_from_the_rest() {
+    let says: Says = |question| match question.asks {
+        Asks::Decide(_) => (question.number == 1).then(|| line(To::Table))?,
+        _ => line(To::Table),
+    };
+    let mut evening = dealt(won_by(Seat::B));
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = says;
+    let mut now = seconds(0.0);
+    for _ in 0..1200 {
+        evening.pass(now, &mut seats);
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+        }
+        if evening.waits_for() == WaitsFor::YourDecision {
+            assert_eq!(evening.said_after_the_hand(), []);
+            act(&mut evening, calls);
+        }
+        now += seconds(0.1);
+    }
+    assert_eq!(evening.said().len(), 4);
+    assert_eq!(evening.said_after_the_hand(), &evening.said()[1..]);
+    assert!(evening.deal(1, Seed::recorded(1)));
+    assert_eq!(evening.said_after_the_hand(), []);
 }

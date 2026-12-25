@@ -50,6 +50,8 @@ pub struct RunningEvening {
     coming: Option<Coming>,
     /// Everything that has been said this evening, in the order it was heard.
     said: Vec<Said>,
+    /// How many of those lines came before the hand on show was settled, once it is.
+    said_before: usize,
     /// The number of the line that the owner has not read yet. There is never a second.
     unread: Option<u32>,
     floor: Floor,
@@ -144,6 +146,7 @@ impl RunningEvening {
             meant: BTreeMap::new(),
             coming: None,
             said: Vec::new(),
+            said_before: 0,
             unread: None,
             floor: Floor::default(),
             withdrawn: Vec::new(),
@@ -234,6 +237,15 @@ impl RunningEvening {
                 seats.refuse(&answer, why, self.now);
             }
         }
+        // The last to go home ends the evening with that. Their words are heard, and there is
+        // nothing left to go on with.
+        if self.evening.is_over()
+            && !self.left
+            && let Some(last) = self.coming.take()
+        {
+            self.hear(last);
+            self.unread = None;
+        }
         // Whoever finds nothing to say in all that time has said nothing.
         if self.speaks() == Some(State::DozedOff) {
             self.withdraw();
@@ -256,7 +268,7 @@ impl RunningEvening {
         if self.unread.is_some() {
             return;
         }
-        if self.looks_for_words().is_none() {
+        if self.leaving || self.looks_for_words().is_none() {
             self.go_on_after_the_hand();
         }
         if self.open.is_none()
@@ -301,6 +313,14 @@ impl RunningEvening {
     /// Everything that has been said this evening, in the order it was heard.
     pub fn said(&self) -> &[Said] {
         &self.said
+    }
+
+    /// What has been said since the hand on show was settled. It is empty until then.
+    pub fn said_after_the_hand(&self) -> &[Said] {
+        match self.view.settlement {
+            Some(_) => &self.said[self.said_before..],
+            None => &[],
+        }
     }
 
     /// The line on show that the owner has not read yet.
@@ -578,6 +598,7 @@ impl RunningEvening {
         if settles {
             let order = self.chances();
             self.floor.opens_after_a_hand(order);
+            self.said_before = self.said.len();
         }
         if let Some(coming) = self.coming.take() {
             self.hear(coming);

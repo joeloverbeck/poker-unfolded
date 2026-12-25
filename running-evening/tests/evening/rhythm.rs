@@ -227,14 +227,19 @@ fn an_action_after_a_long_think_stays_as_long_as_any_other() {
 /// goes on from every line at once and lets everybody finish.
 #[test]
 fn waking_only_when_something_is_due_misses_nothing() {
-    for (says, lines) in [((|_| None) as Says, 0), (everybody_always_talks, 60)] {
-        waking_misses_nothing(says, lines);
+    // The quickest answer before what is on show has had its time.
+    for (wait, says, lines) in [
+        (4.0, (|_| None) as Says, 0),
+        (4.0, everybody_always_talks, 60),
+        (0.3, everybody_always_talks, 60),
+    ] {
+        waking_misses_nothing(wait, says, lines);
     }
 }
 
-fn waking_misses_nothing(says: Says, lines: usize) {
+fn waking_misses_nothing(wait: f32, says: Says, lines: usize) {
     let play = |step: &dyn Fn(&RunningEvening, &Scripted, Duration) -> Duration| {
-        let (mut evening, mut seats) = (evening(Seat::B, 5), Scripted::new(4.0, varies));
+        let (mut evening, mut seats) = (evening(Seat::B, 5), Scripted::new(wait, varies));
         seats.means = |_| Some(Afterwards::TopUp);
         seats.says = says;
         let (mut now, mut shown) = (seconds(0.0), Vec::new());

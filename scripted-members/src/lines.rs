@@ -1,0 +1,343 @@
+//! What the scripted members say. The lines were written for this and are nobody's voice.
+//!
+//! What a member says follows from what was done and said in public, and from chance. Their cards
+//! have no part in it.
+
+use poker_unfolded::{Action, Seat};
+use running_evening::{Asks, Expression, Line, Question, Reply, Said, To};
+
+use Expression::{
+    Amused, Annoyed, AtEase, Bored, Flustered, Furious, Laughing, Sad, Sincere, Sly, Smug,
+    Surprised, Worried,
+};
+
+/// Where the owner sits.
+const OWNER: Seat = Seat::A;
+
+/// Words and the face that goes with them. `{}` stands for the name of whoever they are said to.
+type Written = (&'static str, Expression);
+
+/// One member's lines. They take the next one of a kind each time and begin again at the end.
+struct Lines {
+    /// With an action that puts chips in.
+    paying: [Written; 5],
+    /// With a check or a fold.
+    holding_back: [Written; 5],
+    /// To another member, with any action.
+    needling: [Written; 4],
+    /// To the owner, with any action.
+    to_you: [Written; 2],
+    /// To whoever spoke to them.
+    replies: [Written; 5],
+    /// To the owner, who has said something.
+    replies_to_you: [Written; 4],
+    /// Once a hand is over.
+    afterwards: [Written; 5],
+}
+
+const BRAM: Lines = Lines {
+    paying: [
+        ("In for a penny. The pound can wait outside.", AtEase),
+        (
+            "My brother-in-law plays like this. He rents his house now.",
+            Amused,
+        ),
+        ("There. That should wake somebody.", Sly),
+        ("I had plans for those chips. They were bad plans.", Smug),
+        ("My hand moved before I did.", Surprised),
+    ],
+    holding_back: [
+        ("I'll sit here and look dangerous.", AtEase),
+        (
+            "Not this one. I have a bad knee and a good memory.",
+            Sincere,
+        ),
+        ("Wake me when it gets interesting.", Bored),
+        ("I know when I'm not wanted.", Sad),
+        ("Pretend I said something clever.", Amused),
+    ],
+    needling: [
+        (
+            "{}, you've looked at those three times. They won't change.",
+            Sly,
+        ),
+        (
+            "Is that your thinking face, {}, or did supper disagree with you?",
+            Laughing,
+        ),
+        ("{}, whatever you're planning, plan it faster.", Bored),
+        (
+            "You still owe me a rowing boat, {}. I haven't forgotten.",
+            Annoyed,
+        ),
+    ],
+    to_you: [
+        ("You're very calm over there. I don't like it.", Worried),
+        (
+            "Is it always this warm in here, or is it only my chair?",
+            Flustered,
+        ),
+    ],
+    replies: [
+        ("That's slander, {}. Nearly all of it.", Laughing),
+        ("Say that again once I've won something.", Annoyed),
+        (
+            "{}, I've been insulted by better people in worse rooms.",
+            Smug,
+        ),
+        (
+            "I'll have you know I was asked to leave. That's not the same as thrown out.",
+            Sincere,
+        ),
+        ("Fair.", Amused),
+    ],
+    replies_to_you: [
+        (
+            "I heard that, and I'm choosing to take it as a compliment.",
+            Amused,
+        ),
+        ("Ask me after the next hand. I'll be richer or wiser.", Sly),
+        ("You may be right. Don't tell the others.", Sincere),
+        (
+            "Me? I'm an open book. Somebody tore out the middle.",
+            AtEase,
+        ),
+    ],
+    afterwards: [
+        ("Well, nobody died. We've had worse Thursdays.", AtEase),
+        (
+            "I once lost a rowing boat on a night like this. I didn't even own it. I spent the \
+             summer explaining to a very patient man why his boat now lived on the other side of \
+             the lake.",
+            Sincere,
+        ),
+        (
+            "Who dealt that? I'd like a word with their mother.",
+            Furious,
+        ),
+        ("That went better in my head.", Sad),
+        ("Same again, everybody?", AtEase),
+    ],
+};
+
+const CALLA: Lines = Lines {
+    paying: [
+        ("I was told there'd be a contest.", Smug),
+        ("Curiosity. It has cost me more than this.", AtEase),
+        ("I'll pay to see how the story ends.", Amused),
+        ("Don't get up. This won't take long.", Sly),
+        ("Oh. That's more than I meant, but never mind.", Surprised),
+    ],
+    holding_back: [
+        ("I'm resting. It's a skill.", AtEase),
+        ("No, thank you. I've eaten.", Bored),
+        ("I would only be in the way.", Sincere),
+        ("Go on without me. Leave a light on.", Sad),
+        ("Patience is free, so I'm having some.", Smug),
+    ],
+    needling: [
+        ("{}, your left eyebrow is telling everybody.", Sly),
+        ("I can hear you counting, {}.", Amused),
+        (
+            "Breathe, {}. It's only money, and most of it is mine.",
+            Smug,
+        ),
+        ("{}, does your sister know you're out this late?", Laughing),
+    ],
+    to_you: [
+        (
+            "You haven't blinked for a while. Are you quite well?",
+            Worried,
+        ),
+        (
+            "I like your chair better than mine. I'm only saying.",
+            Sincere,
+        ),
+    ],
+    replies: [
+        ("{}, that was almost charming.", Amused),
+        (
+            "I'll put it in my letters. They'll want to hear about you.",
+            Sly,
+        ),
+        ("You say that as if I should stop.", Smug),
+        (
+            "No, {}. And no again, in case there's a second question.",
+            Annoyed,
+        ),
+        ("Hm.", Bored),
+    ],
+    replies_to_you: [
+        (
+            "Now that's the first sensible thing anybody has said tonight.",
+            Sincere,
+        ),
+        ("I'd answer that, but I would have to be honest.", Sly),
+        ("You're kinder than this table deserves.", AtEase),
+        (
+            "Really? I had it down as Dorn's fault. Most things are.",
+            Amused,
+        ),
+    ],
+    afterwards: [
+        ("I've seen shorter operas.", Bored),
+        (
+            "My aunt kept a parrot that could say \"I fold\" in four voices. She took it to every \
+             game in town, until the night it raised a bishop and nobody would tell her what the \
+             bishop had said back.",
+            Laughing,
+        ),
+        ("I had a whole speech ready for that one.", Flustered),
+        ("Somebody pour something. I don't mind what.", AtEase),
+        ("If that was luck, I'd like its address.", Annoyed),
+    ],
+};
+
+const DORN: Lines = Lines {
+    paying: [
+        ("Fine.", Annoyed),
+        ("Somebody has to keep this honest.", Sincere),
+        ("I've paid more for worse soup.", Bored),
+        ("Count it if you like. I did.", Smug),
+        ("I'm told I never do this. Now I have.", Sly),
+    ],
+    holding_back: [
+        ("Pass the olives.", Bored),
+        ("Nothing to see at this end.", AtEase),
+        ("I don't chase. I'm too old and it's too late.", Sincere),
+        ("Hmph.", Annoyed),
+        ("I've made my peace with it.", Sad),
+    ],
+    needling: [
+        ("{}, you hum when you're worried. You're humming.", Amused),
+        ("Take your time, {}. I'm only getting older.", Annoyed),
+        ("{}, that hat isn't fooling anybody.", Smug),
+        (
+            "I can hear the wheels turning, {}. One of them needs oil.",
+            Laughing,
+        ),
+    ],
+    to_you: [
+        (
+            "You've got the look of somebody with an early start tomorrow.",
+            Sly,
+        ),
+        ("Good evening's work so far?", AtEase),
+    ],
+    replies: [
+        ("I've been called that in three harbours, {}.", Smug),
+        ("Talk's cheap. That's why there's so much of it.", Annoyed),
+        ("{}, you're not wrong. You're only early.", AtEase),
+        ("Did you practise that one?", Amused),
+        ("No.", Bored),
+    ],
+    replies_to_you: [
+        ("If you say so. I only came for the olives.", AtEase),
+        ("That's a longer story than this evening has room for.", Sad),
+        (
+            "Careful. Talk like that and they'll make you treasurer.",
+            Laughing,
+        ),
+        ("I'd think about that, if I were the sort who did.", Sly),
+    ],
+    afterwards: [
+        ("That's that, then.", AtEase),
+        (
+            "I worked nights at a lighthouse for eleven years. Nobody bluffed me once. Nobody \
+             spoke to me either, I grant you, but when the fog came down I always knew exactly \
+             where I stood.",
+            Sincere,
+        ),
+        ("I'd have done the same, and regretted it as much.", Sad),
+        ("Whose glass is this? It isn't mine any more.", Surprised),
+        ("Deal, before somebody starts a song.", Worried),
+    ],
+};
+
+/// How far each member has come with each kind of line.
+#[derive(Default)]
+pub struct Talk {
+    taken: [[usize; 7]; 3],
+}
+
+impl Talk {
+    /// What this member says as they answer, if anything. The two chances are numbers below 100:
+    /// whether they speak, and to whom.
+    pub fn line(&mut self, question: &Question, reply: Reply, chances: (u32, u32)) -> Option<Line> {
+        let (whether, whom) = chances;
+        let members = &question.view.members;
+        let spoken_to = question
+            .said
+            .iter()
+            .rev()
+            .find(|said| is_for(question, said));
+        let speaks = match (spoken_to, question.asks) {
+            (Some(said), _) if said.by == OWNER => 95,
+            (Some(_), _) => 70,
+            (None, Asks::Speak) => 50,
+            (None, _) => 25,
+        };
+        if whether >= speaks {
+            return None;
+        }
+        // Between two members, so that the owner overhears something.
+        let others = members.keys().copied();
+        let others = others.filter(|seat| ![question.seat, OWNER].contains(seat));
+        let others: Vec<Seat> = others.collect();
+        let (kind, to) = match (spoken_to, question.asks, reply) {
+            (Some(said), ..) if said.by == OWNER => (5, To::Member(OWNER)),
+            (Some(said), ..) if others.contains(&said.by) => (4, To::Member(said.by)),
+            (_, Asks::Speak | Asks::BuyInOrLeave { .. }, _) => (6, To::Table),
+            _ if whom < 45 && !others.is_empty() => {
+                (2, To::Member(others[whom as usize % others.len()]))
+            }
+            _ if whom < 60 => (3, To::Member(OWNER)),
+            (.., Reply::Act(Action::Check | Action::Fold)) => (1, To::Table),
+            _ => (0, To::Table),
+        };
+        let (words, expression) = self.next(question.seat, kind)?;
+        let name = match to {
+            To::Member(seat) => &members[&seat].name[..],
+            To::Table => "",
+        };
+        Some(Line {
+            to,
+            words: words.replace("{}", name),
+            expression,
+        })
+    }
+
+    fn next(&mut self, seat: Seat, kind: usize) -> Option<Written> {
+        let (member, lines) = match seat {
+            Seat::A => return None,
+            Seat::B => (0, &BRAM),
+            Seat::C => (1, &CALLA),
+            Seat::D => (2, &DORN),
+        };
+        let written = kinds(lines)[kind];
+        let taken = &mut self.taken[member][kind];
+        *taken += 1;
+        Some(written[(*taken - 1) % written.len()])
+    }
+}
+
+/// Whether somebody else said this to the member who is asked. What the owner says to nobody in
+/// particular is for whoever is asked to speak then.
+fn is_for(question: &Question, said: &Said) -> bool {
+    match said.to {
+        To::Member(seat) => seat == question.seat,
+        To::Table => said.by == OWNER && question.asks == Asks::Speak,
+    }
+}
+
+fn kinds(lines: &Lines) -> [&[Written]; 7] {
+    [
+        &lines.paying,
+        &lines.holding_back,
+        &lines.needling,
+        &lines.to_you,
+        &lines.replies,
+        &lines.replies_to_you,
+        &lines.afterwards,
+    ]
+}

@@ -7,6 +7,7 @@
 # usage: scripts/plant-faults LIST...
 #
 #   evening   whom to ask, what is on show and for how long; half a minute once built
+#   talk      who may speak, when and for how long, and what may be said; a minute
 #   words     who won, and who has dozed off; half a minute
 #   window    what an evening shows, and what a press does; 10 minutes
 #   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
@@ -18,7 +19,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-usage() { echo 'usage: scripts/plant-faults evening|words|window|waking...' >&2; exit 2; }
+usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|waking...' >&2; exit 2; }
 
 # plant LIST COMMAND: plants the faults in `faults`. A faulted program can run away, so its scope
 # has no swap and no MemoryHigh, and the kernel ends that program alone.
@@ -42,39 +43,40 @@ evening() {
     local f=running-evening/src/evening.rs
     faults=(
         --fault 'asks before everything was shown'
-            --edit "$f" 'if self.next_view().is_none()
-            && self.open.is_none()' 'if self.open.is_none()'
+            --edit "$f" '        if self.next_view().is_some() {
+            return None;
+        }
+' ''
         --fault 'cards stay one second'
             --edit "$f" 'CARDS_STAY: Duration = Duration::from_secs(2)' 'CARDS_STAY: Duration = Duration::from_secs(1)'
         --fault 'dozes off late'
             --edit "$f" 'Duration::from_secs(120)' 'Duration::from_secs(121)'
         --fault 'tells everything again'
-            --edit "$f" 'self.public[told..]' 'self.public[..told.max(self.public.len())]'
+            --edit "$f" 'self.public[told.events..]' 'self.public[..told.events.max(self.public.len())]'
         --fault 'holding does not hold'
             --edit "$f" 'if self.held || self.is_over() {' 'if self.held && self.asked == 0 || self.is_over() {'
         --fault 'anybody can answer'
             --edit "$f" 'if answer.seat != question.seat {' 'if answer.seat == self.you {'
         --fault 'a member is told the cards of the owner'
-            --edit "$f" 'let view = self.evening.view(seat).expect("whoever is asked is seated");' 'let mut view = self.evening.view(seat).expect("whoever is asked is seated");
+            --edit "$f" 'let view = view.expect("whoever is asked is seated");' 'let mut view = view.expect("whoever is asked is seated");
         view.private_cards = self.view.private_cards;'
         --fault 'an event takes no time'
-            --edit "$f" '                true => self.shown_at = Some(self.now),' '                true => {}'
+            --edit "$f" 'self.show_next() {
+                self.shown_at = Some(self.now);' 'self.show_next() {'
         --fault 'a question outlives its answer'
             --edit "$f" '            Ok(()) => {
                 self.open = None;' '            Ok(()) => {'
         --fault 'nobody wakes the window to see them doze'
             --edit "$f" 'thinking.map(|open| open.asked_at + PATIENCE)' 'thinking.map(|open| open.asked_at + PATIENCE + PATIENCE)'
         --fault 'nothing is withdrawn'
-            --edit "$f" 'if self.is_over()
-            && let Some(open)' 'if self.is_over()
-            && self.asked == 0
-            && let Some(open)'
+            --edit "$f" '        if self.is_over() {
+            self.withdraw();' '        if self.is_over() && self.asked == 0 {
+            self.withdraw();'
         --fault 'a refusal does not count as a try'
             --edit "$f" 'Err(refusal) => {
                 open.refused += 1;' 'Err(refusal) => {'
         --fault 'the next hand can be dealt at once'
-            --edit "$f" '            _ if !self.stood => WaitsFor::Time,
-' ''
+            --edit "$f" '            _ if !self.stood || ' '            _ if '
         --fault 'the owner can leave at once'
             --edit "$f" 'is_some() && (self.stood || done_something)' 'is_some()'
         --fault 'the owner buys in before the end is seen'
@@ -85,7 +87,7 @@ evening() {
         --fault 'nobody can leave while a member buys in'
             --edit "$f" '(self.stood || done_something)' '(self.stood && !done_something)'
         --fault 'nothing wakes the window after the end'
-            --edit "$f" 'next_event || self.view.settlement.is_some() && !self.stood' 'next_event'
+            --edit "$f" 'let stands = !next_event && self.view.settlement.is_some() && !self.stood;' 'let stands = false;'
         --fault 'an award stays one second'
             --edit "$f" ' | Event::PotAwarded(_)' ''
         --fault 'the two cards stay one second'
@@ -142,6 +144,112 @@ evening() {
             --edit "$f" 'let end = closing.and_then(|stacks| stacks.get(&seat).copied());' 'let end = closing.and(at_the_table);'
     )
     plant evening timeout 120 cargo test --locked --package running-evening
+}
+
+talk() {
+    local f=running-evening/src/evening.rs t=running-evening/src/talk.rs
+    faults=(
+        --fault 'a line belongs to the moment before its action'
+            --edit "$f" '            at: self.view.moment,
+            by,' '            at: Moment {
+                position: self.view.moment.position - 1,
+                ..self.view.moment
+            },
+            by,'
+        --fault 'play goes on past a line'
+            --edit "$f" '        if self.unread.is_some() {
+            return;
+        }' ''
+            --edit "$f" 'if self.is_over() || self.unread.is_some() || self.coming.is_some() {' 'if self.is_over() || self.coming.is_some() {'
+        --fault 'any press reads the line'
+            --edit "$f" 'let waits = self.unread == Some(line);' 'let waits = self.unread.is_some() && line > 0;'
+        --fault 'a refused action reads the line'
+            --edit "$f" '        let cost = self.evening.submit(self.yours(decision, action))?;
+        self.stop_talking();' '        self.stop_talking();
+        let cost = self.evening.submit(self.yours(decision, action))?;'
+        --fault 'an action leaves the line'
+            --edit "$f" '        self.unread = None;
+        self.floor.closes();' '        self.floor.closes();'
+        --fault 'an action counts without its line'
+            --edit "$f" '            open.refused += 1;
+            return Err(Refused::Unsayable(why));' '            let _ = why;'
+        --fault '201 characters are few enough'
+            --edit "$t" 'LONGEST_LINE: usize = 200' 'LONGEST_LINE: usize = 201'
+        --fault 'bytes count as characters'
+            --edit "$t" 'let characters = words.chars().count();' 'let characters = words.len();'
+        --fault 'any letter may be said'
+            --edit "$t" '.find(|letter| !drawn(letter))' '.find(|letter| !drawn(letter) && LETTERS.is_empty())'
+        --fault 'an address needs a dot'
+            --edit "$t" 'touches(before.chars().next_back()) && touches(after.chars().next())' 'touches(before.chars().next_back()) && after.contains('"'"'.'"'"')'
+        --fault 'somebody who has gone is spoken to'
+            --edit "$f" 'if listener == speaker || !view.members.contains_key(&listener) => {' 'if listener == speaker => {'
+        --fault 'whoever decides next is asked twice'
+            --edit "$f" 'let may = |seat| Some(seat) != decides && self' 'let may = |seat| (Some(seat) != decides || decides.is_some()) && self'
+        --fault 'an exchange has three more lines'
+            --edit "$t" 'MORE_LINES: u32 = 2' 'MORE_LINES: u32 = 3'
+        --fault 'five lines after a hand'
+            --edit "$t" 'LINES_AFTER_A_HAND: u32 = 4' 'LINES_AFTER_A_HAND: u32 = 5'
+        --fault 'play waits for ever for words'
+            --edit "$f" 'if self.speaks() == Some(State::DozedOff) {' 'if self.speaks() == Some(State::DozedOff) && self.asked == 0 {'
+        --fault 'a question for words outlives the action'
+            --edit "$f" '        self.floor.closes();
+        self.nobody_looks_for_words();' '        self.floor.closes();'
+        --fault 'the owner is told of cards to come'
+            --edit "$f" 'let view = self.evening.view_at(seat, self.view.moment);' 'let view = self.evening.view(seat);'
+        --fault 'a member hears everything again'
+            --edit "$f" 'self.said[told.lines..]' 'self.said[told.lines / 2..]'
+        --fault 'part of a word is a name'
+            --edit "$t" '!goes_on(before.chars().next_back()) && !goes_on(after.chars().next())' '!goes_on(before.chars().next_back()) || !goes_on(after.chars().next())'
+        --fault 'the last named answers'
+            --edit "$t" 'named.min().map' 'named.max().map'
+        --fault 'the line on show has nobody to answer'
+            --edit "$f" 'let answers = named.or(on_show).or_else(silent);' 'let answers = named.or(on_show.filter(|_| false)).or_else(silent);'
+        --fault 'whoever spoke last answers'
+            --edit "$f" '.min_by_key(|seat| last_said(*seat))' '.max_by_key(|seat| last_said(*seat))'
+        --fault 'a reply reads whatever is on show'
+            --edit "$f" '        if let Some(line) = read {
+            self.read(line);
+        }' '        self.unread = read.and(None);'
+        --fault 'a reply begins no exchange'
+            --edit "$t" '            self.more = MORE_LINES;
+            self.chances.clear();' '            self.more = self.more.max(1);
+            self.chances.clear();'
+        --fault 'the owner makes the talk longer'
+            --edit "$t" 'if !(self.after_a_hand && goes_on) {' 'if !(self.after_a_hand && goes_on) || self.more > 0 {'
+        --fault 'the first seat is always asked first'
+            --edit "$f" 'order.rotate_left(first.unwrap_or(0));' 'order.rotate_left(first.map_or(0, |_| 0));'
+        --fault 'whoever is spoken to waits their turn'
+            --edit "$t" 'let in_order = self.spoken_to.iter().chain(&self.chances);' 'let in_order = self.chances.iter().chain(&self.spoken_to);'
+        --fault 'somebody at zero has two chances'
+            --edit "$t" '        self.chances.retain(|it| *it != seat);
+' '        self.chances.retain(|it| *it != seat || self.more > 3);
+'
+        --fault 'the talk goes on in the next hand'
+            --edit "$f" '        self.meant.clear();
+        self.floor.closes();' '        self.meant.clear();'
+        --fault 'a deal waits for whoever looks for words'
+            --edit "$f" '        self.unread = None;
+        self.nobody_looks_for_words();
+        match' '        self.unread = None;
+        match'
+            --edit "$f" '.filter(|_| !after_the_hand)' ''
+        --fault 'somebody begins to talk while a deal waits'
+            --edit "$f" 'None if self.dealing.is_some() => None,' ''
+        --fault 'a hand starts over a line'
+            --edit "$f" '(!after_the_hand || self.dealing.is_some())' '!after_the_hand'
+        --fault 'the owner waits for words before they leave'
+            --edit "$f" 'if self.leaving || self.looks_for_words().is_none() {' 'if self.looks_for_words().is_none() {'
+        --fault 'nobody leaves with their words'
+            --edit "$f" 'if let (Asks::Decide(_) | Asks::Speak, Some(afterwards)) =' 'if let (Asks::Decide(_), Some(afterwards)) ='
+        --fault 'the last words are lost'
+            --edit "$f" '            && let Some(last) = self.coming.take()' '            && self.held
+            && let Some(last) = self.coming.take()'
+        --fault 'the talk of the hand is taken for the talk after it'
+            --edit "$f" 'self.said_before = self.said.len();' 'self.said_before = 0;'
+        --fault 'nothing wakes the window for words alone'
+            --edit "$f" 'let goes_on = words_alone || next_event' 'let goes_on = words_alone && self.held || next_event'
+    )
+    plant talk timeout 120 cargo test --locked --package running-evening
 }
 
 words() {
@@ -326,7 +434,7 @@ waking() {
 
 (($# > 0)) || usage
 for list in "$@"; do
-    [[ $list =~ ^(evening|words|window|waking)$ ]] || usage
+    [[ $list =~ ^(evening|talk|words|window|waking)$ ]] || usage
 done
 # A fault of one list can reach the tests of another, so one run plants at a time.
 mkdir -p target/faults
