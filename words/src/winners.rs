@@ -30,6 +30,15 @@ struct Win {
 /// Who has won what so far, one line for each win, in the order the pots were awarded: "Calla
 /// wins *214* with a flush". Nothing before the first pot is awarded.
 pub fn winners(view: &View) -> Vec<String> {
+    lines(view, false)
+}
+
+/// The same once the hand is over: "Calla won *214* with a flush".
+pub fn result(view: &View) -> Vec<String> {
+    lines(view, true)
+}
+
+fn lines(view: &View, over: bool) -> Vec<String> {
     let mut wins: Vec<Win> = Vec::new();
     for pot in pots(view) {
         let seats: Vec<Seat> = pot.awards.iter().map(|award| award.seat).collect();
@@ -51,9 +60,9 @@ pub fn winners(view: &View) -> Vec<String> {
         }
     }
     if let (true, Some(settlement)) = (wins.is_empty(), &view.settlement) {
-        return went_back(view, settlement).into_iter().collect();
+        return went_back(view, settlement, over).into_iter().collect();
     }
-    wins.iter().map(|win| said(view, win)).collect()
+    wins.iter().map(|win| said(view, win, over)).collect()
 }
 
 /// The chips that each winner has from the pots awarded so far.
@@ -110,8 +119,9 @@ fn best_five(pot: &AwardedPot) -> Option<BestFive> {
     }
 }
 
-fn said(view: &View, win: &Win) -> String {
+fn said(view: &View, win: &Win, over: bool) -> String {
     let won = match &win.seats[..] {
+        [only] if over => format!("{} won *{}*", who(view, *only), win.amount),
         [only] => format!("{} *{}*", doing(view, *only, "win"), win.amount),
         shared => {
             let seats: Vec<String> = shared.iter().map(|seat| who(view, *seat)).collect();
@@ -130,8 +140,11 @@ fn said(view: &View, win: &Win) -> String {
 }
 
 /// A hand without a pot: nobody called the big blind, and there was no small blind to win.
-fn went_back(view: &View, settlement: &Settlement) -> Option<String> {
+fn went_back(view: &View, settlement: &Settlement, over: bool) -> Option<String> {
     let back = settlement.returns.first()?;
-    let gets = doing(view, back.seat, "get");
+    let gets = match over {
+        true => format!("{} got", who(view, back.seat)),
+        false => doing(view, back.seat, "get"),
+    };
     Some(format!("Nobody called, so {gets} the big blind back"))
 }

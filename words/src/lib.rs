@@ -5,9 +5,10 @@
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
 //! drawn in gold.
 //!
-//! `happening` is the public record, `hand` the owner's cards and `choices` their
-//! decision. The words that all of them build with are here.
+//! `happening` is the public record, `hand` the owner's cards, `choices` their decision and
+//! `between_hands` the sheet. The words that all of them build with are here.
 
+mod between_hands;
 mod choices;
 mod hand;
 mod happening;
@@ -15,11 +16,14 @@ mod settled;
 mod winners;
 
 use poker_unfolded::{
-    BestFive, BettingRound, Card, Category, HandName, Holding, PotName, Rank, Seat, Suit, Unseen,
-    View,
+    BestFive, BettingRound, Card, Category, HandName, Holding, Member, PotName, Rank, Seat, Suit,
+    Unseen, View,
 };
 use staged_hand::YOU;
 
+pub use between_hands::{
+    before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
+};
 pub use choices::{
     NO_AMOUNT, NOT_SHUFFLED, Said, all_in_for, choices, folded, judged, not_placed, why_closed,
 };
@@ -29,7 +33,7 @@ pub use happening::{
     pots, situation, stopped, this_hand, unmatched,
 };
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
-pub use winners::{WinningHand, winners, winning_hand, won};
+pub use winners::{WinningHand, result, winners, winning_hand, won};
 
 // ---- The order of hands ----
 
@@ -60,8 +64,12 @@ fn who(view: &View, seat: Seat) -> String {
 
 /// The member's name as their plate gives it.
 pub fn name(view: &View, seat: Seat) -> String {
-    let member = view.members.get(&seat).or(view.departed.get(&seat));
-    member.map_or_else(|| format!("Seat {seat:?}"), |member| member.name.clone())
+    member(view, seat).map_or_else(|| format!("Seat {seat:?}"), |member| member.name.clone())
+}
+
+/// Somebody who played the hand on show, also when they have left since.
+fn member(view: &View, seat: Seat) -> Option<&Member> {
+    view.members.get(&seat).or(view.departed.get(&seat))
 }
 
 fn whose(view: &View, seat: Seat) -> String {

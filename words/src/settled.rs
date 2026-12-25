@@ -13,7 +13,8 @@ use poker_unfolded::{
 use staged_hand::YOU;
 
 use super::{
-    all_of, called, capital, doing, kind, pot_name, round_name, singular, who, whose, with_article,
+    all_of, called, capital, doing, kind, member, pot_name, round_name, singular, who, whose,
+    with_article,
 };
 
 /// One pot as it was awarded: its chips by whom they came from, who could win it, and why it
@@ -40,10 +41,8 @@ pub fn awarded(view: &View, awarded: &AwardedPot) -> String {
 
 /// "*32* each from you, Bram and Calla, and *2* from Dorn, who folded".
 fn sources(view: &View, contributions: &BTreeMap<Seat, Chips>) -> String {
-    let folded = |seat: &Seat| {
-        let member = view.members.get(seat);
-        member.is_some_and(|member| member.status == Status::Folded)
-    };
+    let folded =
+        |seat: &Seat| member(view, *seat).is_some_and(|member| member.status == Status::Folded);
     let mut parts = Vec::new();
     // Members still in, by amount, largest first. Each folded member on their own.
     let mut amounts: Vec<Chips> = contributions
@@ -296,10 +295,10 @@ pub fn every_chip(view: &View, opening: &BTreeMap<Seat, Chips>) -> Option<String
     };
     let mut said = Vec::new();
     for (seat, start) in opening {
-        let Some(end) = settlement.closing_stacks.get(seat) else {
+        let Some((end, member)) = settlement.closing_stacks.get(seat).zip(member(view, *seat))
+        else {
             continue;
         };
-        let member = &view.members[seat];
         let back = back(*seat);
         // What stays in after a return, and what was put in before it.
         let put_in = member.contribution + back;
