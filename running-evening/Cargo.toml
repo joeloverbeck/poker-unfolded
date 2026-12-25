@@ -1,0 +1,13 @@
+# One evening as it runs, without a screen: whom to ask, what the owner has on show and when the
+# next event follows. It uses the game as any client does. It draws nothing, starts no process,
+# opens no file and reads no clock, so whole evenings are tested without a window or a client.
+[package]
+name = "running-evening"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }

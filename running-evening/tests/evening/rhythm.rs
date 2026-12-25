@@ -1,0 +1,193 @@
+//! When things come on show, and who is asked when.
+
+use std::time::Duration;
+
+use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, View};
+use running_evening::{RunningEvening, WaitsFor};
+
+use crate::support::{
+    Scripted, act, calls, dealt, diagnostic_deal, evening, seconds, until, until_you, varies,
+};
+
+/// Spec #85, stories 18 and 20: each action appears by itself once its member commits it, and
+/// every event stays long enough to follow. With the button at D, A posts the small blind and B
+/// the big one, C and D act, and then it is A's turn.
+#[test]
+fn actions_appear_by_themselves_until_your_decision() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    let shown = until_you(&mut evening, &mut seats, &mut now);
+
+    let by: Vec<_> = shown
+        .iter()
+        .map(|(at, view)| match view.history.last() {
+            Some(Event::BlindPosted { seat, .. } | Event::Acted { seat, .. }) => (*at, *seat),
+            other => panic!("no blind and no action: {other:?}"),
+        })
+        .collect();
+    // C is asked as soon as the big blind is on show, and D once C's call is.
+    let expected = [
+        (seconds(1.0), Seat::A),
+        (seconds(2.0), Seat::B),
+        (seconds(6.0), Seat::C),
+        (seconds(10.0), Seat::D),
+    ];
+    assert_eq!(by, expected);
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+    assert_eq!(evening.view().decision.map(|it| it.seat), Some(Seat::A));
+}
+
+/// Issue #86: "An action stays for at least one second and new cards for at least two before the
+/// next event. The moment before the cards are shown is one of them." A goes all-in, everyone
+/// calls, and the rest follows from the last call alone.
+#[test]
+fn what_follows_from_one_action_appears_one_event_after_another() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    let decision = evening.view().decision.expect("A decides").moment;
+    let all_in = Action::Raise { to: 200 };
+    evening.submit(decision, all_in).expect("A can go all-in");
+    let shown = until_you(&mut evening, &mut seats, &mut now);
+
+    let last_call = shown.iter().position(|(_, view)| view.board.len() == 3);
+    let from = last_call.expect("the flop came") - 1;
+    let what = |view: &View| match view.history.last().expect("an event") {
+        Event::Acted { seat, .. } => format!("{seat:?} acts"),
+        Event::BoardDealt { round, .. } => format!("{round:?}"),
+        Event::Showdown { .. } => "Showdown".to_owned(),
+        Event::PotAwarded(_) => "award".to_owned(),
+        Event::Rebought { seat, .. } => format!("{seat:?} buys in"),
+        other => panic!("{other:?}"),
+    };
+    let start = shown[from].0;
+    let since: Vec<_> = shown[from..]
+        .iter()
+        .map(|(at, view)| ((*at - start).as_secs_f32(), what(view)))
+        .collect();
+    let expected = [
+        (0.0, "D acts"),
+        (1.0, "Flop"),
+        (3.0, "Turn"),
+        (5.0, "River"),
+        (7.0, "Showdown"),
+        (9.0, "award"),
+        // Those who lost everything are asked once the award is on show, clockwise from A.
+        (13.0, "C buys in"),
+        (17.0, "D buys in"),
+    ];
+    assert_eq!(since, expected.map(|(at, what)| (at, what.to_owned())));
+    let before = &shown[from + 3].1;
+    assert!(
+        before
+            .members
+            .values()
+            .all(|it| it.revealed_cards.is_none())
+    );
+}
+
+/// Issue #86: "While Help is open [...] an arriving answer is neither lost nor shown, and nobody
+/// after it is asked. What came meanwhile then appears one event after another."
+#[test]
+fn an_answer_that_comes_while_play_is_held_waits_and_counts() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    for now in [0.0, 1.0, 2.0] {
+        evening.pass(seconds(now), &mut seats);
+    }
+    assert_eq!(seats.last().seat, Seat::C);
+    let shown = evening.view().clone();
+    evening.hold(true);
+    for now in 3..60 {
+        evening.pass(seconds(now as f32), &mut seats);
+        assert_eq!(evening.view(), &shown, "nothing moved at {now} s");
+    }
+    assert_eq!(seats.asked.len(), 1, "D was not asked meanwhile");
+    assert_eq!(seats.refused, []);
+    assert_eq!(evening.waits_for(), WaitsFor::NextEvent);
+    let nobody = Scripted::new(4.0, calls);
+    assert_eq!(
+        evening.due(&nobody),
+        None,
+        "nothing is due while it is held"
+    );
+
+    evening.hold(false);
+    evening.pass(seconds(60.0), &mut seats);
+    let acted = evening.view().history.last();
+    assert!(
+        matches!(acted, Some(Event::Acted { seat: Seat::C, .. })),
+        "{acted:?}"
+    );
+    assert_eq!(seats.last().seat, Seat::D, "and now D is asked");
+    assert_eq!(seats.asked.len(), 2);
+}
+
+/// The same with several events on the way: each still gets its time once play goes on.
+#[test]
+fn events_that_were_held_back_come_one_at_a_time() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(0.0, calls);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    let decision = evening.view().decision.expect("A decides").moment;
+    evening
+        .submit(decision, Action::Raise { to: 200 })
+        .expect("all-in");
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().board.len() == 3
+    });
+    evening.hold(true);
+    now += seconds(300.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.view().board.len(), 3);
+    evening.hold(false);
+    for (after, board) in [(0.0, 4), (1.9, 4), (2.0, 5), (3.9, 5)] {
+        evening.pass(now + seconds(after), &mut seats);
+        assert_eq!(evening.view().board.len(), board, "after {after} s");
+    }
+}
+
+/// The window sleeps until [`RunningEvening::due`] says that something follows. Waking only then
+/// must show the same events at the same times as looking ten times a second.
+#[test]
+fn waking_only_when_something_is_due_misses_nothing() {
+    let play = |step: &dyn Fn(&RunningEvening, &Scripted, Duration) -> Duration| {
+        let (mut evening, mut seats) = (evening(Seat::B, 5), Scripted::new(4.0, varies));
+        let (mut now, mut shown) = (seconds(0.0), Vec::new());
+        for _ in 0..20_000 {
+            if evening.view().moment.hand == 6 {
+                break;
+            }
+            evening.pass(now, &mut seats);
+            shown.push((now, evening.view().moment));
+            match evening.waits_for() {
+                WaitsFor::YourDecision => act(&mut evening, varies),
+                WaitsFor::YourBuyIn => {
+                    let hand = evening.view().moment.hand;
+                    evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
+                }
+                WaitsFor::Deal => {
+                    let deck = u64::from(evening.view().moment.hand);
+                    assert!(evening.deal(Seed::recorded(deck)));
+                }
+                _ => now = step(&evening, &seats, now),
+            }
+        }
+        assert_eq!(evening.view().moment.hand, 6, "five hands are over");
+        shown.dedup_by_key(|(_, moment)| *moment);
+        shown
+    };
+    let often = play(&|_, _, now| now + Duration::from_millis(100));
+    let asleep = play(&|evening, seats, now| {
+        let due = evening
+            .due(seats)
+            .expect("something is due while nobody is asked for a press");
+        assert!(due > now, "at {now:?} it was already due");
+        due
+    });
+    assert!(often.len() > 60);
+    assert_eq!(asleep, often);
+}
