@@ -68,6 +68,9 @@ fn plays_anything(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, anything))]
 }
 
+/// More moments than any of these evenings has, so that one that stands still fails.
+const FOR_EVER: usize = 1000;
+
 /// Tops up below 100 chips, and leaves from the sixth hand on, one member before another.
 fn means_anything(view: &View) -> Option<Afterwards> {
     let leaves = view.moment.hand == 4 + 2 * view.seat as u32;
@@ -88,7 +91,10 @@ fn every_moment_of_shuffled_hands_can_be_read() {
     let mut problems = BTreeMap::new();
     for number in 0..6 {
         let mut hand = Played::evening(who_mean(number, plays_anything, means_anything));
+        let mut moments = 0;
         while hand.table().view().moment.hand < 9 && !hand.table().has_ended() {
+            moments += 1;
+            assert!(moments < FOR_EVER, "evening {number} never ends");
             for problem in hand.unreadable() {
                 let at = hand.table().view().moment;
                 problems.entry(problem).or_insert((number, at));

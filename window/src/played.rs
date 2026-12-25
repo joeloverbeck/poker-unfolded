@@ -77,6 +77,7 @@ impl Played {
         let now = self.app.world().resource::<Clock>().now();
         let due = self.table().due().expect("something is due");
         self.later(due.saturating_sub(now));
+        assert_ne!(self.table().due(), Some(due), "it is still due");
     }
 
     fn at(table: Table) -> Self {
@@ -333,6 +334,7 @@ impl Played {
         self.app.world_mut().resource_mut::<InputFocus>().clear();
     }
 
+    /// A click on this action, which has to be taken.
     pub fn act(&mut self, action: Action) {
         let control = match action {
             Action::Fold => "fold",
@@ -345,8 +347,10 @@ impl Played {
             self.fill("amount", &to.to_string());
             self.next();
         }
+        let before = self.table().live_view().moment;
         self.click(control);
         self.next();
+        assert_ne!(self.table().live_view().moment, before, "{action:?}");
     }
 
     /// A click on Next, which has to go on.

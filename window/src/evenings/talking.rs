@@ -618,6 +618,7 @@ fn whoever_was_not_spoken_to_looks_for_something_to_say() {
     say(&mut hand, "And you, Bram?");
     let mut seen = vec![thinks(&mut hand)];
     while seen.last().unwrap().is_some() {
+        assert!(seen.len() < 60, "somebody thinks for ever: {seen:?}");
         hand.later(SECOND);
         seen.push(thinks(&mut hand));
     }
@@ -847,7 +848,10 @@ fn every_moment_of_the_talk_can_be_read() {
         underway.seats =
             Box::new(Answers::of(plays_anything, means_anything).who_say(says_anything));
         let mut hand = Played::evening(underway);
+        let mut moments = 0;
         while hand.table().view().moment.hand < 5 && !hand.table().has_ended() {
+            moments += 1;
+            assert!(moments < FOR_EVER, "evening {number} never ends");
             for problem in hand.unreadable() {
                 let at = hand.table().view().moment;
                 problems.entry(problem).or_insert((number, at));

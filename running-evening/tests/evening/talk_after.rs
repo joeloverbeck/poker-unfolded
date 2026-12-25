@@ -473,7 +473,7 @@ fn the_last_words_of_an_evening_are_heard() {
     });
     while evening.ending().is_none() {
         let line = evening.unread().expect("a farewell").number;
-        evening.read(line);
+        assert!(evening.read(line));
         until(&mut evening, &mut seats, &mut now, |evening, _| {
             evening.ending().is_some() || evening.unread().is_some()
         });

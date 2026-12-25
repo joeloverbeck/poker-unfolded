@@ -369,11 +369,11 @@ fn the_last_hand_counts_once_its_end_is_on_show() {
             matches!(evening.waits_for(), WaitsFor::YourDecision)
         });
         while evening.view().settlement.is_none() {
-            if evening.waits_for() == WaitsFor::YourDecision {
-                act(&mut evening, calls);
-            }
-            now += seconds(0.1);
-            evening.pass(now, &mut seats);
+            act(&mut evening, calls);
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                let over = evening.view().settlement.is_some();
+                over || evening.waits_for() == WaitsFor::YourDecision
+            });
         }
         evening.pass(now + seconds(later), &mut seats);
         evening.end();

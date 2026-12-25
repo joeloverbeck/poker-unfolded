@@ -646,7 +646,10 @@ fn the_second_click_of_two_does_nothing() {
 fn a_press_counts_only_at_its_own_sheet() {
     let mut table = Table::at(shuffled(0, slowly));
     let plays_a_hand = |table: &mut Table| {
-        while !table.hand_is_over() {
+        for _ in 0..FOR_EVER {
+            if table.hand_is_over() {
+                return;
+            }
             match table.view().decision.filter(|_| table.choices().is_some()) {
                 Some(decision) => table.press(Press::Act {
                     decision: table.asked(decision.moment),
@@ -657,6 +660,7 @@ fn a_press_counts_only_at_its_own_sheet() {
                 }
             }
         }
+        panic!("the hand never ends");
     };
     let of_the_first = [
         Press::ToTheSheet { after: 1 },
