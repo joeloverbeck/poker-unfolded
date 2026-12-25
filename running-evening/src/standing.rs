@@ -52,6 +52,9 @@ pub struct Ending {
     pub unfinished: Option<u32>,
     /// Everyone who sat down, also those who left early.
     pub accounts: BTreeMap<Seat, Account>,
+    /// Whoever went home before the end, or ended the evening by it, with the hand they left after.
+    /// The owner is never among them.
+    pub left: BTreeMap<Seat, u32>,
 }
 
 /// The account of whoever sat down at `seat` with this stack, and the hand they left after, as far

@@ -397,6 +397,43 @@ fn the_evening_ends_by_itself_with_everyones_totals() {
     let ending = evening.ending().expect("nobody else is left");
     assert_eq!(ending.unfinished, None);
     assert_eq!(nets(&ending.accounts), [600, -200, -200, -200]);
+    let left = [(Seat::B, 1), (Seat::C, 1), (Seat::D, 1)];
+    assert_eq!(ending.left, left.into(), "D has left too, who was the last");
+}
+
+/// B and C go home after the first hand. The evening then ends when the owner leaves D alone, or
+/// D the owner, and only the second is a departure of D's.
+#[test]
+fn only_whoever_went_home_before_the_end_has_left() {
+    for owner_leaves in [true, false] {
+        let mut evening = dealt(diagnostic_deal());
+        let mut seats = Scripted::new(4.0, calls);
+        seats.means = |view| match (view.seat, view.moment.hand) {
+            (Seat::B | Seat::C, 1) | (Seat::D, 2) => Some(Afterwards::Leave),
+            _ => None,
+        };
+        let mut now = seconds(0.0);
+        to_the_end(&mut evening, &mut seats, &mut now, calls);
+        until_you(&mut evening, &mut seats, &mut now);
+        assert!(evening.deal(1, Seed::recorded(1)));
+        until_you(&mut evening, &mut seats, &mut now);
+        if owner_leaves {
+            seats.means = |_| Some(Afterwards::Stay);
+        }
+        to_the_end(&mut evening, &mut seats, &mut now, calls);
+        until_you(&mut evening, &mut seats, &mut now);
+        if owner_leaves {
+            assert_eq!(evening.ending(), None);
+            evening.end();
+        }
+        let ending = evening.ending().expect("it has ended");
+        let mut left = BTreeMap::from([(Seat::B, 1), (Seat::C, 1)]);
+        if !owner_leaves {
+            left.insert(Seat::D, 2);
+        }
+        assert_eq!(ending.left, left);
+        assert_eq!(nets(&ending.accounts).iter().sum::<i64>(), 0);
+    }
 }
 
 // ---- A deal that waits ----

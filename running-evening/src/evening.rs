@@ -51,6 +51,9 @@ pub struct RunningEvening {
     dealing: Option<Seed>,
     /// Whether the owner ended the evening in the middle of the hand on show.
     cut_short: bool,
+    /// Whether the owner has left between two hands. Otherwise the evening ends when nobody else
+    /// has stayed.
+    left: bool,
 }
 
 /// The question that has no answer yet.
@@ -113,6 +116,7 @@ impl RunningEvening {
             leaving: false,
             dealing: None,
             cut_short: false,
+            left: false,
         }
     }
 
@@ -262,6 +266,7 @@ impl RunningEvening {
             seat: self.you,
             choice,
         })?;
+        self.left = choice == BetweenHands::Leave;
         // What another member has just done can be on its way, and it takes nothing from this.
         while self.show_next() {}
         Ok(chips)
@@ -341,12 +346,32 @@ impl RunningEvening {
             return Some(Ending {
                 unfinished: Some(self.view.moment.hand),
                 accounts: accounts.collect(),
+                left: self.gone(),
             });
         }
         self.evening.is_over().then(|| Ending {
             unfinished: None,
             accounts: everyone().map(|seat| (seat, account(seat))).collect(),
+            left: self.gone(),
         })
+    }
+
+    /// Whoever has gone home so far, with the hand they left after.
+    fn gone(&self) -> BTreeMap<Seat, u32> {
+        // Somebody can have left since the moment on show.
+        let mut latest = self.view.clone();
+        while let Some(view) = self.evening.view_at(self.you, after(latest.moment)) {
+            latest = view;
+        }
+        // The one who left the owner alone is in no view: with that the owner has left too.
+        let alone = self.evening.is_over() && !self.left;
+        let others = self.sat_down.iter().filter(|(seat, _)| **seat != self.you);
+        let gone = others.filter(|(seat, _)| alone || !latest.members.contains_key(seat));
+        let gone = gone.map(|(&seat, person)| {
+            let (_, left_after) = standing::so_far(seat, person.stack, &self.public);
+            (seat, left_after.unwrap_or(self.view.moment.hand))
+        });
+        gone.collect()
     }
 
     fn is_over(&self) -> bool {
@@ -361,6 +386,7 @@ impl RunningEvening {
             choice: BetweenHands::Leave,
         });
         left.expect("anybody can leave between hands");
+        self.left = true;
     }
 
     fn yours(&self, decision: Moment, action: Action) -> Submission {
@@ -390,12 +416,7 @@ impl RunningEvening {
 
     /// The moment after the one on show, if the evening has come to it.
     fn next_view(&self) -> Option<View> {
-        let shown = self.view.moment;
-        let next = Moment {
-            position: shown.position + 1,
-            ..shown
-        };
-        self.evening.view_at(self.you, next)
+        self.evening.view_at(self.you, after(self.view.moment))
     }
 
     /// Shows the moment after the one on show, if there is one, and says whether it did.
@@ -637,6 +658,14 @@ impl RunningEvening {
                 Err(Refused::ByTheGame(refusal))
             }
         }
+    }
+}
+
+/// The moment after this one in the same hand.
+fn after(moment: Moment) -> Moment {
+    Moment {
+        position: moment.position + 1,
+        ..moment
     }
 }
 
