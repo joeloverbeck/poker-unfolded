@@ -38,11 +38,23 @@ _Avoid_: Restart
 One **member**’s **buy-ins** for the **evening** and the chips they took away on leaving. The second less the first is their net result.
 _Avoid_: Balance, bankroll
 
+**Evening record**:
+The private account of one **evening**, kept on the owner's computer outside the repository: every deal, action and **line**. No **client** reads it.
+_Avoid_: Save, log, public history
+
 ### Characters and talk
+
+**Introduction**:
+What a **member** lets the table know about themselves: their name, their appearance and what the others would know of them. The owner writes their own and checks the exact text before any **client** receives it.
+_Avoid_: Profile, bio
 
 **Line**:
 One thing a **member** says in public text at the table, shown with its speaker.
 _Avoid_: Message, bark, bubble
+
+**Exchange**:
+A few **lines** in which **members** answer one another, during a **hand** or after it. It has a fixed most, so that play always goes on.
+_Avoid_: Conversation, thread
 
 **Voice**:
 The way a **member** talks in their **lines**: how they put things, what they remark on, and how much they say. It lets the owner tell whose **line** it is with the name and face hidden, and it is text, never sound.
@@ -53,7 +65,7 @@ The authored description of one character's **voice**, including how it shifts w
 _Avoid_: Voice guidance, style guide
 
 **Speech sample**:
-An authored **line** or short exchange showing how a character might speak in a stated situation. It illustrates a **voice**, and nobody at the club ever said it.
+An authored **line** or short **exchange** showing how a character might speak in a stated situation. It illustrates a **voice**, and nobody at the club ever said it.
 _Avoid_: Voice sample, example dialogue, script
 
 **Character brief**:
@@ -65,7 +77,7 @@ The Claude Code or Codex program playing a character's **seat**. The **member** 
 _Avoid_: Player, bot
 
 **Seat brief**:
-What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the introductions and what that **member** could know by then.
+What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the **introductions** and what that **member** could know by then.
 _Avoid_: Prompt, persona prompt
 
 ### A hand
