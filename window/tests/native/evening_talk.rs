@@ -54,11 +54,13 @@ pub fn lines_are_read_answered_and_played_through(desk: &mut Desk) {
     assert_eq!(sent.typed_in("reply"), "");
     let bram = desk.watch_for("That explains a lot.");
 
-    // Space goes on once the keyboard is out of the field.
+    // Space goes on once the keyboard is out of the field. Dorn answers a second later, so where a
+    // picture takes longer his story is on show already, in a balloon of its own. That Bram's line
+    // is read shows in Table Talk, which has no line before that.
     desk.click(&bram, "so far", 1);
     desk.keys(&["space"]);
     let read = desk.after(&bram);
-    assert_eq!(read.control("balloon"), None);
+    in_table_talk(&read, "That explains a lot.");
 
     // Dorn's story comes just before the owner's turn, one sentence at a time.
     desk.watch_for("I had a six once.");
