@@ -165,8 +165,8 @@ fn a_member_dozes_off_and_wakes() {
     std::thread::sleep(Duration::from_secs(10));
     assert_eq!(desk.asleep(), pictures, "the window sleeps");
     desk.look().expect("Calla has dozed off.");
-    // When the keyboard goes, the window's wait for her answer begins again. If it began with all of
-    // the forty seconds, the answer could not come before another forty are over. More than ten
+    // When the keyboard goes, the window's wait for her answer begins again. If it began with all
+    // of the forty seconds, the answer could not come before another forty are over. More than ten
     // have passed by now, so a busy machine may take that long to show the answer.
     let since = Instant::now();
     desk.focus_away();
