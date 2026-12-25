@@ -218,6 +218,37 @@ fn a_line_on_its_way_does_not_hold_up_the_next_hand() {
     assert_eq!((seats.withdrawn, seats.refused), (vec![], vec![]));
 }
 
+/// "The action and its line appear together", and "play stops at it". So a deal takes nothing from
+/// what is said with a purchase. B's comes while the evening is held, and the owner deals before it
+/// is on show. It comes on show with the chips, and the next hand waits until it is read.
+#[test]
+fn a_deal_leaves_what_comes_with_a_purchase_to_be_read() {
+    let says: Says = |question| match question.seat {
+        Seat::B => then(question, line(To::Member(Seat::A))),
+        _ => None,
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::A), all_in, says);
+    evening.hold(true);
+    now += seconds(10.0);
+    evening.pass(now, &mut seats);
+    assert_eq!((evening.unread(), evening.said()), (None, &[][..]));
+    assert_eq!(evening.view().members[&Seat::B].stack, 0);
+
+    assert!(evening.deal(1, Seed::recorded(1)));
+    evening.hold(false);
+    evening.pass(now, &mut seats);
+    let on_show = evening.unread().map(|it| (it.by, it.at.hand));
+    assert_eq!(on_show, Some((Seat::B, 1)));
+    assert_eq!(evening.view().members[&Seat::B].stack, 200);
+    now += seconds(600.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.view().moment.hand, 1);
+    assert!(evening.deal_waits() && evening.read(1));
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().moment.hand == 2
+    });
+}
+
 /// A member who has been spoken to looks for an answer, and whoever only has their chance after
 /// the hand doesn't. The owner speaks to C while B still looks for something to say, and later to
 /// the whole table, where B has been silent longest.

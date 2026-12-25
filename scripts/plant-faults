@@ -243,6 +243,8 @@ talk() {
 ' ''
         --fault 'a line on its way is lost with a deal'
             --edit "$f" 'self.hear(line);' 'drop(line);'
+        --fault 'a deal takes a line that comes with a purchase'
+            --edit "$f" 'if let Some(line) = self.coming.take_if(|it| it.asks == Asks::Speak) {' 'if let Some(line) = self.coming.take() {'
         --fault 'everybody who looks for words looks for an answer'
             --edit "$f" 'Some(open) => open.spoken_to,' 'Some(_) => true,'
         --fault 'only a gain counts as a change'
