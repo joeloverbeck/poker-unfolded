@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -507,7 +507,7 @@ impl Desk {
             .env("DISPLAY", &server.name)
             .env_remove("WAYLAND_DISPLAY")
             .env("WINIT_X11_SCALE_FACTOR", size.scale.to_string())
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(log.try_clone().expect("the log"))
             .stderr(log)
             .spawn()
@@ -773,13 +773,82 @@ impl Desk {
         }
     }
 
-    /// Sends the window nothing and waits until it shows these words by itself.
+    /// Lets so much time pass, on whichever clock the window goes by. One that the test moves goes
+    /// from each event to the next, as time does.
+    pub fn let_pass(&mut self, time: Duration) {
+        let Some(clock) = self.clock() else {
+            return std::thread::sleep(time);
+        };
+        let (mut now, mut next) = clock;
+        let end = now + time;
+        while now < end {
+            (now, next) = self.move_to(next.map_or(end, |next| next.min(end)));
+        }
+    }
+
+    /// When the evening goes on by itself next. Only a clock that the test moves tells that.
+    pub fn next_event(&self) -> Option<Duration> {
+        let (_, next) = self.clock().expect("a clock that the test moves");
+        next
+    }
+
+    /// The time on the clock that the test moves, and that of the next event, once the window has
+    /// drawn all that it has handled. There is no such clock where the machine's own counts.
+    fn clock(&self) -> Option<(Duration, Option<Duration>)> {
+        clock(&self.drawn_by_now())
+    }
+
+    /// Moves that clock, and waits until the window has drawn what is on show by then.
+    fn move_to(&self, time: Duration) -> (Duration, Option<Duration>) {
+        let mut program = self.program.borrow_mut();
+        let told = program.stdin.as_mut().expect("the way to tell the program");
+        writeln!(told, "{}", time.as_millis()).expect("the program listens");
+        drop(program);
+        let there = || {
+            let (now, next) = clock(&self.on_the_server()?)?;
+            (now == time && next.is_none_or(|next| next > now)).then_some((now, next))
+        };
+        self.wait_for(Instant::now(), there, || {
+            format!(
+                "the window does not get to {time:?}: {}",
+                self.read("report")
+            )
+        })
+    }
+
+    /// The last report, once its picture is on the server.
+    fn drawn_by_now(&self) -> String {
+        let never = || format!("it never settles: {}", self.progress());
+        self.wait_for(Instant::now(), || self.on_the_server(), never)
+    }
+
+    /// Sends the window no input and waits until it shows these words by itself. A clock that the
+    /// test moves goes from event to event until then, so what is looked for cannot be over before
+    /// the test has seen it.
     pub fn watch_for(&mut self, words: &str) -> Screen {
         self.watch_for_one_of(&[words])
     }
 
     pub fn watch_for_one_of(&mut self, those: &[&str]) -> Screen {
         let shows = |shown: &str| those.iter().any(|words| shown.contains(words));
+        if let Some((start, mut next)) = self.clock() {
+            loop {
+                let report = self.drawn_by_now();
+                let mut lines = report.lines().map(reported);
+                if lines.any(|it| it.kind != "control" && shows(&it.words)) {
+                    break;
+                }
+                let due = next.unwrap_or_else(|| {
+                    panic!("none of {those:?} came, and nothing is due any more: {report}")
+                });
+                let passed = due - start;
+                assert!(
+                    passed < PATIENCE,
+                    "none of {those:?} came in {passed:?}: {report}"
+                );
+                (_, next) = self.move_to(due);
+            }
+        }
         let started = Instant::now();
         loop {
             self.wait_for(
@@ -831,7 +900,7 @@ impl Desk {
             match shown.kind.as_str() {
                 "window" => window = Some(shown),
                 "control" => controls.push(shown),
-                "change" | "inputs" | "pointer" | "keyboard" => {}
+                "change" | "inputs" | "pointer" | "keyboard" | "clock" | "next" => {}
                 _ => lines.push(shown),
             }
         }
@@ -1225,6 +1294,13 @@ fn signal(name: &str, process: &str) {
 /// The first line of one kind in a report, once there is a report.
 fn said(report: &str, kind: &str) -> Option<Shown> {
     report.lines().map(reported).find(|it| it.kind == kind)
+}
+
+/// The time on the clock that the test moves, and that of the next event if one is to come.
+fn clock(report: &str) -> Option<(Duration, Option<Duration>)> {
+    let time = |words: String| words.parse().ok().map(Duration::from_millis);
+    let now = said(report, "clock").map(|it| time(it.words).expect("a time"))?;
+    Some((now, said(report, "next").and_then(|it| time(it.words))))
 }
 
 fn reported(line: &str) -> Shown {

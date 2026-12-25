@@ -1,11 +1,13 @@
 //! What moves by itself: an evening goes on while the owner only watches, and the window sleeps in
 //! between. It wakes when the next event is due, and draws nothing while none is.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RequestRedraw};
-use bevy::winit::{UpdateMode, WinitSettings};
+use bevy::winit::{EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent};
 
 use crate::play::Table;
 use crate::set_the_field;
@@ -15,12 +17,19 @@ use crate::set_the_field;
 /// Bevy's own real time is when the last picture was drawn. In a window that has slept since
 /// then, that is as long ago as it slept.
 #[derive(Resource)]
-pub struct Clock(Box<dyn Fn() -> Duration + Send + Sync>);
+pub struct Clock {
+    now: Box<dyn Fn() -> Duration + Send + Sync>,
+    /// Whether it stands still until somebody moves it. No waiting makes anything due by it.
+    pub stands: bool,
+}
 
 impl Default for Clock {
     fn default() -> Self {
         let opened = Instant::now();
-        Clock(Box::new(move || opened.elapsed()))
+        Clock {
+            now: Box::new(move || opened.elapsed()),
+            stands: false,
+        }
     }
 }
 
@@ -28,12 +37,36 @@ impl Clock {
     /// A clock that a test sets.
     #[cfg(test)]
     pub fn at(now: Duration) -> Self {
-        Clock(Box::new(move || now))
+        Clock {
+            now: Box::new(move || now),
+            stands: true,
+        }
     }
 
     pub fn now(&self) -> Duration {
-        (self.0)()
+        (self.now)()
     }
+}
+
+/// Has the window go by a clock that stands still until the next of `times` comes, and then shows
+/// that one, to the millisecond. This wakes the window, as an event does that is due.
+pub fn go_by(app: &mut App, times: impl Iterator<Item = Duration> + Send + 'static) {
+    let shown = Arc::new(AtomicU64::new(0));
+    let clock = shown.clone();
+    app.insert_resource(Clock {
+        now: Box::new(move || Duration::from_millis(clock.load(Ordering::SeqCst))),
+        stands: true,
+    });
+    let window = app.world().resource::<EventLoopProxyWrapper>();
+    let window = (**window).clone();
+    std::thread::spawn(move || {
+        for time in times {
+            shown.store(time.as_millis() as u64, Ordering::SeqCst);
+            if window.send_event(WinitUserEvent::WakeUp).is_err() {
+                return; // The window has closed.
+            }
+        }
+    });
 }
 
 /// Lets the evening run on to now. The table counts as changed only when something on show did.
@@ -80,7 +113,10 @@ fn wake_when_due(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let due = table.due();
-    let left = due.map_or(Duration::MAX, |due| due.saturating_sub(clock.now()));
+    let mut left = due.map_or(Duration::MAX, |due| due.saturating_sub(clock.now()));
+    if clock.stands && !left.is_zero() {
+        left = Duration::MAX;
+    }
     if left < SOON {
         redraw.write(RequestRedraw);
     }

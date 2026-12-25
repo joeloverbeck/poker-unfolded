@@ -108,16 +108,28 @@ impl Options {
 /// Opens the window on the hand that `deal` deals, and plays it until the owner leaves or
 /// closes the window. Playing again deals it afresh.
 pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
-    open_on(options, Table::with(Arc::new(deal)))
+    window(options, Table::with(Arc::new(deal))).run()
 }
 
 /// Opens the window on an evening, and plays it hand after hand until the owner leaves or closes
 /// the window.
 pub fn run_evening(options: Options, underway: Underway) -> AppExit {
-    open_on(options, Table::at(underway))
+    window(options, Table::at(underway)).run()
 }
 
-fn open_on(options: Options, table: Table) -> AppExit {
+/// The same for the native test, on a clock that stands still. Each of `times` moves it on once it
+/// comes, and says how long the window has been open by then. No program that is played calls this.
+pub fn run_evening_by(
+    times: impl Iterator<Item = Duration> + Send + 'static,
+    options: Options,
+    underway: Underway,
+) -> AppExit {
+    let mut app = window(options, Table::at(underway));
+    by_itself::go_by(&mut app, times);
+    app.run()
+}
+
+fn window(options: Options, table: Table) -> App {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(own_window()));
     set_up(&mut app, table);
@@ -126,7 +138,7 @@ fn open_on(options: Options, table: Table) -> AppExit {
         report::add(&mut app, file);
         app.add_plugins(orders::StatedOrders);
     }
-    app.run()
+    app
 }
 
 fn own_window() -> WindowPlugin {

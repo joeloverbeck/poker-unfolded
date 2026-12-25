@@ -8,6 +8,7 @@
 
 mod answers;
 
+use std::io::{BufRead, BufReader};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
     View,
 };
-use poker_window::{Label, Options, Underway, run, run_evening};
+use poker_window::{Label, Options, Underway, run, run_evening, run_evening_by};
 use running_evening::{Afterwards, Asks, Expression, Line, Question, Reply, RunningEvening, To};
 use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
@@ -33,7 +34,10 @@ fn main() -> ExitCode {
     );
     let options = options.expect("the window's own options");
     let exit = if let Some(evening) = evening(&name) {
-        run_evening(options, evening)
+        match name.as_str() {
+            "slow-evening" => run_evening_by(told(), options, evening),
+            _ => run_evening(options, evening),
+        }
     } else if hand(&name).is_some() {
         run(options, move || hand(&name).expect("a staged hand"))
     } else {
@@ -44,6 +48,13 @@ fn main() -> ExitCode {
         bevy::app::AppExit::Success => ExitCode::SUCCESS,
         bevy::app::AppExit::Error(code) => ExitCode::from(code.get()),
     }
+}
+
+/// What the test writes to this program: one time on each line, in milliseconds.
+fn told() -> impl Iterator<Item = Duration> + Send {
+    let lines = BufReader::new(std::io::stdin()).lines();
+    let time = |line: String| Duration::from_millis(line.parse().expect("milliseconds"));
+    lines.map_while(Result::ok).map(time)
 }
 
 // ---- Evenings ----
@@ -129,7 +140,7 @@ fn all_go_home(view: &View) -> Option<Afterwards> {
 
 /// Checks and calls, but gives the test time to do something first.
 fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
-    vec![(Duration::from_secs(12), reply(question, calls))]
+    vec![(Duration::from_secs(6), reply(question, calls))]
 }
 
 /// Calla asks for more chips than she has, three times. Much later she calls after all, and says
