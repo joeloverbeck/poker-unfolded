@@ -1,0 +1,56 @@
+//! How somebody said something, whom the talk waits for, and why the owner's words were not said.
+
+use poker_unfolded::{Moment, Seat};
+use poker_words as words;
+use running_evening::{Expression, Said, To, Unsayable};
+
+fn name_of(seat: Seat) -> String {
+    ["You", "Bram", "Calla", "Dorn"][seat as usize].to_owned()
+}
+
+fn manner(by: Seat, to: To, expression: Option<Expression>) -> String {
+    let said = Said {
+        number: 1,
+        at: Moment {
+            hand: 1,
+            position: 3,
+        },
+        by,
+        to,
+        words: "Really?".to_owned(),
+        expression,
+    };
+    words::manner(&said, name_of)
+}
+
+/// Issue #88: a line "names whom it is said to and carries an expression that the member chose".
+#[test]
+fn a_line_has_a_face_and_a_listener() {
+    let sly = Some(Expression::Sly);
+    let to = To::Member;
+    assert_eq!(manner(Seat::B, to(Seat::C), sly), "sly, to Calla");
+    assert_eq!(manner(Seat::B, to(Seat::A), sly), "sly, to you");
+    assert_eq!(manner(Seat::B, To::Table, sly), "sly");
+    let at_ease = Some(Expression::AtEase);
+    assert_eq!(manner(Seat::D, to(Seat::B), at_ease), "at ease, to Bram");
+    // The owner's words carry no face.
+    assert_eq!(manner(Seat::A, to(Seat::D), None), "to Dorn");
+    assert_eq!(manner(Seat::A, To::Table, None), "");
+}
+
+/// The picture of direction M: "Calla is thinking of an answer…"
+#[test]
+fn whoever_the_talk_waits_for_is_named() {
+    let thinking = "Calla is thinking of an answer\u{2026}";
+    assert_eq!(words::looks_for_words("Calla"), thinking);
+    assert!(words::line_waits("Calla").contains("Calla"));
+}
+
+/// Issue #88: "Any other is refused with the reason".
+#[test]
+fn words_that_are_not_said_have_their_reason() {
+    let why = |it| words::not_said(it);
+    assert!(why(Unsayable::TooLong { characters: 214 }).contains("214"));
+    assert!(why(Unsayable::EmailAddress).contains("email address"));
+    assert!(why(Unsayable::NotInTheTypeface('\u{1f0a1}')).contains("drawn"));
+}

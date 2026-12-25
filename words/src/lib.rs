@@ -5,14 +5,15 @@
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
 //! drawn in gold.
 //!
-//! `happening` is the public record, `hand` the owner's cards, `choices` their decision and
-//! `between_hands` the sheet. The words that all of them build with are here.
+//! `happening` is the public record, `hand` the owner's cards, `choices` their decision,
+//! `between_hands` the sheet and `talk` what is said there and at the table. The words that all of them build with are here.
 
 mod between_hands;
 mod choices;
 mod hand;
 mod happening;
 mod settled;
+mod talk;
 mod winners;
 
 use poker_unfolded::{
@@ -33,6 +34,7 @@ pub use happening::{
     stopped, this_hand, unmatched,
 };
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
+pub use talk::{line_waits, looks_for_words, manner, not_said};
 pub use winners::{WinningHand, result, winners, winning_hand, won};
 
 // ---- The order of hands ----

@@ -16,4 +16,5 @@ mod private_cards;
 mod settlement;
 mod shuffled_hands;
 mod support;
+mod talk;
 mod winners;

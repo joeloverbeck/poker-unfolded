@@ -280,8 +280,8 @@ tools=$(built_from poker-unfolded normal,build,dev)
     fail 'the scripted members are built or tested from more than the running evening'
 [[ $staged == 'poker-unfolded staged-hand unfolded-random ' ]] ||
     fail 'the staged hand is built or tested from more than the game'
-[[ $words == 'poker-unfolded poker-words staged-hand unfolded-random ' ]] ||
-    fail "the window's sentences are built or tested from more than the game and the staged hand"
+[[ $words == 'poker-unfolded poker-words running-evening staged-hand unfolded-random ' ]] ||
+    fail "the window's sentences are built or tested from more than the game and what is played"
 for package in $tools; do
     case $package in
         unfolded-random|unfolded-dev-tools) ;;
