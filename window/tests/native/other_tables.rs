@@ -147,8 +147,8 @@ fn calla_dozes_off(question: &Question, refused: u32) -> Vec<(Duration, Reply)> 
 /// look for it, and on the flop so that it can type meanwhile.
 fn with_time_to_talk(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match (question.asks, question.view.round) {
-        (Asks::Speak, _) => 4,
-        (_, BettingRound::Flop) => 6,
+        (Asks::Speak, _) => 8,
+        (_, BettingRound::Flop) => 10,
         _ => 1,
     };
     vec![(Duration::from_secs(takes), reply(question, calls))]
@@ -195,10 +195,11 @@ fn say_during_the_hand(question: &Question) -> Option<Line> {
     })
 }
 
-/// Checks and calls at once, and looks for words for four seconds.
+/// Checks and calls at once. Looking for words takes so long that the test sees it on the sheet,
+/// also at the owner's size on a machine with other work.
 fn with_time_after_hands(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Speak => Duration::from_secs(4),
+        Asks::Speak => Duration::from_secs(12),
         _ => SOON,
     };
     vec![(takes, reply(question, calls))]
