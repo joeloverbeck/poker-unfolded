@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# Plant the faults that the tests of an evening are known to catch, one after another, and say
+# which are caught. Run a list after a change to what it breaks, on the final code.
+#
+# usage: scripts/plant-faults LIST...
+#
+#   evening   whom to ask, what is on show and for how long; about 2 minutes
+#   words     who won, and who has dozed off; about 1 minute
+#   window    what an evening shows, and what a press does; about 10 minutes
+#   waking    how the real window sleeps and wakes, on a display of its own; about 4 minutes
+#
+# Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
+# code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
+# fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
+# under target/faults/. It exits 0 only if every fault of every list is caught.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+usage() { echo 'usage: scripts/plant-faults evening|words|window|waking...' >&2; exit 2; }
+
+# plant LIST COMMAND: plants the faults in `faults`. A faulted program can run away, so its scope
+# has no swap and no MemoryHigh, and the kernel ends that program alone.
+plant() {
+    local list=$1 at log rc=0
+    shift
+    at=target/faults/$list-$(date +%Y%m%d-%H%M%S)
+    log=$at.log
+    mkdir -p target/faults
+    echo "plant-faults: $list, with receipts in $at"
+    systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
+        -p OOMPolicy=continue -- \
+        cargo run --locked --quiet --example plant-fault -- --require-failed-test \
+        --receipt "$at" "${faults[@]}" -- "$@" > "$log" 2>&1 || rc=$?
+    # The outcome of each fault ends the log. Without outcomes it says why there are none.
+    grep -E '^plant-fault: .+: (caught|missed|no verdict|not run)' "$log" | cut -c1-300 ||
+        tail -20 "$log"
+    ((rc == 0)) || failed+=("$list")
+}
+
+evening() {
+    local f=running-evening/src/evening.rs
+    faults=(
+        --fault 'asks before everything was shown'
+            --edit "$f" 'if self.next_view().is_none()
+            && self.open.is_none()' 'if self.open.is_none()'
+        --fault 'cards stay one second'
+            --edit "$f" 'CARDS_STAY: Duration = Duration::from_secs(2)' 'CARDS_STAY: Duration = Duration::from_secs(1)'
+        --fault 'dozes off late'
+            --edit "$f" 'Duration::from_secs(120)' 'Duration::from_secs(121)'
+        --fault 'tells everything again'
+            --edit "$f" 'self.public[told..]' 'self.public[..told.max(self.public.len())]'
+        --fault 'holding does not hold'
+            --edit "$f" 'if self.held {' 'if self.held && self.asked == 0 {'
+        --fault 'anybody can answer'
+            --edit "$f" 'if answer.seat != question.seat {' 'if answer.seat == self.you {'
+        --fault 'shows the owner to a member'
+            --edit "$f" 'self.evening.view(seat).expect("whoever' 'self.evening.view(self.you).expect("whoever'
+        --fault 'an event takes no time'
+            --edit "$f" '                true => self.shown_at = Some(self.now),' '                true => {}'
+        --fault 'a question outlives its answer'
+            --edit "$f" '            Ok(()) => {
+                self.open = None;' '            Ok(()) => {'
+        --fault 'nobody wakes the window to see them doze'
+            --edit "$f" 'thinking.map(|open| open.asked_at + PATIENCE)' 'thinking.map(|open| open.asked_at + PATIENCE + PATIENCE)'
+        --fault 'deals while somebody is asked'
+            --edit "$f" 'if self.waits_for() != WaitsFor::Deal ||' 'if'
+        --fault 'nothing is withdrawn'
+            --edit "$f" 'if self.evening.is_over()
+            && let Some(open)' 'if self.evening.is_over()
+            && self.asked == 0
+            && let Some(open)'
+        --fault 'a refusal does not count as a try'
+            --edit "$f" 'Err(refusal) => {
+                open.refused += 1;' 'Err(refusal) => {'
+        --fault 'the next hand can be dealt at once'
+            --edit "$f" '            _ if !self.stood => WaitsFor::Time,
+' ''
+        --fault 'the owner can leave at once'
+            --edit "$f" 'is_some() && (self.stood || between_hands)' 'is_some()'
+        --fault 'the owner buys in before the end is seen'
+            --edit "$f" '        if !self.can_leave() {
+            return Err(Refusal::HandBeingPlayed);
+        }
+' ''
+        --fault 'nobody can leave while a member buys in'
+            --edit "$f" '(self.stood || between_hands)' '(self.stood && !between_hands)'
+        --fault 'nothing wakes the window after the end'
+            --edit "$f" 'next_event || self.view.settlement.is_some() && !self.stood' 'next_event'
+        --fault 'an award stays one second'
+            --edit "$f" ' | Event::PotAwarded(_)' ''
+        --fault 'the two cards stay one second'
+            --edit "$f" '        Some(Event::BlindPosted {
+            blind: Blind::Big, ..
+        }) => CARDS_STAY,' '        Some(Event::BlindPosted {
+            blind: Blind::Big, ..
+        }) => ACTION_STAYS,'
+        --fault 'the last hand has stood for the next'
+            --edit "$f" '        self.shown_at = None;
+        self.stood = false;' '        self.shown_at = None;'
+    )
+    plant evening timeout 120 cargo test --locked --package running-evening
+}
+
+words() {
+    local w=words/src/winners.rs h=words/src/happening.rs
+    faults=(
+        --fault 'a second pot adds nothing'
+            --edit "$w" '                win.amount += pot.pot.amount;
+' ''
+        --fault 'a win by folds says nothing of it'
+            --edit "$w" 'None if win.by_folds => ": everyone else folded".to_owned(),' ''
+        --fault 'a split is a win'
+            --edit "$w" '{} split *{}*' '{} win *{}*'
+        --fault 'one hand of a split is gold'
+            --edit "$w" 'let winners = pot.awards.iter().filter_map(' 'let winners = pot.awards.iter().take(1).filter_map('
+        --fault 'the first pot has the last word'
+            --edit "$w" 'let pot = pots(view).last()?;' 'let pot = pots(view).next()?;'
+        --fault 'a hand without a pot has no end'
+            --edit "$w" '    if let (true, Some(settlement)) = (wins.is_empty(), &view.settlement) {
+        return went_back(view, settlement).into_iter().collect();
+    }
+' ''
+        --fault 'odd chips are not counted'
+            --edit "$w" '+= award.amount;' '+= award.amount / 2;'
+        --fault 'the wrong member dozes'
+            --edit "$h" '    let name = who(view, seat);
+    format!(
+        "{} has dozed off.' '    let name = who(view, Seat::A);
+    let _ = seat;
+    format!(
+        "{} has dozed off.'
+        --fault 'the wrong member is waited for'
+            --edit "$h" '        "Play waits for {}, and nobody answers for them.",
+        who(view, seat)' '        "Play waits for {}, and nobody answers for them.",
+        who(view, if seat == Seat::A { seat } else { Seat::A })'
+    )
+    plant words timeout 120 cargo test --locked --package poker-words
+}
+
+window() {
+    local p=window/src/play.rs t=window/src/table.rs c=window/src/controls.rs
+    local s=window/src/scrolling.rs l=window/src/leave.rs
+    faults=(
+        --fault 'a change is not drawn' --edit window/src/by_itself.rs '        table.set_changed();' '        '
+        --fault 'play is not held'
+            --edit "$p" 'it.evening.hold(frozen);' 'it.evening.hold(false);'
+        --fault 'an event moves the history'
+            --edit "$p" '        self.help = Help::of(self.view());
+        self.refusal = None;
+        if let' '        self.shown_afresh();
+        self.refusal = None;
+        if let'
+        --fault 'an event moves the history alone'
+            --edit "$p" '        self.help = Help::of(self.view());
+        self.refusal = None;
+        if let' '        self.help = Help::of(self.view());
+        self.reading.history = THE_END;
+        self.refusal = None;
+        if let'
+        --fault 'a new explanation loses the place'
+            --edit "$p" '        self.help = Help::of(self.view());
+        self.refusal = None;
+        if let' '        self.help = Help::of(self.view());
+        self.reading.settled = 0.0;
+        self.refusal = None;
+        if let'
+        --fault 'the amount is kept'
+            --edit "$p" '            self.amount = sizes.least.total.to_string();
+            self.amount_set = true;
+        }
+    }
+
+    /// A new moment starts' '        }
+    }
+
+    /// A new moment starts'
+        --fault 'nobody is seen to doze'
+            --edit "$t" 'Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),' 'Some(State::DozedOff) => None,'
+        --fault 'the doze is not said'
+            --edit "$c" '(Some((seat, State::DozedOff)), _) => say::dozed_off(view, seat),' '(Some((seat, State::DozedOff)), _) => say::situation(view, table.next()),'
+        --fault 'names run into Table Talk' --edit window/src/paint.rs 'size: self.size.min(size),' 'size: self.size.max(size.min(1.0)),'
+        --fault 'the winner is not named'
+            --edit "$t" '    winners(parent, view);' ''
+        --fault 'no scrollbar'
+            --edit "$s" 'true => Visibility::Inherited,' 'true => Visibility::Hidden,'
+        --fault 'Continue in an evening'
+            --edit "$t" ' && !table.runs_by_itself() {' ' {'
+        --fault 'Leave stands there at once'
+            --edit "$p" 'Play::Evening(it) => it.evening.can_leave(),' 'Play::Evening(_) => self.next_live() == Next::HandOver,'
+        --fault 'one press for before and after the end'
+            --edit "$l" '    let after = Press::LeaveAfter {
+        hand: table.live_view().moment.hand,
+    };' '    let after = Press::Leave;'
+            --edit "$p" '            Press::Leave if self.can_leave() => self.left = true,' '            Press::Leave if self.next_live() == Next::HandOver => self.left = true,
+            Press::Leave => self.leaving = !self.leaving,'
+        --fault 'taken back after the end'
+            --edit "$l" '(false, true) => ((!ended).then_some(after), ' '(false, true) => (Some(after), ' --edit "$p" '                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>' '                if self.live_view().moment.hand == hand =>'
+        --fault 'only the last pot stays to be read'
+            --edit "$c" '            true => 0,
+            false => settled.len() - 1,' '            _ => settled.len() - 1,'
+        --fault 'folded and told to press Continue'
+            --edit "$c" '(false, true) => format!("{done} {}", by_itself(table)),' '(false, true) => format!("{done} Continue to watch it."),'
+        --fault 'Play again in an evening'
+            --edit "$c" '            "The hand is over. Deal the next one or leave, at the top right.".to_owned()' '            "The hand is over. Play again or leave, at the top right.".to_owned()'
+        --fault 'no word of a hand that was not shuffled'
+            --edit "$p" '            None => self.refusal = Some(words::NOT_SHUFFLED.to_owned()),' '            None => {}'
+        --fault 'gold on the board after a win by folds'
+            --edit "$t" 'yours.filter(|_| !won.by_folds())' 'yours'
+        --fault 'gold on your cards after a win by folds'
+            --edit "$t" '_ if folded || won.by_folds() =>' '_ if folded =>'
+        --fault 'the cards of the member who won are not gold'
+            --edit "$t" 'playing(won.five_of(place.seat), cards[index], (3.0, 6.0), 14.0)' 'playing(None, cards[index], (3.0, 6.0), 14.0)'
+        --fault 'your cards that won are not gold'
+            --edit "$t" '(Some(_), _) => playing(won.five_of(YOU),' '(Some(_), _) => playing(None,'
+        --fault 'one of two winners on the board'
+            --edit "$t" 'Some(hand) => hand.winners.values().collect(),' 'Some(hand) => hand.winners.values().take(1).collect(),'
+        --fault 'what you put in is not said beside what you won'
+            --edit "$t" '            words(parent, x, 1440.0, mint, format!("yours: {this_hand}"));' '            let _ = (x, mint, this_hand);'
+        --fault 'Thinking is not marked'
+            --edit "$t" 'Some(State::Thinking) if !deciding => Some(("Thinking", GREY_LILAC, NAVY)),' 'Some(State::Thinking) if !deciding => None,'
+    )
+    plant window timeout 200 cargo test --locked --release --package poker-window --lib evenings
+}
+
+waking() {
+    local b=window/src/by_itself.rs
+    faults=(
+        --fault 'it never wakes by itself'
+            --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(if left > SOON { Duration::MAX } else { left });'
+        --fault 'it never sleeps'
+            --edit "$b" '    if left < SOON {' '    if left < SOON || due.is_none() || left > SOON {'
+        --fault 'the wait starts again when the keyboard goes'
+            --edit "$b" '    if *set_for != (due, window.focused) {' '    if set_for.0 != due {'
+    )
+    plant waking timeout 300 cargo test --locked --release --package poker-window --test native \
+        -- --ignored a_member_dozes_off_and_wakes
+}
+
+(($# > 0)) || usage
+for list in "$@"; do
+    [[ $list =~ ^(evening|words|window|waking)$ ]] || usage
+done
+failed=()
+for list in "$@"; do
+    "$list"
+done
+((${#failed[@]} == 0)) || { echo "plant-faults: not every fault is caught in: ${failed[*]}" >&2; exit 1; }
+echo 'plant-faults: every fault is caught'

@@ -238,13 +238,25 @@ case $rc in
     *) fail "the search for Bevy's click events failed (git grep exited $rc)" ;;
 esac
 
+# rustfmt and ShellCheck let a line of comment run past 100 columns. One with a link may, since a
+# link cannot be wrapped. Columns are counted in UTF-8, where a suit is one.
+wide_comments() {
+    local mark=$1 where=$2 lines rc=0
+    lines=$(LC_ALL=C.UTF-8 git grep --untracked -n -E '^.{101,}$' -- "$where") || rc=$?
+    ((rc < 2)) || fail "the search for wide comments failed (git grep exited $rc)"
+    grep -E "^[^:]+:[0-9]+:[[:space:]]*$mark" <<< "$lines" |
+        grep -vE '^[^:]+:[0-9]+:.*://' || true
+}
+wide=$(wide_comments // '*.rs' && wide_comments '#' scripts)
+[[ -z $wide ]] || fail "wrap these comments at 100 columns:"$'\n'"$wide"
+
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
-# The game stands alone. What it is built from is exactly its own package and the shared
-# shuffle. The running evening and the staged hand each add only themselves, the scripted members only
+# The game stands alone. What it is built from is exactly its own package and the shared shuffle.
+# The running evening and the staged hand each add only themselves, the scripted members only
 # themselves to the running evening's, and the window's sentences only themselves to the staged
-# hand's. So do their tests. The game's development tools are more, but nothing in them draws, opens a
-# window or runs a client. This looks at every target and feature.
+# hand's. So do their tests. The game's development tools are more, but nothing in them draws,
+# opens a window or runs a client. This looks at every target and feature.
 built_from() {
     local tree
     tree=$(cargo tree --locked --package "$1" --all-features --target all --edges "$2" \

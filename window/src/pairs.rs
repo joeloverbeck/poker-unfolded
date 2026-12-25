@@ -1,7 +1,7 @@
 //! Pairs of presses, made at once and made one at a time: each control that the table offers from
 //! seven starts, and six keys. Both ways have to come to the same, but for the differences that
-//! `Meant` names, and each pair that it names has to differ. What such a pair leaves in the talk and
-//! the reply is not judged here: `arrivals.rs` and the native test do that for single cases.
+//! `Meant` names, and each pair that it names has to differ. What such a pair leaves in the talk
+//! and the reply is not judged here: `arrivals.rs` and the native test do that for single cases.
 //!
 //! Three presses at once are not tried, nor a click that one frame cuts in two, nor a start under
 //! Help, a pause or a look back.

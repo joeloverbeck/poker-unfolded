@@ -44,8 +44,8 @@ impl Type {
         Self { line, ..self }
     }
 
-    /// Smaller where one line of these words would be wider than `width`. A letter counts for half its
-    /// size, a little more than the letters of this face take on average.
+    /// Smaller where one line of these words would be wider than `width`. A letter counts for half
+    /// its size, a little more than the letters of this face take on average.
     pub fn fitted(self, width: f32, words: &str) -> Self {
         let size = 2.0 * width / words.chars().count() as f32;
         Self {

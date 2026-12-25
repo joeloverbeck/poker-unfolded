@@ -111,9 +111,9 @@ pub fn hand_on(
     }
 }
 
-/// Input as Bevy tells it: all of it in order, and the kinds that press, type or scroll once more by
-/// themselves, with the loss of the keyboard. The other kinds, such as the moves of the pointer, are
-/// left as Bevy wrote them, so by themselves they come at once and not with the frame's share.
+/// Input as Bevy tells it: all of it in order, and the kinds that press, type or scroll once more
+/// by themselves, with the loss of the keyboard. The other kinds, such as the moves of the pointer,
+/// are left as Bevy wrote them, so by themselves they come at once and not with the frame's share.
 #[derive(SystemParam)]
 pub struct Input<'w> {
     all: ResMut<'w, Messages<WindowEvent>>,
@@ -600,8 +600,8 @@ mod tests {
         assert_eq!(talk(&hand).0, [BRAM, DORN]);
     }
 
-    // Space comes once Dorn is on show, while the call that was made on Bram's line still waits. The
-    // call leaves Dorn on show, and Space reads one sentence.
+    // Space comes once Dorn is on show, while the call that was made on Bram's line still waits.
+    // The call leaves Dorn on show, and Space reads one sentence.
     #[test]
     fn each_press_counts_for_what_was_on_show_when_it_came() {
         let mut hand = dorn_held();
