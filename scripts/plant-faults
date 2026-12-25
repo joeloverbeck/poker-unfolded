@@ -134,6 +134,10 @@ evening() {
             self.leave();'
         --fault 'a top-up costs nothing'
             --edit running-evening/src/standing.rs 'account.buy_ins.push(*amount);' ''
+        --fault 'the last to go stayed to the end'
+            --edit "$f" 'let alone = self.evening.is_over() && !self.left;' 'let alone = self.evening.is_over() && !self.left && self.held;'
+        --fault 'everybody has gone when the owner ends it'
+            --edit "$f" 'let alone = self.evening.is_over() && !self.left;' 'let alone = self.evening.is_over();'
         --fault 'what was bought counts as won'
             --edit "$f" 'let end = closing.and_then(|stacks| stacks.get(&seat).copied());' 'let end = closing.and(at_the_table);'
     )
