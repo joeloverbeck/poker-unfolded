@@ -24,7 +24,8 @@ const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
 const RIM: f32 = 6.0;
 const ROUND: f32 = 40.0;
 
-/// The rows: their left edge, the first one's top, their width and height, and from one to the next.
+/// The rows: their left edge, the top of the first, their width and height, and the way from one to
+/// the next.
 const ROWS: (f32, f32, f32, f32) = (64.0, 1077.0, 1689.0, 140.0);
 const ROW_TO_ROW: f32 = 152.0;
 

@@ -23,7 +23,7 @@ fn leaves(evening: &mut Evening, after_hand: u32, seat: Seat) {
 }
 
 /// Key, "Settlement": "Side, 136 | A 68 + C 68 | A, C | 68 each" and "Main, 98 | A 32 + B 32 +
-/// C 32 + D 2 | A, B, C | B 98". Direction M: "Calla won 214 with a flush".
+/// C 32 + D 2 | A, B, C | B 98". In the past tense, as on direction M.
 #[test]
 fn the_result_says_who_won_what() {
     let view = view_of(&at_88_then(DEAL, &TO_THE_RIVER_BY_80));

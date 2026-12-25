@@ -60,9 +60,9 @@ fn act(evening: &mut RunningEvening, turn: usize) {
 }
 
 /// A dozen evenings of up to twenty hands: every answer is legal, comes in time, and between them
-/// the members take every action, top up, buy in again, leave with chips and go home without. So the
-/// owner meets all of that while they judge the rhythm. Nobody leaves an evening that has hardly
-/// begun.
+/// the members take every action, top up, buy in again, leave with chips and go home without. So
+/// the owner meets all of that while they judge the rhythm. Nobody leaves an evening that has
+/// hardly begun.
 #[test]
 fn they_answer_every_question_legally_and_in_their_time() {
     let mut did: BTreeMap<&str, usize> = BTreeMap::new();

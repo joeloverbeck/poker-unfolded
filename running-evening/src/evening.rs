@@ -583,7 +583,8 @@ impl RunningEvening {
             Some(decision) => Some((decision.seat, Asks::Decide(decision.moment))),
             None => {
                 let after_hand = self.view.moment.hand;
-                // What was settled during the hand comes first. No hand follows if the owner leaves.
+                // What was settled during the hand comes first. If the owner leaves, no hand
+                // follows.
                 if self.leaving || self.meant_next().is_some() {
                     return None;
                 }
