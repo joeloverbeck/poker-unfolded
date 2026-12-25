@@ -20,11 +20,13 @@ use poker_unfolded::{
 };
 use staged_hand::YOU;
 
-pub use choices::{NO_AMOUNT, Said, all_in_for, choices, folded, judged, not_placed, why_closed};
+pub use choices::{
+    NO_AMOUNT, NOT_SHUFFLED, Said, all_in_for, choices, folded, judged, not_placed, why_closed,
+};
 pub use hand::{could_change, could_change_heading, hand_line, hand_name, source, your_hand};
 pub use happening::{
-    betting_is_over, closing_stacks, dozed_off, happened, may_buy_in, pot_sources, pots, situation,
-    stopped, this_hand, unmatched,
+    betting_is_over, closing_stacks, dozed_off, happened, may_buy_in, play_waits, pot_sources,
+    pots, situation, stopped, this_hand, unmatched,
 };
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
 pub use winners::{WinningHand, winners, winning_hand, won};

@@ -49,6 +49,13 @@ fn each_pot_names_its_winners_as_it_is_awarded() {
     assert_eq!(shared.0, "Two pair, shared");
     assert_eq!(shared.1, "you and Calla: two pair, aces and sixes");
     assert_eq!(shared.2, "Ace Ace Six Six King");
+    let winners = words::winning_hand(side).expect("a hand won it").winners;
+    let holds = |seat: Seat, card: &str| {
+        let card = card.parse().expect("a card");
+        winners[&seat].cards.contains(&card)
+    };
+    assert!(holds(Seat::A, "A♣") && !holds(Seat::A, "A♦"), "{winners:?}");
+    assert!(holds(Seat::C, "A♦") && !holds(Seat::C, "A♣"), "{winners:?}");
 
     let both = [
         "You and Calla split 136 with two pair",
@@ -72,7 +79,7 @@ fn nobody_has_won_before_a_pot_is_awarded() {
     assert!(before.all(|view| lines(&view).is_empty() && hand(&view).is_none()));
 }
 
-/// Key, "If A folds instead": Bram "wins 88", with Calla the last to give up. Spec #85, story
+/// Key, "If A folds instead": Bram wins 88, with Calla the last to give up. Spec #85, story
 /// 58: "a win by folds explained without a word about better cards".
 #[test]
 fn a_win_by_folds_names_no_hand() {

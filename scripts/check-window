@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Lint and test the window, which scripts/check and hosted CI leave out: its build does not
-# fit in the hosted check's five minutes. Run it after a change to window/ or to what it uses.
+# Lint and test the window and the scripted evening, which scripts/check and hosted CI leave out:
+# their build does not fit in the hosted check's five minutes. Run it after a change to window/, to
+# scripted-evening/ or to what they use.
 #
 # The last test plays the real window with a real mouse and keyboard, in many short journeys,
 # each on a display of its own. It says at which sizes they ran, what drew them and how long each
@@ -21,8 +22,10 @@ if [[ -n ${POKER_WINDOW_CAPTURES:-} ]]; then
     export POKER_WINDOW_CAPTURES
 fi
 
-cargo clippy --locked --package poker-window --all-targets -- -D warnings
+cargo clippy --locked --package poker-window --package scripted-evening --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
+# One journey opens this program, which Cargo does not build for the tests of another package.
+cargo build --locked --release --package scripted-evening
 # One native run plays on the machine at a time. This one takes its turn before its time limits
 # start, so that they count playing and not waiting, and keeps it for both halves. The test is told,
 # or it would wait for this script to end.

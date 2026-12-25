@@ -241,9 +241,9 @@ esac
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
 # The game stands alone. What it is built from is exactly its own package and the shared
-# shuffle. The running evening and the staged hand each add only themselves, and the window's
-# sentences only themselves to the staged hand's,
-# and so do their tests. The game's development tools are more, but nothing in them draws, opens a
+# shuffle. The running evening and the staged hand each add only themselves, the scripted members only
+# themselves to the running evening's, and the window's sentences only themselves to the staged
+# hand's. So do their tests. The game's development tools are more, but nothing in them draws, opens a
 # window or runs a client. This looks at every target and feature.
 built_from() {
     local tree
@@ -256,6 +256,7 @@ built_from() {
 # different, and say the wrong thing.
 game=$(built_from poker-unfolded normal,build)
 running=$(built_from running-evening normal,build,dev)
+scripted=$(built_from scripted-members normal,build,dev)
 staged=$(built_from staged-hand normal,build,dev)
 words=$(built_from poker-words normal,build,dev)
 tools=$(built_from poker-unfolded normal,build,dev)
@@ -263,6 +264,8 @@ tools=$(built_from poker-unfolded normal,build,dev)
     fail 'the game is built from more than its own package and unfolded-random'
 [[ $running == 'poker-unfolded running-evening unfolded-random ' ]] ||
     fail 'the running evening is built or tested from more than the game'
+[[ $scripted == 'poker-unfolded running-evening scripted-members unfolded-random ' ]] ||
+    fail 'the scripted members are built or tested from more than the running evening'
 [[ $staged == 'poker-unfolded staged-hand unfolded-random ' ]] ||
     fail 'the staged hand is built or tested from more than the game'
 [[ $words == 'poker-unfolded poker-words staged-hand unfolded-random ' ]] ||
@@ -270,17 +273,23 @@ tools=$(built_from poker-unfolded normal,build,dev)
 for package in $tools; do
     case $package in
         unfolded-random|unfolded-dev-tools) ;;
-        poker-words|running-evening) fail "the game reaches $package, a client of its own" ;;
+        poker-words|running-evening|scripted-*) fail "the game reaches $package, a client of its own" ;;
         poker-window|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|parley|vello*|\
         tokio*|hyper*|reqwest*|ureq*|rustls*)
             fail "the game reaches $package, which draws, plays or connects" ;;
     esac
 done
 
+# Nobody who starts the window's own program can come to the scripted members. They play only in the
+# program of the package scripted-evening, which says so on screen.
+if grep -n 'scripted-' window/Cargo.toml >&2; then
+    fail "the window's package names a scripted one"
+fi
+
 # The packages without a screen. These steps compile, so they come last: a checkout that fails
 # a check above never waits for them. The game is linted and tested by itself first.
 cargo fmt --all -- --check
-for package in poker-unfolded running-evening staged-hand poker-words; do
+for package in poker-unfolded running-evening scripted-members staged-hand poker-words; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done

@@ -238,7 +238,18 @@ printf '\n[dev-dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/staged-hand
 expect_check 'staged hand with Bevy in its dev-dependencies' 1 \
     'the staged hand is built or tested from more than the game'
 git -C "$checkout" checkout --quiet -- staged-hand/Cargo.toml Cargo.lock
+printf '\n[dev-dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/scripted-members/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package scripted-members > /dev/null 2>&1)
+expect_check 'scripted members with Bevy in their dev-dependencies' 1 \
+    'the scripted members are built or tested from more than the running evening'
+git -C "$checkout" checkout --quiet -- scripted-members/Cargo.toml Cargo.lock
 rm -r -- "${checkout:?}/bevy"
+
+# The owner's own program must not come to hold the scripted members.
+printf '\n[dependencies.scripted-members]\npath = "../scripted-members"\n' >> "$checkout/window/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package scripted-members > /dev/null 2>&1)
+expect_check 'window that depends on the scripted members' 1 "the window's package names a scripted one"
+git -C "$checkout" checkout --quiet -- window/Cargo.toml Cargo.lock
 
 # When cargo tree cannot list what the game is built from, the check says so, and not that the
 # game is built from too much. A dependency the lockfile lacks makes `--locked` refuse.

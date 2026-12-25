@@ -14,6 +14,9 @@ pub struct WinningHand {
     pub name: String,
     pub line: String,
     pub best_five: BestFive,
+    /// Each winner with their own best five. Where they share the pot, the cards can differ and the
+    /// strength does not.
+    pub winners: BTreeMap<Seat, BestFive>,
 }
 
 /// One win: the members who took the same pots together, all they took, and with which best five.
@@ -81,10 +84,15 @@ pub fn winning_hand(view: &View) -> Option<WinningHand> {
             )
         }
     };
+    let winners = pot.awards.iter().filter_map(|award| match award.reason {
+        AwardReason::StrongestBestFive { best_five, .. } => Some((award.seat, best_five)),
+        _ => None,
+    });
     Some(WinningHand {
         name,
         line,
         best_five,
+        winners: winners.collect(),
     })
 }
 

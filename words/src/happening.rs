@@ -161,8 +161,16 @@ pub fn situation(view: &View, next: Next) -> String {
 pub fn dozed_off(view: &View, seat: Seat) -> String {
     let name = who(view, seat);
     format!(
-        "{} has dozed off. The answer stays with {name}, and nobody gives it for them.",
+        "{} has dozed off. The answer stays with {name}.",
         capital(&name)
+    )
+}
+
+/// What follows from that.
+pub fn play_waits(view: &View, seat: Seat) -> String {
+    format!(
+        "Play waits for {}, and nobody answers for them.",
+        who(view, seat)
     )
 }
 

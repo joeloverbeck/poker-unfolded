@@ -181,14 +181,9 @@ fn a_prepared_response_that_the_game_refuses_stops_play_and_says_why() {
 fn a_member_who_is_waited_for_between_hands_or_after_silence_is_named() {
     let view = &worked()[4];
     let dozed_off = words::dozed_off(view, Seat::C);
-    expect(
-        &dozed_off,
-        &[
-            "Calla has dozed off",
-            "stays with Calla",
-            "nobody gives it for them",
-        ],
-    );
+    expect(&dozed_off, &["Calla has dozed off", "stays with Calla"]);
+    let play_waits = words::play_waits(view, Seat::C);
+    expect(&play_waits, &["waits for Calla", "nobody answers for them"]);
     let buying_in = words::may_buy_in(view, Seat::B);
     expect(&buying_in, &["Bram has no chips left", "buying in again"]);
 }

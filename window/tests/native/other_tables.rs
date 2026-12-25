@@ -1,13 +1,23 @@
-//! The window on staged hands that the owner is never dealt: other cards that A cannot see,
-//! prepared responses that are missing or illegal, and two short cases of
-//! `docs/rules/worked-answers.md`. It also opens on the owner's own hand, already played to a
-//! moment of the talk. The native test opens it with the name of a hand and then the window's own
-//! options. The playable program has the worked hand alone, from its start.
+//! The window on tables that the owner never sits at. The native test opens it with the name of one
+//! and then the window's own options.
+//!
+//! Some are staged hands: other cards that A cannot see, prepared responses that are missing or
+//! illegal, and two short cases of `docs/rules/worked-answers.md`. It also opens on the owner's own
+//! hand, already played to a moment of the talk. The playable program has the worked hand alone,
+//! from its start. The others are evenings, whose members answer as the test needs them to.
+
+mod answers;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
-use poker_unfolded::{Action, BettingRound, Card, Choice, Rank, Seat, StagedDeal, Suit, View};
-use poker_window::{Options, run};
+use answers::{Answers, Sends, calls, reply};
+use poker_unfolded::{
+    Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
+    View,
+};
+use poker_window::{Label, Options, Underway, run, run_evening};
+use running_evening::{Asks, Question, Reply, RunningEvening};
 use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
 use Rank::*;
@@ -16,17 +26,110 @@ use Suit::*;
 fn main() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
     let name = arguments.next().unwrap_or_default();
-    if hand(&name).is_none() {
-        eprintln!("the first argument names no staged hand");
+    let options = Options::parse(
+        "other-tables TABLE",
+        "Opens a table of the native test.",
+        arguments,
+    );
+    let options = options.expect("the window's own options");
+    let exit = if let Some(evening) = evening(&name) {
+        run_evening(options, evening)
+    } else if hand(&name).is_some() {
+        run(options, move || hand(&name).expect("a staged hand"))
+    } else {
+        eprintln!("the first argument names no table");
         return ExitCode::from(2);
-    }
-    let options = Options::parse(arguments).expect("the window's own options");
-    let deal = move || hand(&name).expect("a staged hand");
-    match run(options, deal) {
+    };
+    match exit {
         bevy::app::AppExit::Success => ExitCode::SUCCESS,
         bevy::app::AppExit::Error(code) => ExitCode::from(code.get()),
     }
 }
+
+// ---- Evenings ----
+
+/// An evening that starts with cards the test knows. Later hands are shuffled from the seeds 1, 2, 3
+/// and so on.
+fn evening(name: &str) -> Option<Underway> {
+    let even = || {
+        let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
+        StagedTable::for_a_new_evening(names, Seat::A, Seat::D)
+    };
+    let (table, deal, sends): (_, _, Sends) = match name {
+        // The worked hand, whose members give their prepared responses.
+        "worked-evening" => (table(), cards(), as_prepared),
+        "all-in-evening" => (even(), cards(), all_in),
+        "quick-evening" => (even(), cards(), quickly),
+        "quick-evening-dealt-otherwise" => (even(), dealt_otherwise(), quickly),
+        "slow-evening" => (even(), cards(), slowly),
+        "dozing-evening" => (even(), cards(), calla_dozes_off),
+        _ => return None,
+    };
+    let evening = Evening::staged(table, deal).expect("an evening that can be staged");
+    let mut numbers = 1..;
+    Some(Underway {
+        evening: RunningEvening::start(evening, Seat::A),
+        seats: Box::new(Answers::of(sends)),
+        seeds: Box::new(move || Ok(Seed::recorded(numbers.next().expect("a number")))),
+        label: Label {
+            pill: "Test evening",
+            line: "the members answer as a test tells them",
+        },
+    })
+}
+
+/// An answer that is there almost at once, so that a hand does not take long.
+const SOON: Duration = Duration::from_millis(100);
+
+fn as_prepared(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| prepared(view).unwrap_or_else(|| calls(view));
+    vec![(SOON, reply(question, plays))]
+}
+
+/// Whoever can raises all their chips in, and the others call. Buying in again takes a while.
+fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let takes = match question.asks {
+        Asks::Decide(_) => SOON,
+        Asks::BuyInOrLeave { .. } => Duration::from_secs(4),
+    };
+    let plays = |view: &View| match view.choices.as_ref().expect("a decision").raise {
+        Choice::Offered(sizes) => Action::Raise {
+            to: sizes.most.total,
+        },
+        Choice::Closed(_) => calls(view),
+    };
+    vec![(takes, reply(question, plays))]
+}
+
+/// Checks and calls, but folds rather than pay ten chips or more.
+fn quickly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| {
+        let choices = view.choices.as_ref().expect("a decision");
+        match &choices.call {
+            Choice::Offered(call) if call.cost.to_add >= 10 => Action::Fold,
+            _ => calls(view),
+        }
+    };
+    vec![(SOON, reply(question, plays))]
+}
+
+/// Checks and calls, but gives the test time to do something first.
+fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    vec![(Duration::from_secs(6), reply(question, calls))]
+}
+
+/// Calla asks for more chips than she has, three times. Much later she calls after all, and says
+/// so twice. The others call at once.
+fn calla_dozes_off(question: &Question, refused: u32) -> Vec<(Duration, Reply)> {
+    let call = reply(question, calls);
+    match (question.seat, refused) {
+        (Seat::C, 0..3) => vec![(SOON, Reply::Act(Action::Raise { to: 100_000 }))],
+        (Seat::C, _) => vec![(Duration::from_secs(10), call); 2],
+        _ => vec![(SOON, call)],
+    }
+}
+
+// ---- Staged hands ----
 
 fn hand(name: &str) -> Option<StagedHand> {
     // The worked hand at A's decision on the flop, or once A has bet 20 there, and so many public
@@ -42,13 +145,7 @@ fn hand(name: &str) -> Option<StagedHand> {
     let worked = [200, 32, 100, 200];
     let (stacks, deal, responses): (_, _, Responses) = match name {
         // Key, "Complete diagnostic deal": its two variants, and Calla with other cards too.
-        "rivals-dealt-otherwise" => {
-            let mut deal = cards();
-            hold(&mut deal, Seat::B, "Q♥ 5♥");
-            hold(&mut deal, Seat::C, "K♥ 8♣");
-            hold(&mut deal, Seat::D, "Q♣ T♣");
-            (worked, deal, prepared)
-        }
+        "rivals-dealt-otherwise" => (worked, dealt_otherwise(), prepared),
         "bram-dealt-otherwise" => {
             let mut deal = cards();
             hold(&mut deal, Seat::B, "Q♥ 5♥");
@@ -103,6 +200,15 @@ fn played(actions: &[Action], events: usize) -> StagedHand {
         hand.go_on();
     }
     hand
+}
+
+/// The worked cards, but others for each member whom A cannot see.
+fn dealt_otherwise() -> StagedDeal {
+    let mut deal = cards();
+    hold(&mut deal, Seat::B, "Q♥ 5♥");
+    hold(&mut deal, Seat::C, "K♥ 8♣");
+    hold(&mut deal, Seat::D, "Q♣ T♣");
+    deal
 }
 
 /// A card as the key writes it, such as "A♣".

@@ -28,7 +28,7 @@ use crate::art::{self, GREY_LILAC, WHITE};
 use crate::paint::{Parent, at, set};
 use crate::play::Table;
 use crate::report::Control;
-use crate::sheet;
+use crate::scrolling;
 use crate::talk::Talk;
 
 /// Where the reply is typed, in the still's field.
@@ -72,7 +72,7 @@ pub fn add(app: &mut App) {
     // comes after Help's column, which is laid out by then too, and before the amount.
     let send = send
         .after(EditableTextSystems)
-        .after(sheet::show_the_scrollbar);
+        .after(scrolling::show_the_scrollbar);
     app.add_systems(PostUpdate, send.before(crate::typed));
 }
 

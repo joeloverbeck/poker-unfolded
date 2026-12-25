@@ -458,11 +458,20 @@ impl Desk {
         Desk::with(program, journey, size)
     }
 
-    /// Opens the same window on another staged hand of `other_staged_hands.rs`.
+    /// Opens the same window on another table of `other_tables.rs`.
     pub fn open_on(hand: &str, journey: &'static str, size: Size) -> Self {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_other-staged-hands"));
+        let mut program = Command::new(env!("CARGO_BIN_EXE_other-tables"));
         program.arg(hand);
         Desk::with(program, journey, size)
+    }
+
+    /// Opens the evening with scripted members, a program of a package of its own. Cargo builds only the
+    /// programs of this package for the test, so `scripts/check-window` has built that one beside them.
+    pub fn open_scripted(journey: &'static str, size: Size) -> Self {
+        let ours = Path::new(env!("CARGO_BIN_EXE_poker-window"));
+        let program = ours.with_file_name("scripted-evening");
+        assert!(program.exists(), "build the package scripted-evening first");
+        Desk::with(Command::new(program), journey, size)
     }
 
     /// Starts `program` from a folder outside the checkout, on a display of its own, and makes
@@ -557,6 +566,22 @@ impl Desk {
             corner: (width, height),
             pictures: 0,
         });
+    }
+
+    /// Waits until the window draws nothing more, and says how many pictures have come by then. The
+    /// last one can come twice: the window draws once more when it sets how long it sleeps.
+    pub fn asleep(&mut self) -> u32 {
+        let started = Instant::now();
+        let mut pictures = self.arrived();
+        loop {
+            std::thread::sleep(Duration::from_millis(300));
+            let now = self.arrived();
+            if now == pictures {
+                return now;
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "it draws on");
+            pictures = now;
+        }
     }
 
     /// How many pictures of its size have reached the server by now.
@@ -736,6 +761,27 @@ impl Desk {
             };
             assert!(started.elapsed() < PATIENCE, "{undrawn:?} is not drawn");
             std::thread::sleep(AGAIN);
+        }
+    }
+
+    /// Sends the window nothing and waits until it shows these words by itself.
+    pub fn watch_for(&mut self, words: &str) -> Screen {
+        self.watch_for_one_of(&[words])
+    }
+
+    pub fn watch_for_one_of(&mut self, those: &[&str]) -> Screen {
+        let shows = |shown: &str| those.iter().any(|words| shown.contains(words));
+        let started = Instant::now();
+        loop {
+            self.wait_for(
+                started,
+                || shows(&self.read("report")).then_some(()),
+                || format!("none of {those:?} ever came: {}", self.read("report")),
+            );
+            let screen = self.look();
+            if screen.words().into_iter().any(shows) {
+                return screen;
+            }
         }
     }
 

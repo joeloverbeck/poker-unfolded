@@ -1,4 +1,5 @@
-//! The staged hand in the window's own app, for the fast tests. Bevy lays the table out, finds what
+//! A table in the window's own app, for the fast tests: the staged hand, or an evening whose clock
+//! the test sets. Bevy lays the table out, finds what
 //! is under the pointer and fills the fields as it does on a display, but nothing is drawn and no
 //! display is there. What the mouse and the keyboard send is written where Bevy hands on winit's
 //! events. Winit's own key events cannot be made here, so a key held while the window gets the
@@ -9,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
+use bevy::ecs::system::SystemState;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::MouseButtonInput;
@@ -18,14 +20,15 @@ use bevy::picking::PickingSettings;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
-use bevy::text::{EditableText, TextEdit};
+use bevy::text::{EditableText, TextEdit, TextElement};
 use bevy::ui::UiGlobalTransform;
 use bevy::window::{CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowEvent};
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 use staged_hand::{Next, StagedHand};
 
-use crate::play::{Press, Table};
+use crate::by_itself::Clock;
+use crate::play::{Press, Table, Underway};
 use crate::report::Control;
 use crate::talk::Talk;
 
@@ -38,7 +41,7 @@ pub const DORN: &str = "I threw away a six, and now the board shows me its twin.
 const TOO_MANY: usize = 200;
 
 pub struct Played {
-    app: App,
+    pub app: App,
     window: Entity,
     /// Where the pointer is once all that is coming has come.
     pointer: Vec2,
@@ -47,7 +50,36 @@ pub struct Played {
 }
 
 impl Played {
+    /// The staged hand.
     pub fn dealt() -> Self {
+        Self::at(Table::with(Arc::new(StagedHand::start)))
+    }
+
+    /// An evening, whose clock stands still until [`Self::later`].
+    pub fn evening(underway: Underway) -> Self {
+        Self::timed(Table::at(underway), Clock::at(Duration::ZERO))
+    }
+
+    /// Lets this much time pass at once, and then shows what the window shows.
+    pub fn later(&mut self, time: Duration) {
+        let world = self.app.world_mut();
+        let now = world.resource::<Clock>().now() + time;
+        world.insert_resource(Clock::at(now));
+        self.next();
+    }
+
+    /// Lets time pass up to when the evening goes on by itself.
+    pub fn until_due(&mut self) {
+        let now = self.app.world().resource::<Clock>().now();
+        let due = self.table().due().expect("something is due");
+        self.later(due.saturating_sub(now));
+    }
+
+    fn at(table: Table) -> Self {
+        Self::timed(table, Clock::default())
+    }
+
+    fn timed(table: Table, clock: Clock) -> Self {
         let mut app = App::new();
         let nothing_drawn = RenderPlugin {
             render_creation: WgpuSettings {
@@ -68,7 +100,8 @@ impl Played {
             ..default()
         });
         app.add_message::<RawWinitWindowEvent>();
-        crate::set_up(&mut app, Arc::new(StagedHand::start));
+        crate::set_up(&mut app, table);
+        app.insert_resource(clock);
         while app.plugins_state() == PluginsState::Adding {
             std::thread::yield_now();
         }
@@ -335,6 +368,36 @@ impl Played {
 
     pub fn talk(&self) -> &Talk {
         self.app.world().resource()
+    }
+
+    /// Whether a named part of the window is on show.
+    pub fn on_show(&mut self, name: &str) -> bool {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &ComputedNode, &InheritedVisibility)>();
+        controls
+            .iter(world)
+            .any(|(it, node, seen)| it.0 == name && seen.get() && node.size() != Vec2::ZERO)
+    }
+
+    /// Every line of words on show, wherever it stands.
+    pub fn words(&mut self) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut texts = world.query_filtered::<(Entity, &InheritedVisibility), With<Text>>();
+        let seen = texts.iter(world).filter(|(_, seen)| seen.get());
+        let seen: Vec<Entity> = seen.map(|(text, _)| text).collect();
+        let mut spans = SystemState::<TextUiReader>::new(world);
+        let mut spans = spans.get_mut(world).expect("the texts");
+        let whole = |text| {
+            let parts = spans.iter(text).map(|(_, _, part)| match part {
+                TextElement::Text { text, .. } => text.to_owned(),
+                _ => String::new(),
+            });
+            parts.collect()
+        };
+        // Bevy finds them in an order that can change while they stay where they are.
+        let mut words: Vec<String> = seen.into_iter().map(whole).collect();
+        words.sort();
+        words
     }
 
     /// The field that has the keyboard.

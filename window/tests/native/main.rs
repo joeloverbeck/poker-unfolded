@@ -15,6 +15,7 @@ mod after_the_hand;
 mod before_the_flop;
 mod concealed;
 mod desk;
+mod evening;
 mod finish;
 mod refused;
 mod short_cases;
@@ -25,16 +26,23 @@ mod worked_hand;
 use desk::{Desk, Screen};
 use image::RgbImage;
 
-/// Makes each journey at each of its sizes a test of its own.
+/// Makes each journey at each of its sizes a test of its own. It starts at the staged hand, or at the
+/// table of `other_tables.rs` that it names.
 macro_rules! journeys {
-    ($at:ident, $size:ident: $($part:ident::$journey:ident),* $(,)?) => {
+    (@open $name:ident, $size:ident) => {
+        super::desk::Desk::open($name, super::desk::$size)
+    };
+    (@open $name:ident, $size:ident, $table:literal) => {
+        super::desk::Desk::open_on($table, $name, super::desk::$size)
+    };
+    ($at:ident, $size:ident: $($part:ident::$journey:ident $(at $table:literal)?),* $(,)?) => {
         mod $at {
             $(
                 #[test]
                 #[ignore = "opens a window: run scripts/check-window"]
                 fn $journey() {
                     let name = stringify!($journey);
-                    let mut desk = super::desk::Desk::open(name, super::desk::$size);
+                    let mut desk = journeys!(@open name, $size $(, $table)?);
                     super::$part::$journey(&mut desk);
                 }
             )*
@@ -75,6 +83,8 @@ fn place(desk: &mut Desk, screen: &Screen, button: &str, total: &str) -> Screen 
 }
 
 journeys! { at_the_stills_size, STILLS:
+    evening::the_worked_hand_plays_by_itself at "worked-evening",
+    evening::nothing_is_pulled_away at "slow-evening",
     before_the_flop::calling_brings_the_flop,
     before_the_flop::only_the_button_places_a_typed_raise,
     worked_hand::the_worked_hand_plays_to_its_end,
@@ -95,6 +105,8 @@ journeys! { at_the_stills_size, STILLS:
 }
 
 journeys! { at_the_owners_size, OWNERS:
+    evening::the_worked_hand_plays_by_itself at "worked-evening",
+    evening::nothing_is_pulled_away at "slow-evening",
     before_the_flop::calling_brings_the_flop,
     before_the_flop::only_the_button_places_a_typed_raise,
     worked_hand::the_worked_hand_plays_to_its_end,
