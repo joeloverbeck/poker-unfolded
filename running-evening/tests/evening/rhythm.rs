@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Blind, Event, Seat, Seed, View};
-use running_evening::{RunningEvening, WaitsFor};
+use running_evening::{Afterwards, RunningEvening, WaitsFor};
 
 use crate::support::{
     Scripted, act, calls, dealt, diagnostic_deal, evening, seconds, until, until_you, varies,
@@ -227,6 +227,7 @@ fn an_action_after_a_long_think_stays_as_long_as_any_other() {
 fn waking_only_when_something_is_due_misses_nothing() {
     let play = |step: &dyn Fn(&RunningEvening, &Scripted, Duration) -> Duration| {
         let (mut evening, mut seats) = (evening(Seat::B, 5), Scripted::new(4.0, varies));
+        seats.means = |_| Some(Afterwards::TopUp);
         let (mut now, mut shown) = (seconds(0.0), Vec::new());
         for _ in 0..20_000 {
             if evening.view().moment.hand == 6 {
@@ -241,8 +242,8 @@ fn waking_only_when_something_is_due_misses_nothing() {
                     evening.choose(hand, BetweenHands::Rebuy).expect("at zero");
                 }
                 WaitsFor::Deal => {
-                    let deck = u64::from(evening.view().moment.hand);
-                    assert!(evening.deal(Seed::recorded(deck)));
+                    let hand = evening.view().moment.hand;
+                    assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
                 }
                 _ => now = step(&evening, &seats, now),
             }

@@ -41,12 +41,27 @@ pub struct Answer {
     /// The member who gives it.
     pub seat: Seat,
     pub reply: Reply,
+    /// What they mean to do once the hand they are playing is over, if they say so.
+    pub afterwards: Option<Afterwards>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reply {
     Act(Action),
     BetweenHands(BetweenHands),
+}
+
+/// What a member means to do after the hand. It holds until they say something else, and until
+/// they say anything they stay. Nobody else learns of it before the hand is settled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Afterwards {
+    /// Stays with the chips they have.
+    Stay,
+    /// Tops up to 200 if they have fewer. It says nothing of what they do without any chips, so
+    /// they are asked that all the same.
+    TopUp,
+    /// Goes home with the whole stack, also when that is nothing.
+    Leave,
 }
 
 /// Why an answer does not count. It changed nothing.

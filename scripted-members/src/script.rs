@@ -3,12 +3,29 @@
 use poker_unfolded::{
     Action, BetweenHands, Card, Category, Chips, Choice, Help, PlaceOnBoard, Sizes, View,
 };
-use running_evening::Reply;
+use running_evening::{Afterwards, Reply};
+
+/// Nobody goes home before this many hands have been played.
+const EVERYONE_PLAYS: u32 = 3;
+
+/// What this member says of the time after the hand: they top up once a quarter of the first stack
+/// is gone, and now and then somebody goes home. `chance` is a number below 100.
+pub fn afterwards(view: &View, chance: u32) -> Option<Afterwards> {
+    if view.moment.hand > EVERYONE_PLAYS && chance == 0 {
+        return Some(Afterwards::Leave);
+    }
+    let own = &view.members[&view.seat];
+    (own.stack < 150).then_some(Afterwards::TopUp)
+}
 
 /// The answer of whoever sees this view. `chance` is a number below 100.
 pub fn reply(view: &View, chance: u32) -> Reply {
     let Some(choices) = &view.choices else {
-        return Reply::BetweenHands(BetweenHands::Rebuy);
+        let goes_home = view.moment.hand > EVERYONE_PLAYS && chance < 30;
+        return Reply::BetweenHands(match goes_home {
+            true => BetweenHands::Leave,
+            false => BetweenHands::Rebuy,
+        });
     };
     let liking = strength(view) + chance * 3 / 10;
     let pot = view.pot.total();

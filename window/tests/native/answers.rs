@@ -34,6 +34,7 @@ impl Answers {
                 question: question.number,
                 seat: question.seat,
                 reply,
+                afterwards: None,
             };
             self.coming.push((now + takes, answer));
         }

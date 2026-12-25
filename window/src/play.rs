@@ -295,7 +295,7 @@ impl Table {
             return false;
         };
         let shows = |evening: &RunningEvening| {
-            let waits_for = (evening.waits_for(), evening.can_leave());
+            let waits_for = (evening.waits_for(), evening.between_hands());
             (evening.view().moment, waits_for)
         };
         let before = shows(&it.evening);
@@ -396,7 +396,7 @@ impl Table {
     pub fn can_leave(&self) -> bool {
         match &self.play {
             Play::Staged { .. } => self.next_live() == Next::HandOver,
-            Play::Evening(it) => it.evening.can_leave(),
+            Play::Evening(it) => it.evening.between_hands(),
         }
     }
 
@@ -624,7 +624,8 @@ impl Table {
         };
         match (it.seeds)() {
             Some(seed) => {
-                if it.evening.deal(seed) {
+                let hand = it.evening.view().moment.hand;
+                if it.evening.deal(hand, seed) {
                     self.new_moment();
                 }
             }

@@ -15,6 +15,8 @@
 
 mod evening;
 mod seats;
+mod standing;
 
 pub use evening::{RunningEvening, State, WaitsFor};
-pub use seats::{Answer, Asks, Happened, Question, Refused, Reply, Seats};
+pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
+pub use standing::{Doing, Ending, Standing};

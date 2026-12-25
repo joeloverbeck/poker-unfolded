@@ -5,7 +5,9 @@ use std::time::Duration;
 use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
-use running_evening::{Answer, Question, Refused, Reply, RunningEvening, Seats, WaitsFor};
+use running_evening::{
+    Afterwards, Answer, Question, Refused, Reply, RunningEvening, Seats, WaitsFor,
+};
 
 pub const YOU: Seat = Seat::A;
 
@@ -61,12 +63,16 @@ pub fn dealt(deal: StagedDeal) -> RunningEvening {
 /// How a scripted member answers, from their own view.
 pub type Plays = fn(&View) -> Reply;
 
+/// What a scripted member says with an answer about the time after the hand.
+pub type Means = fn(&View) -> Option<Afterwards>;
+
 /// Three scripted members. Each answers after the same wait, and everything that reaches them is
 /// kept.
 pub struct Scripted {
     /// `None` for members who never answer.
     pub wait: Option<Duration>,
     pub plays: Plays,
+    pub means: Means,
     pub asked: Vec<Question>,
     pub refused: Vec<(Answer, Refused)>,
     pub withdrawn: Vec<u32>,
@@ -79,6 +85,7 @@ impl Scripted {
         Scripted {
             wait: Some(seconds(wait)),
             plays,
+            means: |_| None,
             asked: Vec::new(),
             refused: Vec::new(),
             withdrawn: Vec::new(),
@@ -93,10 +100,13 @@ impl Scripted {
 
 impl Seats for Scripted {
     fn ask(&mut self, question: &Question, now: Duration) {
-        let reply = (self.plays)(&question.view);
+        let answer = Answer {
+            afterwards: (self.means)(&question.view),
+            ..to(question, (self.plays)(&question.view))
+        };
         self.asked.push(question.clone());
         if let Some(wait) = self.wait {
-            self.coming.push((now + wait, to(question, reply)));
+            self.coming.push((now + wait, answer));
         }
     }
 
@@ -126,6 +136,7 @@ pub fn to(question: &Question, reply: Reply) -> Answer {
         question: question.number,
         seat: question.seat,
         reply,
+        afterwards: None,
     }
 }
 

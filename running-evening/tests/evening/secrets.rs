@@ -11,7 +11,7 @@ fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<View>) {
     let mut seats = Scripted::new(4.0, plays);
     let mut now = seconds(0.0);
     let mut shown = to_the_end(&mut evening, &mut seats, &mut now, plays);
-    if evening.deal(Seed::recorded(77)) {
+    if evening.deal(1, Seed::recorded(77)) {
         shown.extend(to_the_end(&mut evening, &mut seats, &mut now, plays));
     }
     (

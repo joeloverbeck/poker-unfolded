@@ -6,7 +6,7 @@
 #
 # usage: scripts/plant-faults LIST...
 #
-#   evening   whom to ask, what is on show and for how long; 10 seconds once built
+#   evening   whom to ask, what is on show and for how long; half a minute once built
 #   words     who won, and who has dozed off; half a minute
 #   window    what an evening shows, and what a press does; 6 minutes
 #   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
@@ -51,7 +51,7 @@ evening() {
         --fault 'tells everything again'
             --edit "$f" 'self.public[told..]' 'self.public[..told.max(self.public.len())]'
         --fault 'holding does not hold'
-            --edit "$f" 'if self.held {' 'if self.held && self.asked == 0 {'
+            --edit "$f" 'if self.held || self.is_over() {' 'if self.held && self.asked == 0 || self.is_over() {'
         --fault 'anybody can answer'
             --edit "$f" 'if answer.seat != question.seat {' 'if answer.seat == self.you {'
         --fault 'a member is told the cards of the owner'
@@ -64,11 +64,9 @@ evening() {
                 self.open = None;' '            Ok(()) => {'
         --fault 'nobody wakes the window to see them doze'
             --edit "$f" 'thinking.map(|open| open.asked_at + PATIENCE)' 'thinking.map(|open| open.asked_at + PATIENCE + PATIENCE)'
-        --fault 'deals while somebody is asked'
-            --edit "$f" 'if self.waits_for() != WaitsFor::Deal ||' 'if'
         --fault 'nothing is withdrawn'
-            --edit "$f" 'if self.evening.is_over()
-            && let Some(open)' 'if self.evening.is_over()
+            --edit "$f" 'if self.is_over()
+            && let Some(open)' 'if self.is_over()
             && self.asked == 0
             && let Some(open)'
         --fault 'a refusal does not count as a try'
@@ -78,14 +76,14 @@ evening() {
             --edit "$f" '            _ if !self.stood => WaitsFor::Time,
 ' ''
         --fault 'the owner can leave at once'
-            --edit "$f" 'is_some() && (self.stood || between_hands)' 'is_some()'
+            --edit "$f" 'is_some() && (self.stood || done_something)' 'is_some()'
         --fault 'the owner buys in before the end is seen'
-            --edit "$f" '        if !self.can_leave() {
+            --edit "$f" '        if !self.is_over() && !self.between_hands() {
             return Err(Refusal::HandBeingPlayed);
         }
 ' ''
         --fault 'nobody can leave while a member buys in'
-            --edit "$f" '(self.stood || between_hands)' '(self.stood && !between_hands)'
+            --edit "$f" '(self.stood || done_something)' '(self.stood && !done_something)'
         --fault 'nothing wakes the window after the end'
             --edit "$f" 'next_event || self.view.settlement.is_some() && !self.stood' 'next_event'
         --fault 'an award stays one second'
@@ -99,6 +97,45 @@ evening() {
         --fault 'the last hand has stood for the next'
             --edit "$f" '        self.shown_at = None;
         self.stood = false;' '        self.shown_at = None;'
+        --fault 'what they said comes about at once'
+            --edit "$f" 'if !self.stood || self.view.settlement.is_none() {' 'if self.view.settlement.is_none() {'
+        --fault 'what they said holds for every hand'
+            --edit "$f" '        self.meant.clear();
+' ''
+        --fault 'what they said first holds'
+            --edit "$f" 'self.meant.insert(seat, afterwards);' 'self.meant.entry(seat).or_insert(afterwards);'
+        --fault 'a refused answer says something'
+            --edit "$f" 'let (seat, asks) = (question.seat, question.asks);' 'let seat = question.seat;
+        let asks = question.asks;
+        answer.afterwards.map(|it| self.meant.insert(seat, it));'
+        --fault 'whoever leaves anyway is asked first'
+            --edit "$f" 'if self.leaving || self.meant_next().is_some() {' 'if self.leaving {'
+        --fault 'somebody is asked though the owner leaves'
+            --edit "$f" 'if self.leaving || self.meant_next().is_some() {' 'if self.meant_next().is_some() {'
+        --fault 'a deal that waits is forgotten'
+            --edit "$f" '            _ => self.dealing = Some(seed),' '            _ => {}'
+        --fault 'a deal is taken for another hand'
+            --edit "$f" 'let on_show = after_hand == self.view.moment.hand && self.between_hands();' 'let on_show = self.between_hands();'
+        --fault 'a deal is taken without chips'
+            --edit "$f" 'if self.is_over() || !on_show || self.view.members[&self.you].stack == 0 {' 'if self.is_over() || !on_show {'
+        --fault 'any press takes back a deal'
+            --edit "$f" '        if after_hand == self.view.moment.hand {
+            self.dealing = None;' '        if after_hand > 0 {
+            self.dealing = None;'
+        --fault 'leaving cannot be taken back'
+            --edit "$f" 'self.leaving = leaving;' 'self.leaving |= leaving;'
+        --fault 'leaving is marked after the hand'
+            --edit "$f" 'hand == self.view.moment.hand && !self.between_hands();' 'hand == self.view.moment.hand;'
+        --fault 'a hand that is cut short counts'
+            --edit "$f" '= before.members.get(&seat) {' '= self.view.members.get(&seat).or(before.members.get(&seat)) {'
+        --fault 'the last hand is cut short while its end is on show'
+            --edit "$f" '        if self.view.settlement.is_some() {
+            self.leave();' '        if self.between_hands() {
+            self.leave();'
+        --fault 'a top-up costs nothing'
+            --edit running-evening/src/standing.rs 'account.buy_ins.push(*amount);' ''
+        --fault 'what was bought counts as won'
+            --edit "$f" 'let end = closing.and_then(|stacks| stacks.get(&seat).copied());' 'let end = closing.and(at_the_table);'
     )
     plant evening timeout 120 cargo test --locked --package running-evening
 }
@@ -188,7 +225,7 @@ window() {
         --fault 'Continue in an evening'
             --edit "$t" ' && !table.runs_by_itself() {' ' {'
         --fault 'Leave stands there at once'
-            --edit "$p" 'Play::Evening(it) => it.evening.can_leave(),' 'Play::Evening(_) => self.next_live() == Next::HandOver,'
+            --edit "$p" 'Play::Evening(it) => it.evening.between_hands(),' 'Play::Evening(_) => self.next_live() == Next::HandOver,'
         --fault 'one press for before and after the end'
             --edit "$l" '(true, _) => (Some(Press::Leave), "Leave"),' '(true, _) => (Some(after), "Leave"),'
             --edit "$p" '            Press::Leave if self.can_leave() =>' '            Press::Leave | Press::LeaveAfter { .. } if self.can_leave() =>'

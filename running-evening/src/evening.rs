@@ -2,11 +2,12 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use poker_unfolded::{
-    Action, BetweenHands, Blind, Chips, Cost, Evening, Event, Moment, Preview, Refusal, Seat, Seed,
-    Submission, SubmissionBetweenHands, View,
+    Action, BetweenHands, Blind, Chips, Cost, Evening, Event, Member, Moment, Preview, Refusal,
+    Seat, Seed, Submission, SubmissionBetweenHands, View,
 };
 
-use crate::seats::{Answer, Asks, Happened, Question, Refused, Reply, Seats};
+use crate::seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
+use crate::standing::{self, Doing, Ending, Standing};
 
 /// How long an action stays on show, at the least, before the next public event follows.
 const ACTION_STAYS: Duration = Duration::from_secs(1);
@@ -24,6 +25,8 @@ const TRIES: u32 = 3;
 pub struct RunningEvening {
     evening: Evening,
     you: Seat,
+    /// Everyone who sat down, as they were before the first hand.
+    sat_down: BTreeMap<Seat, Member>,
     /// The owner's view at the moment on show, which can be earlier than the evening's latest.
     view: View,
     /// Since when that moment is on show. It counts from the next time that passes, so none that
@@ -40,6 +43,14 @@ pub struct RunningEvening {
     public: Vec<Happened>,
     /// How many of them each member had been told when they were last asked.
     told: BTreeMap<Seat, usize>,
+    /// What each member said last about the time after the hand being played.
+    meant: BTreeMap<Seat, Afterwards>,
+    /// Whether the owner leaves after the hand being played.
+    leaving: bool,
+    /// The deck of a hand that the owner has asked for and that cannot start yet.
+    dealing: Option<Seed>,
+    /// Whether the owner ended the evening in the middle of the hand on show.
+    cut_short: bool,
 }
 
 /// The question that has no answer yet.
@@ -84,8 +95,10 @@ impl RunningEvening {
             position: 0,
         };
         let view = evening.view_at(you, opening);
+        let view = view.expect("the owner is seated");
         RunningEvening {
-            view: view.expect("the owner is seated"),
+            sat_down: view.members.clone(),
+            view,
             evening,
             you,
             shown_at: None,
@@ -96,6 +109,10 @@ impl RunningEvening {
             asked: 0,
             public: Vec::new(),
             told: BTreeMap::new(),
+            meant: BTreeMap::new(),
+            leaving: false,
+            dealing: None,
+            cut_short: false,
         }
     }
 
@@ -113,6 +130,9 @@ impl RunningEvening {
     }
 
     pub fn waits_for(&self) -> WaitsFor {
+        if self.is_over() {
+            return WaitsFor::Nothing;
+        }
         if self.next_view().is_some() {
             return WaitsFor::Time;
         }
@@ -121,7 +141,6 @@ impl RunningEvening {
         }
         match self.view.decision {
             Some(decision) if decision.seat == self.you => WaitsFor::YourDecision,
-            None if self.evening.is_over() => WaitsFor::Nothing,
             // Whoever is next is asked as soon as time passes.
             _ if let Some((seat, _)) = self.to_ask() => WaitsFor::Answer(seat, State::Thinking),
             // What the owner can press now was not there a moment ago, so it is not there yet: a
@@ -133,13 +152,13 @@ impl RunningEvening {
     }
 
     /// The hand is over and the owner has had the time to see how it ended. From then on they can
-    /// leave, whoever still has to say something before the next hand.
-    pub fn can_leave(&self) -> bool {
-        let between_hands = matches!(
+    /// top up, buy in, deal and leave, whoever still has to say something before the next hand.
+    pub fn between_hands(&self) -> bool {
+        let done_something = matches!(
             self.view.history.last(),
             Some(Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. })
         );
-        self.view.settlement.is_some() && (self.stood || between_hands)
+        self.view.settlement.is_some() && (self.stood || done_something)
     }
 
     /// Lets time pass up to `now`. It takes the answers that have come, shows the next public
@@ -148,17 +167,17 @@ impl RunningEvening {
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
         let shown_at = *self.shown_at.get_or_insert(self.now);
+        if self.is_over()
+            && let Some(open) = self.open.take()
+        {
+            seats.withdraw(open.question.number);
+        }
         for answer in seats.answers(self.now) {
             if let Err(why) = self.take(&answer) {
                 seats.refuse(&answer, why, self.now);
             }
         }
-        if self.evening.is_over()
-            && let Some(open) = self.open.take()
-        {
-            seats.withdraw(open.question.number);
-        }
-        if self.held {
+        if self.held || self.is_over() {
             return;
         }
         if self.now >= shown_at + stays(&self.view) {
@@ -167,6 +186,7 @@ impl RunningEvening {
                 false => self.stood = true,
             }
         }
+        self.go_on_after_the_hand();
         if self.next_view().is_none()
             && self.open.is_none()
             && let Some((seat, asks)) = self.to_ask()
@@ -178,6 +198,10 @@ impl RunningEvening {
 
     /// When [`Self::pass`] has something to do without anything else happening before.
     pub fn due(&self, seats: &dyn Seats) -> Option<Duration> {
+        if self.is_over() {
+            // The question that is open can be withdrawn.
+            return self.open.is_some().then_some(self.now);
+        }
         let next_event = self.next_view().is_some();
         // The last event of a hand has something to follow too: what the owner can do then.
         let follows = next_event || self.view.settlement.is_some() && !self.stood;
@@ -225,11 +249,12 @@ impl RunningEvening {
         Ok(cost)
     }
 
+    // ---- The owner between hands ----
+
     /// What the owner does after the hand with this number, which comes on show at once. It is
     /// refused until they have seen how the hand ended, and a refusal changes nothing.
     pub fn choose(&mut self, after_hand: u32, choice: BetweenHands) -> Result<Chips, Refusal> {
-        self.up_to_date()?;
-        if !self.can_leave() {
+        if !self.is_over() && !self.between_hands() {
             return Err(Refusal::HandBeingPlayed);
         }
         let chips = self.evening.submit_between_hands(SubmissionBetweenHands {
@@ -237,23 +262,105 @@ impl RunningEvening {
             seat: self.you,
             choice,
         })?;
-        self.show_next();
+        // What another member has just done can be on its way, and it takes nothing from this.
+        while self.show_next() {}
         Ok(chips)
     }
 
-    /// Starts the next hand with a deck shuffled from `seed`, if the evening waits for it. Says
-    /// whether it did.
-    pub fn deal(&mut self, seed: Seed) -> bool {
-        if self.waits_for() != WaitsFor::Deal || self.evening.next_live_hand(seed).is_err() {
+    /// Starts the hand after the one with this number, with a deck shuffled from `seed`: at once
+    /// if the evening waits for nothing else, and otherwise by itself as soon as it does. Says
+    /// whether it was taken, which it is not while the owner has no chips.
+    pub fn deal(&mut self, after_hand: u32, seed: Seed) -> bool {
+        let on_show = after_hand == self.view.moment.hand && self.between_hands();
+        if self.is_over() || !on_show || self.view.members[&self.you].stack == 0 {
             return false;
         }
-        let opening = Moment {
-            hand: self.view.moment.hand + 1,
-            position: 0,
-        };
-        let view = self.evening.view_at(self.you, opening);
-        self.put_on_show(view.expect("the owner plays the next hand"));
+        match self.waits_for() {
+            WaitsFor::Deal => self.start_the_next_hand(seed),
+            _ => self.dealing = Some(seed),
+        }
         true
+    }
+
+    /// Whether the owner has asked for the next hand and it cannot start yet.
+    pub fn deal_waits(&self) -> bool {
+        self.dealing.is_some() && !self.is_over()
+    }
+
+    /// Takes back a deal that waits. It does nothing once that hand has started.
+    pub fn take_back_deal(&mut self, after_hand: u32) {
+        if after_hand == self.view.moment.hand {
+            self.dealing = None;
+        }
+    }
+
+    // ---- Leaving ----
+
+    /// Has the owner leave after the hand with this number, with their whole stack, or takes that
+    /// back. Says whether it was taken, which it is until the end of that hand has had its time.
+    pub fn leave_after(&mut self, hand: u32, leaving: bool) -> bool {
+        let on_show = hand == self.view.moment.hand && !self.between_hands();
+        if self.is_over() || !on_show {
+            return false;
+        }
+        self.leaving = leaving;
+        true
+    }
+
+    /// Whether the owner leaves after the hand being played.
+    pub fn is_leaving(&self) -> bool {
+        self.leaving
+    }
+
+    /// Ends the evening for everyone. If the owner has not seen the end of the hand on show, that
+    /// hand counts for nobody.
+    pub fn end(&mut self) {
+        if self.is_over() {
+            return;
+        }
+        if self.view.settlement.is_some() {
+            self.leave();
+        } else {
+            self.cut_short = true;
+        }
+    }
+
+    /// How the evening ended, once it has.
+    pub fn ending(&self) -> Option<Ending> {
+        let everyone = || self.sat_down.keys().copied();
+        let account = |seat| self.evening.account(seat).expect("they sat down");
+        if self.cut_short {
+            let before = self.before_the_hand();
+            let accounts = everyone().map(|seat| {
+                let mut account = account(seat);
+                if let Some(member) = before.members.get(&seat) {
+                    account.taken_away = Some(member.stack);
+                }
+                (seat, account)
+            });
+            return Some(Ending {
+                unfinished: Some(self.view.moment.hand),
+                accounts: accounts.collect(),
+            });
+        }
+        self.evening.is_over().then(|| Ending {
+            unfinished: None,
+            accounts: everyone().map(|seat| (seat, account(seat))).collect(),
+        })
+    }
+
+    fn is_over(&self) -> bool {
+        self.cut_short || self.evening.is_over()
+    }
+
+    /// The owner leaves with their whole stack, which ends the evening.
+    fn leave(&mut self) {
+        let left = self.evening.submit_between_hands(SubmissionBetweenHands {
+            after_hand: self.view.moment.hand,
+            seat: self.you,
+            choice: BetweenHands::Leave,
+        });
+        left.expect("anybody can leave between hands");
     }
 
     fn yours(&self, decision: Moment, action: Action) -> Submission {
@@ -268,6 +375,7 @@ impl RunningEvening {
     /// show. Nobody answers a decision they have not been shown, so it is not pending yet.
     fn up_to_date(&self) -> Result<(), Refusal> {
         match self.next_view() {
+            _ if self.is_over() => Err(Refusal::EveningOver),
             None => Ok(()),
             Some(_) => Err(Refusal::NotThePendingDecision),
         }
@@ -309,6 +417,132 @@ impl RunningEvening {
         self.stood = false;
     }
 
+    // ---- After the hand ----
+
+    /// What was settled during the hand comes about once its end has had its time: the owner
+    /// leaves, or one member does what they said, or the hand starts that the owner asked for.
+    /// It comes on show at once, and the next follows when it has had its own time.
+    fn go_on_after_the_hand(&mut self) {
+        if !self.stood || self.view.settlement.is_none() {
+            return;
+        }
+        if self.leaving {
+            self.leave();
+        } else if let Some(meant) = self.meant_next() {
+            let done = self.evening.submit_between_hands(meant);
+            done.expect("the game has just said that it takes this");
+            self.show_next();
+        } else if self.waits_for() == WaitsFor::Deal
+            && let Some(seed) = self.dealing.take()
+        {
+            self.start_the_next_hand(seed);
+        } else {
+            return;
+        }
+        self.shown_at = Some(self.now);
+    }
+
+    fn start_the_next_hand(&mut self, seed: Seed) {
+        let started = self.evening.next_live_hand(seed);
+        started.expect("everybody at the table has chips");
+        let opening = Moment {
+            hand: self.view.moment.hand + 1,
+            position: 0,
+        };
+        let view = self.evening.view_at(self.you, opening);
+        self.put_on_show(view.expect("the owner plays the next hand"));
+        self.dealing = None;
+        self.meant.clear();
+    }
+
+    /// What the first member clockwise after the owner said they would do and still has to do,
+    /// once the hand is settled. Whoever said to top up does so only where the game lets them.
+    fn meant_next(&self) -> Option<SubmissionBetweenHands> {
+        self.members_after_you().find_map(|(seat, _)| {
+            let meant = SubmissionBetweenHands {
+                after_hand: self.view.moment.hand,
+                seat,
+                choice: match self.meant.get(&seat)? {
+                    Afterwards::Leave => BetweenHands::Leave,
+                    Afterwards::TopUp => BetweenHands::TopUp,
+                    Afterwards::Stay => return None,
+                },
+            };
+            let open = self.evening.check_between_hands(meant).is_ok();
+            open.then_some(meant)
+        })
+    }
+
+    /// Everybody else at the table once the hand is settled, clockwise after the owner, with their
+    /// stacks.
+    fn members_after_you(&self) -> impl Iterator<Item = (Seat, Chips)> {
+        let settled = self.view.settlement.is_some();
+        let members = settled.then_some(&self.view.members).into_iter().flatten();
+        let mut others: Vec<(Seat, Chips)> = members
+            .filter(|(seat, _)| **seat != self.you)
+            .map(|(seat, member)| (*seat, member.stack))
+            .collect();
+        // Seats are in clockwise order, so those after the owner come first.
+        others.sort_by_key(|(seat, _)| *seat < self.you);
+        others.into_iter()
+    }
+
+    // ---- How everyone stands ----
+
+    /// How everyone who sat down stands after the hand on show, once it is settled, and whoever
+    /// has left. It says only what the events on show say.
+    pub fn standings(&self) -> BTreeMap<Seat, Standing> {
+        let before = self.before_the_hand();
+        let closing = self.view.settlement.as_ref().map(|it| &it.closing_stacks);
+        let everyone = self.sat_down.iter().map(|(&seat, person)| {
+            let (account, left_after) = standing::so_far(seat, person.stack, &self.public);
+            let at_the_table = self.view.members.get(&seat).map(|member| member.stack);
+            let start = before.members.get(&seat).map(|member| member.stack);
+            let end = closing.and_then(|stacks| stacks.get(&seat).copied());
+            let standing = Standing {
+                name: person.name.clone(),
+                chips: at_the_table.or(account.taken_away).unwrap_or(0),
+                this_hand: start
+                    .zip(end)
+                    .map(|(start, end)| i64::from(end) - i64::from(start)),
+                account,
+                doing: match left_after {
+                    Some(after_hand) => Doing::Left { after_hand },
+                    None => self.doing(seat),
+                },
+            };
+            (seat, standing)
+        });
+        everyone.collect()
+    }
+
+    /// What somebody at the table does after the hand on show.
+    fn doing(&self, seat: Seat) -> Doing {
+        if self.view.settlement.is_some() && self.view.members[&seat].stack == 0 {
+            let open = self.open.as_ref();
+            let asked = open.filter(|open| open.question.seat == seat);
+            return Doing::AtZero(asked.map(|open| self.state(open)));
+        }
+        let did = self.view.history.iter().find_map(|event| match event {
+            Event::ToppedUp { seat: who, amount } if *who == seat => Some(Doing::ToppedUp(*amount)),
+            Event::Rebought { seat: who, amount } if *who == seat => {
+                Some(Doing::BoughtInAgain(*amount))
+            }
+            _ => None,
+        });
+        did.unwrap_or(Doing::Staying)
+    }
+
+    /// The table when the hand on show began.
+    fn before_the_hand(&self) -> View {
+        let start = Moment {
+            position: 0,
+            ..self.view.moment
+        };
+        let view = self.evening.view_at(self.you, start);
+        view.expect("the owner plays every hand")
+    }
+
     // ---- Asking and answering ----
 
     fn state(&self, open: &Open) -> State {
@@ -320,7 +554,7 @@ impl RunningEvening {
 
     /// Who is to be asked now, with everything on show and no question open.
     fn to_ask(&self) -> Option<(Seat, Asks)> {
-        if self.evening.is_over() {
+        if self.is_over() {
             return None;
         }
         match self.view.decision {
@@ -328,21 +562,14 @@ impl RunningEvening {
             Some(decision) => Some((decision.seat, Asks::Decide(decision.moment))),
             None => {
                 let after_hand = self.view.moment.hand;
-                let seat = self.without_chips()?;
+                // What was settled during the hand comes first. No hand follows if the owner leaves.
+                if self.leaving || self.meant_next().is_some() {
+                    return None;
+                }
+                let (seat, _) = self.members_after_you().find(|(_, stack)| *stack == 0)?;
                 Some((seat, Asks::BuyInOrLeave { after_hand }))
             }
         }
-    }
-
-    /// The first member clockwise after the owner who has no chips, once the hand is settled.
-    fn without_chips(&self) -> Option<Seat> {
-        self.view.choices_between_hands.as_ref()?;
-        let others = self.view.members.iter();
-        let mut broke = others
-            .filter(|(seat, member)| **seat != self.you && member.stack == 0)
-            .map(|(seat, _)| *seat);
-        let first = broke.clone().find(|seat| *seat > self.you);
-        first.or_else(|| broke.next())
     }
 
     fn ask(&mut self, seat: Seat, asks: Asks) -> &Question {
@@ -373,8 +600,8 @@ impl RunningEvening {
         if answer.seat != question.seat {
             return Err(Refused::NotAskedOfYou);
         }
-        let seat = question.seat;
-        let judged = match (question.asks, answer.reply) {
+        let (seat, asks) = (question.seat, question.asks);
+        let judged = match (asks, answer.reply) {
             (Asks::Decide(decision), Reply::Act(action)) => {
                 let submission = Submission {
                     decision,
@@ -399,6 +626,10 @@ impl RunningEvening {
         match judged {
             Ok(()) => {
                 self.open = None;
+                // Between hands the reply itself says what they do.
+                if let (Asks::Decide(_), Some(afterwards)) = (asks, answer.afterwards) {
+                    self.meant.insert(seat, afterwards);
+                }
                 Ok(())
             }
             Err(refusal) => {
