@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Plant the faults that the tests of an evening are known to catch, one after another, and say
-# which are caught. Run a list after a change to what it breaks, on the final code.
+# which make a test fail. Run a list after a change to what it breaks, on the final code. A test
+# can also fail because the fault stops play before the test compares anything. So read the place
+# that each line names, and its log where that is a place of the test harness.
 #
 # usage: scripts/plant-faults LIST...
 #
-#   evening   whom to ask, what is on show and for how long; about 2 minutes
-#   words     who won, and who has dozed off; about 1 minute
-#   window    what an evening shows, and what a press does; about 10 minutes
-#   waking    how the real window sleeps and wakes, on a display of its own; about 4 minutes
+#   evening   whom to ask, what is on show and for how long; 10 seconds once built
+#   words     who won, and who has dozed off; half a minute
+#   window    what an evening shows, and what a press does; 6 minutes
+#   waking    how the real window sleeps and wakes, on a display of its own; 3 minutes
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
 # fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
-# under target/faults/. It exits 0 only if every fault of every list is caught.
+# under target/faults/. It exits 0 only if every fault made a test fail.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
@@ -25,7 +27,6 @@ plant() {
     shift
     at=target/faults/$list-$(date +%Y%m%d-%H%M%S)
     log=$at.log
-    mkdir -p target/faults
     echo "plant-faults: $list, with receipts in $at"
     systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
         -p OOMPolicy=continue -- \
@@ -53,8 +54,9 @@ evening() {
             --edit "$f" 'if self.held {' 'if self.held && self.asked == 0 {'
         --fault 'anybody can answer'
             --edit "$f" 'if answer.seat != question.seat {' 'if answer.seat == self.you {'
-        --fault 'shows the owner to a member'
-            --edit "$f" 'self.evening.view(seat).expect("whoever' 'self.evening.view(self.you).expect("whoever'
+        --fault 'a member is told the cards of the owner'
+            --edit "$f" 'let view = self.evening.view(seat).expect("whoever is asked is seated");' 'let mut view = self.evening.view(seat).expect("whoever is asked is seated");
+        view.private_cards = self.view.private_cards;'
         --fault 'an event takes no time'
             --edit "$f" '                true => self.shown_at = Some(self.now),' '                true => {}'
         --fault 'a question outlives its answer'
@@ -188,11 +190,8 @@ window() {
         --fault 'Leave stands there at once'
             --edit "$p" 'Play::Evening(it) => it.evening.can_leave(),' 'Play::Evening(_) => self.next_live() == Next::HandOver,'
         --fault 'one press for before and after the end'
-            --edit "$l" '    let after = Press::LeaveAfter {
-        hand: table.live_view().moment.hand,
-    };' '    let after = Press::Leave;'
-            --edit "$p" '            Press::Leave if self.can_leave() => self.left = true,' '            Press::Leave if self.next_live() == Next::HandOver => self.left = true,
-            Press::Leave => self.leaving = !self.leaving,'
+            --edit "$l" '(true, _) => (Some(Press::Leave), "Leave"),' '(true, _) => (Some(after), "Leave"),'
+            --edit "$p" '            Press::Leave if self.can_leave() =>' '            Press::Leave | Press::LeaveAfter { .. } if self.can_leave() =>'
         --fault 'taken back after the end'
             --edit "$l" '(false, true) => ((!ended).then_some(after), ' '(false, true) => (Some(after), ' --edit "$p" '                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>' '                if self.live_view().moment.hand == hand =>'
         --fault 'only the last pot stays to be read'
@@ -227,8 +226,8 @@ waking() {
     faults=(
         --fault 'it never wakes by itself'
             --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(if left > SOON { Duration::MAX } else { left });'
-        --fault 'it never sleeps'
-            --edit "$b" '    if left < SOON {' '    if left < SOON || due.is_none() || left > SOON {'
+        --fault 'it wakes five times a second'
+            --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(left.min(Duration::from_millis(200)));'
         --fault 'the wait starts again when the keyboard goes'
             --edit "$b" '    if *set_for != (due, window.focused) {' '    if set_for.0 != due {'
     )
@@ -240,9 +239,13 @@ waking() {
 for list in "$@"; do
     [[ $list =~ ^(evening|words|window|waking)$ ]] || usage
 done
+# A fault of one list can reach the tests of another, so one run plants at a time.
+mkdir -p target/faults
+exec {turn}> target/faults/.turn
+flock --nonblock "$turn" || { echo 'plant-faults: waiting for another run' >&2; flock "$turn"; }
 failed=()
 for list in "$@"; do
     "$list"
 done
-((${#failed[@]} == 0)) || { echo "plant-faults: not every fault is caught in: ${failed[*]}" >&2; exit 1; }
-echo 'plant-faults: every fault is caught'
+((${#failed[@]} == 0)) || { echo "plant-faults: not every fault made a test fail: ${failed[*]}" >&2; exit 1; }
+echo 'plant-faults: every fault made a test fail'

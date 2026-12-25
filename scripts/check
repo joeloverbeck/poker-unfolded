@@ -242,7 +242,7 @@ esac
 # link cannot be wrapped. Columns are counted in UTF-8, where a suit is one.
 wide_comments() {
     local mark=$1 where=$2 lines rc=0
-    lines=$(LC_ALL=C.UTF-8 git grep --untracked -n -E '^.{101,}$' -- "$where") || rc=$?
+    lines=$(LC_ALL=C.UTF-8 git grep --untracked --no-color --no-column -n -E '^.{101,}$' -- "$where") || rc=$?
     ((rc < 2)) || fail "the search for wide comments failed (git grep exited $rc)"
     grep -E "^[^:]+:[0-9]+:[[:space:]]*$mark" <<< "$lines" |
         grep -vE '^[^:]+:[0-9]+:.*://' || true
