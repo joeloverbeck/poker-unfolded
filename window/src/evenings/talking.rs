@@ -117,7 +117,8 @@ fn a_line_stands_beside_its_speaker_with_the_action_it_came_with() {
     assert!(hand.says("1 of 1 \u{b7} waiting"));
     assert!(hand.says("Calla has said something."));
     assert!(!hand.says("Deciding"), "nobody is asked yet");
-    assert!(!hand.says("Play goes on by itself."));
+    let goes_on = "This is not your decision. Play goes on once you have read it.";
+    assert_eq!(hand.times(goes_on), 1);
     assert!(!hand.talk_has(SIX), "nobody has read it yet");
     hand.can_all_be_read();
     let there = hand.position();
@@ -356,6 +357,8 @@ fn a_line_waits_while_the_table_is_out_of_reach() {
         if away == Press::Earlier {
             assert!(!hand.on_show("balloon"), "it was said later than that");
             assert!(!hand.says("has said something"));
+            let waits = "What is said waits here until you are back at the live moment.";
+            assert_eq!(hand.times(waits), 1);
         }
         hand.clicks(back, 1);
         assert!(hand.quotes(SIX), "{away:?}");

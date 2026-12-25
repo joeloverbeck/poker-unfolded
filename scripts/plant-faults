@@ -201,6 +201,8 @@ talk() {
             --edit "$f" 'self.said[told.lines..]' 'self.said[told.lines / 2..]'
         --fault 'part of a word is a name'
             --edit "$t" '!goes_on(before.chars().next_back()) && !goes_on(after.chars().next())' '!goes_on(before.chars().next_back()) || !goes_on(after.chars().next())'
+        --fault 'nobody is told whom the owner speaks to'
+            --edit "$f" 'to: named.map_or(To::Table, To::Member),' 'to: named.map_or(To::Table, |_| To::Table),'
         --fault 'the last named answers'
             --edit "$t" 'named.min().map' 'named.max().map'
         --fault 'the line on show has nobody to answer'
@@ -303,6 +305,14 @@ words() {
             --edit "$b" 'loss => format!("\u{2212}{}", loss.unsigned_abs()),' 'loss => format!("{}", loss.unsigned_abs()),'
         --fault 'a loss is a gain in the totals'
             --edit "$b" 'loss => format!("which is *{}* down", loss.unsigned_abs()),' 'loss => format!("which is *{}* up", loss.unsigned_abs()),'
+        --fault 'the question counts an unfinished hand'
+            --edit "$b" 'what they had before it."
+        ),' 'what they have now."
+        ),'
+        --fault 'the question between hands speaks of a hand'
+            --edit "$b" 'and everybody else takes their chips home.' 'and the hand will count for nobody.'
+        --fault 'one face goes by the name of another'
+            --edit words/src/talk.rs 'Expression::Furious => "furious",' 'Expression::Furious => "annoyed",'
         --fault 'a hand that is over is told as it happens'
             --edit "$w" '    lines(view, true)' '    lines(view, false)'
         --fault 'whoever has left is not known any more'
@@ -424,6 +434,17 @@ window() {
 ' ''
         --fault 'a deal goes through a pause at the sheet'
             --edit "$p" 'self.paused || self.help_open || self.asks_to_end || ' '(self.paused && !self.at_the_sheet()) || self.help_open || self.asks_to_end || '
+        --fault 'whoever is not asked yet seems to be silent'
+            --edit "$b" 'Doing::AtZero(None) => "no chips left".to_owned(),' 'Doing::AtZero(None) => "no answer so far".to_owned(),'
+        --fault 'a new buy-in passes for a top-up'
+            --edit "$b" 'Doing::BoughtInAgain(chips) => format!("bought in again for {chips}"),' 'Doing::BoughtInAgain(chips) => format!("topped up {chips}"),'
+        --fault 'the way to the sheet promises the totals'
+            --edit "$c" 'false => "everyone\u{2019}s chips and the next hand",' 'false => "everyone\u{2019}s totals",'
+        --fault 'the button is gone when it lies at an empty place'
+            --edit "$t" '    button(parent, art, view.button);' '    let dealer = view.members.get_key_value(&view.button);
+    if let Some((seat, _)) = dealer {
+        button(parent, art, *seat);
+    }'
         --fault 'whoever has left still sits there'
             --edit "$t" '            && !table.has_left(seat)
 ' ''

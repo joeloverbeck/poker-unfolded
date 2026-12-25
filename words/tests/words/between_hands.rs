@@ -108,17 +108,18 @@ fn a_deal_names_whom_it_waits_for() {
     );
 }
 
-/// "During a hand the question also says that the hand will count for nobody."
+/// Spec #85, answer 13: "During a hand the question also says that the hand will count for
+/// nobody." Answer 14: then "the totals use the stacks from before it". Between hands it says
+/// neither.
 #[test]
 fn the_question_before_the_end() {
-    let between = words::before_the_end(None, 146);
-    expect(&plain(&between), &["You leave with 146"]);
-    assert!(!between.contains("counts for nobody"), "{between}");
-    let within = words::before_the_end(Some(12), 146);
-    expect(
-        &plain(&within),
-        &["Hand 12 is not over", "it will count for nobody"],
-    );
+    let between = plain(&words::before_the_end(None, 146));
+    let leaves = "You leave with 146, and everybody else takes their chips home.";
+    assert_eq!(between, leaves);
+    let within = plain(&words::before_the_end(Some(12), 146));
+    let counts_for_nobody = "Hand 12 is not over. If the evening ends now, it will count for \
+                             nobody, and everybody takes home what they had before it.";
+    assert_eq!(within, counts_for_nobody);
 }
 
 /// "The last sheet says that it was not finished."
@@ -136,8 +137,8 @@ fn how_the_evening_came_out() {
         account(0, -200),
         "You leave with nothing, which is 200 down."
     );
-    expect(
-        &words::unfinished(5),
-        &["Hand 5 was not finished", "counts for nobody"],
-    );
+    // Spec #85, answer 14.
+    let unfinished = "Hand 5 was not finished. It counts for nobody, so everybody takes home what \
+                      they had before it.";
+    assert_eq!(words::unfinished(5), unfinished);
 }

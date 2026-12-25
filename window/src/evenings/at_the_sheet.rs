@@ -222,6 +222,9 @@ fn a_deal_waits_says_for_whom_and_can_be_taken_back() {
     let take_back = Press::TakeBackTheDeal { after: 1 };
     hand.presses(Press::ToTheSheet { after: 1 });
     hand.says_all(&["starts once Bram, Calla and Dorn have decided", "DECIDING"]);
+    // One is asked at a time.
+    let at_zero = ["buy in again, or go home?", "no chips left"];
+    assert_eq!(at_zero.map(|it| hand.times(it)), [1, 2]);
     hand.presses(deal);
     hand.says_all(&["Hand 2 is next", "waits for Bram, Calla and Dorn."]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
@@ -231,6 +234,7 @@ fn a_deal_waits_says_for_whom_and_can_be_taken_back() {
     while !hand.says("everyone is ready") {
         hand.until_due();
     }
+    assert_eq!(hand.times("bought in again for 200"), 3);
     hand.later(60 * SECOND);
     assert_eq!(hand.hand(), 1);
 
@@ -335,7 +339,10 @@ fn the_last_sheet_has_no_pause() {
 #[test]
 fn the_picture_opens_the_table_and_back_returns() {
     let mut hand = known(slowly);
-    hand.plays_up_to_the_sheet(calls);
+    hand.play_to_the_end(calls);
+    let goes_on = "Hand 1 is over. On to everyone\u{2019}s chips and the next hand.";
+    assert_eq!(hand.times(goes_on), 1);
+    hand.presses(Press::ToTheSheet { after: 1 });
     while hand.table().looks_for_words().is_some() {
         hand.until_due();
     }
@@ -344,6 +351,8 @@ fn the_picture_opens_the_table_and_back_returns() {
     hand.presses(Press::ToTheTable { after: 1 });
     assert!(!hand.table().at_the_sheet());
     hand.says_all(&["Bram wins 8 with three of a kind", "Back", "Look back"]);
+    let back_to = "to everyone\u{2019}s chips and the next hand";
+    assert_eq!(hand.times(back_to), 1);
     assert!(hand.on_show("back") && !hand.on_show("continue") && !hand.on_show("leave"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
     hand.presses(Press::Earlier);
@@ -372,6 +381,38 @@ fn the_next_hand_starts_wherever_the_owner_is() {
 }
 
 // ---- An empty place ----
+
+/// Key, "Button movement", with A, B, C and D clockwise and the button at D: "If A leaves instead,
+/// C is due the big blind, B posts the small blind and A's former seat holds the dead button." The
+/// owner sits at A, so here it is one seat further: the button at A in the second hand, and Bram,
+/// who had the small blind, leaves after it.
+#[test]
+fn the_button_can_lie_at_an_empty_place() {
+    let bram_leaves = |view: &View| {
+        let leaves = view.seat == Seat::B && view.moment.hand == 2;
+        leaves.then_some(Afterwards::Leave)
+    };
+    let mut hand = known_who_mean(bram_leaves);
+    hand.plays_up_to_the_sheet(calls);
+    hand.deals();
+    assert_eq!(hand.table().live_view().button, Seat::A);
+    hand.plays_up_to_the_sheet(calls);
+    while hand.table().view().members.len() > 3 {
+        hand.until_due();
+    }
+    hand.deals();
+    hand.watch();
+    let view = hand.table().live_view();
+    assert_eq!(view.moment.hand, 3);
+    let blinds = (view.small_blind, view.big_blind);
+    assert_eq!(
+        (view.button, blinds),
+        (Seat::B, (Some(Seat::C), Some(Seat::D)))
+    );
+    assert_eq!((hand.faces(Seat::B), hand.times("Bram")), (0, 0));
+    assert_eq!(hand.buttons(), 1);
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+}
 
 /// Issue #87: "The place is empty in the picture, at the table, in Help and in the history."
 #[test]
@@ -541,6 +582,8 @@ fn an_owner_who_leaves_after_the_hand_sees_the_totals() {
     hand.says_all(&["Back", "to everyone\u{2019}s totals"]);
     hand.presses(Press::ToTheSheet { after: 1 });
     assert!(hand.says("THE EVENING IS OVER"));
+    let way_out = ["Good night", "closes the window"];
+    assert_eq!(way_out.map(|it| hand.times(it)), [1, 1]);
 }
 
 /// "The evening also ends by itself, with the same totals, when fewer than two people stay." The

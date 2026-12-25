@@ -214,6 +214,14 @@ impl Played {
         gold.map(|(card, ..)| card).collect()
     }
 
+    /// How many dealer buttons lie on the table.
+    pub fn buttons(&mut self) -> usize {
+        let world = self.app.world_mut();
+        let button = world.resource::<Art>().button.clone();
+        let mut images = world.query::<&ImageNode>();
+        images.iter(world).filter(|it| it.image == button).count()
+    }
+
     /// How often the portrait of whoever sits here is on show.
     pub fn faces(&mut self, seat: Seat) -> usize {
         let world = self.app.world_mut();

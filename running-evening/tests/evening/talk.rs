@@ -605,18 +605,19 @@ fn after_two_lines() -> (RunningEvening, Scripted, Duration) {
 
 /// "The owner's words may be answered by the member they name, else by whoever said the line on
 /// show, else by the member who has been silent longest." B has said nothing yet. Then C has been
-/// silent for longer than D.
+/// silent for longer than D. Only a name says to whom the words are.
 #[test]
 fn the_owners_words_may_be_answered_by_one_member() {
+    let calla = To::Member(Seat::C);
     let cases = [
-        ("Calla, really?", true, Seat::C),
-        ("What does CALLA’s stack say, Dorn?", true, Seat::C),
-        ("Really?", true, Seat::D),
-        ("Brambles.", true, Seat::D),
-        ("Really?", false, Seat::B),
-        ("Dorn: really?", false, Seat::D),
+        ("Calla, really?", true, calla, Seat::C),
+        ("What does CALLA’s stack say, Dorn?", true, calla, Seat::C),
+        ("Really?", true, To::Table, Seat::D),
+        ("Brambles.", true, To::Table, Seat::D),
+        ("Really?", false, To::Table, Seat::B),
+        ("Dorn: really?", false, To::Member(Seat::D), Seat::D),
     ];
-    for (words, on_show, answers) in cases {
+    for (words, on_show, to, answers) in cases {
         let (mut evening, mut seats, now) = after_two_lines();
         let line = evening.unread().map(|it| it.number);
         if !on_show {
@@ -627,8 +628,8 @@ fn the_owners_words_may_be_answered_by_one_member() {
         assert_eq!(evening.unread(), None);
         let said = evening.said().last().expect("what the owner said").clone();
         assert_eq!(
-            (said.by, &said.words[..], said.expression),
-            (Seat::A, words, None)
+            (said.by, said.to, &said.words[..], said.expression),
+            (Seat::A, to, words, None)
         );
         evening.pass(now, &mut seats);
         let asked = seats.last();

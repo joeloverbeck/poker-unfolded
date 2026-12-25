@@ -38,6 +38,30 @@ fn a_line_has_a_face_and_a_listener() {
     assert_eq!(manner(Seat::A, To::Table, None), "");
 }
 
+/// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,
+/// annoyed, furious, sad, flustered, bored and sincere".
+#[test]
+fn every_face_has_its_own_word() {
+    let faces = [
+        (Expression::AtEase, "at ease"),
+        (Expression::Amused, "amused"),
+        (Expression::Laughing, "laughing"),
+        (Expression::Smug, "smug"),
+        (Expression::Sly, "sly"),
+        (Expression::Surprised, "surprised"),
+        (Expression::Worried, "worried"),
+        (Expression::Annoyed, "annoyed"),
+        (Expression::Furious, "furious"),
+        (Expression::Sad, "sad"),
+        (Expression::Flustered, "flustered"),
+        (Expression::Bored, "bored"),
+        (Expression::Sincere, "sincere"),
+    ];
+    for (face, word) in faces {
+        assert_eq!(manner(Seat::B, To::Table, Some(face)), word);
+    }
+}
+
 /// `art/rounds/01-table`: a balloon shows "one sentence at a time with a count of the sentences".
 #[test]
 fn a_line_is_parted_into_its_sentences() {
