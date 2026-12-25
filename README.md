@@ -68,7 +68,7 @@ You press nothing to see what the others do. Each action stays on show for at le
 
 Most evenings and the last three use a second program, `other-tables`, that only the test opens. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
 
-A whole run takes about 8 minutes once everything is built, half of them for each size. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
+A whole run takes about 10 minutes once everything is built, half of them for each size. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
 
 ```sh
 cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
