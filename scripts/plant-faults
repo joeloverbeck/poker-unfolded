@@ -2,7 +2,7 @@
 # Plant the faults that the tests of an evening are known to catch, one after another, and say
 # which make a test fail. Run a list after a change to what it breaks, on the final code. A test
 # can also fail because the fault stops play before the test compares anything. So read the place
-# that each line names, and its log where that is a place of the test harness.
+# that each line names, and its log where several tests failed or that place is the test harness.
 #
 # usage: scripts/plant-faults LIST...
 #
