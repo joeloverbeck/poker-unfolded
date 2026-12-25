@@ -42,6 +42,11 @@ pub fn topping_up_and_seeing_the_table_again(desk: &mut Desk) {
     // The keys do nothing here.
     desk.keys(&["space", "Return"]);
     assert!(desk.look().frame == sheet.frame, "no key changes the sheet");
+    let paused = desk.press(&sheet, "pause");
+    paused.expect("Paused").expect("The next hand, what you ");
+    desk.keep(&paused, "the-sheet-paused");
+    let resumed = desk.press(&paused, "resume");
+    assert!(resumed.frame == sheet.frame, "the sheet is as it was");
 
     let topped_up = desk.press(&sheet, "top up");
     topped_up

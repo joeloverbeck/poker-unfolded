@@ -13,6 +13,7 @@ use crate::art::{self, Art, CORAL, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE}
 use crate::paint::{
     Parent, STILL, Type, at, centred, glass, glow, paragraph, picture, placed, set, shape, words,
 };
+use crate::pause;
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
@@ -73,6 +74,7 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                         row(sheet, art, table.view(), index, (*seat, standing), looks);
                     }
                     result(sheet, table);
+                    pause::pill(sheet, table);
                     go_on(sheet, table, evening);
                 }
             }
@@ -385,7 +387,8 @@ fn result(parent: &mut Parent, table: &Table) {
     words(parent, x, 52.0, set(30.0, 900, GOLD), heading);
     // Two lines show, and three pots can need more.
     let shows = (x, 98.0, width - 36.0, 136.0);
-    let bar = (x + width - 12.0, 98.0, 12.0, 136.0);
+    // It begins a little lower, clear of the Pause pill.
+    let bar = (x + width - 12.0, 106.0, 12.0, 128.0);
     let line = LongText::Result.line();
     let white = set(56.0, 900, WHITE).line(line);
     scrolling::column(parent, table, LongText::Result, shows, bar, |column| {

@@ -118,7 +118,7 @@ fn the_sheet_says_how_everyone_stands() {
     assert_eq!([hand.times("\u{2212}2"), hand.times("+6")], [6, 2]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
     // What the table offers is away. The reply field has come along, with what was typed.
-    assert!(!hand.on_show("amount") && !hand.on_show("pause") && hand.on_show("reply"));
+    assert!(!hand.on_show("amount") && !hand.on_show("help") && hand.on_show("reply"));
     assert_eq!(hand.has_the_keyboard(), None);
     assert_eq!(hand.typed_in("reply"), "Well played");
 }
@@ -269,6 +269,63 @@ fn a_member_who_is_silent_at_zero_is_seen_to_doze_off() {
     hand.later(3600 * SECOND);
     assert_eq!(hand.hand(), 1);
     assert_eq!(hand.table().due(), None, "the window sleeps");
+}
+
+// ---- Pause ----
+
+/// Story 29: "to pause at any moment and find everything as I left it". At the sheet that holds
+/// the answers of the others and a deal that waits, as at the table.
+#[test]
+fn the_sheet_can_be_paused() {
+    let mut hand = you_win_all(buys_in_slowly, |_| None);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.clicks(Press::Deal { after: 1 }, 1);
+    hand.fill("reply", "Somebody is at the d");
+    hand.later(SECOND);
+    let sheet = hand.words();
+    hand.says_all(&["waits for Bram, Calla and Dorn."]);
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    // It stands above the result, at the right end of the column.
+    let names = ["pause", "result", "take back"];
+    let [pause, result, button] = names.map(|name| hand.area_of(name));
+    assert!(pause.max.y < result.min.y, "{pause:?} {result:?}");
+    assert_eq!(pause.max.x, button.max.x);
+    hand.clicks(Press::Pause, 1);
+    hand.says_all(&["Paused", "The next hand, what you have typed"]);
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    let paused = hand.words();
+    hand.clicks(Press::Resume, 1);
+    assert_eq!(hand.words(), sheet);
+    hand.clicks(Press::Pause, 1);
+    for _ in 0..20 {
+        hand.later(SECOND);
+        assert_eq!(hand.words(), paused);
+    }
+    // No press goes through the veil.
+    hand.presses(Press::TakeBackTheDeal { after: 1 });
+    hand.presses(Press::AskToEnd);
+    assert_eq!(hand.words(), paused);
+    hand.clicks(Press::Resume, 1);
+    assert_eq!(hand.typed_in("reply"), "Somebody is at the d");
+    // Bram has answered meanwhile. Calla is asked only now that the owner can see that.
+    hand.says_all(&["bought in again for 200", "waits for Calla and Dorn."]);
+    hand.later(3 * SECOND);
+    hand.says_all(&["waits for Calla and Dorn."]);
+    while hand.hand() == 1 {
+        hand.until_due();
+    }
+    assert!(!hand.table().at_the_sheet());
+}
+
+/// Once the evening has ended there is nothing left to hold.
+#[test]
+fn the_last_sheet_has_no_pause() {
+    let mut hand = known(slowly);
+    hand.plays_up_to_the_sheet(calls);
+    assert!(hand.on_show("pause"));
+    hand.presses(Press::AskToEnd);
+    hand.presses(Press::EndIt);
+    assert!(hand.says("THE EVENING IS OVER") && !hand.on_show("pause"));
 }
 
 // ---- Back to the table ----

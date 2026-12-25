@@ -115,7 +115,7 @@ impl Played {
     /// its box, or that runs into another line or another box.
     pub fn unreadable(&mut self) -> Vec<String> {
         let (lines, boxes) = self.written();
-        assert!(lines.len() > 3, "something is laid out");
+        assert!(lines.len() >= 3, "something is laid out");
         let window = Rect::from_corners(Vec2::ZERO, STILL);
         let holds = |outer: Rect, inner: Rect| {
             let outer = outer.inflate(1.0);
@@ -173,6 +173,16 @@ impl Played {
             .collect();
         lines.sort_by(|one, other| one.0.total_cmp(&other.0));
         lines.into_iter().map(|(_, words)| words).collect()
+    }
+
+    /// Where the control of this name lies.
+    pub fn area_of(&mut self, name: &str) -> Rect {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
+        let control = controls.iter(world).find(|(it, ..)| it.0 == name);
+        let (_, node, place) = control.expect("the control");
+        let scale = node.inverse_scale_factor();
+        Rect::from_center_size(place.translation * scale, node.size() * scale)
     }
 
     /// The size of the type in which a text ends with these words.

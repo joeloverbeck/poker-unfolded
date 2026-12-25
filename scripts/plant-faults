@@ -419,6 +419,11 @@ window() {
             --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && !self.hand_is_over()'
         --fault 'a press for a sheet that is not there yet counts'
             --edit "$p" '            && (after != self.live_view().moment.hand || !self.hand_is_over())' '            && after != self.live_view().moment.hand'
+        --fault 'the sheet has no Pause'
+            --edit "$b" '                    pause::pill(sheet, table);
+' ''
+        --fault 'a deal goes through a pause at the sheet'
+            --edit "$p" 'self.paused || self.help_open || self.asks_to_end || ' '(self.paused && !self.at_the_sheet()) || self.help_open || self.asks_to_end || '
         --fault 'whoever has left still sits there'
             --edit "$t" '            && !table.has_left(seat)
 ' ''

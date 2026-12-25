@@ -371,7 +371,7 @@ fn draw(
                 controls::controls(parent, &table);
                 talk::balloon(parent, &art, &table, &talk);
                 look_back::pill(parent, &table);
-                pause::pill(parent);
+                pause::pill(parent, &table);
                 leave::pills(parent, &table);
             }
             Layer::Help if table.help_open => sheet::sheet(parent, &art, &table),
@@ -380,7 +380,7 @@ fn draw(
                 between_hands::sheet(parent, &art, &table, &talk);
             }
             Layer::BetweenHands => {}
-            Layer::Pause if table.paused => pause::veil(parent),
+            Layer::Pause if table.paused => pause::veil(parent, &table),
             Layer::Pause => {}
             Layer::Question if table.asks_to_end() => leave::question(parent, &table),
             Layer::Question => {}
