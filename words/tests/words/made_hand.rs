@@ -89,9 +89,9 @@ fn a_straight_flush_that_the_river_makes_is_named_with_its_article() {
     expect(&account, &["your high card into a straight flush:"]);
 }
 
-/// Author-derived from `house-rules.md`, "High-hand order": 7♣ 8♦ make these with the first four cards
-/// of two boards and with the flop of a third. "A" stands before one full house, and before no
-/// number of cards and no high card.
+/// Author-derived from `house-rules.md`, "High-hand order": 7♣ 8♦ make these with the first
+/// four cards of two boards and with the flop of a third. "A" stands before one full house, and
+/// before no number of cards and no high card.
 #[test]
 fn your_best_five_are_named_with_their_article_or_without_one() {
     let make = |board, cards| {

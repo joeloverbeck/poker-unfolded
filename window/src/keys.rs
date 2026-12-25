@@ -6,9 +6,9 @@
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
 //!
-//! What Space is doing is read from [`Keyed`]. It has the press that winit makes up for a key that is
-//! already down when the window gets the keyboard back, which Bevy leaves out. Without it a held
-//! key's first repeat would look like a fresh press.
+//! What Space is doing is read from [`Keyed`]. It has the press that winit makes up for a key that
+//! is already down when the window gets the keyboard back, which Bevy leaves out. Without it a
+//! held key's first repeat would look like a fresh press.
 
 use std::time::Duration;
 
@@ -96,7 +96,8 @@ pub fn reply_field(parent: &mut Parent) {
             Reply,
             Control("reply"),
             TextInput,
-            // With this a press on the field gives it the keyboard. A press elsewhere takes it away.
+            // With this a press on the field gives it the keyboard. A press elsewhere takes it
+            // away.
             TabIndex(0),
             EditableText {
                 max_characters: Some(140),

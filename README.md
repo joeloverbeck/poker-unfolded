@@ -68,7 +68,7 @@ You press nothing to see what the others do. Each action stays on show for at le
 
 Whatever is not the staged hand from its start is on a table of a second program, `other-tables`, that only the test opens, except for the scripted evening. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
 
-A whole run takes about 10 minutes once everything is built, half of them for each size. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
+A whole run takes about 10 minutes once everything is built. Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end. This plays one, and its last word is any part of a test's name:
 
 ```sh
 cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
@@ -86,7 +86,7 @@ The window stops at the first schedule that has such a pair, so another can show
 
 The whole check plays both sizes even if one fails, and names at the end what failed at each. It plays six journeys at a time, and at the owner's size three, which stays inside 6 GB. On the graphics card each window at the owner's size takes about 2,230 MiB while it opens and then 1,560, as `nvidia-smi` counts it, so other games' windows on the same card can leave too little. The check reads how much is free just before it opens the first of these windows, and plays two or one at a time when there is no room for three. `POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers, and `POKER_WINDOW_CAPTURES=FOLDER` keeps a picture of each step. One native run plays on the machine at a time. A second one waits for it and says so.
 
-Other work on the machine slows a run and should not fail it. After each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. The window also counts the pictures that it hands over, and the test counts those that reach its display whole, so it reads the pixels once the right picture is there. If that takes more than 90 seconds, the journey fails and gives both counts. If the window's program ends first, the journey fails at once and prints how it ended. When that was because no memory was left to draw in, play that journey again by itself with the first command above, and look at `nvidia-smi` meanwhile. If it passes, and its window takes no more of the card than said above, its failure does not count against the whole check. If it fails again, first see what else fills the card, and then look for the cause in the window. After a change to how the test waits, play a few journeys on a machine made busy. This holds them to two processors' worth of time, handed out once a second, so that everything stops for part of each second. Build the test first with the first command above:
+Other work on the machine slows a run and should not fail it. After each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. The window also counts the pictures that it hands over, and the test counts those that reach its display whole, so it reads the pixels once the right picture is there. If that takes more than 90 seconds, the journey fails and gives both counts. A session whose memory scope is full can hold a window up that long, as if nothing woke it. The whole check says at its end how often its scope was held back at its limit, which can happen more than a thousand times in a run that passes too. If a journey failed so, run the check in a scope of its own: `systemd-run --user --scope --collect -q -p MemoryHigh=6G -p MemoryMax=8G -p MemorySwapMax=1G -- scripts/check-window`. If the window's program ends first, the journey fails at once and prints how it ended. When that was because no memory was left to draw in, play that journey again by itself with the first command above, and look at `nvidia-smi` meanwhile. If it passes, and its window takes no more of the card than said above, its failure does not count against the whole check. If it fails again, first see what else fills the card, and then look for the cause in the window. After a change to how the test waits, play a few journeys on a machine made busy. This holds them to two processors' worth of time, handed out once a second, so that everything stops for part of each second. Build the test first with the first command above:
 
 ```sh
 systemd-run --user --scope --collect -q --unit=busy-window -p CPUQuota=200% -p CPUQuotaPeriodSec=1s \
@@ -123,13 +123,15 @@ To plant several faults for one check, name each with `--fault` and give its edi
 
 ```sh
 systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
-    cargo run --locked --quiet --example plant-fault -- --require-failed-test --receipt target/faults \
+    cargo run --locked --quiet --example plant-fault -- --require-failed-test --receipt target/faults/help \
     --fault 'first name' --edit src/help.rs 'OLD TEXT' 'FAULT' \
     --fault 'second name' --edit-line words/src/hand.rs 'WHOLE LINE' 'FAULTY LINE' \
     -- timeout 300 cargo test --locked
 ```
 
 The tests run once on the unchanged code and once for each fault, which is planted by itself. A fault that is missed does not stop the others. The last lines give each fault's outcome with the first test that failed, and the command exits 0 only when every fault is caught, or missed as marked. `--expect-missed` and a name mark a fault that these tests are known not to see. With `--fault`, `--receipt` names a folder that must not exist yet, and puts a receipt and a log for each fault there. Faults that need different tests need a run for each command.
+
+The faults that the tests of an evening are known to catch stand in `scripts/plant-faults`, in four lists. After a change to what a list breaks, run it on the final code, for example `scripts/plant-faults evening`. Add a fault only when the game would still look right with it, as with a card that leaks or an event that comes too soon.
 
 Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 

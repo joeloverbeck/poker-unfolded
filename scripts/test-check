@@ -220,9 +220,9 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
 
-# The window's sentences and the staged hand must not come to need Bevy, to be built or to be tested:
-# that is what lets the hosted job test them. It has not fetched Bevy, so an empty package of that
-# name stands in.
+# The window's sentences and the staged hand must not come to need Bevy, to be built or to be
+# tested: that is what lets the hosted job test them. It has not fetched Bevy, so an empty package
+# of that name stands in.
 mkdir -p -- "$checkout/bevy/src"
 printf '[package]\nname = "bevy"\nversion = "0.0.0"\nedition = "2024"\n' > "$checkout/bevy/Cargo.toml"
 printf '//! Nothing.\n' > "$checkout/bevy/src/lib.rs"
@@ -267,6 +267,15 @@ printf 'use bevy::picking::events::PointerClick;\n' > "$checkout/window/src/clic
 expect_check 'window listening for a click on one entity' 1 'window/src/clicked.rs:1:use bevy::picking::events::PointerClick;'
 rm -- "$checkout/window/src/clicked.rs"
 
+# 101 columns. The last check below leaves in what may stay.
+wide=$(printf '%098d' 0)
+printf '// %s\n' "$wide" > "$checkout/src/wide.rs"
+expect_check 'comment wider than 100 columns' 1 "src/wide.rs:1:// $wide"
+rm -- "$checkout/src/wide.rs"
+printf '#!/usr/bin/env bash\n    # %s\n' "$wide" > "$checkout/scripts/wide"
+expect_check 'comment wider than 100 columns under scripts/' 1 "scripts/wide:2:    # $wide"
+rm -- "$checkout/scripts/wide"
+
 # A fault in the game reaches the end of the check. This one stops before anything compiles. The
 # file goes back with its time, or Cargo would build the game again for the last check.
 cp --preserve=timestamps -- "$checkout/src/lib.rs" "$scratch/lib.rs"
@@ -274,9 +283,11 @@ printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'
 cp --preserve=timestamps -- "$scratch/lib.rs" "$checkout/src/lib.rs"
 
-# Everything is as it was at first, with two files that are safe. A valid empty ZIP and a binary
-# that begins PK\x00\x03\x04 pass through without false archive errors.
+# Everything is as it was at first, with three files that are safe. A valid empty ZIP and a binary
+# that begins PK\x00\x03\x04 pass through without false archive errors. A line of comment may take
+# 100 columns, in which a suit counts as one, and more where it holds a link.
 printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$checkout/art/empty.zip"
 printf 'PK\000\003\004clean binary\n' > "$checkout/art/not-zip-clean.bin"
-expect_check 'restored original configuration, with a valid empty ZIP and a safe PK binary' 0
+printf '// ♣♦♥♠%s\n// https://example.com/%s\n' "${wide:5}" "$wide" > "$checkout/src/wide.rs"
+expect_check 'restored original configuration, with an empty ZIP, a PK binary and wide comments' 0
 [[ $failures == 0 ]]

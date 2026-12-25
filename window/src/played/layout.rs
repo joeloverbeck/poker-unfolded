@@ -153,11 +153,15 @@ impl Played {
         self.next();
     }
 
-    /// How far a column on show is scrolled.
+    /// How far a column on show is scrolled. Bevy gives every box a scroll place, which stays zero
+    /// where nothing scrolls, so the name of a panel around the column is refused.
     pub fn scrolled(&mut self, column: &str) -> f32 {
         let world = self.app.world_mut();
-        let mut columns = world.query::<(&Control, &ScrollPosition)>();
-        let place = columns.iter(world).find(|(it, _)| it.0 == column);
-        place.unwrap_or_else(|| panic!("no {column:?} scrolls")).1.y
+        let mut columns = world.query::<(&Control, &Node, &ScrollPosition)>();
+        let mut that_scroll = columns
+            .iter(world)
+            .filter(|(_, node, _)| node.overflow.y == OverflowAxis::Scroll);
+        let place = that_scroll.find(|(it, ..)| it.0 == column);
+        place.unwrap_or_else(|| panic!("no {column:?} scrolls")).2.y
     }
 }
