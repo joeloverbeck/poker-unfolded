@@ -98,6 +98,18 @@ IMAGE 3, THINKING: he holds a white quill pen in his right hand and rests the ti
 IMAGE 4, DOZED OFF: fast asleep where he sits. The head moves: it has sunk far forward and to the left of the picture, so that the top of his head and the ribbon can be seen. Eyes closed in two downward curves, face slack, mouth hanging a little open. Loose hair has fallen across his forehead. No hand.
 ```
 
+### Sincere, once more
+
+In the first sincere face the table hides the hand and the rings, and what is left looks much like the face at ease. This asks for another:
+
+```text
+The attached picture is Lucian. Create four different versions of one image of this same man with a new expression. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: his face, age, build, hair colour, ink smudge, shirt, waistcoat, drawing style, outlines, flat two-tone colours, light from the upper left, the size of his head and his place in the frame. Nothing of his head or hand reaches into the right quarter of the picture. No text, no symbols, no background.
+
+EXPRESSION, SINCERE: in this picture alone he has turned his whole face to the viewer, and it is seen straight from the front. All the theatre is gone. Eyes wide open and warm, looking straight at the viewer, soft raised eyebrows, lips just parted as if about to speak. His right hand, with the inky cuff, comes up at the left and holds the three rings on their cord right beside his cheek, at the height of his mouth. The hand has five fingers and hides nothing of his face. The expression is bold and easy to read when the picture is very small.
+```
+
 ## 3. What to send back
 
 One picture for each face, downloaded at full size and named after it, such as `lucian-amused.png`. Where you can't decide between two, send both.

@@ -5,8 +5,8 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
 | **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
-| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | The images are being chosen |
-| **Casimir** | at your right | toward the table, to the left of the picture | After Lucian | |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are traced, and the owner judges them next. The sincere face may be replaced. |
+| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | The images are being chosen |
 
 **Hedvig comes first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the other two. What her pictures teach goes into the other two briefs before their images are ordered.
 
@@ -62,6 +62,12 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 - **On the sheet** at ease and amused looked nearly the same. The owner had the amused face replaced by one with a broad grin, which reads at every size. So the face at ease should not smile.
 - **Heads stay straight.** Gemini kept every head upright where the brief asked for a small tilt, twice for the amused face. It moved the head only for the bored and the sleeping one, where the whole pose changes. A face should rest on eyes, mouth, hair and hands.
 - Gemini's pictures are a little taller than the frame. Scaled to its width, they lose a strip at the bottom and keep the space above the hair.
+
+## What Lucian's pictures taught
+
+- **At a side seat** the balloon stands clear of his face, and the table's edge runs just below his collar. A hand at the height of the face can be seen whole. One that holds something under the chin can't.
+- **Seventeen of one man.** Hair that comes loose, a hand and a quill tell his faces apart where the picture is smallest.
+- **One style.** With Hedvig's face at ease attached for the style alone, Gemini drew a different person in the same hand.
 
 ## The files
 
