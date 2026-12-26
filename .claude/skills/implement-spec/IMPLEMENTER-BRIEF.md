@@ -24,7 +24,6 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 
 - Before the first change, confirm that your worktree is based on the integration branch. If it is not and holds no commits of its own, reset it onto that branch.
 - For executable changes, test first, one slice at a time, through the public interface that the spec names. Take each expected value from the accepted rules or their answer key and cite the place. The game's own output is never the source.
-- When a new test passes on its first run, [plant the fault](../../../README.md#planting-a-fault) that it is there to catch, and see it fail.
 - Name types, functions and tests in the glossary's words.
 - Build what the ticket needs and no hook for a later one.
 - Implementers share one memory limit. The owner's setup refuses a build while another runs, and native runs of the window queue for one shared lock.
