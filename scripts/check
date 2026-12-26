@@ -328,6 +328,8 @@ for package in poker-unfolded running-evening scripted-members staged-hand poker
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done
+# What a branch adds for the owner to read stands whole in a test.
+cargo test --locked --quiet --test sentences -- --ignored
 # No test runs the example. Run it, so that a script in it that the game refuses fails here.
 cargo run --locked --quiet --example staged_hand > /dev/null
 

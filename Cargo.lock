@@ -3665,6 +3665,8 @@ dependencies = [
 name = "poker-unfolded"
 version = "0.1.0"
 dependencies = [
+ "proc-macro2",
+ "syn 2.0.119",
  "unfolded-dev-tools",
  "unfolded-random",
 ]
