@@ -277,7 +277,7 @@ scripted=$(built_from scripted-members normal,build,dev)
 staged=$(built_from staged-hand normal,build,dev)
 words=$(built_from poker-words normal,build,dev)
 tools=$(built_from poker-unfolded normal,build,dev)
-files=$(built_from poker-files normal,build,dev)
+owners=$(built_from poker-files normal,build,dev)
 [[ $game == 'poker-unfolded unfolded-random ' ]] ||
     fail 'the game is built from more than its own package and unfolded-random'
 [[ $running == 'poker-unfolded running-evening unfolded-random ' ]] ||
@@ -299,7 +299,7 @@ for package in $tools; do
 done
 
 # The owner's files know nothing of the game. They use the family's replacement and what it is built on.
-for package in $files; do
+for package in $owners; do
     case $package in
         poker-files|unfolded-record-replacement) ;;
         poker-*|running-evening|scripted-*|staged-hand|unfolded-*|bevy*|winit*)
