@@ -123,8 +123,8 @@ impl Folder {
         Some(Self::at(data?.join("poker-unfolded")))
     }
 
-    pub fn at(path: PathBuf) -> Self {
-        Folder(path)
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Folder(path.into())
     }
 
     pub fn path(&self) -> &Path {

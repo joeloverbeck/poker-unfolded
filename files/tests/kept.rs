@@ -1,7 +1,7 @@
 //! The introduction that is kept for next time, and one evening at a time.
 
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::process::{Command, Stdio};
 
 use poker_files::{Draft, Folder, NotNow, Trouble};
@@ -155,6 +155,16 @@ fn an_introduction_too_long_for_its_file_is_not_kept() {
     assert_eq!(folder.introduction(), Ok(None));
 }
 
+/// No test here can fill a disk, so this takes what the system would say of one.
+#[test]
+fn a_full_disk_is_named() {
+    for full in [ErrorKind::StorageFull, ErrorKind::QuotaExceeded] {
+        assert_eq!(Trouble::from(io::Error::from(full)), Trouble::NoRoom);
+    }
+    let told = Trouble::NoRoom.to_string();
+    assert_eq!(told, "there is no room left on the disk");
+}
+
 #[test]
 fn every_trouble_is_told_in_plain_words() {
     for trouble in [
@@ -162,7 +172,7 @@ fn every_trouble_is_told_in_plain_words() {
         Trouble::NoRoom,
         Trouble::InUse,
         Trouble::SomethingElse,
-        std::io::Error::from_raw_os_error(5).into(),
+        io::Error::from_raw_os_error(5).into(),
     ] {
         let told = trouble.to_string();
         assert!(!told.is_empty() && !told.contains("os error"), "{told}");
@@ -193,7 +203,7 @@ const EVENING_IN: &str = "POKER_FILES_EVENING_IN";
 #[test]
 fn an_evening_whose_program_was_killed_is_over() {
     if let Some(folder) = std::env::var_os(EVENING_IN) {
-        let _on = Folder::at(folder.into()).begin_evening().unwrap();
+        let _on = Folder::at(folder).begin_evening().unwrap();
         println!("the evening is on");
         loop {
             std::thread::park();
