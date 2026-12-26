@@ -9,7 +9,7 @@
 #
 #   evening   whom to ask, what is on show and for how long
 #   talk      who may speak, when and for how long, and what may be said
-#   words     who won, and who has dozed off
+#   words     who has come, who won, and who has dozed off
 #   window    what an evening shows, and what a press does
 #   hall      the same before the first hand: arriving, the owner's page and sitting down
 #   kept      what the owner's evenings keep on this computer, and one evening at a time
@@ -83,8 +83,8 @@ evening() {
                 self.shown_at = Some(self.now);' '                && self.show_next()
             {'
         --fault 'a question outlives its answer'
-            --edit "$f" '                let spoken_to = open.spoken_to;
-                self.open = None;' '                let spoken_to = open.spoken_to;'
+            --edit "$f" '                let answers = open.spoken_to;
+                self.open = None;' '                let answers = open.spoken_to;'
         --fault 'nobody wakes the window to see them doze'
             --edit "$f" '.then(|| self.asked_at + PATIENCE)' '.then(|| self.asked_at + PATIENCE + PATIENCE)'
         --fault 'nothing is withdrawn'

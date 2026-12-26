@@ -288,24 +288,31 @@ owners=$(built_from poker-files normal,build,dev)
     fail 'the staged hand is built or tested from more than the game'
 [[ $words == 'poker-unfolded poker-words running-evening staged-hand unfolded-random ' ]] ||
     fail "the window's sentences are built or tested from more than the game, the staged hand and the running evening"
+draws_plays_or_connects() {
+    case $1 in
+        poker-window|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|parley|vello*|\
+        tokio*|hyper*|reqwest*|ureq*|rustls*) ;;
+        *) return 1 ;;
+    esac
+}
 for package in $tools; do
     case $package in
-        unfolded-random|unfolded-dev-tools) ;;
+        unfolded-random|unfolded-dev-tools) continue ;;
         poker-words|running-evening|scripted-*) fail "the game reaches $package, a client of its own" ;;
-        poker-window|staged-hand|unfolded-*|bevy*|wgpu*|naga*|winit*|ash|glow|metal|parley|vello*|\
-        tokio*|hyper*|reqwest*|ureq*|rustls*)
-            fail "the game reaches $package, which draws, plays or connects" ;;
     esac
+    ! draws_plays_or_connects "$package" ||
+        fail "the game reaches $package, which draws, plays or connects"
 done
 
 # The owner's files know nothing of the game. They use the family's replacement and what that is
 # built on.
 for package in $owners; do
     case $package in
-        poker-files|unfolded-record-replacement) ;;
-        poker-*|running-evening|scripted-*|staged-hand|unfolded-*|bevy*|winit*)
-            fail "the owner's files reach $package" ;;
+        poker-files|unfolded-record-replacement) continue ;;
+        poker-*|running-evening|scripted-*) fail "the owner's files reach $package, which is of the game" ;;
     esac
+    ! draws_plays_or_connects "$package" ||
+        fail "the owner's files reach $package, which draws, plays or connects"
 done
 
 # Nobody who starts the window's own program can come to the scripted members. They play only in the

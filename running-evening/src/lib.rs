@@ -1,9 +1,9 @@
 //! One evening at The Side Pot as it runs, for the owner and three members who answer in their
 //! own time.
 //!
-//! An evening begins in the [`Hall`], where the owner writes their [`Introduction`] while the
-//! members arrive. Sitting down makes it a [`RunningEvening`], whose first hand is dealt once
-//! everybody has taken their seat.
+//! The way to an evening leads through the [`Hall`], where the owner writes their
+//! [`Introduction`] while the members arrive. Sitting down begins the [`RunningEvening`], whose
+//! first hand is dealt once everybody has taken their seat.
 //!
 //! [`RunningEvening`] holds the [`Evening`](poker_unfolded::Evening) and decides everything
 //! around it that is no rule of poker: whom to ask, when the next public event comes on show, and

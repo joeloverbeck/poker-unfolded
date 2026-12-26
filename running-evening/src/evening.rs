@@ -111,8 +111,8 @@ struct Told {
 struct Coming {
     by: Seat,
     asks: Asks,
-    /// Whether they had been spoken to.
-    spoken_to: bool,
+    /// Whether it answers somebody, who had spoken to them.
+    answers: bool,
     line: Line,
 }
 
@@ -716,10 +716,8 @@ impl RunningEvening {
             self.floor.opens_after_a_hand(order);
             self.said_before = self.said.len();
         }
-        if self.arrivals.take().is_some() {
-            // The first hand is dealt, and with that the talk on arriving is over.
-            self.floor.closes();
-        }
+        // The first hand is dealt, so nobody is on the way any more.
+        self.arrivals = None;
         if let Some(coming) = self.coming.take() {
             self.hear(coming);
         }
@@ -731,7 +729,7 @@ impl RunningEvening {
         let Coming {
             by,
             asks,
-            spoken_to: answers,
+            answers,
             line,
         } = coming;
         let number = self.said.len() as u32 + 1;
@@ -1093,13 +1091,13 @@ impl RunningEvening {
         };
         match judged {
             Ok(()) => {
-                let spoken_to = open.spoken_to;
+                let answers = open.spoken_to;
                 self.open = None;
                 let line = answer.line.clone();
                 self.coming = line.map(|line| Coming {
                     by: seat,
                     asks,
-                    spoken_to,
+                    answers,
                     line,
                 });
                 // Between hands the reply itself says what they do.

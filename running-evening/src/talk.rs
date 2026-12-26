@@ -68,7 +68,8 @@ enum Part {
     /// The hand being played.
     #[default]
     Hand,
-    /// The time before the first hand, while everybody takes their seat.
+    /// The time in which everybody takes their seat. Whoever sat down keeps their chance until they
+    /// have had it. After that it goes on as in the hand being played.
     Arriving,
     /// The time after a hand, which has a most of its own.
     AfterAHand,

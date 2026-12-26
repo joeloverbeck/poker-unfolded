@@ -1,6 +1,6 @@
 # What the owner's evenings keep on this computer: their introduction, and the lock that lets only
 # one evening be on at a time. It needs no display, so scripts/check tests it in every pull request.
-# Only the window uses it.
+# The window and the scripted evening use it.
 [package]
 name = "poker-files"
 version = "0.1.0"

@@ -34,7 +34,7 @@ pub enum Arrives {
     After(Duration),
     /// They are turned away at the first call, and at once here at the next.
     WhenCalledAgain,
-    /// They stay on the way for ever, however often they are called.
+    /// They never arrive, however often they are called.
     Never,
 }
 

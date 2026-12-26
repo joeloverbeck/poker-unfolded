@@ -1,7 +1,7 @@
 //! What the owner can do at the window, and what they have on show. The staged hand or the running
 //! evening, and the game behind both, decide what follows.
 //!
-//! An evening begins in the hall. From there the owner sits down, or plays the practice hand and
+//! Before an evening comes the hall. From there the owner sits down, or plays the practice hand and
 //! comes back. After a hand they go from the table to the sheet and back as they like, while the
 //! members see to their chips. The next hand brings them to the table.
 

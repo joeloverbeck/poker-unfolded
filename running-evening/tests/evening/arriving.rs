@@ -222,8 +222,8 @@ fn whoever_is_here_is_asked_all_at_once_with_the_four_introductions() {
     assert!(!dealt && evening.view().private_cards.is_none());
 }
 
-/// Issue #85: "Casimir arrives. → Hand 1 is dealt with 1 and 2 posted and 800 in chips and pots
-/// together."
+/// Issue #85: "Casimir arrives." Then "Hand 1 is dealt with 1 and 2 posted and 800 in chips and
+/// pots together."
 #[test]
 fn the_first_hand_is_dealt_once_the_last_has_taken_their_seat() {
     let mut seats = all_but(Seat::D, Arrives::After(seconds(60.0)));

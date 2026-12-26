@@ -25,7 +25,7 @@ pub struct Question {
     /// What has been said since then, by anybody. Nobody is told what was said before they came to
     /// the table.
     pub said: Vec<Said>,
-    /// Whoever else has not taken their seat yet. They hear nothing, and nobody can speak to them.
+    /// Whoever else has not taken their seat yet. Nobody can speak to them.
     /// The view has them all the same, with the chips that wait for them.
     pub awaited: BTreeSet<Seat>,
     /// With the question to take a seat, what everybody at the table lets the others know about

@@ -248,7 +248,8 @@ expect_check 'scripted members with Bevy in their dev-dependencies' 1 \
 git -C "$checkout" checkout --quiet -- scripted-members/Cargo.toml Cargo.lock
 printf '\n[dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/files/Cargo.toml"
 (cd -- "$checkout" && cargo tree --offline --package poker-files > /dev/null 2>&1)
-expect_check 'files of the owner with Bevy in their dependencies' 1 "the owner's files reach bevy"
+expect_check 'files of the owner with Bevy in their dependencies' 1 \
+    "the owner's files reach bevy, which draws, plays or connects"
 git -C "$checkout" checkout --quiet -- files/Cargo.toml Cargo.lock
 rm -r -- "${checkout:?}/bevy"
 
