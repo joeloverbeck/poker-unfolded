@@ -105,7 +105,7 @@ cargo test --locked --release --package poker-window --test native -- --ignored 
 
 You can name several. One that fits no test is passed over without a word and the run still says "ok", so compare how many tests ran with how many you named.
 
-The test starts the window with `--report`. Started that way, the window ends at once if two of its systems use the same thing and nothing says which of them comes first, because Bevy would then pick one. So every journey then fails within seconds, and prints what Bevy found. Bevy leaves out the names of the two unless it is built with its `debug` feature. This shows them, after a build of about a minute and a half:
+The test starts the window with `--report`. Started that way, the window ends at once if two of its systems use the same thing and nothing says which of them comes first, because Bevy would then pick one. So every journey then fails within seconds, and prints what Bevy found. The tests that open no window look for the same, except in the part of the program that draws. Bevy leaves out the names of the two unless it is built with its `debug` feature. This shows them, after a build of about a minute and a half:
 
 ```sh
 cargo test --locked --release --package poker-window --features bevy/debug --test native -- --ignored at_the_stills_size::calling_brings_the_flop
