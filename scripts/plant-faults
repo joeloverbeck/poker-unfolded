@@ -15,7 +15,7 @@
 #   kept      what the owner's evenings keep on this computer, and one evening at a time
 #   said      what the window shows of the talk, and what it takes for a reply
 #   waking    how the real window sleeps and wakes, on a display of its own. The journeys must not
-#             see that each of its frames takes 400 milliseconds, as on a very busy machine.
+#             see that each of its frames takes 400 milliseconds longer, as on a busy machine.
 #   late      that no journey on the clock that the test moves depends on how fast pictures come.
 #             Here every new one comes three seconds late, a second longer than any event has to
 #             stay on show, and the journeys must not see it. Run it after a change to such a
@@ -746,7 +746,7 @@ said() {
 
 waking() {
     local b=window/src/by_itself.rs
-    local slow='every frame takes 400 milliseconds'
+    local slow='every frame takes 400 milliseconds longer'
     faults=(
         --expect-missed "$slow"
         --fault "$slow"

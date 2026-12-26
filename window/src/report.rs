@@ -30,8 +30,8 @@ use bevy::render::view::ExtractedWindow;
 use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
-use bevy::window::{ExitSystems, RequestRedraw};
-use bevy::winit::{UpdateMode, WinitSettings};
+use bevy::window::{ExitSystems, RequestRedraw, WindowCloseRequested};
+use bevy::winit::WinitSettings;
 
 use crate::by_itself::Clock;
 use crate::play::Table;
@@ -82,7 +82,7 @@ pub fn add(app: &mut App, file: PathBuf) {
     app.init_schedule(Reporting);
     let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
     order.insert_after(Last, Reporting);
-    app.add_systems(Reporting, (await_a_new_wait, read_the_clock, write).chain());
+    app.add_systems(Reporting, (note_a_new_wait, read_the_clock, write).chain());
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);
@@ -112,29 +112,33 @@ type Laid<'a> = (
     &'a ComputedStackIndex,
 );
 
-/// Counts the input that the window has now handled, and notes whether it draws again.
+/// Counts the input that the window has now handled, and notes whether it draws again. Bevy goes on
+/// drawing for as long as it keeps a request to draw or to close, which is more than one frame.
 fn count_input(
     mut report: ResMut<Report>,
     mut keys: MessageReader<KeyboardInput>,
     mut buttons: MessageReader<MouseButtonInput>,
     mut wheel: MessageReader<MouseWheel>,
-    mut again: MessageReader<RequestRedraw>,
+    to_draw: Res<Messages<RequestRedraw>>,
+    to_close: Res<Messages<WindowCloseRequested>>,
 ) {
     let keys = keys.read().filter(|key| !key.state.is_pressed()).count();
     report.inputs += keys + buttons.read().count() + wheel.read().count();
-    report.again = again.read().count() > 0;
+    report.again = !(to_draw.is_empty() && to_close.is_empty());
 }
 
-/// When the time that the window may sleep has changed, Bevy draws once more, and nobody asks for
-/// that.
-fn await_a_new_wait(
+/// When a frame has changed how long the window may sleep, Bevy draws once more, and nobody asks
+/// for that. The keyboard that comes or goes changes it too. A window that sleeps has taken that up
+/// before the frame, and one that draws goes on drawing then anyway, by `redrawn`.
+fn note_a_new_wait(
     mut report: ResMut<Report>,
     settings: Res<WinitSettings>,
     window: Single<&Window>,
-    mut before: Local<Option<UpdateMode>>,
+    mut before: Local<Option<WinitSettings>>,
 ) {
-    let wait = settings.update_mode(window.focused);
-    report.again |= before.replace(wait) != Some(wait);
+    let wait = |settings: &WinitSettings| settings.update_mode(window.focused);
+    report.again |= before.as_ref().map(wait) != Some(wait(&settings));
+    *before = Some(settings.clone());
 }
 
 fn read_the_clock(mut report: ResMut<Report>, clock: Res<Clock>, table: Res<Table>) {
