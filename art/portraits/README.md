@@ -4,9 +4,9 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
-| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are traced. The owner judges next whether they can be told apart. |
-| **Lucian** | at your left | toward the table, to the right of the picture | After Hedvig | |
-| **Casimir** | at your right | toward the table, to the left of the picture | After Hedvig | |
+| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | The images are being chosen |
+| **Casimir** | at your right | toward the table, to the left of the picture | After Lucian | |
 
 **Hedvig comes first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the other two. What her pictures teach goes into the other two briefs before their images are ordered.
 
@@ -56,10 +56,11 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 
 ## What Hedvig's pictures taught
 
-- **All 17 traced cleanly** on 26 December 2026, with 47 to 67 colours each. Soft blushes became flat patches, and the plait, the spectacles and the scar kept their shapes. A coarser setting lost the light in her eyes.
+- **All 17 traced cleanly** on 26 December 2026, with 46 to 67 colours each. Soft blushes became flat patches, and the plait, the spectacles and the scar kept their shapes. A coarser setting lost the light in her eyes.
 - **Two things were mended.** The finest loose hairs broke into dashes, so they went before the tracing, except on the furious face. The sleeve of the examining look ran out of the picture at the left, and got an outline there.
 - **At the table** each face reads beside her balloon, in the round 1 picture of the table in FigCraft. The hand of the examining look and the fist of the bored one stay in sight.
-- **On the sheet** at ease and amused look nearly the same. A head that the brief wanted tilted came out straight, so a brief should not rest a face on a small tilt.
+- **On the sheet** at ease and amused looked nearly the same. The owner had the amused face replaced by one with a broad grin, which reads at every size. So the face at ease should not smile.
+- **Heads stay straight.** Gemini kept every head upright where the brief asked for a small tilt, twice for the amused face. It moved the head only for the bored and the sleeping one, where the whole pose changes. A face should rest on eyes, mouth, hair and hands.
 - Gemini's pictures are a little taller than the frame. Scaled to its width, they lose a strip at the bottom and keep the space above the hair.
 
 ## The files
