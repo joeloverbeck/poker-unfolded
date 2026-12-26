@@ -524,7 +524,7 @@ fn a_repository_that_the_environment_names_is_left_alone() {
     let said = String::from_utf8_lossy(&again.stdout);
     assert!(
         said.contains("1 passed"),
-        "the other test did not run:\n{said}"
+        "the other test did not pass:\n{said}"
     );
 }
 
