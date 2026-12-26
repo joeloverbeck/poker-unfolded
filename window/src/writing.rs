@@ -203,7 +203,7 @@ pub fn ask_for_a_name(
     if hall.is_none_or(|hall| !hall.draft().name.trim().is_empty()) {
         return;
     }
-    // Bevy gives it to the window itself when no field has it.
+    // At the start Bevy gives it to the window itself, so it can be somewhere and in neither field.
     if focus.get().is_some_and(|it| fields.contains(it)) {
         return;
     }

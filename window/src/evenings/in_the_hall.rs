@@ -285,10 +285,10 @@ fn what_leaves_the_computer_stands_in_sight_on_every_page() {
     );
 }
 
-/// Every word that the owner can read before the first hand, so that none of it says something
-/// else by accident. What stands in a column that scrolls is left to the tests of that column.
+/// Every word on the owner's page, on the page of somebody who cannot come and at the table before
+/// the first hand, so that none of it says something else by accident.
 #[test]
-fn every_word_before_the_first_hand() {
+fn every_word_before_the_first_hand_is_the_one_meant() {
     let place = a_folder();
     let mut hall = hall(place.path(), dorn_never);
     hall.writes("your name", "Robin");
@@ -394,7 +394,7 @@ fn every_word_before_the_first_hand() {
 
 /// The same where no evening can begin.
 #[test]
-fn every_word_of_a_hall_without_an_evening() {
+fn every_word_of_a_hall_without_an_evening_is_the_one_meant() {
     let place = a_folder();
     let mut first = hall(place.path(), at_once);
     let mut second = hall(place.path(), at_once);
@@ -835,11 +835,14 @@ fn a_double_click_calls_somebody_again_once() {
     hall.chooses("sit down");
     twice(&mut hall, Seat::C);
     assert!(hall.says("Call Calla again"));
-    // Another member can be called in the same moment.
+    // Another member can be called in the same moment. That was his second attempt too, so the next
+    // one brings him.
     hall.clicks(Press::CallAgain(Seat::D), 1);
     hall.later(crate::JUST_NOW);
     hall.clicks(Press::CallAgain(Seat::C), 1);
     assert!(!hall.says("Call Calla again"));
+    hall.clicks(Press::CallAgain(Seat::D), 1);
+    assert!(!hall.says("Call Dorn again"));
 }
 
 /// "Whoever hasn't arrived after two minutes is unable to come."
@@ -1136,7 +1139,7 @@ fn a_second_window_offers_only_practice_until_the_first_evening_ends() {
 }
 
 /// The first evening can end while the owner is at the second window already, as when its program
-/// is killed. That window looks again as soon as the owner stirs in it. It does not on its own: a
+/// is killed. That window looks again as soon as the mouse moves over it. It does not on its own: a
 /// window that nobody looks at would take the turn.
 #[test]
 fn a_second_window_that_has_the_keyboard_looks_again_as_the_mouse_moves() {
