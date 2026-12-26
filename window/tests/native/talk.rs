@@ -91,7 +91,7 @@ pub fn dorn_speaks_while_you_decide_at_88(desk: &mut Desk) {
     waiting(&decision, &["Dorn", "I threw away a six", "1 of 3 "]);
     faces_as_they_were(&decision, &bet);
     desk.keep(&decision, "dorn-speaks-at-88");
-    let still = chosen("g-round-cleared");
+    let still = chosen("01-table/g-round-cleared");
     for (what, area) in [
         // Its lines are compared by their words above. Small type is softened differently.
         ("Table Talk's reply field", (1400.0, 1630.0, 620.0, 76.0)),

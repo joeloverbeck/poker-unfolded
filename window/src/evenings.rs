@@ -1,5 +1,6 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
-//! between the hands is in `at_the_sheet`, and what is said in `talking`.
+//! before the first hand is in `in_the_hall`, what happens between the hands in `at_the_sheet`, and
+//! what is said in `talking`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use crate::play::{Label, Press, Underway};
 use crate::played::Played;
 
 mod at_the_sheet;
+mod in_the_hall;
 mod talking;
 
 const SECOND: Duration = Duration::from_secs(1);

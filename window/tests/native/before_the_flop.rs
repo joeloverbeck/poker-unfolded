@@ -72,7 +72,7 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
     help.expect_no("your hand now");
     help.keep(desk, "help-before-the-flop");
     let order = (1530.0, 296.0, 1056.0, 900.0);
-    let chosen_help = chosen("g-round-cleared-help");
+    let chosen_help = chosen("01-table/g-round-cleared-help");
     expect_like(&help.top, &chosen_help, "the order of hands", order);
 
     // A double click calls once: the second one is for a decision already made.
@@ -100,7 +100,7 @@ pub fn calling_brings_the_flop(desk: &mut Desk) {
     desk.keep(&flop, "flop");
 
     // The still shows this hand on this flop, so these parts of the table are its own.
-    let still = chosen("g-round-cleared");
+    let still = chosen("01-table/g-round-cleared");
     for (what, area) in [
         ("Bram", (200.0, 100.0, 600.0, 800.0)),
         ("Calla", (1300.0, 60.0, 420.0, 640.0)),

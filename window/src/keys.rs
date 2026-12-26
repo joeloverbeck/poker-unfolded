@@ -44,15 +44,16 @@ enum Place {
     Table,
     /// Under the talk between two hands.
     Sheet,
-    /// While they look back, and once nobody is there to hear it. What the field holds waits out of
-    /// sight.
+    /// In the hall, while they look back, and once nobody is there to hear it. What the field holds
+    /// waits out of sight.
     Nowhere,
 }
 
 impl Place {
     fn at(table: &Table) -> Self {
+        let away = table.hall().is_some() || table.looking_back().is_some();
         match table.at_the_sheet() {
-            _ if table.looking_back().is_some() || table.has_ended() => Place::Nowhere,
+            _ if away || table.has_ended() => Place::Nowhere,
             true => Place::Sheet,
             false => Place::Table,
         }
@@ -302,7 +303,8 @@ pub fn keep_focus(
     amount: Single<Entity, With<Amount>>,
     mut focus: ResMut<InputFocus>,
 ) {
-    if !table.is_changed() || focus.get().is_none() {
+    // In the hall `writing` sees to it.
+    if !table.is_changed() || focus.get().is_none() || table.hall().is_some() {
         return;
     }
     let on_amount = focus.get() == Some(*amount);

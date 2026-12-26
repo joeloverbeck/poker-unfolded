@@ -1,0 +1,334 @@
+//! The time in the club's hall, before the owner sits down: whose page is open, what they have
+//! written of themselves, and whether an evening can begin here at all.
+//!
+//! An evening is on in one window at a time. So the hall takes the turn for it first, and calls the
+//! members only then. A window that finds another evening on calls nobody.
+//!
+//! What the owner has written is kept whenever they go through a door: to the table, to the
+//! practice hand or home. If it cannot be kept they are told, and stay in the hall with all that
+//! they wrote. The same door then takes them through without keeping it.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use bevy::prelude::*;
+use bevy::window::WindowFocused;
+use poker_files::{Draft, EveningOn, Folder, NotNow, Trouble};
+use poker_unfolded::{Seat, Seed};
+use poker_words as say;
+use running_evening::{Arrival, Hall, Introduction, NotAnIntroduction, Seats};
+use staged_hand::YOU;
+
+use crate::play::{Deal, Label, Table, Underway};
+
+/// The members' seats, clockwise from the owner's left.
+pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
+
+/// Gives the seed that shuffles the next hand, or nothing if it could not get one.
+pub type Seeds = Box<dyn FnMut() -> Option<Seed> + Send + Sync>;
+
+/// A member who is expected tonight, and who plays them, as a sentence.
+pub struct Expected {
+    pub introduction: Introduction,
+    pub played_by: String,
+}
+
+/// What a program that opens in the hall brings along for the evening.
+pub struct Tonight {
+    /// Clockwise from the owner's left.
+    pub members: [Expected; 3],
+    /// Whoever plays them.
+    pub seats: Box<dyn Seats + Send + Sync>,
+    pub seeds: Seeds,
+    pub label: Label,
+    /// All that leaves this computer, and for whom. It stands in sight on every page.
+    pub leaves: String,
+    /// Where the owner's introduction is kept. Without one no evening can begin.
+    pub folder: Option<Folder>,
+    /// Deals the practice hand.
+    pub practice: Deal,
+}
+
+/// Whose page of the sheet is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Yours,
+    /// A member's.
+    Of(Seat),
+}
+
+/// How the owner leaves the hall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WayOut {
+    SitDown,
+    Practice,
+    NotTonight,
+    /// By the title bar, or the keys that close a window.
+    Close,
+}
+
+impl WayOut {
+    /// What the owner does to go this way once more.
+    fn again(self) -> &'static str {
+        match self {
+            WayOut::SitDown => "Press Sit down again",
+            WayOut::Practice => "Press Practice hand again",
+            WayOut::NotTonight => "Press Not tonight again",
+            WayOut::Close => "Close the window again",
+        }
+    }
+}
+
+/// Whether an evening can begin here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Door {
+    Open,
+    /// One is on in another window.
+    AlreadyOn,
+    /// It cannot be told, because of this.
+    CannotTell(String),
+}
+
+/// What has gone wrong, until the owner writes on.
+enum Wrong {
+    /// What they wrote before could not be read.
+    Reading(Trouble),
+    /// It could not be kept when they wanted to go this way.
+    Keeping(Trouble, WayOut),
+    /// The first hand has no seed to be shuffled with.
+    Shuffling,
+}
+
+pub struct InTheHall {
+    seats: Box<dyn Seats + Send + Sync>,
+    seeds: Seeds,
+    label: Label,
+    folder: Option<Folder>,
+    members: BTreeMap<Seat, Expected>,
+    pub leaves: String,
+    /// The members on their way, and the turn for the evening, while the door is open.
+    open: Option<(Hall, EveningOn)>,
+    door: Door,
+    pub page: Page,
+    draft: Draft,
+    /// The fields have to follow the draft.
+    pub draft_set: bool,
+    /// What the file is known to hold. Nothing is as good as an empty introduction.
+    kept: Draft,
+    wrong: Option<Wrong>,
+    /// How often they were told that something went wrong.
+    pub told: u32,
+}
+
+impl InTheHall {
+    pub fn enter(tonight: Tonight) -> (Self, Deal) {
+        let Tonight {
+            members,
+            seats,
+            seeds,
+            label,
+            leaves,
+            folder,
+            practice,
+        } = tonight;
+        let mut hall = InTheHall {
+            seats,
+            seeds,
+            label,
+            folder,
+            members: MEMBERS.into_iter().zip(members).collect(),
+            leaves,
+            open: None,
+            door: Door::AlreadyOn,
+            page: Page::Yours,
+            draft: Draft::default(),
+            draft_set: false,
+            kept: Draft::default(),
+            wrong: None,
+            told: 0,
+        };
+        hall.look_again();
+        (hall, practice)
+    }
+
+    /// Takes the turn for an evening, unless this window has it. It reads what the owner wrote here
+    /// before, and has the members called. Says whether the door is now another.
+    pub fn look_again(&mut self) -> bool {
+        if self.open.is_some() {
+            return false;
+        }
+        let turn = match &self.folder {
+            Some(folder) => folder.begin_evening(),
+            None => Err(NotNow::Trouble(Trouble::Other(
+                "no folder is named for what the club keeps".to_owned(),
+            ))),
+        };
+        let door = match turn {
+            Ok(on) => {
+                let introductions = MEMBERS.map(|seat| self.members[&seat].introduction.clone());
+                self.open = Some((Hall::open(YOU, introductions), on));
+                self.read_what_was_kept();
+                Door::Open
+            }
+            Err(NotNow::AlreadyOn) => Door::AlreadyOn,
+            Err(NotNow::Trouble(why)) => Door::CannotTell(why.to_string()),
+        };
+        let another = door != self.door;
+        self.door = door;
+        another
+    }
+
+    fn read_what_was_kept(&mut self) {
+        let Some(folder) = &self.folder else {
+            return;
+        };
+        match folder.introduction() {
+            Ok(kept) => {
+                self.kept = kept.unwrap_or_default();
+                self.draft = self.kept.clone();
+                self.draft_set = true;
+            }
+            Err(why) => self.wrong = Some(Wrong::Reading(why)),
+        }
+    }
+
+    pub fn door(&self) -> &Door {
+        &self.door
+    }
+
+    // ---- The members ----
+
+    /// Lets time pass up to `now`. Says whether that changed how far anybody has come.
+    pub fn pass(&mut self, now: Duration) -> bool {
+        let Some((hall, _)) = &mut self.open else {
+            return false;
+        };
+        let come = |hall: &Hall| MEMBERS.map(|seat| hall.arrival(seat));
+        let before = come(hall);
+        hall.pass(now, &mut *self.seats);
+        come(hall) != before
+    }
+
+    /// When the hall has something to do, if nothing else happens before.
+    pub fn due(&self) -> Option<Duration> {
+        let (hall, _) = self.open.as_ref()?;
+        hall.due(&*self.seats)
+    }
+
+    /// Each member with how far they have come, clockwise from the owner's left.
+    pub fn members(&self) -> impl Iterator<Item = (Seat, &Expected, Arrival)> {
+        let hall = self.open.as_ref().map(|(hall, _)| hall);
+        self.members.iter().map(move |(&seat, member)| {
+            let arrival = hall.map_or(Arrival::OnTheWay, |hall| hall.arrival(seat));
+            (seat, member, arrival)
+        })
+    }
+
+    pub fn call_again(&mut self, seat: Seat) {
+        if let Some((hall, _)) = &mut self.open {
+            hall.call_again(seat);
+        }
+    }
+
+    // ---- The owner's page ----
+
+    pub fn draft(&self) -> &Draft {
+        &self.draft
+    }
+
+    /// The owner has written this.
+    pub fn write(&mut self, draft: Draft) {
+        self.draft = draft;
+        self.wrong = None;
+    }
+
+    pub fn introduction(&self) -> Result<Introduction, NotAnIntroduction> {
+        Introduction::new(&self.draft.name, &self.draft.words)
+    }
+
+    /// What has gone wrong, in plain words.
+    pub fn wrong(&self) -> Option<String> {
+        self.wrong.as_ref().map(|wrong| match wrong {
+            Wrong::Reading(why) => say::not_read(&why.to_string()),
+            Wrong::Keeping(why, way) => say::not_kept(&why.to_string(), way.again()),
+            Wrong::Shuffling => say::NOT_SHUFFLED.to_owned(),
+        })
+    }
+
+    /// It stands on the owner's own page.
+    fn tell(&mut self, wrong: Wrong) {
+        self.wrong = Some(wrong);
+        self.told += 1;
+        self.page = Page::Yours;
+    }
+
+    /// Keeps what the owner has written, if it is not what the file holds. Says whether they can go
+    /// this way: where it cannot be kept, only the second time.
+    pub fn go(&mut self, way: WayOut) -> bool {
+        let (Some(folder), Some(_)) = (&self.folder, &self.open) else {
+            return true; // Without an evening there is no page to write on.
+        };
+        if self.draft == self.kept {
+            return true;
+        }
+        match folder.keep(&self.draft) {
+            Ok(()) => {
+                self.kept = self.draft.clone();
+                self.wrong = None;
+                true
+            }
+            Err(why) => {
+                let told = matches!(self.wrong, Some(Wrong::Keeping(_, before)) if before == way);
+                match told {
+                    true => self.wrong = None,
+                    false => self.tell(Wrong::Keeping(why, way)),
+                }
+                told
+            }
+        }
+    }
+
+    /// Whether the owner can sit down now. Where they cannot, their own page is open and says why.
+    pub fn can_sit_down(&mut self) -> bool {
+        let can = self.open.is_some() && self.introduction().is_ok();
+        if !can {
+            self.page = Page::Yours;
+        }
+        can
+    }
+
+    /// The seeds that pick the first button and shuffle the first hand. Where there are none the
+    /// page says so.
+    pub fn first_seeds(&mut self) -> Option<[Seed; 2]> {
+        let seeds = (self.seeds)().zip((self.seeds)());
+        if seeds.is_none() {
+            self.tell(Wrong::Shuffling);
+        }
+        seeds.map(|(button, deck)| [button, deck])
+    }
+
+    /// The owner sits down with what they have written, if they can.
+    pub fn sit_down(self, [button, deck]: [Seed; 2]) -> Option<(Underway, EveningOn)> {
+        let yours = self.introduction().ok()?;
+        let (hall, on) = self.open?;
+        let underway = Underway {
+            evening: hall.sit_down(yours, button, deck),
+            seats: self.seats,
+            seeds: self.seeds,
+            label: self.label,
+        };
+        Some((underway, on))
+    }
+}
+
+/// The evening in another window can have ended while the owner was there. So where no evening
+/// could begin, the hall looks again once this window has the keyboard back.
+pub fn look_again(mut focused: MessageReader<WindowFocused>, mut table: ResMut<Table>) {
+    if focused.read().filter(|it| it.focused).count() == 0 {
+        return;
+    }
+    let hall = table.bypass_change_detection().hall_mut();
+    if hall.is_some_and(InTheHall::look_again) {
+        table.set_changed();
+    }
+}

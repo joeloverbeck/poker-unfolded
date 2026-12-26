@@ -10,7 +10,7 @@ use bevy::window::{PrimaryWindow, RequestRedraw};
 use bevy::winit::{EventLoopProxyWrapper, UpdateMode, WinitSettings, WinitUserEvent};
 
 use crate::play::Table;
-use crate::set_the_field;
+use crate::writing::put_the_fields;
 
 /// The time since the window opened, read when it is asked for.
 ///
@@ -85,7 +85,7 @@ pub fn wake(app: &mut App) {
             .after(go_on)
             .after(crate::redrawn)
             .after(crate::full_screen)
-            .before(set_the_field),
+            .before(put_the_fields),
     );
 }
 

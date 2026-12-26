@@ -280,24 +280,3 @@ fn concealed_cards_change_nothing_on_show() {
     this.expect("Bram wins 8 with three of a kind");
     that.expect_no("Bram wins 8");
 }
-
-/// The program that the owner judges the pace of an evening by: it says what it is, and its members
-/// act by themselves.
-#[test]
-#[ignore = "opens a window: run scripts/check-window"]
-fn the_scripted_evening_says_what_it_is() {
-    let mut desk = Desk::open_scripted("the_scripted_evening_says_what_it_is", STILLS);
-    let opening = desk.look();
-    opening.expect("Scripted members");
-    opening.expect("Bram, Calla and Dorn play and talk by a script");
-    assert_eq!(opening.control("continue"), None);
-    // The blind has scrolled away after a few actions. The other two stay until the owner acts.
-    let played =
-        desk.watch_for_one_of(&["the big blind, 2.", "Your decision", "has said something."]);
-    // Each takes four to fourteen seconds, or it is the owner's turn.
-    let words = played.words();
-    let yours = |it: &&str| it.contains("Your decision") || it.contains("has said something.");
-    if !words.iter().any(yours) {
-        desk.after(&played).expect("Scripted members");
-    }
-}

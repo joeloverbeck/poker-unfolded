@@ -63,7 +63,7 @@ pub fn the_worked_hand_plays_to_its_end(desk: &mut Desk) {
     decision.expect("32 this hand");
     desk.keep(&decision, "88-to-decide");
     // The chosen still is of this very decision.
-    let still = chosen("g-round-cleared");
+    let still = chosen("01-table/g-round-cleared");
     for (what, area) in [
         ("Bram at 88", (200.0, 100.0, 600.0, 800.0)),
         ("Calla at 88", (1300.0, 60.0, 420.0, 640.0)),

@@ -1,5 +1,6 @@
-//! The chosen look of `art/rounds/01-table`, direction G: its pictures, its typeface and its
-//! colours, all built into the program, so that it opens from any folder.
+//! The chosen look of `art/rounds/01-table`, direction G, with the hall of `art/rounds/02-evening`,
+//! direction M: the pictures, the typeface and the colours, all built into the program, so that it
+//! opens from any folder.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
@@ -64,8 +65,11 @@ pub struct Art {
     /// Kept so that the typeface stays loaded.
     _face: Handle<Font>,
     pub wall: Handle<Image>,
+    /// The club's hall, with the table behind a lit door.
+    pub hall: Handle<Image>,
     pub table: Handle<Image>,
     bram: Handle<Image>,
+    bram_at_ease: Handle<Image>,
     calla: Handle<Image>,
     dorn: Handle<Image>,
     pub card_back: Handle<Image>,
@@ -88,10 +92,15 @@ pub struct Chips {
 
 macro_rules! element {
     ($images:expr, $name:literal) => {
+        element!($images, "01-table", $name)
+    };
+    ($images:expr, $round:literal, $name:literal) => {
         picture(
             $images,
             include_bytes!(concat!(
-                "../../art/rounds/01-table/elements/",
+                "../../art/rounds/",
+                $round,
+                "/elements/",
                 $name,
                 ".png"
             )),
@@ -109,8 +118,10 @@ impl Art {
         let art = Art {
             _face: face,
             wall: element!(images, "f-wall"),
+            hall: element!(images, "02-evening", "hall"),
             table: element!(images, "f-table"),
             bram: element!(images, "portrait-bram-turned"),
+            bram_at_ease: element!(images, "02-evening", "portrait-bram-at-ease"),
             calla: element!(images, "portrait-calla"),
             dorn: element!(images, "portrait-dorn-turned"),
             card_back: element!(images, "b-card-back"),
@@ -143,7 +154,15 @@ impl Art {
         app.insert_resource(art);
     }
 
-    /// The one drawn face of each rival. It says nothing about their cards.
+    /// The face that each member has in the hall.
+    pub fn portrait_in_the_hall(&self, seat: Seat) -> Option<Handle<Image>> {
+        match seat {
+            Seat::B => Some(self.bram_at_ease.clone()),
+            _ => self.portrait(seat),
+        }
+    }
+
+    /// The one drawn face of each rival at the table. It says nothing about their cards.
     pub fn portrait(&self, seat: Seat) -> Option<Handle<Image>> {
         match seat {
             Seat::A => None,

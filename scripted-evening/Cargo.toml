@@ -12,7 +12,10 @@ publish = false
 [dependencies]
 poker-unfolded = { path = ".." }
 poker-window = { path = "../window" }
+poker-files = { path = "../files" }
 running-evening = { path = "../running-evening" }
 scripted-members = { path = "../scripted-members" }
+# The practice hand.
+staged-hand = { path = "../staged-hand" }
 # Only for the way a program with a Bevy window ends.
 bevy = { version = "=0.20.1", default-features = false }

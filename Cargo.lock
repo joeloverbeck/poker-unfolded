@@ -3675,11 +3675,13 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "image",
+ "poker-files",
  "poker-unfolded",
  "poker-words",
  "running-evening",
  "skrifa 0.44.0",
  "staged-hand",
+ "tempfile",
  "unfolded-dev-tools",
  "winit",
  "x11rb",
@@ -4012,10 +4014,12 @@ name = "scripted-evening"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "poker-files",
  "poker-unfolded",
  "poker-window",
  "running-evening",
  "scripted-members",
+ "staged-hand",
 ]
 
 [[package]]

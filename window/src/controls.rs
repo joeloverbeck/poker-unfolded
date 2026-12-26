@@ -7,9 +7,9 @@
 //! late or out of turn is answered where the owner is looking.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Event, Status};
+use poker_unfolded::{Action, Choice, Choices, Event, Seat, Status};
 use poker_words as say;
-use running_evening::State;
+use running_evening::{Arrival, State};
 use staged_hand::{Next, YOU};
 
 use crate::art::{
@@ -17,16 +17,21 @@ use crate::art::{
 };
 use crate::paint::{
     CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, placed, set, shape,
-    words,
+    text, words,
 };
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText};
+use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
 pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 
 pub fn controls(parent: &mut Parent, table: &Table) {
+    if table.is_arriving() {
+        arriving(parent, table);
+        return;
+    }
     let view = table.view();
     let looking_back = table.looking_back().is_some();
     if table.runs_by_itself() && table.hand_is_over() && !looking_back {
@@ -58,6 +63,62 @@ pub fn controls(parent: &mut Parent, table: &Table) {
             to_decide.draw(parent);
         }
         _ => watching(parent, table),
+    }
+}
+
+/// Before the first hand: whom it waits for, why somebody is unable to come, and the way to call
+/// them again. Each member's button has a place of its own, so none moves under the pointer.
+fn arriving(parent: &mut Parent, table: &Table) {
+    let members = MEMBERS.into_iter().filter_map(|seat| {
+        let arrival = table.arrival(seat).filter(|it| *it != Arrival::Seated)?;
+        Some((seat, say::name(table.view(), seat), arrival))
+    });
+    let members: Vec<(Seat, String, Arrival)> = members.collect();
+    let names: Vec<String> = members.iter().map(|(_, name, _)| name.clone()).collect();
+    let line = match the_talk(table) {
+        Some((stops_for, _)) => stops_for,
+        None => say::before_the_first_hand(&names),
+    };
+    let bold = set(32.0, 700, WHITE);
+    text(parent, at(2068.0, 1448.0, 980.0, 48.0), bold, &line);
+    let absent = members.iter().filter_map(|(seat, name, arrival)| {
+        let Arrival::UnableToCome(why) = arrival else {
+            return None;
+        };
+        Some((*seat, name, say::cannot_come(name, why)))
+    });
+    let absent: Vec<(Seat, &String, String)> = absent.collect();
+    if absent.is_empty() {
+        let quiet = set(26.0, 600, LILAC).line(36.0);
+        let place = Node {
+            height: Val::Auto,
+            ..at(2068.0, 1504.0, 950.0, 0.0)
+        };
+        text(parent, place, quiet, say::WHILE_THEY_COME);
+        return;
+    }
+    let which = LongText::Settled;
+    let (shows, bar) = (
+        (2068.0, 1500.0, 950.0, 102.0),
+        (3026.0, 1500.0, 12.0, 102.0),
+    );
+    scrolling::column(parent, table, which, shows, bar, |column| {
+        for (_, _, why) in &absent {
+            let whole = Node {
+                flex_shrink: 0.0,
+                ..default()
+            };
+            text(column, whole, set(26.0, 600, LILAC).line(which.line()), why);
+        }
+    });
+    for (seat, name, _) in absent {
+        let place = MEMBERS.iter().position(|it| *it == seat).unwrap_or(0);
+        let node = centred(at(2064.0 + 324.0 * place as f32, 1614.0, 308.0, 92.0));
+        let title = format!("Call {name} again");
+        parent
+            .spawn(shape(node, 30.0, WHITE, 4.0, NAVY))
+            .insert(pressed("call again", Press::CallAgain(seat)))
+            .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted(260.0, &title), title));
     }
 }
 

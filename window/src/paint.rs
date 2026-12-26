@@ -122,6 +122,12 @@ pub fn paragraph(
         });
 }
 
+/// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
+/// for its marks.
+pub fn text(parent: &mut Parent, node: Node, set: Type, words: &str) {
+    parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
+}
+
 /// The words without the marks around their numbers.
 pub fn plain(words: &str) -> String {
     words.replace('*', "")

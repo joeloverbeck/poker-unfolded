@@ -4,6 +4,7 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
+use bevy::text::EditableText;
 use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
@@ -242,6 +243,15 @@ impl Played {
             phase: TouchPhase::Moved,
         }));
         self.next();
+    }
+
+    /// How far the words in a field are scrolled, in the still's pixels.
+    pub fn scrolled_in(&mut self, field: &str) -> f32 {
+        let world = self.app.world_mut();
+        let mut fields = world.query::<(&Control, &EditableText, &ComputedNode)>();
+        let mut fields = fields.iter(world);
+        let (_, text, node) = fields.find(|it| it.0.0 == field).expect("the field");
+        (text.viewport.offset.y * node.inverse_scale_factor()).round()
     }
 
     /// How far a column on show is scrolled. Bevy gives every box a scroll place, which stays zero
