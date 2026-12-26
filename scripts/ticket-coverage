@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# List the user stories and proposed answers of a spec that none of its tickets names. Its tickets
+# are the issue's sub-issues, except those closed as not planned, and the drafts given as files.
+# A ticket names them as in "For stories 1–4 and 9 of #7, and its proposed answers 2 to 5".
+# To be named is not to be delivered, and a decision without a number has to be matched by reading.
+# Ends with 0 when every one is named, 1 when some are not, and 2 when it could not tell.
+set -euo pipefail
+
+usage='usage: scripts/ticket-coverage SPEC [DRAFT.md]...'
+fail() { printf 'ticket-coverage: %s\n' "$*" >&2; exit 2; }
+
+if [[ ${1-} == -h || ${1-} == --help ]]; then
+    printf '%s\n' "$usage"
+    exit 0
+fi
+if [[ ! ${1-} =~ ^[1-9][0-9]*$ ]]; then
+    printf '%s\n' "$usage" >&2
+    exit 2
+fi
+spec=$1
+shift
+for draft in "$@"; do
+    [[ -f $draft && -r $draft ]] || fail "cannot read $draft"
+done
+
+issue="repos/{owner}/{repo}/issues/$spec"
+body=$(gh api "$issue" | jq -r '.body // ""' | tr -d '\r') || fail "cannot read #$spec on GitHub"
+tickets=$(gh api --paginate "$issue/sub_issues?per_page=100" |
+    jq -c '.[] | select(.state_reason != "not_planned") |
+        {name: "\(.repository_url | sub(".*/"; ""))#\(.number)", body: (.body // "")}') ||
+    fail "cannot read the tickets of #$spec on GitHub"
+
+stories=$(awk '/^## / { on = tolower($0) ~ /^## user stories/ } on && /^[0-9]+\. / { print $1 + 0 }' \
+    <<< "$body")
+answers=$(awk '/^#+ / { on = tolower($0) ~ /^#+ answers this spec proposes/ }
+    on && /^\| *[0-9]+ *\|/ { print $2 + 0 }' <<< "$body")
+[[ -n $stories ]] || fail "#$spec numbers no story under \"## User Stories\""
+
+# numbers_after WORD TEXT: each number that the text names after this word: 3, 5–9, 11 to 14 and 16.
+numbers_after() {
+    local one='[0-9]+( ?(-|to|through) ?[0-9]+)?' lists from to
+    lists=$(grep -oiE "\b$1 $one((,|,? and|,? or) $one)*" <<< "${2//–/-}") || (($? == 1))
+    grep -oE "$one" <<< "$lists" | sed -E 's/ ?(-|to|through) ?/ /' |
+        while read -r from to; do seq "$from" "${to:-$from}"; done | sort -nu || true
+}
+
+declare -A named=()
+# take NAME TEXT: says what this ticket names, and remembers it.
+take() {
+    local story answer number
+    story=$(numbers_after '(story|stories)' "$2")
+    answer=$(numbers_after 'answers?' "$2")
+    for number in $story; do named[story $number]=yes; done
+    for number in $answer; do named[answer $number]=yes; done
+    printf '%s: stories %s; answers %s\n' "$1" "$(one_line "$story")" "$(one_line "$answer")"
+}
+one_line() { if [[ -n $1 ]]; then paste -sd ' ' <<< "$1"; else echo none; fi; }
+
+while IFS= read -r ticket; do
+    [[ -n $ticket ]] || continue
+    take "$(jq -r .name <<< "$ticket")" "$(jq -r .body <<< "$ticket")"
+done <<< "$tickets"
+for draft in "$@"; do
+    take "$draft" "$(< "$draft")"
+done
+
+missing=()
+for kind in story answer; do
+    if [[ $kind == story ]]; then listed=$stories plural=stories; else listed=$answers plural=answers; fi
+    left=()
+    for number in $listed; do
+        [[ -n ${named[$kind $number]-} ]] || left+=("$number")
+    done
+    ((${#left[@]} == 0)) || missing+=("$plural ${left[*]}")
+done
+if ((${#missing[@]} > 0)); then
+    printf 'ticket-coverage: no ticket names, of #%s: %s\n' "$spec" \
+        "$(printf '%s; ' "${missing[@]}" | sed 's/; $//')"
+    exit 1
+fi
+printf 'ticket-coverage: the tickets name all of #%s: %s stories, %s answers\n' "$spec" \
+    "$(wc -w <<< "$stories")" "$(wc -w <<< "$answers")"

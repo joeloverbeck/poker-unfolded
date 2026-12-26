@@ -229,6 +229,7 @@ done
 git ls-files -z --deduplicate --cached --others --exclude-standard -- scripts |
     xargs -0 -r shellcheck --norc -x -S style -- ||
     fail 'shellcheck found issues under scripts/'
+scripts/test-ticket-coverage > /dev/null || fail 'scripts/test-ticket-coverage failed; see its cases above'
 
 # The window takes every press of a control from `pressed` in window/src/lib.rs, which matches a
 # press and its release by what the control does. Bevy's click, press and release follow one

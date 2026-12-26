@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Exercise scripts/ticket-coverage on made-up issues. A stand-in for gh serves them, so nothing here
+# reaches GitHub.
+set -euo pipefail
+
+script=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/ticket-coverage
+scratch=$(mktemp -d)
+trap 'rm -rf -- "${scratch:?}"' EXIT
+mkdir -- "$scratch/bin"
+cat > "$scratch/bin/gh" <<'GH'
+#!/usr/bin/env bash
+case ${*: -1} in
+    */issues/7) cat -- "$ISSUES/spec.json" ;;
+    */issues/7/sub_issues*) cat -- "$ISSUES/tickets.json" ;;
+    *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+esac
+GH
+chmod +x -- "$scratch/bin/gh"
+export ISSUES=$scratch PATH=$scratch/bin:$PATH
+
+# spec TEXT: issue 7 has this body.
+spec() { jq -n --arg body "$1" '{body: $body}' > "$scratch/spec.json"; }
+# tickets [STATE_REASON BODY]...: issue 7 has these sub-issues, numbered from 11.
+tickets() {
+    jq -n '$ARGS.positional as $given | [range(0; $given | length; 2) |
+        {number: (11 + . / 2), body: $given[. + 1],
+         state_reason: (if $given[.] == "" then null else $given[.] end),
+         repository_url: "https://api.github.com/repos/someone/game"}]' --args "$@" \
+        > "$scratch/tickets.json"
+}
+
+failures=0
+# expect LABEL STATUS LINE [ARGUMENT]...: the script ends with this status and says this whole line.
+expect() {
+    local label=$1 expected=$2 line=$3 status=0
+    shift 3
+    bash "$script" "$@" > "$scratch/log" 2>&1 || status=$?
+    if [[ $status == "$expected" ]] && grep -qxF -- "$line" "$scratch/log"; then
+        printf 'PASS %s\n' "$label"
+    else
+        printf 'FAIL %s (expected exit %s, got %s, and the line: %s)\n' "$label" "$expected" \
+            "$status" "$line" >&2
+        cat -- "$scratch/log" >&2
+        failures=$((failures + 1))
+    fi
+}
+
+stories=$'## User Stories\n\n1. As the owner, one\n2. As the owner, two\n3. As the owner, three\n'
+stories+=$'4. As the owner, four\n5. As the owner, five\n\n## Implementation Decisions\n\n9. No story\n'
+answers=$'\n### Answers this spec proposes\n\n| # | Question | Answer |\n| --- | --- | --- |\n'
+answers+=$'| 1 | Who? | Bram |\n| 2 | When? | Now |\n| 3 | Why? | So |\n\n### Cases\n\n| 8 | No answer |\n'
+all='ticket-coverage: the tickets name all of #7: 5 stories, 3 answers'
+
+spec "$stories$answers"
+tickets '' 'For stories 1–3 of #7, and its proposed answers 1 to 3.' \
+    completed $'Text\r\n\r\nThis covers #7\'s stories 4 and 5.\r\n'
+expect 'lists written with a dash, with "to" and with "and"' 0 "$all" 7
+expect 'what each ticket names' 0 'game#11: stories 1 2 3; answers 1 2 3' 7
+
+tickets '' 'For stories 1, 3-4, and 5 of #7. It takes 60 answers.' '' 'For answer 2 and 3 of #7.'
+expect 'a story and an answer that nobody names' 1 \
+    'ticket-coverage: no ticket names, of #7: stories 2; answers 1' 7
+
+tickets '' 'For stories 1 to 4 of #7, and its answers 1 through 3.' not_planned 'For story 5 of #7.'
+expect 'a ticket that was dropped' 1 'ticket-coverage: no ticket names, of #7: stories 5' 7
+
+printf 'For story 5 of #7.\n' > "$scratch/draft.md"
+expect 'a draft beside the published tickets' 0 "$all" 7 "$scratch/draft.md"
+expect 'a draft that is not there' 2 "ticket-coverage: cannot read $scratch/none.md" \
+    7 "$scratch/none.md"
+
+tickets
+expect 'a spec without tickets' 1 \
+    'ticket-coverage: no ticket names, of #7: stories 1 2 3 4 5; answers 1 2 3' 7
+
+spec "$stories"
+tickets '' 'For stories 1–5 of #7.'
+expect 'a spec without numbered answers' 0 \
+    'ticket-coverage: the tickets name all of #7: 5 stories, 0 answers' 7
+spec 'Plain text.'
+expect 'a spec without stories' 2 'ticket-coverage: #7 numbers no story under "## User Stories"' 7
+expect 'an issue that GitHub does not give' 2 'ticket-coverage: cannot read #8 on GitHub' 8
+expect 'no issue number' 2 'usage: scripts/ticket-coverage SPEC [DRAFT.md]...' spec.md
+
+((failures == 0)) || { echo "test-ticket-coverage: $failures cases failed" >&2; exit 1; }
+echo 'test-ticket-coverage: passed'
