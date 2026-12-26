@@ -35,7 +35,7 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 ## Before you report
 
 1. When `git merge-base --is-ancestor <integration-branch> HEAD` fails, merge the integration branch and keep both sides' intent.
-2. On the final commit with a clean tree, run `scripts/check`, and after a change to it or to what it reads `scripts/test-check` too. After a change to `window/`, play the journeys that it touches, as [the window's section of the README](../../../README.md#the-window) says. When a comment of yours quotes an issue, run `cargo test --locked --test quotations -- --ignored`. The whole `scripts/check-window` and the lists of `scripts/plant-faults` come [once, after the review](../code-review/SKILL.md#5-aggregate): of those faults, plant your new ones alone.
+2. On the final commit with a clean tree, run `scripts/check`, and after a change to it or to what it reads `scripts/test-check` too. After a change to `window/`, to `scripted-evening/` or to what they use, run `scripts/check-window --fast` and play the journeys that the change touches, as [the window's section of the README](../../../README.md#checking-the-window) says. When a comment of yours quotes an issue, run `cargo test --locked --test quotations -- --ignored`. The [long checks](../code-review/SKILL.md#the-long-checks) come after the review. Until then plant only the faults that are new.
 3. Leave `notes-<ticket>.md` in the notes folder with what a later implementer needs and cannot find in the code or commits.
 4. Report in under 50 lines:
    - the verified commit, from `git rev-parse HEAD`, and the result of the check;

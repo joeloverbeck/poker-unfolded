@@ -26,16 +26,18 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|said|waking|late...' >&2; exit 2; }
 
-# plant LIST COMMAND: plants the faults in `faults`. A faulted program can run away, so its scope
-# has no swap and no MemoryHigh, and the kernel ends that program alone.
+# plant LIST COMMAND: plants the faults in `faults`, and leaves their receipts and logs in `at`. A
+# faulted program can run away, so its scope has no swap and no MemoryHigh, and the kernel ends that
+# program alone.
 plant() {
-    local list=$1 at log began=$SECONDS rc=0
+    local list=$1 log began=$SECONDS rc=0
     shift
     at=target/faults/$list-$(date +%Y%m%d-%H%M%S)
     log=$at.log
     echo "plant-faults: $list, with receipts in $at"
     (
-        # A server that a build starts would keep these turns after this run has ended.
+        # A server that a build starts would keep these turns after this run has ended. The price:
+        # whoever kills this script alone frees them while the fault is still planted.
         exec {turn}>&-
         [[ -z ${native_turn-} ]] || exec {native_turn}>&-
         exec systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
@@ -611,11 +613,24 @@ late() {
         }
         let first = *picture.first.get_or_insert_with(|| last);'
     )
-    plant late timeout 900 cargo test --locked --release --package poker-window --test native \
-        -- --ignored --test-threads=4 at_the_stills_size::lines_are_read \
-        at_the_stills_size::a_line_arrives at_the_stills_size::talking_and_dealing \
-        at_the_stills_size::topping_up at_the_stills_size::buying_in \
-        at_the_stills_size::the_others_go_home at_the_stills_size::nothing_is_pulled_away
+    local journeys=(
+        evening::hand_follows_hand
+        evening::concealed_cards_change_nothing_on_show
+        at_the_stills_size::lines_are_read_answered_and_played_through
+        at_the_stills_size::a_line_arrives_while_you_type
+        at_the_stills_size::talking_and_dealing_on_the_sheet
+        at_the_stills_size::topping_up_and_seeing_the_table_again
+        at_the_stills_size::buying_in_again_and_dealing_early
+        at_the_stills_size::the_others_go_home_one_by_one
+        at_the_stills_size::nothing_is_pulled_away
+    )
+    plant late timeout 1200 cargo test --locked --release --package poker-window --test native \
+        -- --ignored --test-threads=6 --exact "${journeys[@]}"
+    # The test passes over a name that no journey has.
+    if ! grep -Fqx "running ${#journeys[@]} tests" "$at"/*.log; then
+        echo "plant-faults: not all of the ${#journeys[@]} journeys were played: see $at" >&2
+        failed+=("late, for its journeys")
+    fi
 }
 
 (($# > 0)) || usage
@@ -632,7 +647,7 @@ flock --nonblock "$turn" || { echo 'plant-faults: waiting for another run' >&2; 
 failed=()
 for list in "$@"; do
     # These two open windows.
-    [[ ! $list =~ ^(waking|late)$ || -n ${native_turn-} ]] || take_native_turn plant-faults
+    [[ ! $list =~ ^(waking|late)$ || -n ${native_turn-} ]] || take_native_turn
     "$list"
 done
 ((${#failed[@]} == 0)) || { echo "plant-faults: not as its list says: ${failed[*]}" >&2; exit 1; }

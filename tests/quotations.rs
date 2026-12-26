@@ -57,12 +57,14 @@ struct Quotation {
     words: String,
 }
 
-/// Where `words` stand in `text` whole, and not as part of a longer word, name or number.
+/// Where `words` stand in `text` whole, and not as part of a longer word, name or number. "can" is
+/// not in "can't". Another apostrophe may follow, as in "the owner's".
 fn places<'a>(text: &'a str, words: &'a str) -> impl Iterator<Item = usize> {
     let goes_on = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
     let places = text.match_indices(words).map(|(at, _)| at);
     places.filter(move |at| {
-        !text[..*at].ends_with(goes_on) && !text[at + words.len()..].starts_with(goes_on)
+        let after = &text[at + words.len()..];
+        !text[..*at].ends_with(goes_on) && !after.starts_with(goes_on) && !after.starts_with("'t")
     })
 }
 
@@ -324,12 +326,20 @@ fn a_quotation_cuts_no_word_or_number_short() {
     assert!(whole("88. A cannot raise"));
     let cut = ["the pot is 8", "a can", "raise to 4\u{2013}10", "8"];
     assert_eq!(cut.map(whole), [false; 4]);
+    let document = plain("The owner can\u{2019}t speak.");
+    assert_eq!(
+        missing("the owner can", &document).as_deref(),
+        Some("the owner can")
+    );
 }
 
 #[test]
 fn a_quotation_within_a_quotation_may_have_other_marks() {
     let document = plain("**\"Back\"** returns, and \u{201c}Deal\u{201d} is open.");
-    assert_eq!(missing("'Back' returns, and 'Deal' is open", &document), None);
+    assert_eq!(
+        missing("'Back' returns, and 'Deal' is open", &document),
+        None
+    );
 }
 
 #[test]

@@ -86,9 +86,18 @@ Present the two reports under `## Standards` and `## Spec` headings, verbatim or
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
-The long checks come last. Once no reviewer has anything open, run on that commit the whole `scripts/check-window` when `window/` or what it uses has changed, and each list of `scripts/plant-faults` whose code has. A finding after them would mean another round. When one of them fails, repeat after the fix only the runs that the fix can reach.
-
 Send each commit of fixes by its hash to a reviewer as soon as it is made. One that adds a mechanism goes to the reviewer who raised the finding, and any other to the **Standards** reviewer. They read it once, with its message and comments, and the merge waits for them.
+
+### The long checks
+
+They come once, on the commit about which no reviewer has anything open, because a finding after them means another round:
+
+- the whole `scripts/check-window`, after a change to `window/`, to `scripted-evening/` or to what they use;
+- each list of `scripts/plant-faults` that its head calls for.
+
+When one fails, repeat after the fix only the runs that the fix can reach.
+
+### 6. The final text
 
 When there is a pull request, send the **Standards** reviewer its final text and the files that the last runs wrote, once those are in. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
 
