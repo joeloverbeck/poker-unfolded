@@ -17,6 +17,7 @@ use crate::paint::{
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
+use crate::portraits;
 use crate::scrolling::{self, LongText};
 use crate::table;
 use crate::table_talk::{self, RIGHT};
@@ -60,7 +61,8 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                 Some(ending) => {
                     columns(sheet, ["bought in", "taken away", "net"]);
                     for (index, (seat, standing)) in standings.iter().enumerate() {
-                        total(sheet, art, index, *seat, standing, &ending);
+                        let who = (*seat, standing);
+                        total(sheet, art, table, index, who, &ending);
                     }
                     the_end(sheet, table, &ending);
                 }
@@ -69,7 +71,7 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                     let looks = table.looks_for_words().map(|(seat, _)| seat);
                     for (index, (seat, standing)) in standings.iter().enumerate() {
                         let looks = looks == Some(*seat);
-                        row(sheet, art, table.view(), index, (*seat, standing), looks);
+                        row(sheet, art, table, index, (*seat, standing), looks);
                     }
                     result(sheet, table);
                     pause::pill(sheet, table);
@@ -169,7 +171,7 @@ fn figure(parent: &mut Parent, right: Vec2, set: Type, text: impl Into<String>) 
 fn row(
     parent: &mut Parent,
     art: &Art,
-    view: &View,
+    table: &Table,
     index: usize,
     (seat, standing): (Seat, &Standing),
     looks_for_words: bool,
@@ -194,10 +196,11 @@ fn row(
     let who = Person {
         seat,
         name: &standing.name,
+        portrait: portraits::at_the_table(table, art, seat),
         gone,
     };
-    person(parent, art, index, who, &small, figures).with_children(|row| match standing.doing {
-        _ if seat == YOU => your_chips(row, view),
+    person(parent, index, who, &small, figures).with_children(|row| match standing.doing {
+        _ if seat == YOU => your_chips(row, table.view()),
         Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
         Doing::AtZero(Some(State::DozedOff)) => state(row, "DOZED OFF", FOLDED),
         Doing::Left { .. } => state(row, "LEFT", FOLDED),
@@ -210,9 +213,9 @@ fn row(
 fn total(
     parent: &mut Parent,
     art: &Art,
+    table: &Table,
     index: usize,
-    seat: Seat,
-    standing: &Standing,
+    (seat, standing): (Seat, &Standing),
     ending: &Ending,
 ) {
     let small = match ending.left.get(&seat) {
@@ -231,23 +234,24 @@ fn total(
     let who = Person {
         seat,
         name: &standing.name,
+        portrait: portraits::at_the_table(table, art, seat),
         gone: false,
     };
-    person(parent, art, index, who, &small, figures);
+    person(parent, index, who, &small, figures);
 }
 
 /// Whose row it is, by the name that the members call them, and whether they have gone home.
-#[derive(Clone, Copy)]
 struct Person<'a> {
     seat: Seat,
     name: &'a str,
+    /// Neither the owner nor whoever has left has one.
+    portrait: Option<Handle<Image>>,
     gone: bool,
 }
 
 /// A row with a face, a name, a line under it, and three figures.
 fn person<'a>(
     parent: &'a mut Parent,
-    art: &Art,
     index: usize,
     who: Person,
     small: &str,
@@ -265,7 +269,7 @@ fn person<'a>(
     let mut row = parent.spawn(shape(node, 28.0, fill, stroke, line));
     row.with_children(|row| {
         // Places inside the row count from inside its line.
-        face(row, art, who, 14.0 - stroke, 12.0 - stroke);
+        face(row, &who, 14.0 - stroke, 12.0 - stroke);
         let x = 157.0 - stroke;
         let name = if who.seat == YOU { "You" } else { who.name };
         words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), name);
@@ -309,7 +313,7 @@ impl Figure {
 }
 
 /// A rival's face, or the first letter of the owner's name.
-fn face(row: &mut Parent, art: &Art, who: Person, x: f32, y: f32) {
+fn face(row: &mut Parent, who: &Person, x: f32, y: f32) {
     let plum = Color::srgb_u8(0x6b, 0x3f, 0x57);
     let fill = if who.seat == YOU { GOLD } else { plum };
     let tile = Node {
@@ -317,14 +321,16 @@ fn face(row: &mut Parent, art: &Art, who: Person, x: f32, y: f32) {
         ..centred(at(x, y, 116.0, 116.0))
     };
     row.spawn(shape(tile, 20.0, fill, 0.0, Color::NONE))
-        .with_children(|tile| match art.portrait(who.seat) {
-            // Whoever has left leaves an empty tile.
-            Some(_) if who.gone => {}
-            Some(portrait) => picture(tile, at(-22.0, -19.0, 160.0, 192.0), portrait),
-            None => {
+        .with_children(|tile| match &who.portrait {
+            _ if who.seat == YOU => {
                 let letter: String = who.name.chars().take(1).collect();
                 placed(tile, set(72.0, 900, NAVY), letter);
             }
+            Some(portrait) => {
+                picture(tile, at(-22.0, -19.0, 160.0, 192.0), portrait.clone());
+            }
+            // Whoever has left leaves an empty tile.
+            None => {}
         });
 }
 

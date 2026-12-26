@@ -229,7 +229,7 @@ impl Played {
     /// How strongly each picture of this member in the hall shows, 1 being the whole of it.
     pub fn shows_in_the_hall(&mut self, seat: Seat) -> Vec<f32> {
         let world = self.app.world_mut();
-        let face = world.resource::<Art>().portrait_in_the_hall(seat);
+        let face = world.resource::<Art>().stand_in_for_the_hall(seat);
         let mut images = world.query::<&ImageNode>();
         let faces = images.iter(world);
         let faces = faces.filter(|it| Some(&it.image) == face.as_ref());
@@ -262,10 +262,23 @@ impl Played {
         images.iter(world).filter(|it| it.image == button).count()
     }
 
-    /// How often the portrait of whoever sits here is on show.
+    /// The size of each picture on show that whoever sits here brought along.
+    pub fn wears(&mut self, seat: Seat) -> Vec<UVec2> {
+        let world = self.app.world_mut();
+        let brought = world.resource::<Art>().unpacked(seat);
+        let mut images = world.query::<&ImageNode>();
+        let shown: Vec<_> = images.iter(world).map(|it| it.image.clone()).collect();
+        let shown = shown.iter().filter(|it| brought.contains(it));
+        let images = world.resource::<Assets<Image>>();
+        shown
+            .map(|it| images.get(it).expect("it is unpacked").size())
+            .collect()
+    }
+
+    /// How often the portrait that stands in for whoever sits here is on show.
     pub fn faces(&mut self, seat: Seat) -> usize {
         let world = self.app.world_mut();
-        let face = world.resource::<Art>().portrait(seat);
+        let face = world.resource::<Art>().stand_in(seat);
         let mut images = world.query::<&ImageNode>();
         let images = images.iter(world).map(|it| Some(&it.image));
         images.filter(|it| *it == face.as_ref()).count()

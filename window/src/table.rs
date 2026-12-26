@@ -27,6 +27,7 @@ use crate::paint::{
     self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, words,
 };
 use crate::play::{Press, THE_END, Table, pressed};
+use crate::portraits;
 
 /// The room and whoever sits in it, behind the table.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
@@ -37,10 +38,7 @@ fn room(parent: &mut Parent, art: &Art, table: &Table) {
         (Seat::C, at(1176.0, 30.0, 720.0, 864.0)),
         (Seat::D, at(2182.0, 60.0, 1040.0, 1248.0)),
     ] {
-        if let Some(portrait) = art.portrait(seat)
-            && !table.has_left(seat)
-            && is_seated(table, seat)
-        {
+        if let Some(portrait) = portraits::at_the_table(table, art, seat) {
             picture(parent, node, portrait);
         }
     }

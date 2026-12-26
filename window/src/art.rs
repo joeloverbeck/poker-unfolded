@@ -2,10 +2,13 @@
 //! direction M: the pictures, the typeface and the colours, all built into the program, so that it
 //! opens from any folder.
 
+use std::collections::BTreeMap;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use poker_unfolded::{Category, Seat, Suit};
+use running_evening::Face;
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
@@ -72,6 +75,8 @@ pub struct Art {
     bram_at_ease: Handle<Image>,
     calla: Handle<Image>,
     dorn: Handle<Image>,
+    /// The pictures that members brought along, from the first time that each was worn.
+    brought: BTreeMap<(Seat, Face), Handle<Image>>,
     pub card_back: Handle<Image>,
     pub button: Handle<Image>,
     /// The still's speech balloon, with its tail to the lower right.
@@ -124,6 +129,7 @@ impl Art {
             bram_at_ease: element!(images, "02-evening", "portrait-bram-at-ease"),
             calla: element!(images, "portrait-calla"),
             dorn: element!(images, "portrait-dorn-turned"),
+            brought: BTreeMap::new(),
             card_back: element!(images, "b-card-back"),
             button: element!(images, "b-button"),
             balloon: element!(images, "f-balloon"),
@@ -154,16 +160,36 @@ impl Art {
         app.insert_resource(art);
     }
 
-    /// The face that each member has in the hall.
-    pub fn portrait_in_the_hall(&self, seat: Seat) -> Option<Handle<Image>> {
+    /// Reads this PNG as the picture of somebody's face, unless that has been done.
+    pub fn unpack(&mut self, images: &mut Assets<Image>, whose: (Seat, Face), png: &[u8]) {
+        let name = || format!("{whose:?}");
+        let read = || picture(images, png, &name());
+        self.brought.entry(whose).or_insert_with(read);
+    }
+
+    /// The picture that whoever sits here brought along for this face, once it is unpacked.
+    pub fn worn(&self, seat: Seat, face: Face) -> Option<Handle<Image>> {
+        self.brought.get(&(seat, face)).cloned()
+    }
+
+    /// All the pictures of somebody that are unpacked.
+    #[cfg(test)]
+    pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
+        let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
+        brought.map(|(_, picture)| picture.clone()).collect()
+    }
+
+    /// The face that stands in for a member in the hall who brought no pictures.
+    pub fn stand_in_for_the_hall(&self, seat: Seat) -> Option<Handle<Image>> {
         match seat {
             Seat::B => Some(self.bram_at_ease.clone()),
-            _ => self.portrait(seat),
+            _ => self.stand_in(seat),
         }
     }
 
-    /// The one drawn face of each rival at the table. It says nothing about their cards.
-    pub fn portrait(&self, seat: Seat) -> Option<Handle<Image>> {
+    /// The one that stands in at the table, whatever face they wear. It says nothing about their
+    /// cards.
+    pub fn stand_in(&self, seat: Seat) -> Option<Handle<Image>> {
         match seat {
             Seat::A => None,
             Seat::B => Some(self.bram.clone()),

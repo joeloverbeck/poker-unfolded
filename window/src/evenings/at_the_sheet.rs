@@ -39,7 +39,7 @@ fn silent_at_zero(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 
 impl Played {
     /// Plays the hand to its end and goes on to the sheet.
-    fn plays_up_to_the_sheet(&mut self, plays: impl Fn(&View) -> Action) {
+    pub fn plays_up_to_the_sheet(&mut self, plays: impl Fn(&View) -> Action) {
         self.play_to_the_end(plays);
         let after = self.table().live_view().moment.hand;
         self.presses(Press::ToTheSheet { after });

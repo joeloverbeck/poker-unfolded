@@ -27,7 +27,7 @@ const NOTHING_WRONG: Vec<String> = Vec::new();
 
 type Come = Option<(Duration, Result<(), TurnedAway>)>;
 
-fn at_once(_: Seat, _: u32) -> Come {
+pub fn at_once(_: Seat, _: u32) -> Come {
     Some((Duration::ZERO, Ok(())))
 }
 
@@ -99,7 +99,7 @@ impl Seats for Noting {
 }
 
 /// Where the club keeps its files, with nothing in it yet.
-fn a_folder() -> TempDir {
+pub fn a_folder() -> TempDir {
     tempfile::tempdir().expect("a folder for the test")
 }
 
@@ -117,7 +117,7 @@ fn keep(place: &Path, name: &str, words: &str) {
 }
 
 /// Everybody takes their seat and plays after a second each, and has a line only as `says` tells.
-fn tonight(place: &Path, comes: Comes, says: Says) -> (Tonight, Asked) {
+pub fn tonight(place: &Path, comes: Comes, says: Says) -> (Tonight, Asked) {
     let after_a_second = |question: &Question, _: u32| vec![(SECOND, reply(question, calls))];
     tonight_with(place, comes, says, after_a_second)
 }
@@ -128,6 +128,7 @@ fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Toni
     let expected = |name: &str, words: &str| Expected {
         introduction: Introduction::new(name, words).unwrap(),
         played_by: "Played by a test.".to_owned(),
+        portraits: None,
     };
     let long = "I carry letters.\n".repeat(30);
     let mut numbers = 1..;
@@ -164,7 +165,7 @@ impl Played {
         }
     }
 
-    fn writes(&mut self, field: &str, words: &str) {
+    pub fn writes(&mut self, field: &str, words: &str) {
         self.fill(field, words);
         self.next();
     }

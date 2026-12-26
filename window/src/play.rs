@@ -16,10 +16,13 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{Arrival, RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
+use running_evening::{
+    Arrival, Expression, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
+};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::named::Control;
+use crate::portraits::Portraits;
 use crate::scrolling::LongText;
 use crate::tonight::{Door, InTheHall, MEMBERS, Page, Tonight, WayOut};
 
@@ -33,6 +36,8 @@ pub struct Underway {
     /// Gives the seed that shuffles the next hand, or nothing if it could not get one.
     pub seeds: Box<dyn FnMut() -> Option<Seed> + Send + Sync>,
     pub label: Label,
+    /// The pictures of whoever brought theirs along.
+    pub portraits: BTreeMap<Seat, Portraits>,
 }
 
 /// What the top of the window says the play is, so that nobody takes it for something else.
@@ -510,7 +515,8 @@ impl Table {
             let talk = (evening.said().len(), unread, looks);
             let come = MEMBERS.map(|seat| evening.arrival(seat));
             let come = (evening.is_arriving(), come);
-            (evening.view().moment, waits_for, over, talk, come)
+            let faces = MEMBERS.map(|seat| evening.face(seat));
+            (evening.view().moment, waits_for, over, talk, come, faces)
         };
         let before = shows(&it.evening);
         it.evening.hold(frozen);
@@ -569,6 +575,27 @@ impl Table {
         let evening = self.evening().filter(|_| self.looking_back.is_none());
         let waits_for = evening.map(RunningEvening::waits_for);
         matches!(waits_for, Some(WaitsFor::Reading | WaitsFor::Words(_)))
+    }
+
+    /// The face of whoever sits here at the moment on show. While the owner looks back everybody is
+    /// at ease, since what was said and asked came later than that moment. So they are in the
+    /// staged hand.
+    pub fn face(&self, seat: Seat) -> Option<Face> {
+        if seat == YOU || self.has_left(seat) {
+            return None;
+        }
+        match self.evening().filter(|_| self.looking_back.is_none()) {
+            Some(evening) => evening.face(seat),
+            None => Some(Face::With(Expression::AtEase)),
+        }
+    }
+
+    /// The pictures that whoever sits here has brought along.
+    pub fn portraits(&self, seat: Seat) -> Option<&Portraits> {
+        match &self.play {
+            Play::Staged { .. } => None,
+            Play::Evening(it) => it.portraits.get(&seat),
+        }
     }
 
     /// The name of everybody who sat down, also of whoever has left since. The owner is "You" here,

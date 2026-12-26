@@ -20,6 +20,7 @@ use running_evening::{Arrival, Hall, Introduction, NotAnIntroduction, Seats};
 use staged_hand::YOU;
 
 use crate::play::{Deal, Label, Table, Underway};
+use crate::portraits::Portraits;
 
 /// The members' seats, clockwise from the owner's left.
 pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
@@ -31,6 +32,8 @@ pub type Seeds = Box<dyn FnMut() -> Option<Seed> + Send + Sync>;
 pub struct Expected {
     pub introduction: Introduction,
     pub played_by: String,
+    /// The pictures of their faces. Without any, one drawn face stands in for all of them.
+    pub portraits: Option<Portraits>,
 }
 
 /// What a program that opens in the hall brings along for the evening.
@@ -166,7 +169,12 @@ impl InTheHall {
         let door = match turn {
             Ok(on) => {
                 let introductions = MEMBERS.map(|seat| self.members[&seat].introduction.clone());
-                self.open = Some((Hall::open(YOU, introductions), on));
+                let faces = self.members.iter().filter_map(|(seat, member)| {
+                    let portraits = member.portraits.as_ref()?;
+                    Some((*seat, portraits.expressions()))
+                });
+                let hall = Hall::open(YOU, introductions).with_faces(faces.collect());
+                self.open = Some((hall, on));
                 self.read_what_was_kept();
                 Door::Open
             }
@@ -311,11 +319,14 @@ impl InTheHall {
     pub fn sit_down(self, [button, deck]: [Seed; 2]) -> Option<(Underway, EveningOn)> {
         let yours = self.introduction().ok()?;
         let (hall, on) = self.open?;
+        let members = self.members.into_iter();
+        let brought = members.map(|(seat, member)| (seat, member.portraits));
         let underway = Underway {
             evening: hall.sit_down(yours, button, deck),
             seats: self.seats,
             seeds: self.seeds,
             label: self.label,
+            portraits: brought.filter_map(|(seat, it)| Some((seat, it?))).collect(),
         };
         Some((underway, on))
     }

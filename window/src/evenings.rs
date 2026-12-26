@@ -16,6 +16,7 @@ use crate::play::{Label, Press, Underway};
 use crate::played::Played;
 
 mod at_the_sheet;
+mod faces;
 mod in_the_hall;
 mod talking;
 
@@ -26,10 +27,13 @@ fn shuffled(number: u64, sends: Sends) -> Underway {
     who_mean(number, sends, |_| None)
 }
 
+fn names() -> [String; 4] {
+    ["You", "Bram", "Calla", "Dorn"].map(str::to_owned)
+}
+
 fn who_mean(number: u64, sends: Sends, means: Means) -> Underway {
-    let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
     let seeds = (Seed::recorded(number), Seed::recorded(1000 * number));
-    let evening = Evening::live(names, Seat::A, seeds.0, seeds.1);
+    let evening = Evening::live(names(), Seat::A, seeds.0, seeds.1);
     let mut numbers = 1000 * number + 1..;
     Underway {
         evening: RunningEvening::start(evening, Seat::A),
@@ -39,6 +43,7 @@ fn who_mean(number: u64, sends: Sends, means: Means) -> Underway {
             pill: "Test evening",
             line: "the members answer as a test tells them",
         },
+        portraits: BTreeMap::new(),
     }
 }
 
@@ -138,8 +143,7 @@ fn dealt(deal: StagedDeal, sends: Sends) -> Played {
 
 /// An evening whose first hand has these cards, with 200 for everyone and the button at D.
 fn first_dealt(deal: StagedDeal, members: Answers) -> Played {
-    let names = ["You", "Bram", "Calla", "Dorn"].map(str::to_owned);
-    let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
     at_the_table(table, deal, members)
 }
 
