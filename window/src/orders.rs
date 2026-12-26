@@ -1,7 +1,7 @@
-//! The orders in which the window's systems run, checked as the window starts for the native test.
-//! Where two systems use the same thing and nothing says which of them comes first, Bevy picks one,
-//! and a later change can turn that round without a sign. With [`StatedOrders`] the program ends
-//! instead. The README says how to see the names of the two.
+//! The orders in which the window's systems run, checked as the window starts for a test. Where two
+//! systems use the same thing and nothing says which of them comes first, Bevy picks one, and a
+//! later change can turn that round without a sign. With [`StatedOrders`] the program ends instead.
+//! The README says how to see the names of the two.
 
 use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings, Schedules};
 use bevy::prelude::*;
@@ -19,7 +19,10 @@ impl Plugin for StatedOrders {
     /// Once every plugin has added its systems, and before the first frame.
     fn finish(&self, app: &mut App) {
         look_at(app.world_mut());
-        look_at(app.sub_app_mut(RenderApp).world_mut());
+        // The fast tests draw nothing, so they have no such part.
+        if let Some(drawing) = app.get_sub_app_mut(RenderApp) {
+            look_at(drawing.world_mut());
+        }
     }
 }
 

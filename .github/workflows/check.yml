@@ -19,8 +19,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      # With the parents of the commit, so that tests/sentences.rs can tell what a pull request adds.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Install the Rust toolchain that rust-toolchain.toml pins
         run: rustup toolchain install --no-self-update

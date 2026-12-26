@@ -14,9 +14,21 @@ The owner does a retrospective follow-up after every implemented ticket. Size a 
 
 When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
 
-Verify the deliverable the owner selected. Run `scripts/check` on the final candidate. Give each run that a sentence or figure will rest on an output file of its own, a test's failure before its fix included, and keep it until the merge.
+Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change. This is on trial since 2026-12-26: the retrospective on the next ticket says whether less had to be read twice, and takes the rule out if not.
 
-- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out. The [long checks](../../.claude/skills/code-review/SKILL.md#the-long-checks) come once, after the review. A test stops at its first failure, so give each case that the ticket names a test of its own, or a test that reports every case. Show that a test catches its fault with [`plant-fault`](../../README.md#planting-a-fault). The fault has to reach that test's own assertion: a game that gets stuck can fail a test before it compares anything. A test that you rewrite needs a fault again. When several tests fail, find that one in the log, as the others hide a test that can no longer fail.
+A command that runs for minutes starts in the background, wrapped in `timeout`. A refused start shows at once there too. When nothing else is left to do meanwhile, end your turn: its completion notice wakes you where you left off. Every look at a command that still runs reads your whole context again.
+
+Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and before the review also:
+
+- `scripts/test-check`, after a change to `scripts/check` or to what it reads;
+- `scripts/check-window --fast` and the journeys that the change touches, after a change to `window/`, to `scripted-evening/` or to what they use, as [the window's section of the README](../../README.md#checking-the-window) says;
+- `cargo test --locked --test quotations -- --ignored`, when a comment of yours quotes an issue or a pull request.
+
+The [long checks](../../.claude/skills/code-review/SKILL.md#the-long-checks) come once, after the review. Until then plant only the faults that are new.
+
+Give each run that a sentence or figure will rest on an output file of its own, a test's failure before its fix included, and keep it until the merge.
+
+- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out. A test stops at its first failure, so give each case that the ticket names a test of its own, or a test that reports every case. Show that a test catches its fault with [`plant-fault`](../../README.md#planting-a-fault). The fault has to reach that test's own assertion: a game that gets stuck can fail a test before it compares anything. A test that you rewrite needs a fault again. When several tests fail, find that one in the log, as the others hide a test that can no longer fail.
 - **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
 - **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
 

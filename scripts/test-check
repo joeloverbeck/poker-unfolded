@@ -47,7 +47,7 @@ expect_check() {
 }
 
 # Each of these cases plants one fault, which the check has to name. The last case shows that the
-# check passes without them. It alone compiles the game, because the check does that last.
+# check passes without them. It alone compiles every package, because the check does that last.
 for editor in vectorcraft figcraft effectcraft anicraft; do
     for placement in immediately after-blank; do
         restore_config
@@ -291,6 +291,17 @@ git -C "$checkout" checkout --quiet -- words/Cargo.toml
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'
 git -C "$checkout" checkout --quiet -- src/lib.rs
+
+# A sentence for the owner that a branch commits, and that no test holds. What the branch commits
+# later hides nothing. Only the game and what looks for the sentence are compiled here.
+said() { git -C "$checkout" -c user.name=it -c user.email=it@example.com commit --quiet "$@"; }
+git -C "$checkout" update-ref refs/remotes/origin/main HEAD
+printf '\npub const SENT: &str = "Everything is sent to everybody.";\n' >> "$checkout/words/src/lib.rs"
+said --message 'Say so' -- words/src/lib.rs
+said --allow-empty --message 'Go on'
+expect_check 'sentence that no test holds' 101 ": Everything is sent to everybody."
+git -C "$checkout" reset --quiet --soft HEAD~2
+git -C "$checkout" checkout --quiet HEAD -- words/src/lib.rs
 
 # Everything is as it was at first, with three files that are safe. A valid empty ZIP and a binary
 # that begins PK\x00\x03\x04 pass through without false archive errors. A line of comment may take

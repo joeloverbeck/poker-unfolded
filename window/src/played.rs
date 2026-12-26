@@ -114,6 +114,7 @@ impl Played {
         });
         app.add_message::<RawWinitWindowEvent>();
         crate::set_up(&mut app, table);
+        app.add_plugins(crate::orders::StatedOrders);
         app.insert_resource(clock);
         // Bevy's own time goes on by the frame, so that nothing here is waited out.
         let frame = TimeUpdateStrategy::ManualDuration(Duration::from_millis(10));
