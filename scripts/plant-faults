@@ -14,8 +14,9 @@
 #   said      what the window shows of the talk, and what it takes for a reply
 #   waking    how the real window sleeps and wakes, on a display of its own
 #   late      that no journey on the clock that the test moves depends on how fast pictures come.
-#             Here every new one comes five seconds late, and the journeys must not see it. Run it
-#             after a change to such a journey or to how the test waits.
+#             Here every new one comes three seconds late, a second longer than any event stays on
+#             show, and the journeys must not see it. Run it after a change to such a journey or to
+#             how the test waits.
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
@@ -604,12 +605,12 @@ waking() {
 }
 
 late() {
-    local name='every new picture comes five seconds late'
+    local name='every new picture comes three seconds late'
     faults=(
         --expect-missed "$name"
         --fault "$name"
             --edit window/src/report.rs '        let first = *picture.first.get_or_insert(last);' '        if picture.first.is_none() {
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            std::thread::sleep(std::time::Duration::from_secs(3));
         }
         let first = *picture.first.get_or_insert_with(|| last);'
     )
