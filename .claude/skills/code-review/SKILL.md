@@ -95,7 +95,7 @@ They come once, on the commit about which no reviewer has anything open, because
 - the whole `scripts/check-window`, after a change to `window/`, to `scripted-evening/` or to what they use;
 - each list of `scripts/plant-faults` that its head calls for.
 
-When one fails, repeat after the fix only the runs that the fix can reach.
+When one fails, repeat after the fix only the runs that the fix can reach. A journey that fails once and passes the next time has a cause that nobody has found yet, and the merge waits for it. Open [`/diagnosing-bugs`](../diagnosing-bugs/SKILL.md) and slow the window down on purpose before you play the journey again. The lists `waking` and `late` in `scripts/plant-faults` show two ways.
 
 ### 6. The final text
 
