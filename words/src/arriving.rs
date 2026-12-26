@@ -60,6 +60,11 @@ pub fn cannot_come(name: &str, absence: &Absence) -> String {
     }
 }
 
+/// This member was asked to take their seat, and has fallen silent.
+pub fn dozes_on_the_way_in(name: &str) -> String {
+    format!("{name} has dozed off and hasn\u{2019}t answered yet. You can wait for them, or leave.")
+}
+
 /// What the first hand waits for, under "Sit down".
 pub fn first_hand_waits(names: &[String]) -> String {
     match names {
@@ -100,7 +105,18 @@ pub fn length(characters: usize, most: usize) -> String {
     format!("{characters} of {most} characters")
 }
 
-/// Why the owner cannot sit down with what they have written.
+/// Why the owner cannot sit down with what they have written, under "Sit down".
+pub fn not_yet(why: &NotAnIntroduction) -> &'static str {
+    match why {
+        NotAnIntroduction::NoName => "you need a name first",
+        NotAnIntroduction::NameTooLong { .. } => "your name is too long",
+        NotAnIntroduction::TooLong { .. } => "your introduction is too long",
+        NotAnIntroduction::NotInTheTypeface(_) => "a sign in it can\u{2019}t be drawn",
+        NotAnIntroduction::EmailAddress => "your name can\u{2019}t be an email address",
+    }
+}
+
+/// The same on their page, with what they can do.
 pub fn cannot_sit_down(why: &NotAnIntroduction) -> String {
     match why {
         NotAnIntroduction::NoName => {

@@ -8,23 +8,20 @@ use std::sync::{Arc, Mutex};
 
 use bevy::math::Vec2;
 use poker_files::{Draft, Folder};
-use running_evening::{Answer, Asks, Expression, Introduction, Line, Refused, Seats, TurnedAway};
+use running_evening::{
+    Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, Refused, Seats, TurnedAway,
+};
 use staged_hand::StagedHand;
 use tempfile::TempDir;
 
 use super::*;
-use crate::answers::{Comes, Says};
+use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
+use crate::art::{CORAL, CORAL_WORDS};
+use crate::hall;
 use crate::play::Table;
 use crate::tonight::{Expected, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
-
-/// Longer than there is room for beside the rows.
-const LEAVES: &str = "Claude plays Bram and Dorn, and GPT plays Calla. When you sit down, \
-    Anthropic and OpenAI both get your name and your introduction. Then each gets what is said and \
-    played at the table, and the cards of the members that it plays. Your cards go out only if a \
-    showdown reveals them. Help and what you type but don’t send never do. Claude Code also tells \
-    Claude the email address of your Anthropic account.";
 
 // ---- Who comes, and how ----
 
@@ -121,8 +118,12 @@ fn keep(place: &Path, name: &str, words: &str) {
 
 /// Everybody takes their seat and plays after a second each, and has a line only as `says` tells.
 fn tonight(place: &Path, comes: Comes, says: Says) -> (Tonight, Asked) {
+    let after_a_second = |question: &Question, _: u32| vec![(SECOND, reply(question, calls))];
+    tonight_with(place, comes, says, after_a_second)
+}
+
+fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Tonight, Asked) {
     let asked = Asked::default();
-    let answers = |question: &Question, _: u32| vec![(SECOND, reply(question, calls))];
     let members = Answers::of(answers, |_| None).who_say(says);
     let expected = |name: &str, words: &str| Expected {
         introduction: Introduction::new(name, words).unwrap(),
@@ -145,7 +146,7 @@ fn tonight(place: &Path, comes: Comes, says: Says) -> (Tonight, Asked) {
             pill: "Test evening",
             line: "the members answer as a test tells them",
         },
-        leaves: LEAVES.to_owned(),
+        leaves: ALL_THAT_LEAVES.to_owned(),
         folder: Some(Folder::at(place)),
         practice: Arc::new(StagedHand::start),
     };
@@ -269,7 +270,7 @@ fn what_leaves_the_computer_stands_in_sight_on_every_page() {
     for page in ["your page", "first page", "second page", "third page"] {
         hall.chooses(page);
         assert!(hall.on_show("what leaves"), "{page}");
-        assert_eq!(hall.lines_in("what leaves"), [LEAVES], "{page}");
+        assert_eq!(hall.lines_in("what leaves"), [ALL_THAT_LEAVES], "{page}");
         assert!(hall.on_show("what leaves scrollbar"), "{page}");
     }
     assert_eq!(hall.scrolled("what leaves"), 0.0);
@@ -282,6 +283,170 @@ fn what_leaves_the_computer_stands_in_sight_on_every_page() {
         read,
         "it stays where it was read"
     );
+}
+
+/// Every word that the owner can read before the first hand, so that none of it says something
+/// else by accident. What stands in a column that scrolls is left to the tests of that column.
+#[test]
+fn every_word_before_the_first_hand() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), dorn_never);
+    hall.writes("your name", "Robin");
+    hall.writes("your introduction", "Tall.");
+    let hint = "Write how you look, and what the others would know of you, or leave it empty.\n\
+                They get your name and exactly these words when you sit down.";
+    let yours = [
+        "5 of 24 characters",
+        "5 of 600 characters",
+        "Bram",
+        "Calla",
+        ALL_THAT_LEAVES,
+        "Dorn",
+        "HERE",
+        "HERE",
+        "Not tonight",
+        "ON THE WAY",
+        "Practice hand",
+        "R",
+        "Sit down",
+        "TONIGHT",
+        "The Side Pot",
+        "Two are here, one is on the way",
+        "WHAT LEAVES THIS COMPUTER",
+        hint,
+        "YOUR INTRODUCTION",
+        "YOUR NAME",
+        "You",
+        "laid out in advance, nothing is sent",
+        "the first hand waits for Dorn",
+        "your introduction",
+    ];
+    assert_eq!(hall.words(), yours);
+    hall.chooses("third page");
+    hall.later(120 * SECOND);
+    let late = "Dorn can’t come. Two minutes have passed without a sign of them. Call again, and \
+                they get two more.";
+    let dorns = [
+        "Bram",
+        "CAN’T COME",
+        "CAN’T COME",
+        "Call again",
+        "Calla",
+        ALL_THAT_LEAVES,
+        "Dorn",
+        "Dorn",
+        late,
+        "Dorn. I came for the olives.",
+        "HERE",
+        "HERE",
+        "INTRODUCTION",
+        "Not tonight",
+        "Practice hand",
+        "R",
+        "Sit down",
+        "Sits at your right.\nPlayed by a test.",
+        "TONIGHT",
+        "The Side Pot",
+        "Two are here, one can’t come",
+        "WHAT LEAVES THIS COMPUTER",
+        "You",
+        "laid out in advance, nothing is sent",
+        "the first hand waits for Dorn",
+        "your introduction",
+    ];
+    assert_eq!(hall.words(), dorns);
+    hall.chooses("sit down");
+    let at_the_table = [
+        "200",
+        "?",
+        "Blinds 1 / 2 · before the first hand",
+        "Bram",
+        "Call Dorn again",
+        "Calla",
+        "Can’t come",
+        "Dorn",
+        late,
+        "Help",
+        "Leave",
+        "No cards yet",
+        "Nobody has spoken yet.",
+        "Nothing has been dealt yet.",
+        "Pause",
+        "SO FAR",
+        "Say something to the table…",
+        "TABLE TALK",
+        "Taking a seat",
+        "Taking a seat",
+        "Test evening",
+        "The Side Pot",
+        "The first hand waits for Bram, Calla and Dorn.",
+        "You",
+        "the first hand is still to come",
+        "the members answer as a test tells them",
+    ];
+    assert_eq!(hall.words(), at_the_table);
+    hall.chooses("pause");
+    hall.says_each(&[
+        "Nothing moves on while the table is paused. The first hand, what you have typed and what \
+         is being said wait as they are.",
+    ]);
+}
+
+/// The same where no evening can begin.
+#[test]
+fn every_word_of_a_hall_without_an_evening() {
+    let place = a_folder();
+    let mut first = hall(place.path(), at_once);
+    let mut second = hall(place.path(), at_once);
+    let [title, why] = poker_words::ALREADY_ON;
+    let nothing_is_sent = "laid out in advance, nothing is sent";
+    let on = [
+        title,
+        why,
+        "Not tonight",
+        "Practice hand",
+        "TONIGHT",
+        "The Side Pot",
+        nothing_is_sent,
+    ];
+    assert_eq!(second.words(), on);
+    first.chooses("not tonight");
+    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+    tonight.folder = None;
+    let nowhere = "It can’t be told whether an evening is already on: no folder is named for what \
+                   the club keeps. The practice hand can be played all the same.";
+    let unknown = [
+        nowhere,
+        "No evening can begin here",
+        "Not tonight",
+        "Practice hand",
+        "TONIGHT",
+        "The Side Pot",
+        nothing_is_sent,
+    ];
+    let mut hall = Played::in_the_hall(tonight);
+    assert_eq!(hall.words(), unknown);
+    assert_eq!(hall.unreadable(), NOTHING_WRONG);
+}
+
+/// It is as long as a name may be.
+#[test]
+fn a_long_name_fits_on_its_row_and_its_page() {
+    let place = a_folder();
+    let (mut tonight, _) = tonight(place.path(), dorn_late, |_| None);
+    let name = "Margaret Mountwarrington";
+    assert_eq!(name.chars().count(), LONGEST_NAME);
+    tonight.members[1].introduction = Introduction::new(name, "Tall.").unwrap();
+    let mut hall = Played::in_the_hall(tonight);
+    hall.chooses("second page");
+    let [row, page] = hall.widths_of(name)[..] else {
+        panic!("the name stands on the row and on the page");
+    };
+    assert!(
+        row < 330.0 && page < 598.0,
+        "{row} on the row, {page} on the page"
+    );
+    assert_eq!(hall.unreadable(), NOTHING_WRONG);
 }
 
 // ---- What the owner writes ----
@@ -325,22 +490,102 @@ fn both_lengths_show_and_a_longer_text_is_neither_cut_nor_taken() {
     hall.says_each(&["24 of 24 characters", "600 of 600 characters"]);
     assert!(!hall.says("too long"));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
+    assert_eq!(hall.colours_of("600 of 600 characters").0, hall::QUIET);
     let long = format!("{words}{words}");
     hall.writes("your introduction", &long);
-    hall.says_each(&["1200 of 600 characters", "your page says what is wrong"]);
+    hall.says_each(&["1200 of 600 characters", "your introduction is too long"]);
+    assert_eq!(hall.colours_of("1200 of 600 characters").0, CORAL_WORDS);
     assert_eq!(hall.typed_in("your introduction"), long);
     hall.chooses("sit down");
     assert!(hall.is_in_the_hall());
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.writes("your introduction", "");
     hall.writes("your name", &format!("{name}!"));
-    assert!(hall.says("25 of 24 characters"));
+    hall.says_each(&["25 of 24 characters", "your name is too long"]);
     hall.chooses("sit down");
     assert!(hall.is_in_the_hall());
-    // The introduction may stay empty.
-    hall.writes("your name", name);
+    // The introduction may stay empty, and the spaces around a name are no part of it.
+    hall.writes("your name", &format!("  {name} "));
+    assert!(hall.says("24 of 24 characters"));
     hall.chooses("sit down");
     assert!(!hall.is_in_the_hall());
+}
+
+/// The button says it, and the page says it in full.
+#[test]
+fn what_stands_in_the_way_of_sitting_down_is_told_in_both_places() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    for (name, words, button, page) in [
+        ("", "Tall.", "you need a name first", "You need a name"),
+        (
+            "Robin",
+            "Tall \u{1f600}",
+            "a sign in it can’t be drawn",
+            "“\u{1f600}” can’t be drawn",
+        ),
+        (
+            "robin@example.org",
+            "",
+            "your name can’t be an email address",
+            "An email address can’t",
+        ),
+    ] {
+        hall.writes("your name", name);
+        hall.writes("your introduction", words);
+        hall.says_each(&[button, page]);
+        assert_eq!(hall.unreadable(), NOTHING_WRONG);
+        hall.chooses("sit down");
+        assert!(hall.is_in_the_hall(), "{button}");
+    }
+}
+
+/// Pasted text brings signs along that show nothing. Nobody could find them to take them out.
+#[test]
+fn a_pasted_text_loses_what_nobody_can_see_and_keeps_the_caret_in_its_place() {
+    use bevy::text::TextEdit;
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.writes("your name", "\u{feff}Ro\u{ad}bin\u{200b}");
+    assert_eq!(hall.typed_in("your name"), "Robin");
+    assert!(hall.says("5 of 24 characters") && hall.says("everybody is here"));
+    hall.writes("your introduction", "Tall. Grey.");
+    let to_the_middle = (0.."Grey.".len()).map(|_| TextEdit::Left(false));
+    hall.edits("your introduction", to_the_middle);
+    hall.next();
+    let pasted = TextEdit::Insert("Ink\r\non\tboth\u{200b} cuffs. ".into());
+    hall.edits("your introduction", [pasted]);
+    hall.next();
+    hall.keys("Very ");
+    hall.next();
+    let whole = "Tall. Ink\non both cuffs. Very Grey.";
+    assert_eq!(hall.typed_in("your introduction"), whole);
+}
+
+/// Without a name the line for it has the keyboard, whenever the owner is on their page.
+#[test]
+fn the_line_for_a_name_has_the_keyboard_until_there_is_one() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    for (away, back) in [
+        ("first page", "your page"),
+        ("practice hand", "back to the hall"),
+        ("second page", "sit down"),
+        // The page is open already, and says what is missing.
+        ("sit down", "sit down"),
+    ] {
+        assert_eq!(hall.has_the_keyboard(), Some("your name"), "before {away}");
+        hall.chooses(away);
+        hall.chooses(back);
+    }
+    assert_eq!(hall.has_the_keyboard(), Some("your name"));
+    // It takes the keyboard from nobody, and with a name it no longer asks for it.
+    hall.writes("your introduction", "Tall.");
+    assert_eq!(hall.has_the_keyboard(), Some("your introduction"));
+    hall.writes("your name", "Robin");
+    hall.chooses("first page");
+    hall.chooses("your page");
+    assert_eq!(hall.has_the_keyboard(), None);
 }
 
 /// Tab and Enter lead from the name to the words, where Enter begins a line. Whoever arrives takes
@@ -473,6 +718,14 @@ fn a_file_that_cannot_be_written_is_told_once_and_holds_nobody_back() {
         assert!(hall.says(again), "{door}: {:#?}", hall.words());
         assert_eq!(hall.unreadable(), NOTHING_WRONG);
         assert_eq!(hall.typed_in("your introduction"), "Tall.");
+        // What they write now has not been told yet, so it is told once more.
+        hall.later(crate::JUST_NOW);
+        hall.writes("your introduction", "Tall, in grey.");
+        assert!(!hall.says("can’t be kept"), "{door}");
+        goes(&mut hall);
+        hall.next();
+        assert!(hall.is_in_the_hall() && !hall.table().left, "{door}");
+        assert!(hall.says("can’t be kept"), "{door}");
         hall.later(crate::JUST_NOW);
         goes(&mut hall);
         hall.next();
@@ -490,6 +743,7 @@ fn a_file_that_cannot_be_read_is_told_and_stays_as_it_is() {
     fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
     let mut hall = hall(place.path(), at_once);
     assert!(hall.says("can’t be read"), "{:#?}", hall.words());
+    assert_eq!(hall.has_the_keyboard(), Some("your name"));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     assert_eq!(
         [
@@ -516,6 +770,9 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
         "CAN’T COME",
         "the first hand waits for all three",
     ]);
+    // Coral for whoever cannot come, and green for whoever is here. Their faces tell it too.
+    assert_eq!(hall.colours_of("CAN’T COME").1, Some(CORAL));
+    assert_eq!(hall.shows_in_the_hall(Seat::C), [0.55]);
     for (page, seat) in [("first page", Seat::B), ("third page", Seat::D)] {
         assert!(!hall.on_show("call again"), "only on their own page");
         hall.chooses(page);
@@ -532,6 +789,45 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
         hall.later(SECOND);
     }
     hall.says_each(&["Two are here, one can’t come", "HERE"]);
+    assert_eq!(hall.colours_of("HERE").1, Some(hall::HERE));
+    assert_eq!(
+        hall.shows_in_the_hall(Seat::D),
+        [1.0, 1.0],
+        "in the row and on the page"
+    );
+}
+
+/// Whoever is refused at once has the button back at once, where it was. The second click of two
+/// makes no attempt of its own.
+#[test]
+fn a_double_click_calls_somebody_again_once() {
+    let place = a_folder();
+    let refused_twice =
+        |seat: Seat, call: u32| nobody_at_first(seat, call.saturating_sub(1).max(1));
+    let mut hall = hall(place.path(), refused_twice);
+    hall.writes("your name", "Robin");
+    hall.chooses("first page");
+    let twice = |played: &mut Played, seat: Seat| {
+        played.clicks(Press::CallAgain(seat), 1);
+        played.next();
+        played.button(ButtonState::Pressed);
+        played.button(ButtonState::Released);
+        played.next();
+        played.next();
+    };
+    twice(&mut hall, Seat::B);
+    assert!(hall.says("Nobody can come"), "that was the second attempt");
+    hall.later(crate::JUST_NOW);
+    hall.clicks(Press::CallAgain(Seat::B), 1);
+    assert!(hall.says("One is here"), "and this the third");
+    hall.chooses("sit down");
+    twice(&mut hall, Seat::C);
+    assert!(hall.says("Call Calla again"));
+    // Another member can be called in the same moment.
+    hall.clicks(Press::CallAgain(Seat::D), 1);
+    hall.later(crate::JUST_NOW);
+    hall.clicks(Press::CallAgain(Seat::C), 1);
+    assert!(!hall.says("Call Calla again"));
 }
 
 /// "Whoever hasn't arrived after two minutes is unable to come."
@@ -569,10 +865,10 @@ fn a_press_made_for_another_page_calls_nobody() {
 
 // ---- Sitting down ----
 
-/// The first row of #85's end-to-end check, and the second as far as it needs the window: "before
-/// the owner sits down nobody was asked anything, two members get all four introductions and
-/// nothing else about the owner while the third is on the way, and the first hand then has 1 and 2
-/// posted and 800 in chips and pots together."
+/// The first row of #85's end-to-end check, and the second as far as it needs the window. Issue
+/// #94: "before the owner sits down nobody was asked anything, two members get all four
+/// introductions and nothing else about the owner while the third is on the way, and the first hand
+/// then has 1 and 2 posted and 800 in chips and pots together."
 #[test]
 fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     let place = a_folder();
@@ -623,7 +919,8 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     table.writes("reply", "Evening, all");
     table.enter();
     table.next();
-    assert!(table.says("Evening, all"));
+    assert!(table.says("Evening, all") && !table.says("Robin"));
+    assert!(table.says("Whoever comes takes their seat by themselves"));
     while table.table().is_arriving() {
         assert!(!table.says("Hand 1"), "nothing is dealt before that");
         table.until_due();
@@ -663,6 +960,7 @@ fn a_word_before_the_first_hand_is_read_first() {
     assert_eq!(table.unreadable(), NOTHING_WRONG);
     table.later(60 * SECOND);
     assert!(table.table().is_arriving(), "it waits to be read");
+    assert!(!table.says("Whoever comes"), "all three sit there");
     table.read();
     while table.table().is_arriving() {
         table.until_due();
@@ -670,6 +968,30 @@ fn a_word_before_the_first_hand_is_read_first() {
     assert!(table.says("Hand 1"));
     // The window goes on calling the owner "You".
     assert!(table.words().iter().any(|it| it == "You"));
+}
+
+/// "Each member is on the way, here, or unable to come, with the reason and what the owner can do
+/// about it in plain words." So somebody who falls silent on taking their seat has both as well.
+#[test]
+fn whoever_dozes_off_on_taking_their_seat_is_told_with_what_the_owner_can_do() {
+    let place = a_folder();
+    let all_but_dorn: Sends = |question, _| match question.seat {
+        Seat::D => Vec::new(),
+        _ => vec![(SECOND, reply(question, calls))],
+    };
+    let (tonight, _) = tonight_with(place.path(), at_once, |_| None, all_but_dorn);
+    let mut table = Played::in_the_hall(tonight);
+    table.writes("your name", "Robin");
+    table.chooses("sit down");
+    while !table.says("Dozed off") {
+        table.until_due();
+    }
+    let why = "Dorn has dozed off and hasn’t answered yet. You can wait for them, or leave.";
+    assert_eq!(table.lines_in("settled"), [why]);
+    table.says_each(&["The first hand waits for Dorn."]);
+    assert!(!table.says("Whoever comes takes their seat"));
+    assert!(table.on_show("leave") && !table.says("again"));
+    assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
 #[test]
@@ -761,6 +1083,7 @@ fn the_practice_hand_can_be_played_again_and_still_leads_back() {
     hall.act(Action::Fold);
     hall.go_on();
     assert!(hall.on_show("play again") && hall.on_show("back to the hall"));
+    assert!(hall.says("The hand is over. Play again or go back to the hall, at the top right."));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.chooses("play again");
     assert!(hall.says("No cards yet") && !hall.is_in_the_hall());
@@ -793,9 +1116,26 @@ fn a_second_window_offers_only_practice_until_the_first_evening_ends() {
     assert!(first.says("THE EVENING IS OVER"));
     second.gets_the_keyboard_back();
     assert!(second.on_show("sit down"));
+    assert!(hall(place.path(), at_once).says("An evening is already on"));
     // What the owner wrote in the first window has been kept by then.
     assert_eq!(second.typed_in("your name"), "Robin");
     assert!(second.says("Everybody is here"));
+}
+
+/// The first evening can end while the owner is at the second window already, as when its program
+/// is killed. That window looks again as soon as the owner stirs in it. It does not on its own: a
+/// window that nobody looks at would take the turn.
+#[test]
+fn a_second_window_that_has_the_keyboard_looks_again_as_the_mouse_moves() {
+    let place = a_folder();
+    let first = hall(place.path(), at_once);
+    let mut second = hall(place.path(), at_once);
+    drop(first);
+    second.later(60 * SECOND);
+    assert_eq!(second.offered(), ["not tonight", "practice hand"]);
+    second.move_a_little();
+    second.next();
+    assert!(second.on_show("sit down") && second.says("Everybody is here"));
 }
 
 #[test]

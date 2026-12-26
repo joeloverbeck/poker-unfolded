@@ -27,8 +27,8 @@ use staged_hand::YOU;
 
 pub use arriving::{
     ALREADY_ON, BEFORE_THE_FIRST_HAND, WHILE_THEY_COME, arrival, before_the_first_hand,
-    cannot_come, cannot_sit_down, cannot_tell_if_one_is_on, first_hand_waits, length, not_kept,
-    not_read, sits, who_is_here,
+    cannot_come, cannot_sit_down, cannot_tell_if_one_is_on, dozes_on_the_way_in, first_hand_waits,
+    length, not_kept, not_read, not_yet, sits, who_is_here,
 };
 pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,

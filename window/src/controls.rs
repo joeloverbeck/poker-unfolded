@@ -20,7 +20,7 @@ use crate::paint::{
     text, words,
 };
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
-use crate::scrolling::{self, LongText};
+use crate::scrolling::{self, LongText, whole};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
@@ -81,14 +81,22 @@ fn arriving(parent: &mut Parent, table: &Table) {
     };
     let bold = set(32.0, 700, WHITE);
     text(parent, at(2068.0, 1448.0, 980.0, 48.0), bold, &line);
-    let absent = members.iter().filter_map(|(seat, name, arrival)| {
-        let Arrival::UnableToCome(why) = arrival else {
-            return None;
-        };
-        Some((*seat, name, say::cannot_come(name, why)))
-    });
-    let absent: Vec<(Seat, &String, String)> = absent.collect();
-    if absent.is_empty() {
+    let mut whys = Vec::new();
+    let mut absent = Vec::new();
+    for (seat, name, arrival) in &members {
+        match arrival {
+            Arrival::UnableToCome(why) => {
+                whys.push(say::cannot_come(name, why));
+                absent.push((*seat, name));
+            }
+            Arrival::TakingTheirSeat(State::DozedOff) => whys.push(say::dozes_on_the_way_in(name)),
+            _ => {}
+        }
+    }
+    if whys.is_empty() {
+        if members.is_empty() {
+            return; // Everybody sits here.
+        }
         let quiet = set(26.0, 600, LILAC).line(36.0);
         let place = Node {
             height: Val::Auto,
@@ -103,15 +111,16 @@ fn arriving(parent: &mut Parent, table: &Table) {
         (3026.0, 1500.0, 12.0, 102.0),
     );
     scrolling::column(parent, table, which, shows, bar, |column| {
-        for (_, _, why) in &absent {
-            let whole = Node {
-                flex_shrink: 0.0,
-                ..default()
-            };
-            text(column, whole, set(26.0, 600, LILAC).line(which.line()), why);
+        for why in &whys {
+            text(
+                column,
+                whole(),
+                set(26.0, 600, LILAC).line(which.line()),
+                why,
+            );
         }
     });
-    for (seat, name, _) in absent {
+    for (seat, name) in absent {
         let place = MEMBERS.iter().position(|it| *it == seat).unwrap_or(0);
         let node = centred(at(2064.0 + 324.0 * place as f32, 1614.0, 308.0, 92.0));
         let title = format!("Call {name} again");
@@ -139,6 +148,9 @@ fn situation(table: &Table) -> String {
         _ if table.runs_by_itself() => "The hand is over.".to_owned(),
         _ if table.leaving() => {
             "The hand is over. You are leaving: Leave is at the top right.".to_owned()
+        }
+        _ if table.practises() => {
+            "The hand is over. Play again or go back to the hall, at the top right.".to_owned()
         }
         _ => "The hand is over. Play again or leave, at the top right.".to_owned(),
     }
@@ -169,12 +181,11 @@ fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): 
     let shows = (2068.0, y, 950.0, height);
     scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
         for (index, one) in settled.iter().enumerate() {
-            let whole = Node {
-                flex_shrink: 0.0,
+            let apart = Node {
                 margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
-                ..default()
+                ..whole()
             };
-            paragraph(column, whole, set_, gold, None, one);
+            paragraph(column, apart, set_, gold, None, one);
         }
     });
 }

@@ -350,14 +350,18 @@ impl Played {
 
     /// Leaves `words` in a field and the keyboard with it.
     pub fn fill(&mut self, field: &str, words: &str) {
+        // Through the field's own edits, as in `afresh`.
+        let insert = TextEdit::Insert(words.into());
+        self.edits(field, [TextEdit::SelectAll, TextEdit::Delete, insert]);
+    }
+
+    /// Gives a field the keyboard and these edits, as keys and the clipboard do.
+    pub fn edits(&mut self, field: &str, edits: impl IntoIterator<Item = TextEdit>) {
         let world = self.app.world_mut();
         let mut fields = world.query::<(Entity, &Control, &mut EditableText)>();
         let mut fields = fields.iter_mut(world);
         let (field, _, mut text) = fields.find(|it| it.1.0 == field).expect("the field");
-        // Through the field's own edits, as in `afresh`.
-        text.queue_edit(TextEdit::SelectAll);
-        text.queue_edit(TextEdit::Delete);
-        text.queue_edit(TextEdit::Insert(words.into()));
+        edits.into_iter().for_each(|edit| text.queue_edit(edit));
         let mut focus = world.resource_mut::<InputFocus>();
         focus.set(field, FocusCause::Pressed);
     }

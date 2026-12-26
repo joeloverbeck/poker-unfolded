@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy::prelude::*;
-use bevy::window::WindowFocused;
+use bevy::window::{CursorMoved, WindowFocused};
 use poker_files::{Draft, EveningOn, Folder, NotNow, Trouble};
 use poker_unfolded::{Seat, Seed};
 use poker_words as say;
@@ -321,10 +321,17 @@ impl InTheHall {
     }
 }
 
-/// The evening in another window can have ended while the owner was there. So where no evening
-/// could begin, the hall looks again once this window has the keyboard back.
-pub fn look_again(mut focused: MessageReader<WindowFocused>, mut table: ResMut<Table>) {
-    if focused.read().filter(|it| it.focused).count() == 0 {
+/// The evening in another window can have ended in the meantime. So where no evening could begin,
+/// the hall looks again once this window has the keyboard back, and when the owner moves the mouse
+/// over it. It never looks by itself: a window that nobody is at would take the turn from the one
+/// that the owner opens next.
+pub fn look_again(
+    mut focused: MessageReader<WindowFocused>,
+    mut moved: MessageReader<CursorMoved>,
+    mut table: ResMut<Table>,
+) {
+    let back = focused.read().filter(|it| it.focused).count() > 0;
+    if moved.read().count() == 0 && !back {
         return;
     }
     let hall = table.bypass_change_detection().hall_mut();

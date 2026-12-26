@@ -167,17 +167,18 @@ fn a_full_disk_is_named() {
 
 #[test]
 fn every_trouble_is_told_in_plain_words() {
-    for trouble in [
-        Trouble::NotAllowed,
-        Trouble::NoRoom,
-        Trouble::InUse,
-        Trouble::SomethingElse,
-        io::Error::from_raw_os_error(5).into(),
+    for (trouble, told) in [
+        (Trouble::NotAllowed, "this computer does not allow it"),
+        (Trouble::NoRoom, "there is no room left on the disk"),
+        (
+            Trouble::InUse,
+            "another window is keeping one at this moment",
+        ),
+        (Trouble::SomethingElse, "something else is in its place"),
+        // As the system says it, without its number.
+        (io::Error::from_raw_os_error(5).into(), "input/output error"),
     ] {
-        let told = trouble.to_string();
-        assert!(!told.is_empty() && !told.contains("os error"), "{told}");
-        assert!(!told.ends_with('.'), "{told}");
-        assert!(told.starts_with(char::is_lowercase), "{told}");
+        assert_eq!(trouble.to_string(), told);
     }
 }
 

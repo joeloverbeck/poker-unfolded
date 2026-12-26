@@ -4,8 +4,8 @@
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
 //! poker. It plays either the staged hand, where the owner continues from one public event to the
-//! next, or an evening, whose events come on show by themselves. An evening can begin in the hall,
-//! where the owner introduces themselves while the members arrive.
+//! next, or an evening, whose events come on show by themselves. Before an evening comes
+//! the hall, where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall and [`writing`] for the two fields
 //! in it, [`table`] for the room, the members, the board and the public history, [`controls`] for
@@ -125,7 +125,7 @@ pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'stat
 pub enum Opens {
     /// In the club's hall, before the owner sits down.
     InTheHall(Box<Tonight>),
-    /// At the table, once all the members have sat down. The tests of the window begin here.
+    /// At the table, once all the members have sat down. Only tests of the window begin here.
     AtTheTable(Box<Underway>),
 }
 
@@ -325,6 +325,8 @@ struct Pressing {
     /// The page of the hall that is open, and when it was opened.
     page: Option<Page>,
     turned: Option<Duration>,
+    /// Who was called again last, by that press, and when.
+    called: Option<(Press, Duration)>,
 }
 
 impl Pressing {
@@ -336,6 +338,13 @@ impl Pressing {
     /// Whether another page of the hall has just been opened.
     fn just_turned(&self, now: Duration) -> bool {
         self.turned.is_some_and(|at| now < at + JUST_NOW)
+    }
+
+    /// Whether this same press has just called somebody again. Whoever is refused at once has the
+    /// button back in its place at once.
+    fn just_called(&self, press: Press, now: Duration) -> bool {
+        self.called
+            .is_some_and(|(it, at)| it == press && now < at + JUST_NOW)
     }
 }
 
@@ -381,7 +390,7 @@ fn pressed(
                 let mut pressed = under(pointer);
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
-                    Press::CallAgain(_) => !turned,
+                    Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
                     _ => true,
                 });
                 pressing.down.insert(*pointer, pressed);
@@ -398,7 +407,12 @@ fn pressed(
                                 talk::read(&mut table, &mut talk, shown);
                             }
                             Press::Next(_) => {}
-                            press => table.press(press),
+                            press => {
+                                if matches!(press, Press::CallAgain(_)) {
+                                    pressing.called = Some((press, now));
+                                }
+                                table.press(press);
+                            }
                         }
                     }
                 }

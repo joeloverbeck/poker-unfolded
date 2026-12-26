@@ -603,10 +603,37 @@ hall() {
             --edit "$t" '            && is_seated(table, seat)
 ' ''
         --fault 'the table does not say why somebody cannot come'
-            --edit "$c" 'text(column, whole, set(26.0, 600, LILAC).line(which.line()), why);' 'let _ = (&column, whole, why);'
+            --edit "$c" '                set(26.0, 600, LILAC).line(which.line()),
+                why,' '                set(26.0, 600, LILAC).line(which.line()),
+                "",'
+        --fault 'whoever falls silent on the way in is passed over'
+            --edit "$c" 'whys.push(say::dozes_on_the_way_in(name)),' '{}'
+        --fault 'somebody is awaited after all have sat down'
+            --edit "$c" '        if members.is_empty() {
+            return;' '        if members.len() > 3 {
+            return;'
         --fault 'long words open at their end'
             --edit "$w" '        text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
 ' ''
+        --fault 'signs that nobody can see stay in the words'
+            --edit "$w" 'filter(|sign| !shows_nothing(*sign));' 'filter(|sign| *sign != char::MAX);'
+        --fault 'the caret goes to the end of what is cleaned'
+            --edit "$w" 'let caret = clean_of(&value[..caret]).len();' 'let caret = clean.len().max(caret.min(0));'
+        --fault 'the line for a name has the keyboard only at first'
+            --edit "$w" '.is_empty() && !has_the_keyboard {' '.is_empty() && set {'
+        --fault 'the second click of two calls somebody again too'
+            --edit window/src/lib.rs 'it == press && now < at + JUST_NOW' 'it == press && now < at'
+        --fault 'a second window that has the keyboard never looks again'
+            --edit "$n" 'if moved.read().count() == 0 && !back {' 'if !back {'
+        --fault 'what is written after a failure is lost without a word'
+            --edit "$n" '        self.draft = draft;
+        self.wrong = None;' '        self.draft = draft;'
+        --fault 'a name counts with the spaces around it'
+            --edit "$h" 'long(draft.name.trim());' 'long(&draft.name);'
+        --fault 'a length over its limit looks like any other'
+            --edit "$h" 'if characters > most {' 'if characters > 9 * most {'
+        --fault 'a long name runs off the page'
+            --edit "$h" '.fitted(HEAVY * wide, name);' '.fitted(wide / HEAVY, name);'
         --fault 'a press for the page before calls somebody again'
             --edit window/src/lib.rs 'self.turned.is_some_and(|at| now < at + JUST_NOW)' 'self.turned.is_some_and(|at| now < at)'
     )

@@ -284,7 +284,11 @@ fn the_scripted_evening_says_what_it_is() {
     let mut desk = Desk::open_scripted("the_scripted_evening_says_what_it_is", STILLS);
     let desk = &mut desk;
     let hall = desk.watch_for("Two are here, one is on the way");
-    hall.expect("Nothing. A script on this computer plays Bram, Calla and Dorn");
+    hall.expect(
+        "Nothing. A script on this computer plays Bram, Calla and Dorn, and what they say was \
+         written beforehand. Your name and your introduction are kept in a private file here, and \
+         nobody else gets them.",
+    );
     desk.type_text("Robin");
     let mut page = desk.after(&hall);
     desk.keep(&page, "the-scripted-hall");

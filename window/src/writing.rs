@@ -7,8 +7,9 @@
 //! column lies over the field, as high as its words, and the scrollbar takes hold of that.
 //! Whichever of the two is moved, the other follows.
 //!
-//! More fits into a field than an introduction may have. So a longer text that is pasted is not
-//! lost, its length shows, and the owner shortens it themselves.
+//! More fits into the fields than a name and an introduction may have, 200 and 6,000 characters. So
+//! a somewhat longer text that is pasted is not lost, its length shows, and the owner shortens it
+//! themselves. One that is longer still is not taken in.
 
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
-use bevy::text::{EditableText, TextCursorStyle, TextEdit};
+use bevy::text::{EditableText, FontCx, LayoutCx, TextCursorStyle, TextEdit};
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
@@ -40,8 +41,9 @@ const TYPED: Type = set(48.0, 600, WHITE).line(68.0);
 /// How many lines of the introduction show at a time.
 const LINES: f32 = 12.0;
 
-/// The most that the fields take in, whatever an introduction may have.
-const FITS: [usize; 2] = [200, 6000];
+/// The most characters that the two fields take in, whatever may be shared of them.
+const FITS_THE_NAME: usize = 200;
+const FITS_THE_WORDS: usize = 6000;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum Writes {
@@ -85,12 +87,9 @@ pub fn fields(parent: &mut Parent) {
                 ..words
             };
             let height = (shows, Height { agreed: 0.0 }, Pickable::IGNORE);
-            let inside = Node {
-                flex_shrink: 0.0,
-                ..default()
-            };
             let mut column = page.spawn(height);
-            let column = column.with_child((inside, Pickable::IGNORE)).id();
+            let inside = (scrolling::whole(), Pickable::IGNORE);
+            let column = column.with_child(inside).id();
             let bar = (x + width - 32.0, y + 24.0, 12.0, LINES * TYPED.line - 8.0);
             let colours = [art::over(NAVY, WHITE, 0.12), LILAC];
             let name = Control("your introduction scrollbar");
@@ -107,7 +106,7 @@ fn field(name: &'static str, writes: Writes) -> impl Bundle {
         // With this a press on the field gives it the keyboard. A press elsewhere takes it away.
         TabIndex(0),
         EditableText {
-            max_characters: Some(FITS[usize::from(words)]),
+            max_characters: Some(if words { FITS_THE_WORDS } else { FITS_THE_NAME }),
             allow_newlines: words,
             // As thin as the board draws it.
             cursor_width: 0.1,
@@ -142,8 +141,8 @@ fn on_to_the_words(
     }
 }
 
-/// Shows the fields on the owner's page alone, and puts in them what was kept last time. Without a
-/// name yet, the line for it has the keyboard at once.
+/// Shows the fields on the owner's page alone, and puts in them what was kept last time. While
+/// there is no name yet, the line for it has the keyboard, unless the introduction has.
 pub fn put_the_fields(
     mut table: ResMut<Table>,
     mut fields: Query<(Entity, &Writes, &mut EditableText)>,
@@ -162,27 +161,29 @@ pub fn put_the_fields(
     if **page != wanted {
         **page = wanted;
     }
+    // Bevy gives it to the window itself when neither field has it.
+    let has_the_keyboard = focus.get().is_some_and(|it| fields.contains(it));
     let Some(hall) = writes else {
         // The keyboard goes from them with the page.
-        if focus.get().is_some_and(|it| fields.contains(it)) {
+        if has_the_keyboard {
             focus.clear();
         }
         return;
     };
-    if !std::mem::take(&mut hall.draft_set) {
-        return;
-    }
+    let set = std::mem::take(&mut hall.draft_set);
     let draft = hall.draft();
     for (field, writes, mut text) in &mut fields {
         let kept = match writes {
             Writes::Name => &draft.name,
             Writes::Words => &draft.words,
         };
-        text.editor_mut().set_text(kept);
-        // It is written on at its end, and read from its beginning.
-        text.queue_edit(TextEdit::TextEnd(false));
-        text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
-        if *writes == Writes::Name && draft.name.is_empty() {
+        if set {
+            text.editor_mut().set_text(kept);
+            // It is written on at its end, and read from its beginning.
+            text.queue_edit(TextEdit::TextEnd(false));
+            text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
+        }
+        if *writes == Writes::Name && draft.name.trim().is_empty() && !has_the_keyboard {
             focus.set(field, FocusCause::Navigated);
         }
     }
@@ -192,6 +193,8 @@ pub fn put_the_fields(
 fn written(
     mut fields: Query<(&Writes, &mut EditableText)>,
     mut table: ResMut<Table>,
+    mut fonts: ResMut<FontCx>,
+    mut layouts: ResMut<LayoutCx>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let Some(hall) = table.bypass_change_detection().hall_mut() else {
@@ -206,13 +209,19 @@ fn written(
             continue;
         }
         let value = text.value().to_string();
-        let (written, clean) = match writes {
-            Writes::Name => (&mut draft.name, on_one_line(&value)),
-            Writes::Words => (&mut draft.words, in_lines(&value)),
+        let (written, clean_of): (_, fn(&str) -> String) = match writes {
+            Writes::Name => (&mut draft.name, on_one_line),
+            Writes::Words => (&mut draft.words, in_lines),
         };
+        let clean = clean_of(&value);
         if clean != value {
-            text.editor_mut().set_text(&clean);
-            text.queue_edit(TextEdit::TextEnd(false));
+            // The caret stays behind the same letter.
+            let caret = text.editor().raw_selection().focus().index();
+            let caret = clean_of(&value[..caret]).len();
+            let editor = text.editor_mut();
+            editor.set_text(&clean);
+            let mut driver = editor.driver(&mut fonts, &mut layouts.0);
+            driver.move_to_byte(caret);
             redraw.write(RequestRedraw);
         }
         *written = clean;
@@ -225,11 +234,31 @@ fn written(
 }
 
 /// Without the signs that show nothing. Pasted text brings them, and nobody could find them to take
-/// them out.
+/// them out. Every other space becomes a plain one, and every other end of a line that of Enter.
 fn in_lines(words: &str) -> String {
-    let words = words.replace("\r\n", "\n").replace('\r', "\n");
-    let words = words.replace('\t', " ");
-    words.replace(|sign: char| sign.is_control() && sign != '\n', "")
+    let words = words.replace("\r\n", "\n");
+    let seen = words.chars().filter(|sign| !shows_nothing(*sign));
+    let plain = seen.map(|sign| match sign {
+        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => '\n',
+        sign if sign.is_whitespace() => ' ',
+        sign => sign,
+    });
+    plain.collect()
+}
+
+/// The control characters, and what Unicode calls Default_Ignorable_Code_Point: hyphens and spaces
+/// that show only at the end of a line, signs that turn or join the letters beside them, and marks
+/// of other scripts and programs.
+#[rustfmt::skip]
+fn shows_nothing(sign: char) -> bool {
+    matches!(
+        sign,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}'
+        | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e0fff}'
+    ) || (sign.is_control() && !sign.is_whitespace())
 }
 
 fn on_one_line(name: &str) -> String {
@@ -320,5 +349,26 @@ mod tests {
         assert_eq!(in_lines(pasted), clean);
         assert_eq!(on_one_line("Robin\n"), "Robin ");
         assert_eq!(in_lines(clean), clean);
+        // A web page or another program can bring these along, and nobody would see them.
+        for unseen in [
+            '\u{ad}',
+            '\u{200b}',
+            '\u{200d}',
+            '\u{200e}',
+            '\u{202e}',
+            '\u{2060}',
+            '\u{2069}',
+            '\u{fe0f}',
+            '\u{feff}',
+            '\u{e0001}',
+        ] {
+            assert_eq!(in_lines(&format!("Ro{unseen}bin")), "Robin", "{unseen:?}");
+        }
+        for wide in ['\u{2003}', '\u{202f}', '\u{3000}'] {
+            assert_eq!(in_lines(&format!("Robin{wide}Vale")), "Robin Vale");
+        }
+        for ends in ['\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}'] {
+            assert_eq!(in_lines(&format!("Tall.{ends}Grey.")), "Tall.\nGrey.");
+        }
     }
 }

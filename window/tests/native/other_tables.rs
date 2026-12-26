@@ -4,7 +4,7 @@
 //! Some are staged hands: other cards that A cannot see, prepared responses that are missing or
 //! illegal, and two short cases of `docs/rules/worked-answers.md`. It also opens on the owner's own
 //! hand, already played to a moment of the talk. The playable program has the worked hand alone,
-//! from its start. Others begin in the club's hall. The rest are evenings, whose members answer as
+//! from its start. Others open in the club's hall. The rest are evenings, whose members answer as
 //! the test needs them to. On all but two of these, and in every hall, time stands still until the
 //! test lets it pass.
 
@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use answers::{Answers, Comes, Means, Says, Sends, calls, most, reply};
+use answers::{ALL_THAT_LEAVES, Answers, Comes, Means, Says, Sends, calls, most, reply};
 use poker_files::Folder;
 use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
@@ -109,7 +109,7 @@ fn tonight(name: &str) -> Option<Tonight> {
     })
 }
 
-/// The introduction that the chosen board shows, and the longest that a member may have.
+/// The introduction that the chosen board shows: 569 of the 600 characters that a member may have.
 const BRAM: &str = "Bram. I carry letters between the coast and the hill towns, mostly at night, \
                     mostly late. The hair is real and so are the freckles. I wear the green cloak \
                     because people tip a cloak. I have delivered two proposals and one \
@@ -118,14 +118,6 @@ const BRAM: &str = "Bram. I carry letters between the coast and the hill towns, 
                     horse is called Tuesday and she has opinions. I come to the club on the way to \
                     somewhere else. I always say one more hand, and I always mean it, and you \
                     should never lend me money before midnight.";
-
-/// The full account that live members need, from the second proposed answer of #85. Nothing of it
-/// is true here. The test is about how much room it takes.
-const ALL_THAT_LEAVES: &str = "Claude plays Bram and Dorn, and GPT plays Calla. When you sit down, \
-    Anthropic and OpenAI both get your name and your introduction. Then each gets what is said and \
-    played at the table, and the cards of the members that it plays. Your cards go out only if a \
-    showdown reveals them. Help and what you type but don’t send never do. Claude Code also tells \
-    Claude the email address of your Anthropic account.";
 
 const LATE: Duration = Duration::from_secs(30);
 

@@ -20,7 +20,7 @@ use crate::paint::{
 };
 use crate::play::{Press, Table, pressed};
 use crate::report::Control;
-use crate::scrolling::{self, LongText};
+use crate::scrolling::{self, LongText, whole};
 use crate::tonight::{Door, Expected, InTheHall, Page};
 use crate::writing;
 
@@ -37,10 +37,13 @@ const OPEN_ROW: f32 = 588.0;
 /// What stands on a page: its left edge and its width. A scrollbar takes the last of it.
 const ON_THE_PAGE: (f32, f32) = (788.0, 1062.0);
 
+/// The names stand in the heaviest letters, which are wider than `Type::fitted` takes them to be.
+const HEAVY: f32 = 0.88;
+
 /// What is said by the way.
-const QUIET: Color = Color::srgb_u8(0xa7, 0x9f, 0xc4);
+pub const QUIET: Color = Color::srgb_u8(0xa7, 0x9f, 0xc4);
 /// Somebody is here.
-const HERE: Color = Color::srgb_u8(0x17, 0x99, 0x5a);
+pub const HERE: Color = Color::srgb_u8(0x17, 0x99, 0x5a);
 /// What lies behind a face.
 const PLUM: Color = Color::srgb_u8(0x6b, 0x3f, 0x5c);
 
@@ -85,6 +88,7 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
     let (look, note) = match hall.introduction() {
         Ok(_) => (CORAL_BUTTON, say::first_hand_waits(&names)),
         Err(why) => {
+            // The page says it in full, unless it has something else to tell.
             let look = Look {
                 fill: art::mixed(NAVY, WHITE, 0.16),
                 line: art::mixed(NAVY, WHITE, 0.4),
@@ -92,11 +96,7 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
                 note: LILAC,
                 glows: false,
             };
-            let first = match why {
-                NotAnIntroduction::NoName => "you need a name first",
-                _ => "your page says what is wrong",
-            };
-            (look, first.to_owned())
+            (look, say::not_yet(&why).to_owned())
         }
     };
     let press = pressed("sit down", Press::SitDown);
@@ -162,7 +162,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
                 face(tile, art, seat, place, &arrival);
             });
             let name = member.introduction.name();
-            let set = set(50.0, 900, WHITE).fitted(330.0, name);
+            let set = set(50.0, 900, WHITE).fitted(HEAVY * 330.0, name);
             words(row, 190.0, 22.0, set, name);
             state(row, 190.0, 96.0, &arrival);
         });
@@ -182,14 +182,6 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         let set = set(30.0, 600, WHITE).line(line);
         text(column, whole(), set, &hall.leaves);
     });
-}
-
-/// What a column that scrolls does not squeeze.
-fn whole() -> Node {
-    Node {
-        flex_shrink: 0.0,
-        ..default()
-    }
 }
 
 /// The page's box. Its corner is square where the first row reaches into it.
@@ -399,9 +391,10 @@ fn page_of(
     words(parent, x, 368.0, set(28.0, 900, GOLD), "INTRODUCTION");
     let name = member.introduction.name();
     let large = set(104.0, 900, WHITE);
-    // Its baseline stays where it is when it is set smaller.
-    let fitted = large.fitted(wide, name);
-    let lower = 1.0 * (large.size - fitted.size);
+    // Its baseline stays where it is when it is set smaller. The letters lie in the middle of the
+    // line's height, and reach up from the baseline by two thirds of their size more than down.
+    let fitted = large.fitted(HEAVY * wide, name);
+    let lower = (large.size - fitted.size) / 3.0;
     words(parent, x - 4.0, 396.0 + lower, fitted, name);
     state(parent, x, 554.0, arrival);
     let facts = Node {

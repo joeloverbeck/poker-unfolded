@@ -22,6 +22,14 @@ pub type Says = fn(&Question) -> Option<Line>;
 /// answer they never do.
 pub type Comes = fn(Seat, u32) -> Option<(Duration, Result<(), TurnedAway>)>;
 
+/// The full account that live members need, from the second proposed answer of #85. Nothing of it
+/// is true in a test. It is here for how much room it takes, more than there is beside the rows.
+pub const ALL_THAT_LEAVES: &str = "Claude plays Bram and Dorn, and GPT plays Calla. When you sit \
+    down, Anthropic and OpenAI both get your name and your introduction. Then each gets what is \
+    said and played at the table, and the cards of the members that it plays. Your cards go out \
+    only if a showdown reveals them. Help and what you type but don’t send never do. Claude Code \
+    also tells Claude the email address of your Anthropic account.";
+
 pub struct Answers {
     sends: Sends,
     means: Means,

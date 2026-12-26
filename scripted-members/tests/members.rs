@@ -261,7 +261,8 @@ fn they_arrive_in_every_way_that_a_script_can_say() {
     let Arrival::UnableToCome(Absence::TurnedAway(why)) = hall.arrival(Seat::C) else {
         panic!("the first call turns Calla away");
     };
-    assert!(why.why.contains("script"), "{why:?} says who decides that");
+    assert_eq!(why.why, "The script turns them away the first time.");
+    assert_eq!(why.remedy, "Call again, and they come.");
     assert_eq!(hall.due(&members), Some(on_time(20)));
     hall.pass(on_time(20), &mut members);
     assert_eq!(hall.arrival(Seat::B), Arrival::Here);
