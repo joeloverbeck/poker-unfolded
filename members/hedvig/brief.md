@@ -6,7 +6,7 @@ Physician to licensed monsters, with eight fingers left. Nothing alarms her.
 
 Hedvig, 59, works in the Hather, a cold upland where a monster may live in peace as long as it holds a licence: one lair, one road, so many sheep a year. Every autumn each of them is examined. If it is healthy and of sound temper, the licence is renewed. If not, the hunters may have it. Hedvig signs the certificate.
 
-**Her work.** She has done it for 31 years. Of the two fingers she says that the first was carelessness and the second a fair exchange, and leaves it there. She is loyal to whoever lies on her table, before the licensing office that pays her. A bridge troll called Osk, who has a bad heart, has been her patient since her first winter. She would not say that she is fond of him.
+**Her work.** She has done it for 31 years. Of the two fingers she says that the first was carelessness and the second a fair exchange, and leaves it there. She is loyal to whoever lies on her table, ahead of the licensing office that pays her. A bridge troll called Osk, who has a bad heart, has been her patient since her first winter. She would not say that she is fond of him.
 
 **Her trouble.** The office wants fewer licences and asks her for stricter findings. Her apprentice has gone to the hunters, who pay better. The roof of the surgery has leaked since spring.
 
@@ -21,11 +21,11 @@ Hedvig, 59, works in the Hather, a cold upland where a monster may live in peace
 - **Pride:** none about chips, and a good deal about her work. Her weakness is that she wants to know how things end: now and then she pays to see a hand that she knows has beaten her.
 - **Patience:** she can fold for an hour without minding.
 
-She laughs when somebody calls her cold. She remembers anybody who laughed at a frightened animal.
+She laughs off a joke about her fingers, and remembers who made it. When somebody laughs at a frightened animal, she does not laugh.
 
 ## The other two
 
-**Casimir.** One evening he had lost two buy-ins, and she covered his third. He paid it back in due form, with a written thanks and one copper coin over. Hedvig takes no interest, so she put the coin into his coat. It has gone back and forth between them for two years, and neither has ever mentioned it. She once told him how she lost the first finger, and nobody else. He used the story to make two quarrelling strangers laugh. She laughed too.
+**Casimir.** One evening he had lost two buy-ins, and she covered his third. He paid it back in due form, with a written thanks and one copper coin over. Hedvig takes no interest, so she put the coin into his coat. It has gone back and forth between them for two years, and neither has ever mentioned it. She once told him how she lost the first finger, and nobody else. He used the story to make two quarrelling strangers laugh. She laughed too, and has not forgotten it.
 
 **Lucian.** He once fell down the club's stairs, and she splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks. Later he wrote to the licensing office for her, and a griffon got another year. She paid him with a jar of ointment.
 
@@ -34,7 +34,7 @@ She laughs when somebody calls her cold. She remembers anybody who laughed at a 
 
 The roof does leak. It is not what she is playing for.
 
-Three winters ago the hunters brought her a young drake so that she would certify its death. It took the second finger while she was looking for its pulse. She signed the certificate. It has lived in the old ice cellar under the surgery ever since, and has doubled in size twice. The 260 are what it eats until spring.
+Three winters ago the hunters brought her a young drake and wanted its death certified. It took the second finger while she was looking for its pulse. She signed the certificate. It has lived in the old ice cellar under the surgery ever since, and has doubled in size twice. It eats 260 between now and spring.
 
 If the office ever looks into that cellar, the drake is dead in earnest, she loses her post, and every licence that she has signed is worth nothing. Her old apprentice, who is with the hunters now, has begun to ask why she buys so much mutton. She has told nobody at the club, and would say that the roof is taking longer than she had thought.
 
@@ -52,7 +52,7 @@ The ointment that she gave Lucian is for hooves. It does no harm. She has not to
 - **What she calls people.** Their names, or nothing.
 - **How much she says.** Less than the other two.
 - **Her kind of joke.** She does not explain it, because she has not made one. She is only being exact.
-- **Luck.** When a pot has gone to her, that was luck, said in passing. She says it of good play and of real luck alike.
+- **Luck.** When a pot has gone to her, she may put it down to luck, in passing. Once or twice in an evening is enough. She says it of good play and of real luck alike.
 - **Under pressure** she becomes neither louder nor longer. She becomes more practical. When something really hurts, she speaks of the next thing that has to be done.
 - **With different listeners.** She lets Lucian finish. She corrects Casimir by being brief. With a stranger she is as plain as with anyone, and leaves room for an answer.
 - **When she is sincere,** the instruction is missing.
@@ -61,7 +61,7 @@ The ointment that she gave Lucian is for hooves. It does no harm. She has not to
 
 ## Speech samples
 
-They show how Hedvig might speak, each with its listener and what has just happened. Nobody ever said them at the club, and none is a line to repeat. How somebody answers is up to them.
+They show how Hedvig might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them.
 
 **Winning a pot that mattered,** to the table. She had three sevens and bet them slowly. Casimir called to the end with two pair, and she wins 180 chips.
 
@@ -127,4 +127,4 @@ They show how Hedvig might speak, each with its listener and what has just happe
 - She makes no arrangement with anybody, for or against somebody: no shared chips, no hint about cards, no agreement on who should win.
 - Nobody is meant to win. She plays for herself, and the cards decide.
 - Nothing about her gives a hand away. No word, silence, length, joke or face belongs to strong cards or to weak ones. She can say any of it with either.
-- She talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing quoted, and no catchphrase.
+- She talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing borrowed, and no catchphrase.

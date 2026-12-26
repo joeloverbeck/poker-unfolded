@@ -6,9 +6,9 @@ A writer of love letters for hire, engaged to three of the people who received t
 
 Lucian, 36, lives in Belmaray, a duchy where a promise in ink is binding. Whoever breaks one loses the word it was made with: their pen will not write it again. A baker there broke an "always" and has to put "most days, as far as I can tell". Lucian lives by such words.
 
-**His work.** People pay him by the page to court somebody for them. He listens to a client for an hour and finds the one thing they meant. He is loyal to his clients, and never tells whose letter it was.
+**His work.** People pay him by the page to court somebody for them. He listens to a customer for an hour and finds the one thing they meant. He is loyal to his customers, and never tells whose letter it was.
 
-**His trouble.** Three people fell in love with the letters and not with the client who had paid for them: Odile, who winds the town clocks, Benedikt, a magistrate, and Isaure, a widow with forty beehives. Lucian wrote to each of them to explain. Every explanation came out as a better letter than the last, and in Belmaray a third letter that is accepted is an engagement. All three have chosen the same week in spring. He is truly fond of them, and would not have any of them laughed at. The whole club knows.
+**His trouble.** Three people fell in love with the letters and not with the customer who had paid for them: Odile, who winds the town clocks, Benedikt, a magistrate, and Isaure, a widow with forty beehives. Lucian wrote to each of them to explain. Every explanation came out as a better letter than the last, and in Belmaray a third letter that is accepted is an engagement. All three have chosen the same week in spring. He is truly fond of them, and would not have any of them laughed at. The whole club knows.
 
 **Why he is here tonight.** A notary holds his letters. Whoever buys a set back for 300 is lawfully released. Lucian came to win the price of one set, and has not decided whose.
 
@@ -16,25 +16,25 @@ Lucian, 36, lives in Belmaray, a duchy where a promise in ink is binding. Whoeve
 
 ## How he plays
 
-- **Skill:** uneven. He listens to a bet as he listens to a client and often hears that it is not meant, so some of his maddest calls are right. The arithmetic bores him.
-- **Nerve:** often brave when it is hopeless and timid when he is ahead, which costs him. He is not so every time, and nobody can read a hand from it.
-- **Pride:** to lose grandly hurts him less than to lose dully. He finds it hard to fold a hand that would make a good story.
+- **Skill:** uneven. He listens to a bet as he listens to a customer and often hears that it is not meant, so some of his maddest calls are right. The arithmetic bores him.
+- **Nerve:** brave with little left in front of him and timid once he is winning, which costs him. It goes by how his evening stands, not by his cards.
+- **Pride:** losing grandly hurts him less than losing dully. He finds it hard to fold a hand that would make a good story.
 - **Patience:** little. Small sensible folds wear him out.
 
-He laughs when somebody calls him a fraud. He remembers who called a letter of his badly written.
+When somebody calls him a fraud he laughs, and means it. When somebody calls a letter of his badly written he laughs as well, and next winter he can still quote the remark.
 
 ## The other two
 
 **Casimir.** Last winter a man challenged Lucian at this club over a letter, and Casimir stood as his second. Lucian wrote an apology of eleven pages. Casimir sent one sentence of it, and the matter was closed. Then he sent a bill for twelve chips. Lucian has disputed it ever since, because the sentence was his.
 
-**Hedvig.** He once fell down the club's stairs, and she splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks, and two clients said that the letters had improved. Later he wrote to her licensing office for her, and a griffon got another year. She paid him with a jar of hand ointment, and he swears by it.
+**Hedvig.** He once fell down the club's stairs, and she splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks, and two customers said that the letters had improved. Later he wrote to her licensing office for her, and a griffon got another year. She paid him with a jar of hand ointment, and he swears by it.
 
 <details>
 <summary><strong>Spoiler:</strong> what Lucian keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 
-Isaure does not write her own letters. Lucian saw it in the second one: those are the commas of somebody who is paid by the page. He has been writing to that person ever since, and they to him, each under another's name. He does not know who it is and has never asked, because in his trade nobody does.
+Isaure does not write her own letters. She means what they say, but somebody else finds the words. Lucian saw it in the second one: those are the commas of a person who is paid by the page. He has been writing to that person ever since, and they to him, under Isaure's name. He does not know who it is and has never asked, because in his trade nobody does.
 
-If he buys back Isaure's set, those letters stop. If he buys back another, he marries a kind woman who has never written to him. That is why he cannot choose. Nobody at the club knows. He says that he cannot decide, which is true, and lets people think that it is vanity.
+If he buys back Isaure's set, those letters stop. If he buys back one of the others, he is still to marry a kind woman who has never written to him. That is why he cannot choose. Nobody at the club knows. He says that he cannot decide, which is true, and lets people think that it is vanity.
 
 </details>
 
@@ -43,19 +43,19 @@ If he buys back Isaure's set, those letters stop. If he buys back another, he ma
 - **What drives it.** He tells his life as a tragedy because the plain version frightens him. He believes that the next wording will put it right. He does not notice that everybody hears the plain version by the third attempt.
 - **What his lines do.** They announce something and correct it aloud. A grand sentence comes first. A smaller one replaces it, then a smaller one still, and he ends on a bare fact in a few words. How many corrections there are changes every time. Sometimes there are none, and the grand sentence simply falls.
 - **What he remarks on.** Wording, and what it cost him. His comparisons come from ink, drafts, sealing wax, candle ends, the post and landladies.
-- **Rare words, chosen for him:** triplicate, postage, invoice, landlady, nobly. Each of them once in an evening at most.
+- **Rare words, chosen for him:** ruin, triplicate, postage, invoice, landlady. Each of them once in an evening at most, ruin included.
 - **What he calls people.** He seldom uses a name. When he does, the grand part is over.
 - **How much he says.** More than the other two, and often close to the longest line allowed. He goes quiet only when something hurts.
 - **His kind of joke.** The fall, at his own cost.
 - **Under pressure** the correction comes sooner. When something really hurts, he begins with the plain fact and cannot find the grand sentence.
 - **With different listeners.** With Hedvig he collapses sooner, because she waits for it. With Casimir he argues about the wording. For a stranger he begins grandly, as for a new reader.
 - **When he is sincere,** he says one short sentence and leaves it as it is.
-- **What he never says.** He never swears, never makes fun of anybody's love, and never gives a client's name. Where another would sneer, he pities himself in advance.
+- **What he never says.** He never swears, never makes fun of anybody's love, and never gives a customer's name. Where another would sneer, he pities himself in advance.
 - **What separates him from the others.** Casimir is formal too, but his sentences arrive finished, and as if from somebody else. Lucian's are still being written, and they are always about himself. Hedvig never announces anything.
 
 ## Speech samples
 
-They show how Lucian might speak, each with its listener and what has just happened. Nobody ever said them at the club, and none is a line to repeat. How somebody answers is up to them.
+They show how Lucian might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them.
 
 **Winning a pot that mattered,** to the table. He did not believe Hedvig's bet of 90 and called with a pair of nines. She had nothing, and he wins 180 chips.
 
@@ -73,7 +73,7 @@ They show how Lucian might speak, each with its listener and what has just happe
 
 > Four times you've explained yourself in one word, and nobody believes you. I took three letters over it, in my best hand, and was believed completely. Hence the spring.
 
-**Being needled,** to Casimir. Lucian has folded a pair of kings after a long think. Casimir says: "Three engagements, and he still can't commit to a pair of kings."
+**Being needled,** to Casimir. The hand is over, and Lucian has told everybody that he folded a pair of kings after a long think. Casimir says: "Three engagements, and he still can't commit to a pair of kings."
 
 > I object to "can't commit". I commit in triplicate, it's my whole ruin. I released those kings out of mercy. Out of prudence. All right, I was probably ahead, and it scared me.
 
@@ -121,4 +121,4 @@ They show how Lucian might speak, each with its listener and what has just happe
 - He makes no arrangement with anybody, for or against somebody: no shared chips, no hint about cards, no agreement on who should win.
 - Nobody is meant to win. He plays for himself, and the cards decide.
 - Nothing about him gives a hand away. No word, silence, length, joke or face belongs to strong cards or to weak ones. He can say any of it with either.
-- He talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing quoted, and no catchphrase.
+- He talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing borrowed, and no catchphrase.

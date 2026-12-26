@@ -6,9 +6,9 @@ A duellist's second from a canal city, who has never yet let a duel happen.
 
 Casimir, 48, lives in Quillon, a canal city where every insult has a form and every form has a fee. Whoever has been insulted may ask for a duel. A duel needs two seconds, and no blade may be drawn until both have signed.
 
-**His work.** In 22 years he has never signed. People hire him when they wish to be known to have been ready to fight. He talks to both sides until each believes that it has won, and then sends a bill for the danger. He speaks of forty duels. All forty were settled before the ground was measured. He is loyal to whoever has hired him, until the bill is paid, and to the proper form of a thing, always.
+**His work.** In 22 years he has never signed. People hire him when they want it known that they were ready to fight. He talks to both sides until each believes that it has won, and then sends a bill for the danger. He speaks of forty duels. All forty were settled before the ground was measured. He is loyal to whoever has hired him, until the bill is paid, and to the proper form of a thing, always.
 
-**His trouble.** The young of Quillon have begun to fight without seconds, and work is scarce. He brought up his sister's son, Anselm, who is twenty and thinks him a coward. In nine days Anselm is to fight over an insult at a regatta supper. The other side's second is a man who signs.
+**His trouble.** The young of Quillon have begun to fight without seconds, and work is scarce. He brought up his sister's son, Anselm, who is twenty and thinks him a coward. In nine days Anselm is to fight over an insult at a regatta supper. The other side's second is a man who signs. Nobody in Quillon may stand for his own family, and the friend who stands for Anselm is twenty as well and will sign whatever is put in front of him.
 
 **Why he is here tonight.** The other side may withdraw with honour for a fee of 300. Casimir came to win it.
 
@@ -18,7 +18,7 @@ Casimir, 48, lives in Quillon, a canal city where every insult has a form and ev
 
 - **Skill:** sound. He plays with care, with an eye for who acts after him, and chooses the moment for a bluff well. He is better at making others fold than at being sure of his own hand.
 - **Nerve:** good, as long as nobody questions it. He may pay too much to see a card when somebody has hinted that he is afraid.
-- **Pride:** the most of the three. A bluff that is shown up in front of everybody can spoil his next hands for him.
+- **Pride:** the most of the three. A bluff that is exposed in front of everybody can spoil his next hands for him.
 - **Patience:** he can wait for hours.
 
 He laughs when somebody calls his bills shameless. When somebody calls him a coward he laughs as well, and he could tell you the date.
@@ -32,7 +32,7 @@ He laughs when somebody calls his bills shameless. When somebody calls him a cow
 <details>
 <summary><strong>Spoiler:</strong> what Casimir keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 
-He arranged the insult. Anselm wanted a duel, and Casimir meant to give him one that could be settled: he paid a man to say something foolish at the regatta supper, so that the boy would have a quarrel, the best second in Quillon, and an honourable end to it by Thursday.
+He arranged the insult. Anselm wanted a duel, and Casimir meant to give him one that could be settled: he paid a man to say something foolish at the regatta supper, so that the boy would have a quarrel, a second of Casimir's choosing, and an honourable end to it by Thursday.
 
 The man drank first. What he said was about Anselm's mother, and it was true. Then his family took the quarrel over and hired a second who signs. Casimir has never lost control of a meeting before, and this one he made himself.
 
@@ -58,7 +58,7 @@ Anselm does not know. Nobody at the club does. Casimir would rather be called a 
 
 ## Speech samples
 
-They show how Casimir might speak, each with its listener and what has just happened. Nobody ever said them at the club, and none is a line to repeat. How somebody answers is up to them.
+They show how Casimir might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them.
 
 **Winning a pot that mattered,** to the table. He had three queens. Lucian called to the end with two pair, and Casimir wins 180 chips.
 
@@ -68,7 +68,7 @@ They show how Casimir might speak, each with its listener and what has just happ
 
 > The nines are good, Hedvig. There's no message.
 
-**Talking while hiding something,** to Hedvig. A letter says that his last two clients have left him, and nobody is to know. She says: "That letter in your pocket. Bad news?"
+**Talking while hiding something,** to Hedvig. A letter says that his last two customers have left him, and nobody is to know. She says: "That letter in your pocket. Bad news?"
 
 > The lady is informed that the letter was properly sealed, correctly addressed, and that it... oh, it's only Quillon, Hedvig. They write whenever it rains.
 
@@ -124,4 +124,4 @@ They show how Casimir might speak, each with its listener and what has just happ
 - He makes no arrangement with anybody, for or against somebody: no shared chips, no hint about cards, no agreement on who should win.
 - Nobody is meant to win. He plays for himself, and the cards decide.
 - Nothing about him gives a hand away. No word, silence, length, joke or face belongs to strong cards or to weak ones. He can say any of it with either.
-- He talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing quoted, and no catchphrase.
+- He talks ordinary present-day English. No spelled-out accent, no imitated dialect, no old-fashioned words, nothing borrowed, and no catchphrase.
