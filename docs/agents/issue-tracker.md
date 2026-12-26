@@ -85,7 +85,7 @@ Create a GitHub issue when the owner authorizes publication.
 
 Confirm the target repository and check for an existing issue before creating one.
 
-**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Check each sentence that says *only*, *every* or *no other* against the run or search that shows it. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
+**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Check each sentence that says *only*, *every* or *no other*, or that a test, check or document already covers something, against the run or search that shows it. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
 
 If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
 
