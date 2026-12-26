@@ -30,13 +30,13 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 3. Create the integration branch from the verified base. When draft publication is authorized, open a draft PR after the first merge in step 5. Link the spec and tickets with plain references.
 
-4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Tell it to follow the [implementer brief](IMPLEMENTER-BRIEF.md), and name its ticket, spec, worktree, integration branch and notes folder. The step is done when it reports the exact verified commit.
+4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Tell it to follow the [implementer brief](IMPLEMENTER-BRIEF.md), and name its ticket, spec, worktree, integration branch and notes folder. The step is done when it reports the exact verified commit. A notice that it stopped while a command of its own still runs is no report: it waits, and the end of that command wakes it.
 
 5. Once an **implementer subagent** completes, confirm the integration worktree is clean and its expected tip is current. If the verified ticket commit contains that tip, the coordinating agent can use `git merge --ff-only <verified-ticket-commit>` and recheck the integrated result. Otherwise, use an approved **merger subagent** to integrate the diverged branches, resolve any conflicts and verify the resulting revision before advancing.
 
 6. Recheck [each dependency on the integrated revision](../../../docs/agents/issue-tracker.md#which-tickets-can-start) and start newly unblocked work within scope. If work is blocked, report the remaining dependency and preserve the integration branch.
 
-7. Bring an open PR's body up to date, with a gap for the results of the final checks. Review it and the integrated changes against repository standards and the spec in parallel, following the [review criteria](../code-review/SKILL.md). If fixes are needed, have one fresh **implementer subagent** address confirmed in-scope findings. Verify the final revision.
+7. Bring an open PR's body up to date, with a gap for the results of the final checks. Review it and the integrated changes against repository standards and the spec in parallel, following the [review criteria](../code-review/SKILL.md). If fixes are needed, have one fresh **implementer subagent** address confirmed in-scope findings. Verify the final revision, with the long checks when the review criteria call for them.
 
 8. For an authorized PR, update its body and review evidence, have the final text read again as the review criteria say, reconcile closing references per the tracker guide and mark it ready when review passes. Complete any authorized merge and pull. Report the status of the whole spec, including any outstanding owner acceptance, even when delivery stops locally.
 
