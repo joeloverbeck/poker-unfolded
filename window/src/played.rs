@@ -155,13 +155,6 @@ impl Played {
         assert_eq!(self.table().amount, "2");
     }
 
-    /// The same hand from its start, as Play again deals it, with the pointer in the corner.
-    pub fn deal_again(&mut self) {
-        self.app.world_mut().resource_mut::<Table>().play_again();
-        self.move_to(Vec2::ONE);
-        self.next();
-    }
-
     // ---- What comes in the next frame ----
 
     /// The pointer moves to the middle of what `is` finds, unless it is there already.
@@ -365,11 +358,6 @@ impl Played {
         edits.into_iter().for_each(|edit| text.queue_edit(edit));
         let mut focus = world.resource_mut::<InputFocus>();
         focus.set(field, FocusCause::Pressed);
-    }
-
-    /// Leaves the keyboard with no field.
-    pub fn leave_the_field(&mut self) {
-        self.app.world_mut().resource_mut::<InputFocus>().clear();
     }
 
     /// A click on this action, which has to be taken.
