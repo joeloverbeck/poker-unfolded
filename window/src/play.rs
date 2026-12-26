@@ -1,25 +1,27 @@
 //! What the owner can do at the window, and what they have on show. The staged hand or the running
 //! evening, and the game behind both, decide what follows.
 //!
-//! After a hand of an evening the owner goes from the table to the sheet and back as they like,
-//! while the members see to their chips. The next hand brings them to the table.
+//! Before an evening comes the hall. From there the owner sits down, or plays the practice hand and
+//! comes back. After a hand they go from the table to the sheet and back as they like, while the
+//! members see to their chips. The next hand brings them to the table.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use poker_files::EveningOn;
 use poker_unfolded::{
     Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal,
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
+use running_evening::{Arrival, RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
-use crate::scrolling::LongText;
-
 use crate::report::Control;
+use crate::scrolling::LongText;
+use crate::tonight::{Door, InTheHall, MEMBERS, Page, Tonight, WayOut};
 
 /// Deals the staged hand afresh, from the opening stacks and blinds.
 pub type Deal = Arc<dyn Fn() -> StagedHand + Send + Sync>;
@@ -56,6 +58,8 @@ enum Play {
 /// Where the owner is in an evening.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stands {
+    /// In the club's hall, before they sit down.
+    InTheHall,
     /// At the table, where hands are played and end.
     AtTheTable,
     /// At the sheet, which opens once a hand is over.
@@ -69,6 +73,10 @@ enum Stands {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scene {
     stands: Stands,
+    /// Whether an evening can begin in the hall, and how often the owner was told there that
+    /// something went wrong. After that the same button does more than before.
+    hall: Option<(bool, u32)>,
+    arriving: bool,
     asks_to_end: bool,
     ended: bool,
     hand: u32,
@@ -78,7 +86,12 @@ pub struct Scene {
 /// The hand on show and everything the owner has set beside it.
 #[derive(Resource)]
 pub struct Table {
+    /// In the hall it is the practice hand, which lies ready.
     play: Play,
+    /// The hall, while the owner is there or plays the practice hand.
+    hall: Option<Box<InTheHall>>,
+    /// Holds the turn for an evening that has begun in the hall, until it ends.
+    on: Option<EveningOn>,
     /// Which try at the hand this is, counted from 0. Playing again starts the next.
     pub tries: u32,
     /// An earlier moment on show instead of the live one, read-only.
@@ -126,6 +139,11 @@ pub struct Reading {
     /// one of its sentences at the table. Any others are at their top.
     whole_line: (Shown, f32),
     one_sentence: (Shown, f32),
+    /// How far a member's introduction is scrolled, and what leaves this computer.
+    introduction: f32,
+    leaves: f32,
+    /// The same for why somebody is unable to come.
+    absence: f32,
 }
 
 impl Reading {
@@ -141,6 +159,9 @@ impl Reading {
         sentence: (0, 0),
         whole_line: (Shown::NOTHING, 0.0),
         one_sentence: (Shown::NOTHING, 0.0),
+        introduction: 0.0,
+        leaves: 0.0,
+        absence: 0.0,
     };
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -150,6 +171,9 @@ impl Reading {
             LongText::Result => self.result,
             LongText::Talk => self.talk,
             LongText::TalkOnTheSheet => self.talk_on_the_sheet,
+            LongText::Introduction => self.introduction,
+            LongText::Leaves => self.leaves,
+            LongText::Absence => self.absence,
             LongText::Line(shown) => {
                 let (scrolled, place) = match shown.sentence {
                     None => self.whole_line,
@@ -167,6 +191,9 @@ impl Reading {
             LongText::Result => &mut self.result,
             LongText::Talk => &mut self.talk,
             LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
+            LongText::Introduction => &mut self.introduction,
+            LongText::Leaves => &mut self.leaves,
+            LongText::Absence => &mut self.absence,
             LongText::Line(shown) => {
                 let line = match shown.sentence {
                     None => &mut self.whole_line,
@@ -204,6 +231,17 @@ pub const THE_END: f32 = 100_000.0;
 /// so a press that comes late answers no other decision.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
+    // In the hall.
+    /// Opens a page of the sheet.
+    Open(Page),
+    /// Calls a member once more who is unable to come. The table has it too, while they arrive.
+    CallAgain(Seat),
+    SitDown,
+    PracticeHand,
+    /// Closes the window from the hall.
+    NotTonight,
+    /// Goes from the practice hand to the hall.
+    ToTheHall,
     /// Shows the next public moment.
     Continue,
     /// Submits an action.
@@ -323,10 +361,22 @@ impl Table {
         Self::showing(help, Play::Evening(Box::new(underway)))
     }
 
+    /// The hall, with the practice hand behind it.
+    pub fn in_the_hall(tonight: Tonight) -> Self {
+        let (hall, practice) = InTheHall::enter(tonight);
+        Table {
+            hall: Some(Box::new(hall)),
+            stands: Stands::InTheHall,
+            ..Self::with(practice)
+        }
+    }
+
     fn showing(help: Help, play: Play) -> Self {
         Table {
             help,
             play,
+            hall: None,
+            on: None,
             tries: 0,
             looking_back: None,
             reading_now: None,
@@ -343,11 +393,40 @@ impl Table {
         }
     }
 
-    /// Whether the table itself is out of reach: paused, covered by Help or by the question
-    /// before the end, or showing an earlier moment. Then nothing goes on, nothing is placed, and
-    /// no sentence is read.
+    /// Whether the table itself is out of reach: behind the hall, paused, covered by Help or by the
+    /// question before the end, or showing an earlier moment. Then nothing goes on, nothing is
+    /// placed, and no sentence is read.
     pub fn frozen(&self) -> bool {
-        self.paused || self.help_open || self.asks_to_end || self.looking_back.is_some()
+        let covered = self.paused || self.help_open || self.asks_to_end;
+        covered || self.hall().is_some() || self.looking_back.is_some()
+    }
+
+    /// The hall, while the owner is there.
+    pub fn hall(&self) -> Option<&InTheHall> {
+        let there = self.stands == Stands::InTheHall;
+        self.hall.as_deref().filter(|_| there)
+    }
+
+    /// The same to write on the owner's page, and for a window that comes back to the front.
+    pub fn hall_mut(&mut self) -> Option<&mut InTheHall> {
+        let there = self.stands == Stands::InTheHall;
+        self.hall.as_deref_mut().filter(|_| there)
+    }
+
+    /// Whether the hand at the table is played for practice, and leads back to the hall.
+    pub fn practises(&self) -> bool {
+        self.hall.is_some() && self.hall().is_none()
+    }
+
+    /// How far this member has come, while the first hand is still to be dealt.
+    pub fn arrival(&self, seat: Seat) -> Option<Arrival> {
+        let evening = self.evening().filter(|it| it.is_arriving())?;
+        MEMBERS.contains(&seat).then(|| evening.arrival(seat))
+    }
+
+    /// Whether the owner sits at the table and the first hand is still to be dealt.
+    pub fn is_arriving(&self) -> bool {
+        self.evening().is_some_and(RunningEvening::is_arriving)
     }
 
     /// Whether the sheet is on show instead of the table.
@@ -368,6 +447,8 @@ impl Table {
     pub fn scene(&self) -> Scene {
         Scene {
             stands: self.stands,
+            hall: self.hall().map(|it| (*it.door() == Door::Open, it.told)),
+            arriving: self.is_arriving(),
             asks_to_end: self.asks_to_end,
             ended: self.has_ended(),
             hand: self.live_view().moment.hand,
@@ -409,9 +490,14 @@ impl Table {
         }
     }
 
-    /// Lets the evening run on up to `now`, unless the table is out of reach. Says whether
-    /// that changed anything on show.
+    /// Lets the members arrive and the evening run on up to `now`, unless the table is out of
+    /// reach. Says whether that changed anything on show.
     pub fn pass(&mut self, now: Duration) -> bool {
+        if let Some(hall) = &mut self.hall {
+            // They go on arriving while the owner practises.
+            let changed = hall.pass(now);
+            return changed && self.hall().is_some();
+        }
         let frozen = self.frozen();
         let Play::Evening(it) = &mut self.play else {
             return false;
@@ -422,7 +508,9 @@ impl Table {
             let unread = evening.unread().map(|line| line.number);
             let looks = (evening.looks_for_words(), evening.looks_for_an_answer());
             let talk = (evening.said().len(), unread, looks);
-            (evening.view().moment, waits_for, over, talk)
+            let come = MEMBERS.map(|seat| evening.arrival(seat));
+            let come = (evening.is_arriving(), come);
+            (evening.view().moment, waits_for, over, talk, come)
         };
         let before = shows(&it.evening);
         it.evening.hold(frozen);
@@ -433,15 +521,19 @@ impl Table {
         } else if after.0 != before.0 {
             self.came_on_show();
         }
+        if self.has_ended() {
+            self.on = None;
+        }
         // What only the table shows is drawn once it is in reach again.
         after != before && !frozen
     }
 
     /// When the evening goes on by itself, if nothing else happens before.
     pub fn due(&self) -> Option<Duration> {
-        match &self.play {
-            Play::Staged { .. } => None,
-            Play::Evening(it) => it.evening.due(&*it.seats),
+        match (&self.play, &self.hall) {
+            (_, Some(hall)) => hall.due(),
+            (Play::Staged { .. }, None) => None,
+            (Play::Evening(it), None) => it.evening.due(&*it.seats),
         }
     }
 
@@ -479,9 +571,10 @@ impl Table {
         matches!(waits_for, Some(WaitsFor::Reading | WaitsFor::Words(_)))
     }
 
-    /// The name of everybody who sat down, also of whoever has left since.
+    /// The name of everybody who sat down, also of whoever has left since. The owner is "You" here,
+    /// whatever the members call them.
     pub fn names(&self) -> BTreeMap<Seat, String> {
-        match self.evening() {
+        let mut names: BTreeMap<Seat, String> = match self.evening() {
             Some(evening) => {
                 let standings = evening.standings().into_iter();
                 standings.map(|(seat, it)| (seat, it.name)).collect()
@@ -490,7 +583,9 @@ impl Table {
                 let members = self.view().members.iter();
                 members.map(|(&seat, it)| (seat, it.name.clone())).collect()
             }
-        }
+        };
+        names.insert(YOU, "You".to_owned());
+        names
     }
 
     /// What stands on show of the line that waits to be read: at the table one sentence after
@@ -619,12 +714,17 @@ impl Table {
     }
 
     /// Closes the window for an owner who asks for it, as by its title bar. An evening ends for
-    /// everyone with that, so they are asked first.
+    /// everyone with that, so they are asked first. In the hall none has begun.
     pub fn close(&mut self) {
         match self.runs_by_itself() && !self.has_ended() {
             true => self.asks_to_end = true,
-            false => self.left = true,
+            false => self.left = self.goes(WayOut::Close),
         }
+    }
+
+    /// Whether the owner can go this way, which they can from everywhere but the hall.
+    fn goes(&mut self, way: WayOut) -> bool {
+        self.hall_mut().is_none_or(|hall| hall.go(way))
     }
 
     /// A decision on show, in this try.
@@ -729,6 +829,24 @@ impl Table {
     }
 
     pub fn press(&mut self, press: Press) {
+        if let Some(hall) = self.hall_mut() {
+            match press {
+                Press::Open(page) if page != hall.page => {
+                    hall.page = page;
+                    self.reading.introduction = 0.0;
+                    self.reading.absence = 0.0;
+                }
+                Press::CallAgain(seat) => hall.call_again(seat),
+                Press::SitDown => self.sit_down(),
+                Press::PracticeHand if self.goes(WayOut::Practice) => {
+                    self.deal_afresh(Stands::AtTheTable);
+                }
+                Press::NotTonight => self.left = self.goes(WayOut::NotTonight),
+                // Nothing at the table is in reach from here.
+                _ => {}
+            }
+            return;
+        }
         if self.asks_to_end {
             match press {
                 Press::EndIt => self.end(),
@@ -807,7 +925,10 @@ impl Table {
                 self.help = Help::of(self.view());
             }
             Press::LeaveAfter { hand }
-                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>
+                if self.next_live() != Next::HandOver
+                    && self.live_view().moment.hand == hand
+                    && !self.is_arriving()
+                    && !self.practises() =>
             {
                 match &mut self.play {
                     Play::Staged { .. } => self.leaving = !self.leaving,
@@ -815,6 +936,17 @@ impl Table {
                         let leaving = !it.evening.is_leaving();
                         it.evening.leave_after(hand, leaving);
                     }
+                }
+            }
+            Press::ToTheHall if self.practises() => {
+                self.deal_afresh(Stands::InTheHall);
+                if let Some(hall) = self.hall_mut() {
+                    hall.look_again();
+                }
+            }
+            Press::CallAgain(seat) => {
+                if let Play::Evening(it) = &mut self.play {
+                    it.evening.call_again(seat);
                 }
             }
             Press::Leave if self.hand_is_over() => self.close(),
@@ -840,7 +972,12 @@ impl Table {
             }
             Press::AskToEnd => self.asks_to_end = self.runs_by_itself() && !self.has_ended(),
             // A press that comes late finds nothing to do.
-            Press::LeaveAfter { .. }
+            Press::Open(_)
+            | Press::SitDown
+            | Press::PracticeHand
+            | Press::NotTonight
+            | Press::ToTheHall
+            | Press::LeaveAfter { .. }
             | Press::Leave
             | Press::PlayAgain
             | Press::ToTheTable { .. }
@@ -871,14 +1008,40 @@ impl Table {
 
     /// The same hand dealt afresh, with nothing carried over from this try.
     pub fn play_again(&mut self) {
+        self.deal_afresh(Stands::AtTheTable);
+    }
+
+    /// The staged hand dealt afresh, for an owner who now stands here. The hall stays as it is.
+    fn deal_afresh(&mut self, stands: Stands) {
         let Play::Staged { deal, .. } = &self.play else {
             return;
         };
-        let tries = self.tries + 1;
         *self = Table {
-            tries,
+            tries: self.tries + 1,
+            hall: self.hall.take(),
+            stands,
             ..Table::with(deal.clone())
         };
+    }
+
+    /// Goes from the hall to the table with what the owner has written of themselves. Nothing is
+    /// dealt there before all the members have come.
+    fn sit_down(&mut self) {
+        let Some(mut hall) = self.hall.take() else {
+            return;
+        };
+        let ready = hall.can_sit_down() && hall.go(WayOut::SitDown);
+        let Some(seeds) = ready.then(|| hall.first_seeds()).flatten() else {
+            self.hall = Some(hall);
+            return;
+        };
+        if let Some((underway, on)) = hall.sit_down(seeds) {
+            *self = Table {
+                tries: self.tries + 1,
+                on: Some(on),
+                ..Table::at(underway)
+            };
+        }
     }
 
     /// Deals the next hand, or has it wait for whoever still decides something.
@@ -917,6 +1080,7 @@ impl Table {
         if let Play::Evening(it) = &mut self.play {
             it.evening.end();
         }
+        self.on = None;
         self.asks_to_end = false;
         self.paused = false;
         self.help_open = false;

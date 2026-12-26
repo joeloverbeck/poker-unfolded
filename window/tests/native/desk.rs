@@ -38,6 +38,9 @@ const AGAIN: Duration = Duration::from_millis(500);
 /// than that, and a test is not.
 pub const NEW_SCENE: Duration = Duration::from_millis(450);
 
+/// Says where programs keep the user's data.
+const DATA: &str = "XDG_DATA_HOME";
+
 /// By how many pixels the window is narrower and taller at first. The display has room for that. It
 /// has to be more than the driver adds to the rows of a picture, which it rounds up: a window 3064
 /// wide had pictures 3072 wide.
@@ -254,7 +257,16 @@ impl Screen {
         // Help's column scrolls too, and so do why the pots went where they did and how the hand
         // came out. Only a line that an edge cuts is spared, as what is cut is reported by its
         // visible part, so every whole line there is still checked.
-        let columns = ["your hand in help", "settled", "result"].map(|it| self.control(it));
+        // The texts of the hall scroll in the same way.
+        let columns = [
+            "your hand in help",
+            "settled",
+            "result",
+            "introduction",
+            "what leaves",
+            "absence",
+        ];
+        let columns = columns.map(|it| self.control(it));
         let cut = |line: &Shown| {
             columns.iter().flatten().any(|it| {
                 let (top, foot) = (line.area.y, line.area.y + line.area.height);
@@ -475,6 +487,18 @@ impl Desk {
         Desk::with(program, journey, size)
     }
 
+    /// The same, where the club keeps its files in the folder of another window.
+    pub fn open_beside(other: &Desk, table: &str, journey: &'static str) -> Self {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_other-tables"));
+        program.arg(table).env(DATA, other.kept_in());
+        Desk::with(program, journey, other.size)
+    }
+
+    /// Where the club keeps the owner's files, in this test.
+    pub fn kept_in(&self) -> PathBuf {
+        self.folder.join("data")
+    }
+
     /// Opens the evening with scripted members, a program of a package of its own. Cargo builds
     /// only the programs of this package for the test, so `scripts/check-window` has built that
     /// one beside them.
@@ -503,6 +527,10 @@ impl Desk {
         let folder = std::env::temp_dir().join(folder);
         std::fs::create_dir_all(&folder).expect("a folder for the report");
         let log = std::fs::File::create(folder.join("log")).expect("a file for the log");
+        // The owner's own files are never read or written by a test.
+        if !program.get_envs().any(|(name, _)| name == DATA) {
+            program.env(DATA, folder.join("data"));
+        }
         let program = program
             .current_dir(&folder)
             .args(["--report", "report"])
@@ -579,20 +607,11 @@ impl Desk {
         });
     }
 
-    /// Waits until the window draws nothing more, and says how many pictures have come by then. The
-    /// last one can come twice: the window draws once more when it sets how long it sleeps.
-    pub fn asleep(&mut self) -> u32 {
-        let started = Instant::now();
-        let mut pictures = self.arrived();
-        loop {
-            std::thread::sleep(Duration::from_millis(300));
-            let now = self.arrived();
-            if now == pictures {
-                return now;
-            }
-            assert!(started.elapsed() < Duration::from_secs(5), "it draws on");
-            pictures = now;
-        }
+    /// How many pictures have come once the window has drawn all that it is to draw. Until
+    /// something is due or happens, no other may follow.
+    pub fn asleep(&self) -> u32 {
+        self.drawn_by_now();
+        self.arrived()
     }
 
     /// How many pictures of its size have reached the server by now.
@@ -1190,6 +1209,13 @@ impl Desk {
         let display = &self.display;
         let sent = display.send_event(false, self.window, EventMask::NO_EVENT, message);
         sent.expect("the display").check().expect("the message");
+    }
+
+    /// Ends the program from outside, as a crash or the machine would.
+    pub fn kill(&mut self) {
+        let program = self.program.get_mut();
+        program.kill().expect("it can be ended");
+        program.wait().expect("it has ended");
     }
 
     /// Closes the window by its title bar where nothing is asked any more.

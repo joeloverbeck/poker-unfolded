@@ -223,9 +223,9 @@ printf '\n[dev-dependencies.staged-hand]\npath = "staged-hand"\n' >> "$checkout/
 expect_check 'game that depends on the staged hand' 1 'the game reaches staged-hand, which draws, plays or connects'
 git -C "$checkout" checkout --quiet -- Cargo.toml Cargo.lock
 
-# The window's sentences and the staged hand must not come to need Bevy, to be built or to be
-# tested: that is what lets the hosted job test them. It has not fetched Bevy, so an empty package
-# of that name stands in.
+# The window's sentences, the staged hand and the owner's files must not come to need Bevy, to be
+# built or to be tested: that is what lets the hosted job test them. It has not fetched Bevy, so an
+# empty package of that name stands in.
 mkdir -p -- "$checkout/bevy/src"
 printf '[package]\nname = "bevy"\nversion = "0.0.0"\nedition = "2024"\n' > "$checkout/bevy/Cargo.toml"
 printf '//! Nothing.\n' > "$checkout/bevy/src/lib.rs"
@@ -246,6 +246,11 @@ printf '\n[dev-dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/scripted-me
 expect_check 'scripted members with Bevy in their dev-dependencies' 1 \
     'the scripted members are built or tested from more than the running evening'
 git -C "$checkout" checkout --quiet -- scripted-members/Cargo.toml Cargo.lock
+printf '\n[dependencies.bevy]\npath = "../bevy"\n' >> "$checkout/files/Cargo.toml"
+(cd -- "$checkout" && cargo tree --offline --package poker-files > /dev/null 2>&1)
+expect_check 'files of the owner with Bevy in their dependencies' 1 \
+    "the owner's files reach bevy, which draws, plays or connects"
+git -C "$checkout" checkout --quiet -- files/Cargo.toml Cargo.lock
 rm -r -- "${checkout:?}/bevy"
 
 # The owner's own program must not come to hold the scripted members.

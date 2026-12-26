@@ -4,6 +4,7 @@
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
+use bevy::text::EditableText;
 use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
@@ -196,6 +197,37 @@ impl Played {
         }
     }
 
+    /// The colour of this whole text, and of the box that it stands in.
+    pub fn colours_of(&mut self, words: &str) -> (Color, Option<Color>) {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &TextColor, &ChildOf)>();
+        let text = texts.iter(world).find(|(text, ..)| text.0 == words);
+        let (_, ink, parent) = text.expect("the words");
+        let fill = world.get::<BackgroundColor>(parent.0).map(|it| it.0);
+        (ink.0, fill)
+    }
+
+    /// How wide this text is, wherever it stands, from the smallest on.
+    pub fn widths_of(&mut self, words: &str) -> Vec<f32> {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &ComputedNode)>();
+        let texts = texts.iter(world).filter(|(text, _)| text.0 == words);
+        let widths = texts.map(|(_, node)| node.size().x * node.inverse_scale_factor());
+        let mut widths: Vec<f32> = widths.collect();
+        widths.sort_by(f32::total_cmp);
+        widths
+    }
+
+    /// How strongly each picture of this member in the hall shows, 1 being the whole of it.
+    pub fn shows_in_the_hall(&mut self, seat: Seat) -> Vec<f32> {
+        let world = self.app.world_mut();
+        let face = world.resource::<Art>().portrait_in_the_hall(seat);
+        let mut images = world.query::<&ImageNode>();
+        let faces = images.iter(world);
+        let faces = faces.filter(|it| Some(&it.image) == face.as_ref());
+        faces.map(|it| it.color.alpha()).collect()
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
@@ -242,6 +274,15 @@ impl Played {
             phase: TouchPhase::Moved,
         }));
         self.next();
+    }
+
+    /// How far the words in a field are scrolled, in the still's pixels.
+    pub fn scrolled_in(&mut self, field: &str) -> f32 {
+        let world = self.app.world_mut();
+        let mut fields = world.query::<(&Control, &EditableText, &ComputedNode)>();
+        let mut fields = fields.iter(world);
+        let (_, text, node) = fields.find(|it| it.0.0 == field).expect("the field");
+        (text.viewport.offset.y * node.inverse_scale_factor()).round()
     }
 
     /// How far a column on show is scrolled. Bevy gives every box a scroll place, which stays zero

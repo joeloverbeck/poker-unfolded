@@ -295,6 +295,7 @@ fn a_line_that_comes_while_the_evening_is_held_waits_unseen() {
 fn questions(seats: &Scripted) -> Vec<(Seat, &'static str)> {
     let asked = seats.asked.iter().map(|question| {
         let what = match question.asks {
+            Asks::TakeSeat => "take a seat",
             Asks::Decide(_) => "decide",
             Asks::Speak => "speak",
             Asks::BuyInOrLeave { .. } => "buy in",

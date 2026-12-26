@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use poker_unfolded::{Action, Seat};
+use poker_unfolded::{Action, Moment, Seat};
 use running_evening::{Asks, Expression, Line, Question, Reply, Said, To};
 
 use Expression::{
@@ -19,9 +19,17 @@ const OWNER: Seat = Seat::A;
 /// Words and the face that goes with them. `{}` stands for the name of whoever they are said to.
 type Written = (&'static str, Expression);
 
+/// Where an evening from the hall stands until its first hand is dealt.
+const BEFORE_THE_FIRST_HAND: Moment = Moment {
+    hand: 1,
+    position: 0,
+};
+
 /// One member's lines. They take the next one of a kind each time and begin again at the end. None
 /// describes the owner's face, breathing or mood, says anything of folded cards or gives advice.
 struct Lines {
+    /// To the owner, once they have both sat down and nothing is dealt.
+    greetings: [Written; 2],
     /// With an action that puts chips in.
     paying: [Written; 5],
     /// With a check or a fold.
@@ -41,6 +49,7 @@ struct Lines {
 /// When a line is said, and to whom.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
+    Greeting,
     Paying,
     HoldingBack,
     Needling,
@@ -52,7 +61,8 @@ enum Kind {
 
 impl Kind {
     /// The members count how far they are in each of these.
-    const ALL: [Kind; 7] = [
+    const ALL: [Kind; 8] = [
+        Kind::Greeting,
         Kind::Paying,
         Kind::HoldingBack,
         Kind::Needling,
@@ -66,6 +76,7 @@ impl Kind {
 impl Lines {
     fn of(&self, kind: Kind) -> &[Written] {
         match kind {
+            Kind::Greeting => &self.greetings,
             Kind::Paying => &self.paying,
             Kind::HoldingBack => &self.holding_back,
             Kind::Needling => &self.needling,
@@ -78,6 +89,10 @@ impl Lines {
 }
 
 const BRAM: Lines = Lines {
+    greetings: [
+        ("Evening, {}. Mind that chair, it has opinions.", Amused),
+        ("There you are, {}. I was about to drink your tea.", AtEase),
+    ],
     paying: [
         ("In for a penny. The pound can wait outside.", AtEase),
         (
@@ -166,6 +181,10 @@ const BRAM: Lines = Lines {
 };
 
 const CALLA: Lines = Lines {
+    greetings: [
+        ("{}. Good. Now it is an evening.", Sincere),
+        ("Sit, {}. The cards are cold, and so is the soup.", Smug),
+    ],
     paying: [
         ("I was told there'd be a contest.", Smug),
         ("Curiosity. It has cost me more than this.", AtEase),
@@ -239,6 +258,13 @@ const CALLA: Lines = Lines {
 };
 
 const DORN: Lines = Lines {
+    greetings: [
+        (
+            "The tram stood still for half an hour, {}. I walked.",
+            Annoyed,
+        ),
+        ("Evening, {}. Don't get up.", AtEase),
+    ],
     paying: [
         ("Fine.", Annoyed),
         ("Somebody has to keep this honest.", Sincere),
@@ -312,7 +338,8 @@ impl Default for Talk {
 }
 
 impl Talk {
-    /// What this member says as they answer, if anything. The two chances are numbers below 100:
+    /// What this member says as they answer, if anything. Nobody says anything as they take their
+    /// seat, and their turn comes after that. The two chances are numbers below 100:
     /// whether they speak, and to whom.
     pub fn line(&mut self, question: &Question, reply: Reply, chances: (u32, u32)) -> Option<Line> {
         let (whether, whom) = chances;
@@ -322,9 +349,11 @@ impl Talk {
             .iter()
             .rev()
             .find(|said| is_for(question, said));
+        let arriving = question.view.moment == BEFORE_THE_FIRST_HAND;
         let speaks = match (spoken_to, question.asks) {
             (Some(said), _) if said.by == OWNER => 95,
             (Some(_), _) => 70,
+            (None, Asks::Speak) if arriving => 90,
             (None, Asks::Speak) => 50,
             (None, _) => 25,
         };
@@ -338,6 +367,7 @@ impl Talk {
         let (kind, to) = match (spoken_to, question.asks, reply) {
             (Some(said), ..) if said.by == OWNER => (Kind::ReplyToYou, To::Member(OWNER)),
             (Some(said), ..) if others.contains(&said.by) => (Kind::Reply, To::Member(said.by)),
+            (_, Asks::Speak, _) if arriving => (Kind::Greeting, To::Member(OWNER)),
             (_, Asks::Speak | Asks::BuyInOrLeave { .. }, _) => (Kind::Afterwards, To::Table),
             _ if whom < 45 && !others.is_empty() => {
                 let other = others[whom as usize % others.len()];
@@ -386,7 +416,7 @@ fn is_for(question: &Question, said: &Said) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use running_evening::{LETTERS, LONGEST_LINE};
+    use running_evening::{LETTERS, LONGEST_LINE, LONGEST_NAME};
 
     /// Issue #88: "A line is at most 200 characters, in letters the window's typeface can draw,
     /// with no email address in it." One that is not would be refused together with its action.
@@ -397,7 +427,8 @@ mod tests {
         let all_of = |lines: Lines| Kind::ALL.map(|kind| lines.of(kind)).concat();
         let written = [BRAM, CALLA, DORN].map(all_of);
         for (words, _) in written.concat() {
-            let said = words.replace("{}", "Calla");
+            // The longest name that anybody can have.
+            let said = words.replace("{}", &"N".repeat(LONGEST_NAME));
             assert!(said.chars().count() <= LONGEST_LINE, "{said}");
             let drawn = |it: char| LETTERS.iter().any(|(from, to)| (*from..=*to).contains(&it));
             assert!(said.chars().all(drawn) && !said.contains('@'), "{said}");

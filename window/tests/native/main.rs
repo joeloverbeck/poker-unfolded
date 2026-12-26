@@ -1,6 +1,6 @@
-//! The real window on an X11 display, with real input: the owner plays the staged hand from the
-//! blinds to its end, along the worked line and away from it, and evenings that go on by
-//! themselves. `scripts/check-window` runs it.
+//! The real window on an X11 display, with real input: the owner walks through the club's
+//! hall and sits down, plays the staged hand from the blinds to its end, along the worked line and
+//! away from it, and evenings that go on by themselves. `scripts/check-window` runs it.
 //!
 //! Every journey opens a window on a display of its own and shares nothing with the others, so
 //! they run side by side. The ones that a player can take run at the size of the chosen still
@@ -20,6 +20,7 @@ mod desk;
 mod evening;
 mod evening_talk;
 mod finish;
+mod hall;
 mod refused;
 mod short_cases;
 mod talk;
@@ -30,7 +31,7 @@ use desk::{Desk, Screen};
 use image::RgbImage;
 
 /// Makes each journey at each of its sizes a test of its own. It starts at the staged hand, or
-/// at the table of `other_tables.rs` that it names.
+/// at the table or in the hall of `other_tables.rs` that it names.
 macro_rules! journeys {
     (@open $name:ident, $size:ident) => {
         super::desk::Desk::open($name, super::desk::$size)
@@ -86,6 +87,9 @@ fn place(desk: &mut Desk, screen: &Screen, button: &str, total: &str) -> Screen 
 }
 
 journeys! { at_the_stills_size, STILLS:
+    hall::the_owner_introduces_themselves_and_sits_down_early at "hall",
+    hall::practice_leads_back_and_not_tonight_goes_home at "hall",
+    hall::whoever_cannot_come_is_called_again at "hall-that-turns-dorn-away",
     evening_talk::lines_are_read_answered_and_played_through at "talking-evening",
     evening_talk::a_line_arrives_while_you_type at "talking-evening",
     evening_talk::talking_and_dealing_on_the_sheet at "evening-with-talk-after-hands",
@@ -114,6 +118,9 @@ journeys! { at_the_stills_size, STILLS:
 }
 
 journeys! { at_the_owners_size, OWNERS:
+    hall::the_owner_introduces_themselves_and_sits_down_early at "hall",
+    hall::practice_leads_back_and_not_tonight_goes_home at "hall",
+    hall::whoever_cannot_come_is_called_again at "hall-that-turns-dorn-away",
     evening_talk::lines_are_read_answered_and_played_through at "talking-evening",
     evening_talk::a_line_arrives_while_you_type at "talking-evening",
     evening_talk::talking_and_dealing_on_the_sheet at "evening-with-talk-after-hands",
@@ -142,7 +149,7 @@ journeys! { at_the_owners_size, OWNERS:
 }
 
 fn chosen(still: &str) -> RgbImage {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../art/rounds/01-table/");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../art/rounds/");
     let still = image::open(format!("{folder}{still}.png")).expect("the chosen still");
     still.to_rgb8()
 }

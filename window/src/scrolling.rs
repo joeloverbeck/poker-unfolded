@@ -18,7 +18,8 @@ use crate::report::Control;
 pub enum LongText {
     /// Help's left column.
     Help,
-    /// Why a pot went where it did, in the action area.
+    /// Why a pot went where it did, in the action area. Before the first hand it is why somebody is
+    /// unable to come, or that they have dozed off.
     Settled,
     /// How a hand or the evening came out, on the sheet.
     Result,
@@ -28,6 +29,12 @@ pub enum LongText {
     TalkOnTheSheet,
     /// What stands on show of a spoken line, while it waits to be read.
     Line(Shown),
+    /// A member's introduction, on their page in the hall.
+    Introduction,
+    /// What leaves this computer, in the hall.
+    Leaves,
+    /// Why a member is unable to come, on their page in the hall.
+    Absence,
 }
 
 impl LongText {
@@ -40,6 +47,9 @@ impl LongText {
             LongText::Talk => 38.0,
             LongText::TalkOnTheSheet => 60.0,
             LongText::Line(_) => 46.0,
+            LongText::Introduction => 58.0,
+            LongText::Leaves => 42.0,
+            LongText::Absence => 44.0,
         }
     }
 
@@ -77,6 +87,9 @@ impl LongText {
             LongText::Result => ["result", "result scrollbar"],
             LongText::Talk | LongText::TalkOnTheSheet => ["table talk", "talk scrollbar"],
             LongText::Line(_) => ["line", "line scrollbar"],
+            LongText::Introduction => ["introduction", "introduction scrollbar"],
+            LongText::Leaves => ["what leaves", "what leaves scrollbar"],
+            LongText::Absence => ["absence", "absence scrollbar"],
         }
     }
 }
@@ -88,11 +101,19 @@ pub struct Column {
     laid: Option<f32>,
 }
 
-/// The scrollbar beside a column.
+/// The scrollbar beside this column.
 #[derive(Component)]
-pub struct Bar(LongText);
+pub struct Bar(Entity);
 
 type Area = (f32, f32, f32, f32);
+
+/// What stands in a column keeps its height, and is not squeezed into what shows of it.
+pub fn whole() -> Node {
+    Node {
+        flex_shrink: 0.0,
+        ..default()
+    }
+}
 
 /// Draws a column of what `fill` puts in it, and its scrollbar.
 pub fn column(
@@ -119,8 +140,26 @@ pub fn column(
         ))
         .with_children(fill)
         .id();
-    let (x, y, width, height) = bar;
-    let [still, moves] = which.bar();
+    self::bar(
+        parent,
+        column,
+        bar,
+        which.thumb(),
+        which.bar(),
+        Control(bar_name),
+    );
+}
+
+/// Draws the scrollbar of a column: where it stands, the least height of the part that moves, the
+/// colours of what lies still and of what moves, and what a test calls it.
+pub fn bar(
+    parent: &mut Parent,
+    column: Entity,
+    (x, y, width, height): Area,
+    thumb: f32,
+    [still, moves]: [Color; 2],
+    name: Control,
+) {
     let rounded = BorderRadius::all(px(width / 2.0));
     let track = Node {
         border_radius: rounded,
@@ -130,9 +169,9 @@ pub fn column(
         .spawn((
             track,
             BackgroundColor(still),
-            Scrollbar::new(column, ControlOrientation::Vertical, which.thumb()),
-            Control(bar_name),
-            Bar(which),
+            Scrollbar::new(column, ControlOrientation::Vertical, thumb),
+            name,
+            Bar(column),
             Visibility::Hidden,
         ))
         .with_children(|track| {
@@ -219,13 +258,13 @@ fn scroll(
 /// Shows a scrollbar only while its column holds more than shows. It is known once the column
 /// is laid out, so the window is drawn once more when it changes.
 pub fn show_the_scrollbar(
-    columns: Query<(&ComputedNode, &Column)>,
+    columns: Query<&ComputedNode>,
     mut bars: Query<(&mut Visibility, &Bar)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     for (mut seen, bar) in &mut bars {
-        let column = columns.iter().find(|(_, column)| column.which == bar.0);
-        let more = column.is_some_and(|(node, _)| node.content_size().y > node.size().y + 1.0);
+        let column = columns.get(bar.0);
+        let more = column.is_ok_and(|node| node.content_size().y > node.size().y + 1.0);
         let wanted = match more {
             true => Visibility::Inherited,
             false => Visibility::Hidden,

@@ -65,6 +65,7 @@ pub fn veil(parent: &mut Parent, table: &Table) {
                     ));
                     let next = match table.at_the_sheet() {
                         true => "The next hand",
+                        false if table.is_arriving() => "The first hand",
                         false => "Your decision",
                     };
                     let text = format!(

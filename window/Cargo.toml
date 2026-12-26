@@ -13,6 +13,8 @@ default-run = "poker-window"
 poker-unfolded = { path = ".." }
 running-evening = { path = "../running-evening" }
 staged-hand = { path = "../staged-hand" }
+# The owner's introduction, and one evening at a time.
+poker-files = { path = "../files" }
 # The sentences, which are tested without the window.
 poker-words = { path = "../words" }
 # The family's Bevy, which every game holds at one version. The workspace's root manifest has
@@ -38,4 +40,6 @@ unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop"
 image = { version = "=0.25.10", default-features = false, features = ["png"] }
 # Reads which letters the typeface has, as Bevy's own text layout does.
 skrifa = { version = "=0.44.0", default-features = false }
+# A folder of its own for what the club keeps in each test.
+tempfile = "3"
 x11rb = { version = "=0.13.2", features = ["damage"] }

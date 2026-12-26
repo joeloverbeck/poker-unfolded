@@ -236,7 +236,7 @@ fn total(
     person(parent, art, index, who, &small, figures);
 }
 
-/// Whose row it is, and whether they have gone home.
+/// Whose row it is, by the name that the members call them, and whether they have gone home.
 #[derive(Clone, Copy)]
 struct Person<'a> {
     seat: Seat,
@@ -267,7 +267,8 @@ fn person<'a>(
         // Places inside the row count from inside its line.
         face(row, art, who, 14.0 - stroke, 12.0 - stroke);
         let x = 157.0 - stroke;
-        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), who.name);
+        let name = if who.seat == YOU { "You" } else { who.name };
+        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), name);
         words(row, x, 78.0 - stroke, set(30.0, 600, LILAC), small);
         for (right, it) in COLUMNS.into_iter().zip(figures) {
             let set = set(it.size, it.weight, ink(it.colour));
@@ -472,6 +473,8 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
     let body = set(34.0, 600, LILAC).line(48.0);
     if let Some(hand) = ending.unfinished {
         said.push((say::unfinished(hand), body));
+    } else if table.is_arriving() {
+        said.push(("No hand was dealt.".to_owned(), body));
     } else if ending.left.len() + 1 == ending.accounts.len() {
         said.push(("Everybody else has gone home.".to_owned(), body));
     }

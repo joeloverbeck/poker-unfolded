@@ -62,6 +62,19 @@ const MORE_LINES: u32 = 2;
 /// How many lines the members may say after a hand.
 const LINES_AFTER_A_HAND: u32 = 4;
 
+/// What the talk is part of. That decides how much of it there is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Part {
+    /// The hand being played.
+    #[default]
+    Hand,
+    /// The time in which everybody takes their seat. Whoever sat down keeps their chance until they
+    /// have had it. After that it goes on as in the hand being played.
+    Arriving,
+    /// The time after a hand, which has a most of its own.
+    AfterAHand,
+}
+
 /// Who may say something next, and how much more is said before play goes on.
 #[derive(Debug, Default)]
 pub(crate) struct Floor {
@@ -69,14 +82,20 @@ pub(crate) struct Floor {
     more: u32,
     /// Whoever has been spoken to and not been asked since. The first comes next.
     spoken_to: Vec<Seat>,
-    /// After a hand, whoever still has the chance that everybody gets, in their order.
+    /// After a hand and on arriving, whoever still has the chance that everybody gets, in their
+    /// order.
     chances: Vec<Seat>,
-    /// Whether this is the talk after a hand, which has a most of its own.
-    after_a_hand: bool,
+    part: Part,
 }
 
 impl Floor {
-    /// A member said something with their action, which begins an exchange.
+    /// Somebody has taken their seat, and gets their chance after whoever sat down before.
+    pub(crate) fn takes_a_seat(&mut self, seat: Seat) {
+        self.part = Part::Arriving;
+        self.chances.push(seat);
+    }
+
+    /// A member said something with their action or as they arrived, which begins an exchange.
     pub(crate) fn begins(&mut self, spoken_to: Option<Seat>) {
         self.more = MORE_LINES;
         self.wait(spoken_to);
@@ -86,26 +105,32 @@ impl Floor {
     pub(crate) fn opens_after_a_hand(&mut self, order: Vec<Seat>) {
         self.more = LINES_AFTER_A_HAND;
         self.chances = order;
-        self.after_a_hand = true;
+        self.part = Part::AfterAHand;
     }
 
     /// A member said something that follows from what was said before, or after the hand.
     pub(crate) fn follows(&mut self, spoken_to: Option<Seat>) {
         self.more = self.more.saturating_sub(1);
-        match self.more {
-            0 => self.closes(),
+        match (self.more, self.part) {
+            // Whoever has just sat down keeps the chance that they still have.
+            (0, Part::Arriving) => self.spoken_to.clear(),
+            (0, _) => self.closes(),
             _ => self.wait(spoken_to),
         }
     }
 
     /// The owner said something, which begins an exchange too, unless the talk after a hand still
     /// `goes_on`. Whoever may answer them comes first, and anybody spoken to before keeps their
-    /// chance.
+    /// chance. So does whoever has just sat down.
     pub(crate) fn owner_said(&mut self, answers: Seat, goes_on: bool) {
-        if !(self.after_a_hand && goes_on) {
-            self.more = MORE_LINES;
-            self.chances.clear();
-            self.after_a_hand = false;
+        match self.part {
+            Part::AfterAHand if goes_on => {}
+            Part::Arriving => self.more = MORE_LINES,
+            Part::Hand | Part::AfterAHand => {
+                self.more = MORE_LINES;
+                self.chances.clear();
+                self.part = Part::Hand;
+            }
         }
         self.spoken_to.retain(|seat| *seat != answers);
         self.spoken_to.insert(0, answers);
@@ -185,30 +210,38 @@ pub(crate) fn may_be_said(words: &str) -> Result<(), Unsayable> {
     if characters > LONGEST_LINE {
         return Err(Unsayable::TooLong { characters });
     }
-    let drawn = |letter: &char| {
-        let mut ranges = LETTERS.iter();
-        ranges.any(|(first, last)| (first..=last).contains(&letter))
-    };
-    if let Some(letter) = words.chars().find(|letter| !drawn(letter)) {
+    if let Some(letter) = words.chars().find(|letter| !is_drawn(*letter)) {
         return Err(Unsayable::NotInTheTypeface(letter));
     }
-    // An address has something right before its @ and right after it. Everything of that kind is
-    // refused, so that none gets through by an unusual spelling.
+    match has_an_address(words) {
+        true => Err(Unsayable::EmailAddress),
+        false => Ok(()),
+    }
+}
+
+/// Whether something in these words reads as an email address. An address has something right
+/// before its @ and right after it, and everything of that kind counts, so that none gets through
+/// by an unusual spelling.
+pub(crate) fn has_an_address(words: &str) -> bool {
     let mut signs = words.match_indices('@').map(|(at, _)| at);
     let joins = |at: usize| {
         let (before, after) = (&words[..at], &words[at + 1..]);
         let touches = |letter: Option<char>| letter.is_some_and(|it| !it.is_whitespace());
         touches(before.chars().next_back()) && touches(after.chars().next())
     };
-    match signs.any(joins) {
-        true => Err(Unsayable::EmailAddress),
-        false => Ok(()),
-    }
+    signs.any(joins)
 }
 
-/// The letters that a line may hold, as ranges with both ends: everything that the window's
-/// typeface can draw, `art/fonts/Nunito-wght.ttf`, but for the soft hyphen, the space without
-/// width and the one letter for private use. The window's tests compare it with the typeface.
+/// Whether the window can draw this letter: see [`LETTERS`].
+pub(crate) fn is_drawn(letter: char) -> bool {
+    let mut ranges = LETTERS.iter();
+    ranges.any(|(first, last)| (first..=last).contains(&&letter))
+}
+
+/// The letters that a line or an introduction may hold, as ranges with both ends: everything that
+/// the window's typeface can draw, `art/fonts/Nunito-wght.ttf`, but for the soft hyphen, the space
+/// without width and the one letter for private use. The window's tests compare it with the
+/// typeface.
 #[rustfmt::skip]
 pub const LETTERS: [(char, char); 121] = [
     ('\u{20}', '\u{7e}'), ('\u{a0}', '\u{ac}'), ('\u{ae}', '\u{132}'), ('\u{134}', '\u{17e}'),

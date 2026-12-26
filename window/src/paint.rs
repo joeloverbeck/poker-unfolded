@@ -54,6 +54,11 @@ impl Type {
         }
     }
 
+    /// The same for a name in one of the two heaviest weights, whose letters are wider than that.
+    pub fn fitted_name(self, width: f32, name: &str) -> Self {
+        self.fitted(0.88 * width, name)
+    }
+
     pub fn font(self) -> impl Bundle {
         (
             TextFont {
@@ -120,6 +125,12 @@ pub fn paragraph(
                 }
             }
         });
+}
+
+/// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
+/// for its marks.
+pub fn text(parent: &mut Parent, node: Node, set: Type, words: &str) {
+    parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
 }
 
 /// The words without the marks around their numbers.

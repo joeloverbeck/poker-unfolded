@@ -4,22 +4,30 @@
 //! Some are staged hands: other cards that A cannot see, prepared responses that are missing or
 //! illegal, and two short cases of `docs/rules/worked-answers.md`. It also opens on the owner's own
 //! hand, already played to a moment of the talk. The playable program has the worked hand alone,
-//! from its start. The others are evenings, whose members answer as the test needs them to. On all
-//! but two of them time stands still until the test lets it pass.
+//! from its start. Others open in the club's hall. The rest are evenings, whose members answer as
+//! the test needs them to. On all but two of these, and in every hall, time stands still until the
+//! test lets it pass.
 
 mod answers;
 
 use std::io::{BufRead, BufReader};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
-use answers::{Answers, Means, Says, Sends, calls, most, reply};
+use answers::{ALL_THAT_LEAVES, Answers, Comes, Means, Says, Sends, calls, most, reply};
+use poker_files::Folder;
 use poker_unfolded::{
     Action, BettingRound, Card, Choice, Evening, Rank, Seat, Seed, StagedDeal, StagedTable, Suit,
     View,
 };
-use poker_window::{Label, Options, Underway, run, run_evening, run_evening_by};
-use running_evening::{Afterwards, Asks, Expression, Line, Question, Reply, RunningEvening, To};
+use poker_window::{
+    Expected, Label, Opens, Options, Tonight, Underway, run, run_evening, run_evening_by,
+};
+use running_evening::{
+    Afterwards, Asks, Expression, Introduction, Line, Question, Reply, RunningEvening, To,
+    TurnedAway,
+};
 use staged_hand::{Next, Responses, StagedHand, cards, prepared, table};
 
 use Rank::*;
@@ -34,11 +42,14 @@ fn main() -> ExitCode {
         arguments,
     );
     let options = options.expect("the window's own options");
-    let exit = if let Some(evening) = evening(&name) {
+    let exit = if let Some(tonight) = tonight(&name) {
+        run_evening_by(told(), options, Opens::InTheHall(Box::new(tonight)))
+    } else if let Some(evening) = evening(&name) {
+        let evening = Box::new(evening);
         match name.as_str() {
             // How the window sleeps and wakes by itself shows only on the machine's own clock.
-            "worked-evening" | "dozing-evening" => run_evening(options, evening),
-            _ => run_evening_by(told(), options, evening),
+            "worked-evening" | "dozing-evening" => run_evening(options, Opens::AtTheTable(evening)),
+            _ => run_evening_by(told(), options, Opens::AtTheTable(evening)),
         }
     } else if hand(&name).is_some() {
         run(options, move || hand(&name).expect("a staged hand"))
@@ -57,6 +68,107 @@ fn told() -> impl Iterator<Item = Duration> + Send {
     let lines = BufReader::new(std::io::stdin()).lines();
     let time = |line: String| Duration::from_millis(line.parse().expect("milliseconds"));
     lines.map_while(Result::ok).map(time)
+}
+
+// ---- The hall ----
+
+/// The club's hall, where three members are expected. The evening after it has cards of its own at
+/// each opening, from the seeds 1, 2, 3 and so on.
+fn tonight(name: &str) -> Option<Tonight> {
+    let comes: Comes = match name {
+        "hall" => dorn_is_late,
+        "hall-that-turns-dorn-away" => dorn_is_turned_away,
+        "hall-where-dorn-never-comes" => dorn_never_comes,
+        _ => return None,
+    };
+    let member = |name: &str, words: &str, by: &str| Expected {
+        introduction: Introduction::new(name, words).expect("it is within the limits"),
+        played_by: format!("Played by {by}."),
+    };
+    let mut numbers = 1..;
+    let answers = Answers::of(with_time_to_sit_down, |_| None);
+    Some(Tonight {
+        members: [
+            member("Bram", BRAM, "Claude, at Anthropic"),
+            member("Calla", "Calla. I say little.", "GPT, at OpenAI"),
+            member(
+                "Dorn",
+                "Dorn. I came for the olives.",
+                "Claude, at Anthropic",
+            ),
+        ],
+        seats: Box::new(answers.who_say(greet).who_come(comes)),
+        seeds: Box::new(move || Some(Seed::recorded(numbers.next().expect("a number")))),
+        label: Label {
+            pill: "Test evening",
+            line: "the members answer as a test tells them",
+        },
+        leaves: ALL_THAT_LEAVES.to_owned(),
+        folder: Folder::of_the_owner(),
+        practice: Arc::new(StagedHand::start),
+    })
+}
+
+/// The introduction that the chosen board shows: 569 of the 600 characters that a member may have.
+const BRAM: &str = "Bram. I carry letters between the coast and the hill towns, mostly at night, \
+                    mostly late. The hair is real and so are the freckles. I wear the green cloak \
+                    because people tip a cloak. I have delivered two proposals and one \
+                    declaration of war, and the war paid better. I learned cards from a ferryman \
+                    who cheated, so I know what cheating looks like and I’m no good at it. My \
+                    horse is called Tuesday and she has opinions. I come to the club on the way to \
+                    somewhere else. I always say one more hand, and I always mean it, and you \
+                    should never lend me money before midnight.";
+
+const LATE: Duration = Duration::from_secs(30);
+
+fn dorn_is_late(seat: Seat, _: u32) -> Option<(Duration, Result<(), TurnedAway>)> {
+    let takes = if seat == Seat::D {
+        LATE
+    } else {
+        Duration::ZERO
+    };
+    Some((takes, Ok(())))
+}
+
+/// Until he is called again.
+fn dorn_is_turned_away(seat: Seat, call: u32) -> Option<(Duration, Result<(), TurnedAway>)> {
+    let away = TurnedAway {
+        why: "Claude Code is not signed in on this computer.".to_owned(),
+        remedy: "Run claude auth login in a terminal, and then call him again.".to_owned(),
+    };
+    let how = if (seat, call) == (Seat::D, 1) {
+        Err(away)
+    } else {
+        Ok(())
+    };
+    Some((SOON, how))
+}
+
+fn dorn_never_comes(seat: Seat, call: u32) -> Option<(Duration, Result<(), TurnedAway>)> {
+    (seat != Seat::D).then(|| dorn_is_late(seat, call))?
+}
+
+/// Takes a seat after two seconds, and plays on soon.
+fn with_time_to_sit_down(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let takes = match question.asks {
+        Asks::TakeSeat => Duration::from_secs(2),
+        _ => SOON,
+    };
+    vec![(takes, reply(question, calls))]
+}
+
+/// Bram has a word for the owner by name before the first hand. Nobody says anything after that.
+fn greet(question: &Question) -> Option<Line> {
+    let before = question.view.moment.hand == 1 && question.view.moment.position == 0;
+    if question.asks != Asks::Speak || question.seat != Seat::B || !before {
+        return None;
+    }
+    let owner = &question.view.members[&Seat::A].name;
+    Some(Line {
+        to: To::Member(Seat::A),
+        words: format!("Evening, {owner}. The kettle is on."),
+        expression: Expression::AtEase,
+    })
 }
 
 // ---- Evenings ----
@@ -112,7 +224,7 @@ fn as_prepared(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 /// the owner can do something meanwhile.
 fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Decide(_) | Asks::Speak => SOON,
+        Asks::TakeSeat | Asks::Decide(_) | Asks::Speak => SOON,
         Asks::BuyInOrLeave { .. } => Duration::from_secs(10),
     };
     vec![(takes, reply(question, most))]

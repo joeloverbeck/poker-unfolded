@@ -1,9 +1,9 @@
-//! A table in the window's own app, for the fast tests: the staged hand, or an evening whose clock
-//! the test sets. Bevy lays the table out, finds what is under the pointer and fills the fields
-//! as it does on a display, but nothing is drawn and no display is there. What the mouse and the
-//! keyboard send is written where Bevy hands on winit's events. Winit's own key events cannot be
-//! made here, so a key held while the window gets the keyboard is left to the native test, and so
-//! is a modified Space.
+//! The window's own app for the fast tests: the staged hand, or an evening from its hall or its
+//! table on, whose clock the test sets. Bevy lays everything out, finds what is under the pointer
+//! and fills the fields as it does on a display, but nothing is drawn and no display is there. What
+//! the mouse and the keyboard send is written where Bevy hands on winit's events. Winit's own key
+//! events cannot be made here, so a key held while the window gets the keyboard is left to the
+//! native test, and so is a modified Space.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -21,9 +21,11 @@ use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::settings::WgpuSettings;
 use bevy::text::{EditableText, TextEdit, TextElement};
+use bevy::time::TimeUpdateStrategy;
 use bevy::ui::UiGlobalTransform;
 use bevy::window::{
     CursorMoved, Ime, PrimaryWindow, RequestRedraw, WindowCloseRequested, WindowEvent,
+    WindowFocused,
 };
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
@@ -35,6 +37,7 @@ use crate::by_itself::Clock;
 use crate::play::{Press, Table, Underway};
 use crate::report::Control;
 use crate::talk::Talk;
+use crate::tonight::Tonight;
 
 // What each of them says first after the bet of 20.
 pub const BRAM: &str = "All of it, then.";
@@ -62,6 +65,11 @@ impl Played {
     /// An evening, whose clock stands still until [`Self::later`].
     pub fn evening(underway: Underway) -> Self {
         Self::timed(Table::at(underway), Clock::at(Duration::ZERO))
+    }
+
+    /// The club's hall, on the same clock.
+    pub fn in_the_hall(tonight: Tonight) -> Self {
+        Self::timed(Table::in_the_hall(tonight), Clock::at(Duration::ZERO))
     }
 
     /// Lets this much time pass at once, and then shows what the window shows.
@@ -107,6 +115,9 @@ impl Played {
         app.add_message::<RawWinitWindowEvent>();
         crate::set_up(&mut app, table);
         app.insert_resource(clock);
+        // Bevy's own time goes on by the frame, so that nothing here is waited out.
+        let frame = TimeUpdateStrategy::ManualDuration(Duration::from_millis(10));
+        app.insert_resource(frame);
         while app.plugins_state() == PluginsState::Adding {
             std::thread::yield_now();
         }
@@ -209,6 +220,22 @@ impl Played {
         self.button(ButtonState::Released);
     }
 
+    pub fn click_at(&mut self, place: Vec2) {
+        self.move_to(place);
+        self.button(ButtonState::Pressed);
+        self.button(ButtonState::Released);
+    }
+
+    /// The owner comes back to this window from another one.
+    pub fn gets_the_keyboard_back(&mut self) {
+        for focused in [false, true] {
+            let window = self.window;
+            let focused = WindowFocused { window, focused };
+            self.coming.push(WindowEvent::WindowFocused(focused));
+        }
+        self.next();
+    }
+
     pub fn key(&mut self, key_code: KeyCode, logical_key: Key, state: ButtonState) {
         let text = match &logical_key {
             Key::Character(text) => Some(text.clone()),
@@ -272,6 +299,7 @@ impl Played {
                 WindowEvent::MouseWheel(it) => drop(world.write_message(it)),
                 WindowEvent::Ime(it) => drop(world.write_message(it)),
                 WindowEvent::WindowCloseRequested(it) => drop(world.write_message(it)),
+                WindowEvent::WindowFocused(it) => drop(world.write_message(it)),
                 other => panic!("the tests send no {other:?}"),
             }
             world.write_message(event);
@@ -307,24 +335,33 @@ impl Played {
 
     /// Closes the window by its title bar.
     pub fn asks_to_close(&mut self) {
+        self.presses_the_title_bar();
+        self.later(crate::JUST_NOW);
+    }
+
+    /// The same, before the time has passed in which a second click would come.
+    pub fn presses_the_title_bar(&mut self) {
         let asks = WindowCloseRequested {
             window: self.window,
         };
         self.coming.push(WindowEvent::WindowCloseRequested(asks));
         self.next();
-        self.later(crate::JUST_NOW);
     }
 
     /// Leaves `words` in a field and the keyboard with it.
     pub fn fill(&mut self, field: &str, words: &str) {
+        // Through the field's own edits, as in `afresh`.
+        let insert = TextEdit::Insert(words.into());
+        self.edits(field, [TextEdit::SelectAll, TextEdit::Delete, insert]);
+    }
+
+    /// Gives a field the keyboard and these edits, as keys and the clipboard do.
+    pub fn edits(&mut self, field: &str, edits: impl IntoIterator<Item = TextEdit>) {
         let world = self.app.world_mut();
         let mut fields = world.query::<(Entity, &Control, &mut EditableText)>();
         let mut fields = fields.iter_mut(world);
         let (field, _, mut text) = fields.find(|it| it.1.0 == field).expect("the field");
-        // Through the field's own edits, as in `afresh`.
-        text.queue_edit(TextEdit::SelectAll);
-        text.queue_edit(TextEdit::Delete);
-        text.queue_edit(TextEdit::Insert(words.into()));
+        edits.into_iter().for_each(|edit| text.queue_edit(edit));
         let mut focus = world.resource_mut::<InputFocus>();
         focus.set(field, FocusCause::Pressed);
     }

@@ -6,15 +6,19 @@
 //! said they would leave, "Play again" deals the same staged hand afresh, from the opening stacks
 //! and blinds, with nothing carried over.
 //!
-//! To leave between hands, or to close the window at any time, ends the evening for everyone. So
-//! both ask once. Nothing goes on until the owner has answered.
+//! To leave between hands or before the first of them, or to close the window at any time, ends the
+//! evening for everyone. So these ask once. Nothing goes on until the owner has answered.
+//!
+//! From the practice hand of an evening's hall the pill leads back there, at any time.
 
 use bevy::prelude::*;
 use bevy::window::WindowCloseRequested;
 use poker_words as say;
 use staged_hand::{Next, YOU};
 
+use crate::Pressing;
 use crate::art::{self, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::by_itself::Clock;
 use crate::paint::{Parent, STILL, at, centred, glass, paragraph, placed, set, shape};
 use crate::play::{Press, Table, pressed};
 use crate::report::{Control, Covers};
@@ -25,6 +29,20 @@ const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
 const PLAY_AGAIN: (f32, f32, f32, f32) = (2164.0, 44.0, 190.0, 60.0);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
+    if table.is_arriving() && !table.has_ended() {
+        out(parent, "leave", Press::AskToEnd, "Leave");
+        return;
+    }
+    if table.practises() {
+        out(
+            parent,
+            "back to the hall",
+            Press::ToTheHall,
+            "Back to the hall",
+        );
+        again(parent, table);
+        return;
+    }
     let (over, leaving) = (table.hand_is_over(), table.leaving());
     if over && table.runs_by_itself() {
         // The owner leaves by the sheet, or has just left.
@@ -58,6 +76,20 @@ pub fn pills(parent: &mut Parent, table: &Table) {
     if let Some(press) = press {
         pill.insert(pressed("leave", press));
     }
+    again(parent, table);
+}
+
+/// The same pill where there is one way out.
+fn out(parent: &mut Parent, name: &'static str, press: Press, text: &str) {
+    let (x, y, width, height) = LEAVE;
+    let node = centred(at(x, y, width, height));
+    parent
+        .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
+        .insert(pressed(name, press))
+        .with_children(|pill| placed(pill, set(25.0, 700, WHITE), text));
+}
+
+fn again(parent: &mut Parent, table: &Table) {
     if table.plays_again() {
         let (x, y, width, height) = PLAY_AGAIN;
         let node = centred(at(x, y, width, height));
@@ -72,7 +104,10 @@ pub fn pills(parent: &mut Parent, table: &Table) {
 pub fn question(parent: &mut Parent, table: &Table) {
     let view = table.live_view();
     let unfinished = view.settlement.is_none().then_some(view.moment.hand);
-    let what_then = say::before_the_end(unfinished, view.members[&YOU].stack);
+    let what_then = match table.is_arriving() {
+        true => say::BEFORE_THE_FIRST_HAND.to_owned(),
+        false => say::before_the_end(unfinished, view.members[&YOU].stack),
+    };
     parent
         .spawn((
             at(0.0, 0.0, STILL.x, STILL.y),
@@ -109,9 +144,18 @@ pub fn question(parent: &mut Parent, table: &Table) {
         });
 }
 
-/// The title bar's button and the keys that close a window ask as the owner's own button does.
-pub fn asked_to_close(mut asked: MessageReader<WindowCloseRequested>, mut table: ResMut<Table>) {
-    if asked.read().count() > 0 {
+/// The title bar's button and the keys that close a window ask as the owner's own button does. In
+/// the hall a second wish, which closes it even if nothing could be kept, has to come after what
+/// the first one brought up.
+pub fn asked_to_close(
+    mut asked: MessageReader<WindowCloseRequested>,
+    mut table: ResMut<Table>,
+    pressing: Res<Pressing>,
+    clock: Res<Clock>,
+) {
+    let asked = asked.read().count() > 0;
+    let too_soon = table.hall().is_some() && pressing.just_changed(clock.now());
+    if asked && !too_soon {
         table.close();
     }
 }

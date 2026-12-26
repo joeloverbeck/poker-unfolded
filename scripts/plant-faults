@@ -9,10 +9,13 @@
 #
 #   evening   whom to ask, what is on show and for how long
 #   talk      who may speak, when and for how long, and what may be said
-#   words     who won, and who has dozed off
+#   words     who has come, who won, and who has dozed off
 #   window    what an evening shows, and what a press does
+#   hall      the same before the first hand: arriving, the owner's page and sitting down
+#   kept      what the owner's evenings keep on this computer, and one evening at a time
 #   said      what the window shows of the talk, and what it takes for a reply
-#   waking    how the real window sleeps and wakes, on a display of its own
+#   waking    how the real window sleeps and wakes, on a display of its own. The journeys must not
+#             see that each of its frames takes 400 milliseconds longer, as on a busy machine.
 #   late      that no journey on the clock that the test moves depends on how fast pictures come.
 #             Here every new one comes three seconds late, a second longer than any event has to
 #             stay on show, and the journeys must not see it. Run it after a change to such a
@@ -21,11 +24,12 @@
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
 # fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
-# under target/faults/. It passes only if every fault made a test fail, and those in `late` none.
+# under target/faults/. It passes only if every fault made a test fail, and what the journeys must
+# not see made none fail.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|said|waking|late...' >&2; exit 2; }
+usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|hall|kept|said|waking|late...' >&2; exit 2; }
 
 # plant LIST COMMAND: plants the faults in `faults`, and leaves their receipts and logs in `at`. A
 # faulted program can run away, so its scope has no swap and no MemoryHigh, and the kernel ends that
@@ -54,7 +58,8 @@ plant() {
 }
 
 evening() {
-    local f=running-evening/src/evening.rs
+    local f=running-evening/src/evening.rs h=running-evening/src/hall.rs
+    local i=running-evening/src/introduction.rs
     faults=(
         --fault 'asks before everything was shown'
             --edit "$f" '        if self.next_view().is_some() {
@@ -75,13 +80,15 @@ evening() {
             --edit "$f" 'let view = view.expect("whoever is asked is seated");' 'let mut view = view.expect("whoever is asked is seated");
         view.private_cards = self.view.private_cards;'
         --fault 'an event takes no time'
-            --edit "$f" 'self.show_next() {
-                self.shown_at = Some(self.now);' 'self.show_next() {'
+            --edit "$f" '                && self.show_next()
+            {
+                self.shown_at = Some(self.now);' '                && self.show_next()
+            {'
         --fault 'a question outlives its answer'
-            --edit "$f" '            Ok(()) => {
-                self.open = None;' '            Ok(()) => {'
+            --edit "$f" '                let answers = open.spoken_to;
+                self.open = None;' '                let answers = open.spoken_to;'
         --fault 'nobody wakes the window to see them doze'
-            --edit "$f" 'thinking.map(|open| open.asked_at + PATIENCE)' 'thinking.map(|open| open.asked_at + PATIENCE + PATIENCE)'
+            --edit "$f" '.then(|| self.asked_at + PATIENCE)' '.then(|| self.asked_at + PATIENCE + PATIENCE)'
         --fault 'nothing is withdrawn'
             --edit "$f" '        if self.is_over() {
             self.withdraw();' '        if self.is_over() && self.asked == 0 {
@@ -156,6 +163,38 @@ evening() {
             --edit "$f" 'let alone = self.evening.is_over() && !self.left;' 'let alone = self.evening.is_over();'
         --fault 'what was bought counts as won'
             --edit "$f" 'let end = closing.and_then(|stacks| stacks.get(&seat).copied());' 'let end = closing.and(at_the_table);'
+        --fault 'the first hand does not wait for the last to come'
+            --edit "$f" '                && self.everybody_is_there()
+                && self.show_next()' '                && self.show_next()'
+        --fault 'only one is asked to the table at a time'
+            --edit "$f" 'for seat in here.into_iter().flatten() {' 'for seat in here.into_iter().flatten().take(1) {'
+        --fault 'whoever takes a seat does not get the introductions'
+            --edit "$f" 'Asks::TakeSeat => self.introductions.clone(),' 'Asks::TakeSeat => BTreeMap::new(),'
+        --fault 'whoever never came is in the totals'
+            --edit "$f" '        evening.sat_down.retain(|seat, _| *seat == you);
+' ''
+        --fault 'the owner has gone, and somebody is still asked to the table'
+            --edit "$f" 'self.arrivals.as_mut().map(Arrivals::withdraw);' 'self.arrivals.as_mut().map(|_| Vec::<u32>::new());'
+        --fault 'somebody is late only after four minutes'
+            --edit "$h" 'self.now >= *called_at + PATIENCE' 'self.now >= *called_at + 2 * PATIENCE'
+        --fault 'nothing wakes the hall when somebody is late'
+            --edit "$h" 'Stage::OnTheWay { called_at } => Some(*called_at + PATIENCE),' 'Stage::OnTheWay { .. } => None,'
+        --fault 'whoever comes after two minutes is not here'
+            --edit "$h" '(Ok(()), Stage::OnTheWay { .. } | Stage::Unable(_)) =>' '(Ok(()), Stage::OnTheWay { .. }) =>'
+        --fault 'whoever is turned away stays on the way'
+            --edit "$h" '*stage = Stage::Unable(Absence::TurnedAway(why));' 'let _ = why;'
+        --fault 'calling again calls nobody'
+            --edit "$h" '                *stage = Stage::ToBeCalled;
+' '                let _ = stage;
+'
+        --fault 'somebody has a line as they take their seat'
+            --edit "$h" 'answer.reply != Reply::TakeSeat || answer.line.is_some()' 'answer.reply != Reply::TakeSeat'
+        --fault 'a name may have 25 characters'
+            --edit "$i" 'LONGEST_NAME: usize = 24' 'LONGEST_NAME: usize = 25'
+        --fault 'an introduction may have 601 characters'
+            --edit "$i" 'LONGEST_INTRODUCTION: usize = 600' 'LONGEST_INTRODUCTION: usize = 601'
+        --fault 'an email address may be a name'
+            --edit "$i" 'if has_an_address(name) {' 'if has_an_address(name) && name.len() > LONGEST_NAME {'
     )
     plant evening timeout 120 cargo test --locked --package running-evening
 }
@@ -192,11 +231,11 @@ talk() {
         --fault 'bytes count as characters'
             --edit "$t" 'let characters = words.chars().count();' 'let characters = words.len();'
         --fault 'any letter may be said'
-            --edit "$t" '.find(|letter| !drawn(letter))' '.find(|letter| !drawn(letter) && LETTERS.is_empty())'
+            --edit "$t" 'words.chars().find(|letter| !is_drawn(*letter))' 'words.chars().find(|letter| !is_drawn(*letter) && LETTERS.is_empty())'
         --fault 'an address needs a dot'
             --edit "$t" 'touches(before.chars().next_back()) && touches(after.chars().next())' 'touches(before.chars().next_back()) && after.contains('"'"'.'"'"')'
         --fault 'somebody who has gone is spoken to'
-            --edit "$f" 'if listener == speaker || !view.members.contains_key(&listener) => {' 'if listener == speaker => {'
+            --edit "$f" 'view.members.contains_key(&seat) && sat_down.contains_key(&seat);' 'view.members.len() > 1 && sat_down.contains_key(&seat);'
         --fault 'whoever decides next is asked twice'
             --edit "$f" 'let may = |seat| Some(seat) != decides && self' 'let may = |seat| (Some(seat) != decides || decides.is_some()) && self'
         --fault 'an exchange has three more lines'
@@ -227,11 +266,11 @@ talk() {
             self.read(line);
         }' '        self.unread = read.and(None);'
         --fault 'a reply begins no exchange'
-            --edit "$t" '            self.more = MORE_LINES;
-            self.chances.clear();' '            self.more = self.more.max(1);
-            self.chances.clear();'
+            --edit "$t" '                self.more = MORE_LINES;
+                self.chances.clear();' '                self.more = self.more.max(1);
+                self.chances.clear();'
         --fault 'the owner makes the talk longer'
-            --edit "$t" 'if !(self.after_a_hand && goes_on) {' 'if !(self.after_a_hand && goes_on) || self.more > 0 {'
+            --edit "$t" 'Part::AfterAHand if goes_on => {}' 'Part::AfterAHand if goes_on && self.more == 0 => {}'
         --fault 'the first seat is always asked first'
             --edit "$f" 'order.rotate_left(first.unwrap_or(0));' 'order.rotate_left(first.map_or(0, |_| 0));'
         --fault 'whoever is spoken to waits their turn'
@@ -284,12 +323,17 @@ talk() {
             --edit "$f" 'self.said_before = self.said.len();' 'self.said_before = 0;'
         --fault 'nothing wakes the window for words alone'
             --edit "$f" 'let goes_on = words_alone || next_event' 'let goes_on = words_alone && self.held || next_event'
+        --fault 'whoever sits down has no chance to say anything'
+            --edit "$t" '        self.chances.push(seat);' '        let _ = seat;'
+        --fault 'a greeting answers somebody'
+            --edit "$f" 'if self.is_arriving() && !answers =>' 'if self.is_arriving() && answers =>'
     )
     plant talk timeout 120 cargo test --locked --package running-evening
 }
 
 words() {
     local w=words/src/winners.rs h=words/src/happening.rs b=words/src/between_hands.rs
+    local a=words/src/arriving.rs
     faults=(
         --fault 'a second pot adds nothing'
             --edit "$w" '                win.amount += pot.pot.amount;
@@ -347,6 +391,12 @@ words() {
             --edit "$h" '        "Play waits for {}, and nobody answers for them.",
         who(view, seat)' '        "Play waits for {}, and nobody answers for them.",
         who(view, if seat == Seat::A { seat } else { Seat::A })'
+        --fault 'whoever is on the way is here'
+            --edit "$a" 'members.len() - on_the_way - absent;' 'members.len() - absent;'
+        --fault 'nobody is told what to do about somebody who cannot come'
+            --edit "$a" '{} {}", it.why, it.remedy)' '{}", it.why)'
+        --fault 'the first hand waits for nobody'
+            --edit "$a" '        [] => "everybody is here".to_owned(),' '        [_] | [] => "everybody is here".to_owned(),'
     )
     plant words timeout 120 cargo test --locked --package poker-words
 }
@@ -402,7 +452,8 @@ window() {
         --fault 'the way to the sheet stands there at once'
             --edit "$p" 'it.evening.between_hands() || self.has_ended(),' 'it.evening.view().settlement.is_some() || self.has_ended(),'
         --fault 'taken back after the end'
-            --edit "$l" '(false, true) => ((!ended).then_some(after), ' '(false, true) => (Some(after), ' --edit "$p" '                if self.next_live() != Next::HandOver && self.live_view().moment.hand == hand =>' '                if self.live_view().moment.hand == hand =>'
+            --edit "$l" '(false, true) => ((!ended).then_some(after), ' '(false, true) => (Some(after), ' --edit "$p" '                if self.next_live() != Next::HandOver
+                    && self.live_view()' '                if self.live_view()'
         --fault 'only the last pot stays to be read'
             --edit "$c" '            true => 0,
             false => so_far.len() - 1,' '            _ => so_far.len() - 1,'
@@ -450,7 +501,7 @@ window() {
             --edit "$b" '                    pause::pill(sheet, table);
 ' ''
         --fault 'a deal goes through a pause at the sheet'
-            --edit "$p" 'self.paused || self.help_open || self.asks_to_end || ' '(self.paused && !self.at_the_sheet()) || self.help_open || self.asks_to_end || '
+            --edit "$p" 'let covered = self.paused || self.help_open || self.asks_to_end;' 'let covered = (self.paused && !self.at_the_sheet()) || self.help_open || self.asks_to_end;'
         --fault 'whoever is not asked yet seems to be silent'
             --edit "$b" 'Doing::AtZero(None) => "no chips left".to_owned(),' 'Doing::AtZero(None) => "no answer so far".to_owned(),'
         --fault 'a new buy-in passes for a top-up'
@@ -476,7 +527,7 @@ window() {
         --fault 'to stay ends it too'
             --edit "$p" 'Press::Stay => self.asks_to_end = false,' 'Press::Stay => self.end(),'
         --fault 'play goes on under the question'
-            --edit "$p" 'self.paused || self.help_open || self.asks_to_end || ' 'self.paused || self.help_open || '
+            --edit "$p" 'let covered = self.paused || self.help_open || self.asks_to_end;' 'let covered = self.paused || self.help_open;'
         --fault 'the question is silent about the hand'
             --edit "$l" 'let unfinished = view.settlement.is_none().then_some(view.moment.hand);' 'let unfinished = None;'
         --fault 'the last sheet is silent about the hand'
@@ -489,6 +540,109 @@ window() {
 '
     )
     plant window timeout 200 cargo test --locked --release --package poker-window --lib evenings
+}
+
+kept() {
+    local f=files/src/lib.rs
+    faults=(
+        --fault 'two evenings are on at once'
+            --edit "$f" 'Err(TryLockError::WouldBlock) => Err(NotNow::AlreadyOn),' 'Err(TryLockError::WouldBlock) => Ok(EveningOn(file)),'
+        --fault 'others can look into the folder'
+            --edit "$f" 'if mode & !THE_OWNERS != 0 {' 'if mode & !THE_OWNERS == 0 {'
+        --fault 'a file that cannot be read passes for none'
+            --edit "$f" '            read => read?,' '            Ok(read) => read,
+            Err(_) => return Ok(None),'
+        --fault 'a file that is no text passes for one'
+            --edit "$f" 'String::from_utf8(bytes).map_err(|_| Trouble::SomethingElse)?' 'String::from_utf8_lossy(&bytes).into_owned()'
+        --fault 'part of the words goes with the name'
+            --edit "$f" 'text.split_once(' 'text.rsplit_once('
+        --fault 'a path that is not whole counts'
+            --edit "$f" '.filter(|it| it.is_absolute())' '.filter(|it| it.is_absolute() || it.is_relative())'
+        --fault 'a full disk is not told as one'
+            --edit "$f" 'ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Trouble::NoRoom,' ''
+    )
+    plant kept timeout 120 cargo test --locked --package poker-files
+}
+
+hall() {
+    local p=window/src/play.rs n=window/src/tonight.rs h=window/src/hall.rs
+    local w=window/src/writing.rs t=window/src/table.rs c=window/src/controls.rs
+    faults=(
+        --fault 'the owner sits down without a name'
+            --edit "$n" 'self.open.is_some() && self.introduction().is_ok();' 'self.open.is_some();'
+        --fault 'nothing is kept'
+            --edit "$n" 'match folder.keep(&self.draft) {' 'match folder.introduction().map(|_| ()) {'
+        --fault 'what cannot be kept holds the owner back'
+            --edit "$n" 'if before == way);' 'if before == way && self.told == 0);'
+        --fault 'the second click of two goes on without keeping it'
+            --edit "$n" '        self.told += 1;
+' ''
+        --fault 'a second window begins an evening too'
+            --edit "$n" 'Err(NotNow::AlreadyOn) => Door::AlreadyOn,' 'Err(NotNow::AlreadyOn) => Door::Open,'
+        --fault 'the turn for an evening is kept after its end'
+            --edit "$p" '        self.on = None;
+        self.asks_to_end = false;' '        self.asks_to_end = false;'
+            --edit "$p" '        if self.has_ended() {
+            self.on = None;
+        }
+' ''
+        --fault 'closing the hall keeps nothing'
+            --edit "$p" 'false => self.left = self.goes(WayOut::Close),' 'false => self.left = true,'
+        --fault 'nobody arrives while the owner practises'
+            --edit "$p" 'let changed = hall.pass(now);' 'let changed = self.stands == Stands::InTheHall && hall.pass(now);'
+        --fault 'practice does not lead back'
+            --edit "$p" 'self.deal_afresh(Stands::InTheHall);' 'self.deal_afresh(Stands::AtTheTable);'
+        --fault 'nobody can be called again from the table'
+            --edit "$p" 'it.evening.call_again(seat);' 'let _ = (it, seat);'
+        --fault 'what leaves is out of sight on the page of a member'
+            --edit "$h" '    let heading = set(28.0, 900, MINT);' '    let ink = if hall.page == Page::Yours { MINT } else { return };
+    let heading = set(28.0, 900, ink);'
+        --fault 'the length counts bytes'
+            --edit "$h" 'words.chars().count();' 'words.len();'
+        --fault 'whoever cannot come cannot be called again'
+            --edit "$h" '.insert(pressed("call again", Press::CallAgain(seat)))' '.insert(Control("call again"))'
+        --fault 'whoever has not come sits at the table'
+            --edit "$t" '            && is_seated(table, seat)
+' ''
+        --fault 'the table does not say why somebody cannot come'
+            --edit "$c" '                set(26.0, 600, LILAC).line(which.line()),
+                why,' '                set(26.0, 600, LILAC).line(which.line()),
+                "",'
+        --fault 'whoever falls silent on the way in is passed over'
+            --edit "$c" 'whys.push(say::dozes_on_the_way_in(name)),' '{}'
+        --fault 'somebody is awaited after all have sat down'
+            --edit "$c" '        if members.is_empty() {
+            return;' '        if members.len() > 3 {
+            return;'
+        --fault 'long words open at their end'
+            --edit "$w" '        text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
+' ''
+        --fault 'signs that nobody can see stay in the words'
+            --edit "$w" 'filter(|sign| !shows_nothing(*sign));' 'filter(|sign| *sign != char::MAX);'
+        --fault 'the caret goes to the end of what is cleaned'
+            --edit "$w" 'let caret = clean_of(&value[..caret]).len();' 'let caret = clean.len().max(caret.min(0));'
+        --fault 'the line for a name has the keyboard only at first'
+            --edit "$w" '    let hall = table.hall().filter(|hall| is_written_on(hall));' '    let hall = table.hall().filter(|_| table.is_added());'
+        --fault 'a press beside the fields takes the keyboard from the line for a name'
+            --edit "$w" '    let hall = table.hall().filter(|hall| is_written_on(hall));' '    let hall = table.hall().filter(|_| table.is_changed());'
+        --fault 'the second click of two calls somebody again too'
+            --edit window/src/lib.rs 'it == press && now < at + JUST_NOW' 'it == press && now < at'
+        --fault 'a second window that has the keyboard never looks again'
+            --edit "$n" 'if moved.read().count() == 0 && !back {' 'if !back {'
+        --fault 'what is written after a failure is lost without a word'
+            --edit "$n" '        self.draft = draft;
+        self.wrong = None;' '        self.draft = draft;'
+        --fault 'a name counts with the spaces around it'
+            --edit "$h" 'long(draft.name.trim());' 'long(&draft.name);'
+        --fault 'a length over its limit looks like any other'
+            --edit "$h" 'if characters > most {' 'if characters > 9 * most {'
+        --fault 'a long name runs off its row, its page and its plate'
+            --edit window/src/paint.rs 'self.fitted(0.88 * width, name)' 'self.fitted(1.2 * width, name)'
+        --fault 'a press for the page before calls somebody again'
+            --edit window/src/lib.rs 'self.turned.is_some_and(|at| now < at + JUST_NOW)' 'self.turned.is_some_and(|at| now < at)'
+    )
+    plant hall timeout 200 cargo test --locked --release --package poker-window --lib \
+        evenings::in_the_hall
 }
 
 said() {
@@ -582,7 +736,7 @@ said() {
         --fault 'the sheet has no field'
             --edit "$k" 'true => Place::Sheet,' 'true => Place::Nowhere,'
         --fault 'the field stays when the evening is over'
-            --edit "$k" 'table.looking_back().is_some() || table.has_ended() => Place::Nowhere,' 'table.looking_back().is_some() => Place::Nowhere,'
+            --edit "$k" '_ if away || table.has_ended() => Place::Nowhere,' '_ if away => Place::Nowhere,'
         --fault 'a letter that the typeface has not may be said'
             --edit running-evening/src/talk.rs "('\u{20}', '\u{7e}')" "('\u{20}', '\u{7f}')"
     )
@@ -592,16 +746,24 @@ said() {
 
 waking() {
     local b=window/src/by_itself.rs
+    local slow='every frame takes 400 milliseconds longer'
     faults=(
+        --expect-missed "$slow"
+        --fault "$slow"
+            --edit "$b" '    let due = table.due();' '    std::thread::sleep(Duration::from_millis(400));
+    let due = { table.due() };'
         --fault 'it never wakes by itself'
             --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(if left > SOON { Duration::MAX } else { left });'
         --fault 'it wakes five times a second'
             --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(left.min(Duration::from_millis(200)));'
         --fault 'the wait starts again when the keyboard goes'
             --edit "$b" '    if *set_for != (due, window.focused) {' '    if set_for.0 != due {'
+        --fault 'nothing wakes the hall'
+            --edit window/src/play.rs '(_, Some(hall)) => hall.due(),' '(_, Some(hall)) => hall.due().filter(|_| false),'
     )
     plant waking timeout 300 cargo test --locked --release --package poker-window --test native \
-        -- --ignored a_member_dozes_off_and_wakes
+        -- --ignored a_member_dozes_off_and_wakes \
+        at_the_stills_size::whoever_cannot_come_is_called_again
 }
 
 late() {
@@ -624,6 +786,11 @@ late() {
         at_the_stills_size::buying_in_again_and_dealing_early
         at_the_stills_size::the_others_go_home_one_by_one
         at_the_stills_size::nothing_is_pulled_away
+        at_the_stills_size::the_owner_introduces_themselves_and_sits_down_early
+        at_the_stills_size::practice_leads_back_and_not_tonight_goes_home
+        at_the_stills_size::whoever_cannot_come_is_called_again
+        hall::after_two_minutes_the_owner_calls_again_from_the_table_or_leaves
+        hall::a_second_window_waits_until_the_first_is_gone
     )
     plant late timeout 1200 cargo test --locked --release --package poker-window --test native \
         -- --ignored --test-threads=6 --exact "${journeys[@]}"
@@ -636,7 +803,7 @@ late() {
 
 (($# > 0)) || usage
 for list in "$@"; do
-    [[ $list =~ ^(evening|talk|words|window|said|waking|late)$ ]] || usage
+    [[ $list =~ ^(evening|talk|words|window|hall|kept|said|waking|late)$ ]] || usage
 done
 # shellcheck source=scripts/lib/run.sh
 source scripts/lib/run.sh

@@ -6,6 +6,10 @@
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
+//!
+//! No board draws the table before the first hand. It is the same table with nothing dealt: no
+//! button, no pot, and at the place of whoever has not sat down only their name and how far they
+//! have come.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +17,7 @@ use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{BestFive, Card, Chips, Help, Member, Seat, Status, View};
 use poker_words as say;
-use running_evening::State;
+use running_evening::{Arrival, State};
 use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
@@ -21,7 +25,7 @@ use crate::look_back;
 use crate::paint::{
     self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, words,
 };
-use crate::play::{Label, Press, THE_END, Table, pressed};
+use crate::play::{Press, THE_END, Table, pressed};
 use crate::report::Control;
 
 /// The room and whoever sits in it, behind the table.
@@ -35,6 +39,7 @@ fn room(parent: &mut Parent, art: &Art, table: &Table) {
     ] {
         if let Some(portrait) = art.portrait(seat)
             && !table.has_left(seat)
+            && is_seated(table, seat)
         {
             picture(parent, node, portrait);
         }
@@ -42,10 +47,15 @@ fn room(parent: &mut Parent, art: &Art, table: &Table) {
     picture(parent, whole(), art.table.clone());
 }
 
+/// Whether this member has come to the table, if they still have to.
+fn is_seated(table: &Table, seat: Seat) -> bool {
+    table.arrival(seat).is_none_or(|it| it == Arrival::Seated)
+}
+
 /// The table as it is at the moment on show, with the words around it.
 pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
     felt(parent, art, table);
-    title(parent, table.view(), table.label());
+    title(parent, table);
     so_far(parent, table);
 }
 
@@ -59,6 +69,10 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     room(parent, art, table);
     for place in &RIVALS {
         let member = view.members.get(&place.seat);
+        if let (Some(member), false) = (member, is_seated(table, place.seat)) {
+            coming(parent, table, member, place);
+            continue;
+        }
         if let Some(member) = member.filter(|_| !table.has_left(place.seat)) {
             rival(parent, art, table, member, place, &won);
         } else if let Some(member) = member.or(view.departed.get(&place.seat)) {
@@ -67,11 +81,16 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
             revealed(parent, art, member, place, &won);
         }
     }
-    button(parent, art, view.button);
+    let dealt = !table.is_arriving();
+    if dealt {
+        button(parent, art, view.button);
+    }
     board(parent, art, view, help, &won);
     winners(parent, view);
-    pot(parent, art, view);
-    you(parent, art, view, help, &won);
+    if dealt {
+        pot(parent, art, view);
+    }
+    you(parent, art, table, help, &won);
 }
 
 /// What the pots awarded so far have come to. Both are empty until the first of them.
@@ -93,12 +112,15 @@ impl Won {
     }
 }
 
-fn title(parent: &mut Parent, view: &View, label: Label) {
+fn title(parent: &mut Parent, table: &Table) {
+    let (view, label) = (table.view(), table.label());
     words(parent, 64.0, 36.0, set(48.0, 900, WHITE), "The Side Pot");
-    let blinds = format!(
-        "Blinds {} / {} \u{b7} Hand {}",
-        view.blinds.small, view.blinds.big, view.moment.hand
-    );
+    let hand = match table.is_arriving() {
+        true => "before the first hand".to_owned(),
+        false => format!("Hand {}", view.moment.hand),
+    };
+    let blinds = &view.blinds;
+    let blinds = format!("Blinds {} / {} \u{b7} {hand}", blinds.small, blinds.big);
     words(parent, 66.0, 100.0, set(28.0, 600, LILAC), blinds);
     // The still has no such label. It takes the shape of the still's pills.
     let pill = Node {
@@ -170,6 +192,24 @@ const RIVALS: [Place; 3] = [
         this_hand: Vec2::new(2636.0, 1184.0),
     },
 ];
+
+/// The plate of somebody who has not sat down: their name, and how far they have come.
+fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
+    let Vec2 { x, y } = place.plate;
+    let fill = art::over(art::RAIL, NAVY, 0.94);
+    parent.spawn(shape(at(x, y, 460.0, 84.0), 42.0, fill, 3.0, GREY_LILAC));
+    let name = set(48.0, 800, GREY_LILAC).fitted_name(388.0, &member.name);
+    words(parent, x + 36.0, y + 8.0, name, member.name.clone());
+    let arrival = table.arrival(place.seat);
+    let Some(text) = arrival.as_ref().and_then(say::arrival) else {
+        return;
+    };
+    let (fill, ink) = match arrival {
+        Some(Arrival::UnableToCome(_)) => (CORAL, WHITE),
+        _ => (GREY_LILAC, NAVY),
+    };
+    tagged(parent, place.mark, text, fill, ink, 0.0);
+}
 
 fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
     let looks = table.looks_for_words().map(|it| (it.0, State::Thinking));
@@ -427,7 +467,8 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     }
 }
 
-fn you(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
+fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
+    let view = table.view();
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
     let tag = Vec2::new(100.0, 1232.0);
@@ -501,6 +542,10 @@ fn you(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     // The hand that won, once a hand has.
     let (name, line, five) = match &won.hand {
         Some(hand) => (hand.name.clone(), hand.line.clone(), Some(&hand.best_five)),
+        None if table.is_arriving() => {
+            let line = "the first hand is still to come".to_owned();
+            (say::hand_name(help), line, made)
+        }
         None => (say::hand_name(help), say::hand_line(help), made),
     };
     // Up to the chips and Table Talk on the right.
@@ -577,6 +622,10 @@ fn so_far(parent: &mut Parent, table: &Table) {
                 ))
                 .with_children(|entries| {
                     let last = view.history.len().saturating_sub(1);
+                    if table.is_arriving() {
+                        let set = set(24.0, 600, GREY_LILAC).line(33.0);
+                        placed(entries, set, "Nothing has been dealt yet.");
+                    }
                     for (index, event) in view.history.iter().enumerate() {
                         let ink = if index == last { WHITE } else { GREY_LILAC };
                         let set = set(24.0, 600, ink).line(33.0);
