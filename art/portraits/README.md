@@ -5,8 +5,8 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
 | **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
-| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are traced. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
-| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | The images are being chosen |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are finished. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
+| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 are finished. On 27 December 2026 the owner looked at them at seat size and kept them all. |
 
 **Hedvig comes first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the other two. What her pictures teach goes into the other two briefs before their images are ordered.
 
@@ -71,4 +71,4 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 
 ## The files
 
-Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", `noise` 24 and `colorDetail` 75, by colour.
+Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", `noise` 24 and `colorDetail` 75, by colour. On Casimir's darker skin and hair that setting lost the light in his eyes and the edges of his moustache, so his are traced with the palette `fullTone`, `noise` 8 and `colorDetail` 100.
