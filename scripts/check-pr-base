@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check that HEAD contains live origin/main before opening or merging a pull request.
+# Check that HEAD contains live origin/main before opening or merging a pull request, and list the
+# commits whose message has a subject alone.
 set -euo pipefail
 
 if (($# == 1)) && [[ $1 == -h || $1 == --help ]]; then
@@ -31,3 +32,10 @@ else
     printf 'check-pr-base: %s is missing origin/main %s\n' "$head" "$base" >&2
     exit 1
 fi
+
+# A commit whose subject says it all may stay like this. The others can still be reworded before
+# they are pushed. Whom Git credits at the end of a message explains nothing.
+while read -r commit; do
+    why=$(git log -1 --format=%b "$commit" | grep -vE '^[A-Z][A-Za-z-]+-[Bb]y: |^[[:space:]]*$') || true
+    [[ -n $why ]] || git log -1 --format='check-pr-base: says what and not why: %h %s' "$commit"
+done < <(git rev-list --no-merges --reverse "$base..$head")

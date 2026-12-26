@@ -5,19 +5,25 @@ if ((EUID == 0)); then
     echo 'test-check: must run as non-root (chmod 000 remains readable to uid 0)' >&2
     exit 1
 fi
-repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+repo=$PWD
+# shellcheck source=scripts/lib/run.sh
+source scripts/lib/run.sh
+says_its_run test-check
 scratch=$(mktemp -d)
 cleanup() {
     chmod -R u+rwx -- "$scratch" 2>/dev/null || true
     rm -rf -- "$scratch"
 }
-trap cleanup EXIT
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+trap 'says_its_end; cleanup' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 checkout=$scratch/checkout
 git clone --quiet --no-local -- "$repo" "$checkout"
+mkdir -p -- "$checkout/scripts/lib"
 cp -- "$repo/scripts/check" "$checkout/scripts/check"
+cp -- "$repo/scripts/lib/run.sh" "$checkout/scripts/lib/run.sh"
 cp -- "$repo/.codex/config.toml" "$scratch/original.toml"
 cp -- "$repo/.mcp.json" "$checkout/.mcp.json"
 config=$checkout/.codex/config.toml
@@ -40,11 +46,8 @@ expect_check() {
     fi
 }
 
-# The check compiles the game last, so only the two passing checks reach it. The first of them
-# builds the disposable checkout from nothing. The last one reuses that build.
-restore_config
-expect_check 'original configuration' 0
-
+# Each of these cases plants one fault, which the check has to name. The last case shows that the
+# check passes without them. It alone compiles the game, because the check does that last.
 for editor in vectorcraft figcraft effectcraft anicraft; do
     for placement in immediately after-blank; do
         restore_config
@@ -275,13 +278,14 @@ rm -- "$checkout/src/wide.rs"
 printf '#!/usr/bin/env bash\n    # %s\n' "$wide" > "$checkout/scripts/wide"
 expect_check 'comment wider than 100 columns under scripts/' 1 "scripts/wide:2:    # $wide"
 rm -- "$checkout/scripts/wide"
+printf '\n# 0%s\n' "$wide" >> "$checkout/words/Cargo.toml"
+expect_check 'comment wider than 100 columns in a manifest' 1 ":# 0$wide"
+git -C "$checkout" checkout --quiet -- words/Cargo.toml
 
-# A fault in the game reaches the end of the check. This one stops before anything compiles. The
-# file goes back with its time, or Cargo would build the game again for the last check.
-cp --preserve=timestamps -- "$checkout/src/lib.rs" "$scratch/lib.rs"
+# A fault in the game reaches the end of the check. This one stops before anything compiles.
 printf 'pub  fn unformatted() {}\n' >> "$checkout/src/lib.rs"
 expect_check 'unformatted game' 1 'pub  fn unformatted() {}'
-cp --preserve=timestamps -- "$scratch/lib.rs" "$checkout/src/lib.rs"
+git -C "$checkout" checkout --quiet -- src/lib.rs
 
 # Everything is as it was at first, with three files that are safe. A valid empty ZIP and a binary
 # that begins PK\x00\x03\x04 pass through without false archive errors. A line of comment may take
@@ -289,5 +293,26 @@ cp --preserve=timestamps -- "$scratch/lib.rs" "$checkout/src/lib.rs"
 printf 'PK\005\006\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$checkout/art/empty.zip"
 printf 'PK\000\003\004clean binary\n' > "$checkout/art/not-zip-clean.bin"
 printf '// ♣♦♥♠%s\n// https://example.com/%s\n' "${wide:5}" "$wide" > "$checkout/src/wide.rs"
-expect_check 'restored original configuration, with an empty ZIP, a PK binary and wide comments' 0
+expect_check 'restored original configuration, with an empty ZIP, a PK binary and wide comments' 0 \
+    "check: on $(git -C "$checkout" rev-parse HEAD) with "
+
+# The last line of a log tells a run that passed from one that failed or was stopped.
+says_at_its_end() {
+    local label=$1 expected=$2 last
+    last=$(cd -- "$checkout" && bash -c "set -e; source scripts/lib/run.sh; says_its_run it; $3" |
+        tail -n 1) || true
+    if [[ $last == "it: $expected after "* ]]; then
+        printf 'PASS %s\n' "$label"
+    else
+        printf 'FAIL %s: %s\n' "$label" "$last" >&2
+        failures=$((failures + 1))
+    fi
+}
+# shellcheck disable=SC2016
+{
+    says_at_its_end 'last line of a run that passed' passed 'run_passed=true'
+    says_at_its_end 'last line of a run that failed' 'failed with status 3' '(exit 3); run_passed=true'
+    says_at_its_end 'last line of a run that was stopped' 'stopped before its end' 'kill $$; run_passed=true'
+}
 [[ $failures == 0 ]]
+run_passed=true

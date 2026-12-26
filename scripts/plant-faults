@@ -1,43 +1,53 @@
 #!/usr/bin/env bash
 # Plant the faults that the tests of an evening are known to catch, one after another, and say
-# which make a test fail. Run a list after a change to what it breaks, on the final code. A test
-# can also fail because the fault stops play before the test compares anything. So read the place
-# that each line names, and its log where several tests failed or that place is the test harness.
+# which make a test fail. Run each list whose code a branch has changed once, on the code that the
+# review has passed. A test can also fail because the fault stops play before the test compares
+# anything. So read the place that each line names, and its log where several tests failed or that
+# place is the test harness.
 #
 # usage: scripts/plant-faults LIST...
 #
-#   evening   whom to ask, what is on show and for how long; a minute and a quarter
-#   talk      who may speak, when and for how long, and what may be said; a minute and a half
-#   words     who won, and who has dozed off; under a minute
-#   window    what an evening shows, and what a press does; 14 minutes
-#   said      what the window shows of the talk, and what it takes for a reply; 6 minutes
-#   waking    how the real window sleeps and wakes, on a display of its own; 4 minutes
+#   evening   whom to ask, what is on show and for how long
+#   talk      who may speak, when and for how long, and what may be said
+#   words     who won, and who has dozed off
+#   window    what an evening shows, and what a press does
+#   said      what the window shows of the talk, and what it takes for a reply
+#   waking    how the real window sleeps and wakes, on a display of its own
+#   late      that no journey on the clock that the test moves depends on how fast pictures come.
+#             Here every new one comes five seconds late, and the journeys must not see it. Run it
+#             after a change to such a journey or to how the test waits.
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
 # fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
-# under target/faults/. It exits 0 only if every fault made a test fail.
+# under target/faults/. It passes only if every fault made a test fail, and those in `late` none.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|said|waking...' >&2; exit 2; }
+usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|said|waking|late...' >&2; exit 2; }
 
 # plant LIST COMMAND: plants the faults in `faults`. A faulted program can run away, so its scope
 # has no swap and no MemoryHigh, and the kernel ends that program alone.
 plant() {
-    local list=$1 at log rc=0
+    local list=$1 at log began=$SECONDS rc=0
     shift
     at=target/faults/$list-$(date +%Y%m%d-%H%M%S)
     log=$at.log
     echo "plant-faults: $list, with receipts in $at"
-    systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
-        -p OOMPolicy=continue -- \
-        cargo run --locked --quiet --example plant-fault -- --require-failed-test \
-        --receipt "$at" "${faults[@]}" -- "$@" > "$log" 2>&1 || rc=$?
+    (
+        # A server that a build starts would keep these turns after this run has ended.
+        exec {turn}>&-
+        [[ -z ${native_turn-} ]] || exec {native_turn}>&-
+        exec systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
+            -p OOMPolicy=continue -- \
+            cargo run --locked --quiet --example plant-fault -- --require-failed-test \
+            --receipt "$at" "${faults[@]}" -- "$@"
+    ) > "$log" 2>&1 || rc=$?
     # The outcome of each fault ends the log. Without outcomes it says why there are none.
     grep -E '^plant-fault: .+: (caught|missed|no verdict|not run)' "$log" | cut -c1-300 ||
         tail -20 "$log"
     ((rc == 0)) || failed+=("$list")
+    echo "plant-faults: $list took $((SECONDS - began)) s"
 }
 
 evening() {
@@ -591,17 +601,39 @@ waking() {
         -- --ignored a_member_dozes_off_and_wakes
 }
 
+late() {
+    local name='every new picture comes five seconds late'
+    faults=(
+        --expect-missed "$name"
+        --fault "$name"
+            --edit window/src/report.rs '        let first = *picture.first.get_or_insert(last);' '        if picture.first.is_none() {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
+        let first = *picture.first.get_or_insert_with(|| last);'
+    )
+    plant late timeout 900 cargo test --locked --release --package poker-window --test native \
+        -- --ignored --test-threads=4 at_the_stills_size::lines_are_read \
+        at_the_stills_size::a_line_arrives at_the_stills_size::talking_and_dealing \
+        at_the_stills_size::topping_up at_the_stills_size::buying_in \
+        at_the_stills_size::the_others_go_home at_the_stills_size::nothing_is_pulled_away
+}
+
 (($# > 0)) || usage
 for list in "$@"; do
-    [[ $list =~ ^(evening|talk|words|window|said|waking)$ ]] || usage
+    [[ $list =~ ^(evening|talk|words|window|said|waking|late)$ ]] || usage
 done
+# shellcheck source=scripts/lib/run.sh
+source scripts/lib/run.sh
+says_its_run plant-faults
 # A fault of one list can reach the tests of another, so one run plants at a time.
 mkdir -p target/faults
 exec {turn}> target/faults/.turn
 flock --nonblock "$turn" || { echo 'plant-faults: waiting for another run' >&2; flock "$turn"; }
 failed=()
 for list in "$@"; do
+    # These two open windows.
+    [[ ! $list =~ ^(waking|late)$ || -n ${native_turn-} ]] || take_native_turn plant-faults
     "$list"
 done
-((${#failed[@]} == 0)) || { echo "plant-faults: not every fault made a test fail: ${failed[*]}" >&2; exit 1; }
-echo 'plant-faults: every fault made a test fail'
+((${#failed[@]} == 0)) || { echo "plant-faults: not as its list says: ${failed[*]}" >&2; exit 1; }
+run_passed=true
