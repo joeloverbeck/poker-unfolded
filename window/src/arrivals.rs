@@ -98,7 +98,13 @@ pub fn hand_on(
         let event = match arrival {
             Arrival::Other(event) => event,
             Arrival::Keyed(key) => {
-                let event = (!key.made_up).then(|| WindowEvent::KeyboardInput(key.input.clone()));
+                let mut input = key.input.clone();
+                // Bevy's field takes a letter while Shift is held, but no Space. Shift can still be
+                // down from the capital before it, so a field gets Space as a letter.
+                if typing && input.logical_key == Key::Space {
+                    input.logical_key = Key::Character(" ".into());
+                }
+                let event = (!key.made_up).then_some(WindowEvent::KeyboardInput(input));
                 keyed.write(key);
                 let Some(event) = event else { continue };
                 event
@@ -545,6 +551,23 @@ mod tests {
         hand.key(KeyCode::KeyF, Key::Character("F".into()), Pressed);
         hand.next();
         assert_eq!(hand.typed_in("reply"), "my F");
+    }
+
+    // As a quick hand types it: Shift for the capital is let go only after the space.
+    #[test]
+    fn a_space_typed_with_shift_still_down_is_kept() {
+        let mut hand = to_bet();
+        hand.click("reply");
+        hand.next();
+        hand.key(KeyCode::ShiftLeft, Key::Shift, Pressed);
+        hand.next();
+        hand.key(KeyCode::KeyI, Key::Character("I".into()), Pressed);
+        hand.key(KeyCode::Space, Key::Space, Pressed);
+        hand.next();
+        hand.key(KeyCode::ShiftLeft, Key::Shift, Released);
+        hand.keys("am");
+        hand.next();
+        assert_eq!(hand.typed_in("reply"), "I am");
     }
 
     #[test]
