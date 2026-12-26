@@ -5,8 +5,8 @@
 //! every fault that is planted in a sentence, also one that no other test sees.
 //!
 //! It reads string literals, and cuts each where a value is put in. What it cannot see is left to
-//! the reviewer: a label of one word, a sentence that the program joins from pieces, and whether
-//! the test that holds a sentence compares it with anything.
+//! the reviewer: a single word, alone or beside a value, a sentence that the program joins from
+//! pieces, and whether the test that holds a sentence compares it with anything.
 
 mod files;
 
@@ -17,24 +17,39 @@ use std::process::Command;
 use files::{files_of_the_repository, read, root};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-/// What the scripted members say in a trial evening. No test holds it, on purpose: any other line
-/// would do as well.
+/// What the scripted members say at the table. No test holds it, on purpose: any other line would
+/// do as well.
 const DIALOGUE: &str = "scripted-members/src/lines.rs";
 
-/// What follows these is for whoever repairs the program.
-const FOR_DEVELOPERS: [&str; 11] = [
+/// This file. The sentences in it are made up, and compared with nothing that the program shows.
+const ITSELF: &str = "tests/sentences.rs";
+
+/// What these macros say is for whoever repairs the program, and what goes into the log as well.
+const MACROS_FOR_DEVELOPERS: [&str; 15] = [
     "assert",
     "assert_eq",
     "assert_ne",
     "debug_assert",
     "debug_assert_eq",
     "debug_assert_ne",
-    "expect",
     "panic",
     "todo",
     "unimplemented",
     "unreachable",
+    "error",
+    "warn",
+    "info",
+    "debug",
+    "trace",
 ];
+
+const CALLS_FOR_DEVELOPERS: [&str; 2] = ["expect", "expect_err"];
+
+/// A Rust file, by its path in the repository.
+struct File {
+    path: PathBuf,
+    rust: String,
+}
 
 /// A piece of a string literal between the values that are put in, on one line.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,10 +67,16 @@ enum For {
     Tests,
 }
 
-/// The string literals of one file, each with its line.
+struct Literal {
+    reader: For,
+    line: usize,
+    text: String,
+}
+
+/// The string literals of one file.
 #[derive(Default)]
 struct Literals {
-    all: Vec<(For, usize, String)>,
+    all: Vec<Literal>,
     /// The modules that only the tests have, whose files are elsewhere.
     test_modules: Vec<String>,
 }
@@ -100,13 +121,11 @@ impl Literals {
                     for_tests |= group.stream().to_string().replace(' ', "") == "cfg(test)";
                 }
                 TokenTree::Group(group) => {
-                    let named = if is(before(1), '!') {
-                        before(2)
+                    let for_developers = if is(before(1), '!') {
+                        is_ident(before(2), &MACROS_FOR_DEVELOPERS)
                     } else {
-                        before(1)
+                        is_ident(before(1), &CALLS_FOR_DEVELOPERS)
                     };
-                    let for_developers = matches!(named, Some(TokenTree::Ident(name))
-                        if FOR_DEVELOPERS.contains(&name.to_string().as_str()));
                     let reader = match reader {
                         _ if for_tests => For::Tests,
                         For::Owner if for_developers => For::Developers,
@@ -116,14 +135,17 @@ impl Literals {
                     for_tests &= group.delimiter() != Delimiter::Brace;
                 }
                 TokenTree::Punct(mark) if mark.as_char() == ';' => for_tests = false,
-                TokenTree::Ident(name) if for_tests && is_ident(before(1), "mod") => {
+                TokenTree::Ident(name) if for_tests && is_ident(before(1), &["mod"]) => {
                     self.test_modules.push(name.to_string());
                 }
                 TokenTree::Literal(literal) => {
                     if let syn::Lit::Str(text) = syn::Lit::new(literal.clone()) {
                         let reader = if for_tests { For::Tests } else { reader };
-                        let line = literal.span().start().line;
-                        self.all.push((reader, line, text.value()));
+                        self.all.push(Literal {
+                            reader,
+                            line: literal.span().start().line,
+                            text: text.value(),
+                        });
                     }
                 }
                 _ => {}
@@ -136,8 +158,8 @@ fn is(token: Option<&TokenTree>, mark: char) -> bool {
     matches!(token, Some(TokenTree::Punct(it)) if it.as_char() == mark)
 }
 
-fn is_ident(token: Option<&TokenTree>, name: &str) -> bool {
-    matches!(token, Some(TokenTree::Ident(it)) if it == name)
+fn is_ident(token: Option<&TokenTree>, names: &[&str]) -> bool {
+    matches!(token, Some(TokenTree::Ident(it)) if names.iter().any(|name| it == name))
 }
 
 /// Where the modules of the file at `path` have their files.
@@ -153,11 +175,12 @@ fn folder_of_modules(path: &Path) -> PathBuf {
 }
 
 /// Every sentence of the program that stands whole in no string literal of a test. `files` are all
-/// the Rust of the repository, by path and text.
-fn untested(files: &[(PathBuf, String)]) -> Vec<Sentence> {
+/// the Rust of the repository.
+fn untested(files: &[File]) -> Vec<Sentence> {
     let read: Vec<(&PathBuf, Literals)> = files
         .iter()
-        .map(|(path, rust)| (path, Literals::of(path, rust)))
+        .filter(|it| it.path != Path::new(ITSELF))
+        .map(|File { path, rust }| (path, Literals::of(path, rust)))
         .collect();
     let modules: Vec<PathBuf> = read
         .iter()
@@ -177,8 +200,9 @@ fn untested(files: &[(PathBuf, String)]) -> Vec<Sentence> {
     let mut program = Vec::new();
     for (path, literals) in read {
         let is_test = is_test(path);
+        // The examples are for developers.
         let is_shown = !path.starts_with("examples") && path != Path::new(DIALOGUE);
-        for (reader, line, text) in literals.all {
+        for Literal { reader, line, text } in literals.all {
             if is_test || reader == For::Tests {
                 tests.push(one_line(&text));
             } else if is_shown && reader == For::Owner {
@@ -196,19 +220,24 @@ fn untested(files: &[(PathBuf, String)]) -> Vec<Sentence> {
 }
 
 /// The sentences that stand in no test now, and are new or have lost the test that held them.
-fn newly_untested(before: &[(PathBuf, String)], now: &[(PathBuf, String)]) -> Vec<Sentence> {
+fn newly_untested(before: &[File], now: &[File]) -> Vec<Sentence> {
     let known: HashSet<String> = untested(before).into_iter().map(|it| it.words).collect();
     let mut new = untested(now);
     new.retain(|it| !known.contains(&it.words));
     new
 }
 
-fn git(arguments: &[&str]) -> Result<String, String> {
-    let asked = Command::new("git")
-        .current_dir(root())
-        .args(arguments)
-        .output()
-        .expect("git runs");
+/// What Git says in `folder`. Git sets `GIT_DIR` and its like for a hook, and they would lead to
+/// another repository than the one there.
+fn git(folder: &Path, arguments: &[&str]) -> Result<String, String> {
+    let mut asked = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            asked.env_remove(name);
+        }
+    }
+    let asked = asked.current_dir(folder).args(arguments).output();
+    let asked = asked.expect("git runs");
     if asked.status.success() {
         Ok(String::from_utf8(asked.stdout).expect("text"))
     } else {
@@ -216,14 +245,25 @@ fn git(arguments: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The commit of main that this checkout goes on from. The hosted check has no `origin/main`. It
-/// checks a branch out as merged, and the first parent of that merge is main.
-fn base() -> String {
-    git(&["merge-base", "HEAD", "origin/main"])
-        .or_else(|_| git(&["rev-parse", "--verify", "HEAD^1"]))
-        .expect("the history back to origin/main: fetch it")
-        .trim()
-        .to_owned()
+/// The commit of main that the checkout in `folder` goes on from. That is where its branch left
+/// `origin/main`, and on main itself the commit before. For a pull request the hosted check has no
+/// `origin/main`. It checks out the merge of the two, and no branch. The first parent is main.
+fn base(folder: &Path) -> Result<String, String> {
+    let commit = |arguments: &[&str]| Ok(git(folder, arguments)?.trim().to_owned());
+    let base = if git(folder, &["rev-parse", "--verify", "origin/main"]).is_ok() {
+        commit(&["merge-base", "HEAD", "origin/main"])
+    } else if let Ok(branch) = commit(&["symbolic-ref", "--quiet", "HEAD"]) {
+        Err(format!("there is no origin/main beside {branch}"))
+    } else {
+        git(folder, &["rev-parse", "--verify", "HEAD^2"])
+            .and_then(|_| commit(&["rev-parse", "HEAD^1"]))
+    };
+    let base = if base == commit(&["rev-parse", "HEAD"]) {
+        commit(&["rev-parse", "--verify", "HEAD^1"])
+    } else {
+        base
+    };
+    base.map_err(|error| format!("what is new cannot be told: fetch origin/main whole\n{error}"))
 }
 
 #[test]
@@ -232,16 +272,20 @@ fn every_new_sentence_stands_whole_in_a_test() {
     let is_rust = |path: &Path| path.extension().is_some_and(|it| it == "rs");
     let now: Vec<_> = files_of_the_repository(is_rust)
         .into_iter()
-        .map(|path| (path.clone(), read(path)))
+        .map(|path| File {
+            rust: read(&path),
+            path,
+        })
         .collect();
-    let base = base();
-    let listed = git(&["ls-tree", "-r", "-z", "--name-only", &base]).expect("the files of main");
+    let base = base(root()).unwrap_or_else(|error| panic!("{error}"));
+    let listed = git(root(), &["ls-tree", "-r", "-z", "--name-only", &base]);
+    let listed = listed.expect("the files of main");
     let before: Vec<_> = listed
         .split_terminator('\0')
         .filter(|path| is_rust(Path::new(path)))
-        .map(|path| {
-            let text = git(&["show", &format!("{base}:{path}")]).expect("a file of main");
-            (path.into(), text)
+        .map(|path| File {
+            rust: git(root(), &["show", &format!("{base}:{path}")]).expect("a file of main"),
+            path: path.into(),
         })
         .collect();
 
@@ -257,11 +301,12 @@ fn every_new_sentence_stands_whole_in_a_test() {
     );
 }
 
-fn made_up(files: &[(&str, &str)]) -> Vec<(PathBuf, String)> {
-    let files = files.iter();
-    files
-        .map(|(path, rust)| (path.into(), (*rust).to_owned()))
-        .collect()
+fn made_up(files: &[(&str, &str)]) -> Vec<File> {
+    let made_up = |(path, rust): &(&str, &str)| File {
+        path: path.into(),
+        rust: (*rust).to_owned(),
+    };
+    files.iter().map(made_up).collect()
 }
 
 /// The sentences that are named when these files are the whole repository.
@@ -292,6 +337,12 @@ fn a_sentence_that_a_test_holds_whole_is_not_named() {
 }
 
 #[test]
+fn what_is_made_up_here_holds_no_sentence() {
+    let files = [("src/lib.rs", SAID), ("tests/sentences.rs", SAID)];
+    assert_eq!(named(&files), ["Nothing is sent to anybody."]);
+}
+
+#[test]
 fn a_sentence_is_cut_where_a_value_is_put_in() {
     let program =
         r#"fn say() { format!("{name} takes the chips home, and {} are still to come.", 3) }"#;
@@ -318,13 +369,41 @@ fn what_is_for_developers_is_not_named() {
     let program = r#"
         //! A comment of four words.
         #[doc = "An attribute of four words"]
-        fn deal() {
-            deck.expect("a deck of all cards");
-            panic!("the deck has no cards");
-            assert!(true, "the deck has all cards");
-        }
+        fn deal() {}
     "#;
     assert_eq!(named(&[("src/lib.rs", program)]), [""; 0]);
+    assert_eq!(named(&[("examples/deal.rs", SAID)]), [""; 0]);
+    for call in ["deck.expect", "deck.expect_err"] {
+        let program = format!("fn deal() {{ {call}(\"a deck of cards\"); }}");
+        assert_eq!(named(&[("src/lib.rs", &program)]), [""; 0], "{call}");
+    }
+    let macros = "assert assert_eq assert_ne debug_assert debug_assert_eq debug_assert_ne panic todo \
+                  unimplemented unreachable error warn info debug trace";
+    for name in macros.split(' ') {
+        let program = format!("fn deal() {{ {name}!(deck, \"a deck of cards\"); }}");
+        assert_eq!(named(&[("src/lib.rs", &program)]), [""; 0], "{name}");
+        // A function of that name can speak to the owner.
+        let program = program.replace('!', "");
+        assert_eq!(
+            named(&[("src/lib.rs", &program)]),
+            ["a deck of cards"],
+            "{name}"
+        );
+    }
+}
+
+const SAID: &str = r#"const SAID: &str = "Nothing is sent to anybody.";"#;
+
+#[test]
+fn only_what_stands_under_cfg_test_is_a_test_whatever_else_stands_there() {
+    let other = format!("#[allow(unused)]\n{SAID}");
+    let words = ["Nothing is sent to anybody."];
+    assert_eq!(named(&[("src/lib.rs", &other)]), words);
+    let both = format!("#[cfg(test)]\n{other}");
+    assert_eq!(
+        named(&[("src/lib.rs", &both), ("src/said.rs", SAID)]),
+        [""; 0]
+    );
 }
 
 #[test]
@@ -385,6 +464,113 @@ fn an_old_sentence_is_named_only_once_it_has_lost_its_test() {
         ["Sit down"]
     );
     assert_eq!(named(&[("src/lib.rs", old)]), ["Everybody is here."]);
+}
+
+/// A made-up repository, which is gone at the end of its test.
+struct Repository(PathBuf);
+
+impl Repository {
+    /// "one" and then "two" on main, and "three" and then "four" on a branch that left at "two".
+    fn new(name: &str) -> Self {
+        let name = format!("{name}-{}", std::process::id());
+        let made = Self(Path::new(env!("CARGO_TARGET_TMPDIR")).join(name));
+        std::fs::create_dir_all(&made.0).expect("a folder");
+        made.git("init -q -b main");
+        made.commit(&["one", "two"]);
+        made.git("update-ref refs/remotes/origin/main main");
+        made.git("checkout -q -b branch");
+        made.commit(&["three", "four"]);
+        made
+    }
+
+    fn git(&self, arguments: &str) -> String {
+        let me = "-c user.name=it -c user.email=it@example.com -c commit.gpgsign=false ";
+        let arguments = me.to_owned() + arguments;
+        git(&self.0, &arguments.split(' ').collect::<Vec<_>>()).expect("git does it")
+    }
+
+    fn commit(&self, names: &[&str]) {
+        for name in names {
+            self.git(&format!("commit -q --allow-empty -m {name}"));
+        }
+    }
+
+    /// The name of the commit that this checkout is compared with.
+    fn base(&self) -> Result<String, String> {
+        let base = base(&self.0)?;
+        Ok(self
+            .git(&format!("log -1 --format=%s {base}"))
+            .trim()
+            .to_owned())
+    }
+}
+
+impl Drop for Repository {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).expect("the folder goes");
+    }
+}
+
+#[test]
+fn a_repository_that_the_environment_names_is_left_alone() {
+    let other = Repository::new("other");
+    let before = other.git("for-each-ref");
+    let again = Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "main_is_compared_with_the_commit_before"])
+        .env("GIT_DIR", other.0.join(".git"))
+        .output()
+        .expect("the test runs");
+    assert_eq!(other.git("for-each-ref"), before);
+    let said = String::from_utf8_lossy(&again.stdout);
+    assert!(
+        said.contains("1 passed"),
+        "the other test did not run:\n{said}"
+    );
+}
+
+#[test]
+fn a_branch_is_compared_with_the_commit_of_main_that_it_left() {
+    assert_eq!(Repository::new("branch").base().as_deref(), Ok("two"));
+}
+
+#[test]
+fn main_is_compared_with_the_commit_before() {
+    let made = Repository::new("main");
+    made.git("checkout -q main");
+    assert_eq!(made.base().as_deref(), Ok("one"));
+}
+
+#[test]
+fn a_hosted_pull_request_is_compared_with_the_main_that_it_is_merged_into() {
+    let made = Repository::new("hosted");
+    made.git("checkout -q --detach main");
+    made.commit(&["five"]);
+    made.git("merge -q --no-ff -m merged branch");
+    made.git("update-ref -d refs/remotes/origin/main");
+    assert_eq!(made.base().as_deref(), Ok("five"));
+}
+
+#[test]
+fn a_checkout_that_cannot_tell_what_is_new_says_so() {
+    let without_main = Repository::new("without-main");
+    without_main.git("update-ref -d refs/remotes/origin/main");
+    let merged = Repository::new("merged");
+    merged.git("checkout -q main");
+    merged.commit(&["five"]);
+    merged.git("checkout -q branch");
+    merged.git("merge -q --no-ff -m merged main");
+    merged.git("update-ref -d refs/remotes/origin/main");
+    let detached = Repository::new("detached");
+    detached.git("update-ref -d refs/remotes/origin/main");
+    detached.git("checkout -q --detach");
+    let whole = Repository::new("whole");
+    let shallow = whole.0.join("shallow");
+    // Deep enough for a commit before, and not for where the branch left.
+    whole.git("clone -q --no-local --depth 2 --no-single-branch . shallow");
+    for folder in [&without_main.0, &merged.0, &detached.0, &shallow] {
+        let error = base(folder).expect_err("no commit to compare with");
+        assert!(error.contains("fetch origin/main"), "{folder:?}: {error}");
+    }
 }
 
 #[test]

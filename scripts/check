@@ -322,14 +322,15 @@ if grep -n 'scripted-' window/Cargo.toml >&2; then
 fi
 
 # The packages without a screen. These steps compile, so they come last: a checkout that fails
-# a check above never waits for them. The game is linted and tested by itself first.
+# a check above never waits for them.
 cargo fmt --all -- --check
+# What a branch adds for the owner to read stands whole in a test.
+cargo test --locked --quiet --package poker-unfolded --all-features --test sentences -- --ignored
+# The game is linted and tested by itself first.
 for package in poker-unfolded running-evening scripted-members staged-hand poker-words poker-files; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done
-# What a branch adds for the owner to read stands whole in a test.
-cargo test --locked --quiet --test sentences -- --ignored
 # No test runs the example. Run it, so that a script in it that the game refuses fails here.
 cargo run --locked --quiet --example staged_hand > /dev/null
 
