@@ -26,23 +26,3 @@ says_its_end() {
     fi
     printf '%s: %s after %s s\n' "$run_name" "$how" "$SECONDS"
 }
-
-# take_native_turn: waits until no other run opens windows, and keeps the turn until the script
-# ends. A script calls it after says_its_run, and before a time limit starts, so that the limit
-# counts playing and not waiting. A server that a build starts, such as sccache's, would keep the
-# turn for as long as it runs. So whatever the script starts gets this handle closed:
-# {native_turn}>&-
-take_native_turn() {
-    # window/tests/native/desk.rs takes the same file when somebody starts the test by hand. Cuba
-    # Libre Unfolded's native runs take it too, because both games' windows do not fit on the
-    # graphics card. A new name or place has to change in all three.
-    local file=${XDG_RUNTIME_DIR-/tmp}/poker-window-native.lock began=$SECONDS
-    exec {native_turn}>> "$file"
-    if ! flock --nonblock "$native_turn"; then
-        echo "$run_name: another native run holds $file: waiting for it" >&2
-        flock "$native_turn"
-        echo "$run_name: the turn came after $((SECONDS - began)) s" >&2
-    fi
-    # The test would otherwise wait for this script to end.
-    export POKER_WINDOW_TURN_HELD=yes
-}

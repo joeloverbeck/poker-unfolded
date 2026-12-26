@@ -26,9 +26,9 @@ use staged_hand::{Speech, YOU, prepared_talk};
 use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::keys::ReplyOnItsWay;
+use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, placed, set, shape, words};
 use crate::play::{Press, Shown, Table, pressed};
-use crate::report::Control;
 use crate::scrolling::{self, LongText};
 
 /// Everything said at the staged hand and the sentence that waits there, and at any table which
@@ -237,8 +237,7 @@ fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
 }
 
 /// Hears each moment that play has come to since the last one heard, before the table is drawn.
-/// The native test opens hands that are already played to a later moment, and each moment before
-/// it can have a line of its own. An earlier moment on show is not heard again.
+/// Each can have a line of its own. An earlier moment on show is not heard again.
 ///
 /// While a reply is on its way, all of it waits for the next frame. The reply is handled at the
 /// end of this one, and until then the sentence that it answers is still on show: a new line

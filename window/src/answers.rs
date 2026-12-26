@@ -1,5 +1,4 @@
-//! Members of an evening who arrive and answer as a test tells them. The fast tests and the program
-//! of the native test both use them.
+//! Members of an evening who arrive and answer as a test tells them.
 
 use std::time::Duration;
 

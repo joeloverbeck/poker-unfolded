@@ -6,9 +6,9 @@
 use bevy::prelude::*;
 
 use crate::art::{self, DEEP_NAVY, LILAC, NAVY, WHITE};
+use crate::named::Covers;
 use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape};
 use crate::play::{Press, Table, pressed};
-use crate::report::Covers;
 
 /// Where the still draws the Pause pill.
 const PILL: (f32, f32, f32, f32) = (2576.0, 44.0, 136.0, 60.0);

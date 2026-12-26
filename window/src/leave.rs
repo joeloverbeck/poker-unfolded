@@ -19,9 +19,9 @@ use staged_hand::{Next, YOU};
 use crate::Pressing;
 use crate::art::{self, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::by_itself::Clock;
+use crate::named::{Control, Covers};
 use crate::paint::{Parent, STILL, at, centred, glass, paragraph, placed, set, shape};
 use crate::play::{Press, Table, pressed};
-use crate::report::{Control, Covers};
 
 /// The still's pill.
 const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);

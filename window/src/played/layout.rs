@@ -11,8 +11,8 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
+use crate::named::{Control, Covers};
 use crate::paint::STILL;
-use crate::report::{Control, Covers};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [

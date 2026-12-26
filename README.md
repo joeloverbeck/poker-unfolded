@@ -84,46 +84,7 @@ rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/introduction.txt{
 
 ### Checking the window
 
-`scripts/check-window` lints and tests `window/` and `scripted-evening/`. With `--fast` it stops there and opens no window. Besides the tools below it needs Xvfb and xdotool, and it leaves your own screen alone. It plays the real window with a real mouse and keyboard in many short journeys, each on a display of its own:
-
-- What a player can do, at 3072 × 1728 and at 6144 × 3456 with scale 2. `window/tests/native/main.rs` lists these journeys. They also compare the table and Help with the chosen stills. Up to 4% of an area may differ, and a few changed words in Help's order of hands are far less than that. So after a change of words, look at the picture as well. Three of them play the time between hands: they top up, buy in again, take back a deal that waits, pause, return to the table, and end the evening by closing the window or by itself. Two journeys of an evening end it with **Leave**. Three more talk: they read lines sentence by sentence, reply, play through a line, type while one arrives, and deal during the talk. And three begin in the hall. They write an introduction and sit down before everybody has come, call again a member who was turned away, practise and go home, and scroll long words with the wheel and the bar. They compare the hall with its chosen stills too.
-- Short cases, stops at a missing or illegal answer, and dangers of the next card, at the smaller size only.
-- Presses that reach the window in one frame, such as a click on More and then one on Bet, or Enter in the reply field and a click, also at the smaller size only. They must count one after another, and no spoken line may be lost that would not be lost one at a time. The test names the one pair that it leaves out.
-- Evenings that go on by themselves: four hands with the button at every seat, a member who dozes off and wakes, and the scripted evening from the hall to the table, at the smaller size only. While nothing is due, the window must draw nothing.
-- A member who has not come after two minutes, and a second window beside an evening whose program is then killed, also at the smaller size only.
-- Deals that differ only in cards you cannot see, also at the smaller size only. They are walked through every moment and every example in Help, and then looked back at, and must look the same until the game discloses what differs.
-
-Most journeys of an evening go by a clock that the test moves. It stands still until the test writes the next time to the window's program, and the window's report says which time it shows and when the evening goes on by itself next. So the test goes from one event to the next, and however late a picture comes, what the test looks for is still there. Three journeys go by the machine's clock, because only that shows what they are for: `a_member_dozes_off_and_wakes`, that the window sleeps and wakes by itself, `the_worked_hand_plays_by_itself`, that a whole hand goes on alone, and `the_scripted_evening_says_what_it_is`, that the scripted program does. The programs that a player starts always go by the machine's clock, and have no option to change that.
-
-Whatever is not the staged hand from its start is on a table of a second program, `other-tables`, that only the test opens, except for the scripted evening. That display has no window manager, so the full screen itself and F11 are not tested, and whether the table reads well is the owner's to judge.
-
-Each window names its journey and the time that it took as it closes. While you change the window, play only the journeys that the change touches, and run the whole check once at the end, after the review. This plays one, and its last word is any part of a test's name:
-
-```sh
-cargo test --locked --release --package poker-window --test native -- --ignored at_the_stills_size::calling_brings_the_flop
-```
-
-You can name several. One that fits no test is passed over without a word and the run still says "ok", so compare how many tests ran with how many you named.
-
-The test starts the window with `--report`. Started that way, the window ends at once if two of its systems use the same thing and nothing says which of them comes first, because Bevy would then pick one. So every journey then fails within seconds, and prints what Bevy found. The tests that open no window look for the same, except in the part of the program that draws. Bevy leaves out the names of the two unless it is built with its `debug` feature. This shows them, after a build of about a minute and a half:
-
-```sh
-cargo test --locked --release --package poker-window --features bevy/debug --test native -- --ignored at_the_stills_size::calling_brings_the_flop
-```
-
-The window stops at the first schedule that has such a pair, so another can show once the first is put right. The window that the owner starts checks nothing of this kind.
-
-The whole check plays both sizes even if one fails, and names at the end what failed at each. It plays six journeys at a time, and at the owner's size three, which stays inside 6 GB. On the graphics card each window at the owner's size takes about 2,230 MiB while it opens and then 1,560, as `nvidia-smi` counts it, so other games' windows on the same card can leave too little. The check reads how much is free just before it opens the first of these windows, and plays two or one at a time when there is no room for three. `POKER_WINDOW_JOURNEYS=N` and `POKER_WINDOW_OWNERS_JOURNEYS=N` set other numbers, and `POKER_WINDOW_CAPTURES=FOLDER` keeps a picture of each step. One native run plays on the machine at a time. A second one waits for it and says so.
-
-Other work on the machine slows a run and should not fail it. Only `a_member_dozes_off_and_wakes` has times that a very busy machine can use up: the test has to see the window sleep for ten of the 40 seconds that Calla dozes, and then her answer less than 38 seconds after it took the keyboard away. The answer is due within 30 of them, and a wait that wrongly began afresh would take 40. After each click, turn of the wheel and typed text, the test waits until the window reports that it has handled it and drawn what followed. The window also counts the pictures that it hands over, and the test counts those that reach its display whole, so it reads the pixels once the right picture is there. If that takes more than 90 seconds, the journey fails and gives both counts. A session whose memory scope is full can hold a window up that long, as if nothing woke it. The whole check says at its end how often its scope was held back at its limit, which can happen more than a thousand times in a run that passes too. If a journey failed so, run the check in a scope of its own: `systemd-run --user --scope --collect -q -p MemoryHigh=6G -p MemoryMax=8G -p MemorySwapMax=1G -- scripts/check-window`. If the window's program ends first, the journey fails at once and prints how it ended. When that was because no memory was left to draw in, play that journey again by itself with the first command above, and look at `nvidia-smi` meanwhile. If it passes, and its window takes no more of the card than said above, its failure does not count against the whole check. If it fails again, first see what else fills the card, and then look for the cause in the window. After a change to how the test waits, play a few journeys on a machine made busy. This holds them to two processors' worth of time, handed out once a second, so that everything stops for part of each second. Build the test first with the first command above:
-
-```sh
-systemd-run --user --scope --collect -q --unit=busy-window -p CPUQuota=200% -p CPUQuotaPeriodSec=1s \
-    -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- timeout 600 \
-    cargo test --locked --release --package poker-window --test native -- --ignored --test-threads=4 at_the_stills_size::
-```
-
-To end that run early, stop it with its windows by `systemctl --user stop busy-window.scope`. Killing the test alone leaves them open.
+`scripts/check-window` lints and tests `window/` and `scripted-evening/`. The tests run the window's own app, with Bevy's layout, pointer and fields, on a clock that they set, and open no window. So they do not show that the program starts, what it draws, or that it wakes by itself once it has slept. Whoever plays it sees that.
 
 Bevy is pinned at the family's version, with the `wgpu-hal` that the family patches for it. `tests/shared_tools.rs` checks both in `Cargo.lock`, and that every manifest names the same revision of the shared repository. To take the window's adoption back, remove `window/`, its workspace member, the `[patch.crates-io]` entry and that test together.
 

@@ -19,7 +19,7 @@ use poker_words as words;
 use running_evening::{Arrival, RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
-use crate::report::Control;
+use crate::named::Control;
 use crate::scrolling::LongText;
 use crate::tonight::{Door, InTheHall, MEMBERS, Page, Tonight, WayOut};
 

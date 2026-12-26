@@ -7,7 +7,6 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT"
 publish = false
-default-run = "poker-window"
 
 [dependencies]
 poker-unfolded = { path = ".." }
@@ -27,19 +26,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 # only by winit's synthetic key events, which Bevy passes on in winit's own types.
 winit = { version = "=0.30.13", default-features = false }
 
-# The same window on other tables, which the native test opens by name. Nobody plays there.
-[[bin]]
-name = "other-tables"
-path = "tests/native/other_tables.rs"
-test = false
-doc = false
-
-# The native test reads the real window's bounds and pixels through the family's own calls.
 [dev-dependencies]
-unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
-image = { version = "=0.25.10", default-features = false, features = ["png"] }
 # Reads which letters the typeface has, as Bevy's own text layout does.
 skrifa = { version = "=0.44.0", default-features = false }
 # A folder of its own for what the club keeps in each test.
 tempfile = "3"
-x11rb = { version = "=0.13.2", features = ["damage"] }

@@ -2,8 +2,8 @@
 //! table on, whose clock the test sets. Bevy lays everything out, finds what is under the pointer
 //! and fills the fields as it does on a display, but nothing is drawn and no display is there. What
 //! the mouse and the keyboard send is written where Bevy hands on winit's events. Winit's own key
-//! events cannot be made here, so a key held while the window gets the keyboard is left to the
-//! native test, and so is a modified Space.
+//! events cannot be made here, so no test holds a key while the window gets the keyboard, or
+//! presses a modified Space.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -34,8 +34,8 @@ use staged_hand::{Next, StagedHand};
 mod layout;
 
 use crate::by_itself::Clock;
+use crate::named::Control;
 use crate::play::{Press, Table, Underway};
-use crate::report::Control;
 use crate::talk::Talk;
 use crate::tonight::Tonight;
 

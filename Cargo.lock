@@ -3676,7 +3676,6 @@ name = "poker-window"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "image",
  "poker-files",
  "poker-unfolded",
  "poker-words",
@@ -3684,9 +3683,7 @@ dependencies = [
  "skrifa 0.44.0",
  "staged-hand",
  "tempfile",
- "unfolded-dev-tools",
  "winit",
- "x11rb",
 ]
 
 [[package]]

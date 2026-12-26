@@ -7,12 +7,12 @@ use poker_words as say;
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, RAISE_LILAC, WHITE,
 };
+use crate::named::{Control, Covers};
 use crate::paint::{
     self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
     words,
 };
 use crate::play::{Press, Table, pressed};
-use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
 
 pub fn help_button(parent: &mut Parent) {

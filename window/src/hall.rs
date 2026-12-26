@@ -14,12 +14,12 @@ use running_evening::{Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, NotA
 use crate::art::{
     self, Art, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, LILAC, MINT, NAVY, WHITE,
 };
+use crate::named::Control;
 use crate::paint::{
     CORAL_BUTTON, Look, Parent, STILL, at, centred, large, picture, placed, set, shadow, shape,
     text, words,
 };
 use crate::play::{Press, Table, pressed};
-use crate::report::Control;
 use crate::scrolling::{self, LongText, whole};
 use crate::tonight::{Door, Expected, InTheHall, Page};
 use crate::writing;
