@@ -10,7 +10,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 
 1. Call the Skill tool with `writing-for-agents` for the style guide to steering files.
 
-2. Read the primary sources for the session the user specifies. This may mean searching through session logs on this machine. If the user doesn't specify a session, default to the current one.
+2. Read the primary sources for the session the user specifies. This may mean searching through session logs on this machine, under `~/.claude/projects/`. Give their paths in full: the folder names begin with `-`, so a command takes a relative one for an option. If the user doesn't specify a session, default to the current one.
 
 3. Look for candidates for improvement in these categories.
 
