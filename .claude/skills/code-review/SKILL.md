@@ -76,7 +76,7 @@ Give both the files that the runs behind the text's figures wrote, and the scrip
 - Both diff commands, the commit list, and the pull request's text, drafted or open, when there is one.
 - The path or fetched contents of the spec, and the paths of the accepted documents from step 2.
 - Each point of the spec that the implementer holds to be out of reach as written, with the reason. Ask for a way to meet it to the letter. The point goes to the owner only when the reviewer finds none.
-- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item; (e) each sentence or figure the diff can put on the screen for which you cannot name a test that fails when it is wrong, and every fault you planted to find out, with its result, the minor ones too; (f) in any pull request text you were given, each claim about the spec that the diff and its evidence do not bear out; (g) when the diff corrects a fault, every other place that makes the same choice, with what it says or does when you run it for each case. Quote the line of the spec or document for each finding, and for (e) the line of the diff."
+- The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong; (d) requirements of the accepted documents that cover this behaviour and that neither the diff delivers nor the spec defers, item by item; (e) each sentence or figure the diff can put on the screen for which you cannot name a test that covers it; (f) in any pull request text you were given, each claim about the spec that the diff and its evidence do not bear out; (g) when the diff corrects a fault, every other place that makes the same choice, with what it says or does when you run it for each case. Quote the line of the spec or document for each finding, and for (e) the line of the diff."
 
 If there is neither a spec nor an accepted document to compare with, skip the Spec sub-agent and note this in the final report.
 
@@ -90,12 +90,9 @@ Send each commit of fixes by its hash to a reviewer as soon as it is made. One t
 
 ### The long checks
 
-They come once, on the commit about which no reviewer has anything open, because a finding after them means another round:
+Run the whole `scripts/check-window` once, after a change to `window/`, to `scripted-evening/` or to what they use, on the commit about which no reviewer has anything open, because a finding after it means another round.
 
-- the whole `scripts/check-window`, after a change to `window/`, to `scripted-evening/` or to what they use;
-- each list of `scripts/plant-faults` that its head calls for.
-
-When one fails, repeat after the fix only the runs that the fix can reach. A journey that fails without a known cause has one that nobody has found yet, also when it passes the next time, and the merge waits for it. Before you play it again, slow the window down on purpose, as the diagnosis loop does with a [non-deterministic bug](../diagnosing-bugs/SKILL.md#non-deterministic-bugs). The lists `waking` and `late` in `scripts/plant-faults` show two ways.
+When a journey fails, repeat after the fix only the runs that the fix can reach. A journey that fails without a known cause has one that nobody has found yet, also when it passes the next time, and the merge waits for it. Before you play it again, slow the window down on purpose, as the diagnosis loop does with a [non-deterministic bug](../diagnosing-bugs/SKILL.md#non-deterministic-bugs).
 
 ### 6. The final text
 

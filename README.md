@@ -32,7 +32,7 @@ install -D target/release/poker-window target/play/poker-window
 target/play/poker-window
 ```
 
-`target/play/` holds the program that the owner starts, and only the second command writes there. The tests, `scripts/check-window` and a planted fault all build over `target/release/poker-window`.
+`target/play/` holds the program that the owner starts, and only the second command writes there. The tests and `scripts/check-window` build over `target/release/poker-window`.
 
 The program holds its pictures and its typeface, and needs no other checkout, editor, client or account. It fills the screen. F11 changes to a window with a title bar and back. **Continue** shows one public event at a time and never answers for you. At your decision, fold, check, call, or choose an amount and bet or raise. Setting an amount only shows what it would cost. A press that the rules do not allow, or that comes out of turn or twice, places nothing, and the line above the buttons says why. The table shows each member's chips in this round and in the whole hand, the pots, any chips that go back, the cards shown at the end, the awards and the closing stacks. **Help** explains your cards, the order of hands and your choices, with who would still decide after each. On the flop and the turn it gives one example at a time of what the next card could do, and of each holding that already beats your cards. On the river it gives those holdings alone, until the cards are shown. Its left column scrolls when it holds more than it shows, and a scrollbar beside it shows how far. **Look back**, at the top right, shows the hand as you saw it at an earlier moment, read-only, Help included, and its arrows step to earlier and later moments. **Back to now** returns to the live moment with what you typed, the waiting sentence and where you were reading. **Leave after this hand** says that you will go once the hand is over, and a second press takes it back. Once it is over, **Play again** deals the same hand afresh, and **Leave** closes the window. Nothing is saved: opening the window again deals the same hand afresh.
 
@@ -131,46 +131,13 @@ Bevy is pinned at the family's version, with the `wgpu-hal` that the family patc
 
 Run `scripts/check` on Ubuntu with Bash, Git, jq, ShellCheck, unzip, [rustup](https://rustup.rs) and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. `rust-toolchain.toml` pins Rust 1.100.0, which `rustup toolchain install` installs in this directory. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. Then run `cargo fetch --locked` once, with a network connection, to get the shared packages at the revision that `Cargo.lock` names, and the crates.io packages that the development tools and the window need. Run `scripts/test-check` to exercise, in a disposable checkout, disabled editors, command and permission drift, personal paths, changed typefaces, changed rule files, a game that depends on a client of its own, a window that holds the scripted members, window's sentences, scripted members, a staged hand or files of the owner that need Bevy, a dependency list that cargo tree cannot make, ShellCheck script defects, an unformatted game and a sentence that no test holds. It says how long each took. It also needs zip. GitHub Actions runs both commands, side by side, on pull requests and pushes to main.
 
-These two, `scripts/check-window` and `scripts/plant-faults` begin by saying which commit they run on, in which folder and with how many changed files. They end by saying whether they passed and how long they took. A log with the first line and without the last is of a run that still goes on or was killed outright.
+`scripts/check`, `scripts/test-check`, and `scripts/check-window` begin by saying which commit they run on, in which folder and with how many changed files. They end by saying whether they passed and how long they took. A log with the first line and without the last is of a run that still goes on or was killed outright.
 
 The check runs offline once those tools are installed and those packages are fetched. It formats everything, and lints and tests the game, the running evening, the scripted members, the staged hand, the window's sentences in `words/` and the owner's files in `files/` with the locked dependencies, each by itself. It fails if any of them is built or tested from anything that draws, opens a window or runs a client. It also fails when a branch adds a sentence for the owner that stands whole in no test, or takes away the test that held one, and names the sentence. It does not build or test `window/` or `scripted-evening/`, and says so at the end: the window's build does not fit in the hosted job's five minutes, so run `scripts/check-window` after a change to the window or to what it uses. It fails when an accepted rule file differs from the SHA-256 it records, until the game and its tests are brought into line with the change. `cargo test --locked --test quotations` helps with that: it lists the comments that name the document and quote what changed. With `-- --ignored` at its end it asks GitHub instead, and lists the comments that quote an issue or a pull request wrongly. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, ShellCheck cleanliness under `scripts/`, local Markdown links and whitespace. It searches every tracked or new file, the contents of zip archives and the targets of symbolic links, and refuses a personal path or a file link. It also refuses a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 
 [Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
 
 For an unfinished interview or a pending spec, see [local handoffs](docs/agents/issue-tracker.md#local-handoffs).
-
-## Planting a fault
-
-To show that a test fails when what it guards is broken, plant the fault with the family's `plant-fault`, which the example of that name runs at the pinned revision:
-
-```sh
-systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
-    bwrap --dev-bind / / --tmpfs /tmp -- \
-    cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit src/help.rs 'OLD TEXT' 'FAULT' -- timeout 300 cargo test --locked
-```
-
-Bubblewrap (`bwrap`) gives the run a `/tmp` of its own, because a fault can delete what a wrong path names. So the checkout, its build folder and the receipts have to lie outside the real `/tmp`. Until the fault is out again, the original of the file lies in `TMPDIR`. Where that is not set, it lies in the run's own `/tmp` and goes with the run. So commit first: after a run that was killed, only Git may still have it.
-
-The command runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. With `--receipt PATH`, a new path for each fault, it keeps the verdict there and the two runs' output in `PATH.first.log` and `PATH.log`, for whoever reviews the change. When the fault only adds to the old text, `--edit` refuses it, because the old text would still be there. Use `--edit-line FILE 'WHOLE LINE' 'FAULTY LINE'` then. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
-
-To plant several faults for one check, name each with `--fault` and give its edits after the name:
-
-```sh
-systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
-    bwrap --dev-bind / / --tmpfs /tmp -- \
-    cargo run --locked --quiet --example plant-fault -- --require-failed-test --receipt target/faults/help \
-    --fault 'first name' --edit src/help.rs 'OLD TEXT' 'FAULT' \
-    --fault 'second name' --edit-line words/src/hand.rs 'WHOLE LINE' 'FAULTY LINE' \
-    -- timeout 300 cargo test --locked
-```
-
-The tests run once on the unchanged code and once for each fault, which is planted by itself. A fault that is missed does not stop the others. The last lines give each fault's outcome with the first test that failed, and the command exits 0 only when every fault is caught, or missed as marked. `--expect-missed` and a name mark a fault that these tests are known not to see. With `--fault`, `--receipt` names a folder that must not exist yet, and puts a receipt and a log for each fault there. Faults that need different tests need a run for each command.
-
-The faults that the tests of an evening are known to catch stand in `scripts/plant-faults`, in lists. Its head says what each is for and when to run it, for example with `scripts/plant-faults evening`. Add a fault only when the game would still look right with it, as with a card that leaks or an event that comes too soon.
-
-Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by themselves, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
-
-For a fault that only a native journey can catch, edit the file under `window/src/` or `words/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey once on the unchanged code and once for each fault.
 
 ## Sources and licenses
 

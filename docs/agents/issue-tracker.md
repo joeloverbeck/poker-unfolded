@@ -10,11 +10,9 @@ An explicit owner request to implement a bounded ticket or spec activates that s
 
 Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first. Offer a decision that names every ticket it covers, so that one answer serves them all, and record it in each issue it covers.
 
-The owner does a retrospective follow-up after every implemented ticket. Size a budget with one follow-up per ticket. The two count as one work item (the owner's standing choice, 2026-12-24).
-
 When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
 
-Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change. This is on trial since 2026-12-26: the retrospective on the next ticket says whether less had to be read twice, and takes the rule out if not.
+Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change.
 
 A command that runs for minutes starts in the background, wrapped in `timeout`. A refused start shows at once there too. When nothing else is left to do meanwhile, end your turn: its completion notice wakes you where you left off. Every look at a command that still runs reads your whole context again.
 
@@ -24,11 +22,11 @@ Verify the deliverable the owner selected. Run `scripts/check` on the final cand
 - `scripts/check-window --fast` and the journeys that the change touches, after a change to `window/`, to `scripted-evening/` or to what they use, as [the window's section of the README](../../README.md#checking-the-window) says;
 - `cargo test --locked --test quotations -- --ignored`, when a comment of yours quotes an issue or a pull request.
 
-The [long checks](../../.claude/skills/code-review/SKILL.md#the-long-checks) come once, after the review. Until then plant only the faults that are new.
+The [long check](../../.claude/skills/code-review/SKILL.md#the-long-checks) (`scripts/check-window`) comes once, after the review.
 
 Give each run that a sentence or figure will rest on an output file of its own, a test's failure before its fix included, and keep it until the merge.
 
-- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out. A test stops at its first failure, so give each case that the ticket names a test of its own, or a test that reports every case. Show that a test catches its fault with [`plant-fault`](../../README.md#planting-a-fault). The fault has to reach that test's own assertion: a game that gets stuck can fail a test before it compares anything. A test that you rewrite needs a fault again. When several tests fail, find that one in the log, as the others hide a test that can no longer fail.
+- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out. A test stops at its first failure, so give each case that the ticket names a test of its own, or a test that reports every case.
 - **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
 - **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
 

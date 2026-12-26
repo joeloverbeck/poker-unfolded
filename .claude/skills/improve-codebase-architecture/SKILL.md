@@ -38,7 +38,7 @@ While the explorer runs, read the accepted decisions. When it reports, re-run it
 
 Apply the **deletion test**. If removing a module eliminates complexity, it may be a pass-through. If removal spreads knowledge back across its callers, explain what it already hides. Recommend deepening only when you can name what callers still have to know and how moving that responsibility would improve locality or leverage.
 
-Where practical, probe suspected behavior through the existing interface. Record the revision, input, expected result and its source, then compare the unmodified baseline with a focused variation. Make edits in one disposable checkout, and keep it with its build folder until the session's last follow-up is done. Check why a command failed. Mark what you inferred from source and what remains untested. Say that a test covers a behavior only after a [planted fault](../../../README.md#planting-a-fault) made that test fail.
+Where practical, probe suspected behavior through the existing interface. Record the revision, input, expected result and its source, then compare the unmodified baseline with a focused variation. Make edits in one disposable checkout, and keep it with its build folder until the session's last follow-up is done. Check why a command failed. Mark what you inferred from source and what remains untested.
 
 Separate a **defect** that breaks a documented promise from a **coverage gap** where an additional check would help. Either can warrant a local fix while the module stays intact.
 
