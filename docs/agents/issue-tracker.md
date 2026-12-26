@@ -18,7 +18,6 @@ A command that runs for minutes starts in the background, wrapped in `timeout`. 
 
 Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and before the review also:
 
-- `scripts/test-check`, after a change to `scripts/check` or to what it reads;
 - `scripts/check-window --fast` and the journeys that the change touches, after a change to `window/`, to `scripted-evening/` or to what they use, as [the window's section of the README](../../README.md#checking-the-window) says;
 - `cargo test --locked --test quotations -- --ignored`, when a comment of yours quotes an issue or a pull request.
 

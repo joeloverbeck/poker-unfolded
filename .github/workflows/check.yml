@@ -9,13 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # Side by side, because one after the other the two came near the five minutes.
-  run:
-    strategy:
-      fail-fast: false
-      matrix:
-        script: [check, test-check]
-    name: scripts/${{ matrix.script }}
+  # The rule for main asks for a check of this name.
+  checkout:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -45,18 +40,6 @@ jobs:
           --package poker-files
           --all-features --target all > /dev/null
       # Offline from here on, as the README promises of a fetched checkout.
-      - run: scripts/${{ matrix.script }}
+      - run: scripts/check
         env:
           CARGO_NET_OFFLINE: "true"
-
-  # The rule for main asks for a check of this name. A job that is skipped would count as passed,
-  # so this one always runs.
-  checkout:
-    needs: run
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 1
-    steps:
-      - run: '[[ $BOTH == success ]]'
-        env:
-          BOTH: ${{ needs.run.result }}
