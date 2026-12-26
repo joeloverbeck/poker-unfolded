@@ -14,9 +14,9 @@
 #   said      what the window shows of the talk, and what it takes for a reply
 #   waking    how the real window sleeps and wakes, on a display of its own
 #   late      that no journey on the clock that the test moves depends on how fast pictures come.
-#             Here every new one comes three seconds late, a second longer than any event has to stay
-#             on show, and the journeys must not see it. Run it after a change to such a journey or to
-#             how the test waits.
+#             Here every new one comes three seconds late, a second longer than any event has to
+#             stay on show, and the journeys must not see it. Run it after a change to such a
+#             journey or to how the test waits.
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
