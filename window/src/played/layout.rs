@@ -154,13 +154,19 @@ impl Played {
 impl Played {
     /// Every line of words in a column on show, from its top down, scrolled out of sight or not.
     pub fn lines_in(&mut self, column: &str) -> Vec<String> {
+        let texts = self.texts_in(column);
+        texts.into_iter().map(|(_, words)| words).collect()
+    }
+
+    /// Those lines, and where each lies as far as the column is scrolled now.
+    pub fn texts_in(&mut self, column: &str) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
         let mut columns = world.query::<(Entity, &Control, &Node)>();
         let that_scrolls = columns.iter(world).find(|(_, control, node)| {
             control.0 == column && node.overflow.y == OverflowAxis::Scroll
         });
         let column = that_scrolls.expect("a column that scrolls").0;
-        let texts = world.query::<(Entity, &Text, &UiGlobalTransform)>();
+        let texts = world.query::<(Entity, &Text, &ComputedNode, &UiGlobalTransform)>();
         let parents = world.query::<&ChildOf>();
         let world = &*world;
         let lies_in = |text: Entity| {
@@ -170,10 +176,14 @@ impl Played {
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
         let mut lines: Vec<_> = lines
-            .map(|(_, text, place)| (place.translation.y, text.0.clone()))
+            .map(|(_, text, node, place)| {
+                let scale = node.inverse_scale_factor();
+                let area = Rect::from_center_size(place.translation * scale, node.size() * scale);
+                (area, text.0.clone())
+            })
             .collect();
-        lines.sort_by(|one, other| one.0.total_cmp(&other.0));
-        lines.into_iter().map(|(_, words)| words).collect()
+        lines.sort_by(|one, other| one.0.center().y.total_cmp(&other.0.center().y));
+        lines
     }
 
     /// Where the control of this name lies.

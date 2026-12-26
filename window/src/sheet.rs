@@ -315,3 +315,31 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::play::Press;
+    use crate::played::Played;
+
+    const COLUMN: &str = "your hand in help";
+
+    /// At the first decision on the flop Help says more than its column has room for.
+    #[test]
+    fn help_scrolls_until_its_last_line_shows_whole() {
+        let mut hand = Played::dealt();
+        hand.reach_the_bet();
+        hand.clicks(Press::OpenHelp, 1);
+        let column = hand.area_of(COLUMN);
+        let last = |hand: &mut Played| hand.texts_in(COLUMN).pop().expect("the last line");
+        assert!(hand.on_show("help scrollbar"));
+        assert_eq!(hand.scrolled(COLUMN), 0.0);
+        let (below, words) = last(&mut hand);
+        assert!(below.max.y > column.max.y, "{words:?} fits without it");
+        hand.turn_the_wheel(COLUMN, 100.0);
+        let (now, words) = last(&mut hand);
+        assert!(
+            column.contains(now.min) && column.contains(now.max),
+            "{words:?} at {now:?} is cut by {column:?}"
+        );
+    }
+}

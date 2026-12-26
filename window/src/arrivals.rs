@@ -439,6 +439,53 @@ mod tests {
         );
     }
 
+    /// The first click puts another button in Call's place, and the second is let go over that.
+    #[test]
+    fn a_double_click_on_call_calls_once_when_it_is_let_go_later() {
+        for frames in [1, 2] {
+            let mut hand = dorn_held();
+            hand.click("call");
+            hand.button(Pressed);
+            for _ in 0..frames {
+                hand.frame();
+            }
+            hand.button(Released);
+            hand.next();
+            assert_eq!(
+                your_actions(&hand),
+                [Action::Call, Action::Bet { to: 20 }, Action::Call]
+            );
+            let said = hand.table().refusal.as_deref();
+            assert!(
+                said.is_some_and(|it| it.starts_with("Already placed.")),
+                "let go {frames} later: {said:?}"
+            );
+        }
+    }
+
+    /// Dorn's line comes on show in Bram's place, and is not lost to the reply.
+    #[test]
+    fn next_and_enter_in_one_frame_lose_no_line() {
+        for enter_first in [false, true] {
+            let mut hand = dorn_held();
+            hand.fill("reply", "Fine");
+            hand.next();
+            if enter_first {
+                hand.enter();
+            }
+            hand.click("next");
+            if !enter_first {
+                hand.enter();
+            }
+            hand.next();
+            assert_eq!(
+                talk(&hand),
+                (vec![BRAM, "Fine"], Some(DORN), None),
+                "Enter first: {enter_first}"
+            );
+        }
+    }
+
     #[test]
     fn a_double_click_on_continue_goes_on_twice() {
         let mut hand = Played::bet_on_the_flop();
