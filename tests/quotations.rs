@@ -5,9 +5,16 @@
 //!
 //! A quotation's source is the last one that its comment names before it, or the one right after
 //! it, as in: "Ending the hand" in the rules. Where a quotation leaves something out, it has `...`
-//! or `[...]`. Quotations of an issue and those whose comment names no source are not looked up.
+//! or `[...]`. Those whose comment names no source are not looked up.
+//!
+//! An issue or a pull request is a source too, by its number. Its text is on GitHub, so the test
+//! for those is ignored until somebody asks for it: `cargo test --locked --test quotations --
+//! --ignored`. It needs `gh`, signed in.
 
 mod files;
+
+use std::collections::HashMap;
+use std::process::Command;
 
 use files::{files_of_the_repository, read};
 
@@ -39,7 +46,8 @@ const DOCUMENTS: [(&str, &[&str]); 8] = [
 enum Source {
     /// Its place in `DOCUMENTS`.
     Document(usize),
-    Issue,
+    /// Its number.
+    Issue(u32),
 }
 
 #[derive(Debug, PartialEq)]
@@ -67,8 +75,10 @@ fn sources(text: &str) -> Vec<(usize, Source)> {
         }
     }
     for (at, _) in text.match_indices('#') {
-        if text[at + 1..].starts_with(|c: char| c.is_ascii_digit()) {
-            named.push((at, Source::Issue));
+        let after = &text[at + 1..];
+        let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if let Ok(number) = after[..digits].parse() {
+            named.push((at, Source::Issue(number)));
         }
     }
     named.sort_by_key(|(at, _)| *at);
@@ -144,9 +154,11 @@ fn quotations(rust: &str) -> Vec<Quotation> {
     found
 }
 
-/// The words alone: no Markdown emphasis, straight apostrophes, small letters, on one line.
+/// The words alone: no Markdown emphasis, small letters, on one line. Every mark is a straight
+/// apostrophe, because a quotation within a quotation has other marks than its source gives it.
 fn plain(text: &str) -> String {
-    let text = text.replace(['*', '`'], "").replace('\u{2019}', "'");
+    let text = text.replace(['*', '`'], "");
+    let text = text.replace(['\u{2019}', '\u{201c}', '\u{201d}', '"'], "'");
     one_line(&text).to_lowercase()
 }
 
@@ -167,11 +179,10 @@ fn missing(words: &str, document: &str) -> Option<String> {
     None
 }
 
-#[test]
-fn every_quotation_of_a_document_stands_in_it() {
-    let documents = DOCUMENTS.map(|(path, _)| plain(&read(path)));
-    let mut looked_up = [0; DOCUMENTS.len()];
-    let mut wrong = Vec::new();
+/// Looks up every quotation in the repository's Rust whose source `text_of` knows, by its name and
+/// its text in `plain` words. It fails if one is wrong, and returns the sources that it looked in.
+fn look_up(mut text_of: impl FnMut(Source) -> Option<(String, String)>) -> Vec<Source> {
+    let (mut looked_in, mut wrong) = (Vec::new(), Vec::new());
     for path in files_of_the_repository(|path| path.extension().is_some_and(|it| it == "rs")) {
         for Quotation {
             line,
@@ -179,27 +190,64 @@ fn every_quotation_of_a_document_stands_in_it() {
             words,
         } in quotations(&read(&path))
         {
-            let Some(Source::Document(index)) = source else {
+            let Some((source, (name, text))) = source.and_then(|it| Some((it, text_of(it)?)))
+            else {
                 continue;
             };
-            looked_up[index] += 1;
-            if let Some(part) = missing(&words, &documents[index]) {
-                let (document, _) = DOCUMENTS[index];
+            looked_in.push(source);
+            if let Some(part) = missing(&words, &text) {
                 let path = path.display();
-                wrong.push(format!(
-                    "{path}:{line}: {document} does not hold \"{part}\""
-                ));
+                wrong.push(format!("{path}:{line}: {name} does not hold \"{part}\""));
             }
         }
     }
     assert!(
         wrong.is_empty(),
-        "quote the document word for word, name the one that holds it before the quotation, or \
+        "quote the source word for word, name the one that holds it before the quotation, or \
          take the marks off words that are not quoted:\n{}",
         wrong.join("\n")
     );
-    let [house_rules, worked_answers, ..] = looked_up;
-    assert!(house_rules > 0 && worked_answers > 0, "{looked_up:?}");
+    looked_in
+}
+
+#[test]
+fn every_quotation_of_a_document_stands_in_it() {
+    let documents = DOCUMENTS.map(|(path, _)| (path.to_owned(), plain(&read(path))));
+    let looked_in = look_up(|source| match source {
+        Source::Document(index) => Some(documents[index].clone()),
+        Source::Issue(_) => None,
+    });
+    let [house_rules, worked_answers] = [0, 1].map(Source::Document);
+    assert!(looked_in.contains(&house_rules) && looked_in.contains(&worked_answers));
+}
+
+/// What stands on GitHub under this number: its title, its text and its comments.
+fn on_github(number: u32) -> String {
+    let asked = Command::new("gh")
+        .args(["issue", "view", &number.to_string()])
+        .args(["--json", "title,body,comments"])
+        .args(["--jq", ".title, .body, .comments[].body"])
+        .output()
+        .expect("gh runs");
+    let error = String::from_utf8_lossy(&asked.stderr);
+    assert!(asked.status.success(), "gh cannot read #{number}: {error}");
+    String::from_utf8(asked.stdout).expect("text")
+}
+
+#[test]
+#[ignore = "asks GitHub: cargo test --locked --test quotations -- --ignored"]
+fn every_quotation_of_an_issue_stands_in_it() {
+    let mut issues = HashMap::new();
+    let looked_in = look_up(|source| match source {
+        Source::Document(_) => None,
+        Source::Issue(number) => {
+            let text = issues.entry(number);
+            let text = text.or_insert_with(|| plain(&on_github(number)));
+            Some((format!("#{number}"), text.clone()))
+        }
+    });
+    println!("{} quotations looked up", looked_in.len());
+    assert!(!looked_in.is_empty());
 }
 
 /// The source and the words of every quotation in these comment lines.
@@ -222,7 +270,7 @@ fn a_quotation_belongs_to_the_last_source_named_before_it() {
         (KEY, "two three"),
         (RULES, "Four"),
         (RULES, "five"),
-        (Some(Source::Issue), "six"),
+        (Some(Source::Issue(36)), "six"),
     ];
     assert_eq!(
         read_as(&lines),
@@ -276,6 +324,12 @@ fn a_quotation_cuts_no_word_or_number_short() {
     assert!(whole("88. A cannot raise"));
     let cut = ["the pot is 8", "a can", "raise to 4\u{2013}10", "8"];
     assert_eq!(cut.map(whole), [false; 4]);
+}
+
+#[test]
+fn a_quotation_within_a_quotation_may_have_other_marks() {
+    let document = plain("**\"Back\"** returns, and \u{201c}Deal\u{201d} is open.");
+    assert_eq!(missing("'Back' returns, and 'Deal' is open", &document), None);
 }
 
 #[test]
