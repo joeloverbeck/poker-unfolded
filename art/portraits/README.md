@@ -4,7 +4,7 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
-| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | The images are being chosen |
+| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | The owner chose the face at ease on 26 December 2026. The other 16 are made from it next. |
 | **Lucian** | at your left | toward the table, to the right of the picture | After Hedvig | |
 | **Casimir** | at your right | toward the table, to the left of the picture | After Hedvig | |
 
@@ -53,3 +53,8 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 **What it may ask of the owner,** for each member: one sitting for the face at ease, one for the other 16, one for replacements, and one look at the finished 17. If replacements don't settle it, the brief changes before any more images are ordered.
 
 The pictures from Gemini stay outside the repository. The tracings, as VectorCraft files and PNGs, come in with the owner's choice recorded here.
+
+## What Hedvig's pictures taught
+
+- **The face at ease** traced cleanly on 26 December 2026, with 56 colours. The soft blush on her cheeks became flat patches, and the plait, the spectacles and the scar kept their shapes. Seen at 720 × 864 and in tiles of 150 and 116 pixels, her whole head fits and her features stay clear.
+- Gemini's pictures are a little taller than the frame. Scaled to its width, they lose a strip at the bottom and keep the space above the hair.
