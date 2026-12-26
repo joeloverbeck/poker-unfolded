@@ -19,6 +19,7 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
+use bevy::sprite::update_text2d_layout;
 use bevy::text::{EditableText, FontCx, LayoutCx, TextCursorStyle, TextEdit};
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
@@ -29,7 +30,7 @@ use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::report::Control;
 use crate::scrolling;
-use crate::tonight::{Door, Page};
+use crate::tonight::{Door, InTheHall, Page};
 
 /// The boxes of the two fields.
 pub const NAME: (f32, f32, f32, f32) = (776.0, 396.0, 1086.0, 80.0);
@@ -66,7 +67,10 @@ pub fn add(app: &mut App) {
     app.add_observer(wheel);
     // The edits of the frame are in the fields by then, and the rest of the window is laid out.
     let taken = (written, follow).chain().after(crate::typed);
-    app.add_systems(PostUpdate, taken.before(UiSystems::PostLayout));
+    let taken = taken.before(UiSystems::PostLayout);
+    // This one lays out words that are no part of a page. The window has none of those, but both
+    // use the typefaces.
+    app.add_systems(PostUpdate, taken.before(update_text2d_layout));
 }
 
 pub fn fields(parent: &mut Parent) {
@@ -141,8 +145,12 @@ fn on_to_the_words(
     }
 }
 
-/// Shows the fields on the owner's page alone, and puts in them what was kept last time. While
-/// there is no name yet, the line for it has the keyboard, unless the introduction has.
+/// Whether the owner's page is open to be written on.
+fn is_written_on(hall: &InTheHall) -> bool {
+    hall.page == Page::Yours && *hall.door() == Door::Open
+}
+
+/// Shows the fields on the owner's page alone, and puts in them what was kept last time.
 pub fn put_the_fields(
     mut table: ResMut<Table>,
     mut fields: Query<(Entity, &Writes, &mut EditableText)>,
@@ -153,7 +161,7 @@ pub fn put_the_fields(
         return;
     }
     let hall = table.bypass_change_detection().hall_mut();
-    let writes = hall.filter(|hall| hall.page == Page::Yours && *hall.door() == Door::Open);
+    let writes = hall.filter(|hall| is_written_on(hall));
     let wanted = match writes {
         Some(_) => Visibility::Inherited,
         None => Visibility::Hidden,
@@ -161,31 +169,46 @@ pub fn put_the_fields(
     if **page != wanted {
         **page = wanted;
     }
-    // Bevy gives it to the window itself when neither field has it.
-    let has_the_keyboard = focus.get().is_some_and(|it| fields.contains(it));
     let Some(hall) = writes else {
         // The keyboard goes from them with the page.
-        if has_the_keyboard {
+        if focus.get().is_some_and(|it| fields.contains(it)) {
             focus.clear();
         }
         return;
     };
-    let set = std::mem::take(&mut hall.draft_set);
+    if !std::mem::take(&mut hall.draft_set) {
+        return;
+    }
     let draft = hall.draft();
-    for (field, writes, mut text) in &mut fields {
+    for (_, writes, mut text) in &mut fields {
         let kept = match writes {
             Writes::Name => &draft.name,
             Writes::Words => &draft.words,
         };
-        if set {
-            text.editor_mut().set_text(kept);
-            // It is written on at its end, and read from its beginning.
-            text.queue_edit(TextEdit::TextEnd(false));
-            text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
-        }
-        if *writes == Writes::Name && draft.name.trim().is_empty() && !has_the_keyboard {
-            focus.set(field, FocusCause::Navigated);
-        }
+        text.editor_mut().set_text(kept);
+        // It is written on at its end, and read from its beginning.
+        text.queue_edit(TextEdit::TextEnd(false));
+        text.queue_edit(TextEdit::ScrollTo(Vec2::ZERO));
+    }
+}
+
+/// While there is no name yet, the line for it has the keyboard, unless the introduction has. A
+/// press beside the two takes it away, and changes nothing else that the window could notice.
+pub fn ask_for_a_name(
+    table: Res<Table>,
+    fields: Query<(Entity, &Writes)>,
+    mut focus: ResMut<InputFocus>,
+) {
+    let hall = table.hall().filter(|hall| is_written_on(hall));
+    if hall.is_none_or(|hall| !hall.draft().name.trim().is_empty()) {
+        return;
+    }
+    // Bevy gives it to the window itself when no field has it.
+    if focus.get().is_some_and(|it| fields.contains(it)) {
+        return;
+    }
+    if let Some((name, _)) = fields.iter().find(|(_, it)| **it == Writes::Name) {
+        focus.set(name, FocusCause::Navigated);
     }
 }
 

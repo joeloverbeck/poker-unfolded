@@ -54,6 +54,11 @@ impl Type {
         }
     }
 
+    /// The same for a name in one of the two heaviest weights, whose letters are wider than that.
+    pub fn fitted_name(self, width: f32, name: &str) -> Self {
+        self.fitted(0.88 * width, name)
+    }
+
     pub fn font(self) -> impl Bundle {
         (
             TextFont {

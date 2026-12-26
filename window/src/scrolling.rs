@@ -19,7 +19,7 @@ pub enum LongText {
     /// Help's left column.
     Help,
     /// Why a pot went where it did, in the action area. Before the first hand it is why somebody is
-    /// unable to come.
+    /// unable to come, or that they have dozed off.
     Settled,
     /// How a hand or the evening came out, on the sheet.
     Result,

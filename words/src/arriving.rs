@@ -111,7 +111,7 @@ pub fn not_yet(why: &NotAnIntroduction) -> &'static str {
         NotAnIntroduction::NoName => "you need a name first",
         NotAnIntroduction::NameTooLong { .. } => "your name is too long",
         NotAnIntroduction::TooLong { .. } => "your introduction is too long",
-        NotAnIntroduction::NotInTheTypeface(_) => "a sign in it can\u{2019}t be drawn",
+        NotAnIntroduction::NotInTheTypeface(_) => "a sign you wrote can\u{2019}t be drawn",
         NotAnIntroduction::EmailAddress => "your name can\u{2019}t be an email address",
     }
 }

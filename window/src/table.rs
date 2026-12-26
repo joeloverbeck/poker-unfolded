@@ -198,7 +198,7 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     let Vec2 { x, y } = place.plate;
     let fill = art::over(art::RAIL, NAVY, 0.94);
     parent.spawn(shape(at(x, y, 460.0, 84.0), 42.0, fill, 3.0, GREY_LILAC));
-    let name = set(48.0, 800, GREY_LILAC);
+    let name = set(48.0, 800, GREY_LILAC).fitted_name(388.0, &member.name);
     words(parent, x + 36.0, y + 8.0, name, member.name.clone());
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {

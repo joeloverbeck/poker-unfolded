@@ -431,13 +431,14 @@ fn every_word_of_a_hall_without_an_evening() {
 
 /// It is as long as a name may be.
 #[test]
-fn a_long_name_fits_on_its_row_and_its_page() {
+fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     let place = a_folder();
     let (mut tonight, _) = tonight(place.path(), dorn_late, |_| None);
     let name = "Margaret Mountwarrington";
     assert_eq!(name.chars().count(), LONGEST_NAME);
     tonight.members[1].introduction = Introduction::new(name, "Tall.").unwrap();
     let mut hall = Played::in_the_hall(tonight);
+    hall.writes("your name", "Robin");
     hall.chooses("second page");
     let [row, page] = hall.widths_of(name)[..] else {
         panic!("the name stands on the row and on the page");
@@ -447,6 +448,13 @@ fn a_long_name_fits_on_its_row_and_its_page() {
         "{row} on the row, {page} on the page"
     );
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
+    hall.chooses("sit down");
+    assert!(hall.says("Taking a seat"));
+    let plate = hall.widths_of(name);
+    assert!(
+        plate.len() == 1 && plate[0] < 388.0,
+        "{plate:?} on the plate"
+    );
 }
 
 // ---- What the owner writes ----
@@ -521,7 +529,7 @@ fn what_stands_in_the_way_of_sitting_down_is_told_in_both_places() {
         (
             "Robin",
             "Tall \u{1f600}",
-            "a sign in it can’t be drawn",
+            "a sign you wrote can’t be drawn",
             "“\u{1f600}” can’t be drawn",
         ),
         (
@@ -578,13 +586,17 @@ fn the_line_for_a_name_has_the_keyboard_until_there_is_one() {
         hall.chooses(away);
         hall.chooses(back);
     }
+    // A press on nothing takes it away from a field that has words.
+    let heading = Vec2::new(300.0, 230.0);
+    hall.click_at(heading);
+    hall.next();
     assert_eq!(hall.has_the_keyboard(), Some("your name"));
     // It takes the keyboard from nobody, and with a name it no longer asks for it.
     hall.writes("your introduction", "Tall.");
     assert_eq!(hall.has_the_keyboard(), Some("your introduction"));
     hall.writes("your name", "Robin");
-    hall.chooses("first page");
-    hall.chooses("your page");
+    hall.click_at(heading);
+    hall.next();
     assert_eq!(hall.has_the_keyboard(), None);
 }
 
@@ -1003,6 +1015,7 @@ fn whoever_cannot_come_is_called_again_from_the_table() {
     for (left, name) in [(3, "Bram"), (2, "Calla"), (1, "Dorn")] {
         let why = table.lines_in("settled");
         assert_eq!(why.len(), left, "{why:?}");
+        assert_eq!(table.colours_of("Can’t come").1, Some(CORAL));
         assert_eq!(table.unreadable(), NOTHING_WRONG);
         let button = format!("Call {name} again");
         assert!(table.says(&button));

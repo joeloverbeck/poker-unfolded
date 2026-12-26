@@ -37,9 +37,6 @@ const OPEN_ROW: f32 = 588.0;
 /// What stands on a page: its left edge and its width. A scrollbar takes the last of it.
 const ON_THE_PAGE: (f32, f32) = (788.0, 1062.0);
 
-/// The names stand in the heaviest letters, which are wider than `Type::fitted` takes them to be.
-const HEAVY: f32 = 0.88;
-
 /// What is said by the way.
 pub const QUIET: Color = Color::srgb_u8(0xa7, 0x9f, 0xc4);
 /// Somebody is here.
@@ -162,7 +159,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
                 face(tile, art, seat, place, &arrival);
             });
             let name = member.introduction.name();
-            let set = set(50.0, 900, WHITE).fitted(HEAVY * 330.0, name);
+            let set = set(50.0, 900, WHITE).fitted_name(330.0, name);
             words(row, 190.0, 22.0, set, name);
             state(row, 190.0, 96.0, &arrival);
         });
@@ -393,7 +390,7 @@ fn page_of(
     let large = set(104.0, 900, WHITE);
     // Its baseline stays where it is when it is set smaller. The letters lie in the middle of the
     // line's height, and reach up from the baseline by two thirds of their size more than down.
-    let fitted = large.fitted(HEAVY * wide, name);
+    let fitted = large.fitted_name(wide, name);
     let lower = (large.size - fitted.size) / 3.0;
     words(parent, x - 4.0, 396.0 + lower, fitted, name);
     state(parent, x, 554.0, arrival);

@@ -1,5 +1,5 @@
-//! The club's hall, where an evening begins: the owner introduces themselves while the members
-//! arrive, and nobody is asked anything before they sit down.
+//! The club's hall, before an evening: the owner introduces themselves while the members arrive,
+//! and nobody is asked anything before they sit down.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;

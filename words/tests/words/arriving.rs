@@ -123,7 +123,7 @@ fn the_page_says_why_the_owner_cannot_sit_down() {
     );
     says(
         NotInTheTypeface('\u{263a}'),
-        "a sign in it can\u{2019}t be drawn",
+        "a sign you wrote can\u{2019}t be drawn",
         "\u{201c}\u{263a}\u{201d} can\u{2019}t be drawn at the table. To sit down, take it out.",
     );
     says(

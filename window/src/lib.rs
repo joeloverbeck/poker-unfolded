@@ -209,6 +209,7 @@ fn set_up(app: &mut App, table: Table) {
                     draw,
                     keys::put_the_field,
                     writing::put_the_fields,
+                    writing::ask_for_a_name,
                     note_the_scene,
                 )
                     .chain(),
