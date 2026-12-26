@@ -10,6 +10,7 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 - [Reading a hand](docs/foundation/play.md) walks through a hand where your nine stops counting. It sets the limits of the help.
 - [Cash-game rules and worked hand](docs/rules/verification.md) provides the accepted rules, staged reading and verification.
 - [People at the table](docs/foundation/people.md) covers introductions, character play, conversation, knowledge and returning to the club.
+- [The members](members/README.md) lists who belongs to the club, with a character brief and an introduction for Lucian, Hedvig and Casimir. Nothing plays them yet.
 - [Engineering](docs/foundation/engineering.md) covers shared code and tooling, evidence, and the order in which changes land.
 - [Art direction](art/README.md) governs studies, editable sources and the owner's choice before a spec or ticket.
 - [Root instructions](CLAUDE.md) route contributors to the relevant decisions and the [constitution](docs/principles/principles-for-repos.md).
