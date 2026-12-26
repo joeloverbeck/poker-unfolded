@@ -1,12 +1,15 @@
 //! What a member is asked and what they answer. It is the same for whoever plays them.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, View};
 
+use crate::introduction::Introduction;
 use crate::talk::{Line, Said, Unsayable};
 
-/// What one member is asked. There is one open question at a time.
+/// What one member is asked. There is one open question at a time, but for the one to take a seat:
+/// everybody who is here gets that at once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     /// Its number in the evening, counted from 1. An answer names it.
@@ -19,12 +22,22 @@ pub struct Question {
     pub view: View,
     /// What happened in public since this member was last asked, or since the evening began.
     pub since: Vec<Happened>,
-    /// What has been said since then, by anybody.
+    /// What has been said since then, by anybody. Nobody is told what was said before they came to
+    /// the table.
     pub said: Vec<Said>,
+    /// Whoever else has not taken their seat yet. They hear nothing, and nobody can speak to them.
+    /// The view has them all the same, with the chips that wait for them.
+    pub awaited: BTreeSet<Seat>,
+    /// With the question to take a seat, what everybody at the table lets the others know about
+    /// themselves, this member too, in their exact words. With any other it is empty.
+    pub introductions: BTreeMap<Seat, Introduction>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
+    /// To take their seat, now that the owner has sat down. It is the first that anybody is asked,
+    /// and the answer brings no line.
+    TakeSeat,
     /// An action for this decision.
     Decide(Moment),
     /// Whether to buy in again or leave, after losing every chip in the hand with this number.
@@ -55,6 +68,7 @@ pub struct Answer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reply {
+    TakeSeat,
     Act(Action),
     BetweenHands(BetweenHands),
     /// Nothing but the line, or silence where there is none.
@@ -89,11 +103,28 @@ pub enum Refused {
     Unsayable(Unsayable),
 }
 
+/// Why somebody who was called cannot come, for the owner to read. Whoever plays the members knows
+/// it, and says it in plain words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TurnedAway {
+    pub why: String,
+    /// What the owner can do about it before they call again.
+    pub remedy: String,
+}
+
 /// Whoever plays the members.
 ///
 /// Every time is counted from the same start as the one that
 /// [`RunningEvening::pass`](crate::RunningEvening::pass) is given.
 pub trait Seats {
+    /// This member is called to the club. It is one attempt to bring them, and nothing is heard of
+    /// an earlier one any more.
+    fn call(&mut self, seat: Seat, now: Duration);
+
+    /// Who has arrived by now, or been turned away, and was not told before, in the order it
+    /// happened. Somebody who has arrived can be asked.
+    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)>;
+
     /// A question has opened.
     fn ask(&mut self, question: &Question, now: Duration);
 
@@ -106,6 +137,6 @@ pub trait Seats {
     /// The answer did not count. While its question is open, another can follow.
     fn refuse(&mut self, answer: &Answer, why: Refused, now: Duration);
 
-    /// When the next answer comes, where that is known in advance.
+    /// When the next answer or the next arrival comes, where that is known in advance.
     fn next_answer(&self) -> Option<Duration>;
 }

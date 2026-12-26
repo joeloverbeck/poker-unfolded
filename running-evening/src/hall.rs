@@ -1,0 +1,261 @@
+//! The club's hall, where an evening begins: the owner introduces themselves while the members
+//! arrive, and nobody is asked anything before they sit down.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use poker_unfolded::{Evening, Seat, Seed};
+
+use crate::evening::{Open, PATIENCE, RunningEvening, State};
+use crate::introduction::Introduction;
+use crate::seats::{Answer, Asks, Question, Refused, Reply, Seats, TurnedAway};
+
+const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
+/// How far a member has come tonight.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Arrival {
+    OnTheWay,
+    /// They have arrived, and are asked to take their seat once the owner has sat down.
+    Here,
+    /// They have been asked to take their seat.
+    TakingTheirSeat(State),
+    /// They sit at the table.
+    Seated,
+    /// They can be called again.
+    UnableToCome(Absence),
+}
+
+/// Why somebody is unable to come.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Absence {
+    /// They had not arrived two minutes after they were called. If they do arrive, they are here.
+    NotInTime,
+    TurnedAway(TurnedAway),
+}
+
+/// The hall before the owner sits down.
+pub struct Hall {
+    you: Seat,
+    /// The members who are expected, as they introduce themselves.
+    members: BTreeMap<Seat, Introduction>,
+    arrivals: Arrivals,
+}
+
+impl Hall {
+    /// Opens the hall for the owner, who will sit at `you`, and the three members with their
+    /// introductions, clockwise from the seat after the owner's. They are called as soon as time
+    /// passes.
+    pub fn open(you: Seat, members: [Introduction; 3]) -> Self {
+        let seats = SEATS.into_iter().filter(|seat| *seat > you);
+        let seats = seats.chain(SEATS.into_iter().filter(|seat| *seat < you));
+        let members: BTreeMap<Seat, Introduction> = seats.zip(members).collect();
+        Hall {
+            you,
+            arrivals: Arrivals::of(members.keys().copied()),
+            members,
+        }
+    }
+
+    /// The members who are expected, with their introductions.
+    pub fn members(&self) -> &BTreeMap<Seat, Introduction> {
+        &self.members
+    }
+
+    /// Lets time pass up to `now`: calls whoever is to be called, and hears who has arrived. It
+    /// asks nobody anything.
+    pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
+        self.arrivals.pass(now, seats);
+    }
+
+    /// When [`Self::pass`] has something to do without anything else happening before.
+    pub fn due(&self, seats: &dyn Seats) -> Option<Duration> {
+        let due = [self.arrivals.due(), seats.next_answer()];
+        due.into_iter().flatten().min()
+    }
+
+    /// How far this member has come. The owner, who has no way to come, is here.
+    pub fn arrival(&self, seat: Seat) -> Arrival {
+        self.arrivals.arrival(seat).unwrap_or(Arrival::Here)
+    }
+
+    /// Calls a member who is unable to come once more. Says whether they are called.
+    pub fn call_again(&mut self, seat: Seat) -> bool {
+        self.arrivals.call_again(seat)
+    }
+
+    /// The owner sits down with this introduction, which holds for the evening. Whoever is here is
+    /// asked to take their seat as soon as time passes, and whoever comes later as they come.
+    ///
+    /// `button` picks the first button and `deck` shuffles the first hand, as in
+    /// [`Evening::live`]. That hand is dealt once everybody has taken their seat.
+    pub fn sit_down(self, yours: Introduction, button: Seed, deck: Seed) -> RunningEvening {
+        let mut introductions = self.members;
+        introductions.insert(self.you, yours);
+        let names = SEATS.map(|seat| introductions[&seat].name().to_owned());
+        let evening = Evening::live(names, self.you, button, deck);
+        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions)
+    }
+}
+
+// ---- Who has come ----
+
+/// The members on their way to the table, from the first call until each has taken their seat.
+pub(crate) struct Arrivals {
+    members: BTreeMap<Seat, Stage>,
+    now: Duration,
+}
+
+enum Stage {
+    /// They are to be called as soon as time passes.
+    ToBeCalled,
+    OnTheWay {
+        called_at: Duration,
+    },
+    Here,
+    Asked(Box<Open>),
+    Seated,
+    Unable(Absence),
+}
+
+impl Arrivals {
+    fn of(members: impl Iterator<Item = Seat>) -> Self {
+        Arrivals {
+            members: members.map(|seat| (seat, Stage::ToBeCalled)).collect(),
+            now: Duration::ZERO,
+        }
+    }
+
+    pub(crate) fn arrival(&self, seat: Seat) -> Option<Arrival> {
+        Some(match self.members.get(&seat)? {
+            Stage::ToBeCalled | Stage::OnTheWay { .. } => Arrival::OnTheWay,
+            Stage::Here => Arrival::Here,
+            Stage::Asked(open) => Arrival::TakingTheirSeat(open.state(self.now)),
+            Stage::Seated => Arrival::Seated,
+            Stage::Unable(absence) => Arrival::UnableToCome(absence.clone()),
+        })
+    }
+
+    /// Whoever has not taken their seat.
+    pub(crate) fn awaited(&self) -> BTreeSet<Seat> {
+        let members = self.members.iter();
+        let awaited = members.filter(|(_, stage)| !matches!(stage, Stage::Seated));
+        awaited.map(|(&seat, _)| seat).collect()
+    }
+
+    /// Whoever has arrived and not been asked to take their seat.
+    pub(crate) fn here(&self) -> Vec<Seat> {
+        let members = self.members.iter();
+        let here = members.filter(|(_, stage)| matches!(stage, Stage::Here));
+        here.map(|(&seat, _)| seat).collect()
+    }
+
+    /// Whether anybody has been asked to take their seat and has not answered.
+    pub(crate) fn has_asked(&self) -> bool {
+        let mut members = self.members.values();
+        members.any(|stage| matches!(stage, Stage::Asked(_)))
+    }
+
+    pub(crate) fn call_again(&mut self, seat: Seat) -> bool {
+        match self.members.get_mut(&seat) {
+            Some(stage @ Stage::Unable(_)) => {
+                *stage = Stage::ToBeCalled;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Calls whoever is to be called, and hears who has come. Gives the questions that no longer
+    /// matter, because whoever was asked has been turned away.
+    pub(crate) fn pass(&mut self, now: Duration, seats: &mut dyn Seats) -> Vec<u32> {
+        self.now = self.now.max(now);
+        for (&seat, stage) in &mut self.members {
+            if matches!(stage, Stage::ToBeCalled) {
+                seats.call(seat, self.now);
+                *stage = Stage::OnTheWay {
+                    called_at: self.now,
+                };
+            }
+        }
+        let mut withdrawn = Vec::new();
+        for (seat, news) in seats.arrivals(self.now) {
+            let Some(stage) = self.members.get_mut(&seat) else {
+                continue;
+            };
+            match (news, &stage) {
+                (Ok(()), Stage::OnTheWay { .. } | Stage::Unable(_)) => *stage = Stage::Here,
+                (Ok(()), _) | (Err(_), Stage::Seated) => {}
+                (Err(why), _) => {
+                    if let Stage::Asked(open) = stage {
+                        withdrawn.push(open.question.number);
+                    }
+                    *stage = Stage::Unable(Absence::TurnedAway(why));
+                }
+            }
+        }
+        for stage in self.members.values_mut() {
+            if let Stage::OnTheWay { called_at } = stage
+                && self.now >= *called_at + PATIENCE
+            {
+                *stage = Stage::Unable(Absence::NotInTime);
+            }
+        }
+        withdrawn
+    }
+
+    /// When somebody is to be called, is unable to come, or counts as dozed off at their seat.
+    pub(crate) fn due(&self) -> Option<Duration> {
+        let due = self.members.values().filter_map(|stage| match stage {
+            Stage::ToBeCalled => Some(self.now),
+            Stage::OnTheWay { called_at } => Some(*called_at + PATIENCE),
+            Stage::Asked(open) => open.dozes_off(self.now),
+            Stage::Here | Stage::Seated | Stage::Unable(_) => None,
+        });
+        due.min()
+    }
+
+    /// This member has been asked to take their seat.
+    pub(crate) fn asked(&mut self, open: Open) -> &Question {
+        let seat = open.question.seat;
+        self.members.insert(seat, Stage::Asked(Box::new(open)));
+        match &self.members[&seat] {
+            Stage::Asked(open) => &open.question,
+            _ => unreachable!("they have just been asked"),
+        }
+    }
+
+    /// Takes an answer to one of these questions, or refuses it and changes nothing. Nothing comes
+    /// back where it answers none of them, and otherwise who has taken their seat.
+    pub(crate) fn take(&mut self, answer: &Answer) -> Option<Result<Seat, Refused>> {
+        let stage = self.members.values_mut().find(
+            |stage| matches!(stage, Stage::Asked(open) if open.question.number == answer.question),
+        )?;
+        let Stage::Asked(open) = stage else {
+            return None;
+        };
+        let seat = open.question.seat;
+        if answer.seat != seat {
+            return Some(Err(Refused::NotAskedOfYou));
+        }
+        debug_assert_eq!(open.question.asks, Asks::TakeSeat);
+        if answer.reply != Reply::TakeSeat || answer.line.is_some() {
+            open.refused += 1;
+            return Some(Err(Refused::NotWhatWasAsked));
+        }
+        *stage = Stage::Seated;
+        Some(Ok(seat))
+    }
+
+    /// Takes back every question that is open. Whoever was asked is here again.
+    pub(crate) fn withdraw(&mut self) -> Vec<u32> {
+        let mut withdrawn = Vec::new();
+        for stage in self.members.values_mut() {
+            if let Stage::Asked(open) = stage {
+                withdrawn.push(open.question.number);
+                *stage = Stage::Here;
+            }
+        }
+        withdrawn
+    }
+}

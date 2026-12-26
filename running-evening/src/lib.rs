@@ -1,6 +1,10 @@
 //! One evening at The Side Pot as it runs, for the owner and three members who answer in their
 //! own time.
 //!
+//! An evening begins in the [`Hall`], where the owner writes their [`Introduction`] while the members
+//! arrive. Sitting down makes it a [`RunningEvening`], whose first hand is dealt once everybody has
+//! taken their seat.
+//!
 //! [`RunningEvening`] holds the [`Evening`](poker_unfolded::Evening) and decides everything
 //! around it that is no rule of poker: whom to ask, when the next public event comes on show, and
 //! who has stopped answering. The owner sees one [`Moment`](poker_unfolded::Moment) at a time.
@@ -18,11 +22,15 @@
 //! [`RunningEvening::due`] says when to call it next.
 
 mod evening;
+mod hall;
+mod introduction;
 mod seats;
 mod standing;
 mod talk;
 
 pub use evening::{RunningEvening, State, WaitsFor};
-pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
+pub use hall::{Absence, Arrival, Hall};
+pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
+pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats, TurnedAway};
 pub use standing::{Doing, Ending, Standing};
 pub use talk::{Expression, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};

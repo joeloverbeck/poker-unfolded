@@ -1,13 +1,14 @@
-//! Members who answer as a test tells them, and the owner at seat A.
+//! Members who arrive and answer as a test tells them, and the owner at seat A.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{
-    Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, Seats,
-    To, WaitsFor,
+    Afterwards, Answer, Asks, Expression, Hall, Introduction, Line, Question, Refused, Reply,
+    RunningEvening, Seats, To, TurnedAway, WaitsFor,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -18,6 +19,27 @@ pub fn seconds(seconds: f32) -> Duration {
 
 pub fn names() -> [String; 4] {
     ["You", "Bram", "Calla", "Dorn"].map(str::to_owned)
+}
+
+/// What somebody at this seat tells about themselves.
+pub fn introduction(seat: Seat) -> Introduction {
+    let name = &names()[seat as usize];
+    let words = format!("{name} plays here on most evenings,\nand brings their own chalk.");
+    Introduction::new(name, &words).expect("an introduction")
+}
+
+/// The hall with three members who are expected.
+pub fn the_hall() -> Hall {
+    Hall::open(YOU, [Seat::B, Seat::C, Seat::D].map(introduction))
+}
+
+pub fn deck(number: u64) -> Seed {
+    Seed::recorded(number)
+}
+
+/// The owner sits down, with the button at D and a deck that is always the same.
+pub fn sit_down(hall: Hall) -> RunningEvening {
+    hall.sit_down(introduction(YOU), evening_seed_for(Seat::D), deck(0))
 }
 
 /// The seed of an evening whose first button is at this seat.
@@ -70,6 +92,17 @@ pub type Means = fn(&View) -> Option<Afterwards>;
 /// What a scripted member says to the others with an answer.
 pub type Says = fn(&Question) -> Option<Line>;
 
+/// How a scripted member comes to the club each time that they are called.
+#[derive(Clone)]
+pub enum Arrives {
+    AtOnce,
+    After(Duration),
+    TurnedAway(TurnedAway),
+    /// They are turned away the first time, and at once here the next.
+    WhenCalledAgain(TurnedAway),
+    Never,
+}
+
 /// Three scripted members. Each answers after the same wait, and everything that reaches them is
 /// kept.
 pub struct Scripted {
@@ -83,6 +116,11 @@ pub struct Scripted {
     pub withdrawn: Vec<u32>,
     /// The answers on their way, by when they come. A test can add its own.
     pub coming: Vec<(Duration, Answer)>,
+    /// How they come to the club. Whoever is not in it arrives at once.
+    pub arrives: BTreeMap<Seat, Arrives>,
+    pub called: Vec<Seat>,
+    /// Who arrives or is turned away, and when. A test can add its own.
+    pub news: Vec<(Duration, Seat, Result<(), TurnedAway>)>,
 }
 
 impl Scripted {
@@ -96,6 +134,9 @@ impl Scripted {
             refused: Vec::new(),
             withdrawn: Vec::new(),
             coming: Vec::new(),
+            arrives: BTreeMap::new(),
+            called: Vec::new(),
+            news: Vec::new(),
         }
     }
 
@@ -105,8 +146,30 @@ impl Scripted {
 }
 
 impl Seats for Scripted {
+    fn call(&mut self, seat: Seat, now: Duration) {
+        let before = self.called.contains(&seat);
+        self.called.push(seat);
+        let arrives = self.arrives.get(&seat).unwrap_or(&Arrives::AtOnce);
+        let news = match arrives.clone() {
+            Arrives::AtOnce => (now, seat, Ok(())),
+            Arrives::After(wait) => (now + wait, seat, Ok(())),
+            Arrives::WhenCalledAgain(_) if before => (now, seat, Ok(())),
+            Arrives::TurnedAway(why) | Arrives::WhenCalledAgain(why) => (now, seat, Err(why)),
+            Arrives::Never => return,
+        };
+        self.news.push(news);
+    }
+
+    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)> {
+        let news = std::mem::take(&mut self.news);
+        let (come, news): (Vec<_>, Vec<_>) = news.into_iter().partition(|(at, ..)| *at <= now);
+        self.news = news;
+        come.into_iter().map(|(_, seat, how)| (seat, how)).collect()
+    }
+
     fn ask(&mut self, question: &Question, now: Duration) {
         let reply = match question.asks {
+            Asks::TakeSeat => Reply::TakeSeat,
             Asks::Speak => Reply::Speak,
             _ => (self.plays)(&question.view),
         };
@@ -137,7 +200,8 @@ impl Seats for Scripted {
     }
 
     fn next_answer(&self) -> Option<Duration> {
-        self.coming.iter().map(|(at, _)| *at).min()
+        let answers = self.coming.iter().map(|(at, _)| *at);
+        answers.chain(self.news.iter().map(|(at, ..)| *at)).min()
     }
 }
 

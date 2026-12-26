@@ -4,9 +4,11 @@
 //! and two for new cards. What the rules say comes from `docs/rules/`.
 
 mod answers;
+mod arriving;
 mod between_hands;
 mod ending;
 mod hands;
+mod introductions;
 mod rhythm;
 mod secrets;
 mod support;

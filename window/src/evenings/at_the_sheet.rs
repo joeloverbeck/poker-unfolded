@@ -23,7 +23,7 @@ fn you_win_all(at_zero: Sends, means: Means) -> Played {
 /// Goes all-in, and at zero buys in again after four seconds.
 fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Decide(_) | Asks::Speak => SECOND,
+        Asks::TakeSeat | Asks::Decide(_) | Asks::Speak => SECOND,
         Asks::BuyInOrLeave { .. } => 4 * SECOND,
     };
     vec![(takes, reply(question, most))]

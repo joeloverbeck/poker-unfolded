@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Evening, Event, Seat, Seed};
 use running_evening::{
-    Answer, Question, Refused, RunningEvening, Said, Seats, State, To, WaitsFor,
+    Absence, Answer, Arrival, Hall, Introduction, Question, Refused, RunningEvening, Said, Seats,
+    State, To, TurnedAway, WaitsFor,
 };
-use scripted_members::{ScriptedMembers, TAKES};
+use scripted_members::{Arrives, ScriptedMembers, TAKES};
 
 /// The members, and everything the evening asks and refuses.
 struct Watched {
@@ -18,6 +19,14 @@ struct Watched {
 }
 
 impl Seats for Watched {
+    fn call(&mut self, seat: Seat, now: Duration) {
+        self.members.call(seat, now);
+    }
+
+    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)> {
+        self.members.arrivals(now)
+    }
+
     fn ask(&mut self, question: &Question, now: Duration) {
         self.asked.push(now);
         self.members.ask(question, now);
@@ -234,4 +243,72 @@ fn play(seed: u64, did: &mut BTreeMap<&str, usize>, took: &mut Vec<Duration>) {
     *did.entry("lines").or_default() += evening.said().len();
     *did.entry("hands").or_default() += evening.view().moment.hand as usize;
     took.extend(seats.took);
+}
+
+/// Issue #94: "Scripted members arrive at once, late, only when called again, or never."
+#[test]
+fn they_arrive_in_every_way_that_a_script_can_say() {
+    let arrives = [
+        (Seat::B, Arrives::After(Duration::from_secs(20))),
+        (Seat::C, Arrives::WhenCalledAgain),
+        (Seat::D, Arrives::Never),
+    ];
+    let mut members = ScriptedMembers::new(1).arriving(arrives.into());
+    let mut hall = the_hall();
+    let on_time = |seconds| Duration::from_secs(seconds);
+    hall.pass(on_time(0), &mut members);
+    assert_eq!(hall.arrival(Seat::B), Arrival::OnTheWay);
+    let Arrival::UnableToCome(Absence::TurnedAway(why)) = hall.arrival(Seat::C) else {
+        panic!("the first call turns Calla away");
+    };
+    assert!(why.why.contains("script"), "{why:?} says who decides that");
+    assert_eq!(hall.due(&members), Some(on_time(20)));
+    hall.pass(on_time(20), &mut members);
+    assert_eq!(hall.arrival(Seat::B), Arrival::Here);
+    assert!(hall.call_again(Seat::C));
+    hall.pass(on_time(20), &mut members);
+    assert_eq!(hall.arrival(Seat::C), Arrival::Here);
+    hall.pass(on_time(120), &mut members);
+    let absent = Arrival::UnableToCome(Absence::NotInTime);
+    assert_eq!(hall.arrival(Seat::D), absent);
+    hall.call_again(Seat::D);
+    hall.pass(on_time(121), &mut members);
+    hall.pass(on_time(241), &mut members);
+    assert_eq!(
+        hall.arrival(Seat::D),
+        absent,
+        "however often they are called"
+    );
+}
+
+/// Everybody takes their seat in their own time, and most have a word for the owner by name.
+#[test]
+fn they_take_their_seats_and_greet_the_owner() {
+    let mut greeted = 0;
+    for seed in 0..20 {
+        let mut members = ScriptedMembers::new(seed);
+        let seeds = (Seed::recorded(seed), Seed::recorded(seed + 1));
+        let yours = Introduction::new("Jo", "").expect("an introduction");
+        let mut evening = the_hall().sit_down(yours, seeds.0, seeds.1);
+        let mut now = Duration::ZERO;
+        while evening.view().history.is_empty() {
+            evening.pass(now, &mut members);
+            if let Some(line) = evening.unread().map(|it| it.number) {
+                evening.read(line);
+            }
+            now = evening.due(&members).expect("somebody arrives").max(now);
+        }
+        assert_eq!(evening.arrival(Seat::D), Arrival::Seated);
+        let said = evening.said();
+        assert!(said.len() <= 3, "one line each at most: {said:?}");
+        greeted += said.len();
+        assert!(said.iter().all(|it| it.to == To::Member(Seat::A)));
+        assert!(said.iter().all(|it| it.words.contains("Jo")), "{said:?}");
+    }
+    assert!(greeted > 40, "they hardly greet anybody: {greeted} lines");
+}
+
+fn the_hall() -> Hall {
+    let introduction = |name| Introduction::new(name, "").expect("an introduction");
+    Hall::open(Seat::A, ["Bram", "Calla", "Dorn"].map(introduction))
 }

@@ -112,7 +112,7 @@ fn as_prepared(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 /// the owner can do something meanwhile.
 fn all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::Decide(_) | Asks::Speak => SOON,
+        Asks::TakeSeat | Asks::Decide(_) | Asks::Speak => SOON,
         Asks::BuyInOrLeave { .. } => Duration::from_secs(10),
     };
     vec![(takes, reply(question, most))]
