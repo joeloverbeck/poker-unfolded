@@ -157,7 +157,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         row(parent, index + 1, Page::Of(seat), hall.page, |row, _| {
             tile(row, PLUM, |tile| {
                 let place = at(-42.0, -28.0, 234.0, 281.0);
-                face(tile, art, (seat, member), place, &arrival);
+                face(tile, portraits::portrait(table, art, seat), place, &arrival);
             });
             let name = member.introduction.name();
             let set = set(50.0, 900, WHITE).fitted_name(330.0, name);
@@ -271,15 +271,8 @@ fn tile(row: &mut Parent, colour: Color, fill: impl FnOnce(&mut Parent)) {
 }
 
 /// A member's face, dimmed while they are not here.
-fn face(
-    parent: &mut Parent,
-    art: &Art,
-    (seat, member): (Seat, &Expected),
-    place: Node,
-    arrival: &Arrival,
-) {
-    let brought = member.portraits.as_ref();
-    let Some(portrait) = portraits::in_the_hall(brought, art, seat) else {
+fn face(parent: &mut Parent, portrait: Option<Handle<Image>>, place: Node, arrival: &Arrival) {
+    let Some(portrait) = portrait else {
         return;
     };
     let here = !matches!(arrival, Arrival::OnTheWay | Arrival::UnableToCome(_));
@@ -390,7 +383,7 @@ fn page_of(
         .insert(Control("portrait"))
         .with_children(|frame| {
             let place = at(-78.0, -44.0, 576.0, 691.0);
-            face(frame, art, (seat, member), place, arrival);
+            face(frame, portraits::portrait(table, art, seat), place, arrival);
         });
     let (x, wide) = (1252.0, 598.0);
     words(parent, x, 368.0, set(28.0, 900, GOLD), "INTRODUCTION");

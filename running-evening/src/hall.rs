@@ -40,8 +40,8 @@ pub struct Hall {
     you: Seat,
     /// The members who are expected, as they introduce themselves.
     members: BTreeMap<Seat, Introduction>,
-    /// Which faces a member chooses among, where they are not those that everybody has.
-    faces: BTreeMap<Seat, BTreeSet<Expression>>,
+    /// Which expressions a member chooses among, where they are not those that everybody has.
+    expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     arrivals: Arrivals,
 }
 
@@ -57,14 +57,17 @@ impl Hall {
             you,
             arrivals: Arrivals::of(members.keys().copied()),
             members,
-            faces: BTreeMap::new(),
+            expressions: BTreeMap::new(),
         }
     }
 
-    /// These members choose among these faces for their lines. Whoever is not named has
+    /// These members choose among these expressions for their lines. Whoever is not named has
     /// [`Expression::EVERYBODYS`].
-    pub fn with_faces(self, faces: BTreeMap<Seat, BTreeSet<Expression>>) -> Self {
-        Hall { faces, ..self }
+    pub fn with_expressions(self, expressions: BTreeMap<Seat, BTreeSet<Expression>>) -> Self {
+        Hall {
+            expressions,
+            ..self
+        }
     }
 
     /// The members who are expected, with their introductions.
@@ -104,8 +107,8 @@ impl Hall {
         introductions.insert(self.you, yours);
         let names = SEATS.map(|seat| introductions[&seat].name().to_owned());
         let evening = Evening::live(names, self.you, button, deck);
-        let faces = self.faces;
-        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions, faces)
+        let expressions = self.expressions;
+        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions, expressions)
     }
 }
 

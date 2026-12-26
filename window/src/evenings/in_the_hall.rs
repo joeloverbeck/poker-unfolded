@@ -920,7 +920,7 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
         "Test evening",
     ]);
     // Nobody has a face at the table before they sit there, and nothing lies on it.
-    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.faces(it));
+    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.stand_ins(it));
     assert_eq!((faces(&mut table), table.buttons()), ([0, 0, 0], 0));
     assert_eq!(table.unreadable(), NOTHING_WRONG);
     assert!(!table.on_show("your name") && !table.on_show("your introduction"));

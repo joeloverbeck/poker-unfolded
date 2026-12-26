@@ -11,9 +11,11 @@ use super::in_the_hall::{a_folder, at_once, tonight};
 use super::*;
 use crate::answers::Says;
 use crate::portraits::Portraits;
+use crate::tonight::Page;
 
 const AT_EASE: UVec2 = UVec2::new(200, 200);
 const SLY: UVec2 = UVec2::new(510, 138);
+const EXAMINING: UVec2 = UVec2::new(240, 180);
 const THINKING: UVec2 = UVec2::new(640, 480);
 const DOZED_OFF: UVec2 = UVec2::new(600, 480);
 
@@ -28,10 +30,16 @@ fn pictures() -> Portraits {
         at_ease: from_the_boards!("01-table/elements/a-button"),
         thinking: from_the_boards!("02-evening/elements/thinking"),
         dozed_off: from_the_boards!("02-evening/elements/asleep"),
-        others: [(
-            Expression::Sly,
-            &from_the_boards!("01-table/elements/hand-flush")[..],
-        )]
+        others: [
+            (
+                Expression::Sly,
+                &from_the_boards!("01-table/elements/hand-flush")[..],
+            ),
+            (
+                Expression::Examining,
+                &from_the_boards!("01-table/elements/b-chip-blue")[..],
+            ),
+        ]
         .into(),
     }
 }
@@ -39,12 +47,10 @@ fn pictures() -> Portraits {
 /// The worked cards, where C brings pictures along and the others do not.
 fn calla_brings_pictures(sends: Sends, says: Says) -> Played {
     let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
-    let evening = Evening::staged(table, staged_hand::cards()).expect("a legal deal");
+    let members = Answers::of(sends, |_| None).who_say(says);
     Played::evening(Underway {
-        evening: RunningEvening::start(evening, Seat::A),
-        seats: Box::new(Answers::of(sends, |_| None).who_say(says)),
         portraits: [(Seat::C, pictures())].into(),
-        ..shuffled(0, slowly)
+        ..underway(table, staged_hand::cards(), members)
     })
 }
 
@@ -93,8 +99,8 @@ fn the_picture_of_a_face_stands_with_its_line() {
     hand.read();
     assert_eq!(hand.wears(Seat::C), [AT_EASE, AT_EASE]);
     // Whoever brings none has the one that is drawn for their place.
-    assert_eq!((hand.faces(Seat::B), hand.faces(Seat::D)), (2, 2));
-    assert_eq!(hand.faces(Seat::C), 0);
+    assert_eq!((hand.stand_ins(Seat::B), hand.stand_ins(Seat::D)), (2, 2));
+    assert_eq!(hand.stand_ins(Seat::C), 0);
 }
 
 /// "And once they doze off", which nothing but the time brings about.
@@ -121,30 +127,39 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// In the hall the row and the page have the face at ease, and nobody but the evening's members has
-/// a picture that they brought: the practice hand keeps its own.
+/// In the hall the row and the page have the face at ease, and the practice hand keeps its own. At
+/// the table C greets the owner with a face that nobody has who brings no picture of it.
 #[test]
 fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
+    fn greets(question: &Question) -> Option<Line> {
+        let says = question.seat == Seat::C && question.asks == Asks::Speak;
+        says.then(|| Line {
+            to: To::Member(Seat::A),
+            words: "Have you come far?".to_owned(),
+            expression: Expression::Examining,
+        })
+    }
     let place = a_folder();
-    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+    let (mut tonight, _) = tonight(place.path(), at_once, greets);
     tonight.members[1].portraits = Some(pictures());
     let mut table = Played::in_the_hall(tonight);
-    assert_eq!(
-        (table.wears(Seat::C), table.shows_in_the_hall(Seat::C)),
-        (vec![AT_EASE], vec![])
-    );
-    table.presses(Press::Open(crate::tonight::Page::Of(Seat::C)));
+    assert_eq!(table.wears(Seat::C), [AT_EASE]);
+    assert!(table.shows_in_the_hall(Seat::C).is_empty());
+    table.presses(Press::Open(Page::Of(Seat::C)));
     assert_eq!(table.wears(Seat::C), [AT_EASE, AT_EASE]);
 
     table.presses(Press::PracticeHand);
-    assert_eq!((table.wears(Seat::C), table.faces(Seat::C)), (vec![], 1));
+    assert!(table.wears(Seat::C).is_empty());
+    assert_eq!(table.stand_ins(Seat::C), 1);
     table.presses(Press::ToTheHall);
 
+    table.presses(Press::Open(Page::Yours));
     table.writes("your name", "Robin");
     table.presses(Press::SitDown);
-    while table.table().is_arriving() {
+    while !table.on_show("balloon") {
         table.until_due();
     }
-    assert_eq!(table.wears(Seat::C).len(), 1);
-    assert_eq!(table.faces(Seat::C), 0);
+    assert!(table.says("Have you come far?"));
+    assert_eq!(table.wears(Seat::C), [EXAMINING]);
+    assert_eq!(table.stand_ins(Seat::C), 0);
 }

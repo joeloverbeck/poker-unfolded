@@ -4,12 +4,11 @@ use poker_unfolded::{Event, Seat, Seed, StagedDeal, View};
 use running_evening::{Face, Question, Said, WaitsFor};
 
 use crate::support::{
-    Plays, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds, varies,
+    Plays, SEATS, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds,
+    varies,
 };
 
 type Shown = (View, Vec<Said>, [Option<Face>; 4]);
-
-const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
 /// Two hands, the first with these cards and the second the same for every caller. Everybody
 /// always talks, and the owner says something at each of their decisions. Gives what each member

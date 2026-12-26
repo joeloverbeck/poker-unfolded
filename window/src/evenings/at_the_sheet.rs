@@ -414,7 +414,7 @@ fn the_button_can_lie_at_an_empty_place() {
         (view.button, blinds),
         (Seat::B, (Some(Seat::C), Some(Seat::D)))
     );
-    assert_eq!((hand.faces(Seat::B), hand.times("Bram")), (0, 0));
+    assert_eq!((hand.stand_ins(Seat::B), hand.times("Bram")), (0, 0));
     assert_eq!(hand.buttons(), 1);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
@@ -435,9 +435,9 @@ fn whoever_has_left_leaves_an_empty_place() {
     );
     // Whoever is there has a face in both.
     let others = [Seat::B, Seat::C, Seat::D];
-    assert_eq!(others.map(|seat| hand.faces(seat)), [2, 0, 0]);
+    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [2, 0, 0]);
     hand.deals();
-    assert_eq!(others.map(|seat| hand.faces(seat)), [1, 0, 0]);
+    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [1, 0, 0]);
     // Key, "Button movement": "If C and D leave, B had the most recent big blind and takes the
     // button and small blind, A the big blind." B acts first preflop.
     let view = hand.table().live_view();
@@ -606,9 +606,12 @@ fn the_evening_ends_by_itself_when_the_others_have_gone() {
         "You leave with 800, which is 600 up.",
     ]);
     hand.says_all(&["Everybody else has gone home.", "left after hand 1"]);
-    // Each is in their row, and nobody sits in the picture any more.
+    // Each is in their row, and nobody sits in the picture any more. Issue #96: "Nothing looks one
+    // up for a member who has left."
     let names = ["Bram", "Calla", "Dorn"].map(|name| hand.times(name));
     assert_eq!(names, [1, 1, 1]);
+    let others = [Seat::B, Seat::C, Seat::D];
+    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [0, 0, 0]);
     assert_eq!([hand.times("+600"), hand.times("\u{2212}200")], [1, 3]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }

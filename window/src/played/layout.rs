@@ -275,8 +275,8 @@ impl Played {
             .collect()
     }
 
-    /// How often the portrait that stands in for whoever sits here is on show.
-    pub fn faces(&mut self, seat: Seat) -> usize {
+    /// How often the drawn face that stands in for whoever sits here is on show.
+    pub fn stand_ins(&mut self, seat: Seat) -> usize {
         let world = self.app.world_mut();
         let face = world.resource::<Art>().stand_in(seat);
         let mut images = world.query::<&ImageNode>();

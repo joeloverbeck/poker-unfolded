@@ -16,9 +16,7 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{
-    Arrival, Expression, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
-};
+use running_evening::{Arrival, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::named::Control;
@@ -586,7 +584,7 @@ impl Table {
         }
         match self.evening().filter(|_| self.looking_back.is_none()) {
             Some(evening) => evening.face(seat),
-            None => Some(Face::With(Expression::AtEase)),
+            None => Some(Face::AT_EASE),
         }
     }
 

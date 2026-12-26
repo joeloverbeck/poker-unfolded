@@ -15,9 +15,10 @@
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
 //! shows.
 //!
-//! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what the owner has set, and what each press does, and [`tonight`] the same for
-//! the hall. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives
-//! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
+//! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
+//! the owner has set, and what each press does, and [`tonight`] the same for the hall.
+//! [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives each
+//! frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
 //!
 //! The tests open no window. `played` runs the window's own app for them without drawing it.
 

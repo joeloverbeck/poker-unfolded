@@ -32,7 +32,7 @@ pub type Seeds = Box<dyn FnMut() -> Option<Seed> + Send + Sync>;
 pub struct Expected {
     pub introduction: Introduction,
     pub played_by: String,
-    /// The pictures of their faces. Without any, one drawn face stands in for all of them.
+    /// The pictures of their faces. Without any, a drawn face stands in for all of them.
     pub portraits: Option<Portraits>,
 }
 
@@ -169,11 +169,11 @@ impl InTheHall {
         let door = match turn {
             Ok(on) => {
                 let introductions = MEMBERS.map(|seat| self.members[&seat].introduction.clone());
-                let faces = self.members.iter().filter_map(|(seat, member)| {
+                let own = self.members.iter().filter_map(|(seat, member)| {
                     let portraits = member.portraits.as_ref()?;
                     Some((*seat, portraits.expressions()))
                 });
-                let hall = Hall::open(YOU, introductions).with_faces(faces.collect());
+                let hall = Hall::open(YOU, introductions).with_expressions(own.collect());
                 self.open = Some((hall, on));
                 self.read_what_was_kept();
                 Door::Open
@@ -230,6 +230,11 @@ impl InTheHall {
             let arrival = hall.map_or(Arrival::OnTheWay, |hall| hall.arrival(seat));
             (seat, member, arrival)
         })
+    }
+
+    /// The pictures that this member brings along.
+    pub fn portraits(&self, seat: Seat) -> Option<&Portraits> {
+        self.members.get(&seat)?.portraits.as_ref()
     }
 
     pub fn call_again(&mut self, seat: Seat) {

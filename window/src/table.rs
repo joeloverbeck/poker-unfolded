@@ -38,7 +38,7 @@ fn room(parent: &mut Parent, art: &Art, table: &Table) {
         (Seat::C, at(1176.0, 30.0, 720.0, 864.0)),
         (Seat::D, at(2182.0, 60.0, 1040.0, 1248.0)),
     ] {
-        if let Some(portrait) = portraits::at_the_table(table, art, seat) {
+        if let Some(portrait) = portraits::portrait(table, art, seat) {
             picture(parent, node, portrait);
         }
     }

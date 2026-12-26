@@ -18,6 +18,10 @@
 //! is said to may answer it. How much is said before play goes on is decided here too. Words change
 //! nothing else, and nobody judges what they mean.
 //!
+//! Everybody at the table sees a [`Face`] on each member, which [`RunningEvening::face`] tells: the
+//! [`Expression`] that they chose for the line on show, or that they think or have dozed off. A
+//! member may have expressions of their own, by [`Hall::with_expressions`].
+//!
 //! It reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
 //! [`RunningEvening::due`] says when to call it next.
 

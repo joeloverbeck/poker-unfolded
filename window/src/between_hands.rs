@@ -196,7 +196,7 @@ fn row(
     let who = Person {
         seat,
         name: &standing.name,
-        portrait: portraits::at_the_table(table, art, seat),
+        portrait: portraits::portrait(table, art, seat),
         gone,
     };
     person(parent, index, who, &small, figures).with_children(|row| match standing.doing {
@@ -234,7 +234,7 @@ fn total(
     let who = Person {
         seat,
         name: &standing.name,
-        portrait: portraits::at_the_table(table, art, seat),
+        portrait: portraits::portrait(table, art, seat),
         gone: false,
     };
     person(parent, index, who, &small, figures);

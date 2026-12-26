@@ -1,7 +1,8 @@
-//! The members' portraits: which one stands where somebody sits.
+//! The members' portraits: which picture stands where somebody sits, at the table, on the sheet and
+//! in the hall.
 //!
-//! A program can bring along a picture for each face of a member. Where it brings none, the one
-//! drawn face of that place stands in, whatever they wear.
+//! A program can bring along a picture for each face of a member. Where it brings none, a drawn
+//! face stands in, whatever they wear.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,22 +12,21 @@ use running_evening::{Expression, Face};
 
 use crate::art::Art;
 use crate::play::Table;
+use crate::talk::Talk;
 use crate::tonight::MEMBERS;
-
-const AT_EASE: Face = Face::With(Expression::AtEase);
 
 /// One member's pictures, each of them a PNG.
 pub struct Portraits {
-    /// It stands for any face that has no picture here.
     pub at_ease: &'static [u8],
     pub thinking: &'static [u8],
     pub dozed_off: &'static [u8],
-    /// The other faces that they choose among for their lines.
+    /// The other expressions that they choose among for their lines. They have none but these and
+    /// at ease.
     pub others: BTreeMap<Expression, &'static [u8]>,
 }
 
 impl Portraits {
-    /// The faces that they choose among.
+    /// The expressions that they choose among.
     pub(crate) fn expressions(&self) -> BTreeSet<Expression> {
         let others = self.others.keys().copied();
         others.chain([Expression::AtEase]).collect()
@@ -41,44 +41,38 @@ impl Portraits {
     }
 }
 
-/// The picture of whoever sits here at the moment on show. An empty place has none.
-pub fn at_the_table(table: &Table, art: &Art, seat: Seat) -> Option<Handle<Image>> {
-    let face = table.face(seat)?;
-    match table.portraits(seat) {
-        Some(_) => art.worn(seat, face),
-        None => art.stand_in(seat),
+/// The face at this place on show, and the pictures that its member brought along, if they did. An
+/// empty place has none.
+fn on_show(table: &Table, seat: Seat) -> Option<(Face, Option<&Portraits>)> {
+    match table.hall() {
+        Some(hall) => Some((Face::AT_EASE, hall.portraits(seat))),
+        None => Some((table.face(seat)?, table.portraits(seat))),
     }
 }
 
-/// The picture of a member in the hall, where everybody is at ease.
-pub fn in_the_hall(brought: Option<&Portraits>, art: &Art, seat: Seat) -> Option<Handle<Image>> {
-    match brought {
-        Some(_) => art.worn(seat, AT_EASE),
-        None => art.stand_in_for_the_hall(seat),
+/// The picture of whoever is at this place on show. An empty place has none.
+pub fn portrait(table: &Table, art: &Art, seat: Seat) -> Option<Handle<Image>> {
+    match on_show(table, seat)? {
+        (face, Some(_)) => art.worn(seat, face),
+        (_, None) if table.hall().is_some() => art.stand_in_for_the_hall(seat),
+        (_, None) => art.stand_in(seat),
     }
 }
 
-/// Unpacks each picture before the first time that it is drawn. All of them together would take
-/// the start of the window several seconds.
-pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
-    if !table.is_changed() {
+/// Unpacks each picture before the first time that it is drawn, which any change to the table or
+/// the talk brings about. All of them together would hold up the start of the window.
+pub fn unpack(
+    table: Res<Table>,
+    talk: Res<Talk>,
+    mut art: ResMut<Art>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    if !table.is_changed() && !talk.is_changed() {
         return;
     }
-    let mut unpack = |seat, brought: Option<&Portraits>, face: Option<Face>| {
-        if let Some((portraits, face)) = brought.zip(face) {
+    for seat in MEMBERS {
+        if let Some((face, Some(portraits))) = on_show(&table, seat) {
             art.unpack(&mut images, (seat, face), portraits.of(face));
-        }
-    };
-    match table.hall() {
-        Some(hall) => {
-            for (seat, member, _) in hall.members() {
-                unpack(seat, member.portraits.as_ref(), Some(AT_EASE));
-            }
-        }
-        None => {
-            for seat in MEMBERS {
-                unpack(seat, table.portraits(seat), table.face(seat));
-            }
         }
     }
 }

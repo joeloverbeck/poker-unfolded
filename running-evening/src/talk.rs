@@ -79,6 +79,10 @@ pub enum Face {
     DozedOff,
 }
 
+impl Face {
+    pub const AT_EASE: Face = Face::With(Expression::AtEase);
+}
+
 /// One line as it was heard.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {

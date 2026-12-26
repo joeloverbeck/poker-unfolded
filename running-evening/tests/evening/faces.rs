@@ -9,13 +9,14 @@ use running_evening::{
 };
 
 use crate::support::{
-    Arrives, Scripted, act, calls, evening, seconds, sit_down, the_hall, to, to_the_end, until,
+    Arrives, SEATS, Scripted, act, calls, evening, seconds, sit_down, the_hall, to, to_the_end,
+    until,
 };
 
-const AT_EASE: Option<Face> = Some(Face::With(Expression::AtEase));
+const AT_EASE: Option<Face> = Some(Face::AT_EASE);
 
 fn faces(evening: &RunningEvening) -> [Option<Face>; 4] {
-    [Seat::A, Seat::B, Seat::C, Seat::D].map(|seat| evening.face(seat))
+    SEATS.map(|seat| evening.face(seat))
 }
 
 /// C, who acts first with the button at D, needles D with every action.
@@ -134,6 +135,20 @@ fn an_empty_place_has_no_face() {
     assert!(evening.face(Seat::B).is_some() && evening.face(Seat::D).is_some());
 }
 
+/// The last of the others ends the evening by going home, and no event shows that to the owner.
+#[test]
+fn nobody_who_went_home_has_a_face_at_the_end() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.means = |_| Some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.ending().is_some()
+    });
+    assert_eq!(faces(&evening), [None; 4]);
+}
+
 /// "A member may choose among their own 15. An answer with any other face is refused with the
 /// reason, like a line that can't be said", and so its action doesn't count either. C has the 13
 /// that everybody has and the two that the spec gives Hedvig. D has none of their own.
@@ -145,7 +160,7 @@ fn a_member_has_only_their_own_faces() {
     let hers = Expression::EVERYBODYS
         .into_iter()
         .chain([Examining, FlatStare]);
-    let hall = the_hall().with_faces([(Seat::C, hers.collect())].into());
+    let hall = the_hall().with_expressions([(Seat::C, hers.collect())].into());
     let mut evening = sit_down(hall);
     let mut seats = Scripted::new(1.0, calls);
     let mut now = seconds(0.0);
