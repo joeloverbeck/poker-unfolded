@@ -62,8 +62,17 @@ fn the_first_hand_waits_for_whoever_is_not_there() {
     let names = |names: &[&str]| -> Vec<String> { names.iter().map(|&it| it.into()).collect() };
     let one = words::first_hand_waits(&names(&["Dorn"]));
     assert_eq!(one, "the first hand waits for Dorn");
-    let three = words::first_hand_waits(&names(&["Bram", "Calla", "Dorn"]));
-    assert_eq!(three, "the first hand waits for Bram, Calla and Dorn");
+    // Three names would not fit on the button.
+    let all = names(&["Bram", "Calla", "Dorn"]);
+    let three = words::first_hand_waits(&all);
+    assert_eq!(three, "the first hand waits for all three");
+    let at_the_table = words::before_the_first_hand(&all);
+    assert_eq!(
+        at_the_table,
+        "The first hand waits for Bram, Calla and Dorn."
+    );
+    let nobody = words::before_the_first_hand(&[]);
+    assert_eq!(nobody, "The first hand is dealt in a moment.");
     let everybody = words::first_hand_waits(&[]);
     assert_eq!(everybody, "everybody is here");
 }

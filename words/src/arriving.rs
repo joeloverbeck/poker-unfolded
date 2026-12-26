@@ -1,5 +1,5 @@
-//! Before the first hand: who is here, why somebody is unable to come, and what the owner's own page
-//! in the hall says of what they have written.
+//! Before the first hand: who is here, why somebody is unable to come, and what the owner's own
+//! page in the hall says of what they have written.
 
 use poker_unfolded::Seat;
 use running_evening::{
@@ -64,9 +64,26 @@ pub fn cannot_come(name: &str, absence: &Absence) -> String {
 pub fn first_hand_waits(names: &[String]) -> String {
     match names {
         [] => "everybody is here".to_owned(),
+        [_, _, _] => "the first hand waits for all three".to_owned(),
         names => format!("the first hand waits for {}", all_of(names)),
     }
 }
+
+/// The same at the table, as a sentence. Once everybody sits there it follows by itself.
+pub fn before_the_first_hand(names: &[String]) -> String {
+    match names {
+        [] => "The first hand is dealt in a moment.".to_owned(),
+        names => format!("The first hand waits for {}.", all_of(names)),
+    }
+}
+
+/// Under that, while everybody who is missing can still come.
+pub const WHILE_THEY_COME: &str = "Whoever comes takes their seat by themselves, and may have a \
+                                   word for you. You can talk meanwhile.";
+
+/// Under the question whether the evening ends, before a hand has been dealt.
+pub const BEFORE_THE_FIRST_HAND: &str =
+    "No hand has been dealt yet. Everybody takes home the chips that they came with.";
 
 /// Where a member sits, seen from the owner's place.
 pub fn sits(seat: Seat) -> &'static str {
