@@ -24,7 +24,7 @@ pub enum To {
 
 /// The face that goes with a line. The speaker chooses it as they choose the words, so it can
 /// deceive as well as they can.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Expression {
     AtEase,
     Amused,
@@ -39,6 +39,44 @@ pub enum Expression {
     Flustered,
     Bored,
     Sincere,
+    // Each of these belongs to one member alone.
+    MortallyWounded,
+    StruckByInspiration,
+    Examining,
+    FlatStare,
+    SalesmansRegret,
+    LittleBow,
+}
+
+impl Expression {
+    /// The ones that everybody has, unless they are said to have others.
+    pub const EVERYBODYS: [Expression; 13] = [
+        Expression::AtEase,
+        Expression::Amused,
+        Expression::Laughing,
+        Expression::Smug,
+        Expression::Sly,
+        Expression::Surprised,
+        Expression::Worried,
+        Expression::Annoyed,
+        Expression::Furious,
+        Expression::Sad,
+        Expression::Flustered,
+        Expression::Bored,
+        Expression::Sincere,
+    ];
+}
+
+/// What a member's face shows to everybody at the table. It follows from what is public there, and
+/// no card has a part in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Face {
+    /// The one that they chose for the line on show, or at ease where they have nothing to say.
+    With(Expression),
+    /// While a question to them is open.
+    Thinking,
+    /// Once they have stopped answering it.
+    DozedOff,
 }
 
 /// One line as it was heard.
@@ -180,6 +218,8 @@ pub enum Unsayable {
     EmailAddress,
     /// It is said to somebody who is not at the table, or to the speaker.
     ToNobody,
+    /// The speaker has no such face.
+    NotTheirFace(Expression),
 }
 
 /// The member whom the words name first, as a whole word in capitals or not.

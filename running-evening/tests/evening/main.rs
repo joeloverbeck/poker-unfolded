@@ -7,6 +7,7 @@ mod answers;
 mod arriving;
 mod between_hands;
 mod ending;
+mod faces;
 mod hands;
 mod introductions;
 mod rhythm;

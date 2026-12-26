@@ -32,6 +32,12 @@ fn face(expression: Expression) -> &'static str {
         Expression::Flustered => "flustered",
         Expression::Bored => "bored",
         Expression::Sincere => "sincere",
+        Expression::MortallyWounded => "mortally wounded",
+        Expression::StruckByInspiration => "struck by inspiration",
+        Expression::Examining => "an examining look",
+        Expression::FlatStare => "a flat stare",
+        Expression::SalesmansRegret => "a salesman\u{2019}s regret",
+        Expression::LittleBow => "a little bow",
     }
 }
 
@@ -105,5 +111,6 @@ pub fn not_said(why: Unsayable) -> String {
         Unsayable::NotInTheTypeface(_) => "Not said: a sign in it can\u{2019}t be drawn".to_owned(),
         Unsayable::EmailAddress => "Not said: it has an email address".to_owned(),
         Unsayable::ToNobody => "Not said: nobody is there to hear it".to_owned(),
+        Unsayable::NotTheirFace(_) => "Not said: that face is somebody else\u{2019}s".to_owned(),
     }
 }

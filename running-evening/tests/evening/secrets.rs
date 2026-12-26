@@ -1,23 +1,28 @@
 //! Nobody is told what they could not know.
 
 use poker_unfolded::{Event, Seat, Seed, StagedDeal, View};
-use running_evening::{Question, Said, WaitsFor};
+use running_evening::{Face, Question, Said, WaitsFor};
 
 use crate::support::{
     Plays, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds, varies,
 };
 
+type Shown = (View, Vec<Said>, [Option<Face>; 4]);
+
+const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
 /// Two hands, the first with these cards and the second the same for every caller. Everybody
 /// always talks, and the owner says something at each of their decisions. Gives what each member
-/// was asked, and what was on show with everything said by then.
-fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<(View, Vec<Said>)>) {
+/// was asked, and what was on show with everything said by then and the face at each seat.
+fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<Shown>) {
     let mut evening = dealt(deal);
     let mut seats = Scripted::new(4.0, plays);
     seats.says = everybody_always_talks;
     let (mut now, mut spoke, mut shown) = (seconds(0.0), None, Vec::new());
     for _ in 0..20_000 {
         evening.pass(now, &mut seats);
-        let on_show = (evening.view().clone(), evening.said().to_vec());
+        let faces = SEATS.map(|seat| evening.face(seat));
+        let on_show = (evening.view().clone(), evening.said().to_vec(), faces);
         if shown.last() != Some(&on_show) {
             shown.push(on_show);
         }
@@ -51,7 +56,7 @@ fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
 /// Issue #86: "The same scripted evening with different concealed cards and the same public play
 /// gives every other seat the same questions, and the owner the same picture, until a showdown
 /// reveals the difference." Nothing that is said gives it away either, before a hand is over or
-/// after it.
+/// after it. Issue #96: nor does a face, because "nothing reads a hand to choose" one.
 #[test]
 fn concealed_cards_change_nothing_for_anybody_else() {
     // The board and everybody else's cards stay the same. These lie nowhere in the deal.
@@ -59,7 +64,7 @@ fn concealed_cards_change_nothing_for_anybody_else() {
     let plays: [(&str, Plays); 2] = [("by folds", folds), ("varied", varies)];
     let mut without_a_showdown = 0;
     for (how, plays) in plays {
-        for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        for seat in SEATS {
             for pair in others {
                 let mut otherwise = diagnostic_deal();
                 otherwise.private_cards.insert(seat, pair);
@@ -73,7 +78,7 @@ fn concealed_cards_change_nothing_for_anybody_else() {
                 };
                 let first_hand_ends_shown = shown
                     .iter()
-                    .any(|(view, _)| view.moment.hand == 1 && showdown(view));
+                    .any(|(view, ..)| view.moment.hand == 1 && showdown(view));
                 let comparable = |view: &View| match first_hand_ends_shown {
                     true => view.moment.hand == 1 && !showdown(view),
                     false => true,
@@ -95,10 +100,10 @@ fn concealed_cards_change_nothing_for_anybody_else() {
                     "{how}, cards of {seat:?}"
                 );
                 if seat != Seat::A {
-                    let seen = |shown: &[(View, Vec<Said>)]| -> Vec<(View, Vec<Said>)> {
+                    let seen = |shown: &[Shown]| -> Vec<Shown> {
                         shown
                             .iter()
-                            .filter(|(view, _)| comparable(view))
+                            .filter(|(view, ..)| comparable(view))
                             .cloned()
                             .collect()
                     };

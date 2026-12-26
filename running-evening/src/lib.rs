@@ -33,4 +33,4 @@ pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
 pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats, TurnedAway};
 pub use standing::{Doing, Ending, Standing};
-pub use talk::{Expression, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
+pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
