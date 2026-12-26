@@ -3,10 +3,13 @@
 # their build does not fit in the hosted check's five minutes. Run it after a change to window/, to
 # scripted-evening/ or to what they use.
 #
-# The last test plays the real window with a real mouse and keyboard, in many short journeys,
-# each on a display of its own. It says at which sizes they ran, what drew them and how long each
-# window was open. It passes only if every journey works, plays both sizes even if one fails, and
-# ends by naming what failed at each. Six run side by side, and then those at the owner's size
+# usage: scripts/check-window [--fast]
+#
+# With --fast it lints and runs the fast tests, and opens no window. Without, the last test plays
+# the real window with a real mouse and keyboard, in many short journeys, each on a display of its
+# own. It says at which sizes they ran, what drew them and how long each window was open. It passes
+# only if every journey works, plays both sizes even if one fails, and ends by naming what failed
+# at each. Six run side by side, and then those at the owner's size
 # three at a time, which stays inside 6 GB, or fewer when the graphics card has no room for three:
 # POKER_WINDOW_JOURNEYS and POKER_WINDOW_OWNERS_JOURNEYS set other numbers.
 # Everything is built in release, as the owner starts it. Set POKER_WINDOW_CAPTURES to a folder to
@@ -14,9 +17,15 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
+[[ $* == '' || $* == --fast ]] || { echo 'usage: scripts/check-window [--fast]' >&2; exit 2; }
+fast=${1-}
 for tool in Xvfb xdotool; do
-    command -v "$tool" >/dev/null || { echo "check-window: install $tool (see README.md)" >&2; exit 1; }
+    [[ -n $fast ]] || command -v "$tool" >/dev/null ||
+        { echo "check-window: install $tool (see README.md)" >&2; exit 1; }
 done
+# shellcheck source=scripts/lib/run.sh
+source scripts/lib/run.sh
+says_its_run "check-window${fast:+ --fast}"
 if [[ -n ${POKER_WINDOW_CAPTURES:-} ]]; then
     POKER_WINDOW_CAPTURES=$(realpath -e -- "$POKER_WINDOW_CAPTURES")
     export POKER_WINDOW_CAPTURES
@@ -24,18 +33,14 @@ fi
 
 cargo clippy --locked --package poker-window --package scripted-evening --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
+if [[ -n $fast ]]; then
+    run_passed=true
+    exit
+fi
 # One journey opens this program, which Cargo does not build for the tests of another package.
 cargo build --locked --release --package scripted-evening
-# One native run plays on the machine at a time. This one takes its turn before its time limits
-# start, so that they count playing and not waiting, and keeps it for both halves. The test is told,
-# or it would wait for this script to end.
-turn=${XDG_RUNTIME_DIR-/tmp}/poker-window-native.lock
-exec {held}>> "$turn"
-if ! flock --nonblock "$held"; then
-    echo "check-window: another native run holds $turn: waiting for it" >&2
-    flock "$held"
-fi
-export POKER_WINDOW_TURN_HELD=yes
+# One native run plays on the machine at a time. This one keeps its turn for both halves.
+take_native_turn
 # How often the kernel has held back the memory scope that this runs in, which it does at the
 # scope's MemoryHigh. A window can then stand still for many seconds, as if nothing woke it.
 held_back() {
@@ -52,7 +57,7 @@ play() {
     local half=$1 side_by_side=$2 played names result rc=0
     shift 2
     played=$(timeout 1800 cargo test --locked --release --package poker-window --test native -- \
-        --ignored --nocapture --test-threads="$side_by_side" "$@" < /dev/null {held}>&- |
+        --ignored --nocapture --test-threads="$side_by_side" "$@" < /dev/null {native_turn}>&- |
         tee >(cat >&2)) || rc=$?
     # Cargo passes when no test matches. A window that nobody played has shown nothing.
     if ((rc == 0)) && result=$(grep -E '^test result: ok\. [1-9][0-9]* passed' <<< "$played"); then
@@ -87,8 +92,8 @@ that_fit() {
 # journey that compares two deals opens two windows, as does each that sends presses in one frame.
 play "the still's size" "${POKER_WINDOW_JOURNEYS:-6}" --skip at_the_owners_size::
 play "the owner's size" "${POKER_WINDOW_OWNERS_JOURNEYS:-$(that_fit)}" at_the_owners_size::
-results+=("$SECONDS s in all, with any building and any wait for another run")
 times=$(($(held_back) - held_back_before))
 ((times == 0)) || results+=("held back $times times at the memory limit of its scope")
 printf 'check-window: %s\n' "${results[@]}"
-[[ $failed == false ]] || { echo 'check-window: failed' >&2; exit 1; }
+[[ $failed == false ]] || exit 1
+run_passed=true

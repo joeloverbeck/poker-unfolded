@@ -69,7 +69,7 @@ Give both the files that the runs behind the text's figures wrote, and the scrip
 
 - Both diff commands, the commit list, and the pull request's text, drafted or open, when there is one.
 - The list of standards-source files you found in step 3 and the smell baseline from step 3. Give the sub-agent the path to this skill and direct it to read the baseline if it can access the checkout. Otherwise paste the baseline in full.
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure stands in the output of a run on it. `tests/quotations.rs` looks up what a Rust comment quotes from a document that it names. Compare every other quotation word for word with its source. Name each that fails, with the evidence and the smallest correction."
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Then check that each sentence of the commit messages and of any pull request text you were given, and each comment and document sentence that the diff adds, or leaves beside changed code, is true of the code as it now is, and that each measured figure stands in the output of a run on it. `tests/quotations.rs` looks up what a Rust comment quotes from a document that it names, and `cargo test --locked --test quotations -- --ignored` what it quotes from an issue or a pull request. Run that, and compare every other quotation word for word with its source. Name each that fails, with the evidence and the smallest correction."
 
 **Spec sub-agent prompt** should include:
 
@@ -86,7 +86,18 @@ Present the two reports under `## Standards` and `## Spec` headings, verbatim or
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
-Send each commit of fixes by its hash to a reviewer as soon as it is made, beside the long checks, because a finding in it means another round of them. One that adds a mechanism goes to the reviewer who raised the finding, and any other to the **Standards** reviewer. They read it once, with its message and comments, and the merge waits for them.
+Send each commit of fixes by its hash to a reviewer as soon as it is made. One that adds a mechanism goes to the reviewer who raised the finding, and any other to the **Standards** reviewer. They read it once, with its message and comments, and the merge waits for them.
+
+### The long checks
+
+They come once, on the commit about which no reviewer has anything open, because a finding after them means another round:
+
+- the whole `scripts/check-window`, after a change to `window/`, to `scripted-evening/` or to what they use;
+- each list of `scripts/plant-faults` that its head calls for.
+
+When one fails, repeat after the fix only the runs that the fix can reach.
+
+### 6. The final text
 
 When there is a pull request, send the **Standards** reviewer its final text and the files that the last runs wrote, once those are in. They check each sentence and figure that is new or changed since their report, against those files and the code. This can run beside the hosted check, and the merge waits for both.
 

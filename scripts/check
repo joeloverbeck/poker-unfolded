@@ -10,6 +10,10 @@ for tool in cargo git jq lychee od sha256sum shellcheck unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
 
+# shellcheck source=scripts/lib/run.sh
+source scripts/lib/run.sh
+says_its_run check
+
 [[ $(readlink AGENTS.md) == CLAUDE.md ]] || fail 'AGENTS.md must link to CLAUDE.md'
 [[ $(readlink .agents/skills) == ../.claude/skills ]] || fail 'broken .agents/skills link'
 [[ $(readlink .agents/mcp_config.json) == ../.mcp.json ]] || fail 'broken MCP link'
@@ -238,7 +242,7 @@ case $rc in
     *) fail "the search for Bevy's click events failed (git grep exited $rc)" ;;
 esac
 
-# rustfmt and ShellCheck let a line of comment run past 100 columns. One with a link may, since a
+# Nothing else stops a line of comment that runs past 100 columns. One with a link may, since a
 # link cannot be wrapped. Columns are counted in UTF-8, where a suit is one.
 wide_comments() {
     local mark=$1 where=$2 lines rc=0
@@ -247,7 +251,7 @@ wide_comments() {
     grep -E "^[^:]+:[0-9]+:[[:space:]]*$mark" <<< "$lines" |
         grep -vE '^[^:]+:[0-9]+:.*://' || true
 }
-wide=$(wide_comments // '*.rs' && wide_comments '#' scripts)
+wide=$(wide_comments // '*.rs' && wide_comments '#' scripts && wide_comments '#' '*.toml')
 [[ -z $wide ]] || fail "wrap these comments at 100 columns:"$'\n'"$wide"
 
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
@@ -308,6 +312,7 @@ done
 # No test runs the example. Run it, so that a script in it that the game refuses fails here.
 cargo run --locked --quiet --example staged_hand > /dev/null
 
-echo 'check: passed, apart from the window. This check tests the window'\''s sentences in words/. It'
-echo 'check: formats window/ and scripted-evening/, and neither builds nor tests them. Run'
-echo 'check: scripts/check-window for that, on a machine with a display server.'
+echo 'check: this leaves the window out. It tests the window'\''s sentences in words/, formats window/'
+echo 'check: and scripted-evening/, and neither builds nor tests those two. Run scripts/check-window'
+echo 'check: for that, on a machine with a display server.'
+run_passed=true

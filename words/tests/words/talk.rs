@@ -108,8 +108,19 @@ fn whoever_the_talk_waits_for_is_named() {
 /// Issue #88: "Any other is refused with the reason".
 #[test]
 fn words_that_are_not_said_have_their_reason() {
-    let why = |it| words::not_said(it);
-    assert!(why(Unsayable::TooLong { characters: 214 }).contains("214"));
-    assert!(why(Unsayable::EmailAddress).contains("email address"));
-    assert!(why(Unsayable::NotInTheTypeface('\u{1f0a1}')).contains("drawn"));
+    for (why, said) in [
+        (Unsayable::NoWords, "it has no words"),
+        (
+            Unsayable::TooLong { characters: 214 },
+            "214 characters, 200 at most",
+        ),
+        (
+            Unsayable::NotInTheTypeface('\u{1f0a1}'),
+            "a sign in it can\u{2019}t be drawn",
+        ),
+        (Unsayable::EmailAddress, "it has an email address"),
+        (Unsayable::ToNobody, "nobody is there to hear it"),
+    ] {
+        assert_eq!(words::not_said(why), format!("Not said: {said}"));
+    }
 }

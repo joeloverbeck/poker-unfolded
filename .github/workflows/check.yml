@@ -9,7 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  checkout:
+  # Side by side, because one after the other the two came near the five minutes.
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [check, test-check]
+    name: scripts/${{ matrix.script }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,12 +42,18 @@ jobs:
           --package scripted-members --package staged-hand --package poker-words
           --all-features --target all > /dev/null
       # Offline from here on, as the README promises of a fetched checkout.
-      - run: scripts/check
+      - run: scripts/${{ matrix.script }}
         env:
           CARGO_NET_OFFLINE: "true"
-      # The step above built the dependencies from nothing. This one builds only our own packages
-      # again, in its disposable checkout.
-      - run: scripts/test-check
+
+  # The rule for main asks for a check of this name. A job that is skipped would count as passed,
+  # so this one always runs.
+  checkout:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: '[[ $BOTH == success ]]'
         env:
-          CARGO_NET_OFFLINE: "true"
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          BOTH: ${{ needs.run.result }}
