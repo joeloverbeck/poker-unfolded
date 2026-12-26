@@ -3665,8 +3665,6 @@ dependencies = [
 name = "poker-unfolded"
 version = "0.1.0"
 dependencies = [
- "proc-macro2",
- "syn 2.0.119",
  "unfolded-dev-tools",
  "unfolded-random",
 ]
@@ -3676,7 +3674,6 @@ name = "poker-window"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "image",
  "poker-files",
  "poker-unfolded",
  "poker-words",
@@ -3684,9 +3681,7 @@ dependencies = [
  "skrifa 0.44.0",
  "staged-hand",
  "tempfile",
- "unfolded-dev-tools",
  "winit",
- "x11rb",
 ]
 
 [[package]]

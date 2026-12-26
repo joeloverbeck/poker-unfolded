@@ -17,12 +17,11 @@
 //!
 //! [`play`] holds what the owner has set, and what each press does, and [`tonight`] the same for
 //! the hall. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives
-//! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus. The
-//! native test has two of its own: [`report`] for what is on show, and [`orders`] for how the
-//! systems run.
+//! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
+//!
+//! The tests open no window. `played` runs the window's own app for them without drawing it.
 
 #[cfg(test)]
-#[path = "../tests/native/answers.rs"]
 mod answers;
 mod arrivals;
 mod art;
@@ -35,15 +34,14 @@ mod hall;
 mod keys;
 mod leave;
 mod look_back;
+mod named;
+#[cfg(test)]
 mod orders;
 mod paint;
-#[cfg(test)]
-mod pairs;
 mod pause;
 mod play;
 #[cfg(test)]
 mod played;
-mod report;
 mod scrolling;
 mod sheet;
 mod table;
@@ -52,7 +50,6 @@ mod talk;
 mod tonight;
 mod writing;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -74,97 +71,45 @@ use arrivals::Arrivals;
 use art::{Art, GOLD};
 use by_itself::Clock;
 use paint::{STILL, at, set};
-pub use play::{Deal, Label, Underway};
+pub use play::{Deal, Label};
 use play::{Press, Scene, Table};
 use staged_hand::StagedHand;
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Tonight};
 
-const OPTIONS: &str = "F11 changes between the full screen and a window with a title bar.
---report writes what is on show to FILE after each change, and again to FILE.drawn once
-it is drawn, for the native test. It also ends the program if two systems use the same thing and
-nothing states their order.";
+const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 
-/// How the window was started.
-#[derive(Default)]
-pub struct Options {
-    report: Option<PathBuf>,
-}
-
-impl Options {
-    /// Reads what `program` was started with. The error tells its usage, which says what it
-    /// `opens`.
-    pub fn parse(
-        program: &str,
-        opens: &str,
-        mut arguments: impl Iterator<Item = String>,
-    ) -> Result<Self, String> {
-        let usage = || format!("usage: {program} [--report FILE]\n\n{opens}\n{OPTIONS}");
-        let mut options = Options::default();
-        while let Some(argument) = arguments.next() {
-            match (argument.as_str(), &options.report) {
-                ("--report", None) => {
-                    let file = arguments.next().ok_or_else(usage)?;
-                    options.report = Some(file.into());
-                }
-                _ => return Err(usage()),
-            }
-        }
-        Ok(options)
+/// Refuses whatever a program was started with, because the window has no options. The error tells
+/// the program's usage, which says what it `opens`.
+pub fn no_options(
+    program: &str,
+    opens: &str,
+    mut arguments: impl Iterator<Item = String>,
+) -> Result<(), String> {
+    match arguments.next() {
+        None => Ok(()),
+        Some(_) => Err(format!("usage: {program}\n\n{opens}\n{KEYS}")),
     }
 }
 
-/// Opens the window on the hand that `deal` deals, and plays it until the owner leaves or
-/// closes the window. Playing again deals it afresh.
-pub fn run(options: Options, deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
-    window(options, Table::with(Arc::new(deal))).run()
+/// Opens the window on the staged hand, and plays it until the owner leaves or closes the window.
+/// Playing again deals it afresh.
+pub fn run() -> AppExit {
+    window(Table::with(Arc::new(StagedHand::start))).run()
 }
 
-/// Where an evening is when its window opens.
-pub enum Opens {
-    /// In the club's hall, before the owner sits down.
-    InTheHall(Box<Tonight>),
-    /// At the table, once all the members have sat down. Only tests of the window begin here.
-    AtTheTable(Box<Underway>),
+/// Opens the window in the club's hall, before the owner sits down, and plays the evening hand
+/// after hand until they leave or close the window.
+pub fn run_evening(tonight: Tonight) -> AppExit {
+    window(Table::in_the_hall(tonight)).run()
 }
 
-impl Opens {
-    fn table(self) -> Table {
-        match self {
-            Opens::InTheHall(tonight) => Table::in_the_hall(*tonight),
-            Opens::AtTheTable(underway) => Table::at(*underway),
-        }
-    }
-}
-
-/// Opens the window on an evening, and plays it hand after hand until the owner leaves or closes
-/// the window.
-pub fn run_evening(options: Options, opens: Opens) -> AppExit {
-    window(options, opens.table()).run()
-}
-
-/// The same for the native test, on a clock that stands still. Each of `times` moves it on once it
-/// comes, and says how long the window has been open by then. No program that is played calls this.
-pub fn run_evening_by(
-    times: impl Iterator<Item = Duration> + Send + 'static,
-    options: Options,
-    opens: Opens,
-) -> AppExit {
-    let mut app = window(options, opens.table());
-    by_itself::go_by(&mut app, times);
-    app.run()
-}
-
-fn window(options: Options, table: Table) -> App {
+fn window(table: Table) -> App {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(own_window()));
     set_up(&mut app, table);
     by_itself::wake(&mut app);
-    if let Some(file) = options.report {
-        report::add(&mut app, file);
-        app.add_plugins(orders::StatedOrders);
-    }
     app
 }
 
@@ -296,7 +241,7 @@ fn amount_field(parent: &mut paint::Parent) {
     parent.spawn((
         at(x + 14.0, y + 7.0, width - 28.0, height - 14.0),
         Amount,
-        report::Control("amount"),
+        named::Control("amount"),
         TextInput,
         // With this a press on the field gives it the keyboard. A press elsewhere takes it away.
         TabIndex(0),

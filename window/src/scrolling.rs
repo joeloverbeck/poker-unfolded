@@ -9,9 +9,9 @@ use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
 
 use crate::art::{self, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
+use crate::named::Control;
 use crate::paint::{self, Parent, at};
 use crate::play::{Shown, THE_END, Table};
-use crate::report::Control;
 
 /// The texts that can be longer than their place. The table keeps how far each is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

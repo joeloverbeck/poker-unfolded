@@ -1,9 +1,9 @@
-//! The window's own app for the fast tests: the staged hand, or an evening from its hall or its
+//! The window's own app for its tests: the staged hand, or an evening from its hall or its
 //! table on, whose clock the test sets. Bevy lays everything out, finds what is under the pointer
 //! and fills the fields as it does on a display, but nothing is drawn and no display is there. What
 //! the mouse and the keyboard send is written where Bevy hands on winit's events. Winit's own key
-//! events cannot be made here, so a key held while the window gets the keyboard is left to the
-//! native test, and so is a modified Space.
+//! events cannot be made here, so no test holds a key while the window gets the keyboard, or
+//! presses a modified Space.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -34,8 +34,8 @@ use staged_hand::{Next, StagedHand};
 mod layout;
 
 use crate::by_itself::Clock;
+use crate::named::Control;
 use crate::play::{Press, Table, Underway};
-use crate::report::Control;
 use crate::talk::Talk;
 use crate::tonight::Tonight;
 
@@ -153,13 +153,6 @@ impl Played {
         self.act(Action::Call);
         self.go_on();
         assert_eq!(self.table().amount, "2");
-    }
-
-    /// The same hand from its start, as Play again deals it, with the pointer in the corner.
-    pub fn deal_again(&mut self) {
-        self.app.world_mut().resource_mut::<Table>().play_again();
-        self.move_to(Vec2::ONE);
-        self.next();
     }
 
     // ---- What comes in the next frame ----
@@ -365,11 +358,6 @@ impl Played {
         edits.into_iter().for_each(|edit| text.queue_edit(edit));
         let mut focus = world.resource_mut::<InputFocus>();
         focus.set(field, FocusCause::Pressed);
-    }
-
-    /// Leaves the keyboard with no field.
-    pub fn leave_the_field(&mut self) {
-        self.app.world_mut().resource_mut::<InputFocus>().clear();
     }
 
     /// A click on this action, which has to be taken.

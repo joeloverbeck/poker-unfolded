@@ -7,12 +7,12 @@ use poker_words as say;
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, RAISE_LILAC, WHITE,
 };
+use crate::named::{Control, Covers};
 use crate::paint::{
     self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
     words,
 };
 use crate::play::{Press, Table, pressed};
-use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
 
 pub fn help_button(parent: &mut Parent) {
@@ -312,6 +312,35 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
             387.0 + down,
             set(28.0, 600, LILAC),
             definition,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::play::Press;
+    use crate::played::Played;
+
+    const COLUMN: &str = "your hand in help";
+
+    /// At the first decision on the flop Help says more than its column has room for.
+    #[test]
+    fn help_scrolls_until_its_last_line_shows_whole() {
+        let mut hand = Played::dealt();
+        hand.reach_the_bet();
+        hand.clicks(Press::OpenHelp, 1);
+        let (sheet, column) = (hand.area_of("help sheet"), hand.area_of(COLUMN));
+        assert!(sheet.contains(column.min) && sheet.contains(column.max));
+        let last = |hand: &mut Played| hand.texts_in(COLUMN).pop().expect("the last line");
+        assert!(hand.on_show("help scrollbar"));
+        assert_eq!(hand.scrolled(COLUMN), 0.0);
+        let (below, words) = last(&mut hand);
+        assert!(below.max.y > column.max.y, "{words:?} fits without it");
+        hand.turn_the_wheel(COLUMN, 100.0);
+        let (now, words) = last(&mut hand);
+        assert!(
+            column.contains(now.min) && column.contains(now.max),
+            "{words:?} at {now:?} is cut by {column:?}"
         );
     }
 }

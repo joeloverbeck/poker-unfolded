@@ -11,8 +11,8 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
+use crate::named::{Control, Covers};
 use crate::paint::STILL;
-use crate::report::{Control, Covers};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -39,6 +39,12 @@ struct Line {
     inside: Option<Rect>,
 }
 
+/// Where a node lies on the table, whatever the scale of the display.
+fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let scale = node.inverse_scale_factor();
+    Rect::from_center_size(place.translation * scale, node.size() * scale)
+}
+
 impl Played {
     /// Every line of words on show that does not scroll, and every box that words are written in,
     /// with the backs of the cards, which have none. What the small picture of the table says is
@@ -56,10 +62,7 @@ impl Played {
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
-        let area = |(node, place, _): Laid| {
-            let scale = node.inverse_scale_factor();
-            Rect::from_center_size(place.translation * scale, node.size() * scale)
-        };
+        let area = |(node, place, _): Laid| area(node, place);
         // What lies in a column that scrolls can be brought into view.
         let panels = world.query::<(&Node, Option<&ChildOf>)>();
         let world = &*world;
@@ -154,13 +157,19 @@ impl Played {
 impl Played {
     /// Every line of words in a column on show, from its top down, scrolled out of sight or not.
     pub fn lines_in(&mut self, column: &str) -> Vec<String> {
+        let texts = self.texts_in(column);
+        texts.into_iter().map(|(_, words)| words).collect()
+    }
+
+    /// Those lines, and where each lies as far as the column is scrolled now.
+    pub fn texts_in(&mut self, column: &str) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
         let mut columns = world.query::<(Entity, &Control, &Node)>();
         let that_scrolls = columns.iter(world).find(|(_, control, node)| {
             control.0 == column && node.overflow.y == OverflowAxis::Scroll
         });
         let column = that_scrolls.expect("a column that scrolls").0;
-        let texts = world.query::<(Entity, &Text, &UiGlobalTransform)>();
+        let texts = world.query::<(Entity, &Text, &ComputedNode, &UiGlobalTransform)>();
         let parents = world.query::<&ChildOf>();
         let world = &*world;
         let lies_in = |text: Entity| {
@@ -170,10 +179,10 @@ impl Played {
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
         let mut lines: Vec<_> = lines
-            .map(|(_, text, place)| (place.translation.y, text.0.clone()))
+            .map(|(_, text, node, place)| (area(node, place), text.0.clone()))
             .collect();
-        lines.sort_by(|one, other| one.0.total_cmp(&other.0));
-        lines.into_iter().map(|(_, words)| words).collect()
+        lines.sort_by(|one, other| one.0.center().y.total_cmp(&other.0.center().y));
+        lines
     }
 
     /// Where the control of this name lies.
@@ -182,8 +191,7 @@ impl Played {
         let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
         let control = controls.iter(world).find(|(it, ..)| it.0 == name);
         let (_, node, place) = control.expect("the control");
-        let scale = node.inverse_scale_factor();
-        Rect::from_center_size(place.translation * scale, node.size() * scale)
+        area(node, place)
     }
 
     /// The size of the type in which a text ends with these words.

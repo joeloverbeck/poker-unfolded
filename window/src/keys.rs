@@ -27,9 +27,9 @@ use running_evening::LONGEST_LINE;
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, GREY_LILAC, WHITE};
+use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
-use crate::report::Control;
 use crate::scrolling;
 use crate::talk::{self, NotSaid, Talk};
 

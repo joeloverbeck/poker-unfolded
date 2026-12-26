@@ -22,11 +22,11 @@ use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::look_back;
+use crate::named::Control;
 use crate::paint::{
     self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, words,
 };
 use crate::play::{Press, THE_END, Table, pressed};
-use crate::report::Control;
 
 /// The room and whoever sits in it, behind the table.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {

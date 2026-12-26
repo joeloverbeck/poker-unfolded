@@ -10,9 +10,9 @@ use running_evening::Said;
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
 };
+use crate::named::Control;
 use crate::paint::{Parent, Type, at, glass, paragraph, set, shape, words};
 use crate::play::Table;
-use crate::report::Control;
 use crate::scrolling::{self, LongText};
 use crate::talk::{self, Talk};
 

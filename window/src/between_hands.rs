@@ -10,13 +10,13 @@ use running_evening::{Doing, Ending, RunningEvening, Standing, State};
 use staged_hand::YOU;
 
 use crate::art::{self, Art, CORAL, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::named::{Control, Covers};
 use crate::paint::{
     CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, glass, large, paragraph, picture, placed,
     set, shape, words,
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
-use crate::report::{Control, Covers};
 use crate::scrolling::{self, LongText};
 use crate::table;
 use crate::table_talk::{self, RIGHT};

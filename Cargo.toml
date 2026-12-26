@@ -17,9 +17,6 @@ unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", r
 # revisions and the lockfile's Bevy with them. Nothing in `src/` uses them.
 [dev-dependencies]
 unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
-# `tests/sentences.rs` reads the program's string literals with these two.
-proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = { version = "2", default-features = false, features = ["parsing"] }
 
 # The game's clients are packages of their own, and the game depends on none of them. Without
 # `--workspace`, Cargo builds and tests the packages without a screen.

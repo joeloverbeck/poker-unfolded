@@ -8,7 +8,7 @@ use std::time::Duration;
 use bevy::app::AppExit;
 use poker_files::Folder;
 use poker_unfolded::{NoFreshSeed, Seat, Seed};
-use poker_window::{Expected, Label, Opens, Options, Tonight, run_evening};
+use poker_window::{Expected, Label, Tonight, no_options, run_evening};
 use running_evening::Introduction;
 use scripted_members::{Arrives, ScriptedMembers};
 use staged_hand::StagedHand;
@@ -64,15 +64,12 @@ const LEAVES: &str = "Nothing. A script on this computer plays Bram, Calla and D
 
 fn main() -> AppExit {
     let (arrives, others) = arrivals(std::env::args().skip(1));
-    let options = match Options::parse(USAGE, OPENS, others.into_iter()) {
-        Ok(options) => options,
-        Err(usage) => {
-            eprintln!("{usage}");
-            return AppExit::from_code(2);
-        }
-    };
+    if let Err(usage) = no_options(USAGE, OPENS, others.into_iter()) {
+        eprintln!("{usage}");
+        return AppExit::from_code(2);
+    }
     match tonight(arrives) {
-        Ok(tonight) => run_evening(options, Opens::InTheHall(Box::new(tonight))),
+        Ok(tonight) => run_evening(tonight),
         Err(error) => {
             eprintln!("scripted-evening: {error}");
             AppExit::error()
@@ -80,8 +77,7 @@ fn main() -> AppExit {
     }
 }
 
-/// How each member comes, and the arguments that are left. The window's own options refuse those
-/// that they don't know.
+/// How each member comes, and the arguments that are left, which are refused.
 fn arrivals(mut arguments: impl Iterator<Item = String>) -> (BTreeMap<Seat, Arrives>, Vec<String>) {
     let mut arrives = BTreeMap::from([(Seat::D, Arrives::After(LATE))]);
     let mut others = Vec::new();

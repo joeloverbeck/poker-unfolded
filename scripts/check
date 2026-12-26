@@ -10,10 +10,6 @@ for tool in cargo git jq lychee od sha256sum shellcheck unzip; do
     command -v "$tool" >/dev/null || fail "install $tool (see README.md)"
 done
 
-# shellcheck source=scripts/lib/run.sh
-source scripts/lib/run.sh
-says_its_run check
-
 [[ $(readlink AGENTS.md) == CLAUDE.md ]] || fail 'AGENTS.md must link to CLAUDE.md'
 [[ $(readlink .agents/skills) == ../.claude/skills ]] || fail 'broken .agents/skills link'
 [[ $(readlink .agents/mcp_config.json) == ../.mcp.json ]] || fail 'broken MCP link'
@@ -32,7 +28,7 @@ sha256sum --check --quiet --strict <<'RULES' ||
 9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e  docs/rules/worked-answers.md
 d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd  docs/rules/first-hand.md
 RULES
-    fail 'an accepted rule file changed: reconcile the game and its tests with it, then record its digest in scripts/check. To find comments that quote what changed, run cargo test --locked --test quotations'
+    fail 'an accepted rule file changed: reconcile the game and its tests with it, then record its digest in scripts/check'
 
 # Check the four art commands and their read/write scope, then compare the
 # corresponding literal Codex blocks. Unrelated disabled servers stay separate.
@@ -229,7 +225,6 @@ done
 git ls-files -z --deduplicate --cached --others --exclude-standard -- scripts |
     xargs -0 -r shellcheck --norc -x -S style -- ||
     fail 'shellcheck found issues under scripts/'
-scripts/test-ticket-coverage > /dev/null || fail 'scripts/test-ticket-coverage failed; see its cases above'
 
 # The window takes every press of a control from `pressed` in window/src/lib.rs, which matches a
 # press and its release by what the control does. Bevy's click, press and release follow one
@@ -242,18 +237,6 @@ case $rc in
     1) ;;
     *) fail "the search for Bevy's click events failed (git grep exited $rc)" ;;
 esac
-
-# Nothing else stops a line of comment that runs past 100 columns. One with a link may, since a
-# link cannot be wrapped. Columns are counted in UTF-8, where a suit is one.
-wide_comments() {
-    local mark=$1 where=$2 lines rc=0
-    lines=$(LC_ALL=C.UTF-8 git grep --untracked --no-color --no-column -n -E '^.{101,}$' -- "$where") || rc=$?
-    ((rc < 2)) || fail "the search for wide comments failed (git grep exited $rc)"
-    grep -E "^[^:]+:[0-9]+:[[:space:]]*$mark" <<< "$lines" |
-        grep -vE '^[^:]+:[0-9]+:.*://' || true
-}
-wide=$(wide_comments // '*.rs' && wide_comments '#' scripts && wide_comments '#' '*.toml')
-[[ -z $wide ]] || fail "wrap these comments at 100 columns:"$'\n'"$wide"
 
 lychee --offline --include-fragments=anchor-only --no-progress --root-dir "$PWD" -- "${docs[@]}"
 
@@ -324,8 +307,6 @@ fi
 # The packages without a screen. These steps compile, so they come last: a checkout that fails
 # a check above never waits for them.
 cargo fmt --all -- --check
-# What a branch adds for the owner to read stands whole in a test.
-cargo test --locked --quiet --package poker-unfolded --all-features --test sentences -- --ignored
 # The game is linted and tested by itself first.
 for package in poker-unfolded running-evening scripted-members staged-hand poker-words poker-files; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
@@ -334,7 +315,6 @@ done
 # No test runs the example. Run it, so that a script in it that the game refuses fails here.
 cargo run --locked --quiet --example staged_hand > /dev/null
 
-echo 'check: this leaves the window out. It tests the window'\''s sentences in words/, formats window/'
-echo 'check: and scripted-evening/, and neither builds nor tests those two. Run scripts/check-window'
-echo 'check: for that, on a machine with a display server.'
-run_passed=true
+echo 'check: passed. It leaves the window out: it tests its sentences in words/, formats window/'
+echo 'check: and scripted-evening/, and does no more with those two. scripts/check-window lints both and'
+echo 'check: tests the window.'

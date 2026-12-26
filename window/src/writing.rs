@@ -26,9 +26,9 @@ use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
 
 use crate::art::{self, CORAL, LILAC, NAVY, WHITE};
+use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
-use crate::report::Control;
 use crate::scrolling;
 use crate::tonight::{Door, InTheHall, Page};
 

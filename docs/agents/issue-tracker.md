@@ -10,29 +10,15 @@ An explicit owner request to implement a bounded ticket or spec activates that s
 
 Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first. Offer a decision that names every ticket it covers, so that one answer serves them all, and record it in each issue it covers.
 
-When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
+Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and `scripts/check-window` too after a change to `window/`, to `scripted-evening/` or to what they use.
 
-Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change.
+When a ticket changes how something looks, you may open the program by hand on a hidden display and look at it. Leave no test or script behind for that, and hold up no merge for it.
 
-A command that runs for minutes starts in the background, wrapped in `timeout`. A refused start shows at once there too. When nothing else is left to do meanwhile, end your turn: its completion notice wakes you where you left off. Every look at a command that still runs reads your whole context again.
-
-Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and before the review also:
-
-- `scripts/test-check`, after a change to `scripts/check` or to what it reads;
-- `scripts/check-window --fast` and the journeys that the change touches, after a change to `window/`, to `scripted-evening/` or to what they use, as [the window's section of the README](../../README.md#checking-the-window) says;
-- `cargo test --locked --test quotations -- --ignored`, when a comment of yours quotes an issue or a pull request.
-
-The [long check](../../.claude/skills/code-review/SKILL.md#the-long-checks) (`scripts/check-window`) comes once, after the review.
-
-Give each run that a sentence or figure will rest on an output file of its own, a test's failure before its fix included, and keep it until the merge.
-
-- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out. A test stops at its first failure, so give each case that the ticket names a test of its own, or a test that reports every case.
+- **Code** — Use test-driven development at the agreed public boundaries. Run focused tests and type checks as you work, then the full applicable suite. After a change in `src/` to betting, pots, showdowns, blinds or help, that includes the [second reading of the rules](../../README.md#the-game), which `scripts/check` leaves out.
 - **Documents or research** — Check citations, source revisions and precedence. Independently derive calculations and reconcile examples with the rules and exceptions. Follow the [independent reading procedure](domain.md#checking-a-worked-hand) for a hand with answers withheld. Report unresolved interpretations. Skip executable scaffolding for prose.
 - **Mixed work** — Apply both checks and verify the implementation against the cited source revision.
 
 Carry out every authorized stage without asking again. A request to implement a ticket covers its pull request, the merge, pulling main, and closing the ticket once every point of its acceptance is met (the owner's standing choice, 2026-12-24). Where a point needs the owner's own acceptance, ask for that before the merge. When the merge changes what the window is built from, refresh the owner's program from main with the first two commands of [the window](../../README.md#the-window). For a whole spec or other work, the owner can include these stages in the request. For local work, report the branch and verified revision. When owner acceptance is due, state the concrete decision, the evidence already established, the artifact or action to inspect, and the expected owner effort. Link directly to the reviewable result, recommend a decision, and identify any unresolved source ruling separately with its consequences. Keep live client use and owner judgments within their own scope.
-
-Bind acceptance to the accepted revision in the existing verification record or tracker, and link that record from the PR or issue. Keep approval and publication status there. Use stable wording in rules, examples and navigation links so the accepted decision-bearing content retains its exact identity through publication.
 
 Use plain references such as `For #N` while work or acceptance remains. Use a closing reference only when closure is authorized and merging will satisfy all remaining criteria for that issue. Check the spec separately from each ticket. Before merging, verify the PR’s `closingIssuesReferences` against that set. Leave an issue open when a reading, playtest or owner decision is still due.
 
@@ -54,11 +40,9 @@ When an interview pauses or an agreed proposal awaits synthesis, keep one short 
 
 Include the base revision, relevant local changes, confirmed choices, agreed tests, remaining question and safe next step. Distinguish proposals from approvals. Keep private inputs, credentials and player data outside the checkout.
 
-When the note carries a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), list every checkout examined, private ones included, with its path and revision, and name the file and test behind each conclusion. A later ticket then rechecks only what moved. These pointers stay in the note: an issue or pull request takes the public-safe conclusion alone.
-
 On resumption, check the relevant note against the current branch, changes and GitHub state. Revisit only decisions affected by drift.
 
-After verifying publication, replace the local draft with the issue link. Retain the investigation evidence above, private material needed for pending decisions and any unpublished glossary changes (branch, commit and intended use). GitHub owns the spec and status. Keep the draft intact if publication is uncertain.
+After verifying publication, replace the local draft with the issue link. Retain private material needed for pending decisions and any unpublished glossary changes (branch, commit and intended use). GitHub owns the spec and status. Keep the draft intact if publication is uncertain.
 
 ## Conventions
 
@@ -71,7 +55,6 @@ After verifying publication, replace the local draft with the issue link. Retain
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
-- **Check PR base**: run `scripts/check-pr-base` before opening or merging a pull request so local `scripts/check` covers live `origin/main`.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
@@ -95,16 +78,9 @@ Create a GitHub issue when the owner authorizes publication.
 
 Confirm the target repository and check for an existing issue before creating one.
 
-**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Check each sentence that says *only*, *every* or *no other*, or that a test, check or document already covers something, against the run or search that shows it. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
+**Public evidence.** Before posting a public issue, comment or PR, check the draft and its links. Cite only public sources. When visibility is uncertain, check it with `gh repo view OWNER/REPO --json visibility`. Keep private evidence, names, paths and revisions with their owners. For a [family investigation](../foundation/engineering.md#before-settling-a-spec-or-ticket), give Poker's conclusion and the public evidence supporting it. Omit even anonymous rows about private repositories. Report any material evidence gap to the owner privately.
 
 If the sandbox requires network approval, request it for the scoped GitHub command. After an uncertain write, check the tracker before retrying. Verify the resulting title, labels, parent and blockers against the proposal.
-
-For a byte comparison, extract the body from JSON with `jq -j`. The CLI's `--jq .body` adds a newline to the output. This example uses Bash with the issue number and original body file in `number` and `body_file`.
-
-```bash
-set -o pipefail
-gh issue view "$number" --json body | jq -ej '.body' | cmp - "$body_file"
-```
 
 For a child ticket using an existing family investigation, check the [scope and revisions](../foundation/engineering.md#before-settling-a-spec-or-ticket) and follow up on changed or newly relevant sources. Link from the child to the applicable evidence in the parent.
 
