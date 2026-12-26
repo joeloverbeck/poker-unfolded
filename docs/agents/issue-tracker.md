@@ -14,9 +14,9 @@ The owner does a retrospective follow-up after every implemented ticket. Size a 
 
 When the design settles on a mechanism that the ticket does not name, [search the family](../foundation/engineering.md#before-settling-a-spec-or-ticket) for it before building it. The ticket's own search came before the design. Read each match, and record the decision on the issue.
 
-Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change. What is read at once and whole is summarized away before it is used.
+Read the head comments of the files first (`//!` in Rust, the opening `#` lines of a script), then only the part you are about to change. This is on trial since 2026-12-26: the retrospective on the next ticket says whether less had to be read twice, and takes the rule out if not.
 
-A command that runs for minutes starts in the background, wrapped in `timeout`. When nothing else is left to do meanwhile, end your turn: its completion notice wakes you where you left off. Every look at a command that still runs reads your whole context again.
+A command that runs for minutes starts in the background, wrapped in `timeout`. A refused start shows at once there too. When nothing else is left to do meanwhile, end your turn: its completion notice wakes you where you left off. Every look at a command that still runs reads your whole context again.
 
 Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and before the review also:
 

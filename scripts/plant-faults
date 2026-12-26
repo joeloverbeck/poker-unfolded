@@ -24,9 +24,8 @@
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
 # fault up to date, and drop it when what it broke is gone. A fault that no test catches gets a
-# test, or the code that it breaks goes, or the pull request names it as open. The receipts and logs
-# of a run lie under target/faults/. It passes only if every fault made a test fail, and what the
-# journeys must not see made none fail.
+# test, or the code that it breaks goes. The receipts and logs of a run lie under target/faults/. It
+# passes only if every fault made a test fail, and what the journeys must not see made none fail.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 

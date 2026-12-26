@@ -27,7 +27,7 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 - When a new test passes on its first run, [plant the fault](../../../README.md#planting-a-fault) that it is there to catch, and see it fail.
 - Name types, functions and tests in the glossary's words.
 - Build what the ticket needs and no hook for a later one.
-- Implementers share one memory limit. The owner's setup refuses a build while another runs, and native runs of the window queue for one shared lock. A refused start shows at once.
+- Implementers share one memory limit. The owner's setup refuses a build while another runs, and native runs of the window queue for one shared lock.
 - Change files with Edit or Write, each in a call of its own.
 - Put scratch work in one folder from `mktemp -d`, and at the end delete that folder by its name. Others keep files in the same temporary folder.
 - Commit in steps that can be reviewed, with messages that say what changed and why.
@@ -35,7 +35,7 @@ Your launch prompt names your ticket, the spec, your worktree, the integration b
 ## Before you report
 
 1. When `git merge-base --is-ancestor <integration-branch> HEAD` fails, merge the integration branch and keep both sides' intent.
-2. On the final commit with a clean tree, run every check that comes [before the review](../../../docs/agents/issue-tracker.md#implementing-a-ticket-or-spec).
+2. On the final commit with a clean tree, run `scripts/check`, and every other check that comes [before the review](../../../docs/agents/issue-tracker.md#implementing-a-ticket-or-spec).
 3. Leave `notes-<ticket>.md` in the notes folder with what a later implementer needs and cannot find in the code or commits.
 4. Report in under 50 lines:
    - the verified commit, from `git rev-parse HEAD`, and the result of the check;
