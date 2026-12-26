@@ -3654,6 +3654,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-files"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "unfolded-record-replacement",
+]
+
+[[package]]
 name = "poker-unfolded"
 version = "0.1.0"
 dependencies = [
@@ -4571,6 +4579,17 @@ dependencies = [
 name = "unfolded-random"
 version = "0.1.0"
 source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+
+[[package]]
+name = "unfolded-record-replacement"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
 
 [[package]]
 name = "unicode-ident"

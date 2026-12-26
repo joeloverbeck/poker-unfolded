@@ -277,6 +277,7 @@ scripted=$(built_from scripted-members normal,build,dev)
 staged=$(built_from staged-hand normal,build,dev)
 words=$(built_from poker-words normal,build,dev)
 tools=$(built_from poker-unfolded normal,build,dev)
+files=$(built_from poker-files normal,build,dev)
 [[ $game == 'poker-unfolded unfolded-random ' ]] ||
     fail 'the game is built from more than its own package and unfolded-random'
 [[ $running == 'poker-unfolded running-evening unfolded-random ' ]] ||
@@ -297,6 +298,15 @@ for package in $tools; do
     esac
 done
 
+# The owner's files know nothing of the game. They use the family's replacement and what it is built on.
+for package in $files; do
+    case $package in
+        poker-files|unfolded-record-replacement) ;;
+        poker-*|running-evening|scripted-*|staged-hand|unfolded-*|bevy*|winit*)
+            fail "the owner's files reach $package" ;;
+    esac
+done
+
 # Nobody who starts the window's own program can come to the scripted members. They play only in the
 # program of the package scripted-evening, which says so on screen.
 if grep -n 'scripted-' window/Cargo.toml >&2; then
@@ -306,7 +316,7 @@ fi
 # The packages without a screen. These steps compile, so they come last: a checkout that fails
 # a check above never waits for them. The game is linted and tested by itself first.
 cargo fmt --all -- --check
-for package in poker-unfolded running-evening scripted-members staged-hand poker-words; do
+for package in poker-unfolded running-evening scripted-members staged-hand poker-words poker-files; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done

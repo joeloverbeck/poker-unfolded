@@ -29,6 +29,7 @@ fn every_shared_package_and_the_patch_name_one_full_commit() {
     let named = manifests();
     let expected = [
         "Cargo.toml",
+        "files/Cargo.toml",
         "scripted-members/Cargo.toml",
         "window/Cargo.toml",
     ];

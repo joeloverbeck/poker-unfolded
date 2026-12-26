@@ -1,0 +1,17 @@
+# What the owner's evenings keep on this computer: their introduction, and the lock that lets only
+# one evening be on at a time. It needs no display, so scripts/check tests it in every pull request.
+# Only the window uses it.
+[package]
+name = "poker-files"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+# The family's way to replace a small file as a whole, with the previous one kept beside it.
+[dependencies]
+unfolded-record-replacement = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
+
+[dev-dependencies]
+tempfile = "3"

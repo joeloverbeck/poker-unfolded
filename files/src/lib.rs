@@ -1,0 +1,208 @@
+//! What the owner's evenings keep on this computer, in one private folder outside every checkout:
+//! how the owner introduces themselves, and a lock that says that an evening is on.
+//!
+//! The introduction is a plain text file, with the club name on its first line and the words after
+//! it. It is replaced as a whole, through the family's shared replacement, which keeps the one
+//! before and a lock file beside it. Nothing else is ever read.
+//!
+//! One evening is on at a time, because the program that has it on holds a lock on a file here. The
+//! system lets go of that lock when the program ends, also when it is killed. So no evening stays
+//! on for ever.
+
+use std::ffi::OsString;
+use std::fmt;
+use std::fs::{self, File, TryLockError};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+use unfolded_record_replacement::{self as record, Replacement};
+
+/// Far more than the longest introduction, in bytes. No file above this size is one.
+const LIMIT: u64 = 64 * 1024;
+
+/// What the owner has written of how they introduce themselves, finished or not.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Draft {
+    /// The club name, on one line.
+    pub name: String,
+    pub words: String,
+}
+
+/// The folder in which the club keeps what is the owner's.
+#[derive(Clone, Debug)]
+pub struct Folder(PathBuf);
+
+/// Why something could not be read or kept. Its words follow a colon, so they have no capital and
+/// no full stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    NotAllowed,
+    NoRoom,
+    /// Another program is writing it at this moment.
+    InUse,
+    /// What is there, or what should go there, is nothing that the club keeps.
+    SomethingElse,
+    /// In the words of the operating system.
+    Other(String),
+}
+
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Trouble::NotAllowed => "this computer does not allow it",
+            Trouble::NoRoom => "there is no room left on the disk",
+            Trouble::InUse => "another window is keeping one at this moment",
+            Trouble::SomethingElse => "something else is in its place",
+            Trouble::Other(words) => words,
+        })
+    }
+}
+
+impl std::error::Error for Trouble {}
+
+impl From<io::Error> for Trouble {
+    fn from(error: io::Error) -> Self {
+        match error.kind() {
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Trouble::NotAllowed,
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Trouble::NoRoom,
+            ErrorKind::IsADirectory | ErrorKind::NotADirectory | ErrorKind::AlreadyExists => {
+                Trouble::SomethingElse
+            }
+            // The system's words, without its number.
+            _ => Trouble::Other(match error.to_string().split_once(" (os error") {
+                Some((words, _)) => words.to_lowercase(),
+                None => error.to_string(),
+            }),
+        }
+    }
+}
+
+impl From<record::Error> for Trouble {
+    fn from(error: record::Error) -> Self {
+        match error {
+            record::Error::Busy(cause) if cause.kind() == ErrorKind::WouldBlock => Trouble::InUse,
+            record::Error::Busy(cause) | record::Error::Io(cause) => cause.into(),
+            // It is too long, or no file.
+            _ => Trouble::SomethingElse,
+        }
+    }
+}
+
+/// Why no evening can begin now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotNow {
+    AlreadyOn,
+    /// It cannot be told whether one is on.
+    Trouble(Trouble),
+}
+
+/// An evening that is on. It is over once this is dropped, or the program ends.
+#[derive(Debug)]
+pub struct EveningOn(File);
+
+impl Drop for EveningOn {
+    fn drop(&mut self) {
+        // Closing the file alone would leave the lock with a program that this one is just
+        // starting, for a moment. If the system refuses to unlock it, closing is what is left.
+        let _ = self.0.unlock();
+    }
+}
+
+impl Folder {
+    /// The folder of whoever runs this program: `poker-unfolded` in their data folder. Nothing
+    /// where the system names neither that nor their home folder.
+    pub fn of_the_owner() -> Option<Self> {
+        Self::of(std::env::var_os("XDG_DATA_HOME"), std::env::var_os("HOME"))
+    }
+
+    /// The same for the data folder and the home folder that the system names. One that is no whole
+    /// path is as good as none.
+    pub fn of(data: Option<OsString>, home: Option<OsString>) -> Option<Self> {
+        let whole = |path: Option<OsString>| path.map(PathBuf::from).filter(|it| it.is_absolute());
+        let data = whole(data).or_else(|| Some(whole(home)?.join(".local/share")));
+        Some(Self::at(data?.join("poker-unfolded")))
+    }
+
+    pub fn at(path: PathBuf) -> Self {
+        Folder(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn introduction_file(&self) -> PathBuf {
+        self.0.join("introduction.txt")
+    }
+
+    /// What the owner wrote here before, or nothing if they have not.
+    pub fn introduction(&self) -> Result<Option<Draft>, Trouble> {
+        let bytes = match record::read(&self.introduction_file(), LIMIT) {
+            Err(record::Error::Io(error)) if error.kind() == ErrorKind::NotFound => {
+                return Ok(None);
+            }
+            read => read?,
+        };
+        let text = String::from_utf8(bytes).map_err(|_| Trouble::SomethingElse)?;
+        let (name, words) = text.split_once('\n').unwrap_or((&text, ""));
+        Ok(Some(Draft {
+            name: name.to_owned(),
+            words: words.to_owned(),
+        }))
+    }
+
+    /// Keeps this in place of what was kept before. Where that fails, what was kept before still
+    /// is.
+    pub fn keep(&self, draft: &Draft) -> Result<(), Trouble> {
+        debug_assert!(!draft.name.contains('\n'), "a name is one line");
+        self.make()?;
+        let text = format!("{}\n{}", draft.name, draft.words);
+        let admit = |before: Option<&[u8]>| {
+            Ok(match before == Some(text.as_bytes()) {
+                true => Replacement::Unchanged,
+                false => Replacement::Replace,
+            })
+        };
+        let file = self.introduction_file();
+        // The one before the last goes, whatever is in it.
+        record::replace::<Trouble>(&file, text.as_bytes(), LIMIT, admit, |_| Ok(()))?;
+        Ok(())
+    }
+
+    /// Has an evening on, unless one is on already.
+    pub fn begin_evening(&self) -> Result<EveningOn, NotNow> {
+        let open = || -> Result<File, Trouble> {
+            self.make()?;
+            let mut file = File::options();
+            file.write(true).create(true).truncate(false);
+            Ok(file.open(self.0.join("evening.lock"))?)
+        };
+        let file = open().map_err(NotNow::Trouble)?;
+        match file.try_lock() {
+            Ok(()) => Ok(EveningOn(file)),
+            Err(TryLockError::WouldBlock) => Err(NotNow::AlreadyOn),
+            Err(TryLockError::Error(error)) => Err(NotNow::Trouble(error.into())),
+        }
+    }
+
+    /// Makes the folder if it is not there. Only the owner can look into it.
+    fn make(&self) -> Result<(), Trouble> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+            const THE_OWNERS: u32 = 0o700;
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(THE_OWNERS)
+                .create(&self.0)?;
+            let mode = fs::metadata(&self.0)?.permissions().mode() & 0o777;
+            if mode & !THE_OWNERS != 0 {
+                let mode = fs::Permissions::from_mode(mode & THE_OWNERS);
+                fs::set_permissions(&self.0, mode)?;
+            }
+        }
+        #[cfg(not(unix))]
+        fs::create_dir_all(&self.0)?;
+        Ok(())
+    }
+}
