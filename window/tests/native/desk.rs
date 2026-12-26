@@ -607,20 +607,11 @@ impl Desk {
         });
     }
 
-    /// Waits until the window draws nothing more, and says how many pictures have come by then. The
-    /// last one can come twice: the window draws once more when it sets how long it sleeps.
-    pub fn asleep(&mut self) -> u32 {
-        let started = Instant::now();
-        let mut pictures = self.arrived();
-        loop {
-            std::thread::sleep(Duration::from_millis(300));
-            let now = self.arrived();
-            if now == pictures {
-                return now;
-            }
-            assert!(started.elapsed() < Duration::from_secs(5), "it draws on");
-            pictures = now;
-        }
+    /// How many pictures have come once the window has drawn all that it is to draw. Until
+    /// something is due or happens, no other may follow.
+    pub fn asleep(&self) -> u32 {
+        self.drawn_by_now();
+        self.arrived()
     }
 
     /// How many pictures of its size have reached the server by now.

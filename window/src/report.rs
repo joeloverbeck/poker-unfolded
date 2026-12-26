@@ -7,9 +7,9 @@
 //! they also say which time it shows and when the evening goes on by itself next, in milliseconds
 //! since the window opened.
 //!
-//! The report comes before its picture. Once that is drawn, and the window has not asked to draw
-//! again, the same report is in a file beside it, whose name ends in `.drawn`. While the two
-//! differ, a picture is still to come. The file beside it begins with a line such as `3 to 5`: the
+//! The report comes before its picture. Once that is drawn, and no other follows it at once, the
+//! same report is in a file beside it, whose name ends in `.drawn`. While the two differ, a picture
+//! is still to come. The file beside it begins with a line such as `3 to 5`: the
 //! first and the last picture so far that show the report, numbered since the window was last
 //! resized. A held key has the same picture drawn again and again. Whoever reads the pixels needs
 //! the numbers, because a picture that the window has handed over can still be on its way to the
@@ -31,6 +31,7 @@ use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems};
 use bevy::text::{EditableText, TextElement};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::{ExitSystems, RequestRedraw};
+use bevy::winit::{UpdateMode, WinitSettings};
 
 use crate::by_itself::Clock;
 use crate::play::Table;
@@ -54,7 +55,7 @@ struct Report {
     /// key is left out, because one that is composed into a letter in a field never arrives here.
     /// Whoever counts the release knows that the press before it was handled too.
     inputs: usize,
-    /// Whether the window has asked to draw again after the layout at hand.
+    /// Whether another picture follows that of the layout at hand at once.
     again: bool,
     /// The two lines of a clock that stands still, or nothing.
     clock: String,
@@ -81,7 +82,7 @@ pub fn add(app: &mut App, file: PathBuf) {
     app.init_schedule(Reporting);
     let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
     order.insert_after(Last, Reporting);
-    app.add_systems(Reporting, (read_the_clock, write).chain());
+    app.add_systems(Reporting, (await_a_new_wait, read_the_clock, write).chain());
     let drawing = app.sub_app_mut(RenderApp);
     drawing.init_resource::<Picture>();
     drawing.add_systems(ExtractSchedule, take_along);
@@ -122,6 +123,18 @@ fn count_input(
     let keys = keys.read().filter(|key| !key.state.is_pressed()).count();
     report.inputs += keys + buttons.read().count() + wheel.read().count();
     report.again = again.read().count() > 0;
+}
+
+/// When the time that the window may sleep has changed, Bevy draws once more, and nobody asks for
+/// that.
+fn await_a_new_wait(
+    mut report: ResMut<Report>,
+    settings: Res<WinitSettings>,
+    window: Single<&Window>,
+    mut before: Local<Option<UpdateMode>>,
+) {
+    let wait = settings.update_mode(window.focused);
+    report.again |= before.replace(wait) != Some(wait);
 }
 
 fn read_the_clock(mut report: ResMut<Report>, clock: Res<Clock>, table: Res<Table>) {

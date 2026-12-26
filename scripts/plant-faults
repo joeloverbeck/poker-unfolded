@@ -14,7 +14,8 @@
 #   hall      the same before the first hand: arriving, the owner's page and sitting down
 #   kept      what the owner's evenings keep on this computer, and one evening at a time
 #   said      what the window shows of the talk, and what it takes for a reply
-#   waking    how the real window sleeps and wakes, on a display of its own
+#   waking    how the real window sleeps and wakes, on a display of its own. The journeys must not
+#             see that each of its frames takes 400 milliseconds, as on a very busy machine.
 #   late      that no journey on the clock that the test moves depends on how fast pictures come.
 #             Here every new one comes three seconds late, a second longer than any event has to
 #             stay on show, and the journeys must not see it. Run it after a change to such a
@@ -23,7 +24,8 @@
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
 # fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
-# under target/faults/. It passes only if every fault made a test fail, and those in `late` none.
+# under target/faults/. It passes only if every fault made a test fail, and what the journeys must
+# not see made none fail.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
@@ -744,7 +746,12 @@ said() {
 
 waking() {
     local b=window/src/by_itself.rs
+    local slow='every frame takes 400 milliseconds'
     faults=(
+        --expect-missed "$slow"
+        --fault "$slow"
+            --edit "$b" '    let due = table.due();' '    std::thread::sleep(Duration::from_millis(400));
+    let due = { table.due() };'
         --fault 'it never wakes by itself'
             --edit "$b" '        *settings = sleeping(left);' '        *settings = sleeping(if left > SOON { Duration::MAX } else { left });'
         --fault 'it wakes five times a second'
