@@ -94,6 +94,18 @@ IMAGE 3, THINKING: her eyes look up to the upper right corner of the picture. He
 IMAGE 4, DOZED OFF: fast asleep where she sits. Head sunk forward and to one side, so that the plait on top of her head can be seen. Eyes closed in two downward curves, face slack, mouth a little open. Her spectacles hang from the tip of her nose.
 ```
 
+### Amused, once more
+
+The first amused face looked almost the same as the one at ease where the picture is smallest. This one replaced it:
+
+```text
+The attached picture is Hedvig. Create four different versions of one image of this same woman with a new expression. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: her face, age, build, hair, scar, spectacles, string, jacket, drawing style, outlines, flat two-tone colours, light from the upper left, size and position in the frame. No text, no symbols, no background.
+
+EXPRESSION, AMUSED: a broad, open grin with the whole row of upper teeth showing and the teeth closed together. Her cheeks are pushed up high. Her eyes are open, narrowed with pleasure, and look at the viewer. Her whole head leans clearly toward the right side of the picture, at an angle that can be seen at once. The expression is bold and easy to read when the picture is very small.
+```
+
 ## 3. What to send back
 
 One picture for each face, downloaded at full size and named after it, such as `hedvig-amused.png`. Where you can't decide between two, send both.

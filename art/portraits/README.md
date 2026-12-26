@@ -4,7 +4,7 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
-| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | The owner chose the face at ease on 26 December 2026. The other 16 are made from it next. |
+| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are traced. The owner judges next whether they can be told apart. |
 | **Lucian** | at your left | toward the table, to the right of the picture | After Hedvig | |
 | **Casimir** | at your right | toward the table, to the left of the picture | After Hedvig | |
 
@@ -56,5 +56,12 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 
 ## What Hedvig's pictures taught
 
-- **The face at ease** traced cleanly on 26 December 2026, with 56 colours. The soft blush on her cheeks became flat patches, and the plait, the spectacles and the scar kept their shapes. Seen at 720 × 864 and in tiles of 150 and 116 pixels, her whole head fits and her features stay clear.
+- **All 17 traced cleanly** on 26 December 2026, with 47 to 67 colours each. Soft blushes became flat patches, and the plait, the spectacles and the scar kept their shapes. A coarser setting lost the light in her eyes.
+- **Two things were mended.** The finest loose hairs broke into dashes, so they went before the tracing, except on the furious face. The sleeve of the examining look ran out of the picture at the left, and got an outline there.
+- **At the table** each face reads beside her balloon, in the round 1 picture of the table in FigCraft. The hand of the examining look and the fist of the bored one stay in sight.
+- **On the sheet** at ease and amused look nearly the same. A head that the brief wanted tilted came out straight, so a brief should not rest a face on a small tilt.
 - Gemini's pictures are a little taller than the frame. Scaled to its width, they lose a strip at the bottom and keep the space above the hair.
+
+## The files
+
+Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", `noise` 24 and `colorDetail` 75, by colour.
