@@ -66,9 +66,9 @@ pub fn controls(parent: &mut Parent, table: &Table) {
     }
 }
 
-/// Before the first hand: whom it waits for, why somebody is unable to come or that they have dozed
-/// off, and the way to call them again. Each member's button has a place of its own, so none moves
-/// under the pointer.
+/// Before the first hand: whom it waits for, who has dozed off, why somebody is unable to come, and
+/// the way to call that one again. Each member's button has a place of its own, so none moves under
+/// the pointer.
 fn arriving(parent: &mut Parent, table: &Table) {
     let members = MEMBERS.into_iter().filter_map(|seat| {
         let arrival = table.arrival(seat).filter(|it| *it != Arrival::Seated)?;
