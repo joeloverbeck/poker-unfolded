@@ -5,7 +5,7 @@ Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.co
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
 | **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
-| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are traced, and the owner judges them next. The sincere face may be replaced. |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are traced. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
 | **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | The images are being chosen |
 
 **Hedvig comes first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the other two. What her pictures teach goes into the other two briefs before their images are ordered.
