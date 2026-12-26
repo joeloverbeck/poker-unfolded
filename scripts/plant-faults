@@ -23,9 +23,10 @@
 #
 # Each fault names its edits as `plant-fault` takes them (README.md, "Planting a fault"). When the
 # code has moved on, plant-fault names the edits that no longer fit and runs nothing. Bring such a
-# fault up to date, and drop it when what it broke is gone. The receipts and logs of a run lie
-# under target/faults/. It passes only if every fault made a test fail, and what the journeys must
-# not see made none fail.
+# fault up to date, and drop it when what it broke is gone. A fault that no test catches gets a
+# test, or the code that it breaks goes, or the pull request names it as open. The receipts and logs
+# of a run lie under target/faults/. It passes only if every fault made a test fail, and what the
+# journeys must not see made none fail.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
@@ -33,7 +34,7 @@ usage() { echo 'usage: scripts/plant-faults evening|talk|words|window|hall|kept|
 
 # plant LIST COMMAND: plants the faults in `faults`, and leaves their receipts and logs in `at`. A
 # faulted program can run away, so its scope has no swap and no MemoryHigh, and the kernel ends that
-# program alone.
+# program alone. It can also delete what a wrong path names, so it gets a /tmp of its own.
 plant() {
     local list=$1 log began=$SECONDS rc=0
     shift
@@ -47,6 +48,7 @@ plant() {
         [[ -z ${native_turn-} ]] || exec {native_turn}>&-
         exec systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 \
             -p OOMPolicy=continue -- \
+            bwrap --dev-bind / / --tmpfs /tmp -- \
             cargo run --locked --quiet --example plant-fault -- --require-failed-test \
             --receipt "$at" "${faults[@]}" -- "$@"
     ) > "$log" 2>&1 || rc=$?
@@ -640,6 +642,8 @@ hall() {
             --edit window/src/paint.rs 'self.fitted(0.88 * width, name)' 'self.fitted(1.2 * width, name)'
         --fault 'a press for the page before calls somebody again'
             --edit window/src/lib.rs 'self.turned.is_some_and(|at| now < at + JUST_NOW)' 'self.turned.is_some_and(|at| now < at)'
+        --fault 'nothing says when the words in the hall are taken'
+            --edit window/src/writing.rs 'taken.before(update_text2d_layout)' 'taken'
     )
     plant hall timeout 200 cargo test --locked --release --package poker-window --lib \
         evenings::in_the_hall

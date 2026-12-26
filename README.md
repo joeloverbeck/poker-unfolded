@@ -145,15 +145,19 @@ To show that a test fails when what it guards is broken, plant the fault with th
 
 ```sh
 systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
+    bwrap --dev-bind / / --tmpfs /tmp -- \
     cargo run --locked --quiet --example plant-fault -- --require-failed-test --edit src/help.rs 'OLD TEXT' 'FAULT' -- timeout 300 cargo test --locked
 ```
 
-It runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. With `--receipt PATH`, a new path for each fault, it keeps the verdict there and the two runs' output in `PATH.first.log` and `PATH.log`, for whoever reviews the change. When the fault only adds to the old text, `--edit` refuses it, because the old text would still be there. Use `--edit-line FILE 'WHOLE LINE' 'FAULTY LINE'` then. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
+Bubblewrap (`bwrap`) gives the run a `/tmp` of its own, because a fault can delete what a wrong path names. So the checkout and its build folder have to lie outside `/tmp`.
+
+The command runs the tests on the unchanged code, which must pass, puts the fault in, runs them again, names the tests that fail and the first panic, and puts the file back. It exits 0 when the tests fail with the fault in and name a failed test, 1 when they still pass, and 2 with no verdict, as when the faulted code does not build or its tests run away; `--help` gives the rest. With `--receipt PATH`, a new path for each fault, it keeps the verdict there and the two runs' output in `PATH.first.log` and `PATH.log`, for whoever reviews the change. When the fault only adds to the old text, `--edit` refuses it, because the old text would still be there. Use `--edit-line FILE 'WHOLE LINE' 'FAULTY LINE'` then. Read the failure it names: a fault is caught only by the assertion that was meant to catch it.
 
 To plant several faults for one check, name each with `--fault` and give its edits after the name:
 
 ```sh
 systemd-run --user --scope --collect -q -p MemoryMax=6G -p MemorySwapMax=0 -p OOMPolicy=continue -- \
+    bwrap --dev-bind / / --tmpfs /tmp -- \
     cargo run --locked --quiet --example plant-fault -- --require-failed-test --receipt target/faults/help \
     --fault 'first name' --edit src/help.rs 'OLD TEXT' 'FAULT' \
     --fault 'second name' --edit-line words/src/hand.rs 'WHOLE LINE' 'FAULTY LINE' \
@@ -164,7 +168,7 @@ The tests run once on the unchanged code and once for each fault, which is plant
 
 The faults that the tests of an evening are known to catch stand in `scripts/plant-faults`, in lists. Its head says what each is for and when to run it, for example with `scripts/plant-faults evening`. Add a fault only when the game would still look right with it, as with a card that leaks or an event that comes too soon.
 
-Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by itself, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
+Plant the fault in what is reported or shown, such as `src/help.rs` or `words/src/`. In what moves a hand on, such as `src/facts.rs` or `src/hand.rs`, it can leave the hand without an end, and the tests then loop and fill the memory. The scope and the `timeout` end such a run by themselves, and the file is still put back. If the probe itself was killed, the fault is still in the file: look with `git status` and put it back before anything else.
 
 For a fault that only a native journey can catch, edit the file under `window/src/` or `words/src/` and give it the command that plays that one journey, from [The window](#the-window). It plays the journey once on the unchanged code and once for each fault.
 
