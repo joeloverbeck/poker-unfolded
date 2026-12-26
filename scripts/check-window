@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Lint and test the window and the scripted evening, which scripts/check and hosted CI leave out:
-# their build does not fit in the hosted check's five minutes. Run it after a change to window/, to
-# scripted-evening/ or to what they use. No test opens a window.
+# Lint the window and the scripted evening, and test the window. scripts/check and hosted CI leave
+# them out, because their build does not fit in the hosted check's five minutes. Run it after a
+# change to window/, to scripted-evening/ or to what they use. No test opens a window.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 

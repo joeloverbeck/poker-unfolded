@@ -1,4 +1,4 @@
-//! The window's own app for the fast tests: the staged hand, or an evening from its hall or its
+//! The window's own app for its tests: the staged hand, or an evening from its hall or its
 //! table on, whose clock the test sets. Bevy lays everything out, finds what is under the pointer
 //! and fills the fields as it does on a display, but nothing is drawn and no display is there. What
 //! the mouse and the keyboard send is written where Bevy hands on winit's events. Winit's own key

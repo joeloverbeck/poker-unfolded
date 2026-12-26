@@ -329,7 +329,8 @@ mod tests {
         let mut hand = Played::dealt();
         hand.reach_the_bet();
         hand.clicks(Press::OpenHelp, 1);
-        let column = hand.area_of(COLUMN);
+        let (sheet, column) = (hand.area_of("help sheet"), hand.area_of(COLUMN));
+        assert!(sheet.contains(column.min) && sheet.contains(column.max));
         let last = |hand: &mut Played| hand.texts_in(COLUMN).pop().expect("the last line");
         assert!(hand.on_show("help scrollbar"));
         assert_eq!(hand.scrolled(COLUMN), 0.0);

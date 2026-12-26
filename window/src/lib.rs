@@ -93,10 +93,10 @@ pub fn no_options(
     }
 }
 
-/// Opens the window on the hand that `deal` deals, and plays it until the owner leaves or
-/// closes the window. Playing again deals it afresh.
-pub fn run(deal: impl Fn() -> StagedHand + Send + Sync + 'static) -> AppExit {
-    window(Table::with(Arc::new(deal))).run()
+/// Opens the window on the staged hand, and plays it until the owner leaves or closes the window.
+/// Playing again deals it afresh.
+pub fn run() -> AppExit {
+    window(Table::with(Arc::new(StagedHand::start))).run()
 }
 
 /// Opens the window in the club's hall, before the owner sits down, and plays the evening hand

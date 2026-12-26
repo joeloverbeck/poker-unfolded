@@ -316,4 +316,5 @@ done
 cargo run --locked --quiet --example staged_hand > /dev/null
 
 echo 'check: passed. It leaves the window out: it tests its sentences in words/, formats window/'
-echo 'check: and scripted-evening/, and neither builds nor tests those two. scripts/check-window does.'
+echo 'check: and scripted-evening/, and does no more with those two. scripts/check-window lints both and'
+echo 'check: tests the window.'

@@ -1,7 +1,8 @@
 //! The orders in which the window's systems run, checked as the window's app starts for a test.
 //! Where two systems use the same thing and nothing says which of them comes first, Bevy picks one,
 //! and a later change can turn that round without a sign. With [`StatedOrders`] the test ends
-//! instead. Bevy names the two only with `--features bevy/debug`.
+//! instead. Bevy names the two only with `--features bevy/debug`. A test neither draws nor sleeps,
+//! so what runs for the drawing and what [`crate::by_itself::wake`] adds are not checked.
 
 use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings, Schedules};
 use bevy::prelude::*;

@@ -39,6 +39,12 @@ struct Line {
     inside: Option<Rect>,
 }
 
+/// Where a node lies on the table, whatever the scale of the display.
+fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let scale = node.inverse_scale_factor();
+    Rect::from_center_size(place.translation * scale, node.size() * scale)
+}
+
 impl Played {
     /// Every line of words on show that does not scroll, and every box that words are written in,
     /// with the backs of the cards, which have none. What the small picture of the table says is
@@ -56,10 +62,7 @@ impl Played {
         let mut boxes = world.query::<(Laid, &BackgroundColor)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
-        let area = |(node, place, _): Laid| {
-            let scale = node.inverse_scale_factor();
-            Rect::from_center_size(place.translation * scale, node.size() * scale)
-        };
+        let area = |(node, place, _): Laid| area(node, place);
         // What lies in a column that scrolls can be brought into view.
         let panels = world.query::<(&Node, Option<&ChildOf>)>();
         let world = &*world;
@@ -176,11 +179,7 @@ impl Played {
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
         let mut lines: Vec<_> = lines
-            .map(|(_, text, node, place)| {
-                let scale = node.inverse_scale_factor();
-                let area = Rect::from_center_size(place.translation * scale, node.size() * scale);
-                (area, text.0.clone())
-            })
+            .map(|(_, text, node, place)| (area(node, place), text.0.clone()))
             .collect();
         lines.sort_by(|one, other| one.0.center().y.total_cmp(&other.0.center().y));
         lines
@@ -192,8 +191,7 @@ impl Played {
         let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
         let control = controls.iter(world).find(|(it, ..)| it.0 == name);
         let (_, node, place) = control.expect("the control");
-        let scale = node.inverse_scale_factor();
-        Rect::from_center_size(place.translation * scale, node.size() * scale)
+        area(node, place)
     }
 
     /// The size of the type in which a text ends with these words.
