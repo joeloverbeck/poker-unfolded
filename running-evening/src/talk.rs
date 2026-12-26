@@ -237,9 +237,10 @@ pub(crate) fn is_drawn(letter: char) -> bool {
     ranges.any(|(first, last)| (first..=last).contains(&&letter))
 }
 
-/// The letters that a line or an introduction may hold, as ranges with both ends: everything that the window's
-/// typeface can draw, `art/fonts/Nunito-wght.ttf`, but for the soft hyphen, the space without
-/// width and the one letter for private use. The window's tests compare it with the typeface.
+/// The letters that a line or an introduction may hold, as ranges with both ends: everything that
+/// the window's typeface can draw, `art/fonts/Nunito-wght.ttf`, but for the soft hyphen, the space
+/// without width and the one letter for private use. The window's tests compare it with the
+/// typeface.
 #[rustfmt::skip]
 pub const LETTERS: [(char, char); 121] = [
     ('\u{20}', '\u{7e}'), ('\u{a0}', '\u{ac}'), ('\u{ae}', '\u{132}'), ('\u{134}', '\u{17e}'),

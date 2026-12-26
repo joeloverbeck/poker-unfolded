@@ -18,8 +18,8 @@ const ACTION_STAYS: Duration = Duration::from_secs(1);
 /// The same for new cards, wherever they come, and for a pot that is awarded.
 const CARDS_STAY: Duration = Duration::from_secs(2);
 
-/// How long a member can be silent before they count as dozed off, and how long they can be on their
-/// way before they are unable to come.
+/// How long a member can be silent before they count as dozed off, and how long they can be on
+/// their way before they are unable to come.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(120);
 
 /// How many answers to one question can be refused before the member counts as dozed off.

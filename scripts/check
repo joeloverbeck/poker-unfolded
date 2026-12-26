@@ -298,7 +298,8 @@ for package in $tools; do
     esac
 done
 
-# The owner's files know nothing of the game. They use the family's replacement and what it is built on.
+# The owner's files know nothing of the game. They use the family's replacement and what that is
+# built on.
 for package in $owners; do
     case $package in
         poker-files|unfolded-record-replacement) ;;

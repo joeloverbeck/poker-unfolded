@@ -5,10 +5,12 @@
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
 //! drawn in gold.
 //!
-//! `happening` is the public record, `hand` the owner's cards, `choices` their decision,
-//! `between_hands` the sheet, and `talk` how a line was said and in which sentences, whom the talk
-//! waits for and why words were not said. The words that all of them build with are here.
+//! `arriving` is the time before the first hand, `happening` the public record, `hand` the owner's
+//! cards, `choices` their decision, `between_hands` the sheet, and `talk` how a line was said and in
+//! which sentences, whom the talk waits for and why words were not said. The words that all of them
+//! build with are here.
 
+mod arriving;
 mod between_hands;
 mod choices;
 mod hand;
@@ -23,6 +25,10 @@ use poker_unfolded::{
 };
 use staged_hand::YOU;
 
+pub use arriving::{
+    ALREADY_ON, arrival, cannot_come, cannot_sit_down, cannot_tell_if_one_is_on, first_hand_waits,
+    length, not_kept, not_read, sits, who_is_here,
+};
 pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
 };
