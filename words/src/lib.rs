@@ -7,7 +7,7 @@
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards, `choices` their decision, `between_hands` the sheet, `dozing` whoever has to be
-//! woken, and `talk` how a line was said and in which sentences, whom the talk waits for and why
+//! woken, `record` the private record while it cannot be written, and `talk` how a line was said and in which sentences, whom the talk waits for and why
 //! words were not said. The words that all of them build with are here.
 
 mod arriving;
@@ -16,6 +16,7 @@ mod choices;
 mod dozing;
 mod hand;
 mod happening;
+mod record;
 mod settled;
 mod talk;
 mod winners;
@@ -43,6 +44,7 @@ pub use happening::{
     betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
     unmatched,
 };
+pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
 pub use talk::{line_waits, looks_for_words, manner, not_said, sentences};
 pub use winners::{WinningHand, result, winners, winning_hand, won};

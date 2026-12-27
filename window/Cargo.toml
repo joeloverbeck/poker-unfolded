@@ -14,6 +14,8 @@ running-evening = { path = "../running-evening" }
 staged-hand = { path = "../staged-hand" }
 # The owner's introduction, and one evening at a time.
 poker-files = { path = "../files" }
+# The private record of an evening, which it only writes.
+evening-record = { path = "../evening-record" }
 # The sentences, which are tested without the window.
 poker-words = { path = "../words" }
 # The family's Bevy, which every game holds at one version. The workspace's root manifest has

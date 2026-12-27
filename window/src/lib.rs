@@ -17,7 +17,8 @@
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
-//! [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives each
+//! [`recording`] keeps the evening's private record, and shows why play waits while it cannot be
+//! written. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives each
 //! frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
 //!
 //! The tests open no window. `played` runs the window's own app for them without drawing it.
@@ -44,6 +45,7 @@ mod play;
 #[cfg(test)]
 mod played;
 mod portraits;
+mod recording;
 mod scrolling;
 mod sheet;
 mod table;
@@ -424,6 +426,10 @@ fn draw(
                 if let Some(it) = table.hall() {
                     hall::hall(parent, &art, &table, it);
                 }
+            }
+            Layer::Pause if table.waits_for_the_record() => {
+                let why = table.record_trouble().expect("why it waits");
+                recording::veil(parent, why);
             }
             Layer::Pause if table.paused => pause::veil(parent, &table),
             Layer::Pause => {}

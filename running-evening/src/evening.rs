@@ -129,19 +129,20 @@ pub enum WaitsFor {
 impl RunningEvening {
     /// Runs this evening from the start of its first hand, with the owner at `you`.
     pub fn start(evening: Evening, you: Seat) -> Self {
+        let mut evening = Self::at_the_start(evening, you);
+        evening.notes.sat_down(&evening.view, &BTreeMap::new());
+        evening.note_the_hand();
+        evening
+    }
+
+    /// With nothing noted yet.
+    fn at_the_start(evening: Evening, you: Seat) -> Self {
         let opening = Moment {
             hand: 1,
             position: 0,
         };
         let view = evening.view_at(you, opening);
         let view = view.expect("the owner is seated");
-        let mut evening = Self::at_the_start(evening, you, view);
-        evening.notes.sat_down(&evening.view, &BTreeMap::new());
-        evening.note_the_hand();
-        evening
-    }
-
-    fn at_the_start(evening: Evening, you: Seat, view: View) -> Self {
         RunningEvening {
             sat_down: view.members.clone(),
             introductions: BTreeMap::new(),
@@ -188,13 +189,7 @@ impl RunningEvening {
         introductions: BTreeMap<Seat, Introduction>,
         expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     ) -> Self {
-        let opening = Moment {
-            hand: 1,
-            position: 0,
-        };
-        let view = evening.view_at(you, opening);
-        let view = view.expect("the owner is seated");
-        let mut evening = Self::at_the_start(evening, you, view);
+        let mut evening = Self::at_the_start(evening, you);
         evening.notes.sat_down(&evening.view, &introductions);
         let [button, deck] = seeds;
         evening.notes.drew_the_button(button);

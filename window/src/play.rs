@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::prelude::*;
-use poker_files::EveningOn;
+use poker_files::{EveningOn, Trouble};
 use poker_unfolded::{
     Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal,
     Seat, Seed, Sizes, View,
@@ -23,6 +23,7 @@ use staged_hand::{Next, StagedHand, YOU};
 
 use crate::named::Control;
 use crate::portraits::Portraits;
+use crate::recording::Recording;
 use crate::scrolling::LongText;
 use crate::tonight::{Door, InTheHall, MEMBERS, Page, Tonight, WayOut};
 
@@ -38,6 +39,8 @@ pub struct Underway {
     pub label: Label,
     /// The pictures of whoever brought theirs along.
     pub portraits: BTreeMap<Seat, Portraits>,
+    /// Its private record, where one is kept.
+    pub record: Option<Recording>,
 }
 
 /// What the top of the window says the play is, so that nobody takes it for something else.
@@ -83,6 +86,7 @@ pub struct Scene {
     hall: Option<(bool, u32)>,
     arriving: bool,
     asks_to_end: bool,
+    waits_for_the_record: bool,
     ended: bool,
     hand: u32,
     deal_waits: bool,
@@ -410,11 +414,12 @@ impl Table {
         }
     }
 
-    /// Whether the table itself is out of reach: behind the hall, paused, covered by Help or by the
-    /// question before the end, or showing an earlier moment. Then nothing goes on, nothing is
-    /// placed, and no sentence is read.
+    /// Whether the table itself is out of reach: behind the hall, paused, waiting for the record,
+    /// covered by Help or by the question before the end, or showing an earlier moment. Then
+    /// nothing goes on, nothing is placed, and no sentence is read.
     pub fn frozen(&self) -> bool {
         let covered = self.paused || self.help_open || self.asks_to_end;
+        let covered = covered || self.waits_for_the_record();
         covered || self.hall().is_some() || self.looking_back.is_some()
     }
 
@@ -467,6 +472,7 @@ impl Table {
             hall: self.hall().map(|it| (*it.door() == Door::Open, it.told)),
             arriving: self.is_arriving(),
             asks_to_end: self.asks_to_end,
+            waits_for_the_record: self.waits_for_the_record(),
             ended: self.has_ended(),
             hand: self.live_view().moment.hand,
             deal_waits: self.evening().is_some_and(RunningEvening::deal_waits),
@@ -515,6 +521,9 @@ impl Table {
             let changed = hall.pass(now);
             return changed && self.hall().is_some();
         }
+        let trouble = self.record_trouble().cloned();
+        // What the owner has just done comes first.
+        self.keep_the_record(now);
         let frozen = self.frozen();
         let Play::Evening(it) = &mut self.play else {
             return false;
@@ -544,8 +553,35 @@ impl Table {
         if self.has_ended() {
             self.on = None;
         }
+        self.keep_the_record(now);
         // What only the table shows is drawn once it is in reach again.
-        after != before && !frozen
+        self.record_trouble() != trouble.as_ref() || after != before && !frozen
+    }
+
+    // ---- The record ----
+
+    /// Adds what has happened since the last time to the private record.
+    fn keep_the_record(&mut self, now: Duration) {
+        if let Play::Evening(it) = &mut self.play {
+            let noted = it.evening.take_notes();
+            if let Some(record) = &mut it.record {
+                record.keep(noted, now);
+            }
+        }
+    }
+
+    /// Why the private record could not be written the last time.
+    pub fn record_trouble(&self) -> Option<&Trouble> {
+        match &self.play {
+            Play::Staged { .. } => None,
+            Play::Evening(it) => it.record.as_ref()?.trouble(),
+        }
+    }
+
+    /// Whether play is paused because the private record cannot be written. An evening that is over
+    /// has nothing to pause.
+    pub fn waits_for_the_record(&self) -> bool {
+        self.record_trouble().is_some() && !self.has_ended()
     }
 
     /// When the evening goes on by itself, if nothing else happens before.
@@ -553,7 +589,11 @@ impl Table {
         match (&self.play, &self.hall) {
             (_, Some(hall)) => hall.due(),
             (Play::Staged { .. }, None) => None,
-            (Play::Evening(it), None) => it.evening.due(&*it.seats),
+            (Play::Evening(it), None) => {
+                let record = it.record.as_ref().and_then(Recording::due);
+                let due = [it.evening.due(&*it.seats), record];
+                due.into_iter().flatten().min()
+            }
         }
     }
 
@@ -913,6 +953,10 @@ impl Table {
                 Press::Stay => self.asks_to_end = false,
                 _ => {}
             }
+            return;
+        }
+        if self.waits_for_the_record() {
+            self.asks_to_end = press == Press::AskToEnd;
             return;
         }
         if self.paused && !matches!(press, Press::Resume) {
