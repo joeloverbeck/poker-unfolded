@@ -91,7 +91,7 @@ A **hand** dealt from a deck shuffled for it alone, as opposed to a **staged han
 _Avoid_: Random hand, real hand
 
 **Seed**:
-The number that a **live hand**'s shuffle or an **evening**'s first button is drawn from. Whoever starts the hand can keep it for a replay, and no **member** ever sees it.
+The number that a **live hand**'s shuffle or an **evening**'s first button is drawn from. Whoever starts the hand can keep it for a replay, as the **evening record** does, and no **member** ever sees it at the table.
 _Avoid_: Shuffle code, deck number
 
 **Private cards**:

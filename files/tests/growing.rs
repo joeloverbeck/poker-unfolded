@@ -20,7 +20,10 @@ fn read(file: &Path) -> String {
 #[test]
 fn it_grows_and_its_end_gives_way_to_what_follows() {
     let (_place, folder) = somewhere();
-    let file = folder.new_evening("tonight").unwrap().join("evening.txt");
+    let file = folder
+        .folder_for_an_evening("tonight")
+        .unwrap()
+        .join("evening.txt");
     let mut growing = Growing::default();
     growing.add("One.\n");
     assert_eq!(growing.write(&file, "It broke off here.\n"), Ok(()));
@@ -38,7 +41,7 @@ fn it_grows_and_its_end_gives_way_to_what_follows() {
 fn every_evening_gets_a_folder_of_its_own() {
     let (_place, folder) = somewhere();
     let evenings: Vec<_> = (0..3)
-        .map(|_| folder.new_evening("2026-12-27-2130").unwrap())
+        .map(|_| folder.folder_for_an_evening("2026-12-27-2130").unwrap())
         .collect();
     let within = folder.path().join("evenings");
     let names = ["2026-12-27-2130", "2026-12-27-2130-2", "2026-12-27-2130-3"];
@@ -51,7 +54,7 @@ fn only_the_owner_can_look_into_an_evening() {
     use std::os::unix::fs::PermissionsExt;
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
     let (_place, folder) = somewhere();
-    let evening = folder.new_evening("tonight").unwrap();
+    let evening = folder.folder_for_an_evening("tonight").unwrap();
     let file = evening.join("evening.txt");
     let mut growing = Growing::default();
     growing.add("One.\n");
@@ -72,7 +75,7 @@ fn only_the_owner_can_look_into_an_evening() {
 #[test]
 fn nothing_is_missing_once_it_can_be_written_again() {
     let (_place, folder) = somewhere();
-    let evening = folder.new_evening("tonight").unwrap();
+    let evening = folder.folder_for_an_evening("tonight").unwrap();
     let (file, aside) = (evening.join("evening.txt"), evening.join("aside"));
     let mut growing = Growing::default();
     growing.add("One.\n");
@@ -95,7 +98,7 @@ fn nothing_is_missing_once_it_can_be_written_again() {
 #[test]
 fn it_is_written_whole_again_where_it_is_gone() {
     let (_place, folder) = somewhere();
-    let evening = folder.new_evening("tonight").unwrap();
+    let evening = folder.folder_for_an_evening("tonight").unwrap();
     let file = evening.join("evening.txt");
     let mut growing = Growing::default();
     growing.add("One.\n");
@@ -111,6 +114,6 @@ fn a_place_that_is_taken_is_reported() {
     let (_place, folder) = somewhere();
     fs::create_dir_all(folder.path()).unwrap();
     fs::write(folder.path().join("evenings"), "a file").unwrap();
-    let evening = folder.new_evening("tonight");
+    let evening = folder.folder_for_an_evening("tonight");
     assert_eq!(evening, Err(Trouble::SomethingElse));
 }

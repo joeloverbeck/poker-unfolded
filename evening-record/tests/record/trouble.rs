@@ -49,7 +49,6 @@ fn a_program_that_is_killed_leaves_everything_up_to_then() {
     other.wait().unwrap();
     assert!(played_on, "the other program never came to the decision");
 
-    // Another evening of the same time gets a folder of its own.
     let evenings = fs::read_dir(there.join("evenings")).unwrap();
     let evenings: Vec<_> = evenings.map(|it| it.unwrap().path()).collect();
     let [evening] = &evenings[..] else {

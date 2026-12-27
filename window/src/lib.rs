@@ -18,8 +18,8 @@
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
 //! [`recording`] keeps the evening's private record, and shows why play waits while it cannot be
-//! written. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives each
-//! frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
+//! written. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives
+//! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
 //!
 //! The tests open no window. `played` runs the window's own app for them without drawing it.
 

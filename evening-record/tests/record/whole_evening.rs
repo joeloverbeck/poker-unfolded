@@ -231,10 +231,14 @@ fn the_whole_evening_in_one_run() {
         (CASIMIR, "I was only resting my eyes.")
     );
 
-    // "I fold and open Help. Help [...] claims no share of the pot [...]. The others' next event
-    // waits until I close it."
+    // "I fold and open Help. Help explains my cards, claims no share of the pot, and is the same
+    // whatever the others hold. The others' next event waits until I close it." It is made from my
+    // own view, which has nobody else's cards.
     acts(&mut it, Action::Fold);
     let help = Help::of(it.evening.view());
+    let own = ["3\u{2660}", "7\u{2665}"].map(|card| card.parse().expect("a card"));
+    assert_eq!(help.private_cards.as_ref().map(|it| it.cards), Some(own));
+    assert!(help.shown.is_empty() && help.awarded.is_empty());
     assert_eq!(help.standing, Standing::Folded);
     let at = it.evening.view().moment;
     it.does(|evening| evening.hold(true));

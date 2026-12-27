@@ -194,7 +194,7 @@ impl Folder {
 
     /// Makes a new folder for one evening, with this name, or with a number after it where one has
     /// the name already.
-    pub fn new_evening(&self, name: &str) -> Result<PathBuf, Trouble> {
+    pub fn folder_for_an_evening(&self, name: &str) -> Result<PathBuf, Trouble> {
         self.make()?;
         let evenings = self.0.join("evenings");
         only_the_owners(&evenings)?;

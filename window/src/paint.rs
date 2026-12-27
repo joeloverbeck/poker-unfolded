@@ -7,7 +7,8 @@ use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use poker_unfolded::Card;
 
-use crate::art::{self, Art};
+use crate::art::{self, Art, DEEP_NAVY};
+use crate::named::Covers;
 
 pub const STILL: Vec2 = Vec2::new(3072.0, 1728.0);
 
@@ -133,9 +134,14 @@ pub fn text(parent: &mut Parent, node: Node, set: Type, words: &str) {
     parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
 }
 
-/// The words without the marks around their numbers.
-pub fn plain(words: &str) -> String {
-    words.replace('*', "")
+/// A veil over the whole table, which no click goes through.
+pub fn veil() -> impl Bundle {
+    (
+        at(0.0, 0.0, STILL.x, STILL.y),
+        BackgroundColor(art::over(art::FELT, DEEP_NAVY, 0.78)),
+        Pickable::default(),
+        Covers,
+    )
 }
 
 /// A rounded shape with a line around it.

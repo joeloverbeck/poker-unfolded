@@ -510,7 +510,7 @@ impl ToDecide<'_> {
             }
             Some(Err(refusal)) => (
                 "not this amount".to_owned(),
-                crate::paint::plain(&say::judged(self.table.view(), YOU, refusal)),
+                say::plain(&say::judged(self.table.view(), YOU, refusal)),
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };

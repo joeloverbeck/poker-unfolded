@@ -32,8 +32,8 @@
 //! from [`RunningEvening::take_notes`]. What everybody at the table saw is one kind of these notes,
 //! and all the rest another.
 //!
-//! It opens no file and reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
-//! [`RunningEvening::due`] says when to call it next.
+//! It opens no file and reads no clock. [`RunningEvening::pass`] is told the time, counted from any
+//! start, and [`RunningEvening::due`] says when to call it next.
 
 mod evening;
 mod hall;

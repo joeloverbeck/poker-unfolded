@@ -1,7 +1,7 @@
 //! What only the full file holds, and that an evening can be played again from it.
 
 use poker_unfolded::{
-    Action, BetweenHands, Evening, Moment, Seat, Seed, Submission, SubmissionBetweenHands,
+    Action, BetweenHands, Card, Evening, Moment, Seat, Seed, Submission, SubmissionBetweenHands,
 };
 use running_evening::{Asks, Reply, WaitsFor};
 
@@ -103,6 +103,20 @@ fn play_the_hand(it: &mut Playing) {
     }
 }
 
+/// The two cards of each member in "Everybody's cards: you 3S 10H, Bram [...].", with the suits as
+/// signs.
+fn cards_told(line: &str) -> Vec<[Card; 2]> {
+    let (_, told) = line.split_once("cards: ").expect("the cards");
+    let everybody = told.trim_end_matches('.').split(", ");
+    let two = everybody.map(|theirs| {
+        let mut cards = theirs.rsplit(' ').map(|card| card.replace("10", "T"));
+        let mut card = || cards.next().expect("a card").parse().expect("a card");
+        let second = card();
+        [card(), second]
+    });
+    two.collect()
+}
+
 /// Plays the lines that begin with "=" through the game, with every card checked against those that
 /// the file tells.
 fn play_again(full: &str) -> Evening {
@@ -113,7 +127,11 @@ fn play_again(full: &str) -> Evening {
         SEATS[index]
     };
     let number = |word: &str| word.parse::<u32>().expect("a number");
-    for line in full.lines().filter_map(|line| line.strip_prefix("= ")) {
+    let mut lines = full.lines();
+    while let Some(line) = lines.next() {
+        let Some(line) = line.strip_prefix("= ") else {
+            continue;
+        };
         let words: Vec<&str> = line
             .split([' ', ',', ':'])
             .filter(|it| !it.is_empty())
@@ -131,8 +149,17 @@ fn play_again(full: &str) -> Evening {
                     }
                     _ => panic!("the button is drawn once"),
                 }
-                let dealt = evening.as_ref().expect("a hand").view(YOU).expect("a view");
-                assert_eq!(dealt.moment.hand, number(hand));
+                let evening = evening.as_ref().expect("a hand");
+                let members = evening.view(YOU).expect("a view").members;
+                let dealt = members
+                    .keys()
+                    .map(|&seat| evening.view(seat).expect("a view"));
+                let dealt = dealt.map(|view| {
+                    assert_eq!(view.moment.hand, number(hand));
+                    view.private_cards.expect("two cards")
+                });
+                let told = cards_told(lines.next().expect("everybody's cards"));
+                assert_eq!(told, dealt.collect::<Vec<_>>());
             }
             [
                 "hand",

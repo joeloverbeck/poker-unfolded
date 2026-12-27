@@ -94,7 +94,9 @@ impl Record {
     fn write(&mut self) -> Result<(), Trouble> {
         let folder = match &self.evening {
             Some(folder) => folder,
-            None => &*self.evening.insert(self.place.new_evening(&self.name)?),
+            None => &*self
+                .evening
+                .insert(self.place.folder_for_an_evening(&self.name)?),
         };
         let end = if self.over { "" } else { words::BROKE_OFF };
         self.to_read.write(&folder.join(TO_READ), end)?;

@@ -7,8 +7,9 @@
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards, `choices` their decision, `between_hands` the sheet, `dozing` whoever has to be
-//! woken, `record` the private record while it cannot be written, and `talk` how a line was said and in which sentences, whom the talk waits for and why
-//! words were not said. The words that all of them build with are here.
+//! woken, `record` the private record while it cannot be written, and `talk` how a line was said and
+//! in which sentences, whom the talk waits for and why words were not said. The words that all of
+//! them build with are here.
 
 mod arriving;
 mod between_hands;
@@ -245,7 +246,13 @@ fn a(noun: &str) -> String {
     format!("{} {noun}", if an { "an" } else { "a" })
 }
 
-fn capital(text: &str) -> String {
+/// The words without the marks around their numbers.
+pub fn plain(words: &str) -> String {
+    words.replace('*', "")
+}
+
+/// The same words, beginning with a capital.
+pub fn capital(text: &str) -> String {
     let mut characters = text.chars();
     match characters.next() {
         Some(first) => first.to_uppercase().chain(characters).collect(),

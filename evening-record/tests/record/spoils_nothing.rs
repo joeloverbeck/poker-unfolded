@@ -10,7 +10,8 @@ use super::support::*;
 
 /// Two hands, the first with these cards and the second the same for every caller. Everybody always
 /// talks, and each member's session ends over their first decision in each hand. The first attempt to
-/// wake them fails, and the second brings a fresh one. Gives the two files.
+/// wake them fails, and the second brings a fresh one. The owner pauses before each decision. Gives
+/// the two files.
 fn played(deal: StagedDeal, plays: Plays) -> (String, String) {
     let mut seats = Scripted::new(4.0, plays);
     seats.says = everybody_always_talks;
@@ -44,7 +45,12 @@ fn played(deal: StagedDeal, plays: Plays) -> (String, String) {
                 let line = it.evening.unread().expect("a line").number;
                 it.does(|evening| evening.read(line));
             }
-            WaitsFor::YourDecision => it.does(|evening| act(evening, plays)),
+            WaitsFor::YourDecision => {
+                it.does(|evening| evening.hold(true));
+                it.later(30.0);
+                it.does(|evening| evening.hold(false));
+                it.does(|evening| act(evening, plays));
+            }
             WaitsFor::Deal if it.evening.looks_for_words().is_none() && hand == 1 => {
                 assert!(it.does(|evening| evening.deal(1, Seed::recorded(77))));
             }

@@ -1,7 +1,7 @@
 //! What the two files hold of an evening that was played to its end.
 
-use poker_unfolded::{Action, Seat};
-use running_evening::{Asks, Expression, Line, News, To, TurnedAway, WaitsFor};
+use poker_unfolded::{Action, BetweenHands, Seat, View};
+use running_evening::{Asks, Expression, Line, News, Reply, To, TurnedAway, WaitsFor};
 
 use super::playing::*;
 use super::support::*;
@@ -150,6 +150,45 @@ THE EVENING IS OVER
         everyone.concat()
     );
     assert_eq!(written[from..], expected);
+}
+
+/// "Top-ups, rebuys and departures, how long each member took to answer". Bram wins the complete
+/// diagnostic deal with three sixes, so Calla and Dorn have nothing left. Calla is asked first, and
+/// answers while the owner is asked whether to end the evening, which holds what comes on show.
+#[test]
+fn what_was_still_to_come_on_show_when_the_evening_ended_is_there() {
+    fn calla_goes(view: &View) -> Reply {
+        match view.choices {
+            None => Reply::BetweenHands(BetweenHands::Leave),
+            _ => all_in(view),
+        }
+    }
+    let stays = (
+        "Calla buys in again for 200 (after 9.0 s).",
+        "Calla: bought in 400, took away 200, net \u{2212}200.\n",
+    );
+    let goes = (
+        "Calla goes home with nothing (after 9.0 s).",
+        "Calla: bought in 200, took away 0, net \u{2212}200.",
+    );
+    for (plays, (what, account)) in [(all_in as Plays, stays), (calla_goes, goes)] {
+        let mut it = Playing::new(dealt(diagnostic_deal()), Scripted::new(9.0, plays));
+        it.until_you();
+        let decision = it.evening.view().decision.unwrap().moment;
+        it.does(|evening| evening.submit(decision, Action::Fold))
+            .unwrap();
+        it.until(|evening| evening.between_hands());
+        it.does(|evening| evening.hold(true));
+        for _ in 0..90 {
+            it.later(0.1);
+        }
+        assert!(!it.to_read().contains(what));
+        it.does(|evening| evening.end());
+        let written = it.to_read();
+        let (before, totals) = written.split_once("\nTHE EVENING IS OVER\n").unwrap();
+        assert!(before.ends_with(&format!("{what}\n")), "{before}");
+        assert!(totals.contains(account), "{totals}");
+    }
 }
 
 /// "A woken member appears in both files: when they dozed off, how they came back, and in the full

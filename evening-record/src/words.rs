@@ -103,12 +103,12 @@ impl Words {
                 let before = self.view.replace(view.clone());
                 let settled = before.is_some_and(|it| it.settlement.is_some());
                 if !settled && let Some(stacks) = say::closing_stacks(view) {
-                    said += &beneath(&plain(&stacks));
+                    said += &beneath(&say::plain(&stacks));
                 }
                 said
             }
             Seen::Said { said, took } => {
-                let mut how = vec![capital(&self.who(said.by))];
+                let mut how = vec![say::capital(&self.who(said.by))];
                 let manner = say::manner(said, |seat| self.name(seat).to_owned());
                 how.extend((!manner.is_empty()).then_some(manner));
                 how.extend((said.to == To::Table).then(|| "to everybody".to_owned()));
@@ -215,7 +215,7 @@ impl Words {
             let _ = writeln!(
                 said,
                 "{}: bought in {}, took away {away}, net {net}.{left}",
-                capital(&self.who(seat)),
+                say::capital(&self.who(seat)),
                 account.total_buy_ins(),
             );
             bought_in += account.total_buy_ins();
@@ -328,7 +328,7 @@ impl Words {
             Refused::NotAskedOfYou => "That question is for another member.".to_owned(),
             Refused::NotWhatWasAsked => "It answers something else than what was asked.".to_owned(),
             Refused::ByTheGame(refusal) => match &self.view {
-                Some(view) => plain(&say::judged(view, seat, refusal)),
+                Some(view) => say::plain(&say::judged(view, seat, refusal)),
                 None => format!("{refusal:?}."),
             },
             Refused::Unsayable(why) => format!("{}.", say::not_said(why)),
@@ -375,7 +375,7 @@ fn time(now: DateTime) -> String {
 
 /// One thing that happened now, and how long somebody took for it.
 fn line(now: DateTime, what: &str, took: Option<Duration>) -> String {
-    let what = plain(what);
+    let what = say::plain(what);
     let what = what.trim_end_matches('.');
     format!("{}  {what}{}.\n", time(now), after(took))
 }
@@ -410,24 +410,9 @@ fn beneath(what: &str) -> String {
     format!("          {what}\n")
 }
 
-/// Without the marks around a number of chips, which only the window draws.
-fn plain(words: &str) -> String {
-    words.replace('*', "")
-}
-
 fn length(took: Duration) -> String {
     match took.as_secs() {
         0..60 => format!("{:.1} s", took.as_secs_f32()),
         seconds => format!("{} min {} s", seconds / 60, seconds % 60),
     }
-}
-
-fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    let first = letters.next();
-    first
-        .into_iter()
-        .flat_map(char::to_uppercase)
-        .chain(letters)
-        .collect()
 }

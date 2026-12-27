@@ -861,11 +861,15 @@ impl RunningEvening {
         });
         left.expect("anybody can leave between hands");
         self.left = true;
+        // What another member has just done can be on its way. It happened before the end.
+        while self.show_next() {}
+        self.unread = None;
     }
 
     // ---- What the game takes ----
 
-    /// Has the game judge this action. Whatever it takes is noted.
+    /// Has the game judge this action and notes what it takes. A member's answer is judged where it
+    /// comes in, because it is noted before what it does.
     fn play(&mut self, submission: Submission) -> Result<Cost, Refusal> {
         let cost = self.evening.submit(submission)?;
         self.notes.concealed(Concealed::Played(submission));

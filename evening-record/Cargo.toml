@@ -1,7 +1,8 @@
 # The private record of an evening: what the table saw, in a file for the owner to read, and all the
 # rest, with every card, in another beside it. It writes what the running evening gives out and reads
-# nothing back. No member's package may depend on it. Whoever deletes it deletes the field `record`
-# in the window, and the evening plays on without one.
+# nothing back. No member's package may depend on it. Whoever deletes it deletes `recording` in the
+# window with what the compiler then misses, `record` in words/ and its place in scripts/check, and
+# evenings are played without one.
 [package]
 name = "evening-record"
 version = "0.1.0"
