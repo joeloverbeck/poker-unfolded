@@ -41,8 +41,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         return;
     }
     let read_first = talk::read_first(table, talk);
-    // Nothing pressed at an earlier moment is placed, nor while a line waits.
-    let closed = looking_back || read_first.is_some();
+    let line_waits = read_first.is_some();
     let (line, ink) = match (read_first, &table.refusal) {
         (Some(why), _) => (why, WHITE),
         // A refusal belongs to the live moment, and waits there.
@@ -65,7 +64,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
                 table,
                 choices,
                 decision: table.asked(decision.moment),
-                closed,
+                line_waits,
             };
             to_decide.draw(parent);
         }
@@ -418,22 +417,31 @@ struct ToDecide<'a> {
     table: &'a Table,
     choices: &'a Choices,
     decision: Asked,
-    /// Whether no action can be placed now, whatever the game would offer.
-    closed: bool,
+    /// Whether a line is to be read first.
+    line_waits: bool,
 }
 
 impl ToDecide<'_> {
     fn act(&self, action: Action) -> Press {
-        Press::Act {
+        self.unless_a_line_waits(Press::Act {
             decision: self.decision,
             action,
+        })
+    }
+
+    /// A button that is drawn while a line waits does nothing, also if the line has been read by
+    /// the time that the press on it is looked at.
+    fn unless_a_line_waits(&self, press: Press) -> Press {
+        match self.line_waits {
+            true => Press::ReadFirst,
+            false => press,
         }
     }
 
-    /// While nothing can be placed the buttons say what they say otherwise, in the look of a closed
-    /// one.
+    /// While a line waits, and at an earlier moment, nothing pressed is placed. The buttons say what
+    /// they say otherwise, in the look of a closed one.
     fn look(&self, look: Look) -> Look {
-        match self.closed {
+        match self.line_waits || self.table.looking_back().is_some() {
             true => closed(),
             false => look,
         }
@@ -524,10 +532,10 @@ impl ToDecide<'_> {
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let press = Press::Wager {
+        let press = self.unless_a_line_waits(Press::Wager {
             decision: self.decision,
             wager,
-        };
+        });
         let press = pressed(name, press);
         button(
             parent,

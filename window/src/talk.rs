@@ -555,7 +555,7 @@ mod tests {
     }
 
     /// Issue #118: "The practice hand follows the same rule." Nothing is placed before the whole
-    /// speech has been read, and then the amount is what it was.
+    /// speech has been read.
     #[test]
     fn a_speech_is_read_before_the_owner_acts() {
         let mut hand = Played::bet_on_the_flop();

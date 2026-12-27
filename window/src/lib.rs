@@ -365,9 +365,6 @@ fn pressed(
                                 talk::read(&mut table, &mut talk, shown);
                             }
                             Press::Next(_) => {}
-                            // Why stands above the buttons.
-                            Press::Act { .. } | Press::Wager { .. }
-                                if talk::read_first(&table, &talk).is_some() => {}
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));

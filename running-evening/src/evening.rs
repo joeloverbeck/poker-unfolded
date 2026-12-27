@@ -1133,10 +1133,9 @@ impl RunningEvening {
         self.said.push(said);
     }
 
-    /// The owner goes on with the game, so the line on show is read and nobody else speaks. An
-    /// answer that has come and is still unseen is not lost by it.
+    /// The owner goes on with the game, so nobody else speaks. An answer that has come and is still
+    /// unseen is not lost by it.
     fn stop_talking(&mut self) {
-        self.unread = None;
         self.floor.closes();
         self.nobody_looks_for_words();
     }

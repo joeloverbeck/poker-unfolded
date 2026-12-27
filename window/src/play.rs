@@ -270,6 +270,8 @@ pub enum Press {
         decision: Asked,
         wager: Wager,
     },
+    /// An action of the owner's while a line waits to be read first. It does nothing.
+    ReadFirst,
     /// Puts a total in the amount field.
     Amount(u32),
     OpenHelp,
@@ -535,12 +537,12 @@ impl Table {
         let Play::Evening(it) = &mut self.play else {
             return false;
         };
+        let unread = |evening: &RunningEvening| evening.unread().map(|line| line.number);
         let shows = |evening: &RunningEvening| {
             let waits_for = (evening.waits_for(), evening.deal_waits());
             let over = (evening.between_hands(), evening.ending().is_some());
-            let unread = evening.unread().map(|line| line.number);
             let looks = (evening.looks_for_words(), evening.looks_for_an_answer());
-            let talk = (evening.said().len(), unread, looks);
+            let talk = (evening.said().len(), unread(evening), looks);
             let come = MEMBERS.map(|seat| evening.arrival(seat));
             let come = (evening.is_arriving(), come);
             let faces = MEMBERS.map(|seat| evening.face(seat));
@@ -550,15 +552,16 @@ impl Table {
             let members = (come, faces, sleep, doing);
             (evening.view().moment, waits_for, over, talk, members)
         };
-        let before = shows(&it.evening);
+        let (before, unread_before) = (shows(&it.evening), unread(&it.evening));
         it.evening.hold(frozen);
         it.evening.pass(now, &mut *it.seats);
         let after = shows(&it.evening);
+        let another_line = unread(&it.evening) != unread_before;
         if after.0.hand != before.0.hand {
             self.next_hand_is_on();
         } else if after.0 != before.0 {
             self.came_on_show();
-        } else if after.3.1 != before.3.1 && self.choices().is_some() {
+        } else if another_line && self.choices().is_some() {
             // Somebody has said something at the owner's decision. Why a press before that placed
             // nothing is not told again once it has been read.
             self.refusal = None;
@@ -1103,8 +1106,9 @@ impl Table {
                 }
             }
             Press::AskToEnd => self.asks_to_end = self.runs_by_itself() && !self.has_ended(),
-            // A press that comes late finds nothing to do.
-            Press::Open(_)
+            // A press that comes late, or before a line has been read, finds nothing to do.
+            Press::ReadFirst
+            | Press::Open(_)
             | Press::SitDown
             | Press::PracticeHand
             | Press::NotTonight
@@ -1245,8 +1249,8 @@ impl Table {
     }
 
     /// Every press on an action comes here, one that is late, out of turn or closed by the rules
-    /// included, but for those at a decision where a line waits to be read. The game judges it. What
-    /// it refuses changes only the line that says so.
+    /// included, and the game judges it. What it refuses changes only the line that says so. A press
+    /// on a button that is closed while a line waits is [`Press::ReadFirst`], and does not come here.
     fn submit(&mut self, decision: Moment, action: Action) {
         let judged = match &mut self.play {
             Play::Staged { hand, .. } => hand.submit(decision, action).map_err(NotPlaced::from),

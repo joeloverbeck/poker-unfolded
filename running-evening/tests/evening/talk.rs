@@ -217,7 +217,7 @@ fn a_line_is_said_to_somebody_at_the_table() {
     }
 }
 
-/// Issue #118: "While a line waits, fold, check, call, bet and raise are closed." "The evening itself
+/// Issue #118: "while it waits, fold, check, call, bet and raise are closed". "The evening itself
 /// refuses such a move". D speaks and A decides.
 #[test]
 fn a_line_is_read_before_the_owner_acts() {
@@ -488,9 +488,8 @@ fn whoever_answers_before_new_cards_does_not_know_them() {
     assert_eq!(now, answered);
 }
 
-/// "While the owner decides, they can act at any time. The action reads the line on show and
-/// withdraws an answer that hasn't come. A late answer is refused and never shown." D speaks to B
-/// and A decides.
+/// Once the line has been read, "a move withdraws an answer that hasn't come" (issue #118). A late
+/// one is refused and never shown. D speaks to B and A decides.
 #[test]
 fn acting_ends_the_talk_and_a_late_answer_is_never_shown() {
     let mut evening = evening(Seat::D, 1);

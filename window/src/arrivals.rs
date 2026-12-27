@@ -705,6 +705,33 @@ mod tests {
         assert!(hand.talk().waits());
     }
 
+    /// Issue #118: "A press on a closed button [...] places nothing". It does so too when Space reads
+    /// the last sentence in the same frame, or before the button of the mouse is let go.
+    #[test]
+    fn a_press_on_a_closed_call_places_nothing_once_space_has_read() {
+        for let_go_later in [false, true] {
+            let mut hand = dorn_held();
+            (0..3).for_each(|_| hand.read());
+            hand.click("call");
+            if let_go_later {
+                hand.next();
+                hand.button(Pressed);
+                hand.next();
+            }
+            hand.keys(" ");
+            hand.next();
+            if let_go_later {
+                hand.button(Released);
+                hand.next();
+            }
+            assert!(!hand.talk().waits(), "Space reads the last sentence");
+            assert_eq!(your_actions(&hand)[0], Action::Bet { to: 20 });
+            hand.click("call");
+            hand.next();
+            assert_eq!(your_actions(&hand)[0], Action::Call);
+        }
+    }
+
     #[test]
     fn more_adds_to_an_amount_typed_in_the_frame_before() {
         let mut hand = to_bet();
