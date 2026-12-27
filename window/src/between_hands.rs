@@ -6,19 +6,19 @@
 use bevy::prelude::*;
 use poker_unfolded::{Choice, Seat, View};
 use poker_words as say;
-use running_evening::{Doing, Ending, RunningEvening, Standing, State};
+use running_evening::{Doing, Dozing, Ending, RunningEvening, Standing, State};
 use staged_hand::YOU;
 
-use crate::art::{self, Art, CORAL, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::art::{self, Art, CORAL, CORAL_WORDS, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::{Control, Covers};
 use crate::paint::{
     CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, glass, large, paragraph, picture, placed,
-    set, shape, words,
+    set, shape, text, words,
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
-use crate::scrolling::{self, LongText};
+use crate::scrolling::{self, LongText, whole};
 use crate::table;
 use crate::table_talk::{self, RIGHT};
 use crate::talk::Talk;
@@ -176,14 +176,16 @@ fn row(
     (seat, standing): (Seat, &Standing),
     looks_for_words: bool,
 ) {
+    let dozing = table.dozing(seat);
     let small = match standing.doing {
         _ if seat == YOU => format!("bought in for {}", standing.account.total_buy_ins()),
+        _ if let Some(dozing) = &dozing => say::asleep(dozing).to_owned(),
+        _ if table.comes_back(seat) => say::COMING_BACK.to_owned(),
         Doing::Staying => "staying".to_owned(),
         Doing::ToppedUp(chips) => format!("topped up {chips}"),
         Doing::BoughtInAgain(chips) => format!("bought in again for {chips}"),
         Doing::AtZero(None) => "no chips left".to_owned(),
-        Doing::AtZero(Some(State::Thinking)) => "buy in again, or go home?".to_owned(),
-        Doing::AtZero(Some(State::DozedOff)) => "no answer so far".to_owned(),
+        Doing::AtZero(Some(_)) => "buy in again, or go home?".to_owned(),
         Doing::Left { after_hand } => format!("left after hand {after_hand}"),
     };
     let this_hand = standing.this_hand.map_or(String::new(), say::change);
@@ -201,8 +203,9 @@ fn row(
     };
     person(parent, index, who, &small, figures).with_children(|row| match standing.doing {
         _ if seat == YOU => your_chips(row, table.view()),
+        _ if let Some(dozing) = &dozing => asleep(row, table, (seat, &standing.name), dozing),
+        _ if table.comes_back(seat) => state(row, "THINKING", FOLDED),
         Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
-        Doing::AtZero(Some(State::DozedOff)) => state(row, "DOZED OFF", FOLDED),
         Doing::Left { .. } => state(row, "LEFT", FOLDED),
         _ if looks_for_words => state(row, "THINKING", FOLDED),
         _ => {}
@@ -345,6 +348,52 @@ fn state(row: &mut Parent, text: &str, fill: Color) {
         .with_children(|pill| placed(pill, set(27.0, 900, WHITE), text));
 }
 
+/// Somebody who has dozed off: the way to wake them, as direction M has it, and under that the one
+/// to go on without them. Each has a place of its own that nothing else ever takes. After an
+/// attempt that failed, why it did stands where the pill was.
+fn asleep(row: &mut Parent, table: &Table, (seat, name): (Seat, &str), dozing: &Dozing) {
+    match dozing {
+        Dozing::NotWoken(why) => {
+            let which = LongText::NotWoken(seat);
+            let (x, y, height) = (1136.0, 6.0, 4.0 * which.line());
+            let (shows, bar) = ((x, y, 242.0, height), (x + 250.0, y, 12.0, height));
+            scrolling::column(row, table, which, shows, bar, |column| {
+                let set = set(24.0, 700, CORAL_WORDS).line(which.line());
+                text(column, whole(), set, &say::not_woken(why));
+            });
+        }
+        _ => state(row, "DOZED OFF", FOLDED),
+    }
+    let (x, width) = (1410.0, 262.0);
+    let mut pill = |y, line, ink, title: &str| {
+        let node = centred(at(x, y, width, 56.0));
+        let set = set(28.0, 800, ink).fitted(width - 48.0, title);
+        let mut pill = row.spawn(shape(node, 28.0, NAVY, 3.0, line));
+        pill.with_children(|pill| placed(pill, set, title));
+        pill.id()
+    };
+    let after = table.view().moment.hand;
+    let wake = match dozing {
+        Dozing::BeingWoken => pill(
+            8.0,
+            GREY_LILAC,
+            GREY_LILAC,
+            &format!("Waking {name}\u{2026}"),
+        ),
+        _ => pill(8.0, GOLD, WHITE, &format!("Wake {name}")),
+    };
+    let go_on = pill(70.0, GREY_LILAC, WHITE, "Go on without them");
+    let mut commands = row.commands();
+    match dozing {
+        Dozing::BeingWoken => commands.entity(wake).insert(Control("waking")),
+        _ => commands
+            .entity(wake)
+            .insert(pressed("wake", Press::Wake(seat))),
+    };
+    let press = pressed("go on without", Press::GoOnWithout { after, seat });
+    commands.entity(go_on).insert(press);
+}
+
 /// What the owner can add to their own stack.
 fn your_chips(row: &mut Parent, view: &View) {
     let after = view.moment.hand;
@@ -420,13 +469,12 @@ fn result(parent: &mut Parent, table: &Table) {
 fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
     let view = table.view();
     let after = view.moment.hand;
-    let at_zero = |(_, standing): &(&Seat, &Standing)| matches!(standing.doing, Doing::AtZero(_));
+    let sleeps = |seat| table.dozing(seat).is_some() || table.comes_back(seat);
     let standings = evening.standings();
-    let wait = standings.iter().filter(|(seat, _)| **seat != YOU);
-    let wait: Vec<String> = wait
-        .filter(at_zero)
-        .map(|(_, standing)| standing.name.clone())
-        .collect();
+    let others = standings.iter().filter(|(seat, _)| **seat != YOU);
+    let wait = others.filter(|(seat, it)| matches!(it.doing, Doing::AtZero(_)) || sleeps(**seat));
+    let has_to_wake = wait.clone().any(|(seat, _)| sleeps(*seat));
+    let wait: Vec<String> = wait.map(|(_, it)| it.name.clone()).collect();
     let chips = view.members[&YOU].stack;
     let deal = format!("Deal hand {}", after + 1);
     if evening.deal_waits() {
@@ -456,6 +504,7 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
         let note = match (&table.refusal, &wait[..]) {
             (Some(why), _) => why.clone(),
             (None, []) => "everyone is ready".to_owned(),
+            (None, wait) if has_to_wake => say::starts_once_ready(wait),
             (None, wait) => say::starts_once(wait),
         };
         let press = pressed("deal", Press::Deal { after });

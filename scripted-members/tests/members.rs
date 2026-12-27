@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Evening, Event, Seat, Seed};
 use running_evening::{
-    Absence, Answer, Arrival, Hall, Introduction, Question, Refused, RunningEvening, Said, Seats,
-    State, To, TurnedAway, WaitsFor,
+    Absence, Answer, Arrival, Doing, Dozing, Hall, Introduction, News, Question, Refused,
+    RunningEvening, Said, Seats, State, To, TurnedAway, WaitsFor, Wake,
 };
-use scripted_members::{Arrives, ScriptedMembers, TAKES};
+use scripted_members::{Arrives, Dozes, ScriptedMembers, TAKES};
 
 /// The members, and everything the evening asks and refuses.
 struct Watched {
@@ -16,6 +16,8 @@ struct Watched {
     asked: Vec<Duration>,
     took: Vec<Duration>,
     refused: usize,
+    /// Why the last answer was refused.
+    why: Option<Refused>,
 }
 
 impl Seats for Watched {
@@ -23,8 +25,16 @@ impl Seats for Watched {
         self.members.call(seat, now);
     }
 
-    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)> {
-        self.members.arrivals(now)
+    fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
+        self.members.wake(seat, how, now);
+    }
+
+    fn stop_waking(&mut self, seat: Seat) {
+        self.members.stop_waking(seat);
+    }
+
+    fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
+        self.members.news(now)
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
@@ -44,6 +54,7 @@ impl Seats for Watched {
 
     fn refuse(&mut self, answer: &Answer, why: Refused, now: Duration) {
         self.refused += 1;
+        self.why = Some(why);
         self.members.refuse(answer, why, now);
     }
 
@@ -180,6 +191,7 @@ fn play(seed: u64, did: &mut BTreeMap<&str, usize>, took: &mut Vec<Duration>) {
         asked: Vec::new(),
         took: Vec::new(),
         refused: 0,
+        why: None,
     };
     let mut now = Duration::ZERO;
     let mut last = evening.view().moment;
@@ -280,6 +292,93 @@ fn they_arrive_in_every_way_that_a_script_can_say() {
         absent,
         "however often they are called"
     );
+}
+
+/// Issue #97: "It is built in the scripted evening with members whose sessions end, come back, fail
+/// to come back, or answer after they have been replaced." The owner wakes everybody whenever they
+/// can, but for whoever has not come after two attempts, without whom they go on.
+#[test]
+fn they_doze_off_in_every_way_that_a_script_can_say() {
+    let dozes = [
+        (Seat::B, Dozes::UntilWoken),
+        (Seat::C, Dozes::UntilAFreshSession),
+        (Seat::D, Dozes::ForGood),
+    ];
+    let mut seats = Watched {
+        members: ScriptedMembers::new(3).dozing(dozes.into()),
+        asked: Vec::new(),
+        took: Vec::new(),
+        refused: 0,
+        why: None,
+    };
+    let mut evening = evening(3);
+    let mut now = Duration::ZERO;
+    let mut slept: BTreeMap<Seat, Vec<Dozing>> = BTreeMap::new();
+    for turn in 0..20_000 {
+        evening.pass(now, &mut seats);
+        for seat in [Seat::B, Seat::C, Seat::D] {
+            let Some(dozing) = evening.dozing(seat) else {
+                continue;
+            };
+            let slept = slept.entry(seat).or_default();
+            if slept.last() != Some(&dozing) {
+                slept.push(dozing);
+            }
+            let hand = evening.view().moment.hand;
+            if slept.len() < 5 {
+                evening.wake(seat);
+            } else {
+                evening.go_on_without(hand, seat);
+            }
+        }
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+        }
+        match evening.waits_for() {
+            WaitsFor::YourDecision => act(&mut evening, turn),
+            WaitsFor::YourBuyIn => {
+                let hand = evening.view().moment.hand;
+                evening.choose(hand, BetweenHands::Rebuy).expect("open");
+            }
+            WaitsFor::Deal if evening.view().moment.hand == 6 => evening.end(),
+            // Everybody gets their chance to say something first.
+            WaitsFor::Deal if evening.looks_for_words().is_none() => {
+                let hand = evening.view().moment.hand;
+                evening.deal(hand, Seed::recorded(turn as u64));
+            }
+            WaitsFor::Nothing => break,
+            _ => {}
+        }
+        now = evening.due(&seats).unwrap_or(now).max(now);
+    }
+    let away = TurnedAway {
+        why: "The script has them sleep through the first attempt.".to_owned(),
+        remedy: "Wake them again, and they come back.".to_owned(),
+    };
+    let not_in_time = Dozing::NotWoken(Absence::NotInTime);
+    let expected = [
+        (Seat::B, vec![Dozing::SessionEnded]),
+        (
+            Seat::C,
+            vec![
+                Dozing::SessionEnded,
+                Dozing::NotWoken(Absence::TurnedAway(away)),
+            ],
+        ),
+        (
+            Seat::D,
+            vec![Dozing::SessionEnded, not_in_time.clone(), not_in_time],
+        ),
+    ];
+    for (seat, expected) in expected {
+        let mut slept = slept.remove(&seat).unwrap_or_default();
+        slept.retain(|it| *it != Dozing::BeingWoken);
+        assert_eq!(slept, expected, "{seat:?}");
+    }
+    let gone = &evening.standings()[&Seat::D].doing;
+    assert!(matches!(gone, Doing::Left { .. }), "{gone:?}");
+    // The session of Calla's that was replaced has answered all the same.
+    assert_eq!((seats.refused, seats.why), (1, Some(Refused::Replaced)));
 }
 
 /// Everybody takes their seat in their own time, and most have a word for the owner by name.

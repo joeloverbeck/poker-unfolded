@@ -9,6 +9,9 @@
 //! To leave between hands or before the first of them, or to close the window at any time, ends the
 //! evening for everyone. So these ask once. Nothing goes on until the owner has answered.
 //!
+//! A hand that waits for a member who has dozed off may never be over, so beside that pill stands
+//! another that ends the evening, and asks as well.
+//!
 //! From the practice hand of an evening's hall the pill leads back there, at any time.
 
 use bevy::prelude::*;
@@ -27,15 +30,18 @@ use crate::play::{Press, Table, pressed};
 const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
 /// Left of "Look back", in the same look: its left edge, its top, its width and its height.
 const PLAY_AGAIN: (f32, f32, f32, f32) = (2164.0, 44.0, 190.0, 60.0);
+/// In the same place, which an evening does not need for that.
+const END: (f32, f32, f32, f32) = (2104.0, 44.0, 250.0, 60.0);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
     if table.is_arriving() && !table.has_ended() {
-        out(parent, "leave", Press::AskToEnd, "Leave");
+        out(parent, LEAVE, "leave", Press::AskToEnd, "Leave");
         return;
     }
     if table.practises() {
         out(
             parent,
+            LEAVE,
             "back to the hall",
             Press::ToTheHall,
             "Back to the hall",
@@ -76,12 +82,26 @@ pub fn pills(parent: &mut Parent, table: &Table) {
     if let Some(press) = press {
         pill.insert(pressed("leave", press));
     }
+    if table.is_held_up() {
+        out(
+            parent,
+            END,
+            "end the evening",
+            Press::AskToEnd,
+            "End the evening",
+        );
+    }
     again(parent, table);
 }
 
-/// The same pill where there is one way out.
-fn out(parent: &mut Parent, name: &'static str, press: Press, text: &str) {
-    let (x, y, width, height) = LEAVE;
+/// The same pill for one way out, at this place.
+fn out(
+    parent: &mut Parent,
+    (x, y, width, height): (f32, f32, f32, f32),
+    name: &'static str,
+    press: Press,
+    text: &str,
+) {
     let node = centred(at(x, y, width, height));
     parent
         .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))

@@ -56,9 +56,15 @@ fn whoever_cannot_come_has_a_reason_and_a_way_out() {
     let said = words::cannot_come("Dorn", &Absence::TurnedAway(why));
     let whole = "Dorn can\u{2019}t come. Their client is signed out. Sign in and call again.";
     assert_eq!(said, whole);
-    let silent = "Dorn has dozed off and hasn\u{2019}t answered yet. You can wait for them, or \
-                  leave.";
+    let said = words::cannot_come("Dorn", &Absence::SessionEnded);
+    let whole = "Dorn can\u{2019}t come. Their session ended before they had taken their seat. \
+                 Call again, and a new one begins.";
+    assert_eq!(said, whole);
+    // Issue #97: "'Wake' stands by a member who has dozed off".
+    let silent = "Dorn has dozed off and hasn\u{2019}t answered yet. You can wake them, or leave.";
     assert_eq!(words::dozes_on_the_way_in("Dorn"), silent);
+    let asleep = "Dorn has dozed off. You can wake them, or leave.";
+    assert_eq!(words::dozes_before_the_first_hand("Dorn"), asleep);
 }
 
 #[test]

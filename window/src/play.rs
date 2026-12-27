@@ -16,7 +16,9 @@ use poker_unfolded::{
     Seat, Seed, Sizes, View,
 };
 use poker_words as words;
-use running_evening::{Arrival, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor};
+use running_evening::{
+    Arrival, Dozing, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
+};
 use staged_hand::{Next, StagedHand, YOU};
 
 use crate::named::Control;
@@ -145,8 +147,10 @@ pub struct Reading {
     /// How far a member's introduction is scrolled, and what leaves this computer.
     introduction: f32,
     leaves: f32,
-    /// The same for why somebody is unable to come.
+    /// The same for why somebody is unable to come, and at each member's place for why they could
+    /// not be woken.
     absence: f32,
+    not_woken: [f32; 4],
 }
 
 impl Reading {
@@ -165,6 +169,7 @@ impl Reading {
         introduction: 0.0,
         leaves: 0.0,
         absence: 0.0,
+        not_woken: [0.0; 4],
     };
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -177,6 +182,7 @@ impl Reading {
             LongText::Introduction => self.introduction,
             LongText::Leaves => self.leaves,
             LongText::Absence => self.absence,
+            LongText::NotWoken(seat) => self.not_woken[seat as usize],
             LongText::Line(shown) => {
                 let (scrolled, place) = match shown.sentence {
                     None => self.whole_line,
@@ -197,6 +203,7 @@ impl Reading {
             LongText::Introduction => &mut self.introduction,
             LongText::Leaves => &mut self.leaves,
             LongText::Absence => &mut self.absence,
+            LongText::NotWoken(seat) => &mut self.not_woken[seat as usize],
             LongText::Line(shown) => {
                 let line = match shown.sentence {
                     None => &mut self.whole_line,
@@ -239,6 +246,8 @@ pub enum Press {
     Open(Page),
     /// Calls a member once more who is unable to come. The table has it too, while they arrive.
     CallAgain(Seat),
+    /// Tries to wake a member who has dozed off, once.
+    Wake(Seat),
     SitDown,
     PracticeHand,
     /// Closes the window from the hall.
@@ -300,6 +309,11 @@ pub enum Press {
     /// Deals the next hand, as soon as nobody has to decide anything before it.
     Deal {
         after: u32,
+    },
+    /// Goes on without a member who has dozed off. They leave with their whole stack.
+    GoOnWithout {
+        after: u32,
+        seat: Seat,
     },
     /// Takes back a deal that still waits for somebody.
     TakeBackTheDeal {
@@ -514,7 +528,9 @@ impl Table {
             let come = MEMBERS.map(|seat| evening.arrival(seat));
             let come = (evening.is_arriving(), come);
             let faces = MEMBERS.map(|seat| evening.face(seat));
-            (evening.view().moment, waits_for, over, talk, come, faces)
+            let sleep = MEMBERS.map(|seat| (evening.dozing(seat), evening.comes_back(seat)));
+            let members = (come, faces, sleep);
+            (evening.view().moment, waits_for, over, talk, members)
         };
         let before = shows(&it.evening);
         it.evening.hold(frozen);
@@ -550,6 +566,25 @@ impl Table {
             WaitsFor::Answer(seat, state) if self.looking_back.is_none() => Some((seat, state)),
             _ => None,
         }
+    }
+
+    /// Why this member has dozed off or how waking them goes, at the live moment.
+    pub fn dozing(&self, seat: Seat) -> Option<Dozing> {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());
+        evening?.dozing(seat)
+    }
+
+    /// Whether this member has been woken and is on their way back to their seat.
+    pub fn comes_back(&self, seat: Seat) -> bool {
+        let evening = self.evening().filter(|_| self.looking_back.is_none());
+        evening.is_some_and(|it| it.comes_back(seat))
+    }
+
+    /// Whether the hand is held up by a member who has dozed off, so that nothing ends it but the
+    /// owner.
+    pub fn is_held_up(&self) -> bool {
+        let asleep = matches!(self.waits_for(), Some((_, State::DozedOff)));
+        asleep && !self.is_arriving() && !self.hand_is_over()
     }
 
     /// The line of an evening that the owner has not read yet. While they look back it waits out of
@@ -901,6 +936,7 @@ impl Table {
         | Press::TopUp { after }
         | Press::BuyIn { after }
         | Press::Deal { after }
+        | Press::GoOnWithout { after, .. }
         | Press::TakeBackTheDeal { after } = press
             && (after != self.live_view().moment.hand || !self.hand_is_over())
         {
@@ -974,6 +1010,11 @@ impl Table {
                     it.evening.call_again(seat);
                 }
             }
+            Press::Wake(seat) => {
+                if let Play::Evening(it) = &mut self.play {
+                    it.evening.wake(seat);
+                }
+            }
             Press::Leave if self.hand_is_over() => self.close(),
             Press::PlayAgain if self.plays_again() => self.play_again(),
             Press::ToTheSheet { .. } => {
@@ -990,6 +1031,13 @@ impl Table {
             Press::TopUp { after } => self.buy(after, BetweenHands::TopUp),
             Press::BuyIn { after } => self.buy(after, BetweenHands::Rebuy),
             Press::Deal { after } => self.deal(after),
+            Press::GoOnWithout { after, seat } => {
+                if let Play::Evening(it) = &mut self.play
+                    && it.evening.go_on_without(after, seat)
+                {
+                    self.came_on_show();
+                }
+            }
             Press::TakeBackTheDeal { after } => {
                 if let Play::Evening(it) = &mut self.play {
                     it.evening.take_back_deal(after);

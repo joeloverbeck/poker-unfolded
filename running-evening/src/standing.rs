@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{Account, Chips, Event, Seat};
 
-use crate::evening::State;
+use crate::open::State;
 use crate::seats::Happened;
 
 /// How somebody who sat down this evening stands, by the events on show.

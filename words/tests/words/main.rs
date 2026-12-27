@@ -9,6 +9,7 @@ mod arriving;
 mod between_hands;
 mod choices;
 mod could_change;
+mod dozing;
 mod finish;
 mod happening;
 mod made_hand;

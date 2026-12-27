@@ -17,17 +17,18 @@ use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{BestFive, Card, Chips, Help, Member, Seat, Status, View};
 use poker_words as say;
-use running_evening::{Arrival, State};
+use running_evening::{Arrival, Dozing, State};
 use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::look_back;
 use crate::named::Control;
 use crate::paint::{
-    self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, words,
+    self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, text, words,
 };
 use crate::play::{Press, THE_END, Table, pressed};
 use crate::portraits;
+use crate::scrolling::{self, LongText, whole};
 
 /// The room and whoever sits in it, behind the table.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
@@ -206,7 +207,63 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
         Some(Arrival::UnableToCome(_)) => (CORAL, WHITE),
         _ => (GREY_LILAC, NAVY),
     };
-    tagged(parent, place.mark, text, fill, ink, 0.0);
+    tags(parent, place.mark, |tags| {
+        tag(tags, text, fill, ink, 0.0);
+        wake(tags, table, place.seat);
+    });
+}
+
+/// The way to wake whoever sits here, beside the tag that they have dozed off. An attempt that runs
+/// is on show in its place, and one that has failed says why above the plate. The picture on the
+/// sheet has none of it, because their row there has.
+fn wake(tags: &mut Parent, table: &Table, seat: Seat) {
+    let Some(dozing) = table.dozing(seat).filter(|_| !table.at_the_sheet()) else {
+        return;
+    };
+    match dozing {
+        Dozing::BeingWoken => pill(tags, "Waking\u{2026}", GREY_LILAC).insert(Control("waking")),
+        _ => pill(tags, "Wake", WHITE).insert(pressed("wake", Press::Wake(seat))),
+    };
+}
+
+fn pill<'a>(tags: &'a mut Parent, text: &str, line: Color) -> EntityCommands<'a> {
+    let node = Node {
+        height: px(52),
+        padding: UiRect::horizontal(px(24)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let gold = if line == WHITE { GOLD } else { line };
+    let mut pill = tags.spawn(shape(node, 26.0, NAVY, 3.0, gold));
+    pill.with_children(|pill| placed(pill, set(28.0, 900, line), text));
+    pill
+}
+
+/// Why whoever sits here could not be woken, above their plate.
+fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
+    let dozing = table.dozing(place.seat).filter(|_| !table.at_the_sheet());
+    let Some(Dozing::NotWoken(why)) = dozing else {
+        return;
+    };
+    let which = LongText::NotWoken(place.seat);
+    let Vec2 { x, y } = place.plate - Vec2::new(0.0, 130.0);
+    let sign = shape(
+        at(x, y, 460.0, 120.0),
+        24.0,
+        art::over(art::RAIL, NAVY, 0.94),
+        3.0,
+        CORAL,
+    );
+    parent.spawn(sign);
+    let (shows, bar) = (
+        (x + 22.0, y + 15.0, 400.0, 3.0 * which.line()),
+        (x + 432.0, y + 15.0, 12.0, 3.0 * which.line()),
+    );
+    scrolling::column(parent, table, which, shows, bar, |column| {
+        let set = set(24.0, 700, WHITE).line(which.line());
+        text(column, whole(), set, &say::not_woken(&why));
+    });
 }
 
 fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
@@ -243,8 +300,12 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     picture(parent, at(x + 264.0, y + 22.0, 60.0, 45.0), chip);
     let stack = member.stack.to_string();
     words(parent, x + 336.0, y + 8.0, set(48.0, 900, GOLD), stack);
-    let tag = match waited_for {
-        Some(State::DozedOff) => Some(("Dozed off", GREY_LILAC, NAVY)),
+    let sleeps = table.dozing(place.seat).is_some();
+    let on_the_plate = match waited_for {
+        _ if sleeps && !is_out(member) => Some(("Dozed off", GREY_LILAC, NAVY)),
+        _ if table.comes_back(place.seat) && !is_out(member) => {
+            Some(("Coming back", GREY_LILAC, NAVY))
+        }
         // Without a decision in the hand it is about something to say, or about buying in again.
         // Whoever has folded or put everything in keeps that mark. Beside the talk stands who looks
         // for words, and on the sheet who has to buy in.
@@ -253,12 +314,14 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         }
         _ => None,
     };
-    match tag {
-        Some((text, fill, ink)) => tagged(parent, place.mark, text, fill, ink, 0.0),
-        None => mark(
-            parent, place.mark, member, deciding, "Deciding", CORAL, WHITE,
-        ),
-    }
+    tags(parent, place.mark, |tags| {
+        match on_the_plate {
+            Some((text, fill, ink)) => tag(tags, text, fill, ink, 0.0),
+            None => mark(tags, member, deciding, "Deciding", CORAL, WHITE),
+        }
+        wake(tags, table, place.seat);
+    });
+    not_woken(parent, table, place);
 
     if member.revealed_cards.is_some() {
         revealed(parent, art, member, place, won);
@@ -311,10 +374,9 @@ fn is_out(member: &Member) -> bool {
     }
 }
 
-/// The tag on a plate: folded, all-in, or whose decision it is.
+/// The tag under a plate: folded, all-in, or whose decision it is.
 fn mark(
-    parent: &mut Parent,
-    place: Vec2,
+    tags: &mut Parent,
     member: &Member,
     deciding: bool,
     decides: &str,
@@ -328,17 +390,28 @@ fn mark(
         Status::In if deciding => (decides, fill, ink, 0.0),
         Status::In => return,
     };
-    tagged(parent, place, text, fill, ink, spacing);
+    tag(tags, text, fill, ink, spacing);
 }
 
-fn tagged(parent: &mut Parent, place: Vec2, text: &str, fill: Color, ink: Color, spacing: f32) {
-    let tag = Node {
+/// What stands beside each other from `place` on, under a plate.
+fn tags(parent: &mut Parent, place: Vec2, fill: impl FnOnce(&mut Parent)) {
+    let row = Node {
         width: Val::Auto,
-        padding: UiRect::horizontal(px(21)),
-        ..centred(at(place.x, place.y, 0.0, 52.0))
+        column_gap: px(12),
+        ..at(place.x, place.y, 0.0, 52.0)
     };
-    parent
-        .spawn(shape(tag, 26.0, fill, 4.0, NAVY))
+    parent.spawn((row, Pickable::IGNORE)).with_children(fill);
+}
+
+fn tag(tags: &mut Parent, text: &str, fill: Color, ink: Color, spacing: f32) {
+    let tag = Node {
+        height: px(52),
+        padding: UiRect::horizontal(px(21)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    tags.spawn(shape(tag, 26.0, fill, 4.0, NAVY))
         .with_children(|tag| placed(tag, set(28.0, 900, ink).spaced(spacing), text));
 }
 
@@ -470,7 +543,9 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
     let tag = Vec2::new(100.0, 1232.0);
-    mark(parent, tag, member, deciding, "Your decision", GOLD, NAVY);
+    tags(parent, tag, |tags| {
+        mark(tags, member, deciding, "Your decision", GOLD, NAVY);
+    });
     let plate = at(100.0, 1296.0, 476.0, 72.0);
     parent.spawn(shape(
         plate,

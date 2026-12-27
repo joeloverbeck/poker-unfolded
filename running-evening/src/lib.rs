@@ -22,19 +22,32 @@
 //! [`Expression`] that they chose for the line on show, or that they think or have dozed off. A
 //! member may have expressions of their own, by [`Hall::with_expressions`].
 //!
+//! Whoever does not answer dozes off, and at once when their session has ended. Nobody decides
+//! anything for them. The owner wakes them with [`RunningEvening::wake`], one attempt at a time:
+//! first the same session goes on, and then a fresh one takes its place. A fresh one is told what
+//! its member could know of the evening ([`Recalls`]), and nothing counts any more that the one
+//! before it answers. Between hands the owner can go on without them.
+//!
 //! It reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
 //! [`RunningEvening::due`] says when to call it next.
 
 mod evening;
 mod hall;
 mod introduction;
+mod open;
 mod seats;
 mod standing;
 mod talk;
+mod waking;
 
-pub use evening::{RunningEvening, State, WaitsFor};
+pub use evening::{RunningEvening, WaitsFor};
 pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
-pub use seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats, TurnedAway};
+pub use open::State;
+pub use seats::{
+    Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats, TurnedAway,
+    Wake,
+};
 pub use standing::{Doing, Ending, Standing};
 pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
+pub use waking::Dozing;

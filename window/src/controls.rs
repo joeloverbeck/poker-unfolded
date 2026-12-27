@@ -68,10 +68,12 @@ pub fn controls(parent: &mut Parent, table: &Table) {
 
 /// Before the first hand: whom it waits for, who has dozed off, why somebody is unable to come, and
 /// the way to call that one again. Each member's button has a place of its own, so none moves under
-/// the pointer.
+/// the pointer. Whoever has dozed off is woken at their plate.
 fn arriving(parent: &mut Parent, table: &Table) {
     let members = MEMBERS.into_iter().filter_map(|seat| {
-        let arrival = table.arrival(seat).filter(|it| *it != Arrival::Seated)?;
+        let awake = table.dozing(seat).is_none() && !table.comes_back(seat);
+        let arrival = table.arrival(seat);
+        let arrival = arrival.filter(|it| *it != Arrival::Seated || !awake)?;
         Some((seat, say::name(table.view(), seat), arrival))
     });
     let members: Vec<(Seat, String, Arrival)> = members.collect();
@@ -91,6 +93,9 @@ fn arriving(parent: &mut Parent, table: &Table) {
                 absent.push((*seat, name));
             }
             Arrival::TakingTheirSeat(State::DozedOff) => whys.push(say::dozes_on_the_way_in(name)),
+            Arrival::Seated if table.dozing(*seat).is_some() => {
+                whys.push(say::dozes_before_the_first_hand(name));
+            }
             _ => {}
         }
     }
@@ -142,8 +147,12 @@ fn situation(table: &Table) -> String {
     if let Some((stops_for, _)) = the_talk(table) {
         return stops_for;
     }
-    match table.waits_for() {
-        Some((seat, State::DozedOff)) => say::dozed_off(view, seat),
+    if let Some((seat, _)) = table.waits_for()
+        && let Some(dozing) = table.dozing(seat)
+    {
+        return say::dozed_off(view, seat, &dozing);
+    }
+    match next {
         _ if next != Next::HandOver => say::situation(view, next),
         // It ended by itself, and the owner has a moment to see it.
         _ if table.runs_by_itself() => "The hand is over.".to_owned(),

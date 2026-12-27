@@ -1,14 +1,14 @@
 //! Members who arrive and answer as a test tells them, and the owner at seat A.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
 use poker_unfolded::{
     Action, BetweenHands, Choice, Choices, Evening, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{
-    Afterwards, Answer, Asks, Expression, Hall, Introduction, Line, Question, Refused, Reply,
-    RunningEvening, Seats, To, TurnedAway, WaitsFor,
+    Afterwards, Answer, Asks, Expression, Hall, Introduction, Line, News, Question, Refused, Reply,
+    RunningEvening, Seats, To, TurnedAway, WaitsFor, Wake,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -121,8 +121,15 @@ pub struct Scripted {
     /// How they come to the club. Whoever is not in it arrives at once.
     pub arrives: BTreeMap<Seat, Arrives>,
     pub called: Vec<Seat>,
-    /// Who arrives or is turned away, and when. A test can add its own.
-    pub news: Vec<(Duration, Seat, Result<(), TurnedAway>)>,
+    /// What there is to hear of the members, and when. A test can add its own.
+    pub news: Vec<(Duration, Seat, News)>,
+    /// The sessions that no longer answer what they are asked.
+    pub ended: Vec<(Seat, u32)>,
+    /// What comes of each attempt to wake somebody, in their order, and after how many seconds.
+    /// `None` for one of which nothing is heard. Whoever has no more of them is awake at once.
+    pub wakings: VecDeque<Option<(f32, News)>>,
+    pub woken: Vec<(Seat, Wake)>,
+    pub no_longer_woken: Vec<Seat>,
 }
 
 impl Scripted {
@@ -139,7 +146,25 @@ impl Scripted {
             arrives: BTreeMap::new(),
             called: Vec::new(),
             news: Vec::new(),
+            ended: Vec::new(),
+            wakings: VecDeque::new(),
+            woken: Vec::new(),
+            no_longer_woken: Vec::new(),
         }
+    }
+
+    /// This session of a member's ends now, with every answer that it had under way.
+    pub fn ends(&mut self, seat: Seat, session: u32, now: Duration) {
+        self.ended.push((seat, session));
+        self.coming
+            .retain(|(_, answer)| (answer.seat, answer.session) != (seat, session));
+        self.news.push((now, seat, News::Ended { session }));
+    }
+
+    /// What a member was asked, without what the others were.
+    pub fn asked_of(&self, seat: Seat) -> Vec<&Question> {
+        let asked = self.asked.iter();
+        asked.filter(|question| question.seat == seat).collect()
     }
 
     pub fn last(&self) -> &Question {
@@ -153,35 +178,60 @@ impl Seats for Scripted {
         self.called.push(seat);
         let arrives = self.arrives.get(&seat).unwrap_or(&Arrives::AtOnce);
         let news = match arrives.clone() {
-            Arrives::AtOnce => (now, seat, Ok(())),
-            Arrives::After(wait) => (now + wait, seat, Ok(())),
-            Arrives::WhenCalledAgain(_) if before => (now, seat, Ok(())),
-            Arrives::TurnedAway(why) | Arrives::WhenCalledAgain(why) => (now, seat, Err(why)),
+            Arrives::AtOnce => (now, seat, News::Here),
+            Arrives::After(wait) => (now + wait, seat, News::Here),
+            Arrives::WhenCalledAgain(_) if before => (now, seat, News::Here),
+            Arrives::TurnedAway(why) | Arrives::WhenCalledAgain(why) => {
+                (now, seat, News::TurnedAway(why))
+            }
             Arrives::Never => return,
         };
         self.news.push(news);
     }
 
-    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)> {
+    fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
+        self.woken.push((seat, how));
+        let what_comes = self.wakings.pop_front();
+        let Some((takes, news)) = what_comes.unwrap_or(Some((0.0, News::Here))) else {
+            return;
+        };
+        if let (Wake::SameSession, News::Here) = (how, &news) {
+            self.ended.retain(|(other, _)| *other != seat);
+        }
+        self.news.push((now + seconds(takes), seat, news));
+    }
+
+    fn stop_waking(&mut self, seat: Seat) {
+        self.no_longer_woken.push(seat);
+        self.news.retain(|(_, of, _)| *of != seat);
+    }
+
+    fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
         let news = std::mem::take(&mut self.news);
         let (come, news): (Vec<_>, Vec<_>) = news.into_iter().partition(|(at, ..)| *at <= now);
         self.news = news;
-        come.into_iter().map(|(_, seat, how)| (seat, how)).collect()
+        come.into_iter()
+            .map(|(_, seat, news)| (seat, news))
+            .collect()
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
         let reply = match question.asks {
-            Asks::TakeSeat => Reply::TakeSeat,
+            Asks::TakeSeat | Asks::ComeBack => Reply::TakeSeat,
             Asks::Speak => Reply::Speak,
             _ => (self.plays)(&question.view),
         };
         let answer = Answer {
             afterwards: (self.means)(&question.view),
-            line: (self.says)(question),
+            line: match question.asks {
+                Asks::ComeBack => None,
+                _ => (self.says)(question),
+            },
             ..to(question, reply)
         };
         self.asked.push(question.clone());
-        if let Some(wait) = self.wait {
+        let ended = self.ended.contains(&(question.seat, question.session));
+        if let Some(wait) = self.wait.filter(|_| !ended) {
             self.coming.push((now + wait, answer));
         }
     }
@@ -228,6 +278,7 @@ pub fn to(question: &Question, reply: Reply) -> Answer {
     Answer {
         question: question.number,
         seat: question.seat,
+        session: question.session,
         reply,
         line: None,
         afterwards: None,

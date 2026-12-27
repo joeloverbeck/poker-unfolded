@@ -296,6 +296,7 @@ fn questions(seats: &Scripted) -> Vec<(Seat, &'static str)> {
     let asked = seats.asked.iter().map(|question| {
         let what = match question.asks {
             Asks::TakeSeat => "take a seat",
+            Asks::ComeBack => "come back",
             Asks::Decide(_) => "decide",
             Asks::Speak => "speak",
             Asks::BuyInOrLeave { .. } => "buy in",
