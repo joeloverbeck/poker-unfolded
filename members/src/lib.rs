@@ -15,7 +15,7 @@ pub struct Portraits {
 }
 
 macro_rules! portraits {
-    ($member:literal, $own:ident $its:literal, $second:ident $seconds:literal) => {
+    ($member:literal, $first:ident $first_file:literal, $second:ident $second_file:literal) => {
         Portraits {
             at_ease: portraits!(@ $member "at-ease"),
             thinking: portraits!(@ $member "thinking"),
@@ -33,8 +33,8 @@ macro_rules! portraits {
                 (Flustered, portraits!(@ $member "flustered")),
                 (Bored, portraits!(@ $member "bored")),
                 (Sincere, portraits!(@ $member "sincere")),
-                ($own, portraits!(@ $member $its)),
-                ($second, portraits!(@ $member $seconds)),
+                ($first, portraits!(@ $member $first_file)),
+                ($second, portraits!(@ $member $second_file)),
             ],
         }
     };
