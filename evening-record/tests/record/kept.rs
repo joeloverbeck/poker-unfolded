@@ -279,6 +279,8 @@ fn the_record_names_called_out_listeners_and_goodbyes_before_departure() {
             .unwrap();
     });
     it.until(|evening| evening.unread().is_some());
+    let number = it.evening.unread().unwrap().number;
+    it.does(|evening| evening.read(number));
     let decision = it.evening.view().decision.unwrap().moment;
     it.does(|evening| evening.submit(decision, Action::Fold))
         .unwrap();

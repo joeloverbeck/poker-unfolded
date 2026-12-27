@@ -17,7 +17,7 @@ use poker_unfolded::{
 };
 use poker_words as words;
 use running_evening::{
-    Arrival, Bell, Dozing, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
+    Arrival, Bell, Dozing, Face, NotPlaced, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
 };
 use staged_hand::{Next, StagedHand, YOU};
 
@@ -558,6 +558,10 @@ impl Table {
             self.next_hand_is_on();
         } else if after.0 != before.0 {
             self.came_on_show();
+        } else if after.3.1 != before.3.1 && self.choices().is_some() {
+            // Somebody has said something at the owner's decision. Why a press before that placed
+            // nothing is not told again once it has been read.
+            self.refusal = None;
         }
         if self.has_ended() {
             self.on = None;
@@ -799,6 +803,8 @@ impl Table {
             Play::Staged { hand, .. } => hand.next(),
             Play::Evening(it) => match it.evening.waits_for() {
                 WaitsFor::YourDecision => Next::YourDecision,
+                // It is theirs all the same while a line waits to be read first.
+                WaitsFor::Reading if it.evening.view().choices.is_some() => Next::YourDecision,
                 _ if it.evening.view().settlement.is_some() => Next::HandOver,
                 _ => Next::Continue,
             },
@@ -1238,17 +1244,20 @@ impl Table {
         self.refusal = None;
     }
 
-    /// Every press on an action comes here, one that is late, out of turn or closed included,
-    /// and the game judges it. What it refuses changes only the line that says so.
+    /// Every press on an action comes here, one that is late, out of turn or closed by the rules
+    /// included, but for those at a decision where a line waits to be read. The game judges it. What
+    /// it refuses changes only the line that says so.
     fn submit(&mut self, decision: Moment, action: Action) {
         let judged = match &mut self.play {
-            Play::Staged { hand, .. } => hand.submit(decision, action),
+            Play::Staged { hand, .. } => hand.submit(decision, action).map_err(NotPlaced::from),
             Play::Evening(it) => it.evening.submit(decision, action),
         };
         match judged {
             Ok(_) if self.runs_by_itself() => self.came_on_show(),
             Ok(_) => self.new_moment(),
-            Err(refusal) => {
+            // Whose line it is stands above the buttons for as long as it waits.
+            Err(NotPlaced::LineWaits) => {}
+            Err(NotPlaced::ByTheGame(refusal)) => {
                 let said = words::not_placed(self.view(), decision, action, refusal);
                 self.refusal = Some(said);
             }

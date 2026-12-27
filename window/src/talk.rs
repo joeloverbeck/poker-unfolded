@@ -1,24 +1,25 @@
 //! What somebody says, beside their face, until the owner has read it.
 //!
-//! One line waits at a time, in a balloon, until the owner reads it with Next or Space, sends a
-//! reply, or makes a legal move. Then [`table_talk`](crate::table_talk) has it, where everything
-//! said stays to be read again. Nothing expires and nothing is replaced while it is on show.
+//! One line waits at a time, in a balloon, until the owner reads it with Next or Space, or sends a
+//! reply. Then [`table_talk`](crate::table_talk) has it, where everything said stays to be read
+//! again. Nothing expires and nothing is replaced while it is on show. At the owner's decision it
+//! closes their actions until then ([`read_first`]).
 //!
 //! The balloon shows one sentence at a time, and counts them. In an evening the running evening
 //! knows what was said and which line waits, and [`Table`] which of its sentences the owner has
-//! come to. The line is read with its last sentence, or at once by a reply or a move. On the sheet
-//! between hands the whole line stands.
+//! come to. The line is read with its last sentence, or at once by a reply. On the sheet between
+//! hands the whole line stands.
 //!
-//! The staged hand has prepared speeches, and [`Talk`] goes through their sentences. A reply or a
-//! move answers the waiting sentence, if its speech has been on show, and puts the rest of that
-//! speech in Table Talk. A stand-in who would speak while a sentence waits is held, and when the
-//! balloon is free the newest of them speaks.
+//! The staged hand has prepared speeches, and [`Talk`] goes through their sentences. A reply answers
+//! the waiting sentence, if its speech has been on show, and puts the rest of that speech in Table
+//! Talk. A stand-in who would speak while a sentence waits is held, and when the balloon is free the
+//! newest of them speaks.
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
-use poker_unfolded::{Event, Moment, Seat, View};
+use poker_unfolded::{Moment, Seat, View};
 use poker_words as say;
 use running_evening::Unsayable;
 use staged_hand::{Speech, YOU, prepared_talk};
@@ -73,13 +74,9 @@ struct Waiting {
 }
 
 impl Talk {
-    /// Takes in what happened at the moment of `view`: an action of the owner's answers the
-    /// waiting sentence, and a stand-in may speak.
+    /// Takes in what happened at the moment of `view`: a stand-in may speak.
     fn hear(&mut self, view: &View) {
         self.heard = Some(view.moment);
-        if let Some(Event::Acted { seat: YOU, .. }) = view.history.last() {
-            self.answer();
-        }
         if let Some(speech) = prepared_talk(view) {
             match self.waiting {
                 Some(_) => self.held = Some(speech),
@@ -198,6 +195,14 @@ pub fn add(app: &mut App) {
 /// Whether a line waits to be read.
 pub fn waits(table: &Table, talk: &Talk) -> bool {
     talk.waits() || table.unread().is_some()
+}
+
+/// Why the owner cannot act at their decision yet, if a line waits to be read there. An evening
+/// refuses their action by itself, but the staged hand knows nothing of what is said at it.
+pub fn read_first(table: &Table, talk: &Talk) -> Option<String> {
+    table.choices()?;
+    let line = on_show(table, talk)?;
+    Some(say::read_first(&line.name))
 }
 
 /// The owner says something. `began_at` is the line that was on show when they began to write, and
@@ -549,8 +554,40 @@ mod tests {
         }
     }
 
+    /// Issue #118: "The practice hand follows the same rule." Nothing is placed before the whole
+    /// speech has been read, and then the amount is what it was.
+    #[test]
+    fn a_speech_is_read_before_the_owner_acts() {
+        let mut hand = Played::bet_on_the_flop();
+        for _ in [BRAM, CALLA] {
+            hand.clicks(Press::Continue, 1);
+            hand.read();
+        }
+        hand.clicks(Press::Continue, 1);
+        let decision = hand.table().view().clone();
+        let first = "Dorn\u{2019}s line waits. Read it first, then choose.".to_owned();
+        for _ in 0..3 {
+            let (so_far, on_show) = (said(hand.talk()).len(), on_show_and_held(hand.talk()).0);
+            let on_show = on_show.map(str::to_owned);
+            assert!(hand.words().contains(&first) && hand.buttons_are_closed());
+            for control in ["fold", "call", "closed raise"] {
+                hand.click(control);
+                hand.next();
+                assert_eq!(hand.table().view(), &decision, "{control}");
+                assert_eq!(on_show_and_held(hand.talk()).0, on_show.as_deref());
+                assert_eq!(said(hand.talk()).len(), so_far, "{control}");
+                assert!(hand.words().contains(&first), "{control}");
+            }
+            hand.read();
+        }
+        assert!(!hand.words().contains(&first) && !hand.buttons_are_closed());
+        assert_eq!(hand.table().refusal, None);
+        hand.act(Action::Call);
+    }
+
     /// #61: a call in the frame of a reply leaves the held speech that the reply brings on show,
-    /// for it is not drawn yet.
+    /// for it is not drawn yet. Issue #118: "A line that arrives just as the owner presses a button
+    /// costs them nothing". Here the call does nothing, since a sentence waited when it came.
     #[test]
     fn a_reply_and_a_call_in_one_frame_leave_the_held_speech_on_show() {
         let mut hand = Played::bet_on_the_flop();
@@ -558,8 +595,9 @@ mod tests {
         assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, DORN_SAYS));
         hand.fill("reply", "Well folded.");
         hand.enter();
-        hand.act(Action::Call);
-        assert_eq!(hand.table().next(), Next::Continue, "the call is placed");
+        hand.click("call");
+        hand.next();
+        assert_eq!(hand.table().next(), Next::YourDecision, "nothing is placed");
         assert_eq!(said(hand.talk()), ["All of it, then.", "Well folded."]);
         assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
         // Dorn has been on show now, so the next answer takes his whole speech.
@@ -593,8 +631,10 @@ mod tests {
         assert_eq!(on_show_and_held(hand.talk()), (None, None));
         hand.clicks(Press::Continue, 1);
         assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
+        hand.read_everything();
         hand.act(Action::Call);
         hand.go_on();
+        hand.read_everything();
         hand.act(Action::Fold);
         let everything = [
             "All of it, then.",
@@ -618,6 +658,7 @@ mod tests {
         hand.clicks(Press::Continue, 1);
         hand.read();
         hand.clicks(Press::Continue, 2);
+        hand.read_everything();
         hand.act(Action::Fold);
         hand.go_on();
         assert!(!said(hand.talk()).is_empty(), "there is talk to forget");

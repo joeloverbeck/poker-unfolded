@@ -4,10 +4,10 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{Action, BetweenHands, Event, Moment, Seat, Seed};
+use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, Seed};
 use running_evening::{
-    Afterwards, Answer, Asks, Expression, Line, Question, Refused, Reply, RunningEvening, State,
-    To, Unsayable, WaitsFor,
+    Afterwards, Answer, Asks, Expression, Line, NotPlaced, Question, Refused, Reply,
+    RunningEvening, State, To, Unsayable, WaitsFor,
 };
 
 use crate::support::{
@@ -217,38 +217,61 @@ fn a_line_is_said_to_somebody_at_the_table() {
     }
 }
 
-/// "The owner goes on by button or Space, replies, or makes a legal action at their turn. A
-/// refused action leaves the line unread." D speaks and A decides.
+/// Issue #118: "While a line waits, fold, check, call, bet and raise are closed." "The evening itself
+/// refuses such a move". D speaks and A decides.
 #[test]
-fn a_legal_action_reads_the_line_and_a_refused_one_does_not() {
+fn a_line_is_read_before_the_owner_acts() {
+    let (mut evening, _, _) = d_speaks_and_you_decide();
+    assert_eq!(evening.waits_for(), WaitsFor::Reading);
+    let decision = evening.view().decision.expect("A decides").moment;
+    let shown = evening.view().clone();
+    let legal = [Action::Fold, Action::Call, Action::Raise { to: 4 }];
+    let illegal = [Action::Check, Action::Raise { to: 3 }];
+    for action in legal.into_iter().chain(illegal) {
+        let refused = evening.submit(decision, action);
+        assert_eq!(refused, Err(NotPlaced::LineWaits), "{action:?}");
+        assert_eq!(evening.unread().map(|it| it.number), Some(1), "{action:?}");
+        assert_eq!(evening.view(), &shown);
+    }
+    // A press that is no answer to this decision is judged for what it is.
+    let another = Moment {
+        position: 3,
+        ..decision
+    };
+    let late = Err(NotPlaced::ByTheGame(Refusal::NotThePendingDecision));
+    assert_eq!(evening.submit(another, Action::Call), late);
+
+    read_on(&mut evening);
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+    let illegal = evening.submit(decision, Action::Check);
+    assert!(matches!(illegal, Err(NotPlaced::ByTheGame(_))));
+    evening
+        .submit(decision, Action::Call)
+        .expect("a legal call");
+}
+
+/// Issue #118: "As soon as the line has been read, or answered with a reply, the buttons are open
+/// again". Words that the owner began before the line came do not answer it.
+#[test]
+fn a_reply_to_the_line_lets_the_owner_act() {
+    for (began_at, open) in [(Some(1), true), (Some(0), false), (None, false)] {
+        let (mut evening, _, _) = d_speaks_and_you_decide();
+        let decision = evening.view().decision.expect("A decides").moment;
+        evening.say("Well what?", began_at).expect("words");
+        let placed = evening.submit(decision, Action::Call);
+        assert_eq!(placed.is_ok(), open, "{began_at:?}");
+        assert_eq!(evening.unread().is_none(), open, "{began_at:?}");
+    }
+}
+
+/// Goes on to the owner's decision, with a line that D says as they call.
+fn d_speaks_and_you_decide() -> (RunningEvening, Scripted, Duration) {
     let mut evening = evening(Seat::D, 1);
     let mut seats = Scripted::new(4.0, calls);
     seats.says = |question| (question.seat == Seat::D).then(|| line(To::Table, "Well?"));
     let mut now = seconds(0.0);
     until(&mut evening, &mut seats, &mut now, waits_to_be_read);
-    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
-    let decision = evening.view().decision.expect("A decides").moment;
-    let shown = evening.view().clone();
-    for (when, action) in [
-        (decision, Action::Check),
-        (decision, Action::Raise { to: 3 }),
-        (
-            Moment {
-                position: 3,
-                ..decision
-            },
-            Action::Call,
-        ),
-    ] {
-        assert!(evening.submit(when, action).is_err());
-        assert_eq!(evening.unread().map(|it| it.number), Some(1), "{action:?}");
-        assert_eq!(evening.view(), &shown);
-    }
-    evening
-        .submit(decision, Action::Call)
-        .expect("a legal call");
-    assert_eq!(evening.unread(), None);
-    assert_eq!(evening.said().len(), 1);
+    (evening, seats, now)
 }
 
 /// Reading a line that is not on show does nothing, such as with a press that comes twice.

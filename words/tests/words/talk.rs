@@ -140,6 +140,13 @@ fn whoever_the_talk_waits_for_is_named() {
     assert!(words::line_waits("Calla").contains("Calla"));
 }
 
+/// Issue #118: the buttons are closed "and the reason names the speaker".
+#[test]
+fn whose_line_has_to_be_read_first_is_named() {
+    let first = "Dorn\u{2019}s line waits. Read it first, then choose.";
+    assert_eq!(words::read_first("Dorn"), first);
+}
+
 /// Issue #88: "Any other is refused with the reason".
 #[test]
 fn words_that_are_not_said_have_their_reason() {

@@ -2,8 +2,9 @@
 //! field has the keyboard.
 //!
 //! One fresh, unmodified press of Space reads the waiting line, as a click on Next does. It
-//! does so only while no field has the keyboard: not while a field is being typed in or
-//! composed, nor under Help or a pause. A press counts once. Holding the key, its repeats and a
+//! does so while no field has the keyboard, or the amount field does, which takes only digits. In a
+//! field for words it is a letter. It reads nothing while something is being composed, nor under
+//! Help or a pause. A press counts once. Holding the key, its repeats and a
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
 //!
@@ -263,6 +264,7 @@ fn space(
     mut talk: ResMut<Talk>,
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
+    for_words: Query<(), (With<EditableText>, Without<Amount>)>,
 ) {
     for Keyed {
         input,
@@ -284,9 +286,9 @@ fn space(
         if pressed {
             key.composing = false;
         }
-        let field = focus.get().is_some_and(|it| fields.contains(it));
+        let is_a_letter = focus.get().is_some_and(|it| for_words.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
-        let in_reach = !table.frozen() && !field && !composing;
+        let in_reach = !table.frozen() && !is_a_letter && !composing;
         let waits = in_reach && talk::waits(&table, &talk);
         if fresh && !made_up && !composed && !modified && waits {
             let seen = talk.seen();

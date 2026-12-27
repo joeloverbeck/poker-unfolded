@@ -396,6 +396,13 @@ impl Played {
         assert!(shown.is_none() || now != shown, "{shown:?} is still there");
     }
 
+    /// Reads whatever waits at the staged hand, as the owner does before they act.
+    pub fn read_everything(&mut self) {
+        while self.talk().waits() {
+            self.read();
+        }
+    }
+
     /// Clicks Continue, one a frame, until A decides or the hand is over.
     pub fn go_on(&mut self) {
         while self.table().next() == Next::Continue {
@@ -434,6 +441,19 @@ impl Played {
         controls
             .iter(world)
             .any(|(it, node, seen)| it.0 == name && seen.get() && node.size() != Vec2::ZERO)
+    }
+
+    /// Whether Fold, Check or Call, and Bet or Raise all have the look of a closed choice. Open ones
+    /// have a look of their own each: white, coral, and edged in coral.
+    pub fn buttons_are_closed(&mut self) -> bool {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &BackgroundColor, &BorderColor)>();
+        let actions = ["fold", "check", "call", "bet", "raise", "closed raise"];
+        let looks = controls.iter(world);
+        let looks = looks.filter(|(control, ..)| actions.contains(&control.0));
+        let looks: Vec<_> = looks.map(|(_, fill, line)| (*fill, *line)).collect();
+        assert_eq!(looks.len(), 3, "the owner decides");
+        looks.iter().all(|look| *look == looks[0])
     }
 
     /// Every line of words on show, wherever it stands.

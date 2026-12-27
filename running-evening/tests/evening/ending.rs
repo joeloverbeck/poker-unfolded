@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use poker_unfolded::{Account, Action, BetweenHands, Event, Refusal, Seat, Seed, StagedDeal, View};
-use running_evening::{Afterwards, Asks, Doing, Refused, Reply, RunningEvening, State, WaitsFor};
+use running_evening::{
+    Afterwards, Asks, Doing, NotPlaced, Refused, Reply, RunningEvening, State, WaitsFor,
+};
 
 use crate::support::{
     Scripted, YOU, act, all_in, calls, dealt, diagnostic_deal, evening, folds, is_free,
@@ -329,7 +331,7 @@ fn no_decision_is_left_once_the_evening_has_ended() {
     evening.end();
     assert_eq!(evening.waits_for(), WaitsFor::Nothing);
     let late = evening.submit(decision, Action::Call);
-    assert_eq!(late, Err(Refusal::EveningOver));
+    assert_eq!(late, Err(NotPlaced::ByTheGame(Refusal::EveningOver)));
     let everyone = [Seat::A, Seat::B, Seat::C, Seat::D];
     let expected = everyone.map(|seat| (seat, left_with(200)));
     let ending = evening.ending().expect("it has ended");

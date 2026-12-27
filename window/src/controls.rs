@@ -4,7 +4,8 @@
 //! The buttons stay where they are for the whole hand. At the owner's decision each one submits
 //! its action, a closed raise too. While someone else decides they show which action was placed,
 //! and a press on them still goes to the game, which refuses it. So a press that comes twice,
-//! late or out of turn is answered where the owner is looking.
+//! late or out of turn is answered where the owner is looking. While a line waits to be read all
+//! three are closed, and whose line it is stands above them. The amount can still be set.
 
 use bevy::prelude::*;
 use poker_unfolded::{Action, Choice, Choices, Event, Seat, Status};
@@ -21,13 +22,14 @@ use crate::paint::{
 };
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
+use crate::talk::{self, Talk};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
 pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 
-pub fn controls(parent: &mut Parent, table: &Table) {
+pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     if table.is_arriving() {
         arriving(parent, table);
         return;
@@ -38,9 +40,13 @@ pub fn controls(parent: &mut Parent, table: &Table) {
         to_the_sheet(parent, table);
         return;
     }
-    let (line, ink) = match &table.refusal {
+    let read_first = talk::read_first(table, talk);
+    // Nothing pressed at an earlier moment is placed, nor while a line waits.
+    let closed = looking_back || read_first.is_some();
+    let (line, ink) = match (read_first, &table.refusal) {
+        (Some(why), _) => (why, WHITE),
         // A refusal belongs to the live moment, and waits there.
-        Some(why) if !looking_back => (why.clone(), CORAL_WORDS),
+        (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
         _ => (situation(table), WHITE),
     };
     let bold = set(32.0, 700, ink);
@@ -59,6 +65,7 @@ pub fn controls(parent: &mut Parent, table: &Table) {
                 table,
                 choices,
                 decision: table.asked(decision.moment),
+                closed,
             };
             to_decide.draw(parent);
         }
@@ -411,6 +418,8 @@ struct ToDecide<'a> {
     table: &'a Table,
     choices: &'a Choices,
     decision: Asked,
+    /// Whether no action can be placed now, whatever the game would offer.
+    closed: bool,
 }
 
 impl ToDecide<'_> {
@@ -421,12 +430,12 @@ impl ToDecide<'_> {
         }
     }
 
-    /// At an earlier moment the buttons are drawn as they were, but in the look of a closed
-    /// one: nothing pressed there is placed.
+    /// While nothing can be placed the buttons say what they say otherwise, in the look of a closed
+    /// one.
     fn look(&self, look: Look) -> Look {
-        match self.table.looking_back() {
-            Some(_) => closed(),
-            None => look,
+        match self.closed {
+            true => closed(),
+            false => look,
         }
     }
 
@@ -494,6 +503,7 @@ impl ToDecide<'_> {
             note: set(28.0, 800, WHITE),
             glows: false,
         };
+        let open = self.look(open);
         let (name, title) = match wager {
             Wager::Bet => ("bet", "Bet"),
             Wager::Raise => ("raise", "Raise"),
