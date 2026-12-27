@@ -14,7 +14,7 @@ mod possibilities;
 mod text;
 
 pub use next_card::{Against, Footing, NextCard, NextCards};
-pub use possibilities::{Holding, Improvement, RivalHand, Unseen};
+pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{beaten_by, helps_everyone, improved_by};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.

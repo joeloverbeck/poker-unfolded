@@ -3,8 +3,8 @@
 //! possibility, never a statement about anyone's cards.
 
 use poker_unfolded::{
-    Action, AwardReason, BettingRound, Card, Category, HandName, Help, Holding, Improvement, Rank,
-    RivalHand, Seat, StagedDeal, Suit, Unseen,
+    Action, AwardReason, BettingRound, Card, Category, FirstDifference, HandName, Help, Holding,
+    Improvement, Rank, Reason, RivalHand, Seat, StagedDeal, Suit, Unseen,
 };
 
 use crate::key_hands::{PlayedHand, a_calls, a_holding, help_on, made, name};
@@ -21,12 +21,31 @@ fn both(one: Rank, other: Rank) -> Holding {
     Holding::Two(any(one), any(other))
 }
 
-/// The hand called `made`, which a rival has with any one of `holdings`.
+/// The hand called `made`, which a rival has with any one of `holdings` and which is not the
+/// member's own.
 fn rival(category: Category, ranks: &[Rank], holdings: &[Holding]) -> RivalHand {
-    RivalHand {
+    let reason = Reason {
         makes: name(category, ranks),
+        some_make_more: false,
+        first_difference: None,
+    };
+    RivalHand {
+        reason,
         holdings: holdings.to_vec(),
     }
+}
+
+/// The same, where some of the holdings make more than that.
+fn at_least(mut rival: RivalHand) -> RivalHand {
+    rival.reason.some_make_more = true;
+    rival
+}
+
+/// The same, where that is the member's made hand too, and one of `theirs` beats their `own` card.
+fn with_a_higher(theirs: &[Rank], own: Rank, mut rival: RivalHand) -> RivalHand {
+    let theirs = theirs.to_vec();
+    rival.reason.first_difference = Some(FirstDifference { own, theirs });
+    rival
 }
 
 /// The hand that any one of `cards` would make if it came next.
@@ -42,6 +61,7 @@ fn next(category: Category, ranks: &[Rank], everyone: bool, cards: &[Unseen]) ->
 /// could make two pair." The rest of both lists is author-derived from the same board by "High-hand
 /// order" in the rules. A♣ A♥ J♠ 9♦ 6♣ loses to three of a kind, to two pair, and to an ace with
 /// a side card above the nine. An ace with a nine ties, and so is not listed.
+/// With a king or a queen that is above A's jack, and with a ten above A's nine.
 /// The last of A's side cards is the six, so every rank between it and the ace that makes no
 /// pair is a higher side card.
 #[test]
@@ -54,11 +74,12 @@ fn on_the_flop_help_names_what_beats_and_what_improves_as_pair_of_aces() {
         rival(TwoPair, &[Ace, Jack], &[both(Ace, Jack)]),
         rival(TwoPair, &[Ace, Six], &[both(Ace, Six)]),
         rival(TwoPair, &[Jack, Six], &[both(Jack, Six)]),
-        rival(
-            OnePair,
-            &[Ace],
-            &[both(Ace, King), both(Ace, Queen), both(Ace, Ten)],
+        with_a_higher(
+            &[King, Queen],
+            Jack,
+            rival(OnePair, &[Ace], &[both(Ace, King), both(Ace, Queen)]),
         ),
+        with_a_higher(&[Ten], Nine, rival(OnePair, &[Ace], &[both(Ace, Ten)])),
     ];
     assert_eq!(made(&help).beaten_by.as_deref(), Some(&beaten_by[..]));
 
@@ -75,7 +96,7 @@ fn on_the_flop_help_names_what_beats_and_what_improves_as_pair_of_aces() {
 
 /// Key, "The hand as each member can see it": "Q and T in a rival's hand could now make a
 /// straight. A nine could still make two pair." The rest is author-derived as on the flop, now
-/// against A♣ A♥ K♦ J♠ 9♦.
+/// against A♣ A♥ K♦ J♠ 9♦: a queen beside the ace is above A's jack, and a ten above A's nine.
 #[test]
 fn on_the_turn_a_queen_with_a_ten_beats_a_and_a_nine_still_improves() {
     let help = help_on(&a_calls(key_deal()), Seat::A, BettingRound::Turn);
@@ -91,7 +112,8 @@ fn on_the_turn_a_queen_with_a_ten_beats_a_and_a_nine_still_improves() {
         rival(TwoPair, &[King, Jack], &[both(King, Jack)]),
         rival(TwoPair, &[King, Six], &[both(King, Six)]),
         rival(TwoPair, &[Jack, Six], &[both(Jack, Six)]),
-        rival(OnePair, &[Ace], &[both(Ace, Queen), both(Ace, Ten)]),
+        with_a_higher(&[Queen], Jack, rival(OnePair, &[Ace], &[both(Ace, Queen)])),
+        with_a_higher(&[Ten], Nine, rival(OnePair, &[Ace], &[both(Ace, Ten)])),
     ];
     assert_eq!(made(&help).beaten_by.as_deref(), Some(&beaten_by[..]));
 
@@ -121,7 +143,7 @@ fn on_the_river_a_six_beats_a_and_nothing_is_said_of_future_cards() {
         rival(FullHouse, &[Six, King], &[both(King, Six)]),
         rival(FullHouse, &[Six, Jack], &[both(Jack, Six)]),
         rival(Straight, &[Ace], &[both(Queen, Ten)]),
-        rival(ThreeOfAKind, &[Six], &[Holding::One(any(Six))]),
+        at_least(rival(ThreeOfAKind, &[Six], &[Holding::One(any(Six))])),
         rival(TwoPair, &[Ace, King], &[both(Ace, King)]),
         rival(TwoPair, &[Ace, Jack], &[both(Ace, Jack)]),
     ];
@@ -161,9 +183,10 @@ fn a_rivals_holding_is_named_by_suit_or_by_card_only_where_that_matters() {
         made(&help).beaten_by.clone().unwrap()
     };
 
-    // Two hearts beat a pair of kings, whichever they are.
+    // Two hearts beat a pair of kings, whichever they are, and the ace of hearts makes an
+    // ace-high flush.
     let expected = [
-        rival(Flush, &[King], &[Holding::Two(hearts, hearts)]),
+        at_least(rival(Flush, &[King], &[Holding::Two(hearts, hearts)])),
         rival(ThreeOfAKind, &[King], &[both(King, King)]),
         rival(ThreeOfAKind, &[Eight], &[both(Eight, Eight)]),
         rival(ThreeOfAKind, &[Three], &[both(Three, Three)]),
@@ -183,18 +206,23 @@ fn a_rivals_holding_is_named_by_suit_or_by_card_only_where_that_matters() {
 
     // With four hearts on the board one heart is enough, beside whatever other card.
     let with_a_pair = beaten_by("A♣ A♦", board, BettingRound::Turn);
-    let a_heart = rival(Flush, &[King], &[Holding::One(hearts)]);
+    let a_heart = at_least(rival(Flush, &[King], &[Holding::One(hearts)]));
     assert_eq!(with_a_pair[0], a_heart);
     let trips = with_a_pair
         .iter()
-        .filter(|r| r.makes.category == ThreeOfAKind);
+        .filter(|r| r.reason.makes.category == ThreeOfAKind);
     assert_eq!(trips.count(), 4);
 
-    // Against a flush with the nine, one heart is enough only above the nine.
+    // Against a flush with the nine, one heart is enough only above the nine. Below the ace the
+    // flush is king-high like A's own, unless the other card is the ace of hearts.
     let higher = cards::<4>("A♥ Q♥ J♥ T♥").map(|card| Holding::One(Unseen::Card(card)));
     let expected = [
         rival(Flush, &[Ace], &higher[..1]),
-        rival(Flush, &[King], &higher[1..]),
+        at_least(with_a_higher(
+            &[Queen, Jack, Ten],
+            Nine,
+            rival(Flush, &[King], &higher[1..]),
+        )),
     ];
     assert_eq!(beaten_by("9♥ 4♣", board, BettingRound::Turn), expected);
 }
@@ -313,7 +341,7 @@ fn a_holding_is_listed_exactly_when_it_would_win_the_showdown() {
                 let listed: Vec<&HandName> = beaten_by
                     .iter()
                     .filter(|rival| rival.holdings.iter().any(|h| held_by(*h, theirs)))
-                    .map(|rival| &rival.makes)
+                    .map(|rival| &rival.reason.makes)
                     .collect();
                 assert_eq!(!listed.is_empty(), c_wins, "{theirs:?} against {own}");
                 // The strongest group that names the holding says what it makes.

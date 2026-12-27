@@ -5,17 +5,18 @@
 //! `RivalHand` and `Improvement`, because the rules do not say. A danger is the glossary's: a
 //! next card that turns a lead into a tie or a loss, or a tie into a loss, against the same
 //! holding. That an example of a next card may name one card for others of its rank comes from
-//! the game's documentation of `NextCard`.
+//! the game's documentation of `NextCard`. Which ranks a made hand is called by, and that a card
+//! decides only between two made hands of one name, comes from `HandName` and `FirstDifference`.
 
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, Card, Choice, Evening, Footing, Help, Holding, MadeHand, NextCard, Part, Seat,
+    Action, Card, Choice, Evening, Footing, Help, Holding, MadeHand, NextCard, Part, Reason, Seat,
     StagedMember, StagedTable, Submission, Unseen,
 };
 
 use crate::chance::{Chance, every_card};
-use crate::rules::{category, strength};
+use crate::rules::{Strength, category, rank, strength};
 
 fn covers(unseen: Unseen, card: Card) -> bool {
     match unseen {
@@ -89,18 +90,18 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     unseen.retain(|card| !own.contains(card) && !board.contains(card));
 
     let beaten_by = made.beaten_by.as_ref().expect("somebody could still win");
-    for (place, one) in unseen.iter().enumerate() {
-        for other in &unseen[place + 1..] {
-            let holding = [*one, *other];
-            let theirs = strength(&[&holding, board].concat());
-            let listed = beaten_by.iter();
-            let listed = listed.filter(|r| r.holdings.iter().any(|h| names(*h, holding)));
-            let made: Vec<u32> = listed.map(|r| category(r.makes.category)).collect();
-            // The strongest comes first, and a holding can be named again below what it makes.
-            let expected = (theirs > mine).then_some(theirs.0);
-            assert_eq!(made.first().copied(), expected, "{holding:?} on {board:?}");
-            assert!(made.iter().all(|category| *category <= theirs.0));
-        }
+    let holdings = every_holding(&unseen, board);
+    for (holding, theirs) in &holdings {
+        let listed = beaten_by.iter();
+        let listed = listed.filter(|r| r.holdings.iter().any(|h| names(*h, *holding)));
+        let made: Vec<u32> = listed.map(|r| category(r.reason.makes.category)).collect();
+        // The strongest comes first, and a holding can be named again below what it makes.
+        let expected = (*theirs > mine).then_some(theirs.0);
+        assert_eq!(made.first().copied(), expected, "{holding:?} on {board:?}");
+        assert!(made.iter().all(|category| *category <= theirs.0));
+    }
+    for hand in beaten_by {
+        compare_reason(&hand.reason, &named(&hand.holdings, &holdings), &mine);
     }
 
     assert_eq!(made.improved_by.is_none(), board.len() == 5);
@@ -123,7 +124,65 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     assert_eq!(made.board_alone, board_alone);
 }
 
-fn footing(own: &crate::rules::Strength, theirs: &crate::rules::Strength) -> Footing {
+/// Every two of the unseen cards, and how strong they are with the board.
+fn every_holding(unseen: &[Card], board: &[Card]) -> Vec<([Card; 2], Strength)> {
+    let mut holdings = Vec::new();
+    for (place, one) in unseen.iter().enumerate() {
+        for other in &unseen[place + 1..] {
+            let holding = [*one, *other];
+            holdings.push((holding, strength(&[&holding, board].concat())));
+        }
+    }
+    holdings
+}
+
+/// What those of `every` make that help names.
+fn named(by: &[Holding], every: &[([Card; 2], Strength)]) -> Vec<Strength> {
+    let is_named = |holding| by.iter().any(|it| names(*it, holding));
+    let named = every.iter().filter(|(holding, _)| is_named(*holding));
+    named.map(|(_, strength)| strength.clone()).collect()
+}
+
+/// What a made hand is called: its category, and the ranks that match or else the highest.
+fn called((category, ranks): &Strength) -> (u32, Vec<u32>) {
+    // Two pair and a full house have two ranks that match, and every other name has one.
+    let named = if matches!(category, 2 | 6) { 2 } else { 1 };
+    (*category, ranks[..named].to_vec())
+}
+
+/// What help says that some holdings win with, against what each of them makes, `theirs`, beside
+/// `mine`: the least of them, whether any makes more, and the cards that decide.
+fn compare_reason(said: &Reason, theirs: &[Strength], mine: &Strength) {
+    let makes = &said.makes;
+    // Two made hands of one name have equally many ranks that decide.
+    let place = |other: &Strength| {
+        let mut places = 0..mine.1.len();
+        let same_name = called(other) == called(mine);
+        same_name.then(|| places.find(|place| mine.1[*place] != other.1[*place]))?
+    };
+    let least = theirs.iter().min().expect("a name stands for some holding");
+    let ranks: Vec<u32> = makes.ranks.iter().map(|it| rank(*it)).collect();
+    assert_eq!((category(makes.category), ranks), called(least));
+
+    let as_little = |it: &&Strength| called(it) == called(least) && place(it) == place(least);
+    let more = !theirs.iter().all(|it| as_little(&it));
+    assert_eq!(said.some_make_more, more, "{makes:?} beside {mine:?}");
+
+    let decides = place(least).map(|place| {
+        let there = theirs.iter().filter(as_little).map(|it| it.1[place]);
+        let mut there: Vec<u32> = there.collect();
+        there.sort_by(|one, other| other.cmp(one));
+        there.dedup();
+        (mine.1[place], there)
+    });
+    let said = said.first_difference.as_ref().map(|it| {
+        let theirs = it.theirs.iter().map(|it| rank(*it)).collect();
+        (rank(it.own), theirs)
+    });
+    assert_eq!(said, decides, "{makes:?} beside {mine:?}");
+}
+
+fn footing(own: &Strength, theirs: &Strength) -> Footing {
     match own.cmp(theirs) {
         std::cmp::Ordering::Greater => Footing::Lead,
         std::cmp::Ordering::Equal => Footing::Tie,
@@ -204,6 +263,26 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
                     }
                 }
             }
+        }
+    }
+    // An example named by rank speaks for every unseen card of that rank.
+    for example in examples.iter().filter(|it| !it.dangers.is_empty()) {
+        let cards: Vec<Card> = unseen
+            .iter()
+            .copied()
+            .filter(|c| covers(example.card, *c))
+            .collect();
+        let after = |card: &Card| strength(&[&own, board, &[*card]].concat());
+        let mine = after(&cards[0]);
+        assert!(cards.iter().all(|card| after(card) == mine));
+        let holdings = cards.iter().flat_map(|card| {
+            let others: Vec<Card> = unseen.iter().copied().filter(|it| it != card).collect();
+            every_holding(&others, &[board, &[*card]].concat())
+        });
+        let holdings: Vec<([Card; 2], Strength)> = holdings.collect();
+        for against in &example.dangers {
+            let theirs = named(&against.holdings, &holdings);
+            compare_reason(&against.reason, &theirs, &mine);
         }
     }
 }

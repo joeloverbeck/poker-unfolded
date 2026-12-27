@@ -5,12 +5,13 @@
 //! - who has the button and the blinds, who acts, what each action costs and which sizes are open;
 //! - the pots, their awards, what goes back, and which cards are shown;
 //! - what members buy or take away between hands, and when the evening ends;
-//! - which holdings beat a made hand, which next cards improve it, and which private cards play.
+//! - which holdings beat a made hand and what they beat it with, which next cards improve it, and
+//!   which private cards play.
 //!
 //! It leaves everything else to `tests/game/`. That includes the pots offered for a whole-stack
 //! call while somebody still has to act, the reasons for closed actions, refused submissions,
-//! what a view conceals, live deals, and a staged previous big blind. Of each entry in help's
-//! lists it compares the category alone.
+//! what a view conceals, live deals, and a staged previous big blind. Of each card that
+//! improves a made hand it compares the category alone.
 //!
 //! The reviewer of the first version of the game wrote it from `docs/rules/house-rules.md`. It
 //! was then arranged into these files without a change to its rulings. Where the rules are
