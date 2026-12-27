@@ -112,6 +112,11 @@ pub fn line_waits(name: &str) -> String {
     format!("{name} has said something.")
 }
 
+/// Why the owner cannot act yet, while the line of this member is still to be read.
+pub fn read_first(name: &str) -> String {
+    format!("{name}\u{2019}s line waits. Read it first, then choose.")
+}
+
 /// Why the owner's words were not said.
 pub fn not_said(why: Unsayable) -> String {
     match why {

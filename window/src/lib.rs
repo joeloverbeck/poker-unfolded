@@ -415,7 +415,7 @@ fn draw(
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
                 table_talk::panel(parent, &table, &talk);
-                controls::controls(parent, &table);
+                controls::controls(parent, &table, &talk);
                 talk::balloon(parent, &art, &table, &talk);
                 look_back::pill(parent, &table);
                 pause::pill(parent, &table);

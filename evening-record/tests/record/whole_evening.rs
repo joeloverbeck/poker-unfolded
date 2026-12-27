@@ -230,6 +230,8 @@ fn the_whole_evening_in_one_run() {
         (line.by, &line.words[..]),
         (CASIMIR, "I was only resting my eyes.")
     );
+    // Issue #118: a line that waits is read before I act.
+    it.does(|evening| evening.read(line.number));
 
     // "I fold and open Help. Help explains my cards, claims no share of the pot, and is the same
     // whatever the others hold. The others' next event waits until I close it." It is made from my

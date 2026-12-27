@@ -353,6 +353,13 @@ mod tests {
         hand
     }
 
+    /// The owner's decision at 88, once everything that was said has been read.
+    fn to_call() -> Played {
+        let mut hand = dorn_held();
+        hand.read_everything();
+        hand
+    }
+
     /// The owner's own actions so far, the last one first.
     fn your_actions(hand: &Played) -> Vec<Action> {
         let history = hand.table().live_view().history.iter().rev();
@@ -418,19 +425,29 @@ mod tests {
         }
     }
 
+    /// A sentence waits as the first call comes, so it does nothing. The second comes after the last
+    /// sentence has been read.
     #[test]
-    fn a_call_and_then_next_in_one_frame_both_count() {
+    fn a_call_and_next_in_one_frame_come_in_their_order() {
         let mut hand = dorn_held();
         hand.click("call");
         hand.click("next");
         hand.next();
-        assert_eq!(your_actions(&hand)[0], Action::Call);
+        assert_eq!(your_actions(&hand)[0], Action::Bet { to: 20 });
         assert_eq!(talk(&hand), (vec![BRAM], Some(DORN), None));
+
+        hand.read();
+        hand.read();
+        hand.click("next");
+        hand.click("call");
+        hand.next();
+        assert!(!hand.talk().waits());
+        assert_eq!(your_actions(&hand)[0], Action::Call);
     }
 
     #[test]
     fn a_double_click_on_call_calls_once() {
-        let mut hand = dorn_held();
+        let mut hand = to_call();
         hand.click("call");
         hand.click("call");
         hand.next();
@@ -449,7 +466,7 @@ mod tests {
     #[test]
     fn a_double_click_on_call_calls_once_when_it_is_let_go_later() {
         for frames in [1, 2] {
-            let mut hand = dorn_held();
+            let mut hand = to_call();
             hand.click("call");
             hand.button(Pressed);
             for _ in 0..frames {
@@ -616,6 +633,7 @@ mod tests {
     fn a_fresh_try_takes_no_click_from_the_last_one() {
         let mut hand = Played::bet_on_the_flop();
         hand.go_on();
+        hand.read_everything();
         hand.act(Action::Fold);
         hand.go_on();
         assert_eq!(hand.table().next(), Next::HandOver);
@@ -672,7 +690,7 @@ mod tests {
     }
 
     // Space comes once Dorn is on show, while the call that was made on Bram's line still waits.
-    // The call leaves Dorn on show, and Space reads one sentence.
+    // The call does nothing, since Dorn has to be read first, and Space reads one sentence.
     #[test]
     fn each_press_counts_for_what_was_on_show_when_it_came() {
         let mut hand = dorn_held();
@@ -682,9 +700,36 @@ mod tests {
         assert_eq!(talk(&hand).1, Some(DORN));
         hand.keys(" ");
         hand.next();
-        assert_eq!(your_actions(&hand)[0], Action::Call);
+        assert_eq!(your_actions(&hand)[0], Action::Bet { to: 20 });
         assert_eq!(talk(&hand).0, [BRAM, DORN]);
         assert!(hand.talk().waits());
+    }
+
+    /// Issue #118: "A press on a closed button [...] places nothing". It does so too when Space reads
+    /// the last sentence in the same frame, or before the button of the mouse is let go.
+    #[test]
+    fn a_press_on_a_closed_call_places_nothing_once_space_has_read() {
+        for let_go_later in [false, true] {
+            let mut hand = dorn_held();
+            (0..3).for_each(|_| hand.read());
+            hand.click("call");
+            if let_go_later {
+                hand.next();
+                hand.button(Pressed);
+                hand.next();
+            }
+            hand.keys(" ");
+            hand.next();
+            if let_go_later {
+                hand.button(Released);
+                hand.next();
+            }
+            assert!(!hand.talk().waits(), "Space reads the last sentence");
+            assert_eq!(your_actions(&hand)[0], Action::Bet { to: 20 });
+            hand.click("call");
+            hand.next();
+            assert_eq!(your_actions(&hand)[0], Action::Call);
+        }
     }
 
     #[test]

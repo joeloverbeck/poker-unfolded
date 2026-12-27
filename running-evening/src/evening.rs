@@ -123,7 +123,8 @@ pub enum WaitsFor {
     Reading,
     /// Something to say from this member, who may also say nothing.
     Words(Seat),
-    /// The owner's own decision, which only [`RunningEvening::submit`] answers.
+    /// The owner's own decision, which only [`RunningEvening::submit`] answers. A line that waits
+    /// is read first, and until then the evening waits for [`WaitsFor::Reading`].
     YourDecision,
     /// The hand is over and the owner has no chips. They buy in again or leave.
     YourBuyIn,
@@ -131,6 +132,21 @@ pub enum WaitsFor {
     Deal,
     /// The evening is over.
     Nothing,
+}
+
+/// Why an action of the owner's does not count. It changed nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotPlaced {
+    /// The line on show is still to be read. The owner reads it or replies to it, and then acts.
+    LineWaits,
+    /// The game does not allow it.
+    ByTheGame(Refusal),
+}
+
+impl From<Refusal> for NotPlaced {
+    fn from(refusal: Refusal) -> Self {
+        NotPlaced::ByTheGame(refusal)
+    }
 }
 
 impl RunningEvening {
@@ -229,7 +245,10 @@ impl RunningEvening {
         }
         match self.view.decision {
             Some(decision) if decision.seat == self.you && self.next_view().is_none() => {
-                return WaitsFor::YourDecision;
+                return match self.unread {
+                    Some(_) => WaitsFor::Reading,
+                    None => WaitsFor::YourDecision,
+                };
             }
             _ => {}
         }
@@ -749,10 +768,15 @@ impl RunningEvening {
     }
 
     /// The owner's action for the decision they were shown, which comes on show at once. The
-    /// game accepts it once, and a refusal changes nothing. Whoever acts has read the line on
-    /// show, and nobody looks for an answer to it any more.
-    pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
+    /// game accepts it once, and a refusal changes nothing. While a line waits to be read, the
+    /// decision that is open takes no action. Once the owner acts, nobody looks for something to
+    /// say any more.
+    pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, NotPlaced> {
         self.up_to_date()?;
+        let is_open = self.view.decision.is_some_and(|it| it.moment == decision);
+        if is_open && self.unread.is_some() {
+            return Err(NotPlaced::LineWaits);
+        }
         let cost = self.play(self.yours(decision, action))?;
         self.stop_talking();
         self.show_next();
@@ -1109,10 +1133,9 @@ impl RunningEvening {
         self.said.push(said);
     }
 
-    /// The owner goes on with the game, so the line on show is read and nobody else speaks. An
-    /// answer that has come and is still unseen is not lost by it.
+    /// The owner goes on with the game, so nobody else speaks. An answer that has come and is still
+    /// unseen is not lost by it.
     fn stop_talking(&mut self) {
-        self.unread = None;
         self.floor.closes();
         self.nobody_looks_for_words();
     }

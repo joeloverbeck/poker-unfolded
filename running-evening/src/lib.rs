@@ -14,9 +14,9 @@
 //! A member is asked a [`Question`] and gives one [`Answer`]. Whoever plays the members stands
 //! behind [`Seats`], and nothing here can tell what they are. The game judges every action alike.
 //!
-//! A [`Line`] can come with an answer. Play stops at it until the owner has read it, and whoever it
-//! is said to may answer it. How much is said before play goes on is decided here too. Words change
-//! nothing else, and nobody judges what they mean.
+//! A [`Line`] can come with an answer. Play stops at it until the owner has read it, also at their
+//! own decision, and whoever it is said to may answer it. How much is said before play goes on is
+//! decided here too. Words change nothing else, and nobody judges what they mean.
 //!
 //! Everybody at the table sees a [`Face`] on each member, which [`RunningEvening::face`] tells: the
 //! [`Expression`] that they chose for the line on show, or that they think or have dozed off. A
@@ -45,7 +45,7 @@ mod standing;
 mod talk;
 mod waking;
 
-pub use evening::{RunningEvening, WaitsFor};
+pub use evening::{NotPlaced, RunningEvening, WaitsFor};
 pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
 pub use noted::{CameBack, Concealed, Noted, Seen};

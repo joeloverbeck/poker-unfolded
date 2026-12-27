@@ -4,7 +4,8 @@
 //! The buttons stay where they are for the whole hand. At the owner's decision each one submits
 //! its action, a closed raise too. While someone else decides they show which action was placed,
 //! and a press on them still goes to the game, which refuses it. So a press that comes twice,
-//! late or out of turn is answered where the owner is looking.
+//! late or out of turn is answered where the owner is looking. While a line waits to be read all
+//! three are closed, and whose line it is stands above them. The amount can still be set.
 
 use bevy::prelude::*;
 use poker_unfolded::{Action, Choice, Choices, Event, Seat, Status};
@@ -21,13 +22,14 @@ use crate::paint::{
 };
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
+use crate::talk::{self, Talk};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
 pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 
-pub fn controls(parent: &mut Parent, table: &Table) {
+pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     if table.is_arriving() {
         arriving(parent, table);
         return;
@@ -38,9 +40,12 @@ pub fn controls(parent: &mut Parent, table: &Table) {
         to_the_sheet(parent, table);
         return;
     }
-    let (line, ink) = match &table.refusal {
+    let read_first = talk::read_first(table, talk);
+    let line_waits = read_first.is_some();
+    let (line, ink) = match (read_first, &table.refusal) {
+        (Some(why), _) => (why, WHITE),
         // A refusal belongs to the live moment, and waits there.
-        Some(why) if !looking_back => (why.clone(), CORAL_WORDS),
+        (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
         _ => (situation(table), WHITE),
     };
     let bold = set(32.0, 700, ink);
@@ -59,6 +64,7 @@ pub fn controls(parent: &mut Parent, table: &Table) {
                 table,
                 choices,
                 decision: table.asked(decision.moment),
+                line_waits,
             };
             to_decide.draw(parent);
         }
@@ -411,22 +417,33 @@ struct ToDecide<'a> {
     table: &'a Table,
     choices: &'a Choices,
     decision: Asked,
+    /// Whether a line is to be read first.
+    line_waits: bool,
 }
 
 impl ToDecide<'_> {
     fn act(&self, action: Action) -> Press {
-        Press::Act {
+        self.unless_a_line_waits(Press::Act {
             decision: self.decision,
             action,
+        })
+    }
+
+    /// A button that is drawn while a line waits does nothing, also if the line has been read by
+    /// the time that the press on it is looked at.
+    fn unless_a_line_waits(&self, press: Press) -> Press {
+        match self.line_waits {
+            true => Press::ReadFirst,
+            false => press,
         }
     }
 
-    /// At an earlier moment the buttons are drawn as they were, but in the look of a closed
-    /// one: nothing pressed there is placed.
+    /// While a line waits, and at an earlier moment, nothing pressed is placed. The buttons say what
+    /// they say otherwise, in the look of a closed one.
     fn look(&self, look: Look) -> Look {
-        match self.table.looking_back() {
-            Some(_) => closed(),
-            None => look,
+        match self.line_waits || self.table.looking_back().is_some() {
+            true => closed(),
+            false => look,
         }
     }
 
@@ -494,6 +511,7 @@ impl ToDecide<'_> {
             note: set(28.0, 800, WHITE),
             glows: false,
         };
+        let open = self.look(open);
         let (name, title) = match wager {
             Wager::Bet => ("bet", "Bet"),
             Wager::Raise => ("raise", "Raise"),
@@ -514,10 +532,10 @@ impl ToDecide<'_> {
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let press = Press::Wager {
+        let press = self.unless_a_line_waits(Press::Wager {
             decision: self.decision,
             wager,
-        };
+        });
         let press = pressed(name, press);
         button(
             parent,

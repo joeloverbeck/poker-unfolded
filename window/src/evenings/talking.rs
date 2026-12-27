@@ -59,11 +59,13 @@ impl Played {
         }
     }
 
-    /// Reads whatever is said on the way to the owner's next decision or the end of the hand.
+    /// Reads whatever is said on the way to the owner's next decision or the end of the hand, also
+    /// what came with that decision.
     fn listens_up_to_the_decision(&mut self) {
-        while self.table().choices().is_none() && !self.table().hand_is_over() {
+        while !self.table().hand_is_over() {
             match self.unread().is_some() {
                 true => self.read(),
+                false if self.table().choices().is_some() => return,
                 false => self.until_due(),
             }
         }
@@ -186,10 +188,11 @@ fn a_folded_and_an_all_in_member_keep_their_mark() {
     }
 }
 
-/// Issue #88: "The owner goes on by button or Space, replies, or makes a legal action at their
-/// turn. A refused action leaves the line unread."
+/// Issue #118: "The three buttons have the closed look that the table already has, and the reason
+/// names the speaker." A press "places nothing, reads nothing". The owner goes on by button or
+/// Space, or replies, and the buttons are open again.
 #[test]
-fn a_line_is_read_in_three_ways() {
+fn a_line_is_read_before_the_owner_acts() {
     let dorn: Says = |question| match (question.seat, question.asks) {
         (Seat::D, Asks::Decide(_)) => Some(line(To::Member(Seat::A), "Your turn, friend.")),
         _ => None,
@@ -207,10 +210,47 @@ fn a_line_is_read_in_three_ways() {
     };
     let is_read = |hand: &mut Played| !hand.on_show("balloon") && hand.talk_has(words);
 
+    let first = "Dorn\u{2019}s line waits. Read it first, then choose.";
+    let mut hand = at_your_turn();
+    hand.fill("amount", "40");
+    hand.next();
+    assert!(hand.says(first) && hand.buttons_are_closed());
+    let before = hand.table().view().clone();
+    for control in ["fold", "call", "raise"] {
+        hand.click(control);
+        hand.next();
+        assert_eq!(hand.table().view(), &before, "{control}");
+        assert!(hand.quotes(words) && hand.says(first), "{control}");
+        hand.can_all_be_read();
+    }
+    // An amount that cannot be placed changes nothing about that.
+    hand.fill("amount", "");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    assert!(hand.says(first) && !hand.says("Not placed"));
+    hand.fill("amount", "40");
+    hand.next();
+    hand.click("next");
+    hand.next();
+    assert!(is_read(&mut hand) && !hand.buttons_are_closed());
+    assert!(!hand.says(first) && !hand.says("Not placed"));
+    assert_eq!(hand.table().amount, "40", "what was set waits");
+    hand.click("raise");
+    hand.next();
+    let raised = hand.table().view().history.last().cloned();
+    assert!(matches!(
+        raised,
+        Some(Event::Acted {
+            action: Action::Raise { to: 40 },
+            ..
+        })
+    ));
+
     let mut hand = at_your_turn();
     hand.keys(" ");
     hand.next();
-    assert!(is_read(&mut hand) && hand.table().choices().is_some());
+    assert!(is_read(&mut hand) && !hand.buttons_are_closed());
 
     let mut hand = at_your_turn();
     hand.fill("reply", "Friend?");
@@ -219,19 +259,10 @@ fn a_line_is_read_in_three_ways() {
     hand.next();
     assert!(is_read(&mut hand) && hand.talk_has("Friend?"));
     assert_eq!(hand.typed_in("reply"), "");
-    assert!(hand.table().choices().is_some(), "words are only words");
+    assert!(!hand.buttons_are_closed(), "Dorn only looks for an answer");
     assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
     hand.can_all_be_read();
-
-    let mut hand = at_your_turn();
-    hand.fill("amount", "3");
-    hand.next();
-    hand.click("raise");
-    hand.next();
-    assert!(hand.says("Not placed"), "{:#?}", hand.words());
-    assert!(hand.quotes(words), "a refused action reads nothing");
     hand.act(Action::Call);
-    assert!(is_read(&mut hand));
 }
 
 /// Issue #88: "stays unread when the reply is sent. The typed text stays as it was until then."
@@ -439,9 +470,35 @@ fn a_line_is_read_sentence_by_sentence() {
     assert!(hand.talk_has(&STORY.join(" ")));
 }
 
-/// A reply or a legal move reads all of a line, as in the staged hand, and a refused one nothing.
+/// Issue #118: "No words about a waiting line or a refused press are left over." Bram looks for an
+/// answer to Dorn, so the buttons are open, and says it after a press that placed nothing.
 #[test]
-fn a_reply_or_a_move_reads_every_sentence() {
+fn a_new_line_takes_the_place_of_a_refused_press() {
+    let mut hand = who_say(|question| match (question.seat, question.asks) {
+        (Seat::D, Asks::Decide(_)) => Some(line(To::Member(Seat::B), "Well, Bram?")),
+        (Seat::B, Asks::Speak) => Some(line(To::Table, "Well what?")),
+        _ => None,
+    });
+    hand.listen();
+    hand.read();
+    assert!(!hand.buttons_are_closed());
+    hand.fill("amount", "3");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    assert!(hand.says("Not placed"));
+    hand.listen();
+    assert!(hand.buttons_are_closed() && !hand.says("Not placed"));
+    assert!(hand.says("Bram\u{2019}s line waits."));
+    hand.read();
+    assert!(!hand.buttons_are_closed() && !hand.says("Not placed"));
+    assert_eq!(hand.table().amount, "3");
+}
+
+/// A reply reads all of a line, as in the staged hand. A move reads none of it, and is closed until
+/// the last sentence has been read.
+#[test]
+fn a_reply_reads_every_sentence_and_a_move_none() {
     let whole = STORY.join(" ");
     let at_the_second = || {
         let mut hand = who_say(dorn_tells);
@@ -459,13 +516,49 @@ fn a_reply_or_a_move_reads_every_sentence() {
     assert!(!hand.on_show("balloon") && hand.talk_has(&whole));
 
     let mut hand = at_the_second();
-    hand.fill("amount", "3");
-    hand.next();
-    hand.click("raise");
-    hand.next();
-    hand.has_come_to(1);
-    hand.act(Action::Call);
+    for sentence in [1, 2] {
+        hand.click("call");
+        hand.next();
+        hand.has_come_to(sentence);
+        assert!(hand.buttons_are_closed());
+        hand.read();
+    }
     assert!(!hand.on_show("balloon") && hand.talk_has(&whole));
+    hand.act(Action::Call);
+}
+
+/// Issue #118: "With the keyboard in the amount field, Space reads the waiting sentence and the
+/// amount is unchanged. Enter there places nothing, whether or not a line waits."
+#[test]
+fn space_reads_while_an_amount_is_set() {
+    let mut hand = who_say(dorn_tells);
+    hand.listen();
+    let before = hand.table().view().clone();
+    hand.fill("amount", "40");
+    hand.next();
+    for sentence in [0, 1, 2] {
+        hand.has_come_to(sentence);
+        hand.enter();
+        hand.next();
+        hand.has_come_to(sentence);
+        hand.keys(" ");
+        hand.next();
+        assert_eq!(hand.has_the_keyboard(), Some("amount"));
+        assert_eq!(hand.typed_in("amount"), "40");
+    }
+    assert!(!hand.on_show("balloon") && hand.talk_has(&STORY.join(" ")));
+    hand.enter();
+    hand.next();
+    assert_eq!(hand.table().view(), &before, "nothing is placed");
+
+    // In the reply it is a letter.
+    let mut hand = who_say(dorn_tells);
+    hand.listen();
+    hand.fill("reply", "Go");
+    hand.next();
+    hand.keys(" on");
+    hand.next();
+    hand.has_come_to(0);
 }
 
 /// Help, a pause and a look back leave the owner at the sentence they had come to.
