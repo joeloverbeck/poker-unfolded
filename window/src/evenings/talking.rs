@@ -873,6 +873,16 @@ fn goodbyes_stay_open_until_talk_ends_or_deal() {
         )
     };
 
+    let say_safe_home = |hand: &mut Played| {
+        hand.fill("reply", "Safe home, Dorn.");
+        hand.next();
+        hand.enter();
+        hand.next();
+        while !hand.says("Dorn is thinking of an answer\u{2026}") {
+            hand.until_due();
+        }
+    };
+
     // Case 1: Dorn shows as going home, answers the owner's goodbye, receives Calla's, and then
     // leaves once talk ends.
     let mut hand = going_home_dorn();
@@ -880,13 +890,7 @@ fn goodbyes_stay_open_until_talk_ends_or_deal() {
     hand.later(SECOND);
     assert!(hand.says("going home") && hand.says("GOING HOME"));
     hand.can_all_be_read();
-    hand.fill("reply", "Safe home, Dorn.");
-    hand.next();
-    hand.enter();
-    hand.next();
-    while !hand.says("Dorn is thinking of an answer\u{2026}") {
-        hand.until_due();
-    }
+    say_safe_home(&mut hand);
     hand.listen();
     assert!(hand.quotes("Good night, everyone."));
     hand.read();
@@ -906,13 +910,7 @@ fn goodbyes_stay_open_until_talk_ends_or_deal() {
     let mut hand = going_home_dorn();
     hand.goes_to_the_sheet();
     hand.later(SECOND);
-    hand.fill("reply", "Safe home, Dorn.");
-    hand.next();
-    hand.enter();
-    hand.next();
-    while !hand.says("Dorn is thinking of an answer\u{2026}") {
-        hand.until_due();
-    }
+    say_safe_home(&mut hand);
     assert!(hand.says("everyone is ready"));
     hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 2);
@@ -944,6 +942,47 @@ fn goodbyes_stay_open_until_talk_ends_or_deal() {
     }
     assert!(hand.says("THE EVENING IS OVER"));
     assert!(hand.talk_has("Good night."));
+    hand.can_all_be_read();
+
+    // Case 4: If the owner pressed Deal while the last staying member at zero still decided, and
+    // they choose to go home with a farewell line, Deal closes to "Everybody else is going home."
+    let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
+    let leaves_at_zero: Sends = |question, _| match question.asks {
+        Asks::BuyInOrLeave { .. } => vec![(
+            4 * SECOND,
+            Reply::BetweenHands(poker_unfolded::BetweenHands::Leave),
+        )],
+        _ => vec![(SECOND, reply(question, most))],
+    };
+    let farewell: Says = |question| match (question.seat, question.asks) {
+        (Seat::D, Asks::BuyInOrLeave { .. }) => {
+            Some(line(To::Table, "That\u{2019}s me done, good night."))
+        }
+        _ => None,
+    };
+    let mut hand = first_dealt(
+        deal,
+        Answers::of(leaves_at_zero, |view| {
+            (view.seat != Seat::D).then_some(Afterwards::Leave)
+        })
+        .who_say(farewell),
+    );
+    hand.play_to_the_end(most);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.presses(Press::Deal { after: 1 });
+    assert!(hand.says("Hand 2 is next"));
+    hand.listen();
+    assert!(hand.quotes("That\u{2019}s me done, good night."));
+    assert!(!hand.says("Hand 2 is next"));
+    assert!(hand.says("Everybody else is going home."));
+    hand.can_all_be_read();
+    hand.later(crate::JUST_NOW);
+    hand.read();
+    while !hand.table().has_ended() {
+        hand.until_due();
+    }
+    assert!(hand.says("THE EVENING IS OVER"));
+    assert!(hand.talk_has("That\u{2019}s me done, good night."));
     hand.can_all_be_read();
 }
 

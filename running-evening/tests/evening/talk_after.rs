@@ -808,28 +808,17 @@ fn a_member_going_home_cannot_stay_or_top_up_in_a_goodbye() {
             expression: Expression::Sincere,
         })
     };
-    let mut evening = dealt(won_by(Seat::B));
-    let mut seats = Scripted::new(4.0, calls);
-    seats.says = says;
-    seats.means = |view| {
-        if view.seat != Seat::D {
-            return None;
-        }
-        // Says Leave during the hand, then tries to say TopUp during the goodbye.
-        match view.settlement {
-            None => Some(Afterwards::Leave),
-            Some(_) => Some(Afterwards::TopUp),
-        }
-    };
-    let mut now = seconds(0.0);
-    while !evening.between_hands() {
-        until(&mut evening, &mut seats, &mut now, |evening, _| {
-            evening.between_hands() || evening.waits_for() == WaitsFor::YourDecision
+    let (mut evening, mut seats, mut now) =
+        after_a_hand_who_mean(won_by(Seat::B), calls, says, |view| {
+            if view.seat != Seat::D {
+                return None;
+            }
+            // Says Leave during the hand, then tries to say TopUp during the goodbye.
+            match view.settlement {
+                None => Some(Afterwards::Leave),
+                Some(_) => Some(Afterwards::TopUp),
+            }
         });
-        if evening.waits_for() == WaitsFor::YourDecision {
-            act(&mut evening, calls);
-        }
-    }
     assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
     let (_, _) = goes_on(&mut evening, &mut seats, &mut now);
     let dorn = &evening.standings()[&Seat::D];
@@ -838,4 +827,80 @@ fn a_member_going_home_cannot_stay_or_top_up_in_a_goodbye() {
         (198, Some(198), Doing::Left { after_hand: 1 })
     );
     assert!(!evening.view().members.contains_key(&Seat::D));
+}
+
+/// Issue #117: if the owner pressed Deal while the last staying member was at zero, and that
+/// member chooses to leave with a farewell line, the waiting deal clears at once so the owner can
+/// still say goodbye and hear an answer before the evening ends by itself.
+#[test]
+fn a_waiting_deal_clears_when_the_last_member_at_zero_leaves() {
+    let says: Says = |question| match (question.seat, question.asks) {
+        (Seat::D, Asks::BuyInOrLeave { .. }) => Some(Line {
+            to: To::Table,
+            words: "That\u{2019}s me done, good night.".to_owned(),
+            expression: Expression::Sincere,
+        }),
+        (Seat::D, Asks::Speak) => Some(Line {
+            to: To::Member(Seat::A),
+            words: "See you next week.".to_owned(),
+            expression: Expression::AtEase,
+        }),
+        _ => None,
+    };
+    let mut evening = dealt(won_by(Seat::A));
+    let mut seats = Scripted::new(4.0, |view| match (view.seat, &view.choices) {
+        (_, Some(_)) => all_in(view),
+        (_, None) => Reply::BetweenHands(BetweenHands::Leave),
+    });
+    seats.says = says;
+    seats.means = |view| (view.seat != Seat::D).then_some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    while !evening.between_hands() {
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.between_hands() || evening.waits_for() == WaitsFor::YourDecision
+        });
+        if evening.waits_for() == WaitsFor::YourDecision {
+            act(&mut evening, all_in);
+        }
+    }
+    // B and C are going home; D is at zero and still deciding. Owner presses Deal.
+    assert!(evening.deal(1, Seed::recorded(9)));
+    assert!(evening.deal_waits());
+    assert!(!evening.view().members.contains_key(&Seat::B));
+    assert!(!evening.view().members.contains_key(&Seat::C));
+
+    // D chooses Leave with a farewell line. Deal stops waiting and D stays for goodbyes.
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    let farewell = evening.unread().expect("Dorn's farewell").clone();
+    assert_eq!(farewell.words, "That\u{2019}s me done, good night.");
+    assert!(!evening.deal_waits());
+    assert!(evening.nobody_else_stays());
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+
+    // Owner replies to Dorn's farewell without needing to take back the deal, and Dorn answers.
+    evening
+        .say("Good night, Dorn.", Some(farewell.number))
+        .expect("words");
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    let reply = evening.unread().expect("Dorn answers goodbye").clone();
+    assert_eq!(
+        (reply.by, &reply.words[..]),
+        (Seat::D, "See you next week.")
+    );
+    assert!(evening.read(reply.number));
+
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.ending().is_some()
+    });
+    assert!(evening.ending().is_some());
+    assert!(
+        evening
+            .said()
+            .iter()
+            .any(|it| it.words == "See you next week.")
+    );
 }

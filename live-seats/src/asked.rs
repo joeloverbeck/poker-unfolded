@@ -135,7 +135,7 @@ pub fn question(question: &Question, untold: &Untold, names: &BTreeMap<Seat, Str
         }
     }
     text += &the_table(question);
-    text += &asks(question);
+    text += &asks(question, &untold.said);
     text
 }
 
@@ -299,7 +299,7 @@ fn the_table(question: &Question) -> String {
 }
 
 /// What is asked, and what may be answered.
-fn asks(question: &Question) -> String {
+fn asks(question: &Question, said: &[Said]) -> String {
     let (view, number) = (&question.view, question.number);
     let mut text = "\nWHAT YOU ARE ASKED\n".to_owned();
     match question.asks {
@@ -342,8 +342,7 @@ fn asks(question: &Question) -> String {
             );
         }
         Asks::Speak => {
-            let to_you = question
-                .said
+            let to_you = said
                 .iter()
                 .any(|it| it.to.includes(view.seat) && it.by != view.seat);
             text += match to_you {

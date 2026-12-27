@@ -35,13 +35,18 @@ impl To {
         }
     }
 
+    /// The seats this line is said to, in order. Empty when said to the table.
+    pub fn seats(&self) -> &[Seat] {
+        match self {
+            To::Table => &[],
+            To::Member(one) => std::slice::from_ref(one),
+            To::Members(several) => several,
+        }
+    }
+
     /// Whether this line is said to `seat`.
     pub fn includes(&self, seat: Seat) -> bool {
-        match self {
-            To::Table => false,
-            To::Member(one) => *one == seat,
-            To::Members(several) => several.contains(&seat),
-        }
+        self.seats().contains(&seat)
     }
 }
 
@@ -266,44 +271,70 @@ const OPENS: [char; 9] = [
 const CLOSES: [char; 7] = ['"', '\'', '\u{201d}', '\u{2019}', '\u{bb}', ')', ']'];
 
 /// The members whom the words address, as whole words in capitals or not, in the order of their
-/// names. Anyone called out (set apart by a comma or alone at the start or end of a sentence)
-/// comes before anyone who is only mentioned; if nobody is called out, everyone mentioned counts.
+/// names. Anyone called out (set apart by a comma or alone at the start or end of a sentence,
+/// including names joined by "and" or "&") comes before anyone who is only mentioned; if nobody is
+/// called out, everyone mentioned counts.
 pub(crate) fn named<'a>(words: &str, members: impl Iterator<Item = (Seat, &'a str)>) -> Vec<Seat> {
     let words = words.to_lowercase();
-    let mut called = Vec::new();
-    let mut mentioned = Vec::new();
+    let mut hits = Vec::new();
     for (seat, name) in members {
         let name = name.to_lowercase();
         if name.is_empty() {
             continue;
         }
-        let mut first_called = None;
-        let mut first_mentioned = None;
-        for (at, _) in words.match_indices(&name) {
-            let (before, after) = (&words[..at], &words[at + name.len()..]);
+        for (start, _) in words.match_indices(&name) {
+            let end = start + name.len();
+            let (before, after) = (&words[..start], &words[end..]);
             let goes_on = |letter: Option<char>| letter.is_some_and(char::is_alphanumeric);
             if goes_on(before.chars().next_back()) || goes_on(after.chars().next()) {
                 continue;
             }
-            if sets_apart_before(before) && sets_apart_after(after) {
-                first_called.get_or_insert(at);
-                break;
-            }
-            first_mentioned.get_or_insert(at);
-        }
-        if let Some(at) = first_called {
-            called.push((at, seat));
-        } else if let Some(at) = first_mentioned {
-            mentioned.push((at, seat));
+            hits.push((start, end, seat));
         }
     }
-    let mut chosen = if !called.is_empty() {
-        called
-    } else {
-        mentioned
-    };
-    chosen.sort_by_key(|&(at, seat)| (at, seat));
-    chosen.into_iter().map(|(_, seat)| seat).collect()
+    hits.sort_by_key(|&(start, _, seat)| (start, seat));
+
+    let mut is_called = vec![false; hits.len()];
+    for (index, &(start, end, _)) in hits.iter().enumerate() {
+        if sets_apart_before(&words[..start]) && sets_apart_after(&words[end..]) {
+            is_called[index] = true;
+        }
+    }
+    // Conjoined vocatives such as "Lucian and Casimir, ..." or "..., Lucian and Casimir."
+    let mut start_idx = 0;
+    while start_idx < hits.len() {
+        let mut end_idx = start_idx;
+        while end_idx + 1 < hits.len() {
+            let prev_end = hits[end_idx].1;
+            let next_start = hits[end_idx + 1].0;
+            if prev_end <= next_start && is_conjunction(&words[prev_end..next_start]) {
+                end_idx += 1;
+            } else {
+                break;
+            }
+        }
+        if end_idx > start_idx && sets_apart_before(&words[..hits[start_idx].0]) {
+            let last =
+                (start_idx + 1..=end_idx).rfind(|&index| sets_apart_after(&words[hits[index].1..]));
+            if let Some(last) = last {
+                is_called[start_idx..=last].fill(true);
+            }
+        }
+        start_idx = end_idx + 1;
+    }
+
+    let any_called = is_called.iter().any(|&called| called);
+    let mut chosen = Vec::new();
+    for (&(_, _, seat), &called) in hits.iter().zip(&is_called) {
+        if (!any_called || called) && !chosen.contains(&seat) {
+            chosen.push(seat);
+        }
+    }
+    chosen
+}
+
+fn is_conjunction(between: &str) -> bool {
+    matches!(between.trim(), "and" | "&" | ", and" | ", &")
 }
 
 /// Whether what precedes a name ends a sentence or sets the name apart on its left.
@@ -313,19 +344,17 @@ fn sets_apart_before(raw_before: &str) -> bool {
         return true;
     }
     let without_closes = before.trim_end_matches(CLOSES);
-    if without_closes.ends_with(['.', '!', '?', '\u{2026}']) {
-        return true;
-    }
-    before.ends_with([',', ';', ':', '\u{2014}', '\u{2013}'])
-        || (raw_before
+    without_closes.ends_with([
+        '.', '!', '?', '\u{2026}', ',', ';', ':', '\u{2014}', '\u{2013}',
+    ]) || (raw_before
+        .chars()
+        .next_back()
+        .is_some_and(char::is_whitespace)
+        && without_closes.ends_with('-')
+        && without_closes[..without_closes.len() - 1]
             .chars()
             .next_back()
-            .is_some_and(char::is_whitespace)
-            && before.ends_with('-')
-            && before[..before.len() - 1]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_whitespace))
+            .is_some_and(char::is_whitespace))
 }
 
 /// Whether what follows a name ends a sentence or sets the name apart on its right.

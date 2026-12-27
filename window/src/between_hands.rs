@@ -474,13 +474,9 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
     let after = view.moment.hand;
     let sleeps = |seat| table.dozing(seat).is_some() || table.comes_back(seat);
     let standings = evening.standings();
-    let mut others = standings.iter().filter(|(seat, _)| **seat != YOU);
-    let wait = others.clone().filter(|(seat, it)| {
-        matches!(it.doing, Doing::AtZero(_))
-            || (sleeps(**seat) && !matches!(it.doing, Doing::GoingHome | Doing::Left { .. }))
-    });
-    let everyone_going =
-        others.all(|(_, it)| matches!(it.doing, Doing::GoingHome | Doing::Left { .. }));
+    let others = standings.iter().filter(|(seat, _)| **seat != YOU);
+    let wait = others.filter(|(seat, it)| matches!(it.doing, Doing::AtZero(_)) || sleeps(**seat));
+    let everyone_going = evening.nobody_else_stays();
     let has_to_wake = wait.clone().any(|(seat, _)| sleeps(*seat));
     let wait: Vec<String> = wait.map(|(_, it)| it.name.clone()).collect();
     let chips = view.members[&YOU].stack;

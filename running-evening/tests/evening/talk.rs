@@ -675,6 +675,8 @@ fn whoever_is_called_out_is_asked_before_whoever_is_only_mentioned() {
         ),
         ("No, Calla frightens me, Bram.", Seat::B),
         ("Calla\u{2019}s stare! Bram, save me.", Seat::B),
+        ("\u{201c}Calla frightens me,\u{201d} Bram!", Seat::B),
+        ("Good play, Bram, and Calla frightens me.", Seat::B),
     ];
     for (words, called) in cases {
         let (mut evening, mut seats, mut now) = after_two_lines();
@@ -701,7 +703,7 @@ fn whoever_is_called_out_is_asked_before_whoever_is_only_mentioned() {
 /// asked in the order of their names, within the lines that an exchange allows."
 #[test]
 fn several_named_members_are_asked_in_order_within_the_exchange() {
-    let cases: [(&str, &[Seat], &[Seat]); 5] = [
+    let cases: [(&str, &[Seat], &[Seat]); 9] = [
         (
             "Dorn, Bram, what do you think?",
             &[Seat::D, Seat::B],
@@ -709,6 +711,26 @@ fn several_named_members_are_asked_in_order_within_the_exchange() {
         ),
         (
             "Dorn, Bram, Calla frightens me.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Calla frightens me, Dorn and Bram.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Dorn and Bram, Calla frightens me.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Calla frightens me, Dorn and Bram, and Calla smiles.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Dorn and Bram frighten me.",
             &[Seat::D, Seat::B],
             &[Seat::D, Seat::B],
         ),
@@ -729,6 +751,24 @@ fn several_named_members_are_asked_in_order_within_the_exchange() {
             &[Seat::D, Seat::B],
         ),
     ];
+    let drain_asked =
+        |evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration, before: usize| {
+            loop {
+                evening.pass(*now, seats);
+                if evening.unread().is_some() {
+                    read_on(evening);
+                } else if evening.looks_for_words().is_none() {
+                    break;
+                } else {
+                    *now += seconds(1.0);
+                }
+            }
+            seats.asked[before..]
+                .iter()
+                .filter(|it| it.asks == Asks::Speak)
+                .map(|it| it.seat)
+                .collect::<Vec<_>>()
+        };
     for (words, addressed, expected) in cases {
         let (mut evening, mut seats, mut now) = after_two_lines();
         let before = seats.asked.len();
@@ -736,22 +776,11 @@ fn several_named_members_are_asked_in_order_within_the_exchange() {
         assert_eq!(evening.say(words, Some(2)), Ok(()));
         let said = evening.said().last().expect("what the owner said");
         assert_eq!(said.to, To::Members(addressed.to_vec()), "{words}");
-        loop {
-            evening.pass(now, &mut seats);
-            if evening.unread().is_some() {
-                read_on(&mut evening);
-            } else if evening.looks_for_words().is_none() {
-                break;
-            } else {
-                now += seconds(1.0);
-            }
-        }
-        let asked: Vec<Seat> = seats.asked[before..]
-            .iter()
-            .filter(|it| it.asks == Asks::Speak)
-            .map(|it| it.seat)
-            .collect();
-        assert_eq!(asked, expected, "{words}");
+        assert_eq!(
+            drain_asked(&mut evening, &mut seats, &mut now, before),
+            expected,
+            "{words}"
+        );
     }
 
     // If the first stays silent, the third still gets their chance within the two-line limit.
@@ -763,22 +792,10 @@ fn several_named_members_are_asked_in_order_within_the_exchange() {
         evening.say("Dorn, Bram, Calla, what did you have?", Some(2)),
         Ok(())
     );
-    loop {
-        evening.pass(now, &mut seats);
-        if evening.unread().is_some() {
-            read_on(&mut evening);
-        } else if evening.looks_for_words().is_none() {
-            break;
-        } else {
-            now += seconds(1.0);
-        }
-    }
-    let asked: Vec<Seat> = seats.asked[before..]
-        .iter()
-        .filter(|it| it.asks == Asks::Speak)
-        .map(|it| it.seat)
-        .collect();
-    assert_eq!(asked, [Seat::D, Seat::B, Seat::C]);
+    assert_eq!(
+        drain_asked(&mut evening, &mut seats, &mut now, before),
+        [Seat::D, Seat::B, Seat::C]
+    );
 }
 
 /// "A reply of the owner's begins a new exchange". The exchange that D began has had its two more

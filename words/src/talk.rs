@@ -1,7 +1,7 @@
 //! The talk of an evening: how a line was said, whom it waits for, and why words were not said.
 
 use poker_unfolded::Seat;
-use running_evening::{Expression, LONGEST_LINE, Said, To, Unsayable};
+use running_evening::{Expression, LONGEST_LINE, Said, Unsayable};
 
 use super::all_of;
 
@@ -15,11 +15,9 @@ pub fn manner(said: &Said, reader: Seat, name_of: impl Fn(Seat) -> String) -> St
             name_of(seat)
         }
     };
-    let to = match &said.to {
-        To::Table => None,
-        To::Member(seat) => Some(format!("to {}", person(*seat))),
-        To::Members(seats) if seats.is_empty() => None,
-        To::Members(seats) => {
+    let to = match said.to.seats() {
+        [] => None,
+        seats => {
             let names: Vec<String> = seats.iter().copied().map(person).collect();
             Some(format!("to {}", all_of(&names)))
         }

@@ -913,3 +913,59 @@ fn a_fresh_session_member_still_answers_goodbyes_before_leaving() {
     assert_eq!(seats.last().session, 2);
     assert_eq!(seats.refused, []);
 }
+
+/// A going-home member whose session ends while another line is unread (or before settlement has
+/// finished standing) does not report `comes_back`, stays at ease rather than `Thinking`, and is
+/// not picked as the silent fallback of `say`.
+#[test]
+fn a_going_home_member_whose_session_ends_never_looks_like_coming_back() {
+    // Trigger 1: going-home member's session ends while another member's line is unread.
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    seats.means = |view| (view.seat == Seat::D).then_some(Afterwards::Leave);
+    seats.says = |question| {
+        (question.seat == Seat::B && question.asks == Asks::Speak).then(|| Line {
+            to: To::Table,
+            words: "Good hand.".to_owned(),
+            expression: Expression::AtEase,
+        })
+    };
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    seats.ends(Seat::D, 1, now);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.dozing(Seat::D), None);
+    assert!(!evening.comes_back(Seat::D));
+    assert_eq!(evening.face(Seat::D), Some(Face::AT_EASE));
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    // Saying a line without a name while unread is cleared must not select the ended seat.
+    let unread = evening.unread().unwrap().number;
+    assert!(evening.read(unread));
+    evening.say("Well played.", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert!(!evening.view().members.contains_key(&Seat::D));
+
+    // Trigger 2: member meant Leave during the hand, session ends before showdown, and hand
+    // settles (during the 2-second settlement window before `stood`).
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, folds);
+    seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    // Calla has already folded with Afterwards::Leave; end her session before the owner folds.
+    seats.ends(Seat::C, 1, now);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.dozing(Seat::C), Some(Dozing::SessionEnded));
+    act(&mut evening, folds);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().settlement.is_some()
+    });
+    assert!(!evening.between_hands());
+    assert_eq!(evening.dozing(Seat::C), None);
+    assert!(!evening.comes_back(Seat::C));
+    assert_eq!(evening.face(Seat::C), Some(Face::AT_EASE));
+}

@@ -307,4 +307,9 @@ fn a_held_evening_lets_nobody_leave() {
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         !evening.view().members.contains_key(&Seat::C)
     });
+    assert_eq!(evening.choose(1, BetweenHands::Leave), Ok(199));
+    assert_eq!(
+        evening.choose(1, BetweenHands::Leave),
+        Err(poker_unfolded::Refusal::EveningOver)
+    );
 }
