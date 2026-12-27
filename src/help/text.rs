@@ -336,7 +336,9 @@ impl MadeHand {
                     f,
                     "A rival could have cards that beat it. Nobody has shown any, so these are possibilities:"
                 )?;
-                for same_category in hands.chunk_by(|a, b| a.makes.category == b.makes.category) {
+                for same_category in
+                    hands.chunk_by(|a, b| a.reason.makes.category == b.reason.makes.category)
+                {
                     writeln!(f, "- {}", rival_hands(same_category, name.category))?;
                 }
             }
@@ -446,7 +448,8 @@ fn improvement(better: &Improvement, now: &BestFive) -> String {
 
 /// The holdings that make one category. Those that share their first card are told together.
 fn rival_hands(hands: &[RivalHand], own: Category) -> String {
-    let made = hands[0].makes.category;
+    let first_made = &hands[0].reason.makes;
+    let made = first_made.category;
     let holdings: Vec<&Holding> = hands.iter().flat_map(|hand| &hand.holdings).collect();
     let first = |holding: &Holding| match holding {
         Holding::Two(one, other) if one != other => Some(*one),
@@ -468,10 +471,12 @@ fn rival_hands(hands: &[RivalHand], own: Category) -> String {
         .collect();
 
     let enough_alone = holdings.iter().any(|h| matches!(h, Holding::One(_)));
-    let mut label = match hands {
-        [only] => called(&only.makes),
-        _ if enough_alone && category_is_one_thing(made) => a(category(made)),
-        _ => category(made).to_owned(),
+    let mut label = if hands.iter().all(|hand| hand.reason.makes == *first_made) {
+        called(first_made)
+    } else if enough_alone && category_is_one_thing(made) {
+        a(category(made))
+    } else {
+        category(made).to_owned()
     };
     if enough_alone {
         label = format!("at least {label}");

@@ -8,8 +8,8 @@
 //! among equivalent examples."
 
 use poker_unfolded::{
-    Against, BettingRound, Card, Category, Footing, Help, Holding, NextCard, NextCards, Rank, Seat,
-    Unseen,
+    Against, BettingRound, Card, Category, FirstDifference, Footing, Help, Holding, NextCard,
+    NextCards, Rank, Seat, Unseen,
 };
 
 use crate::key_hands::{a_calls, a_folds, a_holding, help_on, key_deals, made, name};
@@ -90,9 +90,9 @@ fn on_the_turn_a_six_gives_two_pair_yet_loses_to_six_five_and_ties_ace_seven() {
     assert_eq!(six.dropped_out, cards::<1>("9♦"));
 
     let lost = against(six, "6♥ 5♥", Footing::Lead, Footing::Loss);
-    assert_eq!(lost.makes, name(ThreeOfAKind, &[Six]));
+    assert_eq!(lost.reason.makes, name(ThreeOfAKind, &[Six]));
     let tied = against(six, "A♠ 7♦", Footing::Lead, Footing::Tie);
-    assert_eq!(tied.makes, name(TwoPair, &[Ace, Six]));
+    assert_eq!(tied.reason.makes, name(TwoPair, &[Ace, Six]));
     // Among names alike, the lower ranks come first.
     let leads_lost = six
         .dangers
@@ -113,13 +113,13 @@ fn on_the_turn_a_six_gives_two_pair_yet_loses_to_six_five_and_ties_ace_seven() {
     assert!(queen.improves);
     assert_eq!(queen.best_five.name(), name(OnePair, &[Ace]));
     let straight = against(queen, "T♥ 2♣", Footing::Lead, Footing::Loss);
-    assert_eq!(straight.makes, name(Straight, &[Ace]));
+    assert_eq!(straight.reason.makes, name(Straight, &[Ace]));
 
     // Queen-ten is a straight now: a present threat, and no danger of any next card.
     let beaten_by = made(help).beaten_by.as_ref().unwrap();
     let queen_ten = beaten_by
         .iter()
-        .find(|hand| hand.makes == name(Straight, &[Ace]));
+        .find(|hand| hand.reason.makes == name(Straight, &[Ace]));
     let queen_ten = queen_ten.expect("a straight beats A now");
     assert!(queen_ten.holdings.iter().any(|h| names(*h, "Q♣ T♦")));
     for example in next.lead.iter().chain(&next.others) {
@@ -147,7 +147,7 @@ fn a_danger_can_leave_the_best_five_unchanged() {
     assert!(!four.improves);
     assert_eq!(four.best_five, made(&help).best_five);
     let straight = against(four, "5♣ 6♥", Footing::Lead, Footing::Loss);
-    assert_eq!(straight.makes, name(Straight, &[Eight]));
+    assert_eq!(straight.reason.makes, name(Straight, &[Eight]));
 }
 
 /// Spec #36, "Dangers", second row: A♣ Q♦ against A♠ Q♠ on A♥ K♠ 7♠ 2♦. Both make A A K Q 7 now,
@@ -164,7 +164,7 @@ fn a_danger_can_turn_a_tie_into_a_loss() {
     assert_eq!(three.card, Unseen::Card(cards::<1>("3♠")[0]));
     assert!(!three.improves);
     let flush = against(three, "A♠ Q♠", Footing::Tie, Footing::Loss);
-    assert_eq!(flush.makes.category, Flush);
+    assert_eq!(flush.reason.makes.category, Flush);
     // Another three makes no flush, so it is an example of its own, named by one of its cards.
     let other_three = example(&help, "3♣");
     assert_ne!(other_three, three);
@@ -182,7 +182,7 @@ fn a_danger_can_put_the_same_straight_on_the_board() {
     let ten = example(&help, "T♦");
     assert!(!ten.improves);
     let tied = against(ten, "4♣ 3♥", Footing::Lead, Footing::Tie);
-    assert_eq!(tied.makes, name(Straight, &[Ten]));
+    assert_eq!(tied.reason.makes, name(Straight, &[Ten]));
 }
 
 /// Author-derived from "High-hand order": T♣ 6♦ on 9♦ 2♠ 9♥ 5♥ make 9 9 T 6 5, ahead of 3♣ T♠
@@ -199,10 +199,10 @@ fn a_danger_named_by_cards_names_every_pair_it_stands_for() {
     let two = example(&help, "2♥");
     for pair in ["3♣ T♠", "3♦ T♦", "3♠ T♦", "T♠ 3♦"] {
         let tied = against(two, pair, Footing::Lead, Footing::Tie);
-        assert_eq!(tied.makes, name(TwoPair, &[Nine, Two]));
+        assert_eq!(tied.reason.makes, name(TwoPair, &[Nine, Two]));
     }
     let flush = against(two, "T♥ 3♥", Footing::Lead, Footing::Loss);
-    assert_eq!(flush.makes.category, Flush);
+    assert_eq!(flush.reason.makes.category, Flush);
 }
 
 /// Spec #36, "Dangers", last row: A♠ K♠ on Q♠ J♠ T♠ is a royal flush. Nothing beats or ties it
@@ -240,7 +240,74 @@ fn separate_cards_lead_when_none_does_both() {
     assert_eq!(two.card, Unseen::Rank(Two));
     assert!(!two.improves);
     let quads = against(two, "2♣ K♥", Footing::Lead, Footing::Loss);
-    assert_eq!(quads.makes, name(FourOfAKind, &[Two]));
+    assert_eq!(quads.reason.makes, name(FourOfAKind, &[Two]));
+}
+
+/// "Higher pair, lower pair, then the kicker": with J♣ 4♠ on 9♥ 9♠ 4♦ 5♣ a five gives A
+/// 9 9 5 5 J, and a queen with a two 9 9 5 5 Q. That is A's own two pair, and the queen decides over the jack.
+/// A jack with a two plays the same five. With a two next, two twos make twos full of nines,
+/// which is no two pair, so no side card decides.
+#[test]
+fn a_danger_with_the_same_made_hand_says_which_cards_decide() {
+    let help = help_on(
+        &a_holding("J♣ 4♠", "9♥ 9♠ 4♦ 5♣ K♦"),
+        Seat::A,
+        BettingRound::Turn,
+    );
+    let five = example(&help, "5♦");
+    let queen = against(five, "Q♦ 2♣", Footing::Lead, Footing::Loss);
+    assert_eq!(queen.reason.makes, name(TwoPair, &[Nine, Five]));
+    let decides = FirstDifference {
+        own: Jack,
+        theirs: vec![Queen],
+    };
+    assert_eq!(queen.reason.first_difference, Some(decides));
+    let level = against(five, "J♦ 2♣", Footing::Lead, Footing::Tie);
+    assert_eq!(level.reason.first_difference, None);
+
+    let two = example(&help, "2♦");
+    let twos = against(two, "2♥ 2♠", Footing::Lead, Footing::Loss);
+    assert_eq!(twos.reason.makes, name(FullHouse, &[Two, Nine]));
+    assert_eq!(twos.reason.first_difference, None);
+}
+
+/// "Five cards of one suit": J♣ J♥ on Q♥ T♦ Q♦ lose the lead to any two diamonds when the king of
+/// diamonds comes. The least they make is a king-high flush. With the ace of diamonds it is
+/// ace-high, and jack-nine of diamonds are a straight flush. A king with a four makes kings and
+/// queens over A's queens and jacks, whatever the suits.
+#[test]
+fn a_danger_says_whether_some_of_its_holdings_make_more() {
+    let help = help_on(
+        &a_holding("J♣ J♥", "Q♥ T♦ Q♦ 7♠ 8♠"),
+        Seat::A,
+        BettingRound::Flop,
+    );
+    let king = example(&help, "K♦");
+    let flush = against(king, "5♦ 4♦", Footing::Lead, Footing::Loss);
+    assert_eq!(flush.reason.makes, name(Flush, &[King]));
+    assert!(flush.reason.some_make_more);
+    let two_pair = against(king, "K♣ 4♠", Footing::Lead, Footing::Loss);
+    assert_eq!(two_pair.reason.makes, name(TwoPair, &[King, Queen]));
+    assert!(!two_pair.reason.some_make_more);
+}
+
+/// "Five cards of one suit": 5♦ 2♠ on 6♣ 7♠ A♠ A♦ tie five-four now, both with A A 7 6 5, and
+/// lose to it with any three, a straight from seven to three. With the three of spades, the five
+/// and four of spades make five spades with the ace and the seven: a flush. Every other three does
+/// the same but for that, so the threes are one example, and it says that some of those holdings
+/// would make more.
+#[test]
+fn cards_of_one_rank_stay_one_example_when_one_suit_lets_a_holding_make_more() {
+    let help = help_on(
+        &a_holding("5♦ 2♠", "6♣ 7♠ A♠ A♦ K♥"),
+        Seat::A,
+        BettingRound::Turn,
+    );
+    let three = example(&help, "3♣");
+    assert_eq!(three.card, Unseen::Rank(Three));
+    let straight = against(three, "5♥ 4♣", Footing::Tie, Footing::Loss);
+    assert_eq!(straight.reason.makes, name(Straight, &[Seven]));
+    assert!(straight.reason.some_make_more);
 }
 
 /// The rules: "Once the river arrives, stop proposing future draws", and after A folds there is

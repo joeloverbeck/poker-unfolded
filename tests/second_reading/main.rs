@@ -5,18 +5,19 @@
 //! - who has the button and the blinds, who acts, what each action costs and which sizes are open;
 //! - the pots, their awards, what goes back, and which cards are shown;
 //! - what members buy or take away between hands, and when the evening ends;
-//! - which holdings beat a made hand, which next cards improve it, and which private cards play.
+//! - which holdings beat a made hand and what they beat it with, which next cards improve it, and
+//!   which private cards play.
 //!
 //! It leaves everything else to `tests/game/`. That includes the pots offered for a whole-stack
 //! call while somebody still has to act, the reasons for closed actions, refused submissions,
-//! what a view conceals, live deals, and a staged previous big blind. Of each entry in help's
-//! lists it compares the category alone.
+//! what a view conceals, live deals, and a staged previous big blind. Of each card that
+//! improves a made hand it compares the category alone.
 //!
 //! The reviewer of the first version of the game wrote it from `docs/rules/house-rules.md`. It
 //! was then arranged into these files without a change to its rulings. Where the rules are
-//! silent, two parts follow the game's documentation, and each says so in its place:
-//! `Hand::can_still_add` in [`rules`], which was added later, and how help names a holding or a
-//! card in [`help`].
+//! silent, three parts follow the game's documentation, and each says so in its place:
+//! `Hand::can_still_add` in [`rules`], which was added later, how help names a holding or a card
+//! in [`help`], and there too what a made hand is called and what a reason holds.
 //!
 //! When an accepted rule changes, change this reading from the text of the rule and never from
 //! `src/`, or the comparison shows nothing. Where the two agree, two readings of one text agree.

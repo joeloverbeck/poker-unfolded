@@ -1,13 +1,13 @@
 //! The owner's cards: what they make, which of them play, and what the board could still do.
 
 use poker_unfolded::{
-    Against, Card, Category, Change, Footing, Help, MadeHand, NextCard, Part, PlaceOnBoard,
-    Standing,
+    Against, Card, Category, Change, FirstDifference, Footing, Help, MadeHand, NextCard, Part,
+    PlaceOnBoard, Reason, Standing,
 };
 
 use super::{
-    a, all_of, any_of, called, capital, category, holding, kind, listed, plural, singular, suit,
-    unseen, with_article,
+    a, all_of, any_of, called, capital, category, holding, kind, listed, plural, ranks, singular,
+    suit, unseen, with_article,
 };
 
 /// The name of the made hand, or of the two private cards before there is one.
@@ -272,15 +272,13 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
     Some(examples)
 }
 
-/// Every holding that beats the owner's cards now, one sentence for each made hand they make.
+/// Every holding that beats the owner's cards now, one sentence for each made hand they make, and
+/// for each card of the owner's that is beaten where it is the owner's made hand too.
 /// `yours` is who they would beat.
 fn beaten_by(made: &MadeHand, yours: &str) -> Vec<String> {
     let hands = made.beaten_by.iter().flatten();
     let said = hands.map(|hand| {
-        let makes = match hand.makes == made.best_five.name() {
-            true => format!("{} with a higher side card", with_article(&hand.makes)),
-            false => with_article(&hand.makes),
-        };
+        let makes = beats_with(&hand.reason);
         let holdings: Vec<String> = hand.holdings.iter().map(holding).collect();
         format!(
             "{}: a rival holding {} would beat {yours} now.",
@@ -289,6 +287,34 @@ fn beaten_by(made: &MadeHand, yours: &str) -> Vec<String> {
         )
     });
     said.collect()
+}
+
+/// What holdings beat the owner with: "three sevens", or "at least three sixes" where some of them
+/// make more. Where it is the owner's own made hand, the cards that decide are named too: "the same
+/// pair of aces, and their king is higher than your jack".
+fn beats_with(reason: &Reason) -> String {
+    let (makes, some_make_more) = (&reason.makes, reason.some_make_more);
+    let Some(FirstDifference { own, theirs }) = &reason.first_difference else {
+        let made = with_article(makes);
+        return match some_make_more {
+            true => format!("at least {made}"),
+            false => made,
+        };
+    };
+    let theirs: Vec<String> = theirs.iter().map(|it| singular(*it).to_owned()).collect();
+    let (theirs, yours) = (any_of(&theirs), singular(*own));
+    // Two hands of the same high card are no "same ace high".
+    let (same, too) = match makes.category {
+        Category::HighCard => (called(makes), " too"),
+        _ => (format!("the same {}", called(makes)), ""),
+    };
+    match some_make_more {
+        true => format!(
+            "at least {same}, and {} that is higher than your {yours}",
+            a(&theirs)
+        ),
+        false => format!("{same}{too}, and their {theirs} is higher than your {yours}"),
+    }
 }
 
 /// What one next card would do, in one or two sentences.
@@ -312,8 +338,9 @@ fn next_card(made: &MadeHand, next: &NextCard) -> String {
     };
     let level = |against: &Against| {
         format!(
-            "your lead over {} into a tie",
-            holding(&against.holdings[0])
+            "your lead over {} into a tie: you would both play the same five ranks, {}",
+            holding(&against.holdings[0]),
+            ranks(&next.best_five.cards)
         )
     };
     let dropped: Vec<String> = next
@@ -327,12 +354,18 @@ fn next_card(made: &MadeHand, next: &NextCard) -> String {
     };
     if !next.improves {
         // The lead lost first, then a tie lost, then a lead turned into a tie.
-        let beaten = [lead_lost, tie_lost].into_iter().flatten().map(rival);
+        let beaten = [lead_lost, tie_lost].into_iter().flatten();
         let mut said: Vec<String> = beaten
             .enumerate()
-            .map(|(place, rival)| match place {
-                0 => format!("With {}, {rival} would beat you.", unseen(&next.card)),
-                _ => format!("{} would beat you too.", capital(&rival)),
+            .map(|(place, against)| {
+                let (rival, with) = (rival(against), beats_with(&against.reason));
+                match place {
+                    0 => format!(
+                        "With {}, {rival} would beat you with {with}.",
+                        unseen(&next.card)
+                    ),
+                    _ => format!("{} would beat you too, with {with}.", capital(&rival)),
+                }
             })
             .collect();
         said.extend(tied.map(|tied| match said.is_empty() {
@@ -354,7 +387,10 @@ fn next_card(made: &MadeHand, next: &NextCard) -> String {
         better += ", and everyone could use it";
     }
     let first = match lost {
-        Some(lost) => format!("{better}, but {} would beat you.", rival(lost)),
+        Some(lost) => {
+            let (rival, with) = (rival(lost), beats_with(&lost.reason));
+            format!("{better}, but {rival} would beat you with {with}.")
+        }
         None => format!("{better}."),
     };
     let second = match (tied, drop_out) {

@@ -5,11 +5,13 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use crate::best_five::{BestFive, HandName};
+use crate::best_five::BestFive;
 use crate::cards::{Card, Rank, Suit, deck};
 
 use super::only_in;
-use super::possibilities::{Holding, Unseen, UnseenCards, flush_suit, helps_everyone, kinds};
+use super::possibilities::{
+    Holding, Reason, Unseen, UnseenCards, flush_suit, helps_everyone, kinds,
+};
 
 /// How the member's best five stands against a holding's on one board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -19,15 +21,16 @@ pub enum Footing {
     Loss,
 }
 
-/// Holdings that one next card would move against the member, all in the same way.
+/// Holdings that one next card would move against the member, all in the same way and for the
+/// same reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Against {
     /// How the member stands against each of them now.
     pub from: Footing,
     /// How the member would stand after the card: always worse than `from`.
     pub to: Footing,
-    /// The least that each of them would make with the card.
-    pub makes: HandName,
+    /// What each of them would make with the card, beside the member's best five with it.
+    pub reason: Reason,
     /// The holdings, the widest first, and the lower ranks first among names alike.
     pub holdings: Vec<Holding>,
 }
@@ -35,7 +38,9 @@ pub struct Against {
 /// What one possible next card would do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextCard {
-    /// The card, or every unseen card of its rank when all of them would do the same.
+    /// The card, or every unseen card of its rank when all of them would do the same. They do
+    /// the same too when some holdings could make more with one suit than with another, and then
+    /// the reason says that some make more.
     pub card: Unseen,
     /// The member's best five with it.
     pub best_five: BestFive,
@@ -108,24 +113,20 @@ pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> 
     ranks.dedup();
     for rank in ranks {
         let of_rank = kinds.iter().filter(|like| like[0].rank == rank);
-        let done: Vec<(NextCard, bool)> = of_rank
+        let mut done: Vec<Effect> = of_rank
             .map(|like| what_it_does(like[0], every, own, board, &mut before))
             .collect();
-        let (first, _) = &done[0];
-        let alike = done.iter().all(|(example, by_rank)| {
-            *by_rank
-                && NextCard {
-                    card: first.card,
-                    ..example.clone()
-                } == *first
-        });
-        if alike {
-            examples.push(NextCard {
-                card: Unseen::Rank(rank),
-                ..first.clone()
-            });
+        if done.iter().all(|it| it.by_rank && it.does_as(&done[0])) {
+            let mut all = done.swap_remove(0);
+            for (place, moved) in all.moved.iter_mut().enumerate() {
+                for other in &done {
+                    moved.reason.join(&other.moved[place].reason);
+                }
+            }
+            all.example.card = Unseen::Rank(rank);
+            examples.push(all.told());
         } else {
-            examples.extend(done.into_iter().map(|(example, _)| example));
+            examples.extend(done.into_iter().map(Effect::told));
         }
     }
     examples.retain(|example| example.improves || example.is_danger());
@@ -150,15 +151,91 @@ pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> 
     }
 }
 
-/// What the next card `next` would do, and whether every name it uses holds for every unseen
-/// card of its kind.
+/// What one next card would do, before the holdings that it moves alike are told together.
+struct Effect {
+    /// The example without its dangers.
+    example: NextCard,
+    /// Every holding that it would move against the member, by name.
+    moved: Vec<Moved>,
+    /// Every name in it holds for every unseen card of its kind.
+    by_rank: bool,
+}
+
+/// A name for holdings that a next card would move from one footing to another, and why.
+struct Moved {
+    from: Footing,
+    to: Footing,
+    holding: Holding,
+    reason: Reason,
+}
+
+impl Effect {
+    /// Whether another card of the rank does the same. In one suit some holdings can make more
+    /// than in another, such as a straight flush, and that alone makes no other example.
+    fn does_as(&self, other: &Effect) -> bool {
+        let does = |it: &Moved| {
+            let reason = Reason {
+                some_make_more: false,
+                ..it.reason.clone()
+            };
+            (it.from, it.to, it.holding, reason)
+        };
+        let example = NextCard {
+            card: other.example.card,
+            ..self.example.clone()
+        };
+        example == other.example && self.moved.iter().map(does).eq(other.moved.iter().map(does))
+    }
+
+    /// The example with its dangers, each the holdings that move and win alike.
+    fn told(self) -> NextCard {
+        let mut dangers: Vec<Against> = Vec::new();
+        for it in self.moved {
+            let alike = |against: &&mut Against| {
+                (against.from, against.to) == (it.from, it.to) && against.reason == it.reason
+            };
+            match dangers.iter_mut().find(alike) {
+                Some(against) => against.holdings.push(it.holding),
+                None => dangers.push(Against {
+                    from: it.from,
+                    to: it.to,
+                    reason: it.reason,
+                    holdings: vec![it.holding],
+                }),
+            }
+        }
+        for against in &mut dangers {
+            against.holdings.sort_by_key(widest_and_lowest);
+        }
+        // A lead lost before a tie lost, a loss before a tie, then the strongest made hand first,
+        // and of one made hand the holdings that come first.
+        dangers.sort_by(|one, other| {
+            let key = |it: &Against| (it.from, std::cmp::Reverse(it.to));
+            let strength = |it: &Against| {
+                let makes = &it.reason.makes;
+                (makes.category, makes.ranks.clone())
+            };
+            let first = |it: &Against| widest_and_lowest(&it.holdings[0]);
+            key(one)
+                .cmp(&key(other))
+                .then_with(|| strength(other).cmp(&strength(one)))
+                .then_with(|| first(one).cmp(&first(other)))
+        });
+        NextCard {
+            dangers,
+            ..self.example
+        }
+    }
+}
+
+/// What the next card `next` would do.
 fn what_it_does(
     next: Card,
     every: &[BestFive],
     own: [Card; 2],
     board: &[Card],
     before: &mut HashMap<[Card; 2], Footing>,
-) -> (NextCard, bool) {
+) -> Effect {
     let best_five = &every[0];
     let with: Vec<Card> = [board, &[next]].concat();
     let after = BestFive::every(own, &with);
@@ -209,42 +286,19 @@ fn what_it_does(
         })
         .collect();
 
-    let (named, explicit) = name(&outcomes, &unseen);
-    let mut dangers: Vec<Against> = Vec::new();
-    for (from, to, holding, makes) in named {
-        match dangers
-            .iter_mut()
-            .find(|against| against.from == from && against.to == to && against.makes == makes)
-        {
-            Some(against) => against.holdings.push(holding),
-            None => dangers.push(Against {
-                from,
-                to,
-                makes,
-                holdings: vec![holding],
-            }),
-        }
+    let (moved, explicit) = name(&outcomes, &unseen, &after[0]);
+    Effect {
+        example: NextCard {
+            card: Unseen::Card(next),
+            best_five: after[0],
+            improves,
+            everyone_can_use: improves && helps_everyone(next, own, &with),
+            dropped_out,
+            dangers: Vec::new(),
+        },
+        moved,
+        by_rank: !explicit,
     }
-    for against in &mut dangers {
-        against.holdings.sort_by_key(widest_and_lowest);
-    }
-    // A lead lost before a tie lost, a loss before a tie, then the strongest made hand first.
-    dangers.sort_by(|one, other| {
-        let key = |it: &Against| (it.from, std::cmp::Reverse(it.to));
-        key(one).cmp(&key(other)).then_with(|| {
-            let strength = |it: &Against| (it.makes.category, it.makes.ranks.clone());
-            strength(other).cmp(&strength(one))
-        })
-    });
-    let example = NextCard {
-        card: Unseen::Card(next),
-        best_five: after[0],
-        improves,
-        everyone_can_use: improves && helps_everyone(next, own, &with),
-        dropped_out,
-        dangers,
-    };
-    (example, !explicit)
 }
 
 /// Two unseen cards against the member, before and after the next card.
@@ -262,10 +316,10 @@ impl Outcome {
 }
 
 /// Names for the holdings that a next card would move against the member, each with how it
-/// moves them and the least that it makes. A name is used only when everything it stands for
-/// moves the same way. Whatever no name of `unseen` covers alone is named by every two cards
-/// that its pair stands for, and the second value says so.
-fn name(outcomes: &[Outcome], unseen: &UnseenCards) -> (Vec<Named>, bool) {
+/// moves them and why, beside `own`, the member's best five with the card. A name is used only
+/// when everything it stands for moves the same way. Whatever no name of `unseen` covers alone
+/// is named by every two cards that its pair stands for, and the second value says so.
+fn name(outcomes: &[Outcome], unseen: &UnseenCards, own: &BestFive) -> (Vec<Moved>, bool) {
     let names = unseen.holdings();
     let mut named = Vec::new();
     if !outcomes.iter().any(Outcome::is_danger) {
@@ -293,29 +347,34 @@ fn name(outcomes: &[Outcome], unseen: &UnseenCards) -> (Vec<Named>, bool) {
         if meant.iter().all(|place| told[*place]) {
             continue;
         }
-        let makes = meant.iter().map(|place| &outcomes[*place].makes);
-        let weakest = makes.min_by_key(|five| five.strength()).expect("not empty");
+        let makes: Vec<BestFive> = meant.iter().map(|place| outcomes[*place].makes).collect();
         for place in &meant {
             told[*place] = true;
         }
-        named.push((from, to, *name, weakest.name()));
+        named.push(Moved {
+            from,
+            to,
+            holding: *name,
+            reason: Reason::of(&makes, own),
+        });
     }
     let mut explicit = false;
     for (place, outcome) in outcomes.iter().enumerate() {
         if outcome.is_danger() && !told[place] {
             for pair in unseen.stood_for(outcome.pair) {
                 let [one, other] = pair.map(Unseen::Card);
-                let holding = Holding::Two(one, other);
-                named.push((outcome.from, outcome.to, holding, outcome.makes.name()));
+                named.push(Moved {
+                    from: outcome.from,
+                    to: outcome.to,
+                    holding: Holding::Two(one, other),
+                    reason: Reason::of(&[outcome.makes], own),
+                });
             }
             explicit = true;
         }
     }
     (named, explicit)
 }
-
-/// A name for holdings that a next card would move from one footing to another.
-type Named = (Footing, Footing, Holding, HandName);
 
 /// Orders holdings from the widest name to the narrowest, and among names alike the lower
 /// ranks first.
