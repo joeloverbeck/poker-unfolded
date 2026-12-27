@@ -326,12 +326,15 @@ fn watching(parent: &mut Parent, table: &Table) {
 /// In an evening nothing has to be pressed to see what the others do. It stops only for a member
 /// who has stopped answering.
 fn by_itself(table: &Table) -> String {
-    match table.waits_for() {
-        Some((seat, State::DozedOff)) => say::play_waits(table.view(), seat),
-        _ => match the_talk(table) {
-            Some((_, goes_on)) => goes_on.to_owned(),
-            None => "Play goes on by itself.".to_owned(),
-        },
+    let waits_for = table.waits_for().map(|(seat, _)| seat);
+    if let Some(seat) = waits_for
+        && let Some(dozing) = table.dozing(seat)
+    {
+        return say::play_waits(table.view(), seat, &dozing);
+    }
+    match the_talk(table) {
+        Some((_, goes_on)) => goes_on.to_owned(),
+        None => "Play goes on by itself.".to_owned(),
     }
 }
 

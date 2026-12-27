@@ -23,8 +23,9 @@ pub struct Question {
     /// Everything this member may know now: their own cards, the public facts, and what they may
     /// answer with what it costs.
     pub view: View,
-    /// What happened in public since this member was last asked, or since the evening began. A fresh
-    /// session is told all of it first.
+    /// What happened in public since this member was last asked, or since the evening began. Whoever
+    /// comes back to their seat is told what happened since they last answered, because the question
+    /// after that may never have reached them. A fresh session is told all of it first.
     pub since: Vec<Happened>,
     /// What has been said since then, by anybody. Nobody is told what was said before they came to
     /// the table.

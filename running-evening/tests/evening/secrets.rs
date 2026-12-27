@@ -164,9 +164,11 @@ fn concealed_cards_change_nothing_for_anybody_else() {
 #[test]
 fn a_question_holds_only_its_members_cards() {
     let deal = diagnostic_deal();
+    let (to_the_end, _) = played(diagnostic_deal(), varies, false);
     let (asked, _) = played(diagnostic_deal(), folds, true);
-    for question in asked
+    for question in to_the_end
         .iter()
+        .chain(&asked)
         .filter(|question| question.view.moment.hand == 1)
     {
         assert_eq!(question.view.seat, question.seat);

@@ -213,7 +213,8 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     });
 }
 
-/// The way to wake whoever sits here, beside the tag that they have dozed off. An attempt that runs
+/// The way to wake whoever sits here, beside the tag that they have dozed off, or that they have
+/// folded or are all-in, which whoever is out of the hand keeps. An attempt that runs
 /// is on show in its place, and one that has failed says why above the plate. The picture on the
 /// sheet has none of it, because their row there has.
 fn wake(tags: &mut Parent, table: &Table, seat: Seat) {
@@ -221,12 +222,14 @@ fn wake(tags: &mut Parent, table: &Table, seat: Seat) {
         return;
     };
     match dozing {
-        Dozing::BeingWoken => pill(tags, "Waking\u{2026}", GREY_LILAC).insert(Control("waking")),
-        _ => pill(tags, "Wake", WHITE).insert(pressed("wake", Press::Wake(seat))),
+        Dozing::BeingWoken => {
+            pill(tags, "Waking\u{2026}", GREY_LILAC, GREY_LILAC).insert(Control("waking"))
+        }
+        _ => pill(tags, "Wake", GOLD, WHITE).insert(pressed("wake", Press::Wake(seat))),
     };
 }
 
-fn pill<'a>(tags: &'a mut Parent, text: &str, line: Color) -> EntityCommands<'a> {
+fn pill<'a>(tags: &'a mut Parent, text: &str, line: Color, ink: Color) -> EntityCommands<'a> {
     let node = Node {
         height: px(52),
         padding: UiRect::horizontal(px(24)),
@@ -234,9 +237,8 @@ fn pill<'a>(tags: &'a mut Parent, text: &str, line: Color) -> EntityCommands<'a>
         justify_content: JustifyContent::Center,
         ..default()
     };
-    let gold = if line == WHITE { GOLD } else { line };
-    let mut pill = tags.spawn(shape(node, 26.0, NAVY, 3.0, gold));
-    pill.with_children(|pill| placed(pill, set(28.0, 900, line), text));
+    let mut pill = tags.spawn(shape(node, 26.0, NAVY, 3.0, line));
+    pill.with_children(|pill| placed(pill, set(28.0, 900, ink), text));
     pill
 }
 
@@ -262,7 +264,7 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     );
     scrolling::column(parent, table, which, shows, bar, |column| {
         let set = set(24.0, 700, WHITE).line(which.line());
-        text(column, whole(), set, &say::not_woken(&why));
+        text(column, whole(), set, &say::not_woken(why.as_ref()));
     });
 }
 

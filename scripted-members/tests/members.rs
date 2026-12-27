@@ -355,15 +355,12 @@ fn they_doze_off_in_every_way_that_a_script_can_say() {
         why: "The script has them sleep through the first attempt.".to_owned(),
         remedy: "Wake them again, and they come back.".to_owned(),
     };
-    let not_in_time = Dozing::NotWoken(Absence::NotInTime);
+    let not_in_time = Dozing::NotWoken(None);
     let expected = [
         (Seat::B, vec![Dozing::SessionEnded]),
         (
             Seat::C,
-            vec![
-                Dozing::SessionEnded,
-                Dozing::NotWoken(Absence::TurnedAway(away)),
-            ],
+            vec![Dozing::SessionEnded, Dozing::NotWoken(Some(away))],
         ),
         (
             Seat::D,

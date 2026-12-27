@@ -359,39 +359,40 @@ fn asleep(row: &mut Parent, table: &Table, (seat, name): (Seat, &str), dozing: &
             let (shows, bar) = ((x, y, 242.0, height), (x + 250.0, y, 12.0, height));
             scrolling::column(row, table, which, shows, bar, |column| {
                 let set = set(24.0, 700, CORAL_WORDS).line(which.line());
-                text(column, whole(), set, &say::not_woken(why));
+                text(column, whole(), set, &say::not_woken(why.as_ref()));
             });
         }
         _ => state(row, "DOZED OFF", FOLDED),
     }
-    let (x, width) = (1410.0, 262.0);
-    let mut pill = |y, line, ink, title: &str| {
-        let node = centred(at(x, y, width, 56.0));
-        let set = set(28.0, 800, ink).fitted(width - 48.0, title);
-        let mut pill = row.spawn(shape(node, 28.0, NAVY, 3.0, line));
-        pill.with_children(|pill| placed(pill, set, title));
-        pill.id()
-    };
     let after = table.view().moment.hand;
-    let wake = match dozing {
-        Dozing::BeingWoken => pill(
-            8.0,
-            GREY_LILAC,
-            GREY_LILAC,
-            &format!("Waking {name}\u{2026}"),
-        ),
-        _ => pill(8.0, GOLD, WHITE, &format!("Wake {name}")),
-    };
-    let go_on = pill(70.0, GREY_LILAC, WHITE, "Go on without them");
-    let mut commands = row.commands();
     match dozing {
-        Dozing::BeingWoken => commands.entity(wake).insert(Control("waking")),
-        _ => commands
-            .entity(wake)
-            .insert(pressed("wake", Press::Wake(seat))),
-    };
-    let press = pressed("go on without", Press::GoOnWithout { after, seat });
-    commands.entity(go_on).insert(press);
+        Dozing::BeingWoken => {
+            let title = format!("Waking {name}\u{2026}");
+            way_on(row, 8.0, GREY_LILAC, GREY_LILAC, &title).insert(Control("waking"));
+        }
+        _ => {
+            let wake = pressed("wake", Press::Wake(seat));
+            way_on(row, 8.0, GOLD, WHITE, &format!("Wake {name}")).insert(wake);
+        }
+    }
+    let go_on = pressed("go on without", Press::GoOnWithout { after, seat });
+    way_on(row, 70.0, GREY_LILAC, WHITE, "Go on without them").insert(go_on);
+}
+
+/// One of the two buttons beside somebody who has dozed off.
+fn way_on<'a>(
+    row: &'a mut Parent,
+    y: f32,
+    line: Color,
+    ink: Color,
+    title: &str,
+) -> EntityCommands<'a> {
+    let (x, width) = (1410.0, 262.0);
+    let node = centred(at(x, y, width, 56.0));
+    let set = set(28.0, 800, ink).fitted(width - 48.0, title);
+    let mut button = row.spawn(shape(node, 28.0, NAVY, 3.0, line));
+    button.with_children(|button| placed(button, set, title));
+    button
 }
 
 /// What the owner can add to their own stack.

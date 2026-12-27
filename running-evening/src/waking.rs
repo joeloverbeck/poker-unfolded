@@ -6,9 +6,8 @@ use std::time::Duration;
 
 use poker_unfolded::Seat;
 
-use crate::hall::Absence;
 use crate::open::{Open, PATIENCE};
-use crate::seats::{Answer, News, Question, Refused, Seats, Wake};
+use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway, Wake};
 
 /// Why a member has dozed off, or how far the owner has come with waking them. They sleep until they
 /// answer after all or come back to their seat.
@@ -22,8 +21,9 @@ pub enum Dozing {
     SessionEnded,
     /// An attempt to wake them is running.
     BeingWoken,
-    /// The last attempt came to nothing.
-    NotWoken(Absence),
+    /// The last attempt came to nothing, and why. `None` stands for two minutes in which nothing was
+    /// heard of it. If they are awake after all, they are here.
+    NotWoken(Option<TurnedAway>),
 }
 
 /// The sessions of the members. Whoever is not in it still has their first, and is awake.
@@ -55,7 +55,7 @@ enum Stage {
     },
     NotWoken {
         how: Wake,
-        why: Absence,
+        why: Option<TurnedAway>,
     },
     /// It is here, and is asked to come back to its seat as soon as time passes.
     Here,
@@ -64,9 +64,12 @@ enum Stage {
 }
 
 impl Session {
-    /// Whether whoever plays its member is at work on waking them.
+    /// Whether whoever plays its member is at work on waking them, however long that takes.
     fn runs(&self) -> bool {
-        matches!(self.stage, Stage::Waking { since: Some(_), .. })
+        matches!(
+            self.stage,
+            Stage::Waking { since: Some(_), .. } | Stage::NotWoken { why: None, .. }
+        )
     }
 }
 
@@ -85,7 +88,7 @@ impl Default for Session {
 
 /// What has become of a member's session that the evening has to do something about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Turn {
+pub(crate) enum Became {
     Ended,
     /// They are awake, by the same session or by a fresh one.
     Awake,
@@ -146,7 +149,8 @@ impl Sessions {
         }
     }
 
-    /// Gives up the attempts of which nothing has been heard in all that time.
+    /// Counts the attempts of which nothing has been heard in all that time as failed. What still
+    /// comes of them is heard all the same.
     pub(crate) fn give_up(&mut self, now: Duration) {
         for session in self.0.values_mut() {
             if let Stage::Waking {
@@ -155,8 +159,7 @@ impl Sessions {
             } = session.stage
                 && now >= since + PATIENCE
             {
-                let why = Absence::NotInTime;
-                session.stage = Stage::NotWoken { how, why };
+                session.stage = Stage::NotWoken { how, why: None };
             }
         }
     }
@@ -168,7 +171,7 @@ impl Sessions {
         seat: Seat,
         news: News,
         withdrawn: &mut Vec<u32>,
-    ) -> Option<Turn> {
+    ) -> Option<Became> {
         let session = self.0.entry(seat).or_default();
         match (news, &session.stage) {
             (News::Here, Stage::Waking { how, .. } | Stage::NotWoken { how, .. }) => {
@@ -179,10 +182,10 @@ impl Sessions {
                     session.number = number;
                     session.knows_nothing = true;
                 }
-                Some(Turn::Awake)
+                Some(Became::Awake)
             }
-            (News::TurnedAway(why), Stage::Waking { how, .. }) => {
-                let (how, why) = (*how, Absence::TurnedAway(why));
+            (News::TurnedAway(why), Stage::Waking { how, .. } | Stage::NotWoken { how, .. }) => {
+                let (how, why) = (*how, Some(why));
                 session.stage = Stage::NotWoken { how, why };
                 None
             }
@@ -191,7 +194,7 @@ impl Sessions {
                 if number == session.number =>
             {
                 session.stage = Stage::Ended;
-                Some(Turn::Ended)
+                Some(Became::Ended)
             }
             _ => None,
         }

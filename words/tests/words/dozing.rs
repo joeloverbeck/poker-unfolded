@@ -2,7 +2,7 @@
 
 use poker_unfolded::Seat;
 use poker_words as words;
-use running_evening::{Absence, Dozing, TurnedAway};
+use running_evening::{Dozing, TurnedAway};
 use staged_hand::StagedHand;
 
 use crate::support::expect;
@@ -17,10 +17,12 @@ fn a_member_who_is_waited_for_after_silence_is_named() {
     expect(&dozed_off, &["Calla has dozed off", "stays with Calla"]);
     let woken = words::dozed_off(view, Seat::C, &Dozing::BeingWoken);
     expect(&woken, &["Calla is being woken", "stays with Calla"]);
-    let play_waits = words::play_waits(view, Seat::C);
+    let play_waits = words::play_waits(view, Seat::C, &Dozing::Silent);
     expect(&play_waits, &["waits for Calla", "nobody answers for them"]);
     // Issue #97: "During a hand the owner can wake them again or end the evening."
-    expect(&play_waits, &["wake them, or end the evening"]);
+    expect(&play_waits, &["You can wake them, or end the evening."]);
+    let meanwhile = words::play_waits(view, Seat::C, &Dozing::BeingWoken);
+    expect(&meanwhile, &["You can end the evening."]);
 }
 
 /// Issue #97: "When waking fails, the member's place says why in plain words, as far as the program
@@ -31,18 +33,17 @@ fn a_place_says_why_somebody_sleeps_and_why_waking_failed() {
         why: "Their client is signed out.".to_owned(),
         remedy: "Sign in and wake them again.".to_owned(),
     };
-    let why = Absence::TurnedAway(away);
     let said = "Their client is signed out. Sign in and wake them again.";
-    assert_eq!(words::not_woken(&why), said);
+    assert_eq!(words::not_woken(Some(&away)), said);
     let said = "Two minutes have passed without a sign of them. Wake them again, and they get two \
                 more.";
-    assert_eq!(words::not_woken(&Absence::NotInTime), said);
+    assert_eq!(words::not_woken(None), said);
     let asleep = [
         (Dozing::Silent, "no answer for 2 minutes"),
         (Dozing::KeptBeingRefused, "three answers refused"),
         (Dozing::SessionEnded, "their session has ended"),
         (Dozing::BeingWoken, "being woken"),
-        (Dozing::NotWoken(why), "couldn\u{2019}t be woken"),
+        (Dozing::NotWoken(Some(away)), "couldn\u{2019}t be woken"),
     ];
     for (dozing, said) in asleep {
         assert_eq!(words::asleep(&dozing), said);

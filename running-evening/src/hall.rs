@@ -29,11 +29,10 @@ pub enum Arrival {
     UnableToCome(Absence),
 }
 
-/// Why somebody is unable to come, or cannot be woken.
+/// Why somebody is unable to come.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Absence {
-    /// Two minutes after the attempt began they had not arrived, or were not awake. If they are
-    /// after all, they are here.
+    /// They had not arrived two minutes after they were called. If they do arrive, they are here.
     NotInTime,
     TurnedAway(TurnedAway),
     /// Their session ended before they had taken their seat.

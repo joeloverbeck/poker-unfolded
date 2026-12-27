@@ -5,14 +5,14 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use poker_unfolded::{Action, Seat, Seed};
+use poker_unfolded::{Action, BetweenHands, Seat, Seed};
 use running_evening::{
     Absence, Afterwards, Answer, Arrival, Asks, Doing, Dozing, Expression, Face, Line, News,
     Question, Recalls, Refused, Reply, RunningEvening, State, To, TurnedAway, WaitsFor, Wake,
 };
 
 use crate::support::{
-    Plays, SEATS, Scripted, act, all_in, calls, dealt, diagnostic_deal, evening, folds,
+    Plays, SEATS, Scripted, act, all_in, buy_in, calls, dealt, diagnostic_deal, evening, folds,
     introduction, let_them_talk, seconds, sit_down, the_hall, to, to_the_end, until, until_you,
 };
 
@@ -78,7 +78,7 @@ fn one_press_is_one_attempt() {
     evening.pass(now + seconds(2.9), &mut seats);
     assert_eq!(evening.dozing(Seat::C), Some(Dozing::BeingWoken));
 
-    let why = Dozing::NotWoken(Absence::TurnedAway(not_awake()));
+    let why = Dozing::NotWoken(Some(not_awake()));
     for later in [3.0, 4000.0] {
         evening.pass(now + seconds(later), &mut seats);
         assert_eq!(evening.dozing(Seat::C), Some(why.clone()));
@@ -93,7 +93,7 @@ fn one_press_is_one_attempt() {
     evening.pass(now + seconds(119.9), &mut seats);
     assert_eq!(evening.dozing(Seat::C), Some(Dozing::BeingWoken));
     evening.pass(now + seconds(120.0), &mut seats);
-    let too_late = Dozing::NotWoken(Absence::NotInTime);
+    let too_late = Dozing::NotWoken(None);
     assert_eq!(evening.dozing(Seat::C), Some(too_late));
     assert!(evening.wake(Seat::C));
     evening.pass(now + seconds(200.0), &mut seats);
@@ -103,6 +103,39 @@ fn one_press_is_one_attempt() {
         Wake::FreshSession(3),
     ];
     assert_eq!(seats.woken, tried.map(|how| (Seat::C, how)));
+}
+
+/// Two minutes without a sign don't call an attempt off. What still comes of it is heard, and it is
+/// called off once it no longer matters.
+#[test]
+fn an_attempt_that_takes_too_long_still_runs() {
+    let too_late = |what_comes| {
+        let (mut evening, mut seats, now) = calla_has_ended();
+        seats.wakings = [Some((130.0, what_comes))].into();
+        evening.pass(now, &mut seats);
+        evening.wake(Seat::C);
+        evening.pass(now, &mut seats);
+        evening.pass(now + seconds(120.0), &mut seats);
+        let not_in_time = Dozing::NotWoken(None);
+        assert_eq!(evening.dozing(Seat::C), Some(not_in_time));
+        (evening, seats, now + seconds(130.0))
+    };
+    let (mut evening, mut seats, now) = too_late(News::TurnedAway(not_awake()));
+    evening.pass(now, &mut seats);
+    let why = Dozing::NotWoken(Some(not_awake()));
+    assert_eq!(evening.dozing(Seat::C), Some(why));
+
+    let (mut evening, mut seats, now) = too_late(News::Here);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.dozing(Seat::C), None);
+    assert_eq!(seats.last().asks, Asks::ComeBack);
+
+    let (mut evening, mut seats, now) = too_late(News::Here);
+    let call = to(&seats.asked[0], Reply::Act(Action::Call));
+    seats.coming.push((now - seconds(5.0), call));
+    evening.pass(now - seconds(5.0), &mut seats);
+    assert_eq!(evening.dozing(Seat::C), None);
+    assert_eq!(seats.no_longer_woken, [Seat::C]);
 }
 
 /// "A woken member is asked to come back to their seat, and then the question that was open, if it
@@ -121,9 +154,14 @@ fn a_woken_member_comes_back_and_is_asked_again() {
     let asks: Vec<Asks> = asked.iter().map(|question| question.asks).collect();
     assert_eq!(asks, [decision, Asks::ComeBack, decision]);
     assert_eq!(asked[2].view, asked[0].view, "the same decision");
-    // The session has gone on, so it is told nothing twice.
+    // The session has gone on. The question that it lost may never have reached it, so what that
+    // one told is told again, and nothing else is.
     assert!(asked.iter().all(|question| question.session == 1));
-    assert_eq!([asked[1].since.len(), asked[2].since.len()], [0, 0]);
+    assert!(!asked[0].since.is_empty());
+    assert_eq!(
+        (&asked[1].since, asked[2].since.len()),
+        (&asked[0].since, 0)
+    );
     assert_eq!(
         (&asked[1].recalls, asked[1].introductions.len()),
         (&None, 0)
@@ -254,7 +292,7 @@ fn an_answer_that_comes_before_the_fresh_session_counts() {
 
 /// What everybody says in the evening below, with each decision before the flop.
 fn a_word(question: &Question) -> Option<Line> {
-    let before_the_flop = question.view.board.is_empty() && !question.view.members.is_empty();
+    let before_the_flop = question.view.board.is_empty();
     (before_the_flop && matches!(question.asks, Asks::Decide(_))).then(|| Line {
         to: To::Table,
         words: format!(
@@ -315,7 +353,7 @@ fn a_fresh_session_knows_what_its_member_knew_and_the_old_one_is_refused() {
         now += seconds(2.0);
     }
     evening.pass(now, &mut seats);
-    let why = Dozing::NotWoken(Absence::TurnedAway(not_awake()));
+    let why = Dozing::NotWoken(Some(not_awake()));
     assert_eq!(evening.dozing(Seat::C), Some(why));
     assert_eq!(evening.view(), &shown);
 
@@ -511,6 +549,36 @@ fn a_member_at_zero_is_woken_or_left_behind() {
     assert_eq!(standings[&Seat::C].doing, Doing::Left { after_hand: 1 });
     assert_eq!(standings[&Seat::C].account.taken_away, Some(0));
     assert_eq!(standings[&Seat::D].doing, Doing::BoughtInAgain(200));
+}
+
+/// Whoever has just gone home need not be woken, even if their session ends before that has come on
+/// show.
+#[test]
+fn a_session_that_ends_as_its_member_goes_home_holds_nothing_up() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, all_in);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    act(&mut evening, all_in);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
+    });
+    let leaves = to(seats.last(), Reply::BetweenHands(BetweenHands::Leave));
+    assert_eq!(leaves.seat, Seat::C);
+    seats.ends(Seat::C, 1, now);
+    seats.coming.push((now, leaves));
+    evening.hold(true);
+    evening.pass(now, &mut seats);
+    assert_eq!(seats.refused, []);
+    let sits = evening.view().members.contains_key(&Seat::C);
+    assert!(sits, "it has not come on show yet");
+    assert_eq!(evening.dozing(Seat::C), None);
+    evening.hold(false);
+    until_you(&mut evening, &mut seats, &mut now);
+    buy_in(&mut evening, &mut seats, &mut now);
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    assert!(!evening.view().members.contains_key(&Seat::C));
+    assert!(!evening.wake(Seat::C) && !evening.go_on_without(1, Seat::C));
 }
 
 /// Both others leave after the first hand, and D has dozed off by then. Going on without D leaves
