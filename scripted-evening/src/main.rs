@@ -111,6 +111,7 @@ fn tonight(arrives: BTreeMap<Seat, Arrives>) -> Result<Tonight, NoFreshSeed> {
     let members = INTRODUCTIONS.map(|(name, words)| Expected {
         introduction: Introduction::new(name, words).expect("it is within the limits"),
         played_by: "Played by a script.".to_owned(),
+        portraits: None,
     });
     let members_by_script = ScriptedMembers::new(Seed::fresh()?.number()).arriving(arrives);
     Ok(Tonight {

@@ -39,7 +39,9 @@ fn a_line_has_a_face_and_a_listener() {
 }
 
 /// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,
-/// annoyed, furious, sad, flustered, bored and sincere".
+/// annoyed, furious, sad, flustered, bored and sincere", and "Casimir has a salesman's regret and a
+/// little bow. Hedvig has an examining look and a flat stare. Lucian can be mortally wounded or
+/// struck by inspiration."
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -56,6 +58,12 @@ fn every_face_has_its_own_word() {
         (Expression::Flustered, "flustered"),
         (Expression::Bored, "bored"),
         (Expression::Sincere, "sincere"),
+        (Expression::SalesmansRegret, "a salesman\u{2019}s regret"),
+        (Expression::LittleBow, "a little bow"),
+        (Expression::Examining, "an examining look"),
+        (Expression::FlatStare, "a flat stare"),
+        (Expression::MortallyWounded, "mortally wounded"),
+        (Expression::StruckByInspiration, "struck by inspiration"),
     ];
     for (face, word) in faces {
         assert_eq!(manner(Seat::B, To::Table, Some(face)), word);
@@ -120,6 +128,10 @@ fn words_that_are_not_said_have_their_reason() {
         ),
         (Unsayable::EmailAddress, "it has an email address"),
         (Unsayable::ToNobody, "nobody is there to hear it"),
+        (
+            Unsayable::NotTheirFace(Expression::LittleBow),
+            "that face is somebody else\u{2019}s",
+        ),
     ] {
         assert_eq!(words::not_said(why), format!("Not said: {said}"));
     }

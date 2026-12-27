@@ -1,0 +1,13 @@
+# The members of The Side Pot, as a program brings them to the club: so far the portraits of
+# Lucian, Hedvig and Casimir. Nothing here draws, and neither the game nor the window needs it.
+[package]
+name = "poker-members"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+# Names the expressions.
+running-evening = { path = "../running-evening" }

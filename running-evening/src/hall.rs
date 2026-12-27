@@ -9,6 +9,7 @@ use poker_unfolded::{Evening, Seat, Seed};
 use crate::evening::{Open, PATIENCE, RunningEvening, State};
 use crate::introduction::Introduction;
 use crate::seats::{Answer, Asks, Question, Refused, Reply, Seats, TurnedAway};
+use crate::talk::Expression;
 
 const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
@@ -39,6 +40,8 @@ pub struct Hall {
     you: Seat,
     /// The members who are expected, as they introduce themselves.
     members: BTreeMap<Seat, Introduction>,
+    /// Which expressions a member chooses among, where they are not those that everybody has.
+    expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     arrivals: Arrivals,
 }
 
@@ -54,6 +57,16 @@ impl Hall {
             you,
             arrivals: Arrivals::of(members.keys().copied()),
             members,
+            expressions: BTreeMap::new(),
+        }
+    }
+
+    /// These members choose among these expressions for their lines. Whoever is not named has
+    /// [`Expression::EVERYBODYS`].
+    pub fn with_expressions(self, expressions: BTreeMap<Seat, BTreeSet<Expression>>) -> Self {
+        Hall {
+            expressions,
+            ..self
         }
     }
 
@@ -94,7 +107,8 @@ impl Hall {
         introductions.insert(self.you, yours);
         let names = SEATS.map(|seat| introductions[&seat].name().to_owned());
         let evening = Evening::live(names, self.you, button, deck);
-        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions)
+        let expressions = self.expressions;
+        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions, expressions)
     }
 }
 

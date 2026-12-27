@@ -13,6 +13,8 @@ use running_evening::{
 
 pub const YOU: Seat = Seat::A;
 
+pub const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+
 pub fn seconds(seconds: f32) -> Duration {
     Duration::from_millis((seconds * 1000.0) as u64)
 }

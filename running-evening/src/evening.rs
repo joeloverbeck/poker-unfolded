@@ -10,7 +10,7 @@ use crate::hall::{Arrival, Arrivals};
 use crate::introduction::Introduction;
 use crate::seats::{Afterwards, Answer, Asks, Happened, Question, Refused, Reply, Seats};
 use crate::standing::{self, Doing, Ending, Standing};
-use crate::talk::{self, Floor, Line, Said, To, Unsayable};
+use crate::talk::{self, Expression, Face, Floor, Line, Said, To, Unsayable};
 
 /// How long an action stays on show, at the least, before the next public event follows.
 const ACTION_STAYS: Duration = Duration::from_secs(1);
@@ -33,6 +33,8 @@ pub struct RunningEvening {
     sat_down: BTreeMap<Seat, Member>,
     /// What everybody lets the others know about themselves, if they came by the hall.
     introductions: BTreeMap<Seat, Introduction>,
+    /// Which expressions a member chooses among. Whoever is not in it has those that everybody has.
+    expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     /// The members on their way to the table, until the first hand is dealt. The evening stands at
     /// the first moment of that hand meanwhile, before the blinds.
     arrivals: Option<Arrivals>,
@@ -161,6 +163,7 @@ impl RunningEvening {
         RunningEvening {
             sat_down: view.members.clone(),
             introductions: BTreeMap::new(),
+            expressions: BTreeMap::new(),
             arrivals: None,
             view,
             evening,
@@ -193,11 +196,13 @@ impl RunningEvening {
         you: Seat,
         arrivals: Arrivals,
         introductions: BTreeMap<Seat, Introduction>,
+        expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     ) -> Self {
         let mut evening = Self::start(evening, you);
         evening.sat_down.retain(|seat, _| *seat == you);
         evening.arrivals = Some(arrivals);
         evening.introductions = introductions;
+        evening.expressions = expressions;
         evening
     }
 
@@ -406,6 +411,28 @@ impl RunningEvening {
     }
 
     // ---- What is said ----
+
+    /// The face of a member at the moment on show. The owner has none, and nor has a place where
+    /// nobody sits, even if whoever has just left it said something that is still to be read.
+    pub fn face(&self, seat: Seat) -> Option<Face> {
+        let sits = self.view.members.contains_key(&seat) && self.sat_down.contains_key(&seat);
+        // No event shows how the last of the others went home.
+        let left = self.ending().is_some_and(|it| it.left.contains_key(&seat));
+        if seat == self.you || !sits || left {
+            return None;
+        }
+        let line = self.unread().filter(|line| line.by == seat);
+        if let Some(expression) = line.and_then(|line| line.expression) {
+            return Some(Face::With(expression));
+        }
+        let open = self.open.as_ref();
+        let open = open.filter(|open| open.question.seat == seat);
+        Some(match open.map(|open| open.state(self.now)) {
+            None => Face::AT_EASE,
+            Some(State::Thinking) => Face::Thinking,
+            Some(State::DozedOff) => Face::DozedOff,
+        })
+    }
 
     /// Everything that has been said this evening, in the order it was heard.
     pub fn said(&self) -> &[Said] {
@@ -1062,6 +1089,7 @@ impl RunningEvening {
         // The line comes first, so that an action goes nowhere without its own.
         if let Some(line) = &answer.line
             && let Err(why) = may_say(seat, line, &self.view, &self.sat_down)
+                .and_then(|()| has_the_face(self.expressions.get(&seat), line.expression))
         {
             open.refused += 1;
             return Err(Refused::Unsayable(why));
@@ -1128,6 +1156,20 @@ fn may_say(
     match line.to {
         To::Member(listener) if listener == speaker || !hears(listener) => Err(Unsayable::ToNobody),
         _ => Ok(()),
+    }
+}
+
+/// Whether whoever chooses among these expressions has this one. `None` stands for what everybody
+/// has.
+fn has_the_face(own: Option<&BTreeSet<Expression>>, chosen: Expression) -> Result<(), Unsayable> {
+    let has = match own {
+        Some(own) => own.contains(&chosen),
+        None => Expression::EVERYBODYS.contains(&chosen),
+    };
+    if has {
+        Ok(())
+    } else {
+        Err(Unsayable::NotTheirFace(chosen))
     }
 }
 
