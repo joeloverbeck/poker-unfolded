@@ -310,7 +310,7 @@ fn beats_with(reason: &Reason) -> String {
     };
     match some_make_more {
         true => format!(
-            "at least {same}, and {} higher than your {yours}",
+            "at least {same}, and {} that is higher than your {yours}",
             a(&theirs)
         ),
         false => format!("{same}{too}, and their {theirs} is higher than your {yours}"),

@@ -5,8 +5,9 @@
 //! `RivalHand` and `Improvement`, because the rules do not say. A danger is the glossary's: a
 //! next card that turns a lead into a tie or a loss, or a tie into a loss, against the same
 //! holding. That an example of a next card may name one card for others of its rank comes from
-//! the game's documentation of `NextCard`. Which ranks a made hand is called by, and that a card
-//! decides only between two made hands of one name, comes from `HandName` and `FirstDifference`.
+//! the game's documentation of `NextCard`. Which ranks a made hand is called by comes from
+//! `HandName`. That a card decides only between two made hands of one name, and when some holdings
+//! make more than is said of them, comes from `Reason`.
 
 use std::collections::BTreeMap;
 

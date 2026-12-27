@@ -38,7 +38,9 @@ pub struct Against {
 /// What one possible next card would do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextCard {
-    /// The card, or every unseen card of its rank when all of them would do the same.
+    /// The card, or every unseen card of its rank when all of them would do the same. They do
+    /// the same too when some holdings could make more with one suit than with another, and then
+    /// the reason says that some make more.
     pub card: Unseen,
     /// The member's best five with it.
     pub best_five: BestFive,
@@ -111,19 +113,20 @@ pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> 
     ranks.dedup();
     for rank in ranks {
         let of_rank = kinds.iter().filter(|like| like[0].rank == rank);
-        let mut done: Vec<Done> = of_rank
+        let mut done: Vec<Effect> = of_rank
             .map(|like| what_it_does(like[0], every, own, board, &mut before))
             .collect();
         if done.iter().all(|it| it.by_rank && it.does_as(&done[0])) {
             let mut all = done.swap_remove(0);
             for (place, moved) in all.moved.iter_mut().enumerate() {
-                let mut others = done.iter().map(|it| &it.moved[place]);
-                moved.reason.some_make_more |= others.any(|it| it.reason.some_make_more);
+                for other in &done {
+                    moved.reason.join(&other.moved[place].reason);
+                }
             }
             all.example.card = Unseen::Rank(rank);
             examples.push(all.told());
         } else {
-            examples.extend(done.into_iter().map(Done::told));
+            examples.extend(done.into_iter().map(Effect::told));
         }
     }
     examples.retain(|example| example.improves || example.is_danger());
@@ -149,7 +152,7 @@ pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> 
 }
 
 /// What one next card would do, before the holdings that it moves alike are told together.
-struct Done {
+struct Effect {
     /// The example without its dangers.
     example: NextCard,
     /// Every holding that it would move against the member, by name.
@@ -166,10 +169,10 @@ struct Moved {
     reason: Reason,
 }
 
-impl Done {
+impl Effect {
     /// Whether another card of the rank does the same. In one suit some holdings can make more
     /// than in another, such as a straight flush, and that alone makes no other example.
-    fn does_as(&self, other: &Done) -> bool {
+    fn does_as(&self, other: &Effect) -> bool {
         let does = |it: &Moved| {
             let reason = Reason {
                 some_make_more: false,
@@ -232,7 +235,7 @@ fn what_it_does(
     own: [Card; 2],
     board: &[Card],
     before: &mut HashMap<[Card; 2], Footing>,
-) -> Done {
+) -> Effect {
     let best_five = &every[0];
     let with: Vec<Card> = [board, &[next]].concat();
     let after = BestFive::every(own, &with);
@@ -284,7 +287,7 @@ fn what_it_does(
         .collect();
 
     let (moved, explicit) = name(&outcomes, &unseen, &after[0]);
-    Done {
+    Effect {
         example: NextCard {
             card: Unseen::Card(next),
             best_five: after[0],

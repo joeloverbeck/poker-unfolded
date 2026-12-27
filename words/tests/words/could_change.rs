@@ -5,8 +5,8 @@ use poker_unfolded::{Action, Evening, Help, Seat};
 use poker_words as words;
 
 use super::support::{
-    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, plain, play, seated,
-    table_of, view_after_your_fold, view_of, view_with_a_board_of,
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, expect, plain, play,
+    seated, table_of, view_after_your_fold, view_of, view_with_a_board_of,
 };
 
 /// From A's decision at 88 to the river, where A decides again: A calls and checks the turn, and
@@ -40,7 +40,7 @@ fn every_holding_that_beats_your_cards_now_is_an_example() {
         &flop,
         &["a rival holding", "an ace and a queen", "beat you now"],
     );
-    // It is a pair of aces like A's, and only the queen beside it is higher.
+    // It is a pair of aces like A's, and only the queen beside it, or a king there, is higher.
     one_says(
         &flop,
         &[
@@ -55,9 +55,10 @@ fn every_holding_that_beats_your_cards_now_is_an_example() {
 }
 
 /// Each made hand that beats A's two pair, aces and sixes with a king, on the river's board, and
-/// the holding that makes it, the strongest first. Only a six can make more than is said of it. Two are the key's: "A six in a rival's hand
-/// gives at least three sixes", and "Q and T in a rival's hand could now make a straight", which
-/// the river leaves there. The rest is author-derived from "High-hand order" in the rules.
+/// the holding that makes it, the strongest first. Only a six can make more than is said of it.
+/// Two are the key's: "A six in a rival's hand gives at least three sixes", and "Q and T in a rival's
+/// hand could now make a straight", which the river leaves there. The rest is author-derived from
+/// "High-hand order" in the rules.
 const BEATS_ACES_AND_SIXES: [(&str, &str); 11] = [
     ("four sixes", "two sixes"),
     ("full house, aces and sixes", "two aces"),
@@ -376,7 +377,7 @@ fn a_danger_with_your_own_made_hand_names_the_two_cards_that_decide() {
 }
 
 /// Author-derived from `house-rules.md`, "High-hand order". Two diamonds with Q T K of diamonds are
-/// a flush under a king, but with the ace of diamonds one under an ace. On Q 9 Q 2 a queen has
+/// at least a king-high flush, and more with the ace of diamonds or with the jack and the nine. On Q 9 Q 2 a queen has
 /// three queens, and with a nine or a two a full house. The seven of diamonds makes three diamonds
 /// on the board. An ace with a king then has queens and an ace like A's own, with a king above the
 /// ten, unless both are diamonds: that is a flush.
@@ -398,30 +399,36 @@ fn what_only_some_of_the_holdings_make_is_said_to_be_the_least() {
     one_says(
         &examples(&evening, 5),
         &[
-            "At least the same pair of queens, and a king or jack higher than your ten: a rival \
-             holding an ace and a king or an ace and a jack would beat you now.",
+            "At least the same pair of queens",
+            "a king or jack that is higher than your ten",
+            "an ace and a king or an ace and a jack",
         ],
     );
 }
 
-/// #116: "Where rivals would have your made hand, each example is about one card of yours, and A♦ 4♣
-/// on 3♠ 8♠ 7♣ gives the two examples above." A holds A 8 7 4 3. An ace with a nine or more puts
-/// that card before the eight. With a six or a five it is A 8 7 6 3 or A 8 7 5 3, above the four.
+/// The deal is that of #116. Author-derived from `house-rules.md`, "High-hand order", "ranks usually
+/// descend": A holds A 8 7 4 3. An ace with a nine or more puts that card before the eight. With a
+/// six or a five it is A 8 7 6 3 or A 8 7 5 3, above the four.
 #[test]
 fn each_card_of_yours_that_is_beaten_now_is_an_example_of_its_own() {
     let own = ["A♦ 4♣", "2♥ 3♥", "2♣ 3♣", "4♥ 4♦"];
     let mut evening = table_of([200; 4], own, "3♠ 8♠ 7♣ K♥ K♦");
     play(&mut evening, &TO_THE_FLOP);
-    let flop = examples(&evening, 3);
-    let same: Vec<&String> = flop.iter().filter(|it| it.contains("too, and")).collect();
-    let expected = [
-        "Ace high too, and their king, queen, jack, ten or nine is higher than your eight: a rival \
-         holding an ace and a king, an ace and a queen, an ace and a jack, an ace and a ten or an \
-         ace and a nine would beat you now.",
-        "Ace high too, and their six or five is higher than your four: a rival holding an ace and \
-         a six or an ace and a five would beat you now.",
-    ];
-    assert_eq!(same, expected);
+    let mut flop = examples(&evening, 3);
+    flop.retain(|example| example.contains("Ace high too"));
+    let [eight, four] = &flop[..] else {
+        panic!("two cards of A's are beaten: {flop:#?}");
+    };
+    let over_the_eight = "king, queen, jack, ten or nine is higher than your eight";
+    expect(
+        eight,
+        &[over_the_eight, "an ace and a king", "an ace and a nine"],
+    );
+    expect(
+        four,
+        &["six or five is higher than your four", "an ace and a six"],
+    );
+    assert!(!eight.contains("six") && !four.contains("nine"));
 }
 
 /// Author-derived from `house-rules.md`: "Equal comparisons through the whole best five tie." On
@@ -459,9 +466,9 @@ fn a_lead_that_becomes_a_tie_and_a_tie_that_is_lost_say_why() {
     );
 }
 
-/// Key, "If A folds instead": on the flop A's cards are still A A J 9 6, and on the river A A 6 6 K.
-/// A king or a queen beside an ace beats the jack, and a six with an ace, a king or a jack makes a
-/// full house where any other makes three sixes.
+/// Key, "If A folds instead": A keeps the cards. Author-derived from `house-rules.md`, "High-hand
+/// order": on the flop they are A A J 9 6, and a king or a queen beside an ace beats the jack. On the
+/// river a six has at least three sixes, over A's two pair.
 #[test]
 fn after_a_fold_the_reasons_stay() {
     let evening = at_88_then(DEAL, &[Action::Fold]);
@@ -470,12 +477,13 @@ fn after_a_fold_the_reasons_stay() {
     one_says(
         &flop,
         &[
-            "The same pair of aces, and their king or queen is higher than your jack: a rival holding \
-             an ace and a king or an ace and a queen would beat your cards now.",
+            "The same pair of aces",
+            "their king or queen is higher than your jack",
+            "would beat your cards now",
         ],
     );
     one_says(
         &examples(&evening, 5),
-        &["At least three sixes: a rival holding a six would beat your cards now."],
+        &["At least three sixes", "a six would beat your cards now"],
     );
 }

@@ -272,8 +272,9 @@ fn a_danger_with_the_same_made_hand_says_which_cards_decide() {
 }
 
 /// "Five cards of one suit": J♣ J♥ on Q♥ T♦ Q♦ lose the lead to any two diamonds when the king of
-/// diamonds comes. Their flush is king-high, or ace-high with the ace of diamonds. A king with a
-/// four makes kings and queens over A's queens and jacks, whatever the suits.
+/// diamonds comes. The least they make is a king-high flush. With the ace of diamonds it is
+/// ace-high, and jack-nine of diamonds are a straight flush. A king with a four makes kings and
+/// queens over A's queens and jacks, whatever the suits.
 #[test]
 fn a_danger_says_whether_some_of_its_holdings_make_more() {
     let help = help_on(
@@ -290,10 +291,11 @@ fn a_danger_says_whether_some_of_its_holdings_make_more() {
     assert!(!two_pair.reason.some_make_more);
 }
 
-/// "Five consecutive ranks in one suit": 5♦ 2♠ on 6♣ 7♠ A♠ A♦ tie five-four now, both with A A 7 6
-/// 5, and lose to it with any three, a straight from seven to three. With the three of spades, five
-/// and four of spades are a straight flush. Every other three does the same but for that, so the
-/// threes are one example, and it says that some of those holdings would make more.
+/// "Five cards of one suit": 5♦ 2♠ on 6♣ 7♠ A♠ A♦ tie five-four now, both with A A 7 6 5, and
+/// lose to it with any three, a straight from seven to three. With the three of spades, the five
+/// and four of spades make five spades with the ace and the seven: a flush. Every other three does
+/// the same but for that, so the threes are one example, and it says that some of those holdings
+/// would make more.
 #[test]
 fn cards_of_one_rank_stay_one_example_when_one_suit_lets_a_holding_make_more() {
     let help = help_on(

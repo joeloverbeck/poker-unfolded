@@ -15,9 +15,9 @@
 //!
 //! The reviewer of the first version of the game wrote it from `docs/rules/house-rules.md`. It
 //! was then arranged into these files without a change to its rulings. Where the rules are
-//! silent, two parts follow the game's documentation, and each says so in its place:
-//! `Hand::can_still_add` in [`rules`], which was added later, and how help names a holding or a
-//! card in [`help`].
+//! silent, three parts follow the game's documentation, and each says so in its place:
+//! `Hand::can_still_add` in [`rules`], which was added later, how help names a holding or a card
+//! in [`help`], and there too what a made hand is called and what a reason holds.
 //!
 //! When an accepted rule changes, change this reading from the text of the rule and never from
 //! `src/`, or the comparison shows nothing. Where the two agree, two readings of one text agree.
