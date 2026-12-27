@@ -35,7 +35,7 @@ jobs:
         run: >
           cargo tree --locked --package poker-unfolded --package running-evening
           --package scripted-members --package staged-hand --package poker-words
-          --package poker-files
+          --package poker-files --package evening-record
           --all-features --target all > /dev/null
       # Offline from here on, as the README promises of a fetched checkout.
       - run: scripts/check
