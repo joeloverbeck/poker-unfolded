@@ -2,11 +2,13 @@
 //! leaves the decision open, says so in plain words and takes no paid route."
 
 use poker_unfolded::{Moment, Seat};
-use running_evening::{Absence, Arrival, Dozing, Refused, RunningEvening, TurnedAway, WaitsFor};
+use running_evening::{
+    Absence, Arrival, Dozing, Refused, Reply, RunningEvening, TurnedAway, WaitsFor,
+};
 use serde_json::json;
 
 use crate::stand_ins::{answer, calls, folds, number};
-use crate::support::{Table, seconds, sit_down, table, the_hall};
+use crate::support::{Table, seconds, sit_down, table, the_hall, the_next_evening};
 
 /// An evening at this table until Hedvig, with Codex, has been told to decide and has ended her
 /// turn there.
@@ -262,5 +264,128 @@ fn everything_that_went_to_a_session_is_handed_over_for_the_record() {
     let told = seen.told.iter().filter(|(of, _)| of == "hedvig-1");
     for (_, words) in told {
         assert!(sent.contains(words), "{words}");
+    }
+}
+
+/// An evening at this table until Hedvig has thought about a decision for so long that she counts
+/// as dozed off.
+fn hedvig_thinks_too_long(table: &mut Table) -> RunningEvening {
+    table.clients.thinks_long("hedvig-1");
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| evening.dozing(Seat::C).is_some());
+    evening
+}
+
+/// The sixth answer of #85: "If the answer still comes and the question is still open, it counts
+/// and they're awake again." So everything that she is asked afterwards reaches her.
+#[test]
+fn whoever_answers_while_they_are_woken_goes_on_playing() {
+    let mut table = table(calls);
+    let mut evening = hedvig_thinks_too_long(&mut table);
+    assert!(evening.wake(Seat::C));
+    evening.pass(table.now, &mut table);
+    let told = table.clients.told("hedvig-1").len();
+    table.clients.lets_decide("hedvig-1");
+    table.until(&mut evening, |evening, _| evening.dozing(Seat::C).is_none());
+    table.until(&mut evening, |evening, _| {
+        evening.waits_for() == WaitsFor::Deal || evening.dozing(Seat::C).is_some()
+    });
+    assert_eq!(evening.dozing(Seat::C), None);
+    assert!(table.clients.told("hedvig-1").len() > told);
+}
+
+/// A session that is at work is not told to go on. The owner reads that it is, and nothing of an
+/// allowance.
+#[test]
+fn the_owner_reads_that_a_session_is_still_at_work() {
+    let mut table = table(calls);
+    let mut evening = hedvig_thinks_too_long(&mut table);
+    assert!(evening.wake(Seat::C));
+    table.until(&mut evening, |evening, _| {
+        matches!(evening.dozing(Seat::C), Some(Dozing::NotWoken(_)))
+    });
+    let Some(Dozing::NotWoken(Some(why))) = evening.dozing(Seat::C) else {
+        panic!("the owner reads why: {:?}", evening.dozing(Seat::C));
+    };
+    assert!(why.why.contains("still thinking"), "{why:?}");
+    assert!(!why.why.contains("allowance"), "{why:?}");
+}
+
+/// Whoever answers a question that they were not asked hears at once which one is open.
+#[test]
+fn a_wrong_number_is_sent_back_with_the_right_one() {
+    fn miscounts(told: &str) -> Option<serde_json::Value> {
+        let is_open = "heard anything of your answer. Question ";
+        let question = match told.split_once(is_open) {
+            Some((_, open)) => open.split(' ').next()?.parse().ok()?,
+            None if told.contains("\u{201c}take your seat\u{201d}") => number(told) + 100,
+            None => return calls(told),
+        };
+        Some(json!({"question": question, "action": "take your seat"}))
+    }
+    let mut table = table(miscounts);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| !evening.is_arriving());
+    assert!(
+        table.now < seconds(10.0),
+        "nobody dozed off: {:?}",
+        table.now
+    );
+    let told = table.clients.told("hedvig-1");
+    assert!(told[1].contains("is not open") && told[1].contains("still open"));
+}
+
+/// The eighth answer of #85: "After three refusals in a row the member counts as dozed off." An
+/// answer that cannot be read is one of them, and stands in the record as it came.
+#[test]
+fn an_answer_that_cannot_be_read_is_refused_like_any_other() {
+    fn raises_without_a_total(told: &str) -> Option<serde_json::Value> {
+        if told.contains("The question is still open.") {
+            return Some(json!({"action": "raise"}));
+        }
+        match told.contains("\n- raise:") {
+            true => Some(json!({"question": number(told), "action": "raise"})),
+            false => Some(answer(told, &["check", "call"])),
+        }
+    }
+    let mut table = table(raises_without_a_total);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, table| {
+        let refused = table.refused.first();
+        refused.is_some_and(|it| evening.dozing(it.0.seat).is_some())
+    });
+    let (first, why) = &table.refused[0];
+    assert_eq!(evening.dozing(first.seat), Some(Dozing::KeptBeingRefused));
+    assert_eq!((table.refused.len(), *why), (3, Refused::Unclear));
+    assert!(matches!(&first.reply, Reply::Unclear(it) if it.contains("raise")));
+    let told = table.clients.told(&table.window(first.seat));
+    for wrong in ["needs its total", "Give the number of the question"] {
+        assert!(told.iter().any(|it| it.contains(wrong)), "{told:?}");
+    }
+}
+
+/// The window of an evening that is over can stay open, with everybody's totals. That keeps nobody
+/// from the next one.
+#[test]
+fn an_evening_that_is_over_keeps_nobody_from_the_next() {
+    let mut first = table(calls);
+    let mut hall = the_hall();
+    first.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    first.until(&mut evening, |evening, _| !evening.is_arriving());
+    evening.end();
+    evening.pass(first.now, &mut first);
+
+    let mut next = the_next_evening(&first);
+    let mut hall = the_hall();
+    next.arrive(&mut hall);
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        assert_eq!(hall.arrival(seat), Arrival::Here);
     }
 }

@@ -11,7 +11,7 @@ use running_evening::{
     Seats, Sent, WaitsFor, Wake,
 };
 
-use crate::stand_ins::{Plays, StandIns};
+use crate::stand_ins::{Plays, StandIns, calls};
 
 pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
 
@@ -37,16 +37,25 @@ pub struct Table {
     pub refused: Vec<(Answer, Refused)>,
     pub news: Vec<(Seat, News)>,
     pub sent: Vec<Sent>,
-    /// Keeps the club's folder until the test is over.
-    _data: tempfile::TempDir,
+    /// The club's folder, which is there until the test is over.
+    data: Arc<tempfile::TempDir>,
 }
 
 /// Lucian at Seat B and Casimir at Seat D have Claude Code, and Hedvig at Seat C has Codex.
 pub fn table(plays: Plays) -> Table {
     let data = tempfile::tempdir().expect("a folder");
+    an_evening(plays, "tonight", Arc::new(data))
+}
+
+/// A later evening in the same club.
+pub fn the_next_evening(after: &Table) -> Table {
+    an_evening(calls, "later", Arc::clone(&after.data))
+}
+
+fn an_evening(plays: Plays, evening: &str, data: Arc<tempfile::TempDir>) -> Table {
     let rooms = Rooms {
         data: data.path().to_owned(),
-        evening: "tonight".to_owned(),
+        evening: evening.to_owned(),
     };
     let member = |name: &str, client| Member {
         name: name.to_owned(),
@@ -76,7 +85,7 @@ pub fn table(plays: Plays) -> Table {
         refused: Vec::new(),
         news: Vec::new(),
         sent: Vec::new(),
-        _data: data,
+        data,
     }
 }
 
@@ -230,7 +239,9 @@ impl Table {
         let words = format!("QUESTION {}\n", question.number);
         let mut told = seen.told.iter();
         matches!(question.asks, Asks::Decide(_))
-            && told.any(|(window, it)| seen.quiet.contains(window) && it.contains(&words))
+            && told.any(|(window, it)| {
+                (seen.quiet.contains(window) || seen.thinks(window)) && it.contains(&words)
+            })
     }
 
     /// The session in this window ends its turn when it is to decide.

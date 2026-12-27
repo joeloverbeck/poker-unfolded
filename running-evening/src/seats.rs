@@ -90,7 +90,7 @@ pub struct Answer {
     pub afterwards: Option<Afterwards>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     /// Takes the seat, or comes back to it.
     TakeSeat,
@@ -98,6 +98,8 @@ pub enum Reply {
     BetweenHands(BetweenHands),
     /// Nothing but the line, or silence where there is none.
     Speak,
+    /// Something that cannot be read as any of these, as it came. It never counts.
+    Unclear(String),
 }
 
 /// What a member means to do after the hand. It holds until they say something else, and until
@@ -124,6 +126,8 @@ pub enum Refused {
     NotAskedOfYou,
     /// It answers something else than what was asked. The question stays open.
     NotWhatWasAsked,
+    /// It cannot be read. The question stays open.
+    Unclear,
     /// The game does not allow it. The question stays open.
     ByTheGame(Refusal),
     /// Its line may not be said, and so its action does not count either. The question stays open.

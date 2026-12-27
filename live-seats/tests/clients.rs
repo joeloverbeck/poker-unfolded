@@ -91,6 +91,10 @@ struct ToHandOver(Arc<Mutex<BTreeMap<String, Launch>>>);
 impl Clients for ToHandOver {
     fn clear(&self, _: &Rooms) {}
 
+    fn silent(&self, client: Client) -> TurnedAway {
+        live_seats::why::silent(client, "the-side-pot")
+    }
+
     fn check(&self, _: Client) -> Result<(), TurnedAway> {
         Ok(())
     }

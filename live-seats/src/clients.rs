@@ -35,6 +35,9 @@ pub trait Clients: Send + Sync + 'static {
     /// Whether this client may play now. It asks no model anything.
     fn check(&self, client: Client) -> Result<(), TurnedAway>;
 
+    /// What the owner reads where this client may play and runs, and nothing comes from its session.
+    fn silent(&self, client: Client) -> TurnedAway;
+
     /// Starts a client for the session of this launch, or starts it again where it has run before.
     /// It comes back once the client has its tools. Nothing has gone to a model then, unless this is
     /// a client that begins by itself.
@@ -92,6 +95,10 @@ impl Clients for Official {
         }
     }
 
+    fn silent(&self, client: Client) -> TurnedAway {
+        why::silent(client, &self.called)
+    }
+
     fn start(&self, launch: &Launch, stopped: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
         let client = launch.client();
         let terminals = Terminals::of(&launch.terminals);
@@ -141,7 +148,7 @@ impl InAWindow {
                 Heard::Connected => connected.set(true),
                 Heard::Ended => came = Err(why::ended(client)),
                 Heard::NotReady(Missing::Tools) => came = Err(why::no_tools(client)),
-                Heard::NotReady(_) => came = Err(why::silent(client)),
+                Heard::NotReady(_) => came = Err(why::not_up(client)),
                 _ => {}
             },
         );

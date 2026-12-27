@@ -130,11 +130,9 @@ pub fn read(
     names: &BTreeMap<Seat, String>,
     faces: &[Expression],
 ) -> Result<Given, String> {
-    let question = arguments["question"].as_u64();
-    let question = question.and_then(|it| u32::try_from(it).ok());
-    let question = question.ok_or("Give the number of the question that you answer.")?;
+    let question = question(arguments);
     Ok(Given {
-        question,
+        question: question.ok_or("Give the number of the question that you answer.")?,
         reply: reply(arguments)?,
         line: line(arguments, names, faces)?,
         afterwards: match text(arguments, "after_the_hand") {
@@ -146,6 +144,11 @@ pub fn read(
             }
         },
     })
+}
+
+/// The number of the question that is answered.
+pub fn question(arguments: &Value) -> Option<u32> {
+    u32::try_from(arguments["question"].as_u64()?).ok()
 }
 
 /// The words that stand there, or nothing where there are none.

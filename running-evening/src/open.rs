@@ -60,10 +60,12 @@ impl Open {
         if answer.seat != self.question.seat {
             return Err(Refused::NotAskedOfYou);
         }
-        if answer.reply != Reply::TakeSeat || answer.line.is_some() {
-            self.refused += 1;
-            return Err(Refused::NotWhatWasAsked);
-        }
-        Ok(())
+        let why = match answer.reply {
+            Reply::TakeSeat if answer.line.is_none() => return Ok(()),
+            Reply::Unclear(_) => Refused::Unclear,
+            _ => Refused::NotWhatWasAsked,
+        };
+        self.refused += 1;
+        Err(why)
     }
 }

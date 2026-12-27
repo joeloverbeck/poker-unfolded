@@ -82,6 +82,8 @@ struct Attempt {
     stage: Stage,
     /// Whether its client has ended meanwhile.
     ended: bool,
+    /// Whether its session was at work and so could not be told to go on.
+    at_work: bool,
     given_up: Arc<AtomicBool>,
 }
 
@@ -189,6 +191,7 @@ impl LiveSeats {
             since: now,
             stage: Stage::AtWork(task),
             ended: false,
+            at_work: false,
             given_up: Arc::default(),
         };
         self.played(seat).attempt = Some(attempt);
@@ -285,7 +288,7 @@ impl LiveSeats {
             return;
         };
         attempt.stage = Stage::AtWork(task);
-        let (number, ended) = (attempt.number, attempt.ended);
+        let (number, ended, at_work) = (attempt.number, attempt.ended, attempt.at_work);
         let given_up = Arc::clone(&attempt.given_up);
         let Sitting { launch, client, .. } = attempt.brings.clone();
         std::thread::spawn(move || {
@@ -322,7 +325,8 @@ impl LiveSeats {
                 Task::AskWhy => Err(match clients.check(launch.client()) {
                     Err(why) => why,
                     Ok(()) if ended => why::ended(launch.client()),
-                    Ok(()) => why::silent(launch.client()),
+                    Ok(()) if at_work => why::at_work(launch.client()),
+                    Ok(()) => clients.silent(launch.client()),
                 }),
             };
             tell(came.map_or_else(Came::Nothing, Came::Finished));
@@ -346,6 +350,7 @@ impl LiveSeats {
             Came::Nothing(why) => self.comes_to_nothing(seat, why),
             Came::Finished(line) => {
                 let begun = matches!(current.stage, Stage::AtWork(Task::Begin { .. }));
+                current.at_work = current.stage == Stage::AtWork(Task::GoOn) && line.is_none();
                 current.stage = match current.stage {
                     Stage::AtWork(Task::Prepare) => Stage::Ready,
                     _ => Stage::ToCome,

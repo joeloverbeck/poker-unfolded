@@ -14,14 +14,14 @@ use std::path::Path;
 use std::time::Instant;
 
 use poker_unfolded::Seat;
-use running_evening::{Answer, Asks, Expression, Question, Refused, Sent};
+use running_evening::{Answer, Expression, Question, Refused, Sent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unfolded_agent_players::seats::{Event, Heard, Joining, Pending, Seats, Waiting};
 use unfolded_agent_transport::{Incoming, Protocol, Reply, Transport, Unopened, Waker};
 
 use crate::asked::{self, Untold};
-use crate::tools;
+use crate::tools::{self, Given};
 
 /// How many answers of a session to one question are sent back at once. Why a further one does not
 /// count is told with the next question, so that a session that goes on making mistakes costs no
@@ -130,6 +130,8 @@ struct Place {
     notes: Vec<String>,
     /// How many answers to the open question have come to nothing.
     refused: u32,
+    /// What is wrong with the last answer that could not be read.
+    unclear: String,
     /// Whether it is on its way back to its seat. It is told nothing before it is asked to come back.
     returns: bool,
 }
@@ -169,6 +171,7 @@ impl Desk {
             open: None,
             notes: Vec::new(),
             refused: 0,
+            unclear: String::new(),
             returns: false,
         };
         self.places.insert(session, place);
@@ -227,7 +230,9 @@ impl Desk {
         if let Some(place) = self.places.get_mut(&session) {
             place.untold.add(question);
             place.refused = 0;
-            place.returns &= question.asks != Asks::ComeBack;
+            // Nobody who sleeps is asked anything but to come back. So whatever this asks, they are not
+            // on their way any more: they may have answered before they were told to come.
+            place.returns = false;
             place.open = Some(Open {
                 question: question.clone(),
                 text: None,
@@ -249,17 +254,21 @@ impl Desk {
         let Some(place) = self.places.get_mut(&session) else {
             return; // It was told when it called.
         };
-        let open = place.open.as_mut();
-        let still_open =
-            |it: &&mut Open| it.question.number == answer.question && why != Refused::NotOpen;
-        if let Some(open) = open.filter(still_open) {
-            open.answered = false;
-            let words = asked::refused(&open.question, why);
-            self.send_back(session, words);
-        } else {
-            place.notes.push(asked::too_late(answer.question));
-            self.tell(session);
-        }
+        let words = match place.open.as_mut().filter(|it| it.text.is_some()) {
+            Some(open) if open.question.number == answer.question && why != Refused::NotOpen => {
+                open.answered = false;
+                asked::refused(&open.question, why, &place.unclear)
+            }
+            Some(open) if !open.answered => {
+                asked::another_is_open(answer.question, open.question.number)
+            }
+            // What it answered is over, and it waits for what comes next.
+            _ => {
+                place.notes.push(asked::too_late(answer.question));
+                return self.tell(session);
+            }
+        };
+        self.send_back(session, words);
     }
 
     /// An answer to the open question came to nothing, for this reason.
@@ -426,28 +435,31 @@ impl Desk {
     fn answered(&mut self, session: Session, arguments: &Value) {
         let place = self.places.get_mut(&session).expect("it has just called");
         let open = place.open.as_mut();
-        match tools::read(arguments, &self.names, &place.faces) {
-            Ok(given) => {
-                if let Some(open) = open.filter(|it| it.question.number == given.question) {
-                    open.answered = true;
-                }
-                self.answers.push(Answer {
-                    question: given.question,
-                    seat: session.0,
-                    session: session.1,
-                    reply: given.reply,
-                    line: given.line,
-                    afterwards: given.afterwards,
-                });
+        let given = tools::read(arguments, &self.names, &place.faces);
+        let given = given.unwrap_or_else(|why| {
+            place.unclear = why;
+            let of = tools::question(arguments);
+            Given {
+                // Without a number it can only be meant for the open one.
+                question: of
+                    .or(open.as_ref().map(|it| it.question.number))
+                    .unwrap_or(0),
+                reply: running_evening::Reply::Unclear(arguments.to_string()),
+                line: None,
+                afterwards: None,
             }
-            Err(why) => match open {
-                Some(open) => {
-                    let words = asked::not_counted(open.question.number, &why);
-                    self.send_back(session, words);
-                }
-                None => place.notes.push(why),
-            },
+        });
+        if let Some(open) = open.filter(|it| it.question.number == given.question) {
+            open.answered = true;
         }
+        self.answers.push(Answer {
+            question: given.question,
+            seat: session.0,
+            session: session.1,
+            reply: given.reply,
+            line: given.line,
+            afterwards: given.afterwards,
+        });
     }
 }
 

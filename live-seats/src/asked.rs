@@ -419,9 +419,11 @@ pub const REPLACED: &str = "Another session has your place at the table now. End
 /// What follows a refusal while the question is open.
 pub const AGAIN: &str = "The question is still open. Answer it again.";
 
-/// Why an answer to this question did not count.
-pub fn refused(question: &Question, why: Refused) -> String {
+/// Why an answer to this question did not count. `unclear` is what was wrong with one that cannot be
+/// read.
+pub fn refused(question: &Question, why: Refused, unclear: &str) -> String {
     let what = match why {
+        Refused::Unclear => unclear.to_owned(),
         Refused::Replaced | Refused::NotOpen | Refused::NotAskedOfYou => {
             return too_late(question.number);
         }
@@ -452,8 +454,15 @@ pub fn too_late(number: u32) -> String {
     )
 }
 
-/// The same for an answer that cannot be read.
-pub fn not_counted(number: u32, why: &str) -> String {
+/// The same where another question is open, which the session has been given.
+pub fn another_is_open(answered: u32, open: u32) -> String {
+    format!(
+        "Question {answered} is not open, so nobody saw or heard anything of your answer. Question \
+         {open} is."
+    )
+}
+
+fn not_counted(number: u32, why: &str) -> String {
     format!(
         "Your answer to question {number} did not count, and nothing of it was seen or heard. {why}"
     )

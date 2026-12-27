@@ -13,17 +13,11 @@ use crate::clients::launcher;
 use crate::why::{self, CONFIRM, SIGN_IN};
 
 /// Runs the client's own way to sign in, in this terminal, for its home in the folder `data`. The
-/// owner started this program as `called`.
+/// owner started this program as `called`. It does so for a client that is signed in too, because a
+/// sign-in can stop to hold without the client knowing.
 fn sign_in(client: Client, data: &Path, called: &str) -> Result<String, TurnedAway> {
     let launcher = launcher(data);
     let before = launcher.readiness(client);
-    if is_signed_in(&before) {
-        return Ok(format!(
-            "{} is signed in for the club already.{}",
-            client.title(),
-            what_is_left(&before, called)
-        ));
-    }
     let cannot_run = |it: &Refusal| {
         matches!(
             it,
@@ -43,11 +37,12 @@ fn sign_in(client: Client, data: &Path, called: &str) -> Result<String, TurnedAw
         .status();
     let after = launcher.readiness(client);
     match ran {
-        Ok(_) if is_signed_in(&after) => Ok(format!(
+        Ok(ran) if ran.success() && is_signed_in(&after) => Ok(format!(
             "{} is signed in for the club.{}",
             client.title(),
             what_is_left(&after, called)
         )),
+        _ if is_signed_in(&after) => Err(why::not_signed_in_again(client, called)),
         _ => Err(why::not_ready(&after, called)),
     }
 }

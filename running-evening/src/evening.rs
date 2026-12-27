@@ -1423,6 +1423,10 @@ impl RunningEvening {
             return Err(Refused::NotAskedOfYou);
         }
         let (seat, asks) = (question.seat, question.asks);
+        if let Reply::Unclear(_) = answer.reply {
+            open.refused += 1;
+            return Err(Refused::Unclear);
+        }
         // The line comes first, so that an action goes nowhere without its own.
         if let Some(line) = &answer.line
             && let Err(why) = may_say(seat, line, &self.view, &self.sat_down)
@@ -1431,7 +1435,7 @@ impl RunningEvening {
             open.refused += 1;
             return Err(Refused::Unsayable(why));
         }
-        let judged = match (asks, answer.reply) {
+        let judged = match (asks, answer.reply.clone()) {
             (Asks::Decide(decision), Reply::Act(action)) => {
                 let submission = Submission {
                     decision,

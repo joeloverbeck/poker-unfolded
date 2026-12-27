@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 
 use live_seats::{Client, Clients, Launch, Request, Rooms, Running, Stopped, Told};
 use running_evening::TurnedAway;
@@ -60,18 +60,30 @@ pub struct Seen {
     silent: BTreeSet<String>,
     /// The windows of the sessions that end their turn when they are to decide.
     pub quiet: BTreeSet<String>,
+    /// The windows of the sessions that think about their next decision until they are let.
+    thinking: BTreeSet<String>,
     /// How many calls each session has made.
     pub calls: BTreeMap<String, u32>,
-    /// The lines of the clients that run, by window: the launching program's, and the session's.
-    lines: BTreeMap<String, Vec<UnixStream>>,
+    /// The lines of the clients that run, by window: the launching program's, and the session's. With
+    /// them stands which start it was, because one that ended can be started again.
+    lines: BTreeMap<String, (usize, Vec<UnixStream>)>,
     /// The windows of the clients that the table has closed.
     pub closed: BTreeSet<String>,
+}
+
+impl Seen {
+    /// Whether the session in this window thinks for as long as it is not let decide.
+    pub fn thinks(&self, window: &str) -> bool {
+        self.thinking.contains(window)
+    }
 }
 
 #[derive(Clone)]
 pub struct StandIns {
     pub seen: Arc<Mutex<Seen>>,
     plays: Arc<Mutex<Plays>>,
+    /// Rung when somebody may have thought for long enough.
+    lets: Arc<Condvar>,
     /// Rung whenever a test may find something new.
     rings: mpsc::Sender<()>,
 }
@@ -79,6 +91,7 @@ pub struct StandIns {
 impl StandIns {
     pub fn new(plays: Plays, rings: mpsc::Sender<()>) -> Self {
         StandIns {
+            lets: Arc::default(),
             seen: Arc::default(),
             plays: Arc::new(Mutex::new(plays)),
             rings,
@@ -105,8 +118,21 @@ impl StandIns {
         self.seen.lock().unwrap().silent.insert(window.to_owned());
     }
 
+    /// Whether nothing comes of this session without more time.
     pub fn is_silent(&self, window: &str) -> bool {
-        self.seen.lock().unwrap().silent.contains(window)
+        let seen = self.seen.lock().unwrap();
+        seen.silent.contains(window) || seen.thinking.contains(window)
+    }
+
+    /// The session in this window thinks about its next decision until it is let.
+    pub fn thinks_long(&self, window: &str) {
+        self.seen.lock().unwrap().thinking.insert(window.to_owned());
+    }
+
+    /// The session in this window has thought for long enough.
+    pub fn lets_decide(&self, window: &str) {
+        self.seen.lock().unwrap().thinking.remove(window);
+        self.lets.notify_all();
     }
 
     /// The session of this window calls once more with its key. What it is told is noted.
@@ -131,7 +157,7 @@ impl StandIns {
     /// The client in this window ends at once, as when it crashes.
     pub fn crash(&self, window: &str) {
         let lines = self.seen.lock().unwrap().lines.remove(window);
-        for line in lines.expect("it runs") {
+        for line in lines.expect("it runs").1 {
             let _ = line.shutdown(Shutdown::Both);
         }
     }
@@ -143,6 +169,10 @@ impl Clients for StandIns {
     fn check(&self, client: Client) -> Result<(), TurnedAway> {
         let seen = self.seen.lock().unwrap();
         seen.refused.get(client.name()).cloned().map_or(Ok(()), Err)
+    }
+
+    fn silent(&self, client: Client) -> TurnedAway {
+        live_seats::why::silent(client, "the-side-pot")
     }
 
     fn start(&self, launch: &Launch, _: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
@@ -159,13 +189,18 @@ impl Clients for StandIns {
         say(&mut runs, &Request::Runs { key });
         let hears = runs.try_clone().expect("a line");
         seen.started.push(launch.clone());
-        seen.lines.insert(window.clone(), vec![runs]);
+        let start = seen.started.len();
+        seen.lines.insert(window.clone(), (start, vec![runs]));
         let clients = self.clone();
         std::thread::spawn(move || {
             // The table answers, or is gone: the launching program closes the client.
             let _ = BufReader::new(hears).read_line(&mut String::new());
             let mut seen = clients.seen.lock().unwrap();
-            for line in seen.lines.remove(&window).into_iter().flatten() {
+            match seen.lines.get(&window) {
+                Some((other, _)) if *other != start => return,
+                _ => {}
+            }
+            for line in seen.lines.remove(&window).into_iter().flat_map(|it| it.1) {
                 let _ = line.shutdown(Shutdown::Both);
             }
             seen.closed.insert(window);
@@ -196,7 +231,7 @@ impl StandIn {
                 return;
             };
             let mut seen = clients.seen.lock().unwrap();
-            let Some(lines) = seen.lines.get_mut(&launch.window) else {
+            let Some((_, lines)) = seen.lines.get_mut(&launch.window) else {
                 return;
             };
             lines.push(line.try_clone().expect("a line"));
@@ -243,13 +278,15 @@ fn session(
             return None;
         };
         let mut seen = clients.seen.lock().unwrap();
-        let quiet = seen.quiet.contains(&window) && words.contains("It is your turn.");
-        seen.told.push((window, words.clone()));
-        drop(seen);
+        let decides = words.contains("It is your turn.");
+        let quiet = seen.quiet.contains(&window) && decides;
+        seen.told.push((window.clone(), words.clone()));
         let _ = clients.rings.send(());
         if quiet {
             return None;
         }
+        let thinks = |seen: &mut Seen| decides && seen.thinking.contains(&window);
+        drop(clients.lets.wait_while(seen, thinks).unwrap());
         let plays = *clients.plays.lock().unwrap();
         request = Request::Answer {
             identity: identity.clone(),
@@ -274,6 +311,9 @@ impl Running for StandIn {
         let window = self.launch.window.clone();
         let mut seen = self.clients.seen.lock().unwrap();
         let silent = seen.silent.contains(&window);
+        if seen.thinking.contains(&window) {
+            return Ok(false);
+        }
         seen.told_to_go_on.push(window);
         drop(seen);
         if !silent {

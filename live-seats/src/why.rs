@@ -83,19 +83,67 @@ pub fn no_tools(client: Client) -> TurnedAway {
     ))
 }
 
-/// Their client has its tools, and its session does not come to the table.
-pub fn silent(client: Client) -> TurnedAway {
+/// Their client runs, and its session does not come to the table. Several things look like this from
+/// here, so the owner reads of each what they can do.
+pub fn silent(client: Client, program: &str) -> TurnedAway {
     let (title, page) = (client.title(), usage_page(client));
     said((
         format!(
             "{title} is running, but nothing has come from it. It looks like this when your plan\u{2019}s \
-             allowance is used up for now, or when the service does not answer."
+             allowance is used up for now, when your sign-in no longer holds, when the session has \
+             ended its conversation, or when the service does not answer."
         ),
         format!(
-            "See at {page} what is left. If nothing is, wait until your allowance is renewed. \
-             Poker never goes on at a price."
+            "See at {page} what is left. If nothing is, wait until your allowance is renewed. If \
+             something is, try once more, which brings a fresh session. If that does not help, sign \
+             in again. {} Poker never goes on at a price.",
+            sign_in(client, program)
         ),
     ))
+}
+
+/// Their session is at work, so it could not be told to go on.
+pub fn at_work(client: Client) -> TurnedAway {
+    said((
+        format!(
+            "They are still thinking: {} is at work on what they were asked.",
+            client.title()
+        ),
+        "Give them more time. If they answer, they are awake again. Or try once more, which has a \
+         fresh session take over."
+            .to_owned(),
+    ))
+}
+
+/// Their client runs and never came to where it can be told something.
+pub fn not_up(client: Client) -> TurnedAway {
+    said((
+        format!("{} started, but never got ready.", client.title()),
+        "Try once more. If it fails again, Poker has to be looked at with this client.".to_owned(),
+    ))
+}
+
+/// The owner broke off a new sign-in where there is one already.
+pub fn not_signed_in_again(client: Client, program: &str) -> TurnedAway {
+    said((
+        format!(
+            "{} was not signed in anew. The club still has the sign-in from before.",
+            client.title()
+        ),
+        sign_in(client, program),
+    ))
+}
+
+/// How the owner signs this client in for the club.
+fn sign_in(client: Client, program: &str) -> String {
+    let with = match client {
+        Client::ClaudeCode => "your Claude subscription",
+        Client::Codex => "ChatGPT",
+    };
+    let name = client.name();
+    format!(
+        "In a terminal, type \u{201c}{program} {SIGN_IN} {name}\u{201d}, and sign in with {with}."
+    )
 }
 
 /// Nothing could be kept for a session.
@@ -149,15 +197,7 @@ fn other_version(client: Client, installed: &str) -> (String, String) {
 /// One cause, and what can be done about it.
 fn cause(cause: &Refusal, client: Client, program: &str) -> (String, String) {
     let (title, name) = (client.title(), client.name());
-    let sign_in = || {
-        let with = match client {
-            Client::ClaudeCode => "your Claude subscription",
-            Client::Codex => "ChatGPT",
-        };
-        format!(
-            "In a terminal, type \u{201c}{program} {SIGN_IN} {name}\u{201d}, and sign in with {with}."
-        )
-    };
+    let sign_in = || sign_in(client, program);
     let check = || {
         format!(
             "Poker has to be checked with {title} first. Ask for that in a development session."

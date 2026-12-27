@@ -44,8 +44,9 @@ pub struct Rooms {
 }
 
 impl Rooms {
+    /// Each evening has its own, because the window of one that is over can stay open.
     pub fn socket(&self) -> PathBuf {
-        self.data.join("evening.sock")
+        self.sessions().join("table.sock")
     }
 
     pub fn terminals(&self) -> PathBuf {

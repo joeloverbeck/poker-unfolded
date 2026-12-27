@@ -339,6 +339,7 @@ impl Words {
             Refused::NotOpen => "That question is not open.".to_owned(),
             Refused::NotAskedOfYou => "That question is for another member.".to_owned(),
             Refused::NotWhatWasAsked => "It answers something else than what was asked.".to_owned(),
+            Refused::Unclear => "It cannot be read.".to_owned(),
             Refused::ByTheGame(refusal) => match &self.view {
                 Some(view) => say::plain(&say::judged(view, seat, refusal)),
                 None => format!("{refusal:?}."),
