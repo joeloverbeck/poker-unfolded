@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use bevy::app::AppExit;
-use live_seats::{Client, Clients, LiveSeats, Member, Official, Rooms, Start, Step, played_by};
+use live_seats::{Client, Clients, Launch, LiveSeats, Member, Official, Rooms, Step, played_by};
 use poker_files::Folder;
 use poker_members::{AT_THE_FIRST_TABLE, Character};
 use poker_unfolded::{Seat, Seed};
@@ -64,12 +64,12 @@ fn main() -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let done = match words[..] {
         [] => return opens(folder, called),
-        ["launch", "fresh", file] => program().and_then(|program| {
-            live_seats::launch(Path::new(file), Start::Fresh, &program, folder.path())
-        }),
-        ["launch", "continued", file] => program().and_then(|program| {
-            live_seats::launch(Path::new(file), Start::Continued, &program, folder.path())
-        }),
+        ["launch", how, file] => match Launch::start_named(how) {
+            Some(start) => program().and_then(|program| {
+                live_seats::launch(Path::new(file), start, &program, folder.path())
+            }),
+            None => Err(USAGE.to_owned()),
+        },
         ["seat", file] => live_seats::serve(Path::new(file)),
         [step, client] => match (Step::named(step), Client::named(client)) {
             (Some(step), Some(client)) => match step.take(client, folder.path(), &called) {

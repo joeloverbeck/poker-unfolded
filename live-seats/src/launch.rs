@@ -2,13 +2,14 @@
 //! beside the folder that the session runs in. The program that launches the client reads it, and so
 //! does the session's tool server. The session itself has no tool that reads a file.
 
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use unfolded_client_launch::{Client, Seat};
+use unfolded_client_launch::{Client, Seat, Start};
 
 use crate::tools;
 
@@ -144,6 +145,29 @@ impl Launch {
             command: program.to_owned(),
             args: vec!["seat".to_owned(), file],
             tools: tools::NAMES.map(str::to_owned).into(),
+        }
+    }
+
+    /// The command that launches this session's client in a terminal.
+    pub fn command(&self, program: &Path, start: Start) -> [OsString; 4] {
+        let how = match start {
+            Start::Fresh => "fresh",
+            Start::Continued => "continued",
+        };
+        [
+            program.as_os_str().to_owned(),
+            OsString::from("launch"),
+            OsString::from(how),
+            self.file().into_os_string(),
+        ]
+    }
+
+    /// The start named by the word that [`Launch::command`] passes on the command line.
+    pub fn start_named(word: &str) -> Option<Start> {
+        match word {
+            "fresh" => Some(Start::Fresh),
+            "continued" => Some(Start::Continued),
+            _ => None,
         }
     }
 }

@@ -4,13 +4,12 @@
 //! The evening speaks to them through [`Clients`] and [`Running`]. There is one real kind,
 //! [`Official`]. The only others are the stand-ins of the tests.
 
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use running_evening::TurnedAway;
-use unfolded_client_launch::{Client, Launcher, Machine, Start, start_of};
+use unfolded_client_launch::{Client, Launcher, Machine, start_of};
 use unfolded_client_terminals::{Arriving, Heard, Missing, Terminals, Window};
 
 use crate::launch::{Launch, Rooms};
@@ -103,16 +102,7 @@ impl Clients for Official {
         let client = launch.client();
         let terminals = Terminals::of(&launch.terminals);
         let start = start_of(&launch.folder);
-        let how = match start {
-            Start::Fresh => "fresh",
-            Start::Continued => "continued",
-        };
-        let launcher = [
-            self.program.clone().into_os_string(),
-            OsString::from("launch"),
-            OsString::from(how),
-            launch.file().into_os_string(),
-        ];
+        let launcher = launch.command(&self.program, start);
         let window = Window {
             seat: &launch.window,
             client,
