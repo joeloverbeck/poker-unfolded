@@ -15,13 +15,15 @@ use running_evening::{
     Unsayable,
 };
 
-use crate::tools::{ANSWER, WAIT};
+use crate::tools::{AFTER_THE_HAND, ANSWER, WAIT};
 
 const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
 // ---- The seat brief ----
 
-/// What a session is told before anything else: who it plays, and how an evening goes.
+/// What a session is told before anything else: who it plays, and how an evening goes. The rest of
+/// the seat brief, which is the introductions and what the member could know by now, comes with the
+/// first question.
 pub fn seat_brief(name: &str, brief: &str) -> String {
     format!(
         "You are {name}, a member of The Side Pot, a private poker club for adventurers between jobs. \
@@ -476,11 +478,9 @@ fn unsayable(why: Unsayable) -> String {
 // ---- Parts of sentences ----
 
 fn meant(means: Afterwards) -> &'static str {
-    match means {
-        Afterwards::Stay => "stay",
-        Afterwards::TopUp => "top up",
-        Afterwards::Leave => "go home",
-    }
+    let mut words = AFTER_THE_HAND.iter();
+    let found = words.find(|(_, it)| *it == means);
+    found.expect("a word for each").0
 }
 
 fn marks(cards: &[Card]) -> String {

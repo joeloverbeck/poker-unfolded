@@ -1,5 +1,5 @@
-//! What becomes of a member whose client does not do what it should. Issue #99: each of these
-//! "leaves the decision open, says so plainly, and takes no paid route".
+//! What becomes of a member whose client does not do what it should. Issue #99: "Each
+//! leaves the decision open, says so in plain words and takes no paid route."
 
 use poker_unfolded::{Moment, Seat};
 use running_evening::{Absence, Arrival, Dozing, Refused, RunningEvening, TurnedAway, WaitsFor};

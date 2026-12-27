@@ -53,17 +53,19 @@ Use your Claude subscription and your ChatGPT plan. Anything that bills by use i
 **Where things lie.** Everything is in the folder `poker-unfolded` of your data folder, which only you can read, beside [your introduction](#your-introduction-on-this-computer) and [the records](#the-record-of-an-evening):
 
 - `clients/` holds the homes of the two clients with your sign-ins and their transcripts.
-- `sessions/` has a folder for each evening, with one for each session in it.
+- `sessions/` has a folder for each evening, with one for each session in it and a file with what the session was told first.
 
-The two Claude Code seats share one signed-in home, `clients/claude`. The transcripts of Lucian's and of Casimir's sessions both lie there, and only the list of tools that a session is given keeps it from reading the other's. The owner has accepted this. Each Codex session has a home of its own.
+Both spoil the evening: they hold the members' cards, and their whole briefs with what they keep from you.
 
-The clients run in windows of a tmux server of Poker's own, which show the members' cards. They close when the evening ends, when you close the window and when the program breaks off. Poker touches no program that it did not start. To delete the transcripts and take your sign-ins from this computer, close the program and run this:
+The two Claude Code seats share one signed-in home, `clients/claude`. The transcripts of Lucian's and of Casimir's sessions both lie there, and only the list of tools that a session is given keeps it from reading the other's. The owner has accepted this. Hedvig has a Codex home of her own for each evening, which her fresh sessions share.
+
+The clients run in windows of a tmux server of Poker's own, which show the members' cards. They close when the evening ends, when you close the window and when the program breaks off. Poker touches no program that it did not start. To delete the transcripts, close the program and run this. It also takes back your sign-ins, your confirmations and the passed check, so do all of [these steps](#an-evening-in-live-company) again before the next evening:
 
 ```sh
 rm -rf -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/{clients,sessions}
 ```
 
-`side-pot/` says who plays whom and brings the [members](members/README.md) to the window. `live-seats/` puts a question into words, hands it to a session through the one tool server that the session has, and reads the answer. It starts, wakes and closes the clients with the family's shared packages. It holds no rule of poker and no character, and everything else here builds without it. A question holds what happened and what was said since that member was last asked, their own cards, the table, and what they may answer, with what each choice costs. What the member may not know is left out before a question is put into words. `cargo doc --open` describes both packages.
+`side-pot/` says who plays whom and brings the [members](members/README.md) to the window. `live-seats/` puts a question into words, hands it to a session through the one tool server that the session has, and reads the answer. It starts, wakes and closes the clients with the family's shared packages. It holds no rule of poker and no character, and everything but `side-pot/` builds without it. A question holds what happened and what was said since that member was last asked, their own cards, the table, and what they may answer, with what each choice costs. What the member may not know is left out before a question is put into words. `cargo doc --open --package live-seats` describes it.
 
 ## The game
 

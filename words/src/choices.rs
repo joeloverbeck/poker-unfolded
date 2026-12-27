@@ -165,7 +165,7 @@ fn rights(view: &View, outstanding: &Outstanding) -> String {
 
 /// What a fold has cost and what it leaves.
 pub fn folded(view: &View) -> String {
-    let you = &view.members[&YOU];
+    let you = &view.members[&view.seat];
     let left_behind = match you.contribution {
         0 => String::new(),
         put_in => format!(", and the *{put_in}* you put in stays in the pot"),

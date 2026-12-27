@@ -64,10 +64,10 @@ pub fn no_table(why: &unfolded_agent_transport::Unopened) -> TurnedAway {
     ))
 }
 
-/// Their client ended before they were at the table.
+/// Their client ended before they were at the table, at once or after a while in the hall.
 pub fn ended(client: Client) -> TurnedAway {
     said((
-        format!("{} started, and ended again at once.", client.title()),
+        format!("{} started, but has ended since.", client.title()),
         "Try once more. If it ends again, Poker has to be looked at with this client.".to_owned(),
     ))
 }

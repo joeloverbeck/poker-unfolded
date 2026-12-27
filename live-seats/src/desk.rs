@@ -399,7 +399,8 @@ impl Desk {
             reply.send(Told::Unseated { words }.line());
             return None;
         };
-        debug_assert!(matches!(place.held.hear(identity, now), Heard::Seated(())));
+        let heard = place.held.hear(identity, now);
+        debug_assert!(matches!(heard, Heard::Seated(())));
         let waiting = place.held.wait(identity, reply, None, Pending::Other, now);
         if let Waiting::Held { replaced: Some(it) } | Waiting::Refused(it) = waiting {
             // Its client gave that call up, so nobody reads this.

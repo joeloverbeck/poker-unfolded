@@ -7,7 +7,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -119,21 +118,17 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>) -> Tonight {
             .strftime("%Y-%m-%d-%H%M%S")
             .to_string(),
     };
-    let seated = PLAYED.iter().zip(&AT_THE_FIRST_TABLE);
-    let members = seated.map(|(&(seat, client), it)| (seat, member(it, client)));
-    let members: BTreeMap<Seat, Member> = members.collect();
-    let expected = |at: usize| {
-        let ((_, client), it) = (PLAYED[at], &AT_THE_FIRST_TABLE[at]);
-        Expected {
-            introduction: Introduction::new(it.name, it.introduction.trim())
-                .expect("the members\u{2019} own tests hold it to the limits"),
-            played_by: played_by(client).to_owned(),
-            portraits: Some(portraits(it)),
-        }
-    };
+    let seated = [0, 1, 2].map(|at| (PLAYED[at], &AT_THE_FIRST_TABLE[at]));
+    let members = seated.map(|((seat, client), it)| (seat, member(it, client)));
+    let expected = seated.map(|((_, client), it)| Expected {
+        introduction: Introduction::new(it.name, it.introduction.trim())
+            .expect("the members\u{2019} own tests hold it to the limits"),
+        played_by: played_by(client).to_owned(),
+        portraits: Some(portraits(it)),
+    });
     Tonight {
-        members: [0, 1, 2].map(expected),
-        seats: Box::new(LiveSeats::new(rooms, members, clients)),
+        members: expected,
+        seats: Box::new(LiveSeats::new(rooms, members.into(), clients)),
         seeds: Box::new(|| Seed::fresh().ok()),
         label: Label {
             pill: "Live members",

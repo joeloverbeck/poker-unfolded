@@ -8,10 +8,11 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 use unfolded_agent_players::client::Unanswered;
-use unfolded_client_launch::{Launcher, Machine, admitted};
+use unfolded_client_launch::admitted;
 use unfolded_client_terminals::{Terminals, start_of};
 use unfolded_tool_server::{Answer, Cancelled, Offer, Protocol, Record, Server};
 
+use crate::clients::launcher;
 use crate::desk::{CLOSED, Request, Told};
 use crate::launch::Launch;
 use crate::profile::{GAME, MARKER};
@@ -25,10 +26,7 @@ pub fn launch(file: &Path, program: &Path, data: &Path) -> Result<(), String> {
     let launch = Launch::read(file)?;
     // A client is only started for a table that is there.
     let table = runs(&launch).map_err(|error| format!("The table is gone: {error}"))?;
-    let launcher = Launcher {
-        game: GAME,
-        machine: Machine::this(data),
-    };
+    let launcher = launcher(data);
     let start = start_of(&launch.folder);
     let session = launcher.start(launch.client(), &launch.seat(program), start);
     let session = session.map_err(|found| {

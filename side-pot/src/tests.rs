@@ -218,7 +218,7 @@ impl Owner {
 }
 
 /// "Lucian sits at the owner's left on Claude Code, Hedvig across on Codex and Casimir at the right
-/// on Claude Code. [...] Their page says who plays them."
+/// on Claude Code. [...] their page says who plays them."
 #[test]
 fn each_page_says_who_sits_where_and_who_plays_them() {
     let mut owner = opens(&[]);
@@ -289,7 +289,7 @@ fn the_owner_plays_an_evening_with_the_three() {
     assert!(full.contains(sent) && !to_read.contains(sent));
 }
 
-/// "Why somebody can't come is said in plain words with what to do about it. [...] 'Call again'
+/// "Why somebody can't come is said in plain words with what to do about it [...]. 'Call again'
 /// makes one more attempt."
 #[test]
 fn whoever_cannot_come_is_called_again_from_their_page() {
@@ -311,8 +311,8 @@ fn whoever_cannot_come_is_called_again_from_their_page() {
     owner.waits_until_it_says("Everybody is here");
 }
 
-/// "First press continues the member's own session where the client can; the next starts a fresh one
-/// with the right person's brief."
+/// "The first press continues the member's own session where the client can. The next starts a fresh
+/// one, which gets the right person's brief".
 #[test]
 fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
     let mut owner = opens(&[]);

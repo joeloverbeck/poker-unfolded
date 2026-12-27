@@ -261,7 +261,7 @@ staged=$(built_from staged-hand normal,build,dev)
 words=$(built_from poker-words normal,build,dev)
 tools=$(built_from poker-unfolded normal,build,dev)
 owners=$(built_from poker-files normal,build,dev)
-members=$(built_from live-seats normal,build,dev)
+live=$(built_from live-seats normal,build,dev)
 [[ $game == 'poker-unfolded unfolded-random ' ]] ||
     fail 'the game is built from more than its own package and unfolded-random'
 [[ $running == 'poker-unfolded running-evening unfolded-random ' ]] ||
@@ -299,8 +299,8 @@ for package in $owners; do
         fail "the owner's files reach $package, which draws, plays or connects"
 done
 
-# The live members' seats need no window, and have no rule of the game and no character of their own.
-for package in $members; do
+# The seats of the live members need no window and hold no character.
+for package in $live; do
     case $package in
         poker-window|poker-members|scripted-*|bevy*|wgpu*|winit*)
             fail "the live seats reach $package, which draws, is a member or follows a script" ;;

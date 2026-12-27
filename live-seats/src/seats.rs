@@ -1,7 +1,8 @@
 //! The live members as the running evening knows them. It calls them, asks them and hears them
 //! through [`Seats`], and here that comes to a client for each session.
 //!
-//! What takes a while has a thread of its own that tells what came of it. So nothing here waits.
+//! What takes a while has a thread of its own that tells what came of it. So nothing here waits
+//! for a client, except to end those that an earlier evening left.
 
 use std::collections::BTreeMap;
 use std::io;

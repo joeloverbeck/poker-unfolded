@@ -7,9 +7,9 @@ use std::process::Command;
 use std::time::SystemTime;
 
 use running_evening::TurnedAway;
-use unfolded_client_launch::{Client, Found, Launcher, Machine, Readiness, Refusal};
+use unfolded_client_launch::{Client, Found, Readiness, Refusal};
 
-use crate::profile::GAME;
+use crate::clients::launcher;
 use crate::why::{self, CONFIRM, SIGN_IN};
 
 /// Runs the client's own way to sign in, in this terminal, for its home in the folder `data`. The
@@ -63,13 +63,6 @@ fn confirm_no_charges(client: Client, data: &Path, called: &str) -> Result<Strin
         client.title(),
         why::charges_setting(client)
     ))
-}
-
-fn launcher(data: &Path) -> Launcher {
-    Launcher {
-        game: GAME,
-        machine: Machine::this(data),
-    }
 }
 
 fn is_signed_in(found: &Readiness) -> bool {

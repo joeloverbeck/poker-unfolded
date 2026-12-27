@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use crate::stand_ins::calls;
 use crate::support::{MEMBERS, sit_down, table, the_hall};
 
-/// Issue #99: "Nothing goes to a model before 'Sit down'", and a member is here once "their client
-/// has passed its checks, runs and is connected. Where a client cannot wait without a first
-/// message, which a fresh Codex session cannot, it is enough that it has passed its checks."
+/// Issue #99: "Nothing goes to a model before 'Sit down'. 'Here' means that the client passed its
+/// checks, runs and is connected. Where a client can't wait without a first message, 'here' means that
+/// its checks passed, and it starts when the owner sits down."
 #[test]
 fn nobody_is_told_anything_before_the_owner_sits_down() {
     let mut table = table(calls);
@@ -32,7 +32,7 @@ fn nobody_is_told_anything_before_the_owner_sits_down() {
     assert_eq!(evening.dozing(Seat::C), None);
 }
 
-/// Issue #99: "One model turn per question, and none for waiting". A session asks for its first
+/// Issue #99: "One model turn for a question, none for waiting." A session asks for its first
 /// question, and each of its answers brings the next. It never has to ask again.
 #[test]
 fn a_question_costs_a_session_one_call() {

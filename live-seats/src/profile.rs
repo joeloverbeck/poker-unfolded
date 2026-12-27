@@ -22,8 +22,8 @@ pub const RETURNING: &str = "Go on with your evening: call wait_for_question.";
 /// What stands before the line to type in the window of a client that starts idle.
 pub const MARKER: &str = "Type this line into its window: ";
 
-/// The two pins move only once `live-seats/tests/clients.rs` has passed with the new version, and
-/// the owner then confirms again that the account allows no charges past the plan.
+/// To move a pin, change it here and have `live-seats/tests/clients.rs` pass before that is merged. The
+/// owner then confirms again that the account allows no charges past the plan.
 pub const GAME: Game = Game {
     claude_code: Pin {
         version: "2.1.358",

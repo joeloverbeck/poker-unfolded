@@ -1,5 +1,6 @@
-//! Issue #99: whoever plays a member gets their "own whole character brief". These tests show no
-//! part of a brief when they fail, because the owner has chosen not to read the spoilers.
+//! Issue #99: a member's session gets "this member's own character brief with its voice direction,
+//! speech samples and the parts marked as spoilers". These tests show no part of a brief when they
+//! fail, because the owner has chosen not to read the spoilers.
 
 use std::fs;
 use std::path::Path;

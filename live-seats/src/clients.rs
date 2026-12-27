@@ -27,7 +27,7 @@ const TO_BE_IDLE: Duration = Duration::from_secs(90);
 pub type Stopped<'a> = &'a (dyn Fn() -> bool + Sync);
 
 /// What the evening asks of the clients. Each of these can take a while, so each has a thread of its
-/// own.
+/// own. Only `clear` has none: it is over at once, and nothing may start before it.
 pub trait Clients: Send + Sync + 'static {
     /// Ends every client that an earlier evening in these rooms has left behind.
     fn clear(&self, rooms: &Rooms);
@@ -60,14 +60,19 @@ pub struct Official {
     called: String,
 }
 
+/// What checks and starts the clients that have their homes in the folder `data`.
+pub(crate) fn launcher(data: &std::path::Path) -> Launcher {
+    Launcher {
+        game: GAME,
+        machine: Machine::this(data),
+    }
+}
+
 impl Official {
     /// The clients with the homes that they have in the folder `data`.
     pub fn new(data: &std::path::Path, program: PathBuf, called: String) -> Self {
         Official {
-            launcher: Launcher {
-                game: GAME,
-                machine: Machine::this(data),
-            },
+            launcher: launcher(data),
             program,
             called,
         }

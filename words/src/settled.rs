@@ -322,7 +322,7 @@ pub fn every_chip(view: &View, opening: &BTreeMap<Seat, Chips>) -> Option<String
             0 => format!("{} won nothing", who(view, *seat)),
             won => format!("{} won *{won}*", who(view, *seat)),
         };
-        let ends = if *seat == YOU { "end" } else { "ends" };
+        let ends = if *seat == view.seat { "end" } else { "ends" };
         said.push(format!(
             "{begins} with *{start}* and put in *{put_in}*{returned}; {won} and {ends} with *{end}*."
         ));

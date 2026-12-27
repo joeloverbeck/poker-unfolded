@@ -31,7 +31,7 @@ const ACTIONS: [&str; 9] = [
     "speak",
 ];
 
-const AFTER_THE_HAND: [(&str, Afterwards); 3] = [
+pub const AFTER_THE_HAND: [(&str, Afterwards); 3] = [
     ("stay", Afterwards::Stay),
     ("top up", Afterwards::TopUp),
     ("go home", Afterwards::Leave),
