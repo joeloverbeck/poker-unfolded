@@ -28,12 +28,17 @@
 //! its member could know of the evening ([`Recalls`]), and nothing counts any more that the one
 //! before it answers. Between hands the owner can go on without them.
 //!
-//! It reads no clock. [`RunningEvening::pass`] is told the time, counted from any start, and
-//! [`RunningEvening::due`] says when to call it next.
+//! Whoever keeps a record of the evening gets everything that is new in it, in the order it happened,
+//! from [`RunningEvening::take_notes`]. What everybody at the table saw is one kind of these notes,
+//! and all the rest another.
+//!
+//! It opens no file and reads no clock. [`RunningEvening::pass`] is told the time, counted from any
+//! start, and [`RunningEvening::due`] says when to call it next.
 
 mod evening;
 mod hall;
 mod introduction;
+mod noted;
 mod open;
 mod seats;
 mod standing;
@@ -43,6 +48,7 @@ mod waking;
 pub use evening::{RunningEvening, WaitsFor};
 pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
+pub use noted::{CameBack, Concealed, Noted, Seen};
 pub use open::State;
 pub use seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats, TurnedAway,

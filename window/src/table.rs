@@ -442,7 +442,7 @@ fn number(parent: &mut Parent, x: f32, y: f32, size: f32, chips: impl ToString) 
 fn winners(parent: &mut Parent, view: &View) {
     let lines: Vec<String> = say::winners(view)
         .iter()
-        .map(|line| paint::plain(line))
+        .map(|line| say::plain(line))
         .collect();
     let Some(longest) = lines.iter().max_by_key(|line| line.chars().count()) else {
         return;

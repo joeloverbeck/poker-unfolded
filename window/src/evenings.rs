@@ -1,7 +1,7 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
 //! before the first hand is in `in_the_hall`, what happens between the hands in `at_the_sheet`,
-//! what is said in `talking`, which pictures of the members are on show in `faces`, and who dozes
-//! off and is woken in `waking`.
+//! what is said in `talking`, which pictures of the members are on show in `faces`, who dozes off
+//! and is woken in `waking`, and the private record in `recording`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,6 +19,7 @@ use crate::played::Played;
 mod at_the_sheet;
 mod faces;
 mod in_the_hall;
+mod recording;
 mod talking;
 mod waking;
 
@@ -46,6 +47,7 @@ fn who_mean(number: u64, sends: Sends, means: Means) -> Underway {
             line: "the members answer as a test tells them",
         },
         portraits: BTreeMap::new(),
+        record: None,
     }
 }
 

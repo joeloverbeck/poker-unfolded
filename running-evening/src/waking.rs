@@ -122,6 +122,14 @@ impl Sessions {
         }
     }
 
+    /// How this member is being woken, if they are.
+    pub(crate) fn being_woken(&self, seat: Seat) -> Option<Wake> {
+        match self.0.get(&seat)?.stage {
+            Stage::Waking { how, .. } => Some(how),
+            _ => None,
+        }
+    }
+
     /// The owner wakes this member, who sleeps: the first time their session goes on, and a fresh
     /// one takes its place whenever that was not enough.
     pub(crate) fn wake(&mut self, seat: Seat) {

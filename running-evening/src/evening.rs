@@ -8,6 +8,7 @@ use poker_unfolded::{
 
 use crate::hall::{Arrival, Arrivals};
 use crate::introduction::Introduction;
+use crate::noted::{Concealed, Noted, Notes, Seen, Whereabouts};
 use crate::open::{Open, State};
 use crate::seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
@@ -81,6 +82,7 @@ pub struct RunningEvening {
     /// Whether the owner has left between two hands. Otherwise the evening ends when nobody else
     /// has stayed.
     left: bool,
+    notes: Notes,
 }
 
 /// How many public events and how many lines somebody had been told.
@@ -127,6 +129,14 @@ pub enum WaitsFor {
 impl RunningEvening {
     /// Runs this evening from the start of its first hand, with the owner at `you`.
     pub fn start(evening: Evening, you: Seat) -> Self {
+        let mut evening = Self::at_the_start(evening, you);
+        evening.notes.sat_down(&evening.view, &BTreeMap::new());
+        evening.note_the_hand();
+        evening
+    }
+
+    /// With nothing noted yet.
+    fn at_the_start(evening: Evening, you: Seat) -> Self {
         let opening = Moment {
             hand: 1,
             position: 0,
@@ -164,18 +174,26 @@ impl RunningEvening {
             dealing: None,
             cut_short: false,
             left: false,
+            notes: Notes::default(),
         }
     }
 
     /// The same from the moment that the owner has sat down, with the members still on their way.
+    /// The first button was drawn from the first of these `seeds`, and the first deck is shuffled
+    /// from the other.
     pub(crate) fn from_the_hall(
         evening: Evening,
+        seeds: [u64; 2],
         you: Seat,
         arrivals: Arrivals,
         introductions: BTreeMap<Seat, Introduction>,
         expressions: BTreeMap<Seat, BTreeSet<Expression>>,
     ) -> Self {
-        let mut evening = Self::start(evening, you);
+        let mut evening = Self::at_the_start(evening, you);
+        evening.notes.sat_down(&evening.view, &introductions);
+        let [button, deck] = seeds;
+        evening.notes.drew_the_button(button);
+        evening.notes.shuffles(deck);
         evening.sat_down.retain(|seat, _| *seat == you);
         evening.arrivals = Some(arrivals);
         evening.introductions = introductions;
@@ -256,11 +274,23 @@ impl RunningEvening {
         self.view.settlement.is_some() && (self.stood || done_something)
     }
 
+    /// Everything that is new in the evening since this was last called, for whoever keeps the
+    /// record of it.
+    pub fn take_notes(&mut self) -> Vec<Noted> {
+        self.notes.take()
+    }
+
     /// Lets time pass up to `now`. It takes the answers that have come, shows the next public
     /// event if that is due, and asks the next member once everything has been on show or, for
     /// words, whoever has just been spoken to. It never answers for anyone.
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
+        self.go_on(seats);
+        self.note_whereabouts();
+        self.note_the_end();
+    }
+
+    fn go_on(&mut self, seats: &mut dyn Seats) {
         let shown_at = *self.shown_at.get_or_insert(self.now);
         if self.is_over() {
             self.nobody_is_asked_any_more();
@@ -276,6 +306,7 @@ impl RunningEvening {
         for answer in seats.answers(self.now) {
             if let Err(why) = self.take(&answer) {
                 seats.refuse(&answer, why, self.now);
+                self.notes.concealed(Concealed::Refused { answer, why });
             }
         }
         self.tell_what_is_withdrawn(seats);
@@ -392,7 +423,9 @@ impl RunningEvening {
     pub fn call_again(&mut self, seat: Seat) -> bool {
         let over = self.is_over();
         let arrivals = self.arrivals.as_mut().filter(|_| !over);
-        arrivals.is_some_and(|it| it.call_again(seat))
+        let called = arrivals.is_some_and(|it| it.call_again(seat));
+        self.note_whereabouts();
+        called
     }
 
     /// Whether nobody has still to take their seat, or to be woken before the first hand.
@@ -455,6 +488,7 @@ impl RunningEvening {
             Some(question) => self.withdrawn.push(question),
             None => self.sessions.wake(seat),
         }
+        self.note_whereabouts();
         true
     }
 
@@ -466,7 +500,7 @@ impl RunningEvening {
         if !on_show || self.dozing(seat).is_none() {
             return false;
         }
-        let left = self.evening.submit_between_hands(SubmissionBetweenHands {
+        let left = self.choose_for(SubmissionBetweenHands {
             after_hand,
             seat,
             choice: BetweenHands::Leave,
@@ -611,7 +645,7 @@ impl RunningEvening {
                 .min_by_key(|seat| last_said(*seat))
         };
         let answers = named.or(on_show).or_else(silent);
-        self.said.push(Said {
+        self.is_said(Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
             by: self.you,
@@ -676,7 +710,7 @@ impl RunningEvening {
     /// show, and nobody looks for an answer to it any more.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, Refusal> {
         self.up_to_date()?;
-        let cost = self.evening.submit(self.yours(decision, action))?;
+        let cost = self.play(self.yours(decision, action))?;
         self.stop_talking();
         self.show_next();
         Ok(cost)
@@ -690,7 +724,7 @@ impl RunningEvening {
         if !self.is_over() && !self.between_hands() {
             return Err(Refusal::HandBeingPlayed);
         }
-        let chips = self.evening.submit_between_hands(SubmissionBetweenHands {
+        let chips = self.choose_for(SubmissionBetweenHands {
             after_hand,
             seat: self.you,
             choice,
@@ -767,6 +801,7 @@ impl RunningEvening {
         } else {
             self.cut_short = true;
         }
+        self.note_the_end();
     }
 
     /// How the evening ended, once it has. Whoever never came to the table is not in it.
@@ -819,13 +854,79 @@ impl RunningEvening {
 
     /// The owner leaves with their whole stack, which ends the evening.
     fn leave(&mut self) {
-        let left = self.evening.submit_between_hands(SubmissionBetweenHands {
+        let left = self.choose_for(SubmissionBetweenHands {
             after_hand: self.view.moment.hand,
             seat: self.you,
             choice: BetweenHands::Leave,
         });
         left.expect("anybody can leave between hands");
         self.left = true;
+        // What another member has just done can be on its way. It happened before the end.
+        while self.show_next() {}
+        self.unread = None;
+    }
+
+    // ---- What the game takes ----
+
+    /// Has the game judge this action and notes what it takes. A member's answer is judged where it
+    /// comes in, because it is noted before what it does.
+    fn play(&mut self, submission: Submission) -> Result<Cost, Refusal> {
+        let cost = self.evening.submit(submission)?;
+        self.notes.concealed(Concealed::Played(submission));
+        Ok(cost)
+    }
+
+    /// The same for what somebody does between two hands.
+    fn choose_for(&mut self, submission: SubmissionBetweenHands) -> Result<Chips, Refusal> {
+        let chips = self.evening.submit_between_hands(submission)?;
+        self.notes.concealed(Concealed::Chose(submission));
+        Ok(chips)
+    }
+
+    // ---- What is noted for the record ----
+
+    /// The hand on show begins. The game has dealt its cards already.
+    fn note_the_hand(&mut self) {
+        let seats = self.view.members.keys();
+        let cards = seats.filter_map(|&seat| Some((seat, self.evening.view(seat)?.private_cards?)));
+        self.notes.hand_began(&self.view, cards.collect());
+    }
+
+    /// Who has dozed off, is being woken or cannot come, if that is new.
+    fn note_whereabouts(&mut self) {
+        if self.is_over() {
+            return;
+        }
+        let others: Vec<Seat> = self.view.members.keys().copied().collect();
+        for seat in others.into_iter().filter(|seat| *seat != self.you) {
+            let now = match self.arrival(seat) {
+                Arrival::OnTheWay => Whereabouts::Called,
+                Arrival::UnableToCome(why) => Whereabouts::Unable(why),
+                _ => match self.dozing(seat) {
+                    Some(why) => Whereabouts::Asleep(why),
+                    None if self.comes_back(seat) => Whereabouts::ComesBack,
+                    None => Whereabouts::Here,
+                },
+            };
+            self.notes
+                .is_now(seat, now, self.sessions.being_woken(seat));
+        }
+    }
+
+    fn note_the_end(&mut self) {
+        if self.notes.has_ended() {
+            return;
+        }
+        if let Some(ending) = self.ending() {
+            // No event shows it to the owner.
+            if self.evening.is_over() && !self.left {
+                let others: Vec<Seat> = self.others().map(|(seat, _)| seat).collect();
+                others
+                    .into_iter()
+                    .for_each(|seat| self.notes.left_you_alone(seat));
+            }
+            self.notes.ended(ending);
+        }
     }
 
     fn yours(&self, decision: Moment, action: Action) -> Submission {
@@ -867,6 +968,11 @@ impl RunningEvening {
         let hand = view.moment.hand;
         self.public.push(Happened { hand, event });
         let settles = view.settlement.is_some() && self.view.settlement.is_none();
+        // The first hand of an evening that came from the hall is dealt.
+        if self.is_arriving() {
+            self.note_the_hand();
+        }
+        self.notes.happened(&view);
         self.put_on_show(view);
         if settles {
             let order = self.chances();
@@ -900,7 +1006,7 @@ impl RunningEvening {
             Asks::Speak if self.is_arriving() && !answers => self.floor.begins(spoken_to),
             _ => self.floor.follows(spoken_to),
         }
-        self.said.push(Said {
+        self.is_said(Said {
             number,
             at: self.view.moment,
             by,
@@ -909,6 +1015,11 @@ impl RunningEvening {
             expression: Some(line.expression),
         });
         self.unread = Some(number);
+    }
+
+    fn is_said(&mut self, said: Said) {
+        self.notes.said(&said);
+        self.said.push(said);
     }
 
     /// The owner goes on with the game, so the line on show is read and nobody else speaks. An
@@ -944,7 +1055,7 @@ impl RunningEvening {
         if self.leaving {
             self.leave();
         } else if let Some(meant) = self.meant_next() {
-            let done = self.evening.submit_between_hands(meant);
+            let done = self.choose_for(meant);
             done.expect("the game has just said that it takes this");
             if meant.choice == BetweenHands::Leave {
                 self.nobody_wakes(meant.seat);
@@ -961,6 +1072,7 @@ impl RunningEvening {
     }
 
     fn start_the_next_hand(&mut self, seed: Seed) {
+        self.notes.shuffles(seed.number());
         let started = self.evening.next_live_hand(seed);
         started.expect("everybody at the table has chips");
         let opening = Moment {
@@ -969,6 +1081,7 @@ impl RunningEvening {
         };
         let view = self.evening.view_at(self.you, opening);
         self.put_on_show(view.expect("the owner plays the next hand"));
+        self.note_the_hand();
         self.dealing = None;
         self.meant.clear();
         self.floor.closes();
@@ -1090,6 +1203,7 @@ impl RunningEvening {
     fn tell_what_is_withdrawn(&mut self, seats: &mut dyn Seats) {
         for question in self.withdrawn.drain(..) {
             seats.withdraw(question);
+            self.notes.concealed(Concealed::Withdrawn { question });
         }
         for seat in self.not_to_be_woken.drain(..) {
             seats.stop_waking(seat);
@@ -1206,7 +1320,7 @@ impl RunningEvening {
             .as_ref()
             .map_or_else(BTreeSet::new, Arrivals::awaited);
         awaited.remove(&seat);
-        Open {
+        let open = Open {
             question: Question {
                 number: self.asked,
                 seat,
@@ -1229,7 +1343,9 @@ impl RunningEvening {
             spoken_to,
             asked_at: self.now,
             refused: 0,
-        }
+        };
+        self.notes.asked(&open.question, self.now);
+        open
     }
 
     /// The private cards of this member in each hand up to the moment on show.
@@ -1268,11 +1384,17 @@ impl RunningEvening {
         }
         let arrivals = self.arrivals.as_mut();
         if let Some(seated) = arrivals.and_then(|it| it.take(answer)) {
-            self.is_seated(seated?);
+            let seat = seated?;
+            self.is_seated(seat);
+            let took = self.notes.answered(answer, self.now);
+            self.notes.took_their_seat(seat, took);
             return Ok(());
         }
         if let Some(back) = self.sessions.take(answer) {
-            self.has_answered(back?, true);
+            let seat = back?;
+            self.has_answered(seat, true);
+            let took = self.notes.answered(answer, self.now);
+            self.notes.woken(seat, answer.question, took);
             return Ok(());
         }
         let open = self.open.as_mut().ok_or(Refused::NotOpen)?;
@@ -1299,7 +1421,9 @@ impl RunningEvening {
                     seat,
                     action,
                 };
-                self.evening.submit(submission).map(drop)
+                self.evening
+                    .submit(submission)
+                    .map(|_| Some(Concealed::Played(submission)))
             }
             (Asks::BuyInOrLeave { after_hand }, Reply::BetweenHands(choice)) => {
                 let submission = SubmissionBetweenHands {
@@ -1307,18 +1431,30 @@ impl RunningEvening {
                     seat,
                     choice,
                 };
-                self.evening.submit_between_hands(submission).map(drop)
+                let chosen = self.evening.submit_between_hands(submission);
+                chosen.map(|_| Some(Concealed::Chose(submission)))
             }
-            (Asks::Speak, Reply::Speak) => Ok(()),
+            (Asks::Speak, Reply::Speak) => Ok(None),
             _ => {
                 open.refused += 1;
                 return Err(Refused::NotWhatWasAsked);
             }
         };
         match judged {
-            Ok(()) => {
+            Ok(done) => {
                 let answers = open.spoken_to;
                 self.open = None;
+                let took = self.notes.answered(answer, self.now);
+                self.notes.is_awake(seat);
+                match done {
+                    None if answer.line.is_none() => {
+                        self.notes.seen(Seen::SaidNothing { seat, took });
+                    }
+                    _ => self.notes.comes_on_show(seat, took),
+                }
+                if let Some(done) = done {
+                    self.notes.concealed(done);
+                }
                 let line = answer.line.clone();
                 self.coming = line.map(|line| Coming {
                     by: seat,

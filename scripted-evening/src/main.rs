@@ -63,8 +63,8 @@ const INTRODUCTIONS: [(&str, &str); 3] = [
 ];
 
 const LEAVES: &str = "Nothing. A script on this computer plays Bram, Calla and Dorn, and what they \
-                      say was written beforehand. Your name and your introduction are kept in a \
-                      private file here, and nobody else gets them.";
+                      say was written beforehand. Your name, your introduction and a record of \
+                      the evening are kept in private files here, and nobody else gets them.";
 
 fn main() -> AppExit {
     let (ways, others) = ways(std::env::args().skip(1));

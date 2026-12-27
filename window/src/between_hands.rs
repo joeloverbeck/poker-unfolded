@@ -534,6 +534,9 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
     } else if ending.left.len() + 1 == ending.accounts.len() {
         said.push(("Everybody else has gone home.".to_owned(), body));
     }
+    if let Some(why) = table.record_trouble() {
+        said.push((say::record_not_finished(&why.to_string()), body));
+    }
     let shows = (x, 98.0, width - 36.0, 420.0);
     let bar = (x + width - 12.0, 98.0, 12.0, 420.0);
     scrolling::column(parent, table, LongText::Result, shows, bar, |column| {

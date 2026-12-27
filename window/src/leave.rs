@@ -20,10 +20,10 @@ use poker_words as say;
 use staged_hand::{Next, YOU};
 
 use crate::Pressing;
-use crate::art::{self, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::art::{self, CORAL, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::by_itself::Clock;
-use crate::named::{Control, Covers};
-use crate::paint::{Parent, STILL, at, centred, glass, paragraph, placed, set, shape};
+use crate::named::Control;
+use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape, veil};
 use crate::play::{Press, Table, pressed};
 
 /// The still's pill.
@@ -128,40 +128,33 @@ pub fn question(parent: &mut Parent, table: &Table) {
         true => say::BEFORE_THE_FIRST_HAND.to_owned(),
         false => say::before_the_end(unfinished, view.members[&YOU].stack),
     };
-    parent
-        .spawn((
-            at(0.0, 0.0, STILL.x, STILL.y),
-            BackgroundColor(art::over(art::FELT, DEEP_NAVY, 0.78)),
-            Pickable::default(),
-            Covers,
-        ))
-        .with_children(|veil| {
-            let sign = at(936.0, 600.0, 1200.0, 460.0);
-            veil.spawn(shape(sign, 40.0, NAVY, 3.0, WHITE))
-                .insert(Control("question"))
-                .with_children(|sign| {
-                    let place = |y| Node {
-                        height: Val::Auto,
-                        ..at(56.0, y, 1080.0, 0.0)
-                    };
-                    let title = set(60.0, 900, WHITE);
-                    let question = "End the evening for everyone?";
-                    paragraph(sign, place(44.0), title, title, None, question);
-                    let body = set(34.0, 600, LILAC).line(48.0);
-                    let gold = set(34.0, 900, GOLD);
-                    paragraph(sign, place(142.0), body, gold, None, &what_then);
-                    let answers = [
-                        ("end it", Press::EndIt, "End it", 56.0, CORAL, WHITE),
-                        ("stay", Press::Stay, "Stay", 616.0, WHITE, NAVY),
-                    ];
-                    for (name, press, text, x, fill, ink) in answers {
-                        let node = centred(at(x, 316.0, 520.0, 100.0));
-                        sign.spawn(shape(node, 30.0, fill, 4.0, WHITE))
-                            .insert(pressed(name, press))
-                            .with_children(|it| placed(it, set(46.0, 900, ink), text));
-                    }
-                });
-        });
+    parent.spawn(veil()).with_children(|veil| {
+        let sign = at(936.0, 600.0, 1200.0, 460.0);
+        veil.spawn(shape(sign, 40.0, NAVY, 3.0, WHITE))
+            .insert(Control("question"))
+            .with_children(|sign| {
+                let place = |y| Node {
+                    height: Val::Auto,
+                    ..at(56.0, y, 1080.0, 0.0)
+                };
+                let title = set(60.0, 900, WHITE);
+                let question = "End the evening for everyone?";
+                paragraph(sign, place(44.0), title, title, None, question);
+                let body = set(34.0, 600, LILAC).line(48.0);
+                let gold = set(34.0, 900, GOLD);
+                paragraph(sign, place(142.0), body, gold, None, &what_then);
+                let answers = [
+                    ("end it", Press::EndIt, "End it", 56.0, CORAL, WHITE),
+                    ("stay", Press::Stay, "Stay", 616.0, WHITE, NAVY),
+                ];
+                for (name, press, text, x, fill, ink) in answers {
+                    let node = centred(at(x, 316.0, 520.0, 100.0));
+                    sign.spawn(shape(node, 30.0, fill, 4.0, WHITE))
+                        .insert(pressed(name, press))
+                        .with_children(|it| placed(it, set(46.0, 900, ink), text));
+                }
+            });
+    });
 }
 
 /// The title bar's button and the keys that close a window ask as the owner's own button does. In

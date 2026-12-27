@@ -21,6 +21,7 @@ use staged_hand::YOU;
 
 use crate::play::{Deal, Label, Table, Underway};
 use crate::portraits::Portraits;
+use crate::recording::Recording;
 
 /// The members' seats, clockwise from the owner's left.
 pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
@@ -46,7 +47,8 @@ pub struct Tonight {
     pub label: Label,
     /// All that leaves this computer, and for whom. It stands in sight on every page.
     pub leaves: String,
-    /// Where the owner's introduction is kept. Without one no evening can begin.
+    /// Where the owner's introduction and the record of each evening are kept. Without one no
+    /// evening can begin.
     pub folder: Option<Folder>,
     /// Deals the practice hand.
     pub practice: Deal,
@@ -324,6 +326,10 @@ impl InTheHall {
     pub fn sit_down(self, [button, deck]: [Seed; 2]) -> Option<(Underway, EveningOn)> {
         let yours = self.introduction().ok()?;
         let (hall, on) = self.open?;
+        let played_by = self.members.iter();
+        let played_by = played_by.map(|(&seat, member)| (seat, member.played_by.clone()));
+        let played_by = played_by.collect();
+        let record = self.folder.map(|it| Recording::begins(it, played_by));
         let members = self.members.into_iter();
         let brought = members.map(|(seat, member)| (seat, member.portraits));
         let underway = Underway {
@@ -332,6 +338,7 @@ impl InTheHall {
             seeds: self.seeds,
             label: self.label,
             portraits: brought.filter_map(|(seat, it)| Some((seat, it?))).collect(),
+            record,
         };
         Some((underway, on))
     }
