@@ -308,7 +308,7 @@ fi
 # a check above never waits for them.
 cargo fmt --all -- --check
 # The game is linted and tested by itself first.
-for package in poker-unfolded running-evening scripted-members staged-hand poker-words poker-files; do
+for package in poker-unfolded running-evening scripted-members poker-members staged-hand poker-words poker-files; do
     cargo clippy --locked --package "$package" --all-features --all-targets -- -D warnings
     cargo test --locked --package "$package" --all-features
 done

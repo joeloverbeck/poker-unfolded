@@ -3662,6 +3662,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "poker-members"
+version = "0.1.0"
+dependencies = [
+ "running-evening",
+]
+
+[[package]]
 name = "poker-unfolded"
 version = "0.1.0"
 dependencies = [
