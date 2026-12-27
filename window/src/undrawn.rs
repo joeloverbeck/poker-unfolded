@@ -1,0 +1,64 @@
+//! The window's own app without a display, for the tests of a program that brings its own members to
+//! an evening. A test sets its clock, presses its controls by their names and reads what it says.
+
+use std::time::Duration;
+
+use running_evening::Bell;
+
+use crate::played::Played;
+use crate::tonight::Tonight;
+
+pub struct Undrawn(Played);
+
+impl Undrawn {
+    /// The club's hall. Its clock stands still until [`Self::later`].
+    pub fn in_the_hall(tonight: Tonight) -> Self {
+        Undrawn(Played::in_the_hall(tonight))
+    }
+
+    /// Lets this much time pass at once, and then shows what the window shows. No time at all is
+    /// what passes when an answer wakes the window.
+    pub fn later(&mut self, time: Duration) {
+        self.0.later(time);
+    }
+
+    /// Lets time pass up to when the evening goes on by itself.
+    pub fn until_due(&mut self) {
+        self.0.until_due();
+    }
+
+    /// Whoever plays the members rings this when there is something to hear, in place of what wakes
+    /// a window on a display.
+    pub fn rings(&mut self, bell: Bell) {
+        self.0.rings(bell);
+    }
+
+    /// Clicks the control with this name, which has to be on show, and lets the moment pass in which
+    /// another click would still count for what was there before.
+    pub fn click(&mut self, control: &str) {
+        self.0.click(control);
+        self.0.next();
+        self.0.later(crate::JUST_NOW);
+    }
+
+    /// The controls on show that a click does something to.
+    pub fn offered(&mut self) -> Vec<&'static str> {
+        self.0.offered()
+    }
+
+    /// Whether a named part of the window is on show.
+    pub fn on_show(&mut self, name: &str) -> bool {
+        self.0.on_show(name)
+    }
+
+    /// Every line of words on show, wherever it stands.
+    pub fn words(&mut self) -> Vec<String> {
+        self.0.words()
+    }
+
+    /// Types this in place of what stands in a field.
+    pub fn fill(&mut self, field: &str, words: &str) {
+        self.0.fill(field, words);
+        self.0.next();
+    }
+}

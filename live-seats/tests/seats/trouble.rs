@@ -5,7 +5,8 @@ use poker_unfolded::{Moment, Seat};
 use running_evening::{Absence, Arrival, Dozing, Refused, RunningEvening, TurnedAway, WaitsFor};
 use serde_json::json;
 
-use crate::support::{Table, answer, calls, folds, number, seconds, sit_down, table, the_hall};
+use crate::stand_ins::{answer, calls, folds, number};
+use crate::support::{Table, seconds, sit_down, table, the_hall};
 
 /// An evening at this table until Hedvig, with Codex, has been told to decide and has ended her
 /// turn there.
@@ -195,11 +196,14 @@ fn an_answer_that_does_not_count_is_sent_back_twice() {
     // Awake again, it hears why at the same time as the question.
     table.clients.play(folds);
     assert!(evening.wake(seat));
-    table.until(&mut evening, |evening, _| evening.dozing(seat).is_none());
-    let told = table.clients.told(&window);
-    let next = &told[told.len().min(4) - 1..];
-    let next = next.iter().find(|it| it.contains("Come back to your seat"));
-    assert!(next.expect("the question").contains("did not count"));
+    let come_back = |table: &Table| {
+        let told = table.clients.told(&window);
+        told.into_iter()
+            .find(|it| it.contains("Come back to your seat"))
+    };
+    table.until(&mut evening, |_, table| come_back(table).is_some());
+    let told = come_back(&table).expect("the question");
+    assert!(told.contains("did not count"), "{told}");
 }
 
 /// Issue #99: "Clients are closed when the evening ends, when the window closes and when the

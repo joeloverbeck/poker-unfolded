@@ -23,7 +23,7 @@ unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop"
 [workspace]
 members = [
   "evening-record", "files", "live-seats", "members", "running-evening", "scripted-evening",
-  "scripted-members", "staged-hand", "window", "words",
+  "scripted-members", "side-pot", "staged-hand", "window", "words",
 ]
 default-members = [
   ".", "evening-record", "files", "live-seats", "members", "running-evening", "scripted-members",

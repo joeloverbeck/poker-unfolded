@@ -30,6 +30,8 @@ unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-ta
 unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
 
 [dev-dependencies]
+# Where the owner's club is on this computer: a client that passed its check is recorded there.
+poker-files = { path = "../files" }
 tempfile = "3"
 # Each official client against a model that is a fake.
 unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }

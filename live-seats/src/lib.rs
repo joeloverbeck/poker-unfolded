@@ -6,10 +6,12 @@
 //!   answers. `desk` keeps who has which place, and what each still has to be told.
 //! - `profile` and `launch` are what a client is started with, and [`Official`] starts it. `serve` is
 //!   the program as those clients run it.
+//! - `account` has the two steps that the owner takes once for each client.
 //! - `why` tells the owner in plain words why somebody cannot come.
 //!
 //! What a session may know is decided before any of this: a question holds only its member's view.
 
+mod account;
 mod asked;
 mod clients;
 mod desk;
@@ -20,10 +22,11 @@ mod serve;
 mod tools;
 pub mod why;
 
+pub use account::Step;
 pub use clients::{Clients, Official, Running, Stopped};
 pub use desk::{Request, Told};
 pub use launch::{Launch, Rooms};
 pub use profile::{GAME, MARKER, played_by};
-pub use seats::{LiveSeats, Member, NotOpen};
+pub use seats::{LiveSeats, Member};
 pub use serve::{launch, serve};
 pub use unfolded_client_launch::Client;

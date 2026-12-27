@@ -29,6 +29,8 @@ use bevy::window::{
 };
 use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
+#[cfg(feature = "undrawn")]
+use running_evening::Bell;
 use staged_hand::{Next, StagedHand};
 
 mod layout;
@@ -78,6 +80,12 @@ impl Played {
         let now = world.resource::<Clock>().now() + time;
         world.insert_resource(Clock::at(now));
         self.next();
+    }
+
+    /// Whoever plays the members rings this in place of what wakes a window on a display.
+    #[cfg(feature = "undrawn")]
+    pub fn rings(&mut self, bell: Bell) {
+        self.app.world_mut().resource_mut::<Table>().rings(bell);
     }
 
     /// Lets time pass up to when the evening goes on by itself.

@@ -99,8 +99,10 @@ pub enum Became {
     Ended(Session),
 }
 
+#[derive(Default)]
 pub struct Desk {
-    transport: Transport,
+    /// Where they call, from the first time that a member is called on.
+    transport: Option<Transport>,
     places: BTreeMap<Session, Place>,
     /// Calls of sessions whose places were taken back. An answer would cost each another turn, so
     /// they stay open until its client is closed.
@@ -141,16 +143,13 @@ struct Open {
 }
 
 impl Desk {
-    pub fn open(socket: &Path, wakes: Waker) -> Result<Self, Unopened> {
-        Ok(Desk {
-            transport: Transport::open(socket, Table, Some(wakes))?,
-            places: BTreeMap::new(),
-            let_go: Vec::new(),
-            answers: Vec::new(),
-            became: Vec::new(),
-            sent: Vec::new(),
-            names: BTreeMap::new(),
-        })
+    pub fn is_open(&self) -> bool {
+        self.transport.is_some()
+    }
+
+    pub fn open(&mut self, socket: &Path, wakes: Waker) -> Result<(), Unopened> {
+        self.transport = Some(Transport::open(socket, Table, Some(wakes))?);
+        Ok(())
     }
 
     // ---- Who has a place ----
@@ -306,7 +305,8 @@ impl Desk {
 
     /// Takes in whatever has been asked of the table by now.
     pub fn look(&mut self) {
-        for incoming in self.transport.take() {
+        let incoming = self.transport.as_ref().map(Transport::take);
+        for incoming in incoming.into_iter().flatten() {
             self.hear(incoming);
         }
         self.let_go.retain(|it| !it.hung_up());

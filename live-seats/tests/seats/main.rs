@@ -4,6 +4,7 @@
 
 mod evening;
 mod secrets;
+mod stand_ins;
 mod support;
 mod trouble;
 mod words;

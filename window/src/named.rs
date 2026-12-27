@@ -5,7 +5,11 @@ use bevy::prelude::*;
 /// A part of the window that a test names.
 #[derive(Component, Clone, Copy)]
 pub struct Control(
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests read it"))] pub &'static str,
+    #[cfg_attr(
+        not(any(test, feature = "undrawn")),
+        expect(dead_code, reason = "only the tests read it")
+    )]
+    pub &'static str,
 );
 
 /// A sheet that hides what lies under it.

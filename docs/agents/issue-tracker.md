@@ -10,7 +10,7 @@ An explicit owner request to implement a bounded ticket or spec activates that s
 
 Before starting, tell the owner how many work items have been completed since the last primary-path increment. The work records of the latest merged pull requests give the count. Give the new one in yours. At three or more, get the owner's `WORK-3` decision first. Offer a decision that names every ticket it covers, so that one answer serves them all, and record it in each issue it covers.
 
-Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and `scripts/check-window` too after a change to `window/`, to `scripted-evening/` or to what they use.
+Verify the deliverable the owner selected. Run `scripts/check` on the final candidate, and `scripts/check-window` too after a change to `window/`, to `scripted-evening/`, to `side-pot/` or to what they use.
 
 When a ticket changes how something looks, you may open the program by hand on a hidden display and look at it. Leave no test or script behind for that, and hold up no merge for it.
 

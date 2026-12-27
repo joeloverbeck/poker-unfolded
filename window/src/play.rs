@@ -17,7 +17,7 @@ use poker_unfolded::{
 };
 use poker_words as words;
 use running_evening::{
-    Arrival, Dozing, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
+    Arrival, Bell, Dozing, Face, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
 };
 use staged_hand::{Next, StagedHand, YOU};
 
@@ -433,6 +433,13 @@ impl Table {
     pub fn hall_mut(&mut self) -> Option<&mut InTheHall> {
         let there = self.stands == Stands::InTheHall;
         self.hall.as_deref_mut().filter(|_| there)
+    }
+
+    /// Whoever plays the members of the evening that begins in this hall can ring this bell.
+    pub fn rings(&mut self, bell: Bell) {
+        if let Some(hall) = &mut self.hall {
+            hall.rings(bell);
+        }
     }
 
     /// Whether the hand at the table is played for practice, and leads back to the hall.

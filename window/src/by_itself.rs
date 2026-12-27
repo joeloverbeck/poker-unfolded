@@ -7,6 +7,8 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, RequestRedraw};
 use bevy::winit::{UpdateMode, WinitSettings};
 
+use unfolded_tabletop::agent_transport::window_waker;
+
 use crate::play::Table;
 use crate::writing::put_the_fields;
 
@@ -30,7 +32,7 @@ impl Default for Clock {
 
 impl Clock {
     /// A clock that a test sets.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "undrawn"))]
     pub fn at(now: Duration) -> Self {
         Clock {
             now: Box::new(move || now),
@@ -60,6 +62,15 @@ pub fn wake(app: &mut App) {
             .after(crate::full_screen)
             .before(put_the_fields),
     );
+}
+
+/// Lets whoever plays the members wake the window when there is something to hear of them. Nobody
+/// knows beforehand when an answer comes from a live member.
+pub fn hang_the_bell(app: &mut App) {
+    let bell = window_waker(app.world());
+    if let Some(bell) = bell {
+        app.world_mut().resource_mut::<Table>().rings(bell);
+    }
 }
 
 fn sleeping(at_most: Duration) -> WinitSettings {

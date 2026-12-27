@@ -3004,6 +3004,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 name = "live-seats"
 version = "0.1.0"
 dependencies = [
+ "poker-files",
  "poker-unfolded",
  "poker-words",
  "running-evening",
@@ -3756,6 +3757,7 @@ dependencies = [
  "skrifa 0.44.0",
  "staged-hand",
  "tempfile",
+ "unfolded-tabletop",
  "winit",
 ]
 
@@ -4192,6 +4194,23 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "side-pot"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "evening-record",
+ "live-seats",
+ "poker-files",
+ "poker-members",
+ "poker-unfolded",
+ "poker-window",
+ "running-evening",
+ "serde_json",
+ "staged-hand",
+ "tempfile",
+]
 
 [[package]]
 name = "simd-adler32"
@@ -4733,6 +4752,15 @@ source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf64
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "unfolded-tabletop"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "bevy",
+ "unfolded-agent-transport",
 ]
 
 [[package]]

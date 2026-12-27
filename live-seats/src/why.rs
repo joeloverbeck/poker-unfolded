@@ -56,6 +56,14 @@ pub fn no_window(why: &Unopened) -> TurnedAway {
     })
 }
 
+/// The clients have no place where they can call.
+pub fn no_table(why: &unfolded_agent_transport::Unopened) -> TurnedAway {
+    said((
+        format!("The members\u{2019} clients would not find the table: {why}."),
+        START_AGAIN.to_owned(),
+    ))
+}
+
 /// Their client ended before they were at the table.
 pub fn ended(client: Client) -> TurnedAway {
     said((

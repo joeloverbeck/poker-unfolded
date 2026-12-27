@@ -4,7 +4,6 @@
 //! What takes a while has a thread of its own that tells what came of it. So nothing here waits.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -15,7 +14,6 @@ use poker_words as say;
 use running_evening::{
     Answer, Bell, Expression, News, Question, Refused, Seats, Sent, TurnedAway, Wake,
 };
-use unfolded_agent_transport::Unopened;
 use unfolded_client_launch::{Client, Start};
 
 use crate::asked;
@@ -48,7 +46,7 @@ pub struct LiveSeats {
     members: BTreeMap<Seat, Played>,
     news: Vec<(Seat, News)>,
     /// What came of the work on the clients.
-    done: mpsc::Receiver<Done>,
+    done: Mutex<mpsc::Receiver<Done>>,
     tells: mpsc::Sender<Done>,
     /// How many attempts there have been, with whomever.
     attempts: u32,
@@ -134,35 +132,9 @@ enum Came {
     Nothing(TurnedAway),
 }
 
-/// Why no evening with live members can begin.
-#[derive(Debug)]
-pub enum NotOpen {
-    /// The place where the clients find the table could not be had.
-    Table(Unopened),
-    Folder(io::Error),
-}
-
-impl fmt::Display for NotOpen {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            NotOpen::Table(error) => write!(f, "the clients could not find the table: {error}"),
-            NotOpen::Folder(error) => write!(f, "the club\u{2019}s folder cannot be used: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for NotOpen {}
-
 impl LiveSeats {
-    /// Opens the table for these members. Nobody has been called yet.
-    pub fn open(
-        rooms: Rooms,
-        members: BTreeMap<Seat, Member>,
-        clients: Arc<dyn Clients>,
-    ) -> Result<Self, NotOpen> {
-        rooms.make().map_err(NotOpen::Folder)?;
-        let bell: Arc<Mutex<Option<Bell>>> = Arc::default();
-        let desk = Desk::open(&rooms.socket(), ringing(&bell)).map_err(NotOpen::Table)?;
+    /// Seats for these members. Nothing is opened, checked or started before the first is called.
+    pub fn new(rooms: Rooms, members: BTreeMap<Seat, Member>, clients: Arc<dyn Clients>) -> Self {
         let (tells, done) = mpsc::channel();
         let members = members.into_iter().map(|(seat, member)| {
             let played = Played {
@@ -173,17 +145,30 @@ impl LiveSeats {
             };
             (seat, played)
         });
-        Ok(LiveSeats {
-            desk,
+        LiveSeats {
+            desk: Desk::default(),
             clients,
             rooms,
             members: members.collect(),
             news: Vec::new(),
-            done,
+            done: Mutex::new(done),
             tells,
             attempts: 0,
-            bell,
-        })
+            bell: Arc::default(),
+        }
+    }
+
+    /// Opens the table for the clients, unless it is open.
+    fn open(&mut self) -> Result<(), TurnedAway> {
+        if self.desk.is_open() {
+            return Ok(());
+        }
+        self.rooms.make().map_err(|error| why::no_file(&error))?;
+        let opened = self.desk.open(&self.rooms.socket(), ringing(&self.bell));
+        opened.map_err(|error| why::no_table(&error))?;
+        // This is the only table now, so whatever still runs was left by one that is gone.
+        self.clients.clear(&self.rooms);
+        Ok(())
     }
 
     fn played(&mut self, seat: Seat) -> &mut Played {
@@ -383,7 +368,8 @@ impl LiveSeats {
 
     /// Takes in everything that has come by now.
     fn hear(&mut self) {
-        while let Ok(done) = self.done.try_recv() {
+        let done = self.done.get_mut().unwrap_or_else(PoisonError::into_inner);
+        for done in done.try_iter().collect::<Vec<_>>() {
             self.hear_done(done);
         }
         self.desk.look();
@@ -418,6 +404,10 @@ impl LiveSeats {
 
 impl Seats for LiveSeats {
     fn call(&mut self, seat: Seat, now: Duration) {
+        if let Err(why) = self.open() {
+            self.news.push((seat, News::TurnedAway(why)));
+            return;
+        }
         self.give_up(seat);
         if let Some(sits) = self.played(seat).sits.take() {
             self.desk.take_back(sits.session);

@@ -13,7 +13,7 @@ use running_evening::TurnedAway;
 use unfolded_client_launch::{Client, Launcher, Machine};
 use unfolded_client_terminals::{Arriving, Heard, Missing, Terminals, Window, start_of};
 
-use crate::launch::Launch;
+use crate::launch::{Launch, Rooms};
 use crate::profile::{GAME, MARKER, RETURNING};
 use crate::why;
 
@@ -29,6 +29,9 @@ pub type Stopped<'a> = &'a (dyn Fn() -> bool + Sync);
 /// What the evening asks of the clients. Each of these can take a while, so each has a thread of its
 /// own.
 pub trait Clients: Send + Sync + 'static {
+    /// Ends every client that an earlier evening in these rooms has left behind.
+    fn clear(&self, rooms: &Rooms);
+
     /// Whether this client may play now. It asks no model anything.
     fn check(&self, client: Client) -> Result<(), TurnedAway>;
 
@@ -72,6 +75,10 @@ impl Official {
 }
 
 impl Clients for Official {
+    fn clear(&self, rooms: &Rooms) {
+        Terminals::of(&rooms.terminals()).end();
+    }
+
     fn check(&self, client: Client) -> Result<(), TurnedAway> {
         let found = self.launcher.readiness(client);
         match found.ready() {

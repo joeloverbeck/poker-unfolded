@@ -4,7 +4,8 @@ use poker_unfolded::Seat;
 use running_evening::{Arrival, Doing, Expression, To, WaitsFor};
 use serde_json::{Value, json};
 
-use crate::support::{MEMBERS, calls, sit_down, table, the_hall};
+use crate::stand_ins::calls;
+use crate::support::{MEMBERS, sit_down, table, the_hall};
 
 /// Issue #99: "Nothing goes to a model before 'Sit down'", and a member is here once "their client
 /// has passed its checks, runs and is connected. Where a client cannot wait without a first

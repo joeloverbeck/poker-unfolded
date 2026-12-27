@@ -27,7 +27,10 @@ This file gives the evening away: every private card is in it. The one to read i
 
 It is the same account with all the rest. What the table did not see stands behind a \u{b7}.
 The lines that begin with = play the same evening again. They are the seeds and everything that
-the game has taken, in their order.";
+the game has taken, in their order.
+
+Where live members play, everything that was sent to them stands here word for word. Each one's
+brief is among it, with what they keep from the table.";
 
 /// How each file begins.
 pub fn head(now: DateTime, about: &str) -> String {

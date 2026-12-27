@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use poker_unfolded::{Card, Seat, Seed, StagedDeal};
 use running_evening::WaitsFor;
 
-use crate::support::{MEMBERS, Plays, calls, dealt, folds, table};
+use crate::stand_ins::{Plays, calls, folds};
+use crate::support::{MEMBERS, dealt, table};
 
 fn cards<const N: usize>(written: [&str; N]) -> [Card; N] {
     written.map(|card| card.parse().expect("a card"))

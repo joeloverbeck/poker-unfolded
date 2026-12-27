@@ -30,7 +30,9 @@ fn every_shared_package_and_the_patch_name_one_full_commit() {
     let expected = [
         "Cargo.toml",
         "files/Cargo.toml",
+        "live-seats/Cargo.toml",
         "scripted-members/Cargo.toml",
+        "window/Cargo.toml",
     ];
     assert_eq!(named, expected.map(Path::new), "the manifests that name it");
     let manifests: Vec<PathBuf> = named.iter().map(|path| root().join(path)).collect();

@@ -1,0 +1,284 @@
+//! Stand-ins for the official clients. Only tests can start them, these ones and those of the program
+//! that brings the members to the window. A session of theirs calls the table over its real socket,
+//! as the tool server of a real one does.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, BufReader, Write};
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex, mpsc};
+
+use live_seats::{Client, Clients, Launch, Request, Rooms, Running, Stopped, Told};
+use running_evening::TurnedAway;
+use serde_json::{Value, json};
+
+/// What a stand-in answers to the words that it is told, or nothing if it ends its turn there.
+pub type Plays = fn(&str) -> Option<Value>;
+
+/// Checks or calls, and buys in again. It says nothing.
+pub fn calls(told: &str) -> Option<Value> {
+    Some(answer(told, &["check", "call", "buy in"]))
+}
+
+/// Checks where it is free, and folds.
+pub fn folds(told: &str) -> Option<Value> {
+    Some(answer(told, &["check", "fold", "buy in"]))
+}
+
+/// The first of these that the question offers, and otherwise to take the seat or to say nothing.
+pub fn answer(told: &str, wants: &[&str]) -> Value {
+    let offered = |it: &&&str| told.contains(&format!("\n- {it}:"));
+    let action = match wants.iter().find(offered) {
+        Some(action) => action,
+        None if told.contains("\u{201c}take your seat\u{201d}") => "take your seat",
+        None => "speak",
+    };
+    json!({"question": number(told), "action": action})
+}
+
+/// The number of the question in these words.
+pub fn number(told: &str) -> u32 {
+    let (_, after) = told.rsplit_once("QUESTION ").expect("a question");
+    let digits = after.split('\n').next().expect("a line");
+    digits.parse().expect("a number")
+}
+
+/// Everything that the stand-ins do and hear.
+#[derive(Default)]
+pub struct Seen {
+    /// Why a client may not play.
+    pub refused: BTreeMap<&'static str, TurnedAway>,
+    /// The windows whose client cannot be started again.
+    pub gone: BTreeSet<String>,
+    /// The launch of every client that was started, in order.
+    pub started: Vec<Launch>,
+    /// The windows of the sessions that were told to go on.
+    pub told_to_go_on: Vec<String>,
+    /// What each session was told, by its window. The brief and the lines are not among it.
+    pub told: Vec<(String, String)>,
+    /// The windows of the sessions that are told to go on and do nothing.
+    silent: BTreeSet<String>,
+    /// The windows of the sessions that end their turn when they are to decide.
+    pub quiet: BTreeSet<String>,
+    /// How many calls each session has made.
+    pub calls: BTreeMap<String, u32>,
+    /// The lines of the clients that run, by window: the launching program's, and the session's.
+    lines: BTreeMap<String, Vec<UnixStream>>,
+    /// The windows of the clients that the table has closed.
+    pub closed: BTreeSet<String>,
+}
+
+#[derive(Clone)]
+pub struct StandIns {
+    pub seen: Arc<Mutex<Seen>>,
+    plays: Arc<Mutex<Plays>>,
+    /// Rung whenever a test may find something new.
+    rings: mpsc::Sender<()>,
+}
+
+impl StandIns {
+    pub fn new(plays: Plays, rings: mpsc::Sender<()>) -> Self {
+        StandIns {
+            seen: Arc::default(),
+            plays: Arc::new(Mutex::new(plays)),
+            rings,
+        }
+    }
+
+    pub fn play(&self, plays: Plays) {
+        *self.plays.lock().unwrap() = plays;
+    }
+
+    pub fn told(&self, window: &str) -> Vec<String> {
+        let seen = self.seen.lock().unwrap();
+        let told = seen.told.iter().filter(|(of, _)| of == window);
+        told.map(|(_, words)| words.clone()).collect()
+    }
+
+    pub fn started(&self) -> Vec<String> {
+        let seen = self.seen.lock().unwrap();
+        seen.started.iter().map(|it| it.window.clone()).collect()
+    }
+
+    /// The session in this window makes no call any more, whatever it is told.
+    pub fn stay_silent(&self, window: &str) {
+        self.seen.lock().unwrap().silent.insert(window.to_owned());
+    }
+
+    pub fn is_silent(&self, window: &str) -> bool {
+        self.seen.lock().unwrap().silent.contains(window)
+    }
+
+    /// The session of this window calls once more with its key. What it is told is noted.
+    pub fn calls_once_more(&self, window: &str) {
+        let seen = self.seen.lock().unwrap();
+        let launch = seen.started.iter().find(|it| it.window == window);
+        let launch = launch.expect("a client").clone();
+        drop(seen);
+        let clients = self.clone();
+        std::thread::spawn(move || {
+            let mut line = UnixStream::connect(&launch.socket).expect("the table listens");
+            say(&mut line, &Request::Join { key: launch.key });
+            let mut answer = String::new();
+            let _ = BufReader::new(line).read_line(&mut answer);
+            let mut seen = clients.seen.lock().unwrap();
+            seen.told.push((launch.window, answer));
+            drop(seen);
+            let _ = clients.rings.send(());
+        });
+    }
+
+    /// The client in this window ends at once, as when it crashes.
+    pub fn crash(&self, window: &str) {
+        let lines = self.seen.lock().unwrap().lines.remove(window);
+        for line in lines.expect("it runs") {
+            let _ = line.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+impl Clients for StandIns {
+    fn clear(&self, _: &Rooms) {}
+
+    fn check(&self, client: Client) -> Result<(), TurnedAway> {
+        let seen = self.seen.lock().unwrap();
+        seen.refused.get(client.name()).cloned().map_or(Ok(()), Err)
+    }
+
+    fn start(&self, launch: &Launch, _: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
+        let window = launch.window.clone();
+        let mut seen = self.seen.lock().unwrap();
+        if seen.gone.contains(&window) {
+            return Err(TurnedAway {
+                why: "It would not start again.".to_owned(),
+                remedy: "Try once more.".to_owned(),
+            });
+        }
+        let key = launch.key.clone();
+        let mut runs = UnixStream::connect(&launch.socket).expect("the table listens");
+        say(&mut runs, &Request::Runs { key });
+        let hears = runs.try_clone().expect("a line");
+        seen.started.push(launch.clone());
+        seen.lines.insert(window.clone(), vec![runs]);
+        let clients = self.clone();
+        std::thread::spawn(move || {
+            // The table answers, or is gone: the launching program closes the client.
+            let _ = BufReader::new(hears).read_line(&mut String::new());
+            let mut seen = clients.seen.lock().unwrap();
+            for line in seen.lines.remove(&window).into_iter().flatten() {
+                let _ = line.shutdown(Shutdown::Both);
+            }
+            seen.closed.insert(window);
+            drop(seen);
+            let _ = clients.rings.send(());
+        });
+        Ok(Arc::new(StandIn {
+            clients: self.clone(),
+            launch: launch.clone(),
+            identity: Arc::default(),
+        }))
+    }
+}
+
+struct StandIn {
+    clients: StandIns,
+    launch: Launch,
+    /// Who its session is at the table, from its first call for as long as the client runs.
+    identity: Arc<Mutex<Option<String>>>,
+}
+
+impl StandIn {
+    fn plays(&self) {
+        let (clients, launch) = (self.clients.clone(), self.launch.clone());
+        let identity = Arc::clone(&self.identity);
+        std::thread::spawn(move || {
+            let Ok(line) = UnixStream::connect(&launch.socket) else {
+                return;
+            };
+            let mut seen = clients.seen.lock().unwrap();
+            let Some(lines) = seen.lines.get_mut(&launch.window) else {
+                return;
+            };
+            lines.push(line.try_clone().expect("a line"));
+            drop(seen);
+            let _ = session(&clients, &launch, &identity, line);
+        });
+    }
+}
+
+/// One turn of a session, until it ends it or its line is cut.
+fn session(
+    clients: &StandIns,
+    launch: &Launch,
+    known: &Mutex<Option<String>>,
+    mut line: UnixStream,
+) -> Option<()> {
+    let mut hears = BufReader::new(line.try_clone().ok()?);
+    let mut ask = |request: &Request| -> Option<Told> {
+        say(&mut line, request);
+        let mut answer = String::new();
+        hears.read_line(&mut answer).ok()?;
+        serde_json::from_str(&answer).ok()
+    };
+    let before = known.lock().unwrap().clone();
+    let identity = match before {
+        Some(identity) => identity,
+        None => {
+            let key = launch.key.clone();
+            let Told::Joined { identity } = ask(&Request::Join { key })? else {
+                return None;
+            };
+            known.lock().unwrap().insert(identity).clone()
+        }
+    };
+    let mut request = Request::Wait {
+        identity: identity.clone(),
+    };
+    loop {
+        let window = launch.window.clone();
+        let mut seen = clients.seen.lock().unwrap();
+        *seen.calls.entry(window.clone()).or_default() += 1;
+        drop(seen);
+        let (Told::Told { words } | Told::Refused { words }) = ask(&request)? else {
+            return None;
+        };
+        let mut seen = clients.seen.lock().unwrap();
+        let quiet = seen.quiet.contains(&window) && words.contains("It is your turn.");
+        seen.told.push((window, words.clone()));
+        drop(seen);
+        let _ = clients.rings.send(());
+        if quiet {
+            return None;
+        }
+        let plays = *clients.plays.lock().unwrap();
+        request = Request::Answer {
+            identity: identity.clone(),
+            arguments: plays(&words)?,
+        };
+    }
+}
+
+fn say(line: &mut UnixStream, request: &Request) {
+    let request = serde_json::to_string(request).expect("JSON");
+    // A table that is gone hears nothing, and the next answer tells.
+    let _ = writeln!(line, "{request}");
+}
+
+impl Running for StandIn {
+    fn begin(&self, _: Stopped) -> Result<(), TurnedAway> {
+        self.plays();
+        Ok(())
+    }
+
+    fn go_on(&self, _: Stopped) -> Result<bool, TurnedAway> {
+        let window = self.launch.window.clone();
+        let mut seen = self.clients.seen.lock().unwrap();
+        let silent = seen.silent.contains(&window);
+        seen.told_to_go_on.push(window);
+        drop(seen);
+        if !silent {
+            self.plays();
+        }
+        Ok(true)
+    }
+}
