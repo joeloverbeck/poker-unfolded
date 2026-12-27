@@ -8,7 +8,7 @@ use running_evening::{Afterwards, Asks, Doing, Refused, Reply, RunningEvening, S
 
 use crate::support::{
     Scripted, YOU, act, all_in, calls, dealt, diagnostic_deal, evening, folds, is_free,
-    let_them_talk, seconds, to_the_end, until, until_you, varies,
+    let_them_talk, seconds, sit_down, the_hall, to_the_end, until, until_you, varies,
 };
 
 /// Whoever left with these chips after sitting down with 200.
@@ -434,6 +434,38 @@ fn only_whoever_went_home_before_the_end_has_left() {
         assert_eq!(ending.left, left);
         assert_eq!(nets(&ending.accounts).iter().sum::<i64>(), 0);
     }
+}
+
+/// Issue #99: "The clients are closed when the evening ends". Whoever plays a member is told once
+/// that nothing more is asked of them, when they go home and of everybody else at the end.
+#[test]
+fn whoever_goes_home_is_told_of_once() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    until_you(&mut evening, &mut seats, &mut now);
+    assert_eq!(seats.gone_home, [Seat::C]);
+    evening.end();
+    for _ in 0..2 {
+        evening.pass(now, &mut seats);
+    }
+    assert_eq!(seats.gone_home, [Seat::C, Seat::B, Seat::D]);
+}
+
+/// The same of those who have not taken their seat when the owner ends the evening.
+#[test]
+fn whoever_is_still_on_the_way_is_told_of_the_end() {
+    let mut seats = Scripted::new(4.0, calls);
+    let mut hall = the_hall();
+    hall.pass(seconds(0.0), &mut seats);
+    let mut evening = sit_down(hall);
+    evening.pass(seconds(0.0), &mut seats);
+    assert_eq!(seats.gone_home, []);
+    evening.end();
+    evening.pass(seconds(0.0), &mut seats);
+    assert_eq!(seats.gone_home, [Seat::B, Seat::C, Seat::D]);
 }
 
 // ---- A deal that waits ----

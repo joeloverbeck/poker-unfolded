@@ -51,8 +51,8 @@ pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIn
 pub use noted::{CameBack, Concealed, Noted, Seen};
 pub use open::State;
 pub use seats::{
-    Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats, TurnedAway,
-    Wake,
+    Afterwards, Answer, Asks, Bell, Happened, News, Question, Recalls, Refused, Reply, Seats, Sent,
+    TurnedAway, Wake,
 };
 pub use standing::{Doing, Ending, Standing};
 pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};

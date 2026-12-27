@@ -6,7 +6,7 @@ use poker_unfolded::{
     Refusal, Seat, Seed, Submission, SubmissionBetweenHands, View,
 };
 
-use crate::hall::{Arrival, Arrivals};
+use crate::hall::{Arrival, Arrivals, SEATS};
 use crate::introduction::Introduction;
 use crate::noted::{Concealed, Noted, Notes, Seen, Whereabouts};
 use crate::open::{Open, State};
@@ -73,6 +73,8 @@ pub struct RunningEvening {
     withdrawn: Vec<u32>,
     /// The members whom nobody has to go on waking, until whoever plays them is told.
     not_to_be_woken: Vec<Seat>,
+    /// The members of whom whoever plays them has been told that they have gone home.
+    gone_home: BTreeSet<Seat>,
     /// Whether the owner leaves after the hand being played.
     leaving: bool,
     /// The deck of a hand that the owner has asked for and that cannot start yet.
@@ -170,6 +172,7 @@ impl RunningEvening {
             floor: Floor::default(),
             withdrawn: Vec::new(),
             not_to_be_woken: Vec::new(),
+            gone_home: BTreeSet::new(),
             leaving: false,
             dealing: None,
             cut_short: false,
@@ -286,6 +289,10 @@ impl RunningEvening {
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
         self.go_on(seats);
+        for sent in seats.sent() {
+            self.notes.concealed(Concealed::Sent(sent));
+        }
+        self.tell_who_has_gone_home(seats);
         self.note_whereabouts();
         self.note_the_end();
     }
@@ -1217,6 +1224,16 @@ impl RunningEvening {
         self.withdrawn.extend(taking_a_seat.into_iter().flatten());
         for seat in self.sessions.not_awake() {
             self.nobody_wakes(seat);
+        }
+    }
+
+    fn tell_who_has_gone_home(&mut self, seats: &mut dyn Seats) {
+        for seat in SEATS.into_iter().filter(|seat| *seat != self.you) {
+            let came = self.evening.account(seat).is_some();
+            let there = !self.is_over() && self.evening.view(seat).is_some();
+            if came && !there && self.gone_home.insert(seat) {
+                seats.goes_home(seat);
+            }
         }
     }
 

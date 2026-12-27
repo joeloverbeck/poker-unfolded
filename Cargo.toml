@@ -11,23 +11,23 @@ publish = false
 # The shuffle that the family of games shares, pinned at one full revision. It is the only
 # shared package the game itself uses.
 [dependencies]
-unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
 
 # The family's development tools, at the same revision. `tests/shared_tools.rs` checks the shared
 # revisions and the lockfile's Bevy with them. Nothing in `src/` uses them.
 [dev-dependencies]
-unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
+unfolded-dev-tools = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
 
 # The game's clients are packages of their own, and the game depends on none of them. Without
 # `--workspace`, Cargo builds and tests the packages without a screen.
 [workspace]
 members = [
-  "evening-record", "files", "members", "running-evening", "scripted-evening", "scripted-members",
-  "staged-hand", "window", "words",
+  "evening-record", "files", "live-seats", "members", "running-evening", "scripted-evening",
+  "scripted-members", "staged-hand", "window", "words",
 ]
 default-members = [
-  ".", "evening-record", "files", "members", "running-evening", "scripted-members", "staged-hand",
-  "words",
+  ".", "evening-record", "files", "live-seats", "members", "running-evening", "scripted-members",
+  "staged-hand", "words",
 ]
 
 # A sum of chips that does not fit stops the game, as it does in a debug build. Without this a
@@ -44,4 +44,4 @@ opt-level = 1
 # The family's repair to Bevy's graphics on the owner's card. A patch counts only in the
 # workspace's root manifest, and only the window's packages are built with it.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "6251337d5190779243ddb1ea317dbc89b43aa6cf" }
+wgpu-hal = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }

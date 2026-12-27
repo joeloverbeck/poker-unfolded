@@ -1,7 +1,9 @@
-//! The game's facts in plain language, as the window says them to the owner at seat A.
+//! The game's facts in plain language, as the window says them to the owner at seat A. A sentence
+//! that is made from a [`View`] alone says "you" to whoever the view is for, so a member can be told
+//! the same events.
 //!
 //! Every sentence is made from a [`View`] or from [`Help`](poker_unfolded::Help), which hold
-//! only what A may know at the moment on show. Nothing here works out a rule: a cost, a bound
+//! only what their member may know at the moment on show. Nothing here works out a rule: a cost, a bound
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
 //! drawn in gold.
 //!
@@ -26,7 +28,6 @@ use poker_unfolded::{
     BestFive, BettingRound, Card, Category, HandName, Holding, Member, PotName, Rank, Seat, Suit,
     Unseen, View,
 };
-use staged_hand::YOU;
 
 pub use arriving::{
     ALREADY_ON, BEFORE_THE_FIRST_HAND, WHILE_THEY_COME, arrival, before_the_first_hand,
@@ -46,8 +47,8 @@ pub use happening::{
     unmatched,
 };
 pub use record::{NO_RECORD, record_not_finished, record_waits};
-pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
-pub use talk::{line_waits, looks_for_words, manner, not_said, sentences};
+pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ranks};
+pub use talk::{face, line_waits, looks_for_words, manner, not_said, sentences};
 pub use winners::{WinningHand, result, winners, winning_hand, won};
 
 // ---- The order of hands ----
@@ -69,11 +70,11 @@ pub fn category(category: Category) -> (&'static str, &'static str) {
 
 // ---- Parts of sentences ----
 
-/// The member's name, or "you".
+/// The member's name, or "you" where the view is theirs.
 fn who(view: &View, seat: Seat) -> String {
-    match seat {
-        YOU => "you".to_owned(),
-        _ => name(view, seat),
+    match seat == view.seat {
+        true => "you".to_owned(),
+        false => name(view, seat),
     }
 }
 
@@ -88,9 +89,9 @@ fn member(view: &View, seat: Seat) -> Option<&Member> {
 }
 
 fn whose(view: &View, seat: Seat) -> String {
-    match seat {
-        YOU => "your".to_owned(),
-        _ => format!("{}'s", name(view, seat)).replace('\'', "\u{2019}"),
+    match seat == view.seat {
+        true => "your".to_owned(),
+        false => format!("{}'s", name(view, seat)).replace('\'', "\u{2019}"),
     }
 }
 
@@ -101,9 +102,9 @@ fn does(view: &View, seat: Seat, verb: &str) -> String {
 
 /// The same inside a sentence: "you call".
 fn doing(view: &View, seat: Seat, verb: &str) -> String {
-    let verb = match (seat, verb) {
-        (YOU, "be") => "are".to_owned(),
-        (YOU, _) => verb.to_owned(),
+    let verb = match (seat == view.seat, verb) {
+        (true, "be") => "are".to_owned(),
+        (true, _) => verb.to_owned(),
         (_, "be") => "is".to_owned(),
         (_, "have") => "has".to_owned(),
         _ => format!("{verb}s"),

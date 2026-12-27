@@ -3001,6 +3001,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
+name = "live-seats"
+version = "0.1.0"
+dependencies = [
+ "poker-unfolded",
+ "poker-words",
+ "running-evening",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unfolded-agent-players",
+ "unfolded-agent-transport",
+ "unfolded-client-check",
+ "unfolded-client-launch",
+ "unfolded-client-terminals",
+ "unfolded-tool-server",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4613,21 +4631,70 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "214ca0b2191785cbc06209b9ca1861e048e39b5ba33574b3cedd58363d5bb5f6"
 
 [[package]]
+name = "unfolded-agent-players"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "serde_json",
+ "unfolded-seat-client",
+]
+
+[[package]]
+name = "unfolded-agent-transport"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "rustix 1.1.6",
+ "tempfile",
+]
+
+[[package]]
+name = "unfolded-client-check"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "unfolded-agent-players",
+ "unfolded-client-launch",
+ "unfolded-client-terminals",
+ "unfolded-tool-server",
+]
+
+[[package]]
+name = "unfolded-client-launch"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "unfolded-client-terminals"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "sha2",
+ "tempfile",
+ "unfolded-client-launch",
+ "unfolded-tool-server",
+]
+
+[[package]]
 name = "unfolded-dev-tools"
 version = "0.1.0"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
 dependencies = [
  "anyhow",
  "clap",
  "ctrlc",
- "image",
  "libc",
- "proc-macro2",
- "quote",
  "serde",
  "serde_json",
  "sha2",
- "syn 2.0.119",
  "tempfile",
  "toml",
  "x11rb",
@@ -4636,17 +4703,48 @@ dependencies = [
 [[package]]
 name = "unfolded-random"
 version = "0.1.0"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
 
 [[package]]
 name = "unfolded-record-replacement"
 version = "0.1.0"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
 dependencies = [
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "unfolded-seat-client"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "libc",
+ "serde_json",
+ "unfolded-seat-protocol",
+]
+
+[[package]]
+name = "unfolded-seat-protocol"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "unfolded-tool-server"
+version = "0.1.0"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "unfolded-agent-players",
 ]
 
 [[package]]
@@ -4954,7 +5052,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.2"
-source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=6251337d5190779243ddb1ea317dbc89b43aa6cf#6251337d5190779243ddb1ea317dbc89b43aa6cf"
+source = "git+https://github.com/joeloverbeck/unfolded-tabletop?rev=c46d2cbbdf649a446593e70dca0bfc38504b755d#c46d2cbbdf649a446593e70dca0bfc38504b755d"
 dependencies = [
  "android_system_properties",
  "arrayvec",

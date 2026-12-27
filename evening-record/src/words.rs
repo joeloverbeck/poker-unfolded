@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::Duration;
 
-use poker_unfolded::{Action, BetweenHands, Card, Chips, Event, Moment, Seat, Suit, View};
+use poker_unfolded::{Action, BetweenHands, Chips, Event, Moment, Seat, View};
 use poker_words as say;
 use running_evening::{
     Asks, CameBack, Concealed, Ending, Introduction, Question, Refused, Seen, To, Wake,
@@ -109,7 +109,7 @@ impl Words {
             }
             Seen::Said { said, took } => {
                 let mut how = vec![say::capital(&self.who(said.by))];
-                let manner = say::manner(said, |seat| self.name(seat).to_owned());
+                let manner = say::manner(said, YOU, |seat| self.name(seat).to_owned());
                 how.extend((!manner.is_empty()).then_some(manner));
                 how.extend((said.to == To::Table).then(|| "to everybody".to_owned()));
                 let words = said.words.replace('\n', " ");
@@ -238,7 +238,7 @@ impl Words {
                 let seed = seed.map(|seed| again(&format!("hand {hand} from seed {seed}")));
                 let cards = private_cards.iter();
                 let cards = cards.map(|(&seat, two)| {
-                    let [first, second] = two.map(mark);
+                    let [first, second] = two.map(say::mark);
                     format!("{} {first} {second}", self.who(seat))
                 });
                 let cards = cards.collect::<Vec<_>>().join(", ");
@@ -293,6 +293,15 @@ impl Words {
                     now,
                     &format!("{name} answers question {number} and is refused. {why} {answer:?}"),
                 )
+            }
+            Concealed::Sent(it) => {
+                let (name, session) = (self.name(it.seat), it.session);
+                let sent = unseen(now, &format!("{name} is sent this, in session {session}:"));
+                let words = it.words.lines().map(|line| {
+                    let line = format!("\u{b7} {line}");
+                    beneath(line.trim_end())
+                });
+                sent + &words.collect::<String>()
             }
             Concealed::Played(it) => {
                 let Moment { hand, position } = it.decision;
@@ -392,17 +401,6 @@ fn unseen(now: DateTime, what: &str) -> String {
 /// A line from which the evening can be played again.
 fn again(what: &str) -> String {
     format!("= {what}\n")
-}
-
-/// "A\u{2660}", "10\u{2666}".
-fn mark(card: Card) -> String {
-    let suit = match card.suit {
-        Suit::Clubs => '\u{2663}',
-        Suit::Diamonds => '\u{2666}',
-        Suit::Hearts => '\u{2665}',
-        Suit::Spades => '\u{2660}',
-    };
-    format!("{}{suit}", say::rank_mark(card.rank))
 }
 
 /// What belongs to the line above.

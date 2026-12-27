@@ -1,0 +1,40 @@
+# The live members' way to the table: it puts the running evening's questions into words, hands them
+# to the official clients that play the members, and takes their answers. It connects the contract
+# for a seat to the family's launch, tool server, registry, transport and terminals. It holds no rule
+# of poker and no character. Whoever deletes it deletes `side-pot/` with it, and the game, the
+# practice hand and the scripted evening are what they were.
+[package]
+name = "live-seats"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }
+running-evening = { path = "../running-evening" }
+# The sentences for what happens at the table, said to the member.
+poker-words = { path = "../words" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Who holds each seat, and how a session waits.
+unfolded-agent-players = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+# The evening's socket.
+unfolded-agent-transport = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+# The checks before play, the clients' homes and their launch profile.
+unfolded-client-launch = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+# The windows that hold the clients, which nobody has to look at.
+unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+# The seat's one tool server, and the record of what a session asked and was told.
+unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+
+[dev-dependencies]
+tempfile = "3"
+# Each official client against a model that is a fake.
+unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+
+# Each pinned client with Poker's own launch profile. It does nothing without a client's name.
+[[test]]
+name = "clients"
+harness = false

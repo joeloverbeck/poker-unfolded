@@ -1,0 +1,9 @@
+//! A running evening whose members are played by live seats. The clients are stand-ins that only
+//! these tests can start. They call the table over its real socket, as a session's tool server does,
+//! and the tests move the clock.
+
+mod evening;
+mod secrets;
+mod support;
+mod trouble;
+mod words;

@@ -12,7 +12,7 @@ use poker_unfolded::{Card, Event, Seat, Submission, SubmissionBetweenHands, View
 
 use crate::hall::Absence;
 use crate::introduction::Introduction;
-use crate::seats::{Answer, Question, Refused, TurnedAway, Wake};
+use crate::seats::{Answer, Question, Refused, Sent, TurnedAway, Wake};
 use crate::standing::Ending;
 use crate::talk::Said;
 use crate::waking::Dozing;
@@ -130,6 +130,8 @@ pub enum Concealed {
         answer: Answer,
         why: Refused,
     },
+    /// Whoever plays the members has sent this to one of their sessions, word for word.
+    Sent(Sent),
     /// The game has taken this, the owner's own actions too. With the seeds, every one of these and
     /// of the next in their order play the same evening again.
     Played(Submission),

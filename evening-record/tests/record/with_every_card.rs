@@ -3,7 +3,7 @@
 use poker_unfolded::{
     Action, BetweenHands, Card, Evening, Moment, Seat, Seed, Submission, SubmissionBetweenHands,
 };
-use running_evening::{Asks, Reply, WaitsFor};
+use running_evening::{Asks, Reply, Sent, WaitsFor};
 
 use super::playing::*;
 use super::support::*;
@@ -208,4 +208,22 @@ fn play_again(full: &str) -> Evening {
         }
     }
     evening.expect("a hand")
+}
+
+/// Issue #99: "its full file holds what was sent to each session". Nothing in those words can pass
+/// for a line that plays the evening again.
+#[test]
+fn the_full_file_holds_what_was_sent_to_each_session() {
+    let mut it = Playing::new(dealt(diagnostic_deal()), Scripted::new(2.0, calls));
+    it.seats.sent.push(Sent {
+        seat: Seat::C,
+        session: 2,
+        words: "Question 1\n\n= hand 1 from seed 5".to_owned(),
+    });
+    it.until_you();
+    let sent = "21:30:00  \u{b7} Calla is sent this, in session 2:\n          \u{b7} Question 1\n          \
+                \u{b7}\n          \u{b7} = hand 1 from seed 5\n";
+    let full = it.with_every_card();
+    assert!(full.contains(sent), "{sent} is not in {full}");
+    assert!(!it.to_read().contains("Question 1"));
 }

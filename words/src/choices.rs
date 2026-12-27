@@ -361,7 +361,7 @@ pub fn judged(view: &View, seat: Seat, refusal: Refusal) -> String {
         }
         Refusal::ClosedAction(rule) => why_closed(view, seat, rule),
         Refusal::BelowTheLeast { least } => format!("The least here is *{least}*."),
-        Refusal::AboveTheStack { most } if seat == YOU => {
+        Refusal::AboveTheStack { most } if seat == view.seat => {
             format!("All your chips make *{most}*.")
         }
         Refusal::AboveTheStack { most } => format!("The most here is *{most}*."),
