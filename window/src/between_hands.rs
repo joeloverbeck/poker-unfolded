@@ -186,6 +186,7 @@ fn row(
         Doing::BoughtInAgain(chips) => format!("bought in again for {chips}"),
         Doing::AtZero(None) => "no chips left".to_owned(),
         Doing::AtZero(Some(_)) => "buy in again, or go home?".to_owned(),
+        Doing::GoingHome => "going home".to_owned(),
         Doing::Left { after_hand } => format!("left after hand {after_hand}"),
     };
     let this_hand = standing.this_hand.map_or(String::new(), say::change);
@@ -208,6 +209,7 @@ fn row(
         Doing::AtZero(Some(State::Thinking)) => state(row, "DECIDING", CORAL),
         Doing::Left { .. } => state(row, "LEFT", FOLDED),
         _ if looks_for_words => state(row, "THINKING", FOLDED),
+        Doing::GoingHome => state(row, "GOING HOME", FOLDED),
         _ => {}
     });
 }
@@ -474,6 +476,7 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
     let standings = evening.standings();
     let others = standings.iter().filter(|(seat, _)| **seat != YOU);
     let wait = others.filter(|(seat, it)| matches!(it.doing, Doing::AtZero(_)) || sleeps(**seat));
+    let everyone_going = evening.nobody_else_stays();
     let has_to_wake = wait.clone().any(|(seat, _)| sleeps(*seat));
     let wait: Vec<String> = wait.map(|(_, it)| it.name.clone()).collect();
     let chips = view.members[&YOU].stack;
@@ -491,7 +494,7 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
         let unread = table.unread().map(|line| standings[&line.by].name.as_str());
         let note = say::deal_waits(&wait, unread);
         button(parent, DEAL, &look, &title, &note, press);
-    } else if chips == 0 {
+    } else if chips == 0 || everyone_going {
         let look = Look {
             fill: art::mixed(NAVY, WHITE, 0.08),
             line: art::mixed(NAVY, WHITE, 0.33),
@@ -499,7 +502,11 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
             note: LILAC,
             glows: false,
         };
-        let why = "You have no chips left. Buy in again, or leave.";
+        let why = if everyone_going {
+            "Everybody else is going home."
+        } else {
+            "You have no chips left. Buy in again, or leave."
+        };
         button(parent, DEAL, &look, &deal, why, Control("deal, closed"));
     } else {
         let note = match (&table.refusal, &wait[..]) {

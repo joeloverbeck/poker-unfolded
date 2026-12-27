@@ -545,7 +545,9 @@ impl Table {
             let come = (evening.is_arriving(), come);
             let faces = MEMBERS.map(|seat| evening.face(seat));
             let sleep = MEMBERS.map(|seat| (evening.dozing(seat), evening.comes_back(seat)));
-            let members = (come, faces, sleep);
+            let standings = evening.standings();
+            let doing = MEMBERS.map(|seat| standings.get(&seat).map(|it| it.doing));
+            let members = (come, faces, sleep, doing);
             (evening.view().moment, waits_for, over, talk, members)
         };
         let before = shows(&it.evening);
@@ -1177,11 +1179,17 @@ impl Table {
             self.refusal = Some(words::NOT_SHUFFLED.to_owned());
             return;
         };
+        let before = it.evening.view().moment;
         if it.evening.deal(after, seed) {
             self.refusal = None;
         }
         if self.live_view().moment.hand != after {
             self.next_hand_is_on();
+        } else if self.live_view().moment != before {
+            self.came_on_show();
+        }
+        if self.has_ended() {
+            self.on = None;
         }
     }
 

@@ -113,8 +113,174 @@ fn a_member_is_heard_and_hears_the_others() {
         "casimir-1",
         "Hedvig Storm, sly, to Lucian Vale: \u{201c}I smell a storm.\u{201d}",
     );
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
+    // While Hedvig still sits there for goodbyes, the others are told she is going home.
+    table.until(&mut evening, |evening, _| {
+        !evening.view().members.contains_key(&Seat::C)
+    });
+    let lucian = table.clients.told("lucian-1");
+    assert!(
+        lucian.iter().any(|it| {
+            it.lines().any(|line| {
+                line.starts_with("Hedvig Storm, at your left: 198 chips")
+                    && line.ends_with(", going home")
+            })
+        }),
+        "{lucian:#?}"
+    );
     assert_eq!(
         evening.standings()[&Seat::C].doing,
         Doing::Left { after_hand: 1 }
+    );
+}
+
+/// Issue #117: Table Talk, the record and what the members are told all say the same about whom a
+/// line was said to, including when a line calls out one member while mentioning another or calls
+/// out several.
+#[test]
+fn members_are_told_whom_a_line_with_two_names_was_said_to() {
+    fn answers_briefly(told: &str) -> Option<Value> {
+        let mut answer = calls(told)?;
+        if told.contains("Answer question ") && told.contains("\u{201c}speak\u{201d}") {
+            answer["say"] = json!("I hear you, Ada.");
+            answer["to"] = json!("Ada");
+            answer["face"] = json!("at ease");
+        }
+        Some(answer)
+    }
+    let mut table = table(answers_briefly);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    // Let the opening blinds stay their full time so a spoken answer appears at once without
+    // advancing Ada's decision.
+    table.now += crate::support::seconds(3.0);
+    evening.pass(table.now, &mut table);
+    // Call out Lucian while mentioning Hedvig.
+    evening
+        .say(
+            "Hedvig Storm frightens me, Lucian Vale. Tell me something kind",
+            None,
+        )
+        .expect("words");
+    table.until(&mut evening, |evening, _| evening.unread().is_some());
+    let first = evening.unread().expect("Lucian answers").clone();
+    assert_eq!(first.by, Seat::B);
+    assert!(evening.read(first.number));
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+
+    let lucian = table.clients.told("lucian-1");
+    assert!(
+        lucian.iter().any(|it| {
+            it.contains(
+                "Ada, to you: \u{201c}Hedvig Storm frightens me, Lucian Vale. Tell me something kind\u{201d}",
+            ) && it.contains("You have been spoken to, and can answer if you like.")
+        }),
+        "{lucian:#?}"
+    );
+    let hedvig = table.clients.told("hedvig-1");
+    assert!(
+        !hedvig
+            .iter()
+            .any(|it| it.contains("You have been spoken to, and can answer if you like.")),
+        "{hedvig:#?}"
+    );
+
+    // Now call out both Casimir and Lucian in order.
+    evening
+        .say("Casimir Roth, Lucian Vale, what do you think?", None)
+        .expect("words");
+    table.until(&mut evening, |evening, _| evening.unread().is_some());
+    let casimir_reply = evening.unread().expect("Casimir answers first").clone();
+    assert_eq!(casimir_reply.by, Seat::D);
+    assert!(evening.read(casimir_reply.number));
+    table.until(&mut evening, |evening, _| evening.unread().is_some());
+    let lucian_reply = evening.unread().expect("Lucian answers second").clone();
+    assert_eq!(lucian_reply.by, Seat::B);
+    assert!(evening.read(lucian_reply.number));
+    assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+
+    let casimir = table.clients.told("casimir-1");
+    assert!(
+        casimir.iter().any(|it| {
+            it.contains("Ada, to Lucian Vale: \u{201c}Hedvig Storm frightens me, Lucian Vale.")
+                && it.contains(
+                    "Ada, to you and Lucian Vale: \u{201c}Casimir Roth, Lucian Vale, what do you think?\u{201d}",
+                )
+                && it.contains("You have been spoken to, and can answer if you like.")
+        }),
+        "{casimir:#?}"
+    );
+    let lucian = table.clients.told("lucian-1");
+    assert!(
+        lucian.iter().any(|it| {
+            it.contains(
+                "Ada, to Casimir Roth and you: \u{201c}Casimir Roth, Lucian Vale, what do you think?\u{201d}",
+            ) && it.contains("You have been spoken to, and can answer if you like.")
+        }),
+        "{lucian:#?}"
+    );
+}
+
+/// Issue #117: after a live member says they go home, another member's goodbye to them counts and
+/// they can answer it before leaving.
+#[test]
+fn live_members_can_say_goodbye_to_somebody_going_home() {
+    fn goodbyes(told: &str) -> Option<Value> {
+        let mut answer = calls(told)?;
+        let speak = told.contains("\u{201c}speak\u{201d}");
+        if !speak {
+            return Some(answer);
+        }
+        // Hedvig is the one across from Ada, so Casimir sits at her left.
+        let is_hedvig = told.contains("Casimir Roth, at your left");
+        let is_lucian = told.contains("Hedvig Storm, at your left");
+        if is_hedvig && !told.contains("Safe home, Hedvig") {
+            answer["say"] = json!("I\u{2019}ll be off.");
+            answer["to"] = json!("everybody");
+            answer["face"] = json!("at ease");
+            answer["after_the_hand"] = json!("go home");
+        } else if is_hedvig && told.contains("Safe home, Hedvig") {
+            answer["say"] = json!("Good night, Lucian.");
+            answer["to"] = json!("Lucian Vale");
+            answer["face"] = json!("at ease");
+        } else if is_lucian
+            && told.contains("Hedvig Storm, at your left: ")
+            && told.contains("going home")
+        {
+            answer["say"] = json!("Safe home, Hedvig.");
+            answer["to"] = json!("Hedvig Storm");
+            answer["face"] = json!("at ease");
+        }
+        Some(answer)
+    }
+    let mut table = table(goodbyes);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| {
+        evening.between_hands() && !evening.view().members.contains_key(&Seat::C)
+    });
+    assert_eq!(
+        table.refused,
+        [],
+        "Lucian's goodbye to Hedvig was not refused"
+    );
+    assert!(
+        evening.said().iter().any(|it| it.by == Seat::B
+            && it.to == To::Member(Seat::C)
+            && it.words == "Safe home, Hedvig."),
+        "{:?}",
+        evening.said()
+    );
+    assert!(
+        evening.said().iter().any(|it| it.by == Seat::C
+            && it.to == To::Member(Seat::B)
+            && it.words == "Good night, Lucian."),
+        "{:?}",
+        evening.said()
     );
 }

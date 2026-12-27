@@ -36,6 +36,33 @@ fn a_line_has_a_face_and_a_listener() {
     // The owner's words carry no face.
     assert_eq!(manner(Seat::A, to(Seat::D), None), "to Dorn");
     assert_eq!(manner(Seat::A, To::Table, None), "");
+    // Several listeners keep their order, with "you" for whichever one reads it.
+    let two = To::Members(vec![Seat::D, Seat::B]);
+    assert_eq!(manner(Seat::A, two.clone(), None), "to Dorn and Bram");
+    let three = To::Members(vec![Seat::D, Seat::B, Seat::C]);
+    assert_eq!(
+        manner(Seat::A, three.clone(), None),
+        "to Dorn, Bram and Calla"
+    );
+    let said = Said {
+        number: 1,
+        at: Moment {
+            hand: 1,
+            position: 3,
+        },
+        by: Seat::A,
+        to: two,
+        words: "Dorn, Bram, what do you think?".to_owned(),
+        expression: None,
+    };
+    assert_eq!(words::manner(&said, Seat::D, name_of), "to you and Bram");
+    assert_eq!(words::manner(&said, Seat::B, name_of), "to Dorn and you");
+    assert_eq!(words::manner(&said, Seat::C, name_of), "to Dorn and Bram");
+    let said = Said { to: three, ..said };
+    assert_eq!(
+        words::manner(&said, Seat::B, name_of),
+        "to Dorn, you and Calla"
+    );
 }
 
 /// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,

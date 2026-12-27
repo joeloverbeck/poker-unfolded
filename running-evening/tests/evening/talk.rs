@@ -55,7 +55,7 @@ fn an_action_and_its_line_appear_together() {
         (
             said.number,
             said.by,
-            said.to,
+            &said.to,
             &said.words[..],
             said.expression,
             said.at
@@ -63,7 +63,7 @@ fn an_action_and_its_line_appear_together() {
         (
             1,
             Seat::C,
-            To::Table,
+            &To::Table,
             "Quiet tonight.",
             Some(Expression::Sly),
             evening.view().moment
@@ -610,10 +610,14 @@ fn after_two_lines() -> (RunningEvening, Scripted, Duration) {
 /// silent for longer than D. Only a name says to whom the words are.
 #[test]
 fn the_owners_words_may_be_answered_by_one_member() {
-    let calla = To::Member(Seat::C);
     let cases = [
-        ("Calla, really?", true, calla, Seat::C),
-        ("What does CALLA’s stack say, Dorn?", true, calla, Seat::C),
+        ("Calla, really?", true, To::Member(Seat::C), Seat::C),
+        (
+            "What does CALLA’s stack say?",
+            true,
+            To::Member(Seat::C),
+            Seat::C,
+        ),
         ("Really?", true, To::Table, Seat::D),
         ("Brambles.", true, To::Table, Seat::D),
         ("Really?", false, To::Table, Seat::B),
@@ -630,8 +634,8 @@ fn the_owners_words_may_be_answered_by_one_member() {
         assert_eq!(evening.unread(), None);
         let said = evening.said().last().expect("what the owner said").clone();
         assert_eq!(
-            (said.by, said.to, &said.words[..], said.expression),
-            (Seat::A, to, words, None)
+            (said.by, &said.to, &said.words[..], said.expression),
+            (Seat::A, &to, words, None)
         );
         evening.pass(now, &mut seats);
         let asked = seats.last();
@@ -649,6 +653,149 @@ fn the_owners_words_may_be_answered_by_one_member() {
     evening.say("Anybody?", None).expect("words");
     evening.pass(now + seconds(4.0), &mut seats);
     assert_eq!(questions(&seats).last(), Some(&(Seat::C, "speak")));
+}
+
+/// Issue #117: "a name that is called out, set apart by a comma or alone at the start or end of a
+/// sentence, comes before a name that is only mentioned. The member called out is asked first."
+#[test]
+fn whoever_is_called_out_is_asked_before_whoever_is_only_mentioned() {
+    let cases = [
+        ("Calla frightens me, Bram. Tell me something kind", Seat::B),
+        ("Bram, Calla frightens me", Seat::B),
+        ("What does CALLA\u{2019}s stack say, Dorn?", Seat::D),
+        ("Calla frightens me, Bram", Seat::B),
+        ("Tell me, Bram, does Calla frighten you?", Seat::B),
+        ("Bram! Calla frightens me.", Seat::B),
+        ("Calla frightens me. Bram?", Seat::B),
+        ("Bram: Calla frightens me.", Seat::B),
+        ("Calla frightens me \u{2014} Bram, help.", Seat::B),
+        (
+            "Calla played well, and Dorn folded. Calla, what did you have?",
+            Seat::C,
+        ),
+        ("No, Calla frightens me, Bram.", Seat::B),
+        ("Calla\u{2019}s stare! Bram, save me.", Seat::B),
+        ("\u{201c}Calla frightens me,\u{201d} Bram!", Seat::B),
+        ("Good play, Bram, and Calla frightens me.", Seat::B),
+    ];
+    for (words, called) in cases {
+        let (mut evening, mut seats, mut now) = after_two_lines();
+        let before = seats.asked.len();
+        seats.says = |_| Some(line(To::Member(Seat::A), "There, there."));
+        assert_eq!(evening.say(words, Some(2)), Ok(()));
+        let said = evening.said().last().expect("what the owner said");
+        assert_eq!(said.to, To::Member(called), "{words}");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (called, Asks::Speak),
+            "{words}"
+        );
+        // Once the member called out has answered the owner, nobody who was only mentioned is asked.
+        until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+        read_on(&mut evening);
+        evening.pass(now, &mut seats);
+        assert_eq!(seats.asked.len(), before + 1, "{words}");
+    }
+}
+
+/// Issue #117: "If the line calls out nobody and names several, or calls out several, they are
+/// asked in the order of their names, within the lines that an exchange allows."
+#[test]
+fn several_named_members_are_asked_in_order_within_the_exchange() {
+    let cases: [(&str, &[Seat], &[Seat]); 9] = [
+        (
+            "Dorn, Bram, what do you think?",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Dorn, Bram, Calla frightens me.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Calla frightens me, Dorn and Bram.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Dorn and Bram, Calla frightens me.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Calla frightens me, Dorn and Bram, and Calla smiles.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "Dorn and Bram frighten me.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "I think Dorn and Bram both checked.",
+            &[Seat::D, Seat::B],
+            &[Seat::D, Seat::B],
+        ),
+        (
+            "If Dorn raises, Calla folds.",
+            &[Seat::D, Seat::C],
+            &[Seat::D, Seat::C],
+        ),
+        // All three are called out, and an exchange during a hand allows two lines.
+        (
+            "Dorn, Bram, Calla, what do you think?",
+            &[Seat::D, Seat::B, Seat::C],
+            &[Seat::D, Seat::B],
+        ),
+    ];
+    let drain_asked =
+        |evening: &mut RunningEvening, seats: &mut Scripted, now: &mut Duration, before: usize| {
+            loop {
+                evening.pass(*now, seats);
+                if evening.unread().is_some() {
+                    read_on(evening);
+                } else if evening.looks_for_words().is_none() {
+                    break;
+                } else {
+                    *now += seconds(1.0);
+                }
+            }
+            seats.asked[before..]
+                .iter()
+                .filter(|it| it.asks == Asks::Speak)
+                .map(|it| it.seat)
+                .collect::<Vec<_>>()
+        };
+    for (words, addressed, expected) in cases {
+        let (mut evening, mut seats, mut now) = after_two_lines();
+        let before = seats.asked.len();
+        seats.says = |_| Some(line(To::Member(Seat::A), "Hard to say."));
+        assert_eq!(evening.say(words, Some(2)), Ok(()));
+        let said = evening.said().last().expect("what the owner said");
+        assert_eq!(said.to, To::Members(addressed.to_vec()), "{words}");
+        assert_eq!(
+            drain_asked(&mut evening, &mut seats, &mut now, before),
+            expected,
+            "{words}"
+        );
+    }
+
+    // If the first stays silent, the third still gets their chance within the two-line limit.
+    let (mut evening, mut seats, mut now) = after_two_lines();
+    let before = seats.asked.len();
+    seats.says =
+        |question| (question.seat != Seat::D).then(|| line(To::Member(Seat::A), "I had a pair."));
+    assert_eq!(
+        evening.say("Dorn, Bram, Calla, what did you have?", Some(2)),
+        Ok(())
+    );
+    assert_eq!(
+        drain_asked(&mut evening, &mut seats, &mut now, before),
+        [Seat::D, Seat::B, Seat::C]
+    );
 }
 
 /// "A reply of the owner's begins a new exchange". The exchange that D began has had its two more

@@ -1,15 +1,26 @@
 //! The talk of an evening: how a line was said, whom it waits for, and why words were not said.
 
 use poker_unfolded::Seat;
-use running_evening::{Expression, LONGEST_LINE, Said, To, Unsayable};
+use running_evening::{Expression, LONGEST_LINE, Said, Unsayable};
+
+use super::all_of;
 
 /// The face that goes with a line and whom it was said to, such as "sly, to Calla", for whoever sits
 /// at `reader`. It is empty for what the owner said to nobody in particular.
 pub fn manner(said: &Said, reader: Seat, name_of: impl Fn(Seat) -> String) -> String {
-    let to = match said.to {
-        To::Table => None,
-        To::Member(seat) if seat == reader => Some("to you".to_owned()),
-        To::Member(seat) => Some(format!("to {}", name_of(seat))),
+    let person = |seat: Seat| {
+        if seat == reader {
+            "you".to_owned()
+        } else {
+            name_of(seat)
+        }
+    };
+    let to = match said.to.seats() {
+        [] => None,
+        seats => {
+            let names: Vec<String> = seats.iter().copied().map(person).collect();
+            Some(format!("to {}", all_of(&names)))
+        }
     };
     let face = said.expression.map(|it| face(it).to_owned());
     let parts: Vec<String> = face.into_iter().chain(to).collect();

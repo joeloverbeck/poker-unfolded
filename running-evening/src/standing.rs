@@ -38,6 +38,9 @@ pub enum Doing {
     /// Has no chips and must buy in again or leave. The state is that of a member who has been
     /// asked. One is asked after another, and the owner never is.
     AtZero(Option<State>),
+    /// Goes home once the talk after the hand ends or the owner deals, and still sits at the
+    /// table meanwhile.
+    GoingHome,
     /// Left after the hand with this number.
     Left {
         after_hand: u32,

@@ -127,13 +127,17 @@ fn everyone_leaves_at_zero(
     (evening, seats, now)
 }
 
-/// Those who go home are gone, and the evening goes on with whoever is left.
+/// Those who go home are gone once the talk ends or the next hand starts, and the evening goes on
+/// with whoever is left.
 #[test]
 fn the_evening_goes_on_without_those_who_left() {
     let (mut evening, mut seats, mut now) = everyone_leaves_at_zero(diagnostic_deal());
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
     let seated = |view: &View| view.members.keys().copied().collect::<Vec<_>>();
-    assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);
+    // C and D are going home while B still has a chance to speak after the hand.
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        seated(evening.view()) == [Seat::A, Seat::B]
+    });
     buy_in(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(1, Seed::recorded(1)));
     assert_eq!(seated(evening.view()), [Seat::A, Seat::B]);

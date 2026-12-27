@@ -145,7 +145,7 @@ fn the_whole_evening_in_one_run() {
     let before = asked(&it);
     it.until(|evening| evening.view().target == 8);
     let line = it.evening.unread().expect("his line").clone();
-    assert_eq!((line.by, line.to), (LUCIAN, To::Member(HEDVIG)));
+    assert_eq!((line.by, &line.to), (LUCIAN, &To::Member(HEDVIG)));
     assert_eq!(line.at, it.evening.view().moment);
     it.later(30.0);
     assert_eq!(asked(&it), before);
@@ -388,8 +388,8 @@ fn the_record_is_whole(to_read: &str) {
         "The pot, 410, goes to Casimir, with a pair of sevens.",
         "You end with 198, Lucian with 0, Hedvig with 192 and Casimir with 410.",
         "Lucian goes home with nothing (after 3.0 s).",
-        "Casimir goes home with 410.",
         "You top up with 4, which makes 200.",
+        "Casimir goes home with 410.",
         "You raise to 201, adding 200, all-in.",
         "The pot, 386, goes to you, with a pair of queens.",
         "Hedvig goes home with nothing (after 3.0 s).",
