@@ -19,22 +19,22 @@ poker-words = { path = "../words" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Who holds each seat, and how a session waits.
-unfolded-agent-players = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-agent-players = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 # The evening's socket.
-unfolded-agent-transport = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-agent-transport = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 # The checks before play, the clients' homes and their launch profile.
-unfolded-client-launch = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-client-launch = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 # The windows that hold the clients, which nobody has to look at.
-unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 # The seat's one tool server, and the record of what a session asked and was told.
-unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 
 [dev-dependencies]
 # Where the owner's club is on this computer: a client that passed its check is recorded there.
 poker-files = { path = "../files" }
 tempfile = "3"
 # Each official client against a model that is a fake.
-unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 
 # Each pinned client with Poker's own launch profile. It does nothing without a client's name.
 [[test]]

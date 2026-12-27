@@ -14,7 +14,6 @@
 //! Poker's own program does it.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +22,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use live_seats::{
-    Client, Clients, GAME, Launch, LiveSeats, MARKER, Member, Rooms, Running, Stopped,
+    Client, Clients, GAME, Launch, LiveSeats, MARKER, Member, Rooms, Running, Start, Stopped,
 };
 use poker_files::Folder;
 use poker_unfolded::{Card, Evening, Seat, StagedDeal, StagedTable};
@@ -270,16 +269,10 @@ impl Table for Tonight {
         let launches = self.handed.0.lock().unwrap();
         let handed = self.played().iter().map(|(_, name)| {
             let launch = &launches[&format!("{}-1", name.to_lowercase())];
-            // It is launched the same way each time. What its folder holds says whether it goes on.
-            let command = vec![
-                program.clone().into_os_string(),
-                OsString::from("launch"),
-                launch.file().into_os_string(),
-            ];
             Handed {
                 seat: launch.seat(&program),
-                fresh: command.clone(),
-                continued: command,
+                fresh: launch.command(&program, Start::Fresh).into(),
+                continued: launch.command(&program, Start::Continued).into(),
             }
         });
         handed.collect()
@@ -398,11 +391,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match words[..] {
-        ["launch", file] => {
+        ["launch", how, file] => Launch::start_named(how).map(|start| {
             let data = Folder::of_the_owner().expect("a home folder");
             let program = std::env::current_exe().expect("this program");
-            Some(live_seats::launch(Path::new(file), &program, data.path()))
-        }
+            live_seats::launch(Path::new(file), start, &program, data.path())
+        }),
         ["seat", file] => Some(live_seats::serve(Path::new(file))),
         _ => None,
     };

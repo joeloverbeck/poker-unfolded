@@ -12,7 +12,7 @@ publish = false
 
 # The family's way to replace a small file as a whole, with the previous one kept beside it.
 [dependencies]
-unfolded-record-replacement = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d" }
+unfolded-record-replacement = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "a621f461bb34d6b5581fd4e5726088cc792e3ad7" }
 
 [dev-dependencies]
 tempfile = "3"

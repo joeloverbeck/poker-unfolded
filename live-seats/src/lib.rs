@@ -29,4 +29,4 @@ pub use once::Step;
 pub use profile::{GAME, MARKER, played_by};
 pub use seats::{LiveSeats, Member};
 pub use serve::{launch, serve};
-pub use unfolded_client_launch::Client;
+pub use unfolded_client_launch::{Client, Start};
