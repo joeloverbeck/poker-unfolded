@@ -1,0 +1,25 @@
+# The private record of an evening: what the table saw, in a file for the owner to read, and all the
+# rest, with every card, in another beside it. It writes what the running evening gives out and reads
+# nothing back. No member's package may depend on it. Whoever deletes it deletes the field `record`
+# in the window, and the evening plays on without one.
+[package]
+name = "evening-record"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+poker-unfolded = { path = ".." }
+running-evening = { path = "../running-evening" }
+# The private folder, and files that only grow.
+poker-files = { path = "../files" }
+# The window's sentences for the same events.
+poker-words = { path = "../words" }
+staged-hand = { path = "../staged-hand" }
+# The date and the time where the owner is. The standard library knows no time zone.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tz-fat"] }
+
+[dev-dependencies]
+tempfile = "3"

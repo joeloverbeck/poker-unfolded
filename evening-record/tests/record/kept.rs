@@ -1,0 +1,199 @@
+//! What the two files hold of an evening that was played to its end.
+
+use poker_unfolded::{Action, Seat};
+use running_evening::{Asks, Expression, Line, News, To, TurnedAway, WaitsFor};
+
+use super::playing::*;
+use super::support::*;
+
+/// "The version to read has the date, who sat where and who played them, the introductions, each
+/// hand as the table saw it, [...] how long each member took to answer, and the totals."
+#[test]
+fn one_hand_is_written_as_the_table_saw_it() {
+    let mut it = Playing::from_the_hall(Scripted::new(4.2, folds));
+    it.until_you();
+    it.later(2.0);
+    let decision = it.evening.view().decision.unwrap().moment;
+    it.does(|evening| evening.submit(decision, Action::Fold))
+        .unwrap();
+    it.until_you();
+    it.does(|evening| evening.end());
+    assert_eq!(it.to_read(), ONE_HAND);
+}
+
+/// Everybody answers after 4.2 seconds, and all three find nothing to say once they sit, one after
+/// the other. An action stays for one second and the cards for two.
+const ONE_HAND: &str = "\
+AN EVENING AT THE SIDE POT
+Sunday 27 December 2026, 21:30
+
+This is what the table saw. A card that was not turned up for everybody is not in it.
+
+AT THE TABLE
+Seat A: You, the owner of this record.
+Seat B: Bram. Played by a script.
+Seat C: Calla. Played by a script.
+Seat D: Dorn. Played by a script.
+
+WHAT EVERYBODY KNOWS OF THE OTHERS
+You:
+    You plays here on most evenings,
+    and brings their own chalk.
+Bram:
+    Bram plays here on most evenings,
+    and brings their own chalk.
+Calla:
+    Calla plays here on most evenings,
+    and brings their own chalk.
+Dorn:
+    Dorn plays here on most evenings,
+    and brings their own chalk.
+
+21:30:00  You sit down.
+21:30:04  Bram takes their seat (after 4.2 s).
+21:30:04  Calla takes their seat (after 4.2 s).
+21:30:04  Dorn takes their seat (after 4.2 s).
+21:30:08  Bram has nothing to say (after 4.2 s).
+21:30:12  Calla has nothing to say (after 4.2 s).
+21:30:16  Dorn has nothing to say (after 4.2 s).
+
+HAND 1
+The button is with Dorn. Chips: you 200, Bram 200, Calla 200, Dorn 200.
+21:30:16  You post the small blind, 1.
+21:30:17  Bram posts the big blind, 2. Then two cards each, face down, one at a time clockwise from you.
+21:30:22  Calla folds (after 4.2 s).
+21:30:26  Dorn folds (after 4.2 s).
+21:30:28  You fold.
+21:30:29  1 goes back to Bram, because nobody matched it.
+21:30:30  The pot, 2, goes to Bram, because everyone else folded. No cards are shown.
+          You end with 199, Bram with 201, Calla with 200 and Dorn with 200.
+
+THE EVENING IS OVER
+21:30:32
+You: bought in 200, took away 199, net \u{2212}1.
+Bram: bought in 200, took away 201, net +1.
+Calla: bought in 200, took away 200, net 0.
+Dorn: bought in 200, took away 200, net 0.
+All together: bought in 800, took away 800, net 0.
+";
+
+/// "Every line with its speaker, listener and expression", and what the owner says too.
+#[test]
+fn every_line_is_there_with_who_said_it_to_whom_and_how() {
+    let mut seats = Scripted::new(2.0, folds);
+    seats.says = |question| match question.asks {
+        Asks::Decide(_) if question.seat == Seat::C => Some(Line {
+            to: To::Member(Seat::D),
+            words: "Would you?".to_owned(),
+            expression: Expression::Sly,
+        }),
+        Asks::Speak if question.said.last()?.words != "Good." => Some(Line {
+            to: To::Member(YOU),
+            words: "Never in winter.".to_owned(),
+            expression: Expression::Amused,
+        }),
+        Asks::Decide(_) if question.seat == Seat::D => Some(Line {
+            to: To::Table,
+            words: "I would.".to_owned(),
+            expression: Expression::Bored,
+        }),
+        _ => None,
+    };
+    let mut it = Playing::new(evening(Seat::D, 0), seats);
+    for words in ["Calla, do you ever call?", "Good."] {
+        it.until(|evening| evening.unread().is_some());
+        let line = it.evening.unread().map(|line| line.number);
+        it.does(|evening| evening.say(words, line)).unwrap();
+    }
+    it.until(|evening| evening.unread().is_some());
+    let written = it.to_read();
+    assert_eq!(
+        lines(&written, "Would you?", "BROKE OFF"),
+        [
+            "21:30:04  Calla, sly, to Dorn: \u{201c}Would you?\u{201d}",
+            "21:30:04  You, to Calla: \u{201c}Calla, do you ever call?\u{201d}",
+            "21:30:06  Calla, amused, to you: \u{201c}Never in winter.\u{201d} (after 2.0 s)",
+            "21:30:06  You, to everybody: \u{201c}Good.\u{201d}",
+            "21:30:08  Calla has nothing to say (after 2.0 s).",
+            "21:30:10  Dorn folds (after 2.0 s).",
+            "21:30:10  Dorn, bored, to everybody: \u{201c}I would.\u{201d}",
+            "",
+        ]
+    );
+}
+
+/// "An unfinished hand is shown as far as it went and marked as counting for nobody. The totals use
+/// the stacks from before it."
+#[test]
+fn a_hand_that_is_cut_short_counts_for_nobody() {
+    let mut it = Playing::new(evening(Seat::D, 0), Scripted::new(2.0, all_in));
+    it.until_you();
+    it.does(|evening| evening.end());
+    let written = it.to_read();
+    let from = written.find("HAND 1").expect("the hand");
+    let everyone = ["You", "Bram", "Calla", "Dorn"]
+        .map(|name| format!("{name}: bought in 200, took away 200, net 0.\n"));
+    let expected = format!(
+        "\
+HAND 1
+The button is with Dorn. Chips: you 200, Bram 200, Calla 200, Dorn 200.
+21:30:01  You post the small blind, 1.
+21:30:02  Bram posts the big blind, 2. Then two cards each, face down, one at a time clockwise from you.
+21:30:04  Calla raises to 200, adding 200, all-in (after 2.0 s).
+21:30:06  Dorn calls 200, all-in (after 2.0 s).
+          Hand 1 was not finished. It counts for nobody, so everybody takes home what they had before it.
+
+THE EVENING IS OVER
+21:30:06
+{}All together: bought in 800, took away 800, net 0.
+",
+        everyone.concat()
+    );
+    assert_eq!(written[from..], expected);
+}
+
+/// "A woken member appears in both files: when they dozed off, how they came back, and in the full
+/// file what a fresh session was told."
+#[test]
+fn a_woken_member_is_in_both_files() {
+    let mut seats = Scripted::new(2.0, folds);
+    let not_awake = TurnedAway {
+        why: "Nobody opens.".to_owned(),
+        remedy: "Try again.".to_owned(),
+    };
+    let wakings = [News::TurnedAway(not_awake), News::Here];
+    seats.wakings = wakings.map(|news| Some((3.0, news))).into();
+    let mut it = Playing::new(evening(Seat::D, 0), seats);
+    it.until(|evening| matches!(evening.waits_for(), WaitsFor::Answer(Seat::C, _)));
+    it.now += seconds(1.0);
+    it.seats.ends(Seat::C, 1, it.now);
+    it.pass();
+    // The owner takes ten seconds before each attempt.
+    for _ in 0..2 {
+        it.later(10.0);
+        assert!(it.does(|evening| evening.wake(Seat::C)));
+        it.pass();
+        it.later(3.0);
+    }
+    it.until_you();
+    let written = it.to_read();
+    assert_eq!(
+        lines(&written, "Calla dozes", "Dorn"),
+        [
+            "21:30:03  Calla dozes off: their session has ended.",
+            "21:30:13  You wake Calla. Their own session is to go on.",
+            "21:30:16  Calla can\u{2019}t be woken. Nobody opens. Try again.",
+            "21:30:26  You wake Calla. A fresh session is to take the place of theirs.",
+            "21:30:31  Calla comes back to their seat, in a fresh session (after 2.0 s).",
+            "21:30:33  Calla folds (after 2.0 s).",
+        ]
+    );
+    let fresh = it.seats.asked_of(Seat::C)[1];
+    assert_eq!((fresh.session, fresh.asks), (2, Asks::ComeBack));
+    let recalls = fresh.recalls.as_ref().expect("their own cards");
+    assert!(recalls.cards.contains_key(&1) && fresh.since.len() == 2);
+    let full = it.with_every_card();
+    let told = "asks Calla to come back to their seat. It is a fresh session, which is told the \
+                whole evening so far. As it was put: ";
+    assert!(full.contains(&format!("{told}{fresh:?}")));
+}

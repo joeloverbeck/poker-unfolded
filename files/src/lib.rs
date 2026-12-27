@@ -1,13 +1,18 @@
 //! What the owner's evenings keep on this computer, in one private folder outside every checkout:
-//! how the owner introduces themselves, and a lock that says that an evening is on.
+//! how the owner introduces themselves, a folder for each evening, and a lock that says that an
+//! evening is on.
 //!
 //! The introduction is a plain text file, with the club name on its first line and the words after
 //! it. It is replaced as a whole, through the family's shared replacement, which keeps the one
 //! before and a lock file beside it. Nothing else is ever read.
 //!
+//! What lies in the folder of an evening only grows: see [`Growing`].
+//!
 //! One evening is on at a time, because the program that has it on holds a lock on a file here. The
 //! system lets go of that lock when the program ends, also when it is killed. So no evening stays
 //! on for ever.
+
+mod growing;
 
 use std::ffi::OsString;
 use std::fmt;
@@ -16,6 +21,8 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use unfolded_record_replacement::{self as record, Replacement};
+
+pub use growing::Growing;
 
 /// Far more than the longest introduction, in bytes. No file above this size is one.
 const LIMIT: u64 = 64 * 1024;
@@ -185,24 +192,51 @@ impl Folder {
         }
     }
 
-    /// Makes the folder if it is not there. Only the owner can look into it.
-    fn make(&self) -> Result<(), Trouble> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-            const THE_OWNERS: u32 = 0o700;
-            fs::DirBuilder::new()
-                .recursive(true)
-                .mode(THE_OWNERS)
-                .create(&self.0)?;
-            let mode = fs::metadata(&self.0)?.permissions().mode() & 0o777;
-            if mode & !THE_OWNERS != 0 {
-                let mode = fs::Permissions::from_mode(mode & THE_OWNERS);
-                fs::set_permissions(&self.0, mode)?;
+    /// Makes a new folder for one evening, with this name, or with a number after it where one has
+    /// the name already.
+    pub fn new_evening(&self, name: &str) -> Result<PathBuf, Trouble> {
+        self.make()?;
+        let evenings = self.0.join("evenings");
+        only_the_owners(&evenings)?;
+        let mut names = (2..).map(|number| format!("{name}-{number}"));
+        let mut evening = evenings.join(name);
+        while let Err(error) = private().create(&evening) {
+            if error.kind() != ErrorKind::AlreadyExists {
+                return Err(error.into());
             }
+            evening = evenings.join(names.next().expect("another number"));
         }
-        #[cfg(not(unix))]
-        fs::create_dir_all(&self.0)?;
-        Ok(())
+        Ok(evening)
     }
+
+    /// Makes the folder if it is not there.
+    fn make(&self) -> Result<(), Trouble> {
+        only_the_owners(&self.0)
+    }
+}
+
+#[cfg(unix)]
+const THE_OWNERS: u32 = 0o700;
+
+/// Makes folders that only the owner can look into.
+fn private() -> fs::DirBuilder {
+    let mut folders = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut folders, THE_OWNERS);
+    folders
+}
+
+/// Makes this folder if it is not there. Only the owner can look into it, also where it was open to
+/// others before.
+fn only_the_owners(folder: &Path) -> Result<(), Trouble> {
+    private().recursive(true).create(folder)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(folder)?.permissions().mode() & 0o777;
+        if mode & !THE_OWNERS != 0 {
+            fs::set_permissions(folder, fs::Permissions::from_mode(mode & THE_OWNERS))?;
+        }
+    }
+    Ok(())
 }

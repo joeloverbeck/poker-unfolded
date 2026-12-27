@@ -115,9 +115,16 @@ impl Hall {
         let mut introductions = self.members;
         introductions.insert(self.you, yours);
         let names = SEATS.map(|seat| introductions[&seat].name().to_owned());
+        let seeds = [button.number(), deck.number()];
         let evening = Evening::live(names, self.you, button, deck);
-        let expressions = self.expressions;
-        RunningEvening::from_the_hall(evening, self.you, self.arrivals, introductions, expressions)
+        RunningEvening::from_the_hall(
+            evening,
+            seeds,
+            self.you,
+            self.arrivals,
+            introductions,
+            self.expressions,
+        )
     }
 }
 
