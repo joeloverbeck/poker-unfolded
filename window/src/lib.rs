@@ -21,7 +21,8 @@
 //! written. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives
 //! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
 //!
-//! The tests open no window. `played` runs the window's own app for them without drawing it.
+//! The tests open no window. `played` runs the window's own app for them without drawing it, and
+//! `undrawn` lends that to the tests of a program that brings its own members.
 
 #[cfg(test)]
 mod answers;
@@ -37,12 +38,13 @@ mod keys;
 mod leave;
 mod look_back;
 mod named;
-#[cfg(test)]
+#[cfg(any(test, feature = "undrawn"))]
 mod orders;
 mod paint;
 mod pause;
 mod play;
-#[cfg(test)]
+#[cfg(any(test, feature = "undrawn"))]
+#[cfg_attr(not(test), allow(dead_code))]
 mod played;
 mod portraits;
 mod recording;
@@ -52,6 +54,8 @@ mod table;
 mod table_talk;
 mod talk;
 mod tonight;
+#[cfg(feature = "undrawn")]
+pub mod undrawn;
 mod writing;
 
 use std::sync::Arc;
@@ -115,6 +119,7 @@ fn window(table: Table) -> App {
     app.add_plugins(DefaultPlugins.set(own_window()));
     set_up(&mut app, table);
     by_itself::wake(&mut app);
+    by_itself::hang_the_bell(&mut app);
     app
 }
 

@@ -4,7 +4,7 @@ use poker_unfolded::{
     Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Chips, Choice, Cost, Event,
     PotName, Seat, View, Wager,
 };
-use staged_hand::{Next, Stopped, Why, YOU};
+use staged_hand::{Next, Stopped, Why};
 
 use super::{
     all_of, capital, does, judged, listed, name, pot_name, round_name, who, whose, with_article,
@@ -132,7 +132,7 @@ pub fn situation(view: &View, next: Next) -> String {
         return between(view, next).to_owned();
     };
     let seat = decision.seat;
-    if seat != YOU {
+    if seat != view.seat {
         let decides = does(view, seat, "decide");
         let first = !view
             .history
@@ -274,9 +274,9 @@ pub fn pots(view: &View) -> Option<String> {
 /// The part of the pot that no rival has matched, which can still go back.
 pub fn unmatched(view: &View) -> Option<String> {
     let unmatched = view.unmatched?;
-    let whose = match unmatched.seat {
-        YOU => "yours".to_owned(),
-        seat => whose(view, seat),
+    let whose = match unmatched.seat == view.seat {
+        true => "yours".to_owned(),
+        false => whose(view, unmatched.seat),
     };
     Some(format!("{} of it {whose}, unmatched", unmatched.amount))
 }
@@ -290,9 +290,9 @@ pub fn this_hand(commitment: Chips, contribution: Chips) -> Option<String> {
 pub fn closing_stacks(view: &View) -> Option<String> {
     let stacks = view.settlement.as_ref()?.closing_stacks.iter();
     let stacks: Vec<String> = stacks
-        .map(|(seat, stack)| match *seat {
-            YOU => format!("You end with *{stack}*"),
-            seat => format!("{} with *{stack}*", name(view, seat)),
+        .map(|(&seat, stack)| match seat == view.seat {
+            true => format!("You end with *{stack}*"),
+            false => format!("{} with *{stack}*", name(view, seat)),
         })
         .collect();
     Some(format!("{}.", all_of(&stacks)))

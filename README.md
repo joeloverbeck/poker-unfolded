@@ -2,7 +2,7 @@
 
 Welcome to **The Side Pot**, a private poker club for adventurers between jobs. Sit down to no-limit Texas Hold’em with three people who have their own reasons to win, and a long memory for how they lost. Follow your best five cards as the board changes. Decide for yourself whether the woman who just bet her saddle money is bluffing.
 
-**You can play a staged hand to its end.** This public repository holds the foundations of the intended Ubuntu desktop game, its accepted cash-game rules, the game that applies them, and a first [window](#the-window) at the illustrated table. The window plays one prepared hand, along any legal line, through the river or until everyone else folds. The game is a Rust library with no screen. It runs a whole evening, shuffling a deck for each hand or dealing cards you have chosen. Between hands the button and the blinds move on, and members top up, rebuy or leave. It can also explain a hand from one member’s view alone. A second program, for trying an evening and its pace, opens [the club's hall](#an-evening-with-scripted-members), where you introduce yourself, and then plays shuffled hand after shuffled hand with members who follow a script. Live opponents and runtime setup are future work. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
+**You can spend an evening with Lucian, Hedvig and Casimir**, whom Claude Code and Codex play on your own subscriptions. [An evening in live company](#an-evening-in-live-company) takes you from a clean checkout to your first one. This public repository holds the foundations of the Ubuntu desktop game, its accepted cash-game rules, the game that applies them, and the [window](#the-window) at the illustrated table. A program of its own plays one prepared hand in that window, along any legal line, through the river or until everyone else folds, and needs no client and no account. The game is a Rust library with no screen. It runs a whole evening, shuffling a deck for each hand or dealing cards you have chosen. Between hands the button and the blinds move on, and members top up, rebuy or leave. It can also explain a hand from one member’s view alone. Another program, for trying an evening and its pace, opens [the club's hall](#an-evening-with-scripted-members), where you introduce yourself, and then plays shuffled hand after shuffled hand with members who follow a script. The owner selects the next work through [GitHub Issues](https://github.com/joeloverbeck/poker-unfolded/issues).
 
 ## Where decisions live
 
@@ -10,10 +10,62 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 - [Reading a hand](docs/foundation/play.md) walks through a hand where your nine stops counting. It sets the limits of the help.
 - [Cash-game rules and worked hand](docs/rules/verification.md) provides the accepted rules, staged reading and verification.
 - [People at the table](docs/foundation/people.md) covers introductions, character play, conversation, knowledge and returning to the club.
-- [The members](members/README.md) lists who belongs to the club, with a character brief and an introduction for Lucian, Hedvig and Casimir. Nothing plays them yet.
+- [The members](members/README.md) lists who belongs to the club, with a character brief and an introduction for Lucian, Hedvig and Casimir.
 - [Engineering](docs/foundation/engineering.md) covers shared code and tooling, evidence, and the order in which changes land.
 - [Art direction](art/README.md) governs studies, editable sources and the owner's choice before a spec or ticket.
 - [Root instructions](CLAUDE.md) route contributors to the relevant decisions and the [constitution](docs/principles/principles-for-repos.md).
+
+## An evening in live company
+
+`side-pot/` is the club as you play it. **Lucian** sits at your left, **Hedvig** across from you and **Casimir** at your right. An official client on your own subscription plays each of them, in a session of their own all evening: Claude Opus 5.6 in Claude Code plays Lucian and Casimir, and GPT-6.2 Sol in Codex plays Hedvig, both at high effort. Nothing leads from this program to a scripted member.
+
+**Install** what [the window](#the-window) needs, [rustup](https://rustup.rs), tmux, Claude Code 2.1.358 and Codex 0.180.0. Poker has been checked with exactly these two versions and starts no other. Checking them on your computer also takes `strace`, `socat` and `openssl`. Then, in the checkout:
+
+```sh
+cargo build --locked --release --package side-pot
+install -D target/release/the-side-pot target/play/the-side-pot
+cargo test --locked --package live-seats --test clients -- claude codex --record
+```
+
+The last command takes about two minutes. It runs both clients as Poker does, against a fake model on this computer, without your sign-ins or your allowance. Only a client that has passed it may take a seat.
+
+**Sign in and confirm, once for each client.** The club has homes of its own for the clients, so this changes nothing in your own Claude Code or Codex, or in another game:
+
+```sh
+target/play/the-side-pot sign-in claude
+target/play/the-side-pot sign-in codex
+target/play/the-side-pot confirm-no-charges claude
+target/play/the-side-pot confirm-no-charges codex
+```
+
+Use your Claude subscription and your ChatGPT plan. Anything that bills by use is refused. Before you confirm, look at your accounts, because no client tells Poker how they are set. At claude.ai, under Settings and Usage, extra usage has to be off. At chatgpt.com, under Settings and Usage, the balance of credits has to be zero and automatic reload off. The confirmation holds for one version of a client, so you give it again when Poker moves to another.
+
+**Start** it from any folder with `target/play/the-side-pot`. From then on you press only **Sit down**. The [hall](#an-evening-with-scripted-members) and the table work as described below. Claude Code waits in the hall, ready. Codex cannot wait without a first message, so for Hedvig **Here** means that Codex has passed its checks, and it starts when you sit down. Before that nothing goes to a model.
+
+**If somebody cannot come,** their page says why and what to do: the client is missing, is another version, has not passed its check, is not signed in, has no confirmation about charges, or never connected to the table. **Call again** makes one more attempt. Both clients can update themselves. Then the page says that Poker has to be checked with the new version first. That is the work of a development session, which also moves the pin, and afterwards you confirm again.
+
+**If somebody dozes off,** press **Wake** beside them. The first press has their own session go on, in a client that is started again if it has ended. If that was not enough, the next press starts a fresh session with the same person's brief, their cards and what they could know. An answer from the session before no longer counts.
+
+**A usage limit** looks like dozing off too. The member answers no more, and an attempt to wake them says that their client is running but nothing comes from it. See at claude.ai or chatgpt.com, under Settings and Usage, what is left. If it is nothing, wait for the time that this page names, and wake them then or end the evening. The hand stays where it is. If something is left, press **Wake** once more for a fresh session. It can also be that your sign-in no longer holds. Then sign in again with the command above, also where the club still has a sign-in. Poker cannot tell these apart, because it reads nothing off a client's own window that could show a member's cards. It never goes on at a price and never gives the seat to another client.
+
+**What leaves this computer** stands on every page of the hall. It was compared with what both clients told a fake model. Beside their models, Claude Code also called on `raw.githubusercontent.com`, and Codex on that, `api.github.com` and `ab.chatgpt.com`. The check refuses those calls, so what they would carry is not known.
+
+**Where things lie.** Everything is in the folder `poker-unfolded` of your data folder, which only you can read, beside [your introduction](#your-introduction-on-this-computer) and [the records](#the-record-of-an-evening):
+
+- `clients/` holds the homes of the two clients with your sign-ins and their transcripts.
+- `sessions/` has a folder for each evening, with one for each session in it and a file with what the session was told first.
+
+Both spoil the evening: they hold the members' cards, and their whole briefs with what they keep from you.
+
+The two Claude Code seats share one signed-in home, `clients/claude`. The transcripts of Lucian's and of Casimir's sessions both lie there, and only the list of tools that a session is given keeps it from reading the other's. The owner has accepted this. Hedvig has a Codex home of her own for each evening, which her fresh sessions share.
+
+The clients run in windows of a tmux server of Poker's own, which show the members' cards. They close when the evening ends, when you close the window and when the program breaks off. Poker touches no program that it did not start. To delete the transcripts, close the program and run this. It also takes back your sign-ins, your confirmations and the passed check, so do all of [these steps](#an-evening-in-live-company) again before the next evening:
+
+```sh
+rm -rf -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/{clients,sessions}
+```
+
+`side-pot/` says who plays whom and brings the [members](members/README.md) to the window. `live-seats/` puts a question into words, hands it to a session through the one tool server that the session has, and reads the answer. It starts, wakes and closes the clients with the family's shared packages. It holds no rule of poker and no character, and everything but `side-pot/` builds without it. A question holds what happened and what was said since that member was last asked, their own cards, the table, and what they may answer, with what each choice costs. What the member may not know is left out before a question is put into words. `cargo doc --open --package live-seats` describes it.
 
 ## The game
 
@@ -47,7 +99,7 @@ When the window is slow, several presses can reach it in one frame. It takes the
 
 ### An evening with scripted members
 
-`scripted-evening/` is a program of its own. It opens the club's hall, and plays shuffled hands one after another once everybody has sat down. Bram, Calla and Dorn act by themselves, each after 4 to 14 seconds. They follow the script in `scripted-members/`, so the window says that they are scripted, and how well they play means nothing. What they say was written for that script and is nobody's own voice. The program that you start above cannot reach them, and `scripts/check` keeps it so. Start it from the checkout:
+`scripted-evening/` is a program of its own. It opens the club's hall, and plays shuffled hands one after another once everybody has sat down. Bram, Calla and Dorn act by themselves, each after 4 to 14 seconds. They follow the script in `scripted-members/`, so the window says that they are scripted, and how well they play means nothing. What they say was written for that script and is nobody's own voice. Neither the program above nor the one for an [evening in live company](#an-evening-in-live-company) can reach them, and `scripts/check` keeps it so. Start it from the checkout:
 
 ```sh
 cargo run --locked --release --package scripted-evening
@@ -77,11 +129,11 @@ cargo run --locked --release --package scripted-evening -- --bram dozes --calla 
 
 A member can say something as they act: one line of at most 200 characters, with the face they put on and whom they say it to. It comes on show beside them together with the action, one sentence at a time with a count, and play stops there until you have read it. **Next** or **Space** goes on to the next sentence, and from the last one to the game. A reply or a legal action of yours reads the whole line. A sentence that is longer than its balloon scrolls there, and on the sheet the whole line stands at once. Whoever is spoken to may answer, and after two more lines play goes on, unless you reply: that begins a new exchange. Say a name and that member may answer you. Without one it is whoever said the line on show, or else whoever has been silent longest. You can always act without waiting for an answer, and one that comes too late is never shown. A line that comes while you type is still to be read when you have sent your words. An email address, or a sign that the typeface does not have, cannot be said, and the window says why. **Table Talk** keeps everything said tonight and scrolls beside its scrollbar. After a hand the sheet has the talk and the field instead, and the members say up to four lines, first the one whose chips changed most. **Deal** reads the line on show and waits for nobody who only looks for something to say. A line that was already on its way goes into Table Talk. Words change nothing in the game, and nothing checks whether they are true.
 
-**Faces.** A member with portraits of their own wears the face of their line until you have read it, and they look thoughtful or asleep while they think or have dozed off. Otherwise they are at ease. Nothing reads a hand to choose a face. Bram, Calla and Dorn have no such portraits. What is drawn of them at the table never changes, so here a face stands only in words, such as “sly, to Bram”. The [portraits](art/portraits/README.md) of Lucian, Hedvig and Casimir are built into the package in `members/`, for the evening that they will play. No program uses it yet.
+**Faces.** A member with portraits of their own wears the face of their line until you have read it, and they look thoughtful or asleep while they think or have dozed off. Otherwise they are at ease. Nothing reads a hand to choose a face. Bram, Calla and Dorn have no such portraits. What is drawn of them at the table never changes, so here a face stands only in words, such as “sly, to Bram”. The [portraits](art/portraits/README.md) of Lucian, Hedvig and Casimir are built into the package in `members/`, and you see them on [an evening in live company](#an-evening-in-live-company).
 
 To leave before the first hand or between hands, or to close the window at any time after you sat down, ends the evening for everyone, so the window asks once. **Leave after this hand** asks nothing, and a second press takes it back. If you end the evening in the middle of a hand, that hand counts for nobody. The same sheet then shows what everybody bought in for, took away, and won or lost. It also comes when everybody else has gone home. A click within 0.4 seconds of such a change does nothing, because it was meant for what was there before.
 
-`running-evening/` runs such an evening without a screen: whom to ask next, when each event is due, who may speak and how long the talk goes on, what a late, repeated or illegal answer does, and how whoever has dozed off is woken. It also keeps what each member said they will do after the hand, a deal that waits, and what everybody bought in for and took away. It asks for every answer through one contract for a seat, `Seats`, and hands over only what that member may know. It takes the time from its caller, so its tests never wait. For the record it gives out everything that happens, in order, and what the table did not see apart from what it did. The window sleeps until the next event is due, and draws nothing in between.
+`running-evening/` runs such an evening without a screen: whom to ask next, when each event is due, who may speak and how long the talk goes on, what a late, repeated or illegal answer does, and how whoever has dozed off is woken. It also keeps what each member said they will do after the hand, a deal that waits, and what everybody bought in for and took away. It asks for every answer through one contract for a seat, `Seats`, and hands over only what that member may know. It takes the time from its caller, so its tests never wait. For the record it gives out everything that happens, in order, and what the table did not see apart from what it did. The window sleeps until the next event is due or a live member is heard of, and draws nothing in between.
 
 #### Your introduction on this computer
 
@@ -98,7 +150,7 @@ rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/introduction.txt{
 Every evening leaves a private record on this computer. It lies in the same folder `poker-unfolded`, under `evenings`, in a folder of its own that is named for the date and time you sat down, such as `evenings/2026-12-27-2130`. Only you can read it. It holds two text files:
 
 - **`evening.txt`** is the one to read. It has the date, who sat where and who played them, the introductions, and each hand as the table saw it. It has every line with who said it, to whom and with which face, each top-up, each buy-in and who went home. It says how long each member took to answer, who dozed off and how they came back. The totals stand at the end. A card that was not turned up for everybody is not in it, and that goes for yours too.
-- **`evening-with-every-card.txt`** spoils the evening. It is the same account with every private card, the seeds of the decks, each question as it was put to a member, and every answer, also the refused ones with the reason. Its lines that begin with `=` hold the seeds and everything the game has taken, in order, so the same evening can be played again from them.
+- **`evening-with-every-card.txt`** spoils the evening. It is the same account with every private card, the seeds of the decks, each question as it was put to a member, and every answer, also the refused ones with the reason. After an evening in live company it holds every word that was sent to each session, so also the whole briefs, with what the members keep from you. Its lines that begin with `=` hold the seeds and everything the game has taken, in order, so the same evening can be played again from them.
 
 Both files are written as things happen. If the program is killed, everything up to then is there, and both end by saying that the evening broke off. A hand that you cut short is shown as far as it went, and marked as counting for nobody.
 
@@ -112,7 +164,7 @@ rm -rf -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/evenings
 
 ### Checking the window
 
-`scripts/check-window` lints `window/` and `scripted-evening/`, and tests `window/`. The tests run the window's own app, with Bevy's layout, pointer and fields, and open no window. So they do not show that the program starts, what it draws, or that it wakes by itself once it has slept. Whoever plays it sees that.
+`scripts/check-window` lints `window/`, `scripted-evening/` and `side-pot/`, and tests `window/` and `side-pot/`. The tests run the window's own app, with Bevy's layout, pointer and fields, and open no window. Those of `side-pot/` play the owner's evening with stand-ins for the clients. So they do not show that the program starts, what it draws, or that it wakes by itself once it has slept. Whoever plays it sees that.
 
 Bevy is pinned at the family's version, with the `wgpu-hal` that the family patches for it. `tests/shared_tools.rs` checks both in `Cargo.lock`, and that every manifest names the same revision of the shared repository. To take the window's adoption back, remove `window/`, its workspace member, the `[patch.crates-io]` entry and that test together.
 
@@ -120,9 +172,9 @@ Bevy is pinned at the family's version, with the `wgpu-hal` that the family patc
 
 Run `scripts/check` on Ubuntu with Bash, Git, jq, ShellCheck, unzip, [rustup](https://rustup.rs) and [Lychee](https://github.com/lycheeverse/lychee) 0.24.2. `rust-toolchain.toml` pins Rust 1.100.0, which `rustup toolchain install` installs in this directory. To install the link checker with Cargo, run `cargo install lychee --locked --version 0.24.2`. Then run `cargo fetch --locked` once, with a network connection, to get the shared packages at the revision that `Cargo.lock` names, and the crates.io packages that the development tools and the window need. GitHub Actions runs `scripts/check` on pull requests and pushes to main.
 
-The check runs offline once those tools are installed and those packages are fetched. It formats everything, and lints and tests the game, the running evening, the scripted members, the staged hand, the window's sentences in `words/` and the owner's files in `files/` with the locked dependencies, each by itself. It fails if any of them is built or tested from anything that draws, opens a window or runs a client. It lints and tests the package with the members' portraits and the record of an evening in `evening-record/` too. It only formats `window/` and `scripted-evening/`, and says so at the end: the window's build does not fit in the hosted job's five minutes, so run `scripts/check-window` after a change to the window or to what it uses. It fails when an accepted rule file differs from the SHA-256 it records, until the game and its tests are brought into line with the change. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, ShellCheck cleanliness under `scripts/`, local Markdown links and whitespace. It searches every tracked or new file, the contents of zip archives and the targets of symbolic links, and refuses a personal path or a file link. It also refuses a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
+The check runs offline once those tools are installed and those packages are fetched. It formats everything, and lints and tests the game, the running evening, the scripted members, the staged hand, the window's sentences in `words/` and the owner's files in `files/` with the locked dependencies, each by itself. It fails if any of them is built or tested from anything that draws, opens a window or runs a client. It lints and tests the package with the members' briefs and portraits, the record of an evening in `evening-record/` and the live seats in `live-seats/` too, the last with stand-ins for the clients. It only formats `window/`, `scripted-evening/` and `side-pot/`, and says so at the end: the window's build does not fit in the hosted job's five minutes, so run `scripts/check-window` after a change to the window or to what it uses. Neither script runs an installed client. After a change to how Poker starts one, run [the check of the clients](#an-evening-in-live-company) again, or no member can come. It fails when an accepted rule file differs from the SHA-256 it records, until the game and its tests are brought into line with the change. It verifies Git integrity, instruction and skill links, required foundations, cash-game rules and constitutional files, the four art server registrations, ShellCheck cleanliness under `scripts/`, local Markdown links and whitespace. It searches every tracked or new file, the contents of zip archives and the targets of symbolic links, and refuses a personal path or a file link. It also refuses a study typeface or licence text that differs from `art/fonts/SHA256SUMS`. Keep the Codex art blocks in JSON order, with one line each for the command and arguments. The language check catches common source extensions and script interpreters. Review embedded code and unusual formats against the [language policy](docs/foundation/engineering.md).
 
-[Art setup](art/README.md) is only needed for visual work. Future play will need the owner's own signed-in clients. Keep their credentials, play profiles, conversations and saves outside this public checkout.
+[Art setup](art/README.md) is only needed for visual work. Keep the credentials, conversations and records of your evenings outside this public checkout, where Poker puts them.
 
 For an unfinished interview or a pending spec, see [local handoffs](docs/agents/issue-tracker.md#local-handoffs).
 

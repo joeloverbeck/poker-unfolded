@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{
     AwardReason, AwardedPot, BestFive, Card, Chips, Difference, Event, Help, Rank, Return, Seat,
-    Status, View,
+    Status, Suit, View,
 };
 use staged_hand::YOU;
 
@@ -223,6 +223,17 @@ pub fn ranks(cards: &[Card]) -> String {
     each.collect::<Vec<_>>().join(" ")
 }
 
+/// A card in two or three signs: "A\u{2660}", "10\u{2666}".
+pub fn mark(card: Card) -> String {
+    let suit = match card.suit {
+        Suit::Clubs => '\u{2663}',
+        Suit::Diamonds => '\u{2666}',
+        Suit::Hearts => '\u{2665}',
+        Suit::Spades => '\u{2660}',
+    };
+    format!("{}{suit}", rank_mark(card.rank))
+}
+
 /// A rank as its cards show it: "10", "J" or "A".
 pub fn rank_mark(rank: Rank) -> &'static str {
     match rank {
@@ -311,7 +322,7 @@ pub fn every_chip(view: &View, opening: &BTreeMap<Seat, Chips>) -> Option<String
             0 => format!("{} won nothing", who(view, *seat)),
             won => format!("{} won *{won}*", who(view, *seat)),
         };
-        let ends = if *seat == YOU { "end" } else { "ends" };
+        let ends = if *seat == view.seat { "end" } else { "ends" };
         said.push(format!(
             "{begins} with *{start}* and put in *{put_in}*{returned}; {won} and {ends} with *{end}*."
         ));

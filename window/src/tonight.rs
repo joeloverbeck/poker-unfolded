@@ -16,7 +16,7 @@ use bevy::window::{CursorMoved, WindowFocused};
 use poker_files::{Draft, EveningOn, Folder, NotNow, Trouble};
 use poker_unfolded::{Seat, Seed};
 use poker_words as say;
-use running_evening::{Arrival, Hall, Introduction, NotAnIntroduction, Seats};
+use running_evening::{Arrival, Bell, Hall, Introduction, NotAnIntroduction, Seats};
 use staged_hand::YOU;
 
 use crate::play::{Deal, Label, Table, Underway};
@@ -186,6 +186,10 @@ impl InTheHall {
         let another = door != self.door;
         self.door = door;
         another
+    }
+
+    pub fn rings(&mut self, bell: Bell) {
+        self.seats.rings(bell);
     }
 
     fn read_what_was_kept(&mut self) {

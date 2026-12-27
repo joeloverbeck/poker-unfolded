@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Lint the window and the scripted evening, and test the window. scripts/check and hosted CI leave
-# them out, because their build does not fit in the hosted check's five minutes. Run it after a
-# change to window/, to scripted-evening/ or to what they use. No test opens a window.
+# Lint the window, the scripted evening and the owner's program, and test the window and the owner's
+# program. scripts/check and hosted CI leave them out, because their build does not fit in the hosted
+# check's five minutes. Run it after a change to window/, to scripted-evening/, to side-pot/ or to
+# what they use. No test opens a window or starts a client.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 cargo clippy --locked --package poker-window --package scripted-evening --all-targets -- -D warnings
+cargo clippy --locked --package side-pot --all-targets -- -D warnings
 cargo test --locked --release --package poker-window
+cargo test --locked --release --package side-pot
 echo 'check-window: passed'

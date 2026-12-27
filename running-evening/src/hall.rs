@@ -13,7 +13,7 @@ use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway};
 use crate::talk::Expression;
 use crate::waking::Dozing;
 
-const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
+pub(crate) const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
 /// How far a member has come tonight.
 #[derive(Clone, Debug, PartialEq, Eq)]

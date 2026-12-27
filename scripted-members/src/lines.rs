@@ -341,7 +341,12 @@ impl Talk {
     /// What this member says as they answer, if anything. Nobody says anything as they take their
     /// seat, and their turn comes after that. The two chances are numbers below 100:
     /// whether they speak, and to whom.
-    pub fn line(&mut self, question: &Question, reply: Reply, chances: (u32, u32)) -> Option<Line> {
+    pub fn line(
+        &mut self,
+        question: &Question,
+        reply: &Reply,
+        chances: (u32, u32),
+    ) -> Option<Line> {
         let (whether, whom) = chances;
         let members = &question.view.members;
         let spoken_to = question

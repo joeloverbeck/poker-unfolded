@@ -1,6 +1,6 @@
 //! What has happened, what the hand waits for, and what is in the middle, one moment at a time.
 
-use poker_unfolded::{Action, BetweenHands, Seat, SubmissionBetweenHands, View};
+use poker_unfolded::{Action, BetweenHands, Refusal, Seat, SubmissionBetweenHands, View};
 use poker_words as words;
 use staged_hand::{Next, StagedHand};
 
@@ -173,4 +173,24 @@ fn a_prepared_response_that_the_game_refuses_stops_play_and_says_why() {
     expect(&said, &["The most here is 100"]);
     expect(&said, &["Play stops here", "The decision stays with Calla"]);
     expect(&said, &["Nobody has acted for them", "no chips have moved"]);
+}
+
+/// Issue #99: a member at another seat is told the same events, and "you" is then that member.
+/// C decides first, being next after the big blind at B.
+#[test]
+fn the_words_speak_to_whoever_the_view_is_for() {
+    let mut evening = table_of([200; 4], DEAL, BOARD);
+    let first = Seat::C;
+    play(&mut evening, &[Action::Raise { to: 6 }]);
+    for seat in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let view = evening.view(seat).expect("everybody is there");
+        let said = plain(&latest(&view));
+        let expected = match seat == first {
+            true => "You raise to 6, adding 6.".to_owned(),
+            false => format!("{} raises to 6, adding 6.", view.members[&first].name),
+        };
+        assert_eq!(said, expected);
+        let too_much = words::judged(&view, seat, Refusal::AboveTheStack { most: 200 });
+        assert_eq!(plain(&too_much), "All your chips make 200.");
+    }
 }

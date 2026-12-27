@@ -28,6 +28,14 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 # only by winit's synthetic key events, which Bevy passes on in winit's own types.
 winit = { version = "=0.30.13", default-features = false }
 
+# What wakes the window from its sleep when a member's answer comes. The features take none of the
+# family's rendering.
+unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c46d2cbbdf649a446593e70dca0bfc38504b755d", default-features = false, features = ["waker"] }
+
+[features]
+# The window without a display, for the tests of a program that brings its own members to it.
+undrawn = []
+
 [dev-dependencies]
 # Reads which letters the typeface has, as Bevy's own text layout does.
 skrifa = { version = "=0.44.0", default-features = false }

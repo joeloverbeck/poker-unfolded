@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::Said;
+use staged_hand::YOU;
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
@@ -44,7 +45,7 @@ fn all_read(table: &Table, talk: &Talk) -> Vec<Read> {
     let read = |said: &&Said| Some(said.number) != unread;
     let lines = evening.said().iter().filter(read).map(|said| Read {
         by: name_of(said.by),
-        manner: say::manner(said, name_of),
+        manner: say::manner(said, YOU, name_of),
         words: said.words.clone(),
         after_the_hand: since.is_some_and(|first| said.number >= first),
     });

@@ -147,7 +147,7 @@ impl ScriptedMembers {
             _ => None,
         };
         let answer = Answer {
-            line: self.talk.line(question, reply, (chance(), chance())),
+            line: self.talk.line(question, &reply, (chance(), chance())),
             reply,
             afterwards,
             ..taking_a_seat(question)

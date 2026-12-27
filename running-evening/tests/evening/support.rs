@@ -8,7 +8,7 @@ use poker_unfolded::{
 };
 use running_evening::{
     Afterwards, Answer, Asks, Expression, Hall, Introduction, Line, News, Question, Refused, Reply,
-    RunningEvening, Seats, To, TurnedAway, WaitsFor, Wake,
+    RunningEvening, Seats, Sent, To, TurnedAway, WaitsFor, Wake,
 };
 
 pub const YOU: Seat = Seat::A;
@@ -130,6 +130,9 @@ pub struct Scripted {
     pub wakings: VecDeque<Option<(f32, News)>>,
     pub woken: Vec<(Seat, Wake)>,
     pub no_longer_woken: Vec<Seat>,
+    pub gone_home: Vec<Seat>,
+    /// The words that whoever plays the members has sent and not told of.
+    pub sent: Vec<Sent>,
 }
 
 impl Scripted {
@@ -150,6 +153,8 @@ impl Scripted {
             wakings: VecDeque::new(),
             woken: Vec::new(),
             no_longer_woken: Vec::new(),
+            gone_home: Vec::new(),
+            sent: Vec::new(),
         }
     }
 
@@ -249,6 +254,14 @@ impl Seats for Scripted {
 
     fn refuse(&mut self, answer: &Answer, why: Refused, _now: Duration) {
         self.refused.push((answer.clone(), why));
+    }
+
+    fn goes_home(&mut self, seat: Seat) {
+        self.gone_home.push(seat);
+    }
+
+    fn sent(&mut self) -> Vec<Sent> {
+        std::mem::take(&mut self.sent)
     }
 
     fn next_answer(&self) -> Option<Duration> {

@@ -294,7 +294,7 @@ pub fn on_show(table: &Table, talk: &Talk) -> Option<OnShow> {
             name: names[&said.by].clone(),
             words: sentence.map_or(&*said.words, |it| sentences[it]).to_owned(),
             count: sentence.map(|it| (it, sentences.len())),
-            manner: say::manner(said, |seat| names[&seat].clone()),
+            manner: say::manner(said, YOU, |seat| names[&seat].clone()),
         });
     }
     let Waiting { speech, line } = talk.waiting?;

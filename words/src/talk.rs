@@ -2,14 +2,13 @@
 
 use poker_unfolded::Seat;
 use running_evening::{Expression, LONGEST_LINE, Said, To, Unsayable};
-use staged_hand::YOU;
 
-/// The face that goes with a line and whom it was said to, such as "sly, to Calla". It is empty for
-/// what the owner said to nobody in particular.
-pub fn manner(said: &Said, name_of: impl Fn(Seat) -> String) -> String {
+/// The face that goes with a line and whom it was said to, such as "sly, to Calla", for whoever sits
+/// at `reader`. It is empty for what the owner said to nobody in particular.
+pub fn manner(said: &Said, reader: Seat, name_of: impl Fn(Seat) -> String) -> String {
     let to = match said.to {
         To::Table => None,
-        To::Member(YOU) => Some("to you".to_owned()),
+        To::Member(seat) if seat == reader => Some("to you".to_owned()),
         To::Member(seat) => Some(format!("to {}", name_of(seat))),
     };
     let face = said.expression.map(|it| face(it).to_owned());
@@ -17,7 +16,8 @@ pub fn manner(said: &Said, name_of: impl Fn(Seat) -> String) -> String {
     parts.join(", ")
 }
 
-fn face(expression: Expression) -> &'static str {
+/// An expression as the table names it.
+pub fn face(expression: Expression) -> &'static str {
     match expression {
         Expression::AtEase => "at ease",
         Expression::Amused => "amused",

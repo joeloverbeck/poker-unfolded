@@ -173,7 +173,7 @@ impl Art {
     }
 
     /// All the pictures of somebody that are unpacked.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "undrawn"))]
     pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
         let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
         brought.map(|(_, picture)| picture.clone()).collect()

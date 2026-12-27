@@ -1,0 +1,34 @@
+# The Side Pot as the owner plays it: an evening against Lucian, Hedvig and Casimir, whom the official
+# clients play. It brings the members to the window, and knows who plays whom. It names no package of
+# the scripted members, so no way leads from here to one.
+[package]
+name = "side-pot"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "the-side-pot"
+path = "src/main.rs"
+
+[dependencies]
+poker-unfolded = { path = ".." }
+poker-window = { path = "../window" }
+poker-files = { path = "../files" }
+poker-members = { path = "../members" }
+running-evening = { path = "../running-evening" }
+live-seats = { path = "../live-seats" }
+# The practice hand.
+staged-hand = { path = "../staged-hand" }
+# Only for the way a program with a Bevy window ends.
+bevy = { version = "=0.20.1", default-features = false }
+# Its clock names the folder of an evening's sessions, as it names the record's.
+evening-record = { path = "../evening-record" }
+
+[dev-dependencies]
+# The window without a display.
+poker-window = { path = "../window", features = ["undrawn"] }
+serde_json = "1"
+tempfile = "3"

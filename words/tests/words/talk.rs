@@ -20,7 +20,7 @@ fn manner(by: Seat, to: To, expression: Option<Expression>) -> String {
         words: "Really?".to_owned(),
         expression,
     };
-    words::manner(&said, name_of)
+    words::manner(&said, Seat::A, name_of)
 }
 
 /// Issue #88: a line "names whom it is said to and carries an expression that the member chose".

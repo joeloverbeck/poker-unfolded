@@ -1,6 +1,7 @@
 //! What a member is asked and what they answer. It is the same for whoever plays them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Card, Event, Moment, Refusal, Seat, View};
@@ -89,7 +90,7 @@ pub struct Answer {
     pub afterwards: Option<Afterwards>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
     /// Takes the seat, or comes back to it.
     TakeSeat,
@@ -97,6 +98,8 @@ pub enum Reply {
     BetweenHands(BetweenHands),
     /// Nothing but the line, or silence where there is none.
     Speak,
+    /// Something that cannot be read as any of these, as it came. It never counts.
+    Unclear(String),
 }
 
 /// What a member means to do after the hand. It holds until they say something else, and until
@@ -123,6 +126,8 @@ pub enum Refused {
     NotAskedOfYou,
     /// It answers something else than what was asked. The question stays open.
     NotWhatWasAsked,
+    /// It cannot be read. The question stays open.
+    Unclear,
     /// The game does not allow it. The question stays open.
     ByTheGame(Refusal),
     /// Its line may not be said, and so its action does not count either. The question stays open.
@@ -158,6 +163,17 @@ pub enum News {
     /// Their session with this number has ended.
     Ended { session: u32 },
 }
+
+/// Words that went to one session of a member. They can hold the member's cards.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub seat: Seat,
+    pub session: u32,
+    pub words: String,
+}
+
+/// What makes time pass at once. See [`Seats::rings`].
+pub type Bell = Arc<dyn Fn() + Send + Sync>;
 
 /// Whoever plays the members.
 ///
@@ -197,4 +213,18 @@ pub trait Seats {
 
     /// When the next answer or the next news comes, where that is known in advance.
     fn next_answer(&self) -> Option<Duration>;
+
+    /// This member has gone home, or the evening is over. They are asked nothing more, and nothing is
+    /// heard of them any more. It is told once.
+    fn goes_home(&mut self, _seat: Seat) {}
+
+    /// This bell can be rung from now on, from any thread, whenever there is something to hear. Then
+    /// time passes at once, also where nothing was due.
+    fn rings(&mut self, _bell: Bell) {}
+
+    /// The exact words that went to the sessions and were not handed over before, in the order they
+    /// went. Only whoever puts a question into words has any.
+    fn sent(&mut self) -> Vec<Sent> {
+        Vec::new()
+    }
 }
