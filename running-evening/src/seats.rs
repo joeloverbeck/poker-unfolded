@@ -34,6 +34,9 @@ pub struct Question {
     /// Whoever else has not taken their seat yet. Nobody can speak to them.
     /// The view has them all the same, with the chips that wait for them.
     pub awaited: BTreeSet<Seat>,
+    /// Whoever has said they go home after this hand and still sits at the table until the talk
+    /// ends or the next hand starts. They can still be spoken to and answer.
+    pub going_home: BTreeSet<Seat>,
     /// What everybody at the table lets the others know about themselves, this member too, in their
     /// exact words. It comes with the first question that a session gets, and with any other it is
     /// empty.

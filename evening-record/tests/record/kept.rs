@@ -236,3 +236,83 @@ fn a_woken_member_is_in_both_files() {
                 whole evening so far. As it was put: ";
     assert!(full.contains(&format!("{told}{fresh:?}")));
 }
+
+/// Issue #117: the record names the same listener(s) as Table Talk, and records goodbyes before a
+/// departing member goes home.
+#[test]
+fn the_record_names_called_out_listeners_and_goodbyes_before_departure() {
+    let mut seats = Scripted::new(2.0, folds);
+    seats.says = |question| match (question.seat, question.asks) {
+        (Seat::B, Asks::Speak) if question.said.is_empty() => Some(Line {
+            to: To::Table,
+            words: "I\u{2019}ll be off.".to_owned(),
+            expression: Expression::Sincere,
+        }),
+        (Seat::B, Asks::Speak) => Some(Line {
+            to: To::Member(YOU),
+            words: "See you soon.".to_owned(),
+            expression: Expression::Amused,
+        }),
+        (Seat::C, Asks::Speak) => Some(Line {
+            to: To::Member(Seat::B),
+            words: "Safe home, Bram.".to_owned(),
+            expression: Expression::Sincere,
+        }),
+        _ => None,
+    };
+    seats.means = |view| {
+        (view.seat == Seat::B && view.settlement.is_some())
+            .then_some(running_evening::Afterwards::Leave)
+    };
+    let mut it = Playing::new(evening(Seat::D, 0), seats);
+    it.until_you();
+    it.does(|evening| {
+        evening
+            .say("Calla frightens me, Bram. Tell me something kind", None)
+            .unwrap();
+    });
+    it.until(|evening| evening.unread().is_some());
+    let number = it.evening.unread().unwrap().number;
+    it.does(|evening| {
+        evening
+            .say("Dorn, Bram, what do you think?", Some(number))
+            .unwrap();
+    });
+    it.until(|evening| evening.unread().is_some());
+    let decision = it.evening.view().decision.unwrap().moment;
+    it.does(|evening| evening.submit(decision, Action::Fold))
+        .unwrap();
+    // After the hand, Bram says "I'll be off." and goes home; Calla says goodbye before Bram leaves.
+    it.until(|evening| evening.unread().is_some());
+    let farewell = it.evening.unread().unwrap().number;
+    it.does(|evening| evening.say("Good night, Bram.", Some(farewell)))
+        .unwrap();
+    for _ in 0..500 {
+        it.pass();
+        if let Some(line) = it.evening.unread().map(|it| it.number) {
+            it.does(|evening| evening.read(line));
+        }
+        if !it.evening.view().members.contains_key(&Seat::B) {
+            break;
+        }
+        it.now += seconds(0.1);
+    }
+    let written = it.to_read();
+    assert!(
+        written.contains(
+            "You, to Bram: \u{201c}Calla frightens me, Bram. Tell me something kind\u{201d}"
+        ),
+        "{written}"
+    );
+    assert!(
+        written.contains("You, to Dorn and Bram: \u{201c}Dorn, Bram, what do you think?\u{201d}"),
+        "{written}"
+    );
+    let goodbye = written
+        .find("Calla, sincere, to Bram: \u{201c}Safe home, Bram.\u{201d}")
+        .expect("Calla's goodbye");
+    let goes_home = written
+        .find("Bram goes home with 201.")
+        .expect("Bram goes home");
+    assert!(goodbye < goes_home, "{written}");
+}

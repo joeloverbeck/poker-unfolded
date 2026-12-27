@@ -798,6 +798,155 @@ fn the_longest_line_can_be_read_on_the_sheet() {
     assert!(hand.scrolled("line") > 0.0);
 }
 
+/// Issue #117: Table Talk names whoever is called out ahead of someone only mentioned, and asks
+/// several called-out members in order.
+#[test]
+fn table_talk_names_called_out_listeners_and_asks_them_in_order() {
+    let answers: Says = |question| match (question.seat, question.asks) {
+        (Seat::B, Asks::Speak) => Some(line(To::Member(Seat::A), "Nothing to fear here.")),
+        (Seat::D, Asks::Speak) => Some(line(To::Member(Seat::A), "I say we play on.")),
+        _ => None,
+    };
+    let mut hand = who_say(answers);
+    hand.watch();
+    let say = |hand: &mut Played, words: &str| {
+        hand.fill("reply", words);
+        hand.next();
+        hand.enter();
+        hand.next();
+    };
+    say(
+        &mut hand,
+        "Calla frightens me, Bram. Tell me something kind",
+    );
+    assert!(hand.says("to Bram  Calla frightens me, Bram. Tell me something kind"));
+    assert!(hand.says("Bram is thinking of an answer\u{2026}"));
+    hand.can_all_be_read();
+    hand.listen();
+    assert!(hand.quotes("Nothing to fear here."));
+    hand.read();
+
+    say(&mut hand, "Dorn, Bram, what do you think?");
+    assert!(hand.says("to Dorn and Bram  Dorn, Bram, what do you think?"));
+    assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
+    hand.can_all_be_read();
+    hand.listen();
+    assert!(hand.quotes("I say we play on."));
+    hand.read();
+    assert!(hand.says("Bram is thinking of an answer\u{2026}"));
+    hand.listen();
+    assert!(hand.quotes("Nothing to fear here."));
+    hand.read();
+    hand.can_all_be_read();
+}
+
+/// Issue #117: a member going home stays seated for goodbyes with their row saying so, Deal never
+/// waits for a goodbye, and when everybody else is going home Deal is closed until the evening
+/// ends with those last words heard.
+#[test]
+fn goodbyes_stay_open_until_talk_ends_or_deal() {
+    let goodbyes: Says = |question| match (question.seat, question.asks) {
+        (Seat::D, Asks::Speak) => {
+            let reply = question
+                .said
+                .iter()
+                .any(|it| it.words.contains("Safe home"));
+            let words = if reply {
+                "Good night, everyone."
+            } else {
+                "I\u{2019}ll be off."
+            };
+            Some(line(To::Table, words))
+        }
+        (Seat::C, Asks::Speak) if question.going_home.contains(&Seat::D) => {
+            Some(line(To::Member(Seat::D), "Bye, Dorn."))
+        }
+        _ => None,
+    };
+    let going_home_dorn = || {
+        first_dealt(
+            staged_hand::cards(),
+            Answers::of(slowly, |view| {
+                (view.seat == Seat::D).then_some(Afterwards::Leave)
+            })
+            .who_say(goodbyes),
+        )
+    };
+
+    // Case 1: Dorn shows as going home, answers the owner's goodbye, receives Calla's, and then
+    // leaves once talk ends.
+    let mut hand = going_home_dorn();
+    hand.goes_to_the_sheet();
+    hand.later(SECOND);
+    assert!(hand.says("going home") && hand.says("GOING HOME"));
+    hand.can_all_be_read();
+    hand.fill("reply", "Safe home, Dorn.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    while !hand.says("Dorn is thinking of an answer\u{2026}") {
+        hand.until_due();
+    }
+    hand.listen();
+    assert!(hand.quotes("Good night, everyone."));
+    hand.read();
+    assert!(hand.talk_has("Good night, everyone."));
+    while hand.table().view().members.contains_key(&Seat::D) {
+        if hand.unread().is_some() {
+            hand.read();
+        } else {
+            hand.until_due();
+        }
+    }
+    assert!(hand.talk_has("Bye, Dorn."));
+    assert!(hand.says("left after hand 1") && hand.says("LEFT"));
+    hand.can_all_be_read();
+
+    // Case 2: Deal never waits for a goodbye and removes Dorn at once before Hand 2.
+    let mut hand = going_home_dorn();
+    hand.goes_to_the_sheet();
+    hand.later(SECOND);
+    hand.fill("reply", "Safe home, Dorn.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    while !hand.says("Dorn is thinking of an answer\u{2026}") {
+        hand.until_due();
+    }
+    assert!(hand.says("everyone is ready"));
+    hand.presses(Press::Deal { after: 1 });
+    assert_eq!(hand.table().live_view().moment.hand, 2);
+    assert!(!hand.table().at_the_sheet());
+    assert!(!hand.table().live_view().members.contains_key(&Seat::D));
+    hand.can_all_be_read();
+
+    // Case 3: When everybody else is going home, Deal stays closed and the evening ends by itself
+    // once the last words are heard.
+    let last_words: Says = |question| match question.asks {
+        Asks::Speak => Some(line(To::Table, "Good night.")),
+        _ => None,
+    };
+    let mut hand = first_dealt(
+        staged_hand::cards(),
+        Answers::of(slowly, |_| Some(Afterwards::Leave)).who_say(last_words),
+    );
+    hand.goes_to_the_sheet();
+    hand.later(SECOND);
+    assert!(hand.says("Everybody else is going home."));
+    assert!(!hand.on_show("deal"));
+    hand.can_all_be_read();
+    while !hand.table().has_ended() {
+        if hand.unread().is_some() {
+            hand.read();
+        } else {
+            hand.until_due();
+        }
+    }
+    assert!(hand.says("THE EVENING IS OVER"));
+    assert!(hand.talk_has("Good night."));
+    hand.can_all_be_read();
+}
+
 /// Table Talk "holds everything said tonight", also once the evening is over. Nobody hears the
 /// owner any more, so there is no field.
 #[test]

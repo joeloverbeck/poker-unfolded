@@ -7,11 +7,11 @@
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, View};
-use running_evening::{Afterwards, Answer, Asks, Reply, RunningEvening, WaitsFor};
+use running_evening::{Afterwards, Answer, Asks, Doing, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
     Means, Plays, Scripted, act, all_in, buy_in, calls, dealt, diagnostic_deal, evening, folds,
-    seconds, to, to_the_end, until, until_you,
+    let_them_talk, seconds, to, to_the_end, until, until_you,
 };
 
 /// The events since the last pot was awarded, each with when it came on show.
@@ -66,22 +66,28 @@ fn seated(evening: &RunningEvening) -> Vec<(Seat, u32)> {
 }
 
 /// What each member said comes about once the end of the hand has been on show for its two
-/// seconds, one member after another, a second apart. B has more than 200 and tops up nothing.
+/// seconds: top-ups at once, and whoever goes home shows as going home and leaves once the talk
+/// after the hand has ended. B has more than 200 and tops up nothing.
 #[test]
 fn what_members_said_comes_about_after_the_settlement() {
-    let (evening, seats, _, since, settled) =
+    let (mut evening, mut seats, mut now, since, settled) =
         a_hand(dealt(diagnostic_deal()), calls, calls, |view| {
             match view.seat {
                 Seat::D => Some(Afterwards::Leave),
                 _ => Some(Afterwards::TopUp),
             }
         });
-    let expected = [
-        (settled + seconds(2.0), "C tops up by 2".to_owned()),
-        (settled + seconds(3.0), "left with {D: 198}".to_owned()),
-    ];
-    assert_eq!(since, expected);
+    assert_eq!(
+        since,
+        [(settled + seconds(2.0), "C tops up by 2".to_owned())]
+    );
     assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    assert!(evening.view().members.contains_key(&Seat::D));
+    let_them_talk(&mut evening, &mut seats, &mut now);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::D)
+    });
     let expected = [(Seat::A, 198), (Seat::B, 206), (Seat::C, 200)];
     assert_eq!(seated(&evening), expected);
     // Nobody was at zero, so nobody was asked anything after the hand.
@@ -112,15 +118,24 @@ fn what_a_member_said_last_holds() {
         (Seat::C, 4) => Some(Afterwards::Stay),
         _ => None,
     };
-    let (evening, _, _, since, _) = a_hand(
+    let (mut evening, mut seats, mut now, _, _) = a_hand(
         dealt(diagnostic_deal()),
         calls,
         calls,
         leaves_before_the_flop,
     );
-    let since: Vec<_> = since.into_iter().map(|(_, what)| what).collect();
-    assert_eq!(since, ["left with {D: 198}"]);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::Staying);
+    let_them_talk(&mut evening, &mut seats, &mut now);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::D)
+    });
     assert!(evening.view().members.contains_key(&Seat::C));
+    assert_eq!(
+        evening.standings()[&Seat::D].doing,
+        Doing::Left { after_hand: 1 }
+    );
+    assert_eq!(evening.standings()[&Seat::D].account.taken_away, Some(198));
 }
 
 /// It was said of one hand, so the next begins without it.
@@ -167,7 +182,7 @@ fn a_refused_answer_says_nothing_about_afterwards() {
 /// D said to leave, and leaves without any.
 #[test]
 fn at_zero_only_a_member_who_leaves_anyway_is_not_asked() {
-    let (evening, seats, _, since, settled) =
+    let (mut evening, mut seats, mut now, since, settled) =
         a_hand(dealt(diagnostic_deal()), all_in, calls, |view| {
             match view.seat {
                 Seat::B => None,
@@ -179,13 +194,17 @@ fn at_zero_only_a_member_who_leaves_anyway_is_not_asked() {
     let after = asked.filter(|it| matches!(it.asks, Asks::BuyInOrLeave { .. }));
     let after: Vec<_> = after.map(|it| it.seat).collect();
     assert_eq!(after, [Seat::C]);
-    let expected = [
-        (settled + seconds(2.0), "left with {D: 0}".to_owned()),
-        // C is asked once D's place is empty, and takes four seconds.
-        (settled + seconds(6.0), "C buys in for 200".to_owned()),
-    ];
-    assert_eq!(since, expected);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    // C is asked once settlement has stood and D is marked going home, and takes four seconds.
+    assert_eq!(
+        since,
+        [(settled + seconds(6.0), "C buys in for 200".to_owned())]
+    );
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::D)
+    });
+    assert_eq!(evening.standings()[&Seat::D].account.taken_away, Some(0));
 }
 
 /// Two departures after one hand, C's and D's, as in the worked answers' "Button movement": "If C
@@ -193,16 +212,15 @@ fn at_zero_only_a_member_who_leaves_anyway_is_not_asked() {
 /// blind. [...] B acts first preflop and the other way round after the flop."
 #[test]
 fn two_can_leave_after_one_hand() {
-    let (mut evening, mut seats, mut now, since, settled) =
+    let (mut evening, mut seats, mut now, _, _) =
         a_hand(dealt(diagnostic_deal()), calls, calls, |view| {
             (view.seat > Seat::B).then_some(Afterwards::Leave)
         });
-    let expected = [
-        (settled + seconds(2.0), "left with {C: 198}".to_owned()),
-        (settled + seconds(3.0), "left with {D: 198}".to_owned()),
-    ];
-    assert_eq!(since, expected);
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
     assert!(evening.deal(1, Seed::recorded(1)));
+    assert_eq!(evening.standings()[&Seat::C].account.taken_away, Some(198));
+    assert_eq!(evening.standings()[&Seat::D].account.taken_away, Some(198));
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         evening.view().decision.is_some()
     });
@@ -246,7 +264,7 @@ fn a_small_blind_at_an_empty_seat_is_not_posted() {
 /// C's 200. D has folded and said to leave.
 #[test]
 fn one_leaves_while_another_is_at_zero() {
-    let (mut evening, mut seats, mut now, since, _) = a_hand(
+    let (mut evening, mut seats, mut now, _, _) = a_hand(
         dealt(diagnostic_deal()),
         all_in,
         |view| match (view.seat, &view.choices) {
@@ -256,11 +274,13 @@ fn one_leaves_while_another_is_at_zero() {
         },
         |view| (view.seat == Seat::D).then_some(Afterwards::Leave),
     );
-    let since: Vec<_> = since.into_iter().map(|(_, what)| what).collect();
-    assert_eq!(since, ["left with {D: 200}", "left with {C: 0}"]);
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
     assert_eq!(evening.waits_for(), WaitsFor::YourBuyIn);
     buy_in(&mut evening, &mut seats, &mut now);
     assert!(evening.deal(1, Seed::recorded(1)));
+    assert_eq!(evening.standings()[&Seat::D].account.taken_away, Some(200));
+    assert_eq!(evening.standings()[&Seat::C].account.taken_away, Some(0));
     assert_eq!(seated(&evening), [(Seat::A, 200), (Seat::B, 600)]);
 }
 
@@ -279,7 +299,12 @@ fn a_held_evening_lets_nobody_leave() {
     evening.hold(true);
     evening.pass(now + seconds(60.0), &mut seats);
     assert!(evening.view().members.contains_key(&Seat::C));
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::Staying);
     evening.hold(false);
-    evening.pass(now + seconds(60.0), &mut seats);
-    assert!(!evening.view().members.contains_key(&Seat::C));
+    now += seconds(60.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::C)
+    });
 }

@@ -821,3 +821,95 @@ fn the_end_of_the_evening_ends_the_attempt() {
     );
     assert_eq!(evening.due(&seats), None);
 }
+
+/// Issue #117: "A member who dozed off and is let go leaves at once, as today", even while the
+/// talk after the hand is still running.
+#[test]
+fn going_on_without_a_dozed_off_member_leaves_at_once_during_talk() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    // B won 6 and is currently looking for something to say after the hand.
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+    seats.ends(Seat::D, 1, now);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.dozing(Seat::D), Some(Dozing::SessionEnded));
+    assert!(evening.go_on_without(1, Seat::D));
+    assert!(!evening.view().members.contains_key(&Seat::D));
+    assert_eq!(
+        evening.standings()[&Seat::D].doing,
+        Doing::Left { after_hand: 1 }
+    );
+    assert_eq!(evening.standings()[&Seat::D].account.taken_away, Some(198));
+}
+
+/// A member who is going home and loses their session while sitting there for goodbyes neither
+/// dozes off nor holds up Deal, and leaves cleanly.
+#[test]
+fn a_going_home_member_whose_session_ends_does_not_hold_up_deal() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    seats.means = |view| (view.seat == Seat::D).then_some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    assert_eq!(evening.standings()[&Seat::D].doing, Doing::GoingHome);
+    seats.ends(Seat::D, 1, now);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.dozing(Seat::D), None);
+    assert!(!evening.view().members.contains_key(&Seat::D));
+    assert_eq!(
+        evening.standings()[&Seat::D].doing,
+        Doing::Left { after_hand: 1 }
+    );
+    evening.pass(now + seconds(1.0), &mut seats);
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+}
+
+/// A member who was woken in a fresh session keeps that session number while sitting there for
+/// goodbyes after the hand, so they still receive and answer goodbyes.
+#[test]
+fn a_fresh_session_member_still_answers_goodbyes_before_leaving() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    let not_awake = not_awake();
+    seats.wakings = [
+        Some((1.0, News::TurnedAway(not_awake))),
+        Some((1.0, News::Here)),
+    ]
+    .into();
+    seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    seats.says = |question| {
+        (question.seat == Seat::C && question.asks == Asks::Speak).then(|| Line {
+            to: To::Member(Seat::A),
+            words: "Good night from the fresh session.".to_owned(),
+            expression: Expression::Sincere,
+        })
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        !seats.asked.is_empty()
+    });
+    assert_eq!(seats.last().seat, Seat::C);
+    seats.ends(Seat::C, 1, now);
+    evening.pass(now, &mut seats);
+    // First wake fails, second starts session 2.
+    assert!(evening.wake(Seat::C));
+    evening.pass(now, &mut seats);
+    now += seconds(2.0);
+    evening.pass(now, &mut seats);
+    assert!(evening.wake(Seat::C));
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
+    evening.say("Good night, Calla.", None).expect("words");
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    let reply = evening.unread().expect("Calla's goodbye").clone();
+    assert_eq!(
+        (reply.by, &reply.words[..]),
+        (Seat::C, "Good night from the fresh session.")
+    );
+    assert_eq!(seats.last().session, 2);
+    assert_eq!(seats.refused, []);
+}

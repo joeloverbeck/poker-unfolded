@@ -98,12 +98,14 @@ fn the_sheet_says_how_everyone_stands() {
     hand.later(3 * SECOND);
     let heading = ["AFTER HAND 1", "Bram won 8 with three of a kind"];
     let columns = ["chips", "this hand", "tonight"];
+    // While the talk after the hand still goes on, Dorn is shown as going home and still sits in
+    // the picture with his 198 chips.
     let doing = [
         "bought in for 200",
         "staying",
         "topped up 2",
-        "left after hand 1",
-        "LEFT",
+        "going home",
+        "GOING HOME",
     ];
     let buttons = [
         "Top up 2",
@@ -118,10 +120,8 @@ fn the_sheet_says_how_everyone_stands() {
     hand.says_all(&columns);
     hand.says_all(&doing);
     hand.says_all(&buttons);
-    // The picture has each stack too: the owner's 198, Bram's 206 and the 200 of Calla. Dorn has
-    // taken his 198 away.
     let chips = ["198", "206", "200"].map(|chips| hand.times(chips));
-    assert_eq!(chips, [3, 2, 2]);
+    assert_eq!(chips, [4, 2, 2]);
     // The owner, Calla and Dorn lost 2 in the hand, which is all they have lost tonight.
     assert_eq!([hand.times("\u{2212}2"), hand.times("+6")], [6, 2]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
@@ -129,6 +129,15 @@ fn the_sheet_says_how_everyone_stands() {
     assert!(!hand.on_show("amount") && !hand.on_show("help") && hand.on_show("reply"));
     assert_eq!(hand.has_the_keyboard(), None);
     assert_eq!(hand.typed_in("reply"), "Well played");
+
+    // Once the talk after the hand has ended, Dorn leaves with his 198 chips.
+    while hand.table().view().members.contains_key(&Seat::D) {
+        hand.until_due();
+    }
+    hand.says_all(&["left after hand 1", "LEFT"]);
+    let chips = ["198", "206", "200"].map(|chips| hand.times(chips));
+    assert_eq!(chips, [3, 2, 2]);
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
 
 /// Issue #87: "Top up to exactly 200 when below it. [...] Each addition counts as cost and leaves

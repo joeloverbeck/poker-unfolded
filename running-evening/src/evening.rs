@@ -60,6 +60,9 @@ pub struct RunningEvening {
     came_after: BTreeMap<Seat, usize>,
     /// What each member said last about the time after the hand being played.
     meant: BTreeMap<Seat, Afterwards>,
+    /// Members whose departure after the hand on show is visible, and who still sit at the table
+    /// until the talk after the hand ends or the owner deals.
+    going: BTreeSet<Seat>,
     /// The line of an answer that was taken, until it comes on show.
     coming: Option<Coming>,
     /// Everything that has been said this evening, in the order it was heard.
@@ -94,13 +97,15 @@ struct Told {
     lines: usize,
 }
 
-/// A line that waits to be shown, and what its speaker was asked. Together with an action, a buy-in
-/// or going home it comes on show as that does, and otherwise by itself.
+/// A line that waits to be shown, and what its speaker was asked. Together with an action or a
+/// buy-in it comes on show as that does, and otherwise by itself.
 struct Coming {
     by: Seat,
     asks: Asks,
     /// Whether it answers somebody, who had spoken to them.
     answers: bool,
+    /// Whether it comes on show together with a public event of the game.
+    with_event: bool,
     line: Line,
 }
 
@@ -165,6 +170,7 @@ impl RunningEvening {
             heard: BTreeMap::new(),
             came_after: BTreeMap::new(),
             meant: BTreeMap::new(),
+            going: BTreeSet::new(),
             coming: None,
             said: Vec::new(),
             said_before: 0,
@@ -227,13 +233,17 @@ impl RunningEvening {
             }
             _ => {}
         }
-        // After the hand the owner can go on whatever is said. Only the hand that they have asked
-        // for waits for a line that came since.
+        // After the hand the owner can go on whatever is said, unless nobody else stays for
+        // another hand or the owner has asked for the next hand already.
         let after_the_hand = self.view.settlement.is_some() && self.next_view().is_none();
-        if self.unread.is_some() && (!after_the_hand || self.dealing.is_some()) {
+        let nobody_stays = after_the_hand && self.nobody_else_stays();
+        if self.unread.is_some() && (!after_the_hand || self.dealing.is_some() || nobody_stays) {
             return WaitsFor::Reading;
         }
-        if let Some(seat) = self.looks_for_words().filter(|_| !after_the_hand) {
+        if let Some(seat) = self
+            .looks_for_words()
+            .filter(|_| !after_the_hand || nobody_stays)
+        {
             return WaitsFor::Words(seat);
         }
         if self.coming.is_none() && !self.everybody_is_there() {
@@ -257,10 +267,10 @@ impl RunningEvening {
             }
             // What the owner can press now was not there a moment ago, so it is not there yet: a
             // press that was meant for what stood in its place finds nothing.
-            _ if !self.stood || self.meant_next().is_some() => WaitsFor::Time,
+            _ if !self.stood || self.has_unannounced_meant() || nobody_stays => WaitsFor::Time,
             None if self.view.members[&self.you].stack == 0 => WaitsFor::YourBuyIn,
             // No hand starts without somebody who has to be woken.
-            _ => match self.sessions.not_awake().first() {
+            _ => match self.not_awake_staying().first() {
                 Some(&seat) => WaitsFor::Answer(seat, self.state(seat)),
                 None => WaitsFor::Deal,
             },
@@ -351,7 +361,7 @@ impl RunningEvening {
             self.stood = true;
         }
         if had_its_time && self.unread.is_none() {
-            if let Some(coming) = self.coming.take_if(|it| it.asks == Asks::Speak) {
+            if let Some(coming) = self.coming.take_if(|it| !it.with_event) {
                 self.hear(coming);
             } else if self.looks_for_words().is_none()
                 && self.everybody_is_there()
@@ -363,8 +373,9 @@ impl RunningEvening {
         if self.unread.is_some() {
             return;
         }
-        if self.leaving || self.looks_for_words().is_none() {
-            self.go_on_after_the_hand();
+        self.go_on_after_the_hand();
+        if self.is_over() {
+            return;
         }
         if self.open.is_none()
             && let Some((seat, asks)) = self.to_ask()
@@ -386,16 +397,20 @@ impl RunningEvening {
             return open.then_some(self.now);
         }
         let next_event = self.next_view().is_some() && self.everybody_is_there();
-        let words_alone = matches!(&self.coming, Some(coming) if coming.asks == Asks::Speak);
+        let words_alone = matches!(&self.coming, Some(coming) if !coming.with_event);
         let goes_on = words_alone || next_event && self.looks_for_words().is_none();
         // The last event of a hand has something to follow too: what the owner can do then.
         let stands = !next_event && self.view.settlement.is_some() && !self.stood;
         let follows = !self.held && (goes_on && self.unread.is_none() || stands);
         let follows = follows.then(|| self.shown_at.unwrap_or(self.now) + stays(&self.view));
+        let after_hand = self.stood
+            && self.view.settlement.is_some()
+            && self.unread.is_none()
+            && self.has_after_hand_work();
         let to_ask = self.open.is_none() && self.to_ask().is_some();
         let to_ask = to_ask || arrivals.is_some_and(|it| !it.here().is_empty());
         let to_ask = to_ask || !self.sessions.here().is_empty();
-        let to_ask = to_ask && !self.held;
+        let to_ask = (to_ask || after_hand) && !self.held;
         let ask = (to_ask || to_tell).then_some(self.now);
         let doze = self.open.as_ref();
         let doze = doze.and_then(|open| open.dozes_off(self.now));
@@ -459,7 +474,7 @@ impl RunningEvening {
     /// Whoever only looks for something to say never dozes off over that, unless their session has
     /// ended.
     pub fn dozing(&self, seat: Seat) -> Option<Dozing> {
-        if self.is_over() {
+        if self.is_over() || self.is_going_home(seat) {
             return None;
         }
         if !self.sessions.is_awake(seat) {
@@ -513,6 +528,8 @@ impl RunningEvening {
             choice: BetweenHands::Leave,
         });
         left.expect("anybody can leave between hands");
+        self.meant.remove(&seat);
+        self.going.remove(&seat);
         if self.asks(seat) {
             self.withdraw();
         }
@@ -552,6 +569,18 @@ impl RunningEvening {
         }
         // Whoever has gone home need not be woken, even if that has not come on show yet.
         if self.evening.view(seat).is_none() {
+            return;
+        }
+        if self.is_going_home(seat) {
+            if let News::Ended { session } = news
+                && session == self.sessions.number(seat)
+            {
+                self.sessions.hear(seat, news, &mut self.withdrawn);
+                if self.asks(seat) {
+                    self.withdraw();
+                }
+                self.floor.asked(seat);
+            }
             return;
         }
         match self.sessions.hear(seat, news, &mut self.withdrawn) {
@@ -636,8 +665,9 @@ impl RunningEvening {
     /// The owner says something, and everybody hears it. `read` is the line that was on show when
     /// they began to write, which they have read by now. Any other stays unread.
     ///
-    /// One member may answer: whoever the words name, else whoever said the line on show, else
-    /// whoever has been silent longest and has not dozed off.
+    /// Whoever is called out by name may answer first, else whoever is named, in the order of their
+    /// names. Without a name it is whoever said the line on show, else whoever has been silent
+    /// longest and has not dozed off.
     pub fn say(&mut self, words: &str, read: Option<u32>) -> Result<(), Unsayable> {
         talk::may_be_said(words)?;
         let others = || self.others().map(|(seat, member)| (seat, &member.name[..]));
@@ -651,19 +681,24 @@ impl RunningEvening {
                 .filter(|seat| self.dozing(*seat).is_none())
                 .min_by_key(|seat| last_said(*seat))
         };
-        let answers = named.or(on_show).or_else(silent);
+        let to = To::for_seats(&named);
+        let answers = if !named.is_empty() {
+            named
+        } else {
+            on_show.or_else(silent).into_iter().collect()
+        };
         self.is_said(Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
             by: self.you,
-            to: named.map_or(To::Table, To::Member),
+            to,
             words: words.to_owned(),
             expression: None,
         });
-        if let Some(seat) = answers {
+        if !answers.is_empty() {
             let goes_on = self.open.is_some() || self.coming.is_some();
             let goes_on = goes_on || self.speaks_next().is_some();
-            self.floor.owner_said(seat, goes_on);
+            self.floor.owner_said(&answers, goes_on);
         }
         if let Some(line) = read {
             self.read(line);
@@ -731,6 +766,17 @@ impl RunningEvening {
         if !self.is_over() && !self.between_hands() {
             return Err(Refusal::HandBeingPlayed);
         }
+        if choice == BetweenHands::Leave && after_hand == self.view.moment.hand {
+            self.let_going_leave(true);
+            if self.evening.is_over() {
+                self.note_the_end();
+                return Ok(self
+                    .evening
+                    .account(self.you)
+                    .and_then(|it| it.taken_away)
+                    .unwrap_or(0));
+            }
+        }
         let chips = self.choose_for(SubmissionBetweenHands {
             after_hand,
             seat: self.you,
@@ -744,23 +790,35 @@ impl RunningEvening {
 
     /// Starts the hand after the one with this number, with a deck shuffled from `seed`: at once
     /// if the evening waits for nothing else, and otherwise by itself as soon as it does. Says
-    /// whether it was taken, which it is not while the owner has no chips. Whoever deals has read
-    /// the line on show, and nobody looks for something to say any more.
+    /// whether it was taken, which it is not while the owner has no chips or nobody else stays.
+    /// Whoever deals has read the line on show, nobody looks for something to say any more, and
+    /// whoever is going home leaves at once.
     pub fn deal(&mut self, after_hand: u32, seed: Seed) -> bool {
         let on_show = after_hand == self.view.moment.hand && self.between_hands();
-        if self.is_over() || !on_show || self.view.members[&self.you].stack == 0 {
+        if self.is_over()
+            || !on_show
+            || self.view.members[&self.you].stack == 0
+            || self.nobody_else_stays()
+        {
             return false;
         }
         // What somebody has just found to say is not on show yet. It is heard, and play goes on.
         // What comes with a buy-in is shown together with it.
-        if let Some(line) = self.coming.take_if(|it| it.asks == Asks::Speak) {
+        if let Some(line) = self.coming.take_if(|it| !it.with_event) {
             self.hear(line);
         }
         self.unread = None;
         self.nobody_looks_for_words();
-        match self.waits_for() {
-            WaitsFor::Deal => self.start_the_next_hand(seed),
-            _ => self.dealing = Some(seed),
+        let ready = self.ready_to_deal();
+        self.let_going_leave(true);
+        if self.evening.is_over() {
+            self.note_the_end();
+            return true;
+        }
+        if ready {
+            self.start_the_next_hand(seed);
+        } else {
+            self.dealing = Some(seed);
         }
         true
     }
@@ -861,6 +919,16 @@ impl RunningEvening {
 
     /// The owner leaves with their whole stack, which ends the evening.
     fn leave(&mut self) {
+        if !self.leaving && self.between_hands() {
+            if let Some(line) = self.coming.take_if(|it| !it.with_event) {
+                self.hear(line);
+            }
+            self.let_going_leave(true);
+            if self.evening.is_over() {
+                self.unread = None;
+                return;
+            }
+        }
         let left = self.choose_for(SubmissionBetweenHands {
             after_hand: self.view.moment.hand,
             seat: self.you,
@@ -1000,18 +1068,28 @@ impl RunningEvening {
             by,
             asks,
             answers,
+            with_event: _,
             line,
         } = coming;
+        if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
+            self.announce_going(by);
+        }
         let number = self.said.len() as u32 + 1;
-        let spoken_to = match line.to {
-            To::Member(seat) if seat != self.you => Some(seat),
-            _ => None,
+        let spoken_to: Vec<Seat> = match &line.to {
+            To::Table => Vec::new(),
+            To::Member(seat) if *seat != self.you => vec![*seat],
+            To::Member(_) => Vec::new(),
+            To::Members(seats) => seats
+                .iter()
+                .copied()
+                .filter(|seat| *seat != self.you)
+                .collect(),
         };
         match asks {
-            Asks::Decide(_) => self.floor.begins(spoken_to),
+            Asks::Decide(_) => self.floor.begins(&spoken_to),
             // What somebody says as they arrive answers nobody, unless they were spoken to.
-            Asks::Speak if self.is_arriving() && !answers => self.floor.begins(spoken_to),
-            _ => self.floor.follows(spoken_to),
+            Asks::Speak if self.is_arriving() && !answers => self.floor.begins(&spoken_to),
+            _ => self.floor.follows(&spoken_to),
         }
         self.is_said(Said {
             number,
@@ -1053,29 +1131,67 @@ impl RunningEvening {
     // ---- After the hand ----
 
     /// What was settled during the hand comes about once its end has had its time: the owner
-    /// leaves, or one member does what they said, or the hand starts that the owner asked for.
-    /// It comes on show at once, and the next follows when it has had its own time.
+    /// leaves, or members show that they are going home, or one tops up, or whoever is going home
+    /// leaves once the talk has ended, or the hand starts that the owner asked for.
     fn go_on_after_the_hand(&mut self) {
         if !self.stood || self.view.settlement.is_none() {
             return;
         }
         if self.leaving {
             self.leave();
-        } else if let Some(meant) = self.meant_next() {
+            self.shown_at = Some(self.now);
+            return;
+        }
+        for seat in self.meant_leave_ready() {
+            if !self.sessions.is_awake(seat) {
+                self.leave_seat(seat);
+                self.shown_at = Some(self.now);
+                return;
+            }
+            self.announce_going(seat);
+        }
+        if let Some(meant) = self.meant_top_up_next() {
             let done = self.choose_for(meant);
             done.expect("the game has just said that it takes this");
-            if meant.choice == BetweenHands::Leave {
-                self.nobody_wakes(meant.seat);
-            }
             self.show_next();
-        } else if self.waits_for() == WaitsFor::Deal
+            self.shown_at = Some(self.now);
+            return;
+        }
+        if let Some(seat) = self.going_asleep() {
+            self.leave_seat(seat);
+            self.shown_at = Some(self.now);
+            return;
+        }
+        if self.talk_after_hand_has_ended() && !self.going.is_empty() {
+            if self.dealing.is_some() {
+                let ready = self.ready_to_deal();
+                self.let_going_leave(false);
+                if !self.is_over()
+                    && ready
+                    && let Some(seed) = self.dealing.take()
+                {
+                    self.start_the_next_hand(seed);
+                }
+            } else if let Some(seat) = self.next_going() {
+                self.leave_seat(seat);
+            }
+            self.shown_at = Some(self.now);
+            return;
+        }
+        if self.waits_for() == WaitsFor::Deal
             && let Some(seed) = self.dealing.take()
         {
             self.start_the_next_hand(seed);
-        } else {
-            return;
+            self.shown_at = Some(self.now);
         }
-        self.shown_at = Some(self.now);
+    }
+
+    fn has_after_hand_work(&self) -> bool {
+        self.leaving
+            || self.has_unannounced_meant()
+            || self.going_asleep().is_some()
+            || (self.talk_after_hand_has_ended() && !self.going.is_empty())
+            || (self.waits_for() == WaitsFor::Deal && self.dealing.is_some())
     }
 
     fn start_the_next_hand(&mut self, seed: Seed) {
@@ -1091,7 +1207,113 @@ impl RunningEvening {
         self.note_the_hand();
         self.dealing = None;
         self.meant.clear();
+        self.going.clear();
         self.floor.closes();
+    }
+
+    /// Whether this member is going home after the hand on show.
+    fn is_going_home(&self, seat: Seat) -> bool {
+        self.going.contains(&seat)
+            || (self.view.settlement.is_some() && self.meant.get(&seat) == Some(&Afterwards::Leave))
+    }
+
+    /// Whether every other member still at the table is going home after this hand, so no next
+    /// hand can follow.
+    fn nobody_else_stays(&self) -> bool {
+        let mut others = self.others().peekable();
+        self.view.settlement.is_some()
+            && others.peek().is_some()
+            && others.all(|(seat, _)| self.going.contains(&seat))
+    }
+
+    /// Everybody staying who sleeps or is being woken.
+    fn not_awake_staying(&self) -> Vec<Seat> {
+        self.sessions
+            .not_awake()
+            .into_iter()
+            .filter(|seat| !self.is_going_home(*seat))
+            .collect()
+    }
+
+    /// Marks this member as visibly going home after the hand on show, while they stay seated for
+    /// goodbyes in their current session.
+    fn announce_going(&mut self, seat: Seat) {
+        self.meant.remove(&seat);
+        self.going.insert(seat);
+    }
+
+    /// Submits this member's departure to the game and puts it on show.
+    fn leave_seat(&mut self, seat: Seat) {
+        self.going.remove(&seat);
+        self.meant.remove(&seat);
+        let left = self.choose_for(SubmissionBetweenHands {
+            after_hand: self.view.moment.hand,
+            seat,
+            choice: BetweenHands::Leave,
+        });
+        left.expect("anybody can leave between hands");
+        self.nobody_wakes(seat);
+        self.show_next();
+    }
+
+    /// Lets every member who is going home leave now, clockwise after the owner. With
+    /// `include_meant`, anyone whose `Afterwards::Leave` was not yet shown leaves too.
+    fn let_going_leave(&mut self, include_meant: bool) {
+        let seats: Vec<Seat> = self
+            .members_after_you()
+            .map(|(seat, _)| seat)
+            .filter(|seat| {
+                self.going.contains(seat)
+                    || (include_meant && self.meant.get(seat) == Some(&Afterwards::Leave))
+            })
+            .collect();
+        for seat in seats {
+            if self.evening.is_over() {
+                break;
+            }
+            self.leave_seat(seat);
+        }
+    }
+
+    /// The first member clockwise after the owner who is going home.
+    fn next_going(&self) -> Option<Seat> {
+        self.members_after_you()
+            .map(|(seat, _)| seat)
+            .find(|seat| self.going.contains(seat))
+    }
+
+    /// The first member clockwise after the owner who is going home and has no live session left.
+    fn going_asleep(&self) -> Option<Seat> {
+        self.members_after_you().map(|(seat, _)| seat).find(|seat| {
+            self.going.contains(seat)
+                && !self.sessions.is_awake(*seat)
+                && self.coming.as_ref().is_none_or(|it| it.by != *seat)
+        })
+    }
+
+    /// Whether the talk after the hand has ended (or the owner has asked for the next hand) and
+    /// nothing else stands before going-home departures.
+    fn talk_after_hand_has_ended(&self) -> bool {
+        self.stood
+            && self.view.settlement.is_some()
+            && self.next_view().is_none()
+            && self.unread.is_none()
+            && self.coming.is_none()
+            && self.open.is_none()
+            && !self.has_unannounced_meant()
+            && self.at_zero_to_ask().is_none()
+            && (self.dealing.is_some() || self.speaks_next().is_none())
+    }
+
+    /// Whether nothing other than going-home members stands before dealing the next hand.
+    fn ready_to_deal(&self) -> bool {
+        self.stood
+            && self.next_view().is_none()
+            && self.coming.is_none()
+            && self.open.is_none()
+            && self.meant_top_up_next().is_none()
+            && self.at_zero_to_ask().is_none()
+            && self.not_awake_staying().is_empty()
     }
 
     /// Who gets their chance to speak after the hand on show: whoever won or lost the most in it,
@@ -1106,22 +1328,50 @@ impl RunningEvening {
         order
     }
 
-    /// What the first member clockwise after the owner said they would do and still has to do,
+    /// What the first member clockwise after the owner said they would top up and still has to,
     /// once the hand is settled. Whoever said to top up does so only where the game lets them.
-    fn meant_next(&self) -> Option<SubmissionBetweenHands> {
+    fn meant_top_up_next(&self) -> Option<SubmissionBetweenHands> {
         self.members_after_you().find_map(|(seat, _)| {
+            if self.meant.get(&seat) != Some(&Afterwards::TopUp) {
+                return None;
+            }
             let meant = SubmissionBetweenHands {
                 after_hand: self.view.moment.hand,
                 seat,
-                choice: match self.meant.get(&seat)? {
-                    Afterwards::Leave => BetweenHands::Leave,
-                    Afterwards::TopUp => BetweenHands::TopUp,
-                    Afterwards::Stay => return None,
-                },
+                choice: BetweenHands::TopUp,
             };
             let open = self.evening.check_between_hands(meant).is_ok();
             open.then_some(meant)
         })
+    }
+
+    /// Members clockwise after the owner who said they leave and are ready to be shown as going
+    /// home (not waiting on a line of theirs to come on show).
+    fn meant_leave_ready(&self) -> Vec<Seat> {
+        self.members_after_you()
+            .map(|(seat, _)| seat)
+            .filter(|seat| {
+                self.meant.get(seat) == Some(&Afterwards::Leave)
+                    && self.coming.as_ref().is_none_or(|it| it.by != *seat)
+            })
+            .collect()
+    }
+
+    /// Whether anything settled during the hand has still to come on show before play goes on.
+    fn has_unannounced_meant(&self) -> bool {
+        self.meant_top_up_next().is_some() || !self.meant_leave_ready().is_empty()
+    }
+
+    /// The first member clockwise after the owner who has no chips left and has not already said
+    /// they are going home.
+    fn at_zero_to_ask(&self) -> Option<Seat> {
+        self.members_after_you()
+            .find(|(seat, stack)| {
+                *stack == 0
+                    && !self.going.contains(seat)
+                    && self.meant.get(seat) != Some(&Afterwards::Leave)
+            })
+            .map(|(seat, _)| seat)
     }
 
     /// Everybody else at the table once the hand is settled, clockwise after the owner, with their
@@ -1175,6 +1425,9 @@ impl RunningEvening {
 
     /// What somebody at the table does after the hand on show.
     fn doing(&self, seat: Seat) -> Doing {
+        if self.going.contains(&seat) {
+            return Doing::GoingHome;
+        }
         if self.view.settlement.is_some() && self.view.members[&seat].stack == 0 {
             let asked = self.asks(seat) || !self.sessions.is_awake(seat);
             return Doing::AtZero(asked.then(|| self.state(seat)));
@@ -1284,12 +1537,11 @@ impl RunningEvening {
                 let after_hand = self.view.moment.hand;
                 // What was settled during the hand comes first. If the owner leaves, no hand
                 // follows.
-                if self.leaving || self.meant_next().is_some() {
+                if self.leaving || self.has_unannounced_meant() {
                     return None;
                 }
-                let at_zero = self.members_after_you().find(|(_, stack)| *stack == 0);
-                match at_zero {
-                    Some((seat, _)) => Some((seat, Asks::BuyInOrLeave { after_hand })),
+                match self.at_zero_to_ask() {
+                    Some(seat) => Some((seat, Asks::BuyInOrLeave { after_hand })),
                     // Nobody begins to look for words once the next hand is on its way.
                     None if self.dealing.is_some() => None,
                     None => to_speak(),
@@ -1347,6 +1599,7 @@ impl RunningEvening {
                 since: self.public[told.events..].to_vec(),
                 said: self.said[told.lines..].to_vec(),
                 awaited,
+                going_home: self.going.clone(),
                 introductions: match asks {
                     Asks::TakeSeat => self.introductions.clone(),
                     _ if is_fresh => self.introductions.clone(),
@@ -1446,6 +1699,14 @@ impl RunningEvening {
                     .submit(submission)
                     .map(|_| Some(Concealed::Played(submission)))
             }
+            (Asks::BuyInOrLeave { after_hand }, Reply::BetweenHands(BetweenHands::Leave)) => {
+                let submission = SubmissionBetweenHands {
+                    after_hand,
+                    seat,
+                    choice: BetweenHands::Leave,
+                };
+                self.evening.check_between_hands(submission).map(|_| None)
+            }
             (Asks::BuyInOrLeave { after_hand }, Reply::BetweenHands(choice)) => {
                 let submission = SubmissionBetweenHands {
                     after_hand,
@@ -1467,24 +1728,38 @@ impl RunningEvening {
                 self.open = None;
                 let took = self.notes.answered(answer, self.now);
                 self.notes.is_awake(seat);
+                let deferred_leave = matches!(
+                    (asks, &answer.reply),
+                    (
+                        Asks::BuyInOrLeave { .. },
+                        Reply::BetweenHands(BetweenHands::Leave)
+                    )
+                );
                 match done {
-                    None if answer.line.is_none() => {
+                    None if !deferred_leave && answer.line.is_none() => {
                         self.notes.seen(Seen::SaidNothing { seat, took });
                     }
                     _ => self.notes.comes_on_show(seat, took),
                 }
+                let with_event = done.is_some();
                 if let Some(done) = done {
                     self.notes.concealed(done);
+                }
+                if deferred_leave {
+                    self.meant.insert(seat, Afterwards::Leave);
                 }
                 let line = answer.line.clone();
                 self.coming = line.map(|line| Coming {
                     by: seat,
                     asks,
                     answers,
+                    with_event,
                     line,
                 });
-                // Between hands the reply itself says what they do.
+                // Between hands the reply itself says what they do. Once a member is visibly
+                // going home, they stay going home.
                 if let (Asks::Decide(_) | Asks::Speak, Some(afterwards)) = (asks, answer.afterwards)
+                    && !self.going.contains(&seat)
                 {
                     self.meant.insert(seat, afterwards);
                 }
@@ -1509,9 +1784,21 @@ fn may_say(
 ) -> Result<(), Unsayable> {
     talk::may_be_said(&line.words)?;
     let hears = |seat| view.members.contains_key(&seat) && sat_down.contains_key(&seat);
-    match line.to {
-        To::Member(listener) if listener == speaker || !hears(listener) => Err(Unsayable::ToNobody),
-        _ => Ok(()),
+    match &line.to {
+        To::Table => Ok(()),
+        To::Member(listener) if *listener == speaker || !hears(*listener) => {
+            Err(Unsayable::ToNobody)
+        }
+        To::Member(_) => Ok(()),
+        To::Members(listeners)
+            if listeners.is_empty()
+                || listeners
+                    .iter()
+                    .any(|listener| *listener == speaker || !hears(*listener)) =>
+        {
+            Err(Unsayable::ToNobody)
+        }
+        To::Members(_) => Ok(()),
     }
 }
 

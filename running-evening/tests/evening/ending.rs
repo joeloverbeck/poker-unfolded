@@ -142,20 +142,18 @@ fn everyone_stands_as_the_events_on_show_say() {
         rows.collect::<Vec<_>>()
     };
     to_the_end(&mut evening, &mut seats, &mut now, calls);
+    // D's row says at once that they are going home, and they stay until the talk ends or Deal.
     let expected = [
         (Seat::A, 198, Some(-2), -2, 200, Doing::Staying),
         (Seat::B, 206, Some(6), 6, 200, Doing::Staying),
         (Seat::C, 200, Some(-2), -2, 202, Doing::ToppedUp(2)),
-        (
-            Seat::D,
-            198,
-            Some(-2),
-            -2,
-            200,
-            Doing::Left { after_hand: 1 },
-        ),
+        (Seat::D, 198, Some(-2), -2, 200, Doing::GoingHome),
     ];
     assert_eq!(rows(&evening), expected);
+    let_them_talk(&mut evening, &mut seats, &mut now);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.standings()[&Seat::D].doing == Doing::Left { after_hand: 1 }
+    });
 
     // D has no part in the next hand, and what they took away stays theirs.
     assert!(evening.deal(1, Seed::recorded(1)));
@@ -446,6 +444,12 @@ fn whoever_goes_home_is_told_of_once() {
     let mut now = seconds(0.0);
     to_the_end(&mut evening, &mut seats, &mut now, calls);
     until_you(&mut evening, &mut seats, &mut now);
+    // C still sits at the table while the talk after the hand runs.
+    assert_eq!(seats.gone_home, []);
+    let_them_talk(&mut evening, &mut seats, &mut now);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::C)
+    });
     assert_eq!(seats.gone_home, [Seat::C]);
     evening.end();
     for _ in 0..2 {

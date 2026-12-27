@@ -277,6 +277,9 @@ fn the_table(question: &Question) -> String {
         if question.awaited.contains(&seat) && seat != view.seat {
             how.push("has not taken their seat yet, and hears nothing".to_owned());
         }
+        if question.going_home.contains(&seat) {
+            how.push("going home".to_owned());
+        }
         let _ = writeln!(text, "{who}: {}", how.join(", "));
     }
     if let Some(cards) = &view.private_cards {
@@ -339,10 +342,10 @@ fn asks(question: &Question) -> String {
             );
         }
         Asks::Speak => {
-            let spoken_to = question.said.last();
-            let to_you = spoken_to.is_some_and(|it| {
-                it.to == running_evening::To::Member(view.seat) && it.by != view.seat
-            });
+            let to_you = question
+                .said
+                .iter()
+                .any(|it| it.to.includes(view.seat) && it.by != view.seat);
             text += match to_you {
                 true => "You have been spoken to, and can answer if you like.",
                 false => "You can say something if you like.",

@@ -383,9 +383,9 @@ impl Talk {
             _ => (Kind::Paying, To::Table),
         };
         let (words, expression) = self.next(question.seat, kind)?;
-        let name = match to {
-            To::Member(seat) => &members[&seat].name[..],
-            To::Table => "",
+        let name = match &to {
+            To::Member(seat) => &members[seat].name[..],
+            To::Table | To::Members(_) => "",
         };
         Some(Line {
             to,
@@ -412,9 +412,9 @@ impl Talk {
 /// Whether somebody else said this to the member who is asked. What the owner says to nobody in
 /// particular is for whoever is asked to speak then.
 fn is_for(question: &Question, said: &Said) -> bool {
-    match said.to {
-        To::Member(seat) => seat == question.seat,
+    match &said.to {
         To::Table => said.by == OWNER && question.asks == Asks::Speak,
+        to => to.includes(question.seat),
     }
 }
 
