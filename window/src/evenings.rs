@@ -1,6 +1,7 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
 //! before the first hand is in `in_the_hall`, what happens between the hands in `at_the_sheet`,
-//! what is said in `talking`, and which pictures of the members are on show in `faces`.
+//! what is said in `talking`, which pictures of the members are on show in `faces`, and who dozes
+//! off and is woken in `waking`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -19,6 +20,7 @@ mod at_the_sheet;
 mod faces;
 mod in_the_hall;
 mod talking;
+mod waking;
 
 const SECOND: Duration = Duration::from_secs(1);
 

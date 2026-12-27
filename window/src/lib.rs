@@ -290,8 +290,8 @@ impl Pressing {
         self.turned.is_some_and(|at| now < at + JUST_NOW)
     }
 
-    /// Whether this same press has just called somebody again. Whoever is refused at once has the
-    /// button back in its place at once.
+    /// Whether this same press has just called somebody again or tried to wake them. Whoever is
+    /// refused at once has the button back in its place at once.
     fn just_called(&self, press: Press, now: Duration) -> bool {
         self.called
             .is_some_and(|(it, at)| it == press && now < at + JUST_NOW)
@@ -341,6 +341,7 @@ fn pressed(
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
+                    Press::Wake(_) => !pressing.just_called(*it, now),
                     _ => true,
                 });
                 pressing.down.insert(*pointer, pressed);
@@ -358,7 +359,7 @@ fn pressed(
                             }
                             Press::Next(_) => {}
                             press => {
-                                if matches!(press, Press::CallAgain(_)) {
+                                if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
                                 }
                                 table.press(press);

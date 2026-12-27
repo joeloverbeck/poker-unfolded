@@ -6,13 +6,14 @@
 //! drawn in gold.
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
-//! owner's cards, `choices` their decision, `between_hands` the sheet, and `talk` how a line was
-//! said and in which sentences, whom the talk waits for and why words were not said. The words that
-//! all of them build with are here.
+//! owner's cards, `choices` their decision, `between_hands` the sheet, `dozing` whoever has to be
+//! woken, and `talk` how a line was said and in which sentences, whom the talk waits for and why
+//! words were not said. The words that all of them build with are here.
 
 mod arriving;
 mod between_hands;
 mod choices;
+mod dozing;
 mod hand;
 mod happening;
 mod settled;
@@ -27,8 +28,8 @@ use staged_hand::YOU;
 
 pub use arriving::{
     ALREADY_ON, BEFORE_THE_FIRST_HAND, WHILE_THEY_COME, arrival, before_the_first_hand,
-    cannot_come, cannot_sit_down, cannot_tell_if_one_is_on, dozes_on_the_way_in, first_hand_waits,
-    length, not_kept, not_read, not_yet, sits, who_is_here,
+    cannot_come, cannot_sit_down, cannot_tell_if_one_is_on, dozes_before_the_first_hand,
+    dozes_on_the_way_in, first_hand_waits, length, not_kept, not_read, not_yet, sits, who_is_here,
 };
 pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
@@ -36,10 +37,11 @@ pub use between_hands::{
 pub use choices::{
     NO_AMOUNT, NOT_SHUFFLED, Said, all_in_for, choices, folded, judged, not_placed, why_closed,
 };
+pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
 pub use hand::{could_change, could_change_heading, hand_line, hand_name, source, your_hand};
 pub use happening::{
-    betting_is_over, closing_stacks, dozed_off, happened, play_waits, pot_sources, pots, situation,
-    stopped, this_hand, unmatched,
+    betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
+    unmatched,
 };
 pub use settled::{awarded, came_back, compared, every_chip, rank_mark, ranks};
 pub use talk::{line_waits, looks_for_words, manner, not_said, sentences};

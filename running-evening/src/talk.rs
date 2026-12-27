@@ -189,6 +189,14 @@ impl Floor {
         self.chances.retain(|it| *it != seat);
     }
 
+    /// This member can do nothing with the chance that they have just been given, and keeps it.
+    pub(crate) fn keeps(&mut self, seat: Seat, spoken_to: bool) {
+        match spoken_to {
+            true => self.spoken_to.insert(0, seat),
+            false => self.chances.insert(0, seat),
+        }
+    }
+
     /// Nobody says any more for now.
     pub(crate) fn closes(&mut self) {
         *self = Floor::default();

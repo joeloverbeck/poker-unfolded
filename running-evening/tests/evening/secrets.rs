@@ -1,31 +1,63 @@
 //! Nobody is told what they could not know.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use poker_unfolded::{Event, Seat, Seed, StagedDeal, View};
-use running_evening::{Face, Question, Said, WaitsFor};
+use running_evening::{Asks, Dozing, Face, News, Question, Said, TurnedAway, WaitsFor};
 
 use crate::support::{
     Plays, SEATS, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds,
     varies,
 };
 
-type Shown = (View, Vec<Said>, [Option<Face>; 4]);
+type Shown = (View, Vec<Said>, [Option<Face>; 4], [Option<Dozing>; 4]);
 
 /// Two hands, the first with these cards and the second the same for every caller. Everybody
 /// always talks, and the owner says something at each of their decisions. Gives what each member
-/// was asked, and what was on show with everything said by then and the face at each seat.
-fn played(deal: StagedDeal, plays: Plays) -> (Vec<Question>, Vec<Shown>) {
+/// was asked, and what was on show with everything said by then, the face at each seat and how it
+/// is with waking whoever sits there.
+///
+/// Where sessions `end`, each member's does over their first decision in each hand. The first
+/// attempt to wake them fails, and the second brings a fresh one.
+fn played(deal: StagedDeal, plays: Plays, end: bool) -> (Vec<Question>, Vec<Shown>) {
     let mut evening = dealt(deal);
     let mut seats = Scripted::new(4.0, plays);
     seats.says = everybody_always_talks;
+    let not_awake = TurnedAway {
+        why: "Nobody opens.".to_owned(),
+        remedy: "Try again.".to_owned(),
+    };
+    let first_fails = [News::TurnedAway(not_awake), News::Here];
+    let wakings = first_fails.map(|news| Some((1.0, news)));
+    seats.wakings = wakings.into_iter().cycle().take(20).collect();
     let (mut now, mut spoke, mut shown) = (seconds(0.0), None, Vec::new());
+    let mut ended = BTreeSet::new();
     for _ in 0..20_000 {
         evening.pass(now, &mut seats);
+        if let Some(last) = seats.asked.last().filter(|_| end)
+            && matches!(last.asks, Asks::Decide(_))
+            && ended.insert((last.seat, last.view.moment.hand))
+        {
+            let (seat, session) = (last.seat, last.session);
+            seats.ends(seat, session, now);
+            continue;
+        }
         let faces = SEATS.map(|seat| evening.face(seat));
-        let on_show = (evening.view().clone(), evening.said().to_vec(), faces);
+        let dozing = SEATS.map(|seat| evening.dozing(seat));
+        let on_show = (
+            evening.view().clone(),
+            evening.said().to_vec(),
+            faces,
+            dozing,
+        );
         if shown.last() != Some(&on_show) {
             shown.push(on_show);
         }
+        let wakes = SEATS.map(|seat| evening.wake(seat));
         let moment = evening.view().moment;
+        if wakes.contains(&true) {
+            continue;
+        }
         if let Some(line) = evening.unread().map(|it| it.number) {
             evening.read(line);
         } else if evening.looks_for_words().is_some() {
@@ -55,20 +87,26 @@ fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
 /// Issue #86: "The same scripted evening with different concealed cards and the same public play
 /// gives every other seat the same questions, and the owner the same picture, until a showdown
 /// reveals the difference." Nothing that is said gives it away either, before a hand is over or
-/// after it. Issue #96: nor does a face, because "nothing reads a hand to choose" one.
+/// after it. Issue #96: nor does a face, because "nothing reads a hand to choose" one. Issue #97:
+/// nor does it when members lose their sessions, "fresh ones included".
 #[test]
 fn concealed_cards_change_nothing_for_anybody_else() {
     // The board and everybody else's cards stay the same. These lie nowhere in the deal.
     let others = [cards(["Q♥", "4♥"]), cards(["T♣", "3♦"])];
-    let plays: [(&str, Plays); 2] = [("by folds", folds), ("varied", varies)];
+    let plays: [(&str, Plays, bool); 4] = [
+        ("by folds", folds, false),
+        ("varied", varies, false),
+        ("by folds, with fresh sessions", folds, true),
+        ("varied, with fresh sessions", varies, true),
+    ];
     let mut without_a_showdown = 0;
-    for (how, plays) in plays {
+    for (how, plays, end) in plays {
         for seat in SEATS {
             for pair in others {
                 let mut otherwise = diagnostic_deal();
                 otherwise.private_cards.insert(seat, pair);
-                let (asked, shown) = played(diagnostic_deal(), plays);
-                let (asked_otherwise, shown_otherwise) = played(otherwise, plays);
+                let (asked, shown) = played(diagnostic_deal(), plays, end);
+                let (asked_otherwise, shown_otherwise) = played(otherwise, plays, end);
 
                 let showdown = |view: &View| {
                     let events = view.history.iter();
@@ -86,8 +124,9 @@ fn concealed_cards_change_nothing_for_anybody_else() {
 
                 let told = |asked: &[Question]| -> Vec<Question> {
                     let asked = asked.iter().filter(|question| {
-                        let own_cards_differ =
-                            question.seat == seat && question.view.moment.hand == 1;
+                        let told_of_the_first =
+                            question.view.moment.hand == 1 || question.recalls.is_some();
+                        let own_cards_differ = question.seat == seat && told_of_the_first;
                         !own_cards_differ && comparable(&question.view)
                     });
                     asked.cloned().collect()
@@ -125,9 +164,11 @@ fn concealed_cards_change_nothing_for_anybody_else() {
 #[test]
 fn a_question_holds_only_its_members_cards() {
     let deal = diagnostic_deal();
-    let (asked, _) = played(diagnostic_deal(), varies);
-    for question in asked
+    let (to_the_end, _) = played(diagnostic_deal(), varies, false);
+    let (asked, _) = played(diagnostic_deal(), folds, true);
+    for question in to_the_end
         .iter()
+        .chain(&asked)
         .filter(|question| question.view.moment.hand == 1)
     {
         assert_eq!(question.view.seat, question.seat);
@@ -136,4 +177,20 @@ fn a_question_holds_only_its_members_cards() {
             Some(deal.private_cards[&question.seat])
         );
     }
+    let fresh = asked
+        .iter()
+        .filter_map(|it| Some((it, it.recalls.as_ref()?)));
+    let fresh: Vec<_> = fresh.collect();
+    for (question, recalls) in &fresh {
+        let mut own = BTreeMap::from([(1, deal.private_cards[&question.seat])]);
+        if question.view.moment.hand == 2 {
+            let cards = question.view.private_cards;
+            own.insert(2, cards.expect("they decide in the second hand"));
+        }
+        assert_eq!((&recalls.cards, question.asks), (&own, Asks::ComeBack));
+    }
+    // Everybody folds to the big blind, which is at B and then at C.
+    let decided = fresh.iter().map(|(question, _)| question.seat);
+    let decided: Vec<Seat> = decided.collect();
+    assert_eq!(decided, [Seat::C, Seat::D, Seat::D, Seat::B]);
 }

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
+use poker_unfolded::Seat;
 
 use crate::art::{self, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::named::Control;
@@ -35,6 +36,8 @@ pub enum LongText {
     Leaves,
     /// Why a member is unable to come, on their page in the hall.
     Absence,
+    /// Why this member could not be woken, at their place or in their row.
+    NotWoken(Seat),
 }
 
 impl LongText {
@@ -50,6 +53,7 @@ impl LongText {
             LongText::Introduction => 58.0,
             LongText::Leaves => 42.0,
             LongText::Absence => 44.0,
+            LongText::NotWoken(_) => 30.0,
         }
     }
 
@@ -63,6 +67,8 @@ impl LongText {
         match self {
             // Two lines show, so its scrollbar is hardly higher than that.
             LongText::Talk => 24.0,
+            // Three or four of them do.
+            LongText::NotWoken(_) => 32.0,
             _ => 64.0,
         }
     }
@@ -90,6 +96,7 @@ impl LongText {
             LongText::Introduction => ["introduction", "introduction scrollbar"],
             LongText::Leaves => ["what leaves", "what leaves scrollbar"],
             LongText::Absence => ["absence", "absence scrollbar"],
+            LongText::NotWoken(_) => ["not woken", "not woken scrollbar"],
         }
     }
 }

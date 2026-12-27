@@ -23,8 +23,8 @@ fn you_win_all(at_zero: Sends, means: Means) -> Played {
 /// Goes all-in, and at zero buys in again after four seconds.
 fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
-        Asks::TakeSeat | Asks::Decide(_) | Asks::Speak => SECOND,
         Asks::BuyInOrLeave { .. } => 4 * SECOND,
+        _ => SECOND,
     };
     vec![(takes, reply(question, most))]
 }
@@ -55,7 +55,7 @@ impl Played {
         }
     }
 
-    fn says_all(&mut self, all: &[&str]) {
+    pub fn says_all(&mut self, all: &[&str]) {
         let words = self.words();
         for one in all {
             assert!(
@@ -73,11 +73,11 @@ impl Played {
         }
     }
 
-    fn hand(&self) -> u32 {
+    pub fn hand(&self) -> u32 {
         self.table().live_view().moment.hand
     }
 
-    fn stack(&self, seat: Seat) -> u32 {
+    pub fn stack(&self, seat: Seat) -> u32 {
         self.table().live_view().members[&seat].stack
     }
 }
@@ -273,7 +273,7 @@ fn a_member_who_is_silent_at_zero_is_seen_to_doze_off() {
     while !hand.says("DOZED OFF") {
         hand.until_due();
     }
-    hand.says_all(&["no answer so far", "waits for Bram, Calla and Dorn."]);
+    hand.says_all(&["no answer for 2 minutes", "waits for Bram, Calla and Dorn."]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
     hand.later(3600 * SECOND);
     assert_eq!(hand.hand(), 1);

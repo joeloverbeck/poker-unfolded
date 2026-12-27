@@ -57,12 +57,21 @@ pub fn cannot_come(name: &str, absence: &Absence) -> String {
         Absence::TurnedAway(it) => {
             format!("{name} can\u{2019}t come. {} {}", it.why, it.remedy)
         }
+        Absence::SessionEnded => format!(
+            "{name} can\u{2019}t come. Their session ended before they had taken their seat. Call \
+             again, and a new one begins."
+        ),
     }
 }
 
 /// This member was asked to take their seat, and has fallen silent.
 pub fn dozes_on_the_way_in(name: &str) -> String {
-    format!("{name} has dozed off and hasn\u{2019}t answered yet. You can wait for them, or leave.")
+    format!("{name} has dozed off and hasn\u{2019}t answered yet. You can wake them, or leave.")
+}
+
+/// The same of somebody who sits at the table already.
+pub fn dozes_before_the_first_hand(name: &str) -> String {
+    format!("{name} has dozed off. You can wake them, or leave.")
 }
 
 /// What the first hand waits for, under "Sit down".

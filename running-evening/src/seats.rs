@@ -3,24 +3,29 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, View};
+use poker_unfolded::{Action, BetweenHands, Card, Event, Moment, Refusal, Seat, View};
 
 use crate::introduction::Introduction;
 use crate::talk::{Line, Said, Unsayable};
 
-/// What one member is asked. There is one open question at a time, but for the one to take a seat:
-/// everybody who is here gets that at once.
+/// What one member is asked. There is one open question at a time, but for those to take a seat or to
+/// come back to it: everybody who is here gets one at once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     /// Its number in the evening, counted from 1. An answer names it.
     pub number: u32,
     /// The member it is for.
     pub seat: Seat,
+    /// The session of theirs that it is for. The one that they came to the club with is the first,
+    /// and a fresh one gets the next number.
+    pub session: u32,
     pub asks: Asks,
     /// Everything this member may know now: their own cards, the public facts, and what they may
     /// answer with what it costs.
     pub view: View,
-    /// What happened in public since this member was last asked, or since the evening began.
+    /// What happened in public since this member was last asked, or since the evening began. Whoever
+    /// comes back to their seat is told what happened since they last answered, because the question
+    /// after that may never have reached them. A fresh session is told all of it first.
     pub since: Vec<Happened>,
     /// What has been said since then, by anybody. Nobody is told what was said before they came to
     /// the table.
@@ -28,9 +33,22 @@ pub struct Question {
     /// Whoever else has not taken their seat yet. Nobody can speak to them.
     /// The view has them all the same, with the chips that wait for them.
     pub awaited: BTreeSet<Seat>,
-    /// With the question to take a seat, what everybody at the table lets the others know about
-    /// themselves, this member too, in their exact words. With any other it is empty.
+    /// What everybody at the table lets the others know about themselves, this member too, in their
+    /// exact words. It comes with the first question that a session gets, and with any other it is
+    /// empty.
     pub introductions: BTreeMap<Seat, Introduction>,
+    /// What a fresh session has to know of itself, with the first question that it gets.
+    pub recalls: Option<Recalls>,
+}
+
+/// What only this member knows of the evening so far, for a fresh session of theirs. The rest is in
+/// the [`Question`]: the introductions, public play, and what they heard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recalls {
+    /// Their own private cards in each hand so far, by the number of the hand.
+    pub cards: BTreeMap<u32, [Card; 2]>,
+    /// What they said last that they mean to do after the hand on show.
+    pub afterwards: Option<Afterwards>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +56,9 @@ pub enum Asks {
     /// To take their seat, now that the owner has sat down. It is the first that anybody is asked,
     /// and the answer brings no line.
     TakeSeat,
+    /// To come back to it after they have been woken. That answer brings no line either. What they
+    /// had been asked before is asked again afterwards, if it still matters.
+    ComeBack,
     /// An action for this decision.
     Decide(Moment),
     /// Whether to buy in again or leave, after losing every chip in the hand with this number.
@@ -59,6 +80,8 @@ pub struct Answer {
     pub question: u32,
     /// The member who gives it.
     pub seat: Seat,
+    /// The session of theirs that it comes from.
+    pub session: u32,
     pub reply: Reply,
     /// What they say with it, if anything. It comes on show together with what they do.
     pub line: Option<Line>,
@@ -68,6 +91,7 @@ pub struct Answer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reply {
+    /// Takes the seat, or comes back to it.
     TakeSeat,
     Act(Action),
     BetweenHands(BetweenHands),
@@ -91,6 +115,8 @@ pub enum Afterwards {
 /// Why an answer does not count. It changed nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
+    /// It comes from a session whose place a fresh one has taken.
+    Replaced,
     /// The question it names is not open: it has its answer, was withdrawn or was never asked.
     NotOpen,
     /// The open question is for another member.
@@ -103,13 +129,34 @@ pub enum Refused {
     Unsayable(Unsayable),
 }
 
-/// Why somebody who was called cannot come, for the owner to read. Whoever plays the members knows
-/// it, and says it in plain words.
+/// Why somebody who was called cannot come, or cannot be woken, for the owner to read. Whoever plays
+/// the members knows it, and says it in plain words of their own. What a client's own window says is
+/// never among them, because that can hold the member's cards.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TurnedAway {
     pub why: String,
-    /// What the owner can do about it before they call again.
+    /// What the owner can do about it before they try again.
     pub remedy: String,
+}
+
+/// How a member who has dozed off is to be woken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wake {
+    /// The session that plays them goes on.
+    SameSession,
+    /// A fresh one takes its place, with this number.
+    FreshSession(u32),
+}
+
+/// What there is to hear of a member, apart from their answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    /// They have arrived, or are awake again. They can be asked.
+    Here,
+    /// The call, or the attempt to wake them, came to nothing.
+    TurnedAway(TurnedAway),
+    /// Their session with this number has ended.
+    Ended { session: u32 },
 }
 
 /// Whoever plays the members.
@@ -121,9 +168,19 @@ pub trait Seats {
     /// an earlier one any more.
     fn call(&mut self, seat: Seat, now: Duration);
 
-    /// Who has arrived by now, or been turned away, and was not told before, in the order it
-    /// happened. Somebody who has arrived can be asked.
-    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)>;
+    /// This member has dozed off and is to be woken so. It is one attempt, and nothing is heard of an
+    /// earlier one any more.
+    ///
+    /// A session keeps its place until the fresh one is here. From then on nothing that it answers
+    /// counts.
+    fn wake(&mut self, seat: Seat, how: Wake, now: Duration);
+
+    /// The attempt to wake this member no longer matters, because they have answered after all or
+    /// have left. Nothing is heard of it any more.
+    fn stop_waking(&mut self, seat: Seat);
+
+    /// What has happened by now to whom, and was not told before, in the order it happened.
+    fn news(&mut self, now: Duration) -> Vec<(Seat, News)>;
 
     /// A question has opened.
     fn ask(&mut self, question: &Question, now: Duration);
@@ -134,9 +191,10 @@ pub trait Seats {
     /// The answers that have come by now and were not handed over before, in the order they came.
     fn answers(&mut self, now: Duration) -> Vec<Answer>;
 
-    /// The answer did not count. While its question is open, another can follow.
+    /// The answer did not count, and only the session that gave it is told why. While its question
+    /// is open, another can follow.
     fn refuse(&mut self, answer: &Answer, why: Refused, now: Duration);
 
-    /// When the next answer or the next arrival comes, where that is known in advance.
+    /// When the next answer or the next news comes, where that is known in advance.
     fn next_answer(&self) -> Option<Duration>;
 }

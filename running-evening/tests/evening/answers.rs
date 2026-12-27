@@ -25,6 +25,7 @@ fn call(question: u32, seat: Seat) -> Answer {
     Answer {
         question,
         seat,
+        session: 1,
         reply: Reply::Act(Action::Call),
         line: None,
         afterwards: None,

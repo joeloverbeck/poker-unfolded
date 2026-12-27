@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, Event, Seat};
 use running_evening::{
-    Absence, Arrival, Asks, Expression, Hall, Line, Question, Refused, Reply, RunningEvening,
+    Absence, Arrival, Asks, Expression, Hall, Line, News, Question, Refused, Reply, RunningEvening,
     State, To, TurnedAway, Unsayable, WaitsFor,
 };
 
@@ -361,7 +361,8 @@ fn whoever_is_turned_away_at_their_seat_is_asked_afresh_when_they_come_back() {
     let (mut evening, mut now) = (sit_down(the_hall()), Duration::ZERO);
     evening.pass(now, &mut seats);
     let first = seats.asked[2].clone();
-    seats.news.push((seconds(5.0), Seat::D, Err(turned_away())));
+    let away = News::TurnedAway(turned_away());
+    seats.news.push((seconds(5.0), Seat::D, away));
     sit(&mut evening, &mut seats, &mut now, 5.1);
     assert_eq!(seats.withdrawn, [first.number]);
     seats

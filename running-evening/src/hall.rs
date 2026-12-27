@@ -6,10 +6,12 @@ use std::time::Duration;
 
 use poker_unfolded::{Evening, Seat, Seed};
 
-use crate::evening::{Open, PATIENCE, RunningEvening, State};
+use crate::evening::RunningEvening;
 use crate::introduction::Introduction;
-use crate::seats::{Answer, Asks, Question, Refused, Reply, Seats, TurnedAway};
+use crate::open::{Open, PATIENCE, State};
+use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway};
 use crate::talk::Expression;
+use crate::waking::Dozing;
 
 const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
@@ -33,6 +35,8 @@ pub enum Absence {
     /// They had not arrived two minutes after they were called. If they do arrive, they are here.
     NotInTime,
     TurnedAway(TurnedAway),
+    /// Their session ended before they had taken their seat.
+    SessionEnded,
 }
 
 /// The hall before the owner sits down.
@@ -78,7 +82,12 @@ impl Hall {
     /// Lets time pass up to `now`: calls whoever is to be called, and hears who has arrived. It
     /// asks nobody anything.
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
-        self.arrivals.pass(now, seats);
+        self.arrivals.call(now, seats);
+        for (seat, news) in seats.news(now) {
+            // Nobody has been asked anything yet, so no question is withdrawn.
+            self.arrivals.hear(seat, news);
+        }
+        self.arrivals.give_up();
     }
 
     /// When [`Self::pass`] has something to do without anything else happening before.
@@ -180,9 +189,29 @@ impl Arrivals {
         }
     }
 
-    /// Calls whoever is to be called, and hears who has come. Gives the questions that no longer
-    /// matter, because whoever was asked has been turned away.
-    pub(crate) fn pass(&mut self, now: Duration, seats: &mut dyn Seats) -> Vec<u32> {
+    /// Why this member has dozed off over the question to take their seat, if they have.
+    pub(crate) fn dozing(&self, seat: Seat) -> Option<Dozing> {
+        match self.members.get(&seat)? {
+            Stage::Asked(open) => open.dozing(self.now),
+            _ => None,
+        }
+    }
+
+    /// Has a member who has dozed off over the question to take their seat called once more. Gives
+    /// that question, which no longer matters: they are asked afresh once they are here.
+    pub(crate) fn wake(&mut self, seat: Seat) -> Option<u32> {
+        let stage = self.members.get_mut(&seat)?;
+        let Stage::Asked(open) = stage else {
+            return None;
+        };
+        open.dozing(self.now)?;
+        let question = open.question.number;
+        *stage = Stage::ToBeCalled;
+        Some(question)
+    }
+
+    /// Lets time pass up to `now`, and calls whoever is to be called.
+    pub(crate) fn call(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
         for (&seat, stage) in &mut self.members {
             if matches!(stage, Stage::ToBeCalled) {
@@ -192,22 +221,32 @@ impl Arrivals {
                 };
             }
         }
-        let mut withdrawn = Vec::new();
-        for (seat, news) in seats.arrivals(self.now) {
-            let Some(stage) = self.members.get_mut(&seat) else {
-                continue;
-            };
-            match (news, &stage) {
-                (Ok(()), Stage::OnTheWay { .. } | Stage::Unable(_)) => *stage = Stage::Here,
-                (Ok(()), _) | (Err(_), Stage::Seated) => {}
-                (Err(why), _) => {
-                    if let Stage::Asked(open) = stage {
-                        withdrawn.push(open.question.number);
-                    }
-                    *stage = Stage::Unable(Absence::TurnedAway(why));
-                }
+    }
+
+    /// Hears what has become of a member. Gives the question that no longer matters, if they had
+    /// been asked to take their seat and cannot any more.
+    pub(crate) fn hear(&mut self, seat: Seat, news: News) -> Option<u32> {
+        let stage = self.members.get_mut(&seat)?;
+        let why = match (news, &stage) {
+            (News::Here, Stage::OnTheWay { .. } | Stage::Unable(_)) => {
+                *stage = Stage::Here;
+                return None;
             }
-        }
+            (_, Stage::Seated) | (News::Here, _) => return None,
+            (News::TurnedAway(why), _) => Absence::TurnedAway(why),
+            (News::Ended { .. }, Stage::Here | Stage::Asked(_)) => Absence::SessionEnded,
+            (News::Ended { .. }, _) => return None,
+        };
+        let asked = match stage {
+            Stage::Asked(open) => Some(open.question.number),
+            _ => None,
+        };
+        *stage = Stage::Unable(why);
+        asked
+    }
+
+    /// Whoever has not come in all that time is unable to.
+    pub(crate) fn give_up(&mut self) {
         for stage in self.members.values_mut() {
             if let Stage::OnTheWay { called_at } = stage
                 && self.now >= *called_at + PATIENCE
@@ -215,7 +254,6 @@ impl Arrivals {
                 *stage = Stage::Unable(Absence::NotInTime);
             }
         }
-        withdrawn
     }
 
     /// When somebody is to be called, is unable to come, or counts as dozed off at their seat.
@@ -249,13 +287,8 @@ impl Arrivals {
             return None;
         };
         let seat = open.question.seat;
-        if answer.seat != seat {
-            return Some(Err(Refused::NotAskedOfYou));
-        }
-        debug_assert_eq!(open.question.asks, Asks::TakeSeat);
-        if answer.reply != Reply::TakeSeat || answer.line.is_some() {
-            open.refused += 1;
-            return Some(Err(Refused::NotWhatWasAsked));
+        if let Err(why) = open.takes_the_seat(answer) {
+            return Some(Err(why));
         }
         *stage = Stage::Seated;
         Some(Ok(seat))

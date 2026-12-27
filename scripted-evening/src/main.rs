@@ -10,7 +10,7 @@ use poker_files::Folder;
 use poker_unfolded::{NoFreshSeed, Seat, Seed};
 use poker_window::{Expected, Label, Tonight, no_options, run_evening};
 use running_evening::Introduction;
-use scripted_members::{Arrives, ScriptedMembers};
+use scripted_members::{Arrives, Dozes, ScriptedMembers};
 use staged_hand::StagedHand;
 
 const USAGE: &str = "scripted-evening [--bram HOW] [--calla HOW] [--dorn HOW]";
@@ -18,11 +18,15 @@ const USAGE: &str = "scripted-evening [--bram HOW] [--calla HOW] [--dorn HOW]";
 const OPENS: &str = "Opens an evening at The Side Pot against three scripted members. Nobody live \
                      plays, and what they say was written beforehand.
 
-HOW says how a member comes to the club:
+HOW says how a member comes to the club, how they doze off there, or each of them if the option
+is given twice:
   now     at once, as Bram and Calla do unless told otherwise
   late    after twenty seconds, as Dorn does unless told otherwise
   again   only once you have called them again
   never   not at all, so that they can't come after two minutes
+  dozes   their session ends over their second decision, and Wake brings them back
+  fresh   the same, but the first Wake fails and says why, and the second brings a fresh session
+  gone    their session ends after a hand, and nothing wakes them
 ";
 
 /// How long the others wait for somebody who is late.
@@ -63,12 +67,12 @@ const LEAVES: &str = "Nothing. A script on this computer plays Bram, Calla and D
                       private file here, and nobody else gets them.";
 
 fn main() -> AppExit {
-    let (arrives, others) = arrivals(std::env::args().skip(1));
+    let (ways, others) = ways(std::env::args().skip(1));
     if let Err(usage) = no_options(USAGE, OPENS, others.into_iter()) {
         eprintln!("{usage}");
         return AppExit::from_code(2);
     }
-    match tonight(arrives) {
+    match tonight(ways) {
         Ok(tonight) => run_evening(tonight),
         Err(error) => {
             eprintln!("scripted-evening: {error}");
@@ -77,9 +81,16 @@ fn main() -> AppExit {
     }
 }
 
-/// How each member comes, and the arguments that are left, which are refused.
-fn arrivals(mut arguments: impl Iterator<Item = String>) -> (BTreeMap<Seat, Arrives>, Vec<String>) {
+/// How each member comes to the club, and how they doze off there.
+struct Ways {
+    arrives: BTreeMap<Seat, Arrives>,
+    dozes: BTreeMap<Seat, Dozes>,
+}
+
+/// What the options say, and the arguments that are left, which are refused.
+fn ways(mut arguments: impl Iterator<Item = String>) -> (Ways, Vec<String>) {
     let mut arrives = BTreeMap::from([(Seat::D, Arrives::After(LATE))]);
+    let mut dozes = BTreeMap::new();
     let mut others = Vec::new();
     while let Some(argument) = arguments.next() {
         let seat = match argument.as_str() {
@@ -91,29 +102,29 @@ fn arrivals(mut arguments: impl Iterator<Item = String>) -> (BTreeMap<Seat, Arri
                 continue;
             }
         };
-        let how = match arguments.next().as_deref() {
-            Some("now") => Arrives::AtOnce,
-            Some("late") => Arrives::After(LATE),
-            Some("again") => Arrives::WhenCalledAgain,
-            Some("never") => Arrives::Never,
-            _ => {
-                others.push(argument);
-                continue;
-            }
-        };
-        arrives.insert(seat, how);
+        match arguments.next().as_deref() {
+            Some("now") => drop(arrives.insert(seat, Arrives::AtOnce)),
+            Some("late") => drop(arrives.insert(seat, Arrives::After(LATE))),
+            Some("again") => drop(arrives.insert(seat, Arrives::WhenCalledAgain)),
+            Some("never") => drop(arrives.insert(seat, Arrives::Never)),
+            Some("dozes") => drop(dozes.insert(seat, Dozes::UntilWoken)),
+            Some("fresh") => drop(dozes.insert(seat, Dozes::UntilAFreshSession)),
+            Some("gone") => drop(dozes.insert(seat, Dozes::ForGood)),
+            _ => others.push(argument),
+        }
     }
-    (arrives, others)
+    (Ways { arrives, dozes }, others)
 }
 
 /// Every seed is drawn when it is needed, so no two evenings are the same.
-fn tonight(arrives: BTreeMap<Seat, Arrives>) -> Result<Tonight, NoFreshSeed> {
+fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
     let members = INTRODUCTIONS.map(|(name, words)| Expected {
         introduction: Introduction::new(name, words).expect("it is within the limits"),
         played_by: "Played by a script.".to_owned(),
         portraits: None,
     });
-    let members_by_script = ScriptedMembers::new(Seed::fresh()?.number()).arriving(arrives);
+    let members_by_script = ScriptedMembers::new(Seed::fresh()?.number());
+    let members_by_script = members_by_script.arriving(ways.arrives).dozing(ways.dozes);
     Ok(Tonight {
         members,
         seats: Box::new(members_by_script),

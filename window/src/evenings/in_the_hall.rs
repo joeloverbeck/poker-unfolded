@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use bevy::math::Vec2;
 use poker_files::{Draft, Folder};
 use running_evening::{
-    Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, Refused, Seats, TurnedAway,
+    Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, News, Refused, Seats, TurnedAway,
+    Wake,
 };
 use staged_hand::StagedHand;
 use tempfile::TempDir;
@@ -70,8 +71,16 @@ impl Seats for Noting {
         self.members.call(seat, now);
     }
 
-    fn arrivals(&mut self, now: Duration) -> Vec<(Seat, Result<(), TurnedAway>)> {
-        self.members.arrivals(now)
+    fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
+        self.members.wake(seat, how, now);
+    }
+
+    fn stop_waking(&mut self, seat: Seat) {
+        self.members.stop_waking(seat);
+    }
+
+    fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
+        self.members.news(now)
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
@@ -123,8 +132,13 @@ pub fn tonight(place: &Path, comes: Comes, says: Says) -> (Tonight, Asked) {
 }
 
 fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Tonight, Asked) {
-    let asked = Asked::default();
     let members = Answers::of(answers, |_| None).who_say(says);
+    tonight_of(place, members.who_come(comes))
+}
+
+/// An evening with these members.
+pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
+    let asked = Asked::default();
     let expected = |name: &str, words: &str| Expected {
         introduction: Introduction::new(name, words).unwrap(),
         played_by: "Played by a test.".to_owned(),
@@ -139,7 +153,7 @@ fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Toni
             expected("Dorn", "Dorn. I came for the olives."),
         ],
         seats: Box::new(Noting {
-            members: members.who_come(comes),
+            members,
             asked: Arc::clone(&asked),
         }),
         seeds: Box::new(move || numbers.next().map(Seed::recorded)),
@@ -172,7 +186,7 @@ impl Played {
 
     /// Clicks this once, and lets the time pass in which another click would still count for what
     /// was there before.
-    fn chooses(&mut self, control: &str) {
+    pub fn chooses(&mut self, control: &str) {
         self.click(control);
         self.next();
         self.later(crate::JUST_NOW);
@@ -1002,12 +1016,16 @@ fn whoever_dozes_off_on_taking_their_seat_is_told_with_what_the_owner_can_do() {
     while !table.says("Dozed off") {
         table.until_due();
     }
-    let why = "Dorn has dozed off and hasn’t answered yet. You can wait for them, or leave.";
+    let why = "Dorn has dozed off and hasn’t answered yet. You can wake them, or leave.";
     assert_eq!(table.lines_in("settled"), [why]);
     table.says_each(&["The first hand waits for Dorn."]);
     assert!(!table.says("Whoever comes takes their seat"));
     assert!(table.on_show("leave") && !table.says("again"));
     assert_eq!(table.unreadable(), NOTHING_WRONG);
+    // Issue #97: "'Wake' stands by a member who has dozed off", and calls them once more.
+    table.clicks(Press::Wake(Seat::D), 1);
+    assert!(!table.on_show("wake") && !table.says("Dozed off"));
+    assert!(!table.table().has_ended());
 }
 
 #[test]
