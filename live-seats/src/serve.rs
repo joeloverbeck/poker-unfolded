@@ -4,13 +4,12 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::SystemTime;
 
 use serde_json::Value;
 use unfolded_agent_players::client::Unanswered;
-use unfolded_client_launch::admitted;
-use unfolded_client_terminals::{Terminals, start_of};
-use unfolded_tool_server::{Answer, Cancelled, Offer, Protocol, Record, Server};
+use unfolded_client_launch::{RunError, Start};
+use unfolded_client_terminals::Terminals;
+use unfolded_tool_server::{Answer, Cancelled, Offer, Protocol, Record, Served, Server, Unserved};
 
 use crate::clients::launcher;
 use crate::desk::{CLOSED, Request, Told};
@@ -19,23 +18,20 @@ use crate::profile::{GAME, MARKER};
 use crate::{tools, why};
 
 /// Runs the client of the session whose launch stands in `file`, in this terminal, until it ends or
-/// the table closes it. `program` is this program. `data` is the folder with the clients' homes.
+/// the table closes it. `start` says whether it is fresh or continued. `program` is this program.
+/// `data` is the folder with the clients' homes.
 ///
 /// The table hears that the client runs, and hears its end, by the call that this keeps open.
-pub fn launch(file: &Path, program: &Path, data: &Path) -> Result<(), String> {
+pub fn launch(file: &Path, start: Start, program: &Path, data: &Path) -> Result<(), String> {
     let launch = Launch::read(file)?;
     // A client is only started for a table that is there.
     let table = runs(&launch).map_err(|error| format!("The table is gone: {error}"))?;
     let launcher = launcher(data);
-    let start = start_of(&launch.folder);
     let session = launcher.start(launch.client(), &launch.seat(program), start);
     let session = session.map_err(|found| {
         let why = why::not_ready(&found, "the-side-pot");
         format!("{} {}", why.why, why.remedy)
     })?;
-    Record::of(&launch.folder)
-        .starting(&session.command(), SystemTime::now())
-        .map_err(|error| format!("The session could not be recorded: {error}"))?;
     if let Some(line) = session.typed {
         println!("{MARKER}{line}");
     }
@@ -45,10 +41,10 @@ pub fn launch(file: &Path, program: &Path, data: &Path) -> Result<(), String> {
         let _ = BufReader::new(table).read_line(&mut String::new());
         terminals.close(&[launch.window]);
     });
-    session
-        .run()
-        .map(drop)
-        .map_err(|error| format!("{error:?}"))
+    session.run().map(drop).map_err(|error| match error {
+        RunError::Record { error, .. } => format!("The session could not be recorded: {error}"),
+        error => format!("{error:?}"),
+    })
 }
 
 /// Tells the table that this session's client runs, for as long as the connection is open.
@@ -66,11 +62,10 @@ fn runs(launch: &Launch) -> std::io::Result<UnixStream> {
 /// check.
 pub fn serve(file: &Path) -> Result<(), String> {
     let launch = Launch::read(file)?;
-    let given = std::env::var(GAME.admission).ok();
-    if !admitted(launch.client(), &launch.folder, given.as_deref()) {
-        return Err("This is for the clients that the table starts itself.".to_owned());
-    }
-    server(&launch).run().map_err(|error| error.to_string())
+    server(&launch).run().map_err(|error| match error {
+        Unserved::NotAdmitted => "This is for the clients that the table starts itself.".to_owned(),
+        error => error.to_string(),
+    })
 }
 
 /// The tool server of one session.
@@ -87,6 +82,7 @@ pub(crate) fn server(launch: &Launch) -> Server<Call> {
         },
         socket: launch.socket.clone(),
         record: Record::of(&launch.folder),
+        served: Served::launched(launch.client(), GAME.admission),
     }
 }
 

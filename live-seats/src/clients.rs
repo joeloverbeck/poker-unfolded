@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use running_evening::TurnedAway;
-use unfolded_client_launch::{Client, Launcher, Machine};
-use unfolded_client_terminals::{Arriving, Heard, Missing, Terminals, Window, start_of};
+use unfolded_client_launch::{Client, Launcher, Machine, Start, start_of};
+use unfolded_client_terminals::{Arriving, Heard, Missing, Terminals, Window};
 
 use crate::launch::{Launch, Rooms};
 use crate::profile::{GAME, MARKER, RETURNING};
@@ -102,15 +102,21 @@ impl Clients for Official {
     fn start(&self, launch: &Launch, stopped: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
         let client = launch.client();
         let terminals = Terminals::of(&launch.terminals);
+        let start = start_of(&launch.folder);
+        let how = match start {
+            Start::Fresh => "fresh",
+            Start::Continued => "continued",
+        };
         let launcher = [
             self.program.clone().into_os_string(),
             OsString::from("launch"),
+            OsString::from(how),
             launch.file().into_os_string(),
         ];
         let window = Window {
             seat: &launch.window,
             client,
-            start: start_of(&launch.folder),
+            start,
             folder: &launch.folder,
             launcher: &launcher,
             marker: MARKER,
