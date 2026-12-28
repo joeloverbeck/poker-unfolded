@@ -56,7 +56,7 @@ G as drawn is the accepted direction for the table. Dependent work carries these
 - **The middle.** The board with its empty places, and the pot beside it with where it came from.
 - **A spoken line.** A balloon in the wall beside the speaker, named for the speaker, showing one sentence at a time with a count of the sentences and "Next".
 - **Your side.** Along the near edge from the left: your stack and "Your decision", your private cards, your hand by name with its best five and "Help", your commitment, the talk with a place to reply, and the choices with their costs and the reason a choice is closed.
-- **Help.** A sheet that opens over the table and closes. It has your hand, what could change, your choices in sentences with every number in gold, and the order of hands with a pattern and a definition for each, your hand marked.
+- **Help.** A sheet that opens over the table and closes. It has your hand, what could change, your choices in sentences with every number in gold, and the order of hands with a pattern and a definition for each, your hand marked. On 28 December 2026 the owner selected another sheet in [round 3](../03-help/README.md), which replaces this one.
 - **The look.** Nunito, navy plates, coral for acting, gold for what is yours or counts, four suit colours, chips seen from the side, a honey rail, teal felt and a plum room with night windows.
 
 It settles nothing in [what the studies do not show](#what-the-studies-do-not-show).

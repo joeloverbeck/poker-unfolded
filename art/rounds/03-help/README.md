@@ -2,15 +2,17 @@
 
 This round is the [visual direction study](../../README.md) that comes before the spec for Help's examples. The Help sheet is part of the direction that [round 1](../01-table/README.md) settled. This round asks only how it should show what could beat you and what the next card could do, now that YOUR CHOICES goes.
 
-**Selection: open.** The owner prefers S and asked for two repairs, which T makes. There have been three looks, all on 28 December 2026.
+**Selection: T, the order in the middle, redrawn.** The owner selected it as drawn on 28 December 2026, after three looks that day: “T is really fantastic, much better than I expected it when I started this grilling session.” [What the selection settles](#what-the-selection-settles) lists what carries into dependent work.
 
 1. **O, P and Q.** The owner chose none of them and asked for stronger merges. [Their view](#the-second-look-r-and-s) set the terms of the second look.
 2. **R and S,** the merges. The owner called S the clear winner, apart from its long pointers and its plain arrow.
-3. **T,** S with [both repaired](#the-third-look-t).
+3. **T,** S with [both repaired](#the-third-look-t). The owner selected it.
+
+The owner also decided, on 28 December 2026, that every study of this round stays in the repository, the declined boards of O, P, Q, R and S and their sources included. `PUB-1` asks for that decision before declined work reaches main. The declined boards are a record of the comparison. Nothing may be built from them.
 
 | Third look | An easy hand | A hand with long examples | The river | A row far from its panel |
 |---|---|---|---|---|
-| **T. The order in the middle, redrawn** | [t-order-redrawn-easy.png](t-order-redrawn-easy.png) | [t-order-redrawn-long.png](t-order-redrawn-long.png) | [t-order-redrawn-river.png](t-order-redrawn-river.png) | [t-order-redrawn-far.png](t-order-redrawn-far.png) |
+| **T. The order in the middle, redrawn** (selected) | [t-order-redrawn-easy.png](t-order-redrawn-easy.png) | [t-order-redrawn-long.png](t-order-redrawn-long.png) | [t-order-redrawn-river.png](t-order-redrawn-river.png) | [t-order-redrawn-far.png](t-order-redrawn-far.png) |
 
 | Second look | An easy hand | A hand with long examples |
 |---|---|---|
@@ -86,6 +88,26 @@ All six share one way to draw a card that is not on the table:
 - **"any" over one suit** is any card of that suit.
 - A **coral edge** is a card in a rival's hand. A **mint edge** is the next card.
 - When one card stays the same and the other varies, the first is a card and the others are small tiles. **Each line of tiles** beats a different side card of yours.
+
+## What the selection settles
+
+T as drawn is the accepted direction for the Help sheet, and replaces the sheet of [round 1](../01-table/README.md). Dependent work carries these over, with [what was settled before the study](#what-was-settled-before-the-study):
+
+- **The arrangement.** Your hand runs across the head of the sheet: its name, the best five and the sentence. Below it the order of hands stands in the middle, one plate for each row. What could beat you now is on its left and what the next card could do on its right, two panels to a side, with the stronger hand of each side on top.
+- **A panel** says whose hand it is, draws the cards, names the made hand and gives the reason in at most two lines. Its colour says whose hand it is and nothing else: coral with spikes closing in for a rival's, gold with rising rays for yours. A label says the same in words.
+- **A card that helps you and could help a rival more** tears a coral piece out of the gold panel. The line beginning with “but” stands there, and both pieces point at a row.
+- **Pointers** all have the same base and reach. The line between two panels moves so that each stands beside its row. A panel whose row is still out of reach grows a straight arm along its edge.
+- **The climb.** Chevrons rise from your row, growing and brightening, to a star on the row that the next card could take you to. Your row has a solid gold outline and that row a dashed one. The climb has a lane of its own beside the words.
+- **The river.** Four coral panels, read across from the strongest, under WHAT COULD BEAT YOU NOW on both sides. Nothing climbs.
+- **Cards that nobody has seen** are drawn as [described below](#cards-that-nobody-has-seen).
+
+The examples on the boards were chosen by these rules. The owner has not ruled on them, so the spec states them:
+
+- The same made hand with a better side card counts as a kind of its own, apart from a better hand of the same category.
+- The card that helps most is looked for first among those that improve your hand with your own cards, and only then among those that everyone can use as well as you.
+- The card that hurts most is the **danger** that could leave you beaten by the strongest hand. When that is also the card that helps most, its “but” line already says so, and the next strongest danger is shown instead. The long hand shows this: any spade could give a rival a flush, so the panel shows the nine. Which card to show among equals is left to the spec.
+
+It settles nothing in [what the studies do not show](#what-the-studies-do-not-show).
 
 ## What the comparison looks at
 
@@ -211,12 +233,12 @@ The examples are four panels of a comic page, each with its own colour and movem
 
 - **Outcome served.** The owner reads Help for what could change, and found the present text too indistinct.
 - **Bottleneck.** The spec cannot describe the examples until a direction is chosen, because the direction decides which facts the game must supply.
-- **Decision it waits on.** The owner picks one, asks for revisions or declines all.
+- **Decision it waited on.** The owner picks one, asks for revisions or declines all.
 - **Work it displaces.** Drafting that spec, which waits for the merged selection.
 - **Burden and ceiling.** The unit is one look. The ceiling proposed to the owner is three. All three are used.
-- **Stop and return.** The round ends when the owner selects. If the third look ends without a selection, it goes back to the owner with a different question. T repairs the direction that the owner preferred, so the question left is whether the repairs are right.
+- **Stop and return.** The round ended when the owner selected T, at the third look.
 
-Rules consulted at revision 2026-11-28.1: `AGENT-5`, `AUTH-1`, `AUTH-2`, `AUTH-3`, `EVID-3`, `EVID-5`, `EVID-7`, `EVID-8`, `GOV-1`, `OPS-1`, `OPS-4`, `PURP-3`, `WORK-1`, `WORK-2`, `WORK-3`, `WORK-5`.
+Rules consulted at revision 2026-11-28.1: `AGENT-5`, `AUTH-1`, `AUTH-2`, `AUTH-3`, `EVID-3`, `EVID-4`, `EVID-5`, `EVID-6`, `EVID-7`, `EVID-8`, `GOV-1`, `OPS-1`, `OPS-4`, `OPS-6`, `OPS-7`, `PUB-1`, `PURP-3`, `REP-2`, `WORK-1`, `WORK-2`, `WORK-3`, `WORK-5`.
 
 ## Sources and exports
 
