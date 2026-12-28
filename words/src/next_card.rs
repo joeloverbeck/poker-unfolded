@@ -7,9 +7,8 @@ use poker_unfolded::{
     PrivateCards, ThreatKind, Unseen,
 };
 
-use super::could_beat::{
-    Example, ForARival, Plate, ToCome, is_like_yours, like_yours, name, picture, side_cards,
-};
+use super::could_beat::{Example, ForARival, Plate, ToCome, like_yours, name};
+use super::holdings::{Shown, is_like_yours, shown};
 use super::{
     a, all_of, any_of, holding, kind, listed, one_of_suit, plural, singular, suit, unseen,
 };
@@ -84,11 +83,14 @@ fn yours(
 fn hurts(danger: &Danger) -> Plate {
     let threat = &danger.threat;
     let (makes, at_least) = (&threat.makes, threat.some_make_more);
-    let (picture, lines) = picture(threat);
+    let Shown {
+        picture,
+        said_of_kickers,
+    } = shown(threat);
     let card = one_of(&danger.next);
-    let (name, reason) = if is_like_yours(&danger.threat) {
+    let (name, reason) = if let Some(said) = said_of_kickers {
         let mut reason = in_lines(&format!("with {card} on the board,"));
-        reason.extend(side_cards(threat, &picture, &lines));
+        reason.extend(said);
         (like_yours(makes, at_least), reason)
     } else {
         let whom = format!("any rival with {}", theirs(danger));
