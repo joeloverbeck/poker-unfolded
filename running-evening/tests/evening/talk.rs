@@ -11,8 +11,8 @@ use running_evening::{
 };
 
 use crate::support::{
-    Says, Scripted, act, calls, evening, everybody_always_talks, folds, seconds, to, to_the_end,
-    until, varies,
+    Says, Scripted, act, all_in, calls, dealt, diagnostic_deal, evening, everybody_always_talks,
+    folds, seconds, to, to_the_end, until, varies,
 };
 
 fn line(to: To, words: &str) -> Line {
@@ -1107,6 +1107,443 @@ fn waking_preserves_may_be_from_on_reasked_speak() {
         seats.last().seat == Seat::D && seats.last().asks == Asks::Speak
     });
     assert_eq!(seats.last().may_be_from, Some(Seat::A));
+}
+
+/// Issue #142: when a member's open `Speak` is interrupted and they wake while newer listeners
+/// from a later owner line are still thinking, the newer listeners keep their order ahead of the
+/// older chance. An older chance stays behind them while it still applies, and if the same member
+/// is waiting again they keep only the newer place and reason once.
+#[test]
+fn waking_does_not_jump_ahead_of_newer_listeners() {
+    let run = |second_line: &str, wake_bram: bool, says: Says| {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        assert!(evening.said().is_empty());
+
+        evening.say("Good evening.", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (Seat::B, Asks::Speak)
+        );
+        let before_second = seats.asked.len();
+
+        evening.say(second_line, None).expect("words");
+        seats.says = says;
+
+        if wake_bram {
+            seats.ends(Seat::B, 1, now);
+            evening.pass(now, &mut seats);
+            // Calla is asked immediately (taking 4 seconds).
+            assert_eq!(
+                (seats.last().seat, seats.last().asks),
+                (Seat::C, Asks::Speak)
+            );
+            assert!(evening.wake(Seat::B));
+            seats
+                .wakings
+                .push_back(Some((0.0, running_evening::News::Here)));
+            seats.wait = Some(seconds(1.0));
+            evening.pass(now, &mut seats);
+            assert_eq!(
+                (seats.last().seat, seats.last().asks),
+                (Seat::B, Asks::ComeBack)
+            );
+            seats.wait = Some(seconds(4.0));
+            now += seconds(1.0);
+            evening.pass(now, &mut seats);
+            assert!(
+                evening.dozing(Seat::B).is_none() && !evening.comes_back(Seat::B),
+                "Bram came back before Calla answered"
+            );
+            assert_eq!(evening.unread(), None);
+        }
+
+        loop {
+            evening.pass(now, &mut seats);
+            if evening.unread().is_some() {
+                read_on(&mut evening);
+            } else if evening.looks_for_words().is_none() {
+                break;
+            } else {
+                now += seconds(0.1);
+            }
+        }
+
+        assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+        let spoken: Vec<Seat> = evening
+            .said()
+            .iter()
+            .filter(|it| it.by != Seat::A)
+            .map(|it| it.by)
+            .collect();
+        let asked: Vec<Seat> = seats.asked[before_second..]
+            .iter()
+            .filter(|it| it.asks == Asks::Speak)
+            .map(|it| it.seat)
+            .collect();
+        (asked, spoken)
+    };
+
+    let everyone_replies: Says = |_| Some(line(To::Table, "Staying."));
+
+    // All three runs from #142: Calla and Dorn are asked and reply in that order.
+    assert_eq!(
+        run("Calla and Dorn, are you staying?", false, everyone_replies),
+        (vec![Seat::C, Seat::D], vec![Seat::C, Seat::D]),
+        "uninterrupted"
+    );
+    assert_eq!(
+        run("Calla and Dorn, are you staying?", true, everyone_replies),
+        (vec![Seat::C, Seat::D], vec![Seat::C, Seat::D]),
+        "Bram wakes while Calla thinks"
+    );
+    assert_eq!(
+        run(
+            "Calla, Dorn, Bram, are you staying?",
+            true,
+            everyone_replies
+        ),
+        (vec![Seat::C, Seat::D], vec![Seat::C, Seat::D]),
+        "Bram wakes and is also named last"
+    );
+
+    // An older chance keeps its place behind newer listeners while it still applies.
+    let dorn_silent: Says = |q| (q.seat != Seat::D).then(|| line(To::Table, "Staying."));
+    assert_eq!(
+        run("Calla and Dorn, are you staying?", true, dorn_silent),
+        (vec![Seat::C, Seat::D, Seat::B], vec![Seat::C, Seat::B]),
+        "Bram's older chance follows Calla and silent Dorn"
+    );
+
+    // When Bram is named again and both earlier listeners stay silent, Bram is asked once.
+    let only_bram_replies: Says = |q| (q.seat == Seat::B).then(|| line(To::Table, "Staying."));
+    assert_eq!(
+        run(
+            "Calla, Dorn, Bram, are you staying?",
+            true,
+            only_bram_replies
+        ),
+        (vec![Seat::C, Seat::D, Seat::B], vec![Seat::B]),
+        "Bram is asked once at his newer place"
+    );
+}
+
+/// Issue #142: when the owner follows "Good evening." with an unnamed "How are things?" while
+/// Bram's first `Speak` is still open, Bram's next `Speak` carries `may_be_from = Some(Seat::A)`
+/// with or without waking, and both lines stay public to everybody.
+#[test]
+fn waking_keeps_inferred_hint_from_newer_unnamed_line() {
+    for wake_bram in [false, true] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        assert!(evening.said().is_empty());
+
+        evening.say("Good evening.", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::B, Asks::Speak, None)
+        );
+        let first_question = seats.last().number;
+
+        evening.say("How are things?", None).expect("words");
+        assert!(
+            evening.said().iter().all(|it| it.to == To::Table),
+            "both lines stay public to everybody"
+        );
+
+        if wake_bram {
+            seats.ends(Seat::B, 1, now);
+            evening.pass(now, &mut seats);
+            assert!(seats.withdrawn.contains(&first_question));
+            assert!(evening.wake(Seat::B));
+            seats
+                .wakings
+                .push_back(Some((1.0, running_evening::News::Here)));
+            until(&mut evening, &mut seats, &mut now, |_, seats| {
+                seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
+            });
+            assert_eq!(seats.last().may_be_from, None);
+        }
+
+        let before = seats.asked.len();
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.asked.len() > before
+                && seats.last().seat == Seat::B
+                && seats.last().asks == Asks::Speak
+        });
+        assert_eq!(
+            seats.last().may_be_from,
+            Some(Seat::A),
+            "wake_bram={wake_bram}"
+        );
+        assert!(evening.said().iter().all(|it| it.to == To::Table));
+    }
+}
+
+/// Issue #142: when Bram declines the first chance, then gets an inferred `Speak` for
+/// "Quiet tonight.", and while it is pending the owner names him with "Bram, how are things?",
+/// waking him must carry no stale hint from the earlier unnamed line.
+#[test]
+fn named_line_supersedes_inferred_hint_when_speaking_member_wakes() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, your_decision);
+
+    evening.say("Good evening.", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(
+        (seats.last().seat, seats.last().asks),
+        (Seat::B, Asks::Speak)
+    );
+    // Bram declines the first chance silently.
+    now += seconds(4.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.looks_for_words(), None);
+
+    evening.say("Quiet tonight.", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(
+        (
+            seats.last().seat,
+            seats.last().asks,
+            seats.last().may_be_from
+        ),
+        (Seat::B, Asks::Speak, Some(Seat::A))
+    );
+
+    evening.say("Bram, how are things?", None).expect("words");
+    assert_eq!(evening.said().last().unwrap().to, To::Member(Seat::B));
+
+    seats.ends(Seat::B, 1, now);
+    evening.pass(now, &mut seats);
+    assert!(evening.wake(Seat::B));
+    seats
+        .wakings
+        .push_back(Some((1.0, running_evening::News::Here)));
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
+    });
+    assert_eq!(seats.last().may_be_from, None);
+
+    let before = seats.asked.len();
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.asked.len() > before
+            && seats.last().seat == Seat::B
+            && seats.last().asks == Asks::Speak
+    });
+    assert_eq!(seats.last().may_be_from, None);
+}
+
+/// Issue #142: the memory of who was first asked after the owner's latest line stays separate from
+/// chances that expire when play resumes or a new hand starts.
+#[test]
+fn owners_latest_line_memory_survives_play_and_a_new_hand() {
+    // Across an action and new cards (the flop).
+    {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        evening.say("Good evening.", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (Seat::B, Asks::Speak)
+        );
+        // Owner acts while Bram's Speak is open (closing the exchange).
+        act(&mut evening, calls);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
+        });
+        evening.say("Still quiet?", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::B, Asks::Speak, Some(Seat::A))
+        );
+    }
+
+    // Across a new hand.
+    {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        evening.say("Good evening.", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (Seat::B, Asks::Speak)
+        );
+        to_the_end(&mut evening, &mut seats, &mut now, calls);
+        assert!(evening.deal(1, Seed::recorded(2)));
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.view().moment.hand == 2 && evening.waits_for() == WaitsFor::YourDecision
+        });
+        evening.say("Still quiet?", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::B, Asks::Speak, Some(Seat::A))
+        );
+    }
+}
+
+/// Issue #142: an inferred hint on `Asks::Decide` survives waking when nothing supersedes it, and
+/// is cleared when a named line to that member takes precedence (whether sent before or after they
+/// dozed off). `ComeBack` carries no hint and spends no chance.
+#[test]
+fn waking_on_decide_keeps_or_supersedes_hint() {
+    #[derive(Clone, Copy)]
+    enum Newer {
+        None,
+        NamedBeforeEnding,
+        NamedWhileDozing,
+    }
+    let setup = || {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        seats.says = |question| {
+            (matches!(question.asks, Asks::Decide(_))
+                && question.view.board.is_empty()
+                && question.seat == Seat::B)
+                .then(|| line(To::Member(Seat::A), "Let\u{2019}s see a flop."))
+        };
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        act(&mut evening, calls);
+        until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+        read_on(&mut evening);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
+        });
+        act(&mut evening, calls);
+        evening.say("Glad you checked?", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(seats.last().seat, Seat::B);
+        assert!(matches!(seats.last().asks, Asks::Decide(_)));
+        assert_eq!(seats.last().may_be_from, Some(Seat::A));
+        (evening, seats, now)
+    };
+
+    for (mode, expected) in [
+        (Newer::None, Some(Seat::A)),
+        (Newer::NamedBeforeEnding, None),
+        (Newer::NamedWhileDozing, None),
+    ] {
+        let (mut evening, mut seats, mut now) = setup();
+        let first = seats.last().clone();
+        if matches!(mode, Newer::NamedBeforeEnding) {
+            evening.say("Bram, how are things?", None).expect("words");
+        }
+        seats.ends(Seat::B, 1, now);
+        evening.pass(now, &mut seats);
+        if matches!(mode, Newer::NamedWhileDozing) {
+            evening.say("Bram, how are things?", None).expect("words");
+        }
+        assert!(evening.wake(Seat::B));
+        seats
+            .wakings
+            .push_back(Some((1.0, running_evening::News::Here)));
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
+        });
+        assert_eq!(seats.last().may_be_from, None);
+        assert!(seats.withdrawn.contains(&first.number));
+
+        let before = seats.asked.len();
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.asked.len() > before
+                && seats.last().seat == Seat::B
+                && matches!(seats.last().asks, Asks::Decide(_))
+        });
+        assert_eq!(seats.last().may_be_from, expected);
+    }
+}
+
+/// Issue #142: an inferred hint on `Asks::BuyInOrLeave` survives waking when nothing supersedes
+/// it, and is cleared when a named line to that member takes precedence. `ComeBack` carries no
+/// hint and spends no chance.
+#[test]
+fn waking_on_buy_in_keeps_or_supersedes_hint() {
+    let setup = || {
+        // Give D the winning three sixes so A, B and C all finish at zero; B is asked to buy in
+        // first, then C.
+        let mut deal = diagnostic_deal();
+        let best = deal.private_cards[&Seat::B];
+        let other = deal.private_cards[&Seat::D];
+        deal.private_cards.insert(Seat::D, best);
+        deal.private_cards.insert(Seat::B, other);
+
+        let mut evening = dealt(deal);
+        let mut seats = Scripted::new(4.0, all_in);
+        seats.says = |question| {
+            (matches!(question.asks, Asks::Decide(_)) && question.seat == Seat::C)
+                .then(|| line(To::Member(Seat::A), "All in."))
+        };
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+        assert_eq!(evening.unread().map(|it| it.by), Some(Seat::C));
+        read_on(&mut evening);
+        until(&mut evening, &mut seats, &mut now, your_decision);
+        act(&mut evening, all_in);
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.last().seat == Seat::B && matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
+        });
+        // While B decides whether to buy in, A's unnamed line points to C (latest speaker to A).
+        evening.say("Tough break.", None).expect("words");
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.last().seat == Seat::C && matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
+        });
+        assert_eq!(seats.last().may_be_from, Some(Seat::A));
+        (evening, seats, now)
+    };
+
+    for (named_line, expected) in [(false, Some(Seat::A)), (true, None)] {
+        let (mut evening, mut seats, mut now) = setup();
+        let first = seats.last().clone();
+        if named_line {
+            evening.say("Calla, how are things?", None).expect("words");
+        }
+        seats.ends(Seat::C, 1, now);
+        evening.pass(now, &mut seats);
+        assert!(evening.wake(Seat::C));
+        seats
+            .wakings
+            .push_back(Some((1.0, running_evening::News::Here)));
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.last().seat == Seat::C && seats.last().asks == Asks::ComeBack
+        });
+        assert_eq!(seats.last().may_be_from, None);
+        assert!(seats.withdrawn.contains(&first.number));
+
+        let before = seats.asked.len();
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.asked.len() > before
+                && seats.last().seat == Seat::C
+                && matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
+        });
+        assert_eq!(seats.last().may_be_from, expected, "named={named_line}");
+    }
 }
 
 /// Issue #123: when the member picked by the line on show or the latest line is next to decide,
