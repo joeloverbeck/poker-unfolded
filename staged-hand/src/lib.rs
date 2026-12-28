@@ -139,16 +139,6 @@ impl StagedHand {
             .flatten()
     }
 
-    /// What `action` would have cost the owner at a decision on show or an earlier one, and where
-    /// the betting would then have stood, as the game worked it out from that moment's facts.
-    /// It places nothing, and a decision that is past stays answered.
-    pub fn preview_then(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
-        if !self.shown_by_now(decision) {
-            return Err(Refusal::NotThePendingDecision);
-        }
-        self.evening.preview_at(yours(decision, action))
-    }
-
     fn shown_by_now(&self, moment: Moment) -> bool {
         let shown = self.view.moment;
         moment.hand == shown.hand && moment.position <= shown.position

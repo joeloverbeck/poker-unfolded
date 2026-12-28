@@ -814,15 +814,6 @@ impl RunningEvening {
         self.evening.preview(self.yours(decision, action))
     }
 
-    /// The same for a decision on show or an earlier one of this hand, as it stood then. It
-    /// places nothing.
-    pub fn preview_then(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
-        if !self.shown_by_now(decision) {
-            return Err(Refusal::NotThePendingDecision);
-        }
-        self.evening.preview_at(self.yours(decision, action))
-    }
-
     /// The owner's action for the decision they were shown, which comes on show at once. The
     /// game accepts it once, and a refusal changes nothing. While a line waits to be read, the
     /// decision that is open takes no action. Once the owner acts, nobody looks for something to

@@ -463,7 +463,7 @@ fn result(parent: &mut Parent, table: &Table) {
                 flex_shrink: 0.0,
                 ..default()
             };
-            paragraph(column, whole, white, white, None, &won);
+            paragraph(column, whole, white, white, &won);
         }
     });
 }
@@ -553,7 +553,7 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
                 margin: UiRect::top(px(if index > 0 { 24 } else { 0 })),
                 ..default()
             };
-            paragraph(column, whole, *set_, *set_, None, text);
+            paragraph(column, whole, *set_, *set_, text);
         }
     });
     let press = pressed("close", Press::Leave);

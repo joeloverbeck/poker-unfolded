@@ -2,6 +2,7 @@
 
 use poker_unfolded::{Evening, Help};
 use poker_words as words;
+use words::Side;
 
 use super::support::{expect, table_of, view_of, views};
 
@@ -14,13 +15,14 @@ fn dealt(own: &str) -> Evening {
 /// Everything the window says about two private cards before the flop.
 fn said(own: &str) -> String {
     let help = Help::of(&view_of(&dealt(own)));
+    let [Side::Empty, Side::BoardCouldGive(could_give)] = words::sides(&help) else {
+        panic!("only what the board could give");
+    };
     let parts = [
         words::hand_name(&help),
         words::hand_line(&help),
         words::your_hand(&help),
-        words::could_change(&help)
-            .expect("a board is still to come")
-            .join(" "),
+        could_give,
     ];
     parts.join(" ").to_lowercase()
 }

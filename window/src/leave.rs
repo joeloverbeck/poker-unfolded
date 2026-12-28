@@ -139,10 +139,10 @@ pub fn question(parent: &mut Parent, table: &Table) {
                 };
                 let title = set(60.0, 900, WHITE);
                 let question = "End the evening for everyone?";
-                paragraph(sign, place(44.0), title, title, None, question);
+                paragraph(sign, place(44.0), title, title, question);
                 let body = set(34.0, 600, LILAC).line(48.0);
                 let gold = set(34.0, 900, GOLD);
-                paragraph(sign, place(142.0), body, gold, None, &what_then);
+                paragraph(sign, place(142.0), body, gold, &what_then);
                 let answers = [
                     ("end it", Press::EndIt, "End it", 56.0, CORAL, WHITE),
                     ("stay", Press::Stay, "Stay", 616.0, WHITE, NAVY),

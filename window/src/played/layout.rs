@@ -12,7 +12,7 @@ use poker_unfolded::Seat;
 use super::Played;
 use crate::art::{Art, GOLD};
 use crate::named::{Control, Covers};
-use crate::paint::STILL;
+use crate::paint::{self, STILL};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -30,6 +30,13 @@ const CARDS: [(&str, f32, f32); 13] = [
     ("Dorn 1", 2408.0, 1080.0),
     ("Dorn 2", 2506.0, 1080.0),
 ];
+
+/// Where a box lies, and whether it is on show.
+type Laid<'a> = (
+    &'a ComputedNode,
+    &'a UiGlobalTransform,
+    &'a InheritedVisibility,
+);
 
 /// Words on show, and what they lie in or on.
 struct Line {
@@ -50,11 +57,6 @@ impl Played {
     /// with the backs of the cards, which have none. What the small picture of the table says is
     /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
-        type Laid<'a> = (
-            &'a ComputedNode,
-            &'a UiGlobalTransform,
-            &'a InheritedVisibility,
-        );
         let world = self.app.world_mut();
         let back = world.resource::<Art>().card_back.clone();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
@@ -178,9 +180,9 @@ impl Played {
         };
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
-        let mut lines: Vec<_> = lines
-            .map(|(_, text, node, place)| (area(node, place), text.0.clone()))
-            .collect();
+        let lines = lines.map(|(text, _, node, place)| (text, area(node, place)));
+        let (texts, places): (Vec<_>, Vec<_>) = lines.unzip();
+        let mut lines: Vec<_> = places.into_iter().zip(self.read_whole(texts)).collect();
         lines.sort_by(|one, other| one.0.center().y.total_cmp(&other.0.center().y));
         lines
     }
@@ -316,5 +318,46 @@ impl Played {
             .filter(|(_, node, _)| node.overflow.y == OverflowAxis::Scroll);
         let place = that_scroll.find(|(it, ..)| it.0 == column);
         place.unwrap_or_else(|| panic!("no {column:?} scrolls")).2.y
+    }
+}
+
+impl Played {
+    /// Where this whole text lies, if it is on show.
+    pub fn place_of(&mut self, words: &str) -> Option<Rect> {
+        let mut places = self.places_of(&[words]);
+        places.pop().map(|(place, _)| place)
+    }
+
+    /// Those of these texts that are on show, as often as they are, from the left to the right.
+    pub fn left_to_right(&mut self, words: &[&str]) -> Vec<String> {
+        let mut places = self.places_of(words);
+        places.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+        places.into_iter().map(|(_, words)| words).collect()
+    }
+
+    fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, Laid)>();
+        let texts = texts
+            .iter(world)
+            .filter(|(text, (_, _, seen))| seen.get() && words.contains(&text.0.as_str()));
+        texts
+            .map(|(text, (node, place, _))| (area(node, place), text.0.clone()))
+            .collect()
+    }
+
+    /// The cards at the head of Help from the left to the right, each with whether its edge is gold.
+    pub fn cards_in_help(&mut self) -> Vec<bool> {
+        let world = self.app.world_mut();
+        let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
+        let cards = shapes.iter(world).filter_map(|(node, place, edge)| {
+            let area = area(node, place);
+            let size = Vec2::new(paint::IN_HELP.width, paint::IN_HELP.height);
+            let is_one = area.size().distance(size) < 1.0;
+            is_one.then_some((area.min.x, edge.top == GOLD))
+        });
+        let mut cards: Vec<_> = cards.collect();
+        cards.sort_by(|one, other| one.0.total_cmp(&other.0));
+        cards.into_iter().map(|(_, gold)| gold).collect()
     }
 }

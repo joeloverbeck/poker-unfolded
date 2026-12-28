@@ -8,10 +8,10 @@
 //! drawn in gold.
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
-//! owner's cards, `choices` their decision, `between_hands` the sheet, `dozing` whoever has to be
-//! woken, `record` the private record while it cannot be written, and `talk` how a line was said and
-//! in which sentences, whom the talk waits for and why words were not said. The words that all of
-//! them build with are here.
+//! owner's cards and the two sides of Help, `choices` their decision, `between_hands` the sheet,
+//! `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
+//! `talk` how a line was said and in which sentences, whom the talk waits for and why words were
+//! not said. The words that all of them build with are here.
 
 mod arriving;
 mod between_hands;
@@ -37,11 +37,9 @@ pub use arriving::{
 pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
 };
-pub use choices::{
-    NO_AMOUNT, NOT_SHUFFLED, Said, all_in_for, choices, folded, judged, not_placed, why_closed,
-};
+pub use choices::{NO_AMOUNT, NOT_SHUFFLED, all_in_for, folded, judged, not_placed, why_closed};
 pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
-pub use hand::{could_change, could_change_heading, hand_line, hand_name, source, your_hand};
+pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{
     betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
     unmatched,

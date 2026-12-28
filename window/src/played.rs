@@ -466,6 +466,15 @@ impl Played {
         };
         let seen = texts.iter(world).filter(on_show);
         let seen: Vec<Entity> = seen.map(|(text, ..)| text).collect();
+        // Bevy finds them in an order that can change while they stay where they are.
+        let mut words = self.read_whole(seen);
+        words.sort();
+        words
+    }
+
+    /// What each of these texts says, with every part that is set in a type of its own.
+    fn read_whole(&mut self, texts: Vec<Entity>) -> Vec<String> {
+        let world = self.app.world_mut();
         let mut spans = SystemState::<TextUiReader>::new(world);
         let mut spans = spans.get_mut(world).expect("the texts");
         let whole = |text| {
@@ -475,10 +484,7 @@ impl Played {
             });
             parts.collect()
         };
-        // Bevy finds them in an order that can change while they stay where they are.
-        let mut words: Vec<String> = seen.into_iter().map(whole).collect();
-        words.sort();
-        words
+        texts.into_iter().map(whole).collect()
     }
 
     /// The field that has the keyboard.

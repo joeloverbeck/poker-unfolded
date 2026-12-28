@@ -54,7 +54,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         height: Val::Auto,
         ..at(2068.0, 1448.0, 980.0, 0.0)
     };
-    paragraph(parent, place, bold, gold, None, &line);
+    paragraph(parent, place, bold, gold, &line);
 
     match (table.next(), table.choices(), view.decision) {
         (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
@@ -201,7 +201,7 @@ fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): 
                 margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
                 ..whole()
             };
-            paragraph(column, apart, set_, gold, None, one);
+            paragraph(column, apart, set_, gold, one);
         }
     });
 }
@@ -282,7 +282,7 @@ fn watching(parent: &mut Parent, table: &Table) {
             (false, true) => format!("{done} {}", by_itself(table)),
             (false, false) => format!("{done} Continue to watch it."),
         };
-        paragraph(parent, place, set_, gold, None, &text);
+        paragraph(parent, place, set_, gold, &text);
         return;
     }
 
@@ -407,7 +407,7 @@ fn stop(parent: &mut Parent, text: &str) {
         ))
         .with_children(|sign| {
             let (set_, gold) = (set(28.0, 600, WHITE).line(38.0), set(28.0, 900, GOLD));
-            paragraph(sign, Node::default(), set_, gold, None, text);
+            paragraph(sign, Node::default(), set_, gold, text);
         });
 }
 
@@ -722,7 +722,7 @@ fn under(parent: &mut Parent, text: &str) {
         ..at(2068.0, 1652.0, 950.0, 0.0)
     };
     let set_ = set(25.0, 600, LILAC).line(32.0);
-    paragraph(parent, place, set_, set(25.0, 900, GOLD), None, text);
+    paragraph(parent, place, set_, set(25.0, 900, GOLD), text);
 }
 
 fn button(

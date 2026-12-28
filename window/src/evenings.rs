@@ -1,7 +1,7 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
 //! before the first hand is in `in_the_hall`, what happens between the hands in `at_the_sheet`,
-//! what is said in `talking`, which pictures of the members are on show in `faces`, who dozes off
-//! and is woken in `waking`, and the private record in `recording`.
+//! what is said in `talking`, what Help shows in `in_help`, which pictures of the members are on
+//! show in `faces`, who dozes off and is woken in `waking`, and the private record in `recording`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -18,6 +18,7 @@ use crate::played::Played;
 
 mod at_the_sheet;
 mod faces;
+mod in_help;
 mod in_the_hall;
 mod recording;
 mod talking;
@@ -262,10 +263,15 @@ impl Played {
     /// Plays on until the owner can go on after the hand.
     fn play_to_the_end(&mut self, plays: impl Fn(&View) -> Action) {
         while !self.table().hand_is_over() {
-            match self.table().choices() {
-                Some(_) => self.act(plays(self.table().view())),
-                None => self.until_due(),
-            }
+            self.goes_on(&plays);
+        }
+    }
+
+    /// Acts where a decision is the owner's, and otherwise waits for the next event.
+    fn goes_on(&mut self, plays: impl Fn(&View) -> Action) {
+        match self.table().choices() {
+            Some(_) => self.act(plays(self.table().view())),
+            None => self.until_due(),
         }
     }
 
