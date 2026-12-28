@@ -9,10 +9,12 @@ use crate::settlement::AwardedPot;
 use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
+mod names;
 mod next_card;
 mod possibilities;
 mod text;
 
+pub use names::Only;
 pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{beaten_by, helps_everyone, improved_by};
