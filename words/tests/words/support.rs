@@ -128,10 +128,17 @@ pub fn at_88_then(own: [&str; 4], actions: &[Action]) -> Evening {
     evening
 }
 
-/// A hand in which A holds these cards and everyone checks to the end. The rivals hold low cards,
-/// which neither A nor the board can have then.
+/// A hand in which A holds these cards and everyone checks to the end. The rivals hold cards that are
+/// neither A's nor the board's.
 pub fn checked_down(own: &str, board: &str) -> Evening {
-    let mut evening = table_of([200; 4], [own, "2♥ 3♥", "2♣ 3♣", "4♥ 4♣"], board);
+    let deck = "23456789TJQKA".chars().flat_map(|rank| {
+        let suits = "♣♦♥♠".chars();
+        suits.map(move |suit| format!("{rank}{suit}"))
+    });
+    let unused = deck.filter(|card| !own.contains(card) && !board.contains(card));
+    let unused: Vec<String> = unused.collect();
+    let [b, c, d] = [0, 2, 4].map(|place| unused[place..place + 2].join(" "));
+    let mut evening = table_of([200; 4], [own, &b, &c, &d], board);
     play(&mut evening, &TO_THE_FLOP);
     play(&mut evening, &[Action::Check; 4 * 3]);
     evening

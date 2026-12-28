@@ -263,6 +263,7 @@ pub fn help_without_possibilities(view: &View) -> Help {
         made.improved_by = None;
         made.beaten_by = None;
         made.threat_kinds = None;
+        made.dangers = None;
         made.next_cards = None;
     }
     help

@@ -154,24 +154,27 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
         width,
         height,
     };
-    if let Side::CouldBeat { plates, .. } = side {
-        heading(parent, (x, 542.0, width), CORAL_WORDS, title);
+    let ink = match side {
+        Side::CouldBeat { .. } => CORAL_WORDS,
+        _ => MINT,
+    };
+    heading(parent, (x, 542.0, width), ink, title);
+    if let Side::CouldBeat { plates, .. } | Side::NextCard(plates) | Side::BoardCouldGive(plates) =
+        side
+    {
         return plates::side(parent, art, &area, plates);
     }
-    heading(parent, (x, 542.0, width), MINT, title);
     let bar = (x + width + 12.0, y, 16.0, height);
     let which = LongText::Help(which);
     let shows = (x, y, width, height);
     scrolling::column(parent, table, which, shows, bar, |column| {
         let sentences = match side {
-            Side::Empty | Side::CouldBeat { .. } => Vec::new(),
-            Side::BoardCouldGive(could_give) => vec![could_give.clone()],
-            Side::NextCard(examples) => examples.clone(),
             Side::HandsShown => {
                 shown(column, art, table);
                 say::compared(table.view(), table.help())
             }
             Side::Pots => pots(table),
+            _ => Vec::new(),
         };
         let set = set(30.0, 600, WHITE).line(which.line());
         for (index, said) in sentences.iter().enumerate() {

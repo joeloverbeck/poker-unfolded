@@ -5,11 +5,11 @@
 
 use poker_unfolded::{Action, Card, Evening, Help, Rank, Suit, Unseen};
 use poker_words as words;
-use words::{Example, Plate, Row, Side};
+use words::{Example, Plate, Row, Side, ToCome};
 
 use super::support::{
-    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, play, table_of, view_after_your_fold,
-    view_with_a_board_of,
+    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, play, table_of,
+    view_after_your_fold, view_with_a_board_of,
 };
 
 use Rank::*;
@@ -43,27 +43,18 @@ fn plates(evening: &Evening, cards: usize) -> [Vec<Plate>; 2] {
     })
 }
 
-/// What A's cards are up against on this board of five, of which so many cards lie there. Everyone
-/// checks to the end, and the rivals hold cards that are neither A's nor the board's.
+/// What A's cards are up against on this board of five, of which so many cards lie there.
 fn against(own: &str, board: &str, cards: usize) -> [Vec<Plate>; 2] {
-    let deck = "23456789TJQKA".chars().flat_map(|rank| {
-        let suits = "♣♦♥♠".chars();
-        suits.map(move |suit| format!("{rank}{suit}"))
-    });
-    let unused = deck.filter(|card| !own.contains(card) && !board.contains(card));
-    let unused: Vec<String> = unused.collect();
-    let [b, c, d] = [0, 2, 4].map(|place| unused[place..place + 2].join(" "));
-    let mut evening = table_of([200; 4], [own, &b, &c, &d], board);
-    play(&mut evening, &TO_THE_FLOP);
-    play(&mut evening, &[Action::Check; 4 * 3]);
-    plates(&evening, cards)
+    plates(&checked_down(own, board), cards)
 }
 
 fn example(name: &str, reason: &[&str], picture: Vec<Row>) -> Plate {
     Plate::Rival(Example {
+        to_come: ToCome::Nothing,
         picture,
         name: name.to_owned(),
         reason: reason.iter().map(|&line| line.to_owned()).collect(),
+        but: Vec::new(),
     })
 }
 
@@ -167,7 +158,7 @@ fn on_the_river_four_plates_are_read_across() {
 fn rival(plate: &Plate) -> &Example {
     match plate {
         Plate::Rival(example) => example,
-        Plate::Plain(said) => panic!("no example: {said}"),
+        other => panic!("no rival's hand: {other:?}"),
     }
 }
 

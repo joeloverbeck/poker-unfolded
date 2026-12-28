@@ -4,7 +4,7 @@
 
 use poker_unfolded::{
     Action, AwardReason, BettingRound, Card, Category, FirstDifference, HandName, Help, Holding,
-    Improvement, Rank, Reason, RivalHand, Seat, StagedDeal, Suit, Unseen,
+    Improvement, NextExample, Rank, Reason, RivalHand, Seat, StagedDeal, Suit, Unseen,
 };
 
 use crate::key_hands::{PlayedHand, a_calls, a_holding, help_on, made, name};
@@ -422,6 +422,8 @@ fn every_name_stands_for_a_card_that_is_unseen() {
             let mut named: Vec<Unseen> = Vec::new();
             let beaten_by = made(&help).beaten_by.iter().flatten();
             let threats = made(&help).threat_kinds.iter().flatten();
+            let dangers = || made(&help).dangers.iter().flatten();
+            let threats = threats.chain(dangers().map(|danger| &danger.threat));
             let threats = threats.flat_map(|threat| &threat.holdings);
             let holdings = beaten_by.map(|rival| &rival.holdings);
             for holdings in holdings.chain(threats.map(|it| &it.holdings)) {
@@ -437,17 +439,12 @@ fn every_name_stands_for_a_card_that_is_unseen() {
                 assert!(!better.cards.is_empty());
                 named.extend(&better.cards);
             }
-            let next_cards = made(&help).next_cards.iter();
-            let examples = next_cards.flat_map(|next| next.lead.iter().chain(&next.others));
-            for example in examples {
-                named.push(example.card);
-                for against in &example.dangers {
-                    match against.holding {
-                        Holding::One(one) => named.push(one),
-                        Holding::Two(one, other) => named.extend([one, other]),
-                    }
-                }
-            }
+            let examples = made(&help).next_cards.iter().flatten();
+            let shown = examples.map(|example| match example {
+                NextExample::Hurts(danger) => &danger.next,
+                NextExample::Helps(helps) => &helps.next,
+            });
+            named.extend(shown.chain(dangers().map(|it| &it.next)).map(|it| it.name));
             for name in named {
                 let stands_for = unseen.iter().find(|card| covers(name, **card));
                 assert!(stands_for.is_some(), "{name:?}");

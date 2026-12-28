@@ -19,6 +19,12 @@ pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
 /// The plate of a hand that a rival could hold.
 pub const RIVALS: Color = Color::srgb_u8(0x96, 0x2a, 0x39);
 pub const CORAL_WORDS: Color = Color::srgb_u8(0xff, 0x80, 0x72);
+/// The plate of a hand that the owner could have, and its edge.
+pub const YOURS: Color = Color::srgb_u8(0x7d, 0x54, 0x13);
+pub const YOURS_EDGE: Color = Color::srgb_u8(0xff, 0xe3, 0xa0);
+/// A card that is still to come, and its edge.
+pub const TO_COME: Color = Color::srgb_u8(0xe4, 0xfb, 0xf6);
+pub const TO_COME_EDGE: Color = Color::srgb_u8(0x2f, 0xc4, 0xae);
 /// What is the owner's, or counts.
 pub const GOLD: Color = Color::srgb_u8(0xff, 0xc9, 0x4d);
 pub const WHITE: Color = Color::WHITE;

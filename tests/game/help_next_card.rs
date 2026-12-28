@@ -1,339 +1,411 @@
-//! What help says one more board card could do: improve the best five, or be a danger that
-//! turns a lead into a tie or a loss, or a tie into a loss, against the same possible holding.
+//! What help says the next card could do: the card that hurts the member most, the card that helps
+//! most, and every danger that the first of them is chosen from.
 //!
-//! Every expected value is derived by hand from "High-hand order" in the rules and the
-//! definitions of improvement and danger in `GLOSSARY.md`. Whom an example names and the order of
-//! the examples are issue #124's: one kind of rival each, a suit or a second card only where it
-//! changes the result, and first a card that both improves the best five and is a danger, the
-//! lowest of them.
+//! Which cards are chosen is issue #134's. "The widest card" there means "a whole suit before a rank,
+//! and a rank before one exact card". What each hand makes is author-derived from "High-hand order" in
+//! the rules, by hand and before the program ran.
 
 use poker_unfolded::{
-    Against, BettingRound, Card, Category, FirstDifference, Footing, Help, Holding, NextCard,
-    NextCards, Only, Rank, Seat, Suit, Unseen,
+    BettingRound, But, Card, Category, Danger, FirstDifference, Help, Holding, HoldingsThatBeat,
+    NextCard, NextCardHelps, NextExample, Rank, Seat, Suit, ThreatKind, Unseen,
 };
 
 use crate::key_hands::{a_calls, a_folds, a_holding, help_on, key_deals, made, name};
 use crate::support::{cards, key_deal};
 
+use BettingRound::{Flop, River, Turn};
 use Category::*;
 use Rank::*;
 
-fn covers(unseen: Unseen, card: Card) -> bool {
-    match unseen {
-        Unseen::Rank(rank) => card.rank == rank,
-        Unseen::Suit(suit) => card.suit == suit,
-        Unseen::Card(named) => card == named,
+fn card(written: &str) -> Card {
+    let [card] = cards(written);
+    card
+}
+
+fn one(rank: Rank) -> Holding {
+    Holding::One(Unseen::Rank(rank))
+}
+
+fn both(one: Rank, other: Rank) -> Holding {
+    Holding::Two(Unseen::Rank(one), Unseen::Rank(other))
+}
+
+fn two_of(suit: Suit) -> Holding {
+    Holding::Two(Unseen::Suit(suit), Unseen::Suit(suit))
+}
+
+/// Next cards by their name, those that it stands for, and the unseen ones that it leaves out.
+fn next<const N: usize, const M: usize>(name: Unseen, meant: &str, but: &str) -> NextCard {
+    NextCard {
+        name,
+        cards: cards::<N>(meant).to_vec(),
+        but: cards::<M>(but).to_vec(),
     }
 }
 
-/// Whether the rival of a danger can hold the two cards of `pair`.
-fn names(against: &Against, pair: &str) -> bool {
-    let [one, other] = cards::<2>(pair);
-    let is_held = match against.holding {
-        Holding::One(card) => covers(card, one) || covers(card, other),
-        Holding::Two(first, second) => {
-            (covers(first, one) && covers(second, other))
-                || (covers(first, other) && covers(second, one))
-        }
+/// A rival's made hand that is not the member's own, and the holdings that would make it.
+fn threat(category: Category, ranks: &[Rank], holdings: &[Holding]) -> ThreatKind {
+    ThreatKind {
+        makes: name(category, ranks),
+        some_make_more: false,
+        holdings: vec![HoldingsThatBeat {
+            first_difference: None,
+            holdings: holdings.to_vec(),
+        }],
+    }
+}
+
+/// The two cards that help shows while A holds `own` on the board as `round` leaves it.
+fn shown(own: &str, board: &str, round: BettingRound) -> Vec<NextExample> {
+    let help = help_on(&a_holding(own, board), Seat::A, round);
+    let shown = made(&help).next_cards.clone();
+    shown.expect("a card is still to come")
+}
+
+fn dangers(help: &Help) -> &[Danger] {
+    let dangers = made(help).dangers.as_deref();
+    dangers.expect("a card is still to come")
+}
+
+/// The card that hurts most and the card that helps most, where there is one, whichever is on top.
+fn hurts_and_helps(shown: Vec<NextExample>) -> (Option<Danger>, Option<NextCardHelps>) {
+    let (mut hurts, mut helps) = (None, None);
+    for example in shown {
+        let before = match example {
+            NextExample::Hurts(it) => hurts.replace(it).is_some(),
+            NextExample::Helps(it) => helps.replace(it).is_some(),
+        };
+        assert!(!before, "one of each at most");
+    }
+    (hurts, helps)
+}
+
+/// The ticket's first case. A A K J 9 on A♥ J♠ 6♣ K♦. No suit is there twice, so no flush can come. A
+/// rival who does not beat A now has no pair, or one below the aces, or aces with a lower side card: no
+/// river gives them a full house. A ten or a queen makes A K Q J 10 for whoever has the other, and the
+/// ten is the lower. An ace makes A's pair three aces, which stands above two pair. Two aces and a king
+/// or a jack beat A now already, and a queen and a ten too.
+#[test]
+fn a_ten_hurts_a_pair_of_aces_most_and_an_ace_helps_it_most() {
+    assert_eq!(
+        shown("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", Turn),
+        [
+            NextExample::Hurts(Danger {
+                next: next::<4, 0>(Unseen::Rank(Ten), "T♣ T♦ T♥ T♠", ""),
+                threat: threat(Straight, &[Ace], &[one(Queen)]),
+                own: OnePair,
+                above: None,
+            }),
+            NextExample::Helps(NextCardHelps {
+                next: next::<2, 0>(Unseen::Rank(Ace), "A♦ A♠", ""),
+                makes: name(ThreeOfAKind, &[Ace]),
+                everyone_can_use: false,
+                but: None,
+            }),
+        ]
+    );
+}
+
+/// The ticket's second case. 10♠ 3♠ on 10♦ 8♠ 2♠ have four spades. Any other spade makes five, and
+/// two rival spades with an ace, a king, a queen or a jack a higher five, whichever comes. That is the
+/// highest row a danger leads to, because sets and two pair beat A now already, and the "but" says it.
+/// The next row is a straight: a nine makes Q J 10 9 8 for a queen and a jack, a jack the same for a
+/// queen and a nine and a queen for a jack and a nine, and the nine is the lowest. With the nine of
+/// spades A has a flush, which no straight beats.
+#[test]
+fn any_spade_helps_most_but_could_give_a_rival_a_higher_flush() {
+    let spades = Unseen::Suit(Suit::Spades);
+    let above_the_ten = ["A♠", "K♠", "Q♠", "J♠"];
+    let above_the_ten = above_the_ten.map(|it| Holding::Two(Unseen::Card(card(it)), spades));
+    let any_spade = next::<9, 0>(spades, "4♠ 5♠ 6♠ 7♠ 9♠ J♠ Q♠ K♠ A♠", "");
+    let higher_flush = Danger {
+        next: any_spade.clone(),
+        threat: threat(Flush, &[], &above_the_ten),
+        own: Flush,
+        above: Some(card("T♠")),
     };
-    let higher = |than: Card, card: Card| card.suit == than.suit && card.rank > than.rank;
-    is_held
-        && match against.only {
-            None => true,
-            Some(Only::OfDifferentSuits) => one.suit != other.suit,
-            Some(Only::NotOf(suit)) => one.suit != suit && other.suit != suit,
-            Some(Only::HigherThan(than)) => higher(than, one) || higher(than, other),
-        }
+    assert_eq!(
+        shown("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦", Flop),
+        [
+            NextExample::Helps(NextCardHelps {
+                next: any_spade,
+                makes: name(Flush, &[]),
+                everyone_can_use: false,
+                but: Some(But::Danger(higher_flush)),
+            }),
+            NextExample::Hurts(Danger {
+                next: next::<3, 1>(Unseen::Rank(Nine), "9♣ 9♦ 9♥", "9♠"),
+                threat: threat(Straight, &[Queen], &[both(Queen, Jack)]),
+                own: OnePair,
+                above: None,
+            }),
+        ]
+    );
 }
 
-fn next_cards(help: &Help) -> &NextCards {
-    made(help)
-        .next_cards
-        .as_ref()
-        .expect("a card is still to come")
-}
-
-/// The examples that speak of the next card `card`, in order.
-fn examples<'a>(help: &'a Help, card: &str) -> Vec<&'a NextCard> {
-    let [card] = cards::<1>(card);
-    let next = next_cards(help);
-    let examples = next.lead.iter().chain(&next.others);
-    let examples: Vec<&NextCard> = examples
-        .filter(|example| covers(example.card, card) && !example.but.contains(&card))
-        .collect();
-    assert!(!examples.is_empty(), "no example covers {card:?}");
-    examples
-}
-
-/// The dangers of the next card `card` that move the holding `pair` from `from` to `to`.
-fn dangers<'a>(
-    help: &'a Help,
-    card: &str,
-    pair: &str,
-    (from, to): (Footing, Footing),
-) -> Vec<&'a Against> {
-    let examples = examples(help, card);
-    let dangers = examples.iter().flat_map(|example| &example.dangers);
-    dangers
-        .filter(|it| (it.from, it.to) == (from, to) && names(it, pair))
-        .collect()
-}
-
-/// The first of those dangers.
-fn against<'a>(help: &'a Help, card: &str, pair: &str, way: (Footing, Footing)) -> &'a Against {
-    let found = dangers(help, card, pair, way);
-    let found = found.first().copied();
-    found.unwrap_or_else(|| {
-        panic!(
-            "no danger of {card} names {pair}: {:?}",
-            examples(help, card)
-        )
-    })
-}
-
-/// The staged turn. A♣ 9♦ on A♥ J♠ 6♣ K♦ make A A K J 9 (key, "The hand as each member can see
-/// it").
-///
-/// A six makes A A 6 6 K, two pair with both sixes on the board, so everyone could use it; the
-/// jack and the nine drop out. Whoever holds a six then has three of them at least: with a five
-/// they are behind A's aces now, a lead lost, and with a king ahead already. An ace with a two
-/// makes A A K J 6 now, behind A's nine, and A A 6 6 K with it: a lead turned into a tie. A ten, a
-/// jack, a queen and a king also improve A and are dangers, but the six is the lowest of them, so
-/// it leads. Ranks two to five, seven and eight improve nothing and the nine is higher.
+/// The ticket's third case. 8♦ 9♦ on 8♠ A♥ 3♣ A♦ are aces and eights. Two aces are four of them now
+/// and one ace three, so no river makes a danger of either. Two sevens have aces and sevens, behind A,
+/// and with a third seven a full house. Two of a lower rank make a lower one, and two nines are ahead
+/// already. An eight gives A eights full of aces. An ace would give A aces full of eights, which is
+/// higher, but the board alone has all three aces, so everyone could use it.
 #[test]
-fn on_the_turn_a_six_gives_two_pair_yet_loses_to_a_six_and_ties_an_ace_and_a_two() {
-    let help = help_on(&a_calls(key_deal()), Seat::A, BettingRound::Turn);
-    let help = &help;
-    let next = next_cards(help);
-    let [six] = &next.lead[..] else {
-        panic!("one card leads: {:?}", next.lead)
+fn a_card_that_only_you_can_use_comes_before_a_stronger_one_for_everyone() {
+    assert_eq!(
+        shown("8♦ 9♦", "8♠ A♥ 3♣ A♦ 2♠", Turn),
+        [
+            NextExample::Hurts(Danger {
+                next: next::<4, 0>(Unseen::Rank(Seven), "7♣ 7♦ 7♥ 7♠", ""),
+                threat: threat(FullHouse, &[Seven, Ace], &[both(Seven, Seven)]),
+                own: TwoPair,
+                above: None,
+            }),
+            NextExample::Helps(NextCardHelps {
+                next: next::<2, 0>(Unseen::Rank(Eight), "8♣ 8♥", ""),
+                makes: name(FullHouse, &[Eight, Ace]),
+                everyone_can_use: false,
+                but: None,
+            }),
+        ]
+    );
+}
+
+/// The ticket's fourth case. 10♣ 8♦ on 10♥ 3♥ J♠ lose to two hearts whichever heart comes, also when
+/// it is the eight, which gives A two pair. "The widest card comes before the strongest flush, or this
+/// would say the ace of hearts." A ten is A's third.
+#[test]
+fn a_whole_suit_comes_before_the_card_of_the_strongest_flush() {
+    let any_heart = next::<11, 0>(
+        Unseen::Suit(Suit::Hearts),
+        "2♥ 4♥ 5♥ 6♥ 7♥ 8♥ 9♥ J♥ Q♥ K♥ A♥",
+        "",
+    );
+    let hurts = Danger {
+        next: any_heart,
+        threat: threat(Flush, &[], &[two_of(Suit::Hearts)]),
+        own: OnePair,
+        above: None,
     };
-    assert_eq!((six.card, &six.but[..]), (Unseen::Rank(Six), &[][..]));
-    assert!(six.improves && six.everyone_can_use);
-    assert_eq!(six.best_five.name(), name(TwoPair, &[Ace, Six]));
-    assert_eq!(six.dropped_out, cards::<1>("9♦"));
-
-    let lost = against(help, "6♠", "6♥ 5♥", (Footing::Lead, Footing::Loss));
-    assert_eq!(lost.holding, Holding::One(Unseen::Rank(Six)));
-    assert_eq!(lost.reason.makes, name(ThreeOfAKind, &[Six]));
-    assert!(lost.reason.some_make_more);
-    let tied = against(help, "6♠", "A♠ 2♦", (Footing::Lead, Footing::Tie));
-    let ace_two = Holding::Two(Unseen::Rank(Ace), Unseen::Rank(Two));
-    assert_eq!((tied.holding, tied.only), (ace_two, None));
-    assert_eq!(tied.reason.makes, name(TwoPair, &[Ace, Six]));
-
-    // A queen makes A A K Q J, a higher kicker, and gives a ten the straight A K Q J T.
-    let queen = examples(help, "Q♠")[0];
-    assert_eq!(queen.card, Unseen::Rank(Queen));
-    assert!(queen.improves);
-    assert_eq!(queen.best_five.name(), name(OnePair, &[Ace]));
-    let straight = against(help, "Q♠", "T♥ 2♣", (Footing::Lead, Footing::Loss));
-    assert_eq!(straight.holding, Holding::One(Unseen::Rank(Ten)));
-    assert_eq!(straight.reason.makes, name(Straight, &[Ace]));
-
-    // Queen-ten is a straight now: a present threat, and no next card is a danger for it alone.
-    let beaten_by = made(help).beaten_by.as_ref().unwrap();
-    let queen_ten = beaten_by
-        .iter()
-        .find(|hand| hand.reason.makes == name(Straight, &[Ace]));
-    let queen_ten = queen_ten.expect("a straight beats A now");
-    let alone = Holding::Two(Unseen::Rank(Queen), Unseen::Rank(Ten));
-    assert_eq!(queen_ten.holdings, [alone]);
-    for example in next.lead.iter().chain(&next.others) {
-        assert!(example.dangers.iter().all(|it| it.holding != alone));
-    }
-
-    // A two improves nothing and loses the lead to two twos, now a pair below A's.
-    assert!(examples(help, "2♦").iter().all(|two| !two.improves));
-    let twos = against(help, "2♦", "2♥ 2♣", (Footing::Lead, Footing::Loss));
-    assert_eq!(twos.reason.makes, name(ThreeOfAKind, &[Two]));
-}
-
-/// Spec #36, "Dangers", first row: A♣ K♦ on A♥ 8♠ 7♦ Q♣. A four leaves A A K Q 8 as it is, and
-/// six-five, high card now, makes the eight-high straight 8 7 6 5 4.
-#[test]
-fn a_danger_can_leave_the_best_five_unchanged() {
-    let help = help_on(
-        &a_holding("A♣ K♦", "A♥ 8♠ 7♦ Q♣ 2♥"),
-        Seat::A,
-        BettingRound::Turn,
-    );
-    let four = examples(&help, "4♠")[0];
-    assert_eq!(four.card, Unseen::Rank(Four));
-    assert!(!four.improves);
-    assert_eq!(four.best_five, made(&help).best_five);
-    let straight = against(&help, "4♠", "5♣ 6♥", (Footing::Lead, Footing::Loss));
-    assert_eq!(straight.reason.makes, name(Straight, &[Eight]));
-}
-
-/// Spec #36, "Dangers", second row: A♣ Q♦ against A♠ Q♠ on A♥ K♠ 7♠ 2♦. Both make A A K Q 7 now,
-/// a tie; the 3♠ gives A♠ Q♠ the flush and leaves A as it is. Every other spade gives them the flush
-/// too, and no other three does, so the example is of the spades.
-#[test]
-fn a_danger_can_turn_a_tie_into_a_loss() {
-    let help = help_on(
-        &a_holding("A♣ Q♦", "A♥ K♠ 7♠ 2♦ 9♣"),
-        Seat::A,
-        BettingRound::Turn,
-    );
-    assert!(examples(&help, "3♠").iter().all(|three| !three.improves));
-    let lost = (Footing::Tie, Footing::Loss);
-    let flush = against(&help, "3♠", "A♠ Q♠", lost);
-    assert_eq!(flush.reason.makes.category, Flush);
-    let of_spades = examples(&help, "3♠")
-        .into_iter()
-        .find(|example| example.dangers.contains(flush));
-    assert_eq!(of_spades.unwrap().card, Unseen::Suit(Suit::Spades));
-    assert_eq!(dangers(&help, "9♠", "A♠ Q♠", lost), [flush]);
-    assert!(dangers(&help, "3♣", "A♠ Q♠", lost).is_empty());
-}
-
-/// Spec #36, "Dangers", third row: T♣ 2♥ on 9♣ 8♥ 7♦ 6♠ has the straight T 9 8 7 6 now, and two
-/// twos are a pair, 2 2 9 8 7. A ten puts that straight on the board for both: a tie.
-#[test]
-fn a_danger_can_put_the_same_straight_on_the_board() {
-    let help = help_on(
-        &a_holding("T♣ 2♥", "9♣ 8♥ 7♦ 6♠ K♦"),
-        Seat::A,
-        BettingRound::Turn,
-    );
-    assert!(examples(&help, "T♦").iter().all(|ten| !ten.improves));
-    let tied = against(&help, "T♦", "2♣ 2♦", (Footing::Lead, Footing::Tie));
-    assert_eq!(tied.reason.makes, name(Straight, &[Ten]));
-}
-
-/// Issue #124, "What is wrong": T♣ 6♦ on 9♦ 2♠ 9♥ 5♥ make 9 9 T 6 5, ahead of a ten and a three
-/// with 9 9 T 5 3. A two gives both 9 9 2 2 T, a tie. With the two of hearts, though, the ten and
-/// the three of hearts are a flush with the nine, the five and the two: T 9 5 3 2.
-#[test]
-fn a_tie_that_one_suit_would_break_is_of_cards_of_different_suits() {
-    let help = help_on(
-        &a_holding("T♣ 6♦", "9♦ 2♠ 9♥ 5♥ 2♥"),
-        Seat::A,
-        BettingRound::Turn,
-    );
-    let tie = (Footing::Lead, Footing::Tie);
-    for pair in ["3♣ T♠", "3♠ T♦", "T♠ 3♦"] {
-        let tied = against(&help, "2♥", pair, tie);
-        assert_eq!(tied.only, Some(Only::OfDifferentSuits));
-        assert_eq!(tied.reason.makes, name(TwoPair, &[Nine, Two]));
-    }
-    assert!(dangers(&help, "2♥", "T♥ 3♥", tie).is_empty());
-    let flush = against(&help, "2♥", "T♥ 3♥", (Footing::Lead, Footing::Loss));
-    assert_eq!(flush.reason.makes.category, Flush);
-}
-
-/// Spec #36, "Dangers", last row: A♠ K♠ on Q♠ J♠ T♠ is a royal flush. Nothing beats or ties it
-/// and nothing improves it, so no next card is an example.
-#[test]
-fn no_card_is_a_danger_to_a_royal_flush() {
-    let help = help_on(
-        &a_holding("A♠ K♠", "Q♠ J♠ T♠ 3♦ 2♣"),
-        Seat::A,
-        BettingRound::Flop,
-    );
-    let next = next_cards(&help);
-    assert_eq!(next.lead, []);
-    assert_eq!(next.others, []);
-}
-
-/// 7♣ 7♦ on 7♥ 2♠ 2♦ is a full house, sevens full of twos. Only the last seven improves it, to
-/// four sevens, and no holding can then catch up. A two improves nothing and lets a rival with
-/// the last two make four twos, where it had three twos behind A. The lowest danger is
-/// that two, so the examples lead with the seven and then the two.
-#[test]
-fn separate_cards_lead_when_none_does_both() {
-    let help = help_on(
-        &a_holding("7♣ 7♦", "7♥ 2♠ 2♦ 9♣ 4♥"),
-        Seat::A,
-        BettingRound::Flop,
-    );
-    let next = next_cards(&help);
-    let [seven, two] = &next.lead[..] else {
-        panic!("two cards lead: {:?}", next.lead)
+    let helps = |tens: &str| NextCardHelps {
+        next: next::<2, 0>(Unseen::Rank(Ten), tens, ""),
+        makes: name(ThreeOfAKind, &[Ten]),
+        everyone_can_use: false,
+        but: None,
     };
-    assert_eq!(seven.card, Unseen::Rank(Seven));
-    assert!(seven.improves && seven.dangers.is_empty());
-    assert_eq!(seven.best_five.name(), name(FourOfAKind, &[Seven]));
-    assert_eq!(two.card, Unseen::Rank(Two));
-    assert!(!two.improves);
-    let quads = against(&help, "2♥", "2♣ K♥", (Footing::Lead, Footing::Loss));
-    assert_eq!(quads.reason.makes, name(FourOfAKind, &[Two]));
+    assert_eq!(
+        shown("T♣ 8♦", "T♥ 3♥ J♠ 2♦ 2♠", Flop),
+        [
+            NextExample::Hurts(hurts),
+            NextExample::Helps(helps("T♦ T♠"))
+        ]
+    );
+    // With 3♥ and J♥ on the board, the ten of hearts is one of the tens that help. "The line names
+    // those cards, unless the other plate already shows them", and any heart does.
+    let (hurts, same) = hurts_and_helps(shown("T♣ 8♦", "T♠ 3♥ J♥ 2♦ 2♠", Flop));
+    let hurts = hurts.expect("a danger");
+    assert_eq!(hurts.next.name, Unseen::Suit(Suit::Hearts));
+    assert!(hurts.next.cards.contains(&card("T♥")));
+    assert_eq!(same, Some(helps("T♦ T♥")));
 }
 
-/// "Higher pair, lower pair, then the kicker": with J♣ 4♠ on 9♥ 9♠ 4♦ 5♣ a five gives A
-/// 9 9 5 5 J, and a queen with a two 9 9 5 5 Q. That is A's own two pair, and the queen decides over
-/// the jack, or a king or an ace beside her. A jack with a two plays the same five as A. With a two
-/// next, two twos make twos full of nines, which is no two pair, so no side card decides.
+/// The ticket's fifth case, "A danger is stated by itself". A♦ 2♣ on 10♣ Q♥ 4♣ is ace high. Two clubs
+/// beat it with any club, whatever that club gives A. An ace gives A a pair, and whoever has a king and
+/// a jack, king high now, A K Q J 10. With the ace of clubs, those two of clubs would be a flush.
 #[test]
-fn a_danger_with_the_same_made_hand_says_which_cards_decide() {
-    let help = help_on(
-        &a_holding("J♣ 4♠", "9♥ 9♠ 4♦ 5♣ K♦"),
-        Seat::A,
-        BettingRound::Turn,
-    );
-    let queen = against(&help, "5♦", "Q♦ 2♣", (Footing::Lead, Footing::Loss));
-    assert_eq!(queen.holding, Holding::One(Unseen::Rank(Queen)));
-    assert_eq!(queen.reason.makes, name(TwoPair, &[Nine, Five]));
-    let decides = FirstDifference {
-        own: Jack,
-        theirs: vec![Ace, King, Queen],
+fn a_danger_says_nothing_of_what_the_card_gives_you() {
+    let straight = Danger {
+        next: next::<3, 0>(Unseen::Rank(Ace), "A♣ A♥ A♠", ""),
+        threat: ThreatKind {
+            some_make_more: true,
+            ..threat(Straight, &[Ace], &[both(King, Jack)])
+        },
+        own: OnePair,
+        above: None,
     };
-    assert_eq!(queen.reason.first_difference, Some(decides));
-    let level = against(&help, "5♦", "J♦ 2♣", (Footing::Lead, Footing::Tie));
-    assert_eq!(level.reason.first_difference, None);
-
-    let twos = against(&help, "2♦", "2♥ 2♠", (Footing::Lead, Footing::Loss));
-    assert_eq!(twos.reason.makes, name(FullHouse, &[Two, Nine]));
-    assert_eq!(twos.reason.first_difference, None);
+    let any_club = "3♣ 5♣ 6♣ 7♣ 8♣ 9♣ J♣ Q♣ K♣ A♣";
+    assert_eq!(
+        shown("A♦ 2♣", "T♣ Q♥ 4♣ 9♠ 9♥", Flop),
+        [
+            NextExample::Hurts(Danger {
+                next: next::<10, 0>(Unseen::Suit(Suit::Clubs), any_club, ""),
+                threat: threat(Flush, &[], &[two_of(Suit::Clubs)]),
+                own: HighCard,
+                above: None,
+            }),
+            NextExample::Helps(NextCardHelps {
+                next: next::<3, 0>(Unseen::Rank(Ace), "A♣ A♥ A♠", ""),
+                makes: name(OnePair, &[Ace]),
+                everyone_can_use: false,
+                but: Some(But::Danger(straight)),
+            }),
+        ]
+    );
 }
 
-/// "Five cards of one suit": J♣ J♥ on Q♥ T♦ Q♦ lose the lead to any two diamonds when a diamond
-/// comes. Which flush that is goes with the diamond, so its ranks are left open. The king of
-/// diamonds also gives A a higher side card, so it is told by itself: the flush is king-high at
-/// least, and jack-nine of diamonds are a straight flush. With any king an ace and a jack are the
-/// straight A K Q J T, and with that of diamonds the ace and the jack of diamonds a straight flush.
-/// Two fours with another four make fours full of queens and never more.
+/// The ticket's sixth case. 3♠ 10♥ on 9♣ 8♥ 5♣ A♥ is ace high. Two hearts make an ace-high flush with
+/// any heart and two clubs a lower one with any club, so the hearts come first. Six and seven of clubs
+/// could make a straight flush, but they are a straight now. A ten gives A a pair, and of the three tens
+/// only that of clubs lets anybody win who does not now: a seven with a jack, a queen or a six is ahead
+/// already.
 #[test]
-fn a_danger_says_whether_some_of_its_holdings_make_more() {
-    let help = help_on(
-        &a_holding("J♣ J♥", "Q♥ T♦ Q♦ 7♠ 8♠"),
-        Seat::A,
-        BettingRound::Flop,
+fn a_but_that_is_true_of_one_card_names_that_card() {
+    let but = But::Cards {
+        cards: vec![card("T♣")],
+        every: false,
+        makes: Some(Flush),
+    };
+    let (hurts, helps) = hurts_and_helps(shown("3♠ T♥", "9♣ 8♥ 5♣ A♥ 2♦", Turn));
+    assert_eq!(
+        helps,
+        Some(NextCardHelps {
+            next: next::<3, 0>(Unseen::Rank(Ten), "T♣ T♦ T♠", ""),
+            makes: name(OnePair, &[Ten]),
+            everyone_can_use: false,
+            but: Some(but),
+        })
     );
-    for (card, ranks) in [("6♦", &[][..]), ("K♦", &[King])] {
-        let flush = against(&help, card, "5♦ 4♦", (Footing::Lead, Footing::Loss));
-        assert_eq!(flush.reason.makes, name(Flush, ranks), "{card}");
-        assert!(flush.reason.some_make_more);
-    }
-    let straight = against(&help, "K♦", "A♣ J♠", (Footing::Lead, Footing::Loss));
-    assert_eq!(straight.reason.makes, name(Straight, &[Ace]));
-    assert!(straight.reason.some_make_more);
-    let fours = against(&help, "4♣", "4♥ 4♠", (Footing::Lead, Footing::Loss));
-    assert_eq!(fours.reason.makes, name(FullHouse, &[Four, Queen]));
-    assert!(!fours.reason.some_make_more);
+    let hurts = hurts.expect("a danger");
+    assert_eq!(hurts.next.name, Unseen::Suit(Suit::Hearts));
+    assert_eq!(hurts.next.but, []);
+    assert_eq!(hurts.threat, threat(Flush, &[], &[two_of(Suit::Hearts)]));
 }
 
-/// "Five cards of one suit": 5♦ 2♠ on 6♣ 7♠ A♠ A♦ tie five-four now, both with A A 7 6 5, and
-/// lose to it with any three, a straight from seven to three. With the three of spades, the five
-/// and four of spades make five spades with the ace and the seven: a flush. Every other three does
-/// the same but for that, so the threes are one example, and it says that some of those holdings
-/// would make more.
+/// The ticket's seventh case. 9♠ 8♦ on 7♣ 6♥ 5♠ is a nine-high straight. Three sevens, sixes or fives
+/// lose to it, and a fourth would not. A ten makes 10 9 8 7 6, and nobody can have a higher one: that
+/// takes a jack and a nine and an eight, or six cards.
 #[test]
-fn cards_of_one_rank_stay_one_example_when_one_suit_lets_a_holding_make_more() {
-    let help = help_on(
-        &a_holding("5♦ 2♠", "6♣ 7♠ A♠ A♦ K♥"),
-        Seat::A,
-        BettingRound::Turn,
+fn a_card_can_help_within_your_own_row() {
+    assert_eq!(
+        shown("9♠ 8♦", "7♣ 6♥ 5♠ 2♦ 2♥", Flop),
+        [
+            NextExample::Hurts(Danger {
+                next: next::<3, 0>(Unseen::Rank(Seven), "7♦ 7♥ 7♠", ""),
+                threat: threat(FourOfAKind, &[Seven], &[both(Seven, Seven)]),
+                own: Straight,
+                above: None,
+            }),
+            NextExample::Helps(NextCardHelps {
+                next: next::<4, 0>(Unseen::Rank(Ten), "T♣ T♦ T♥ T♠", ""),
+                makes: name(Straight, &[Ten]),
+                everyone_can_use: false,
+                but: None,
+            }),
+        ]
     );
-    let straight = against(&help, "3♣", "5♥ 4♣", (Footing::Tie, Footing::Loss));
-    assert_eq!(straight.reason.makes, name(Straight, &[Seven]));
-    assert!(straight.reason.some_make_more);
-    for three in ["3♣", "3♠"] {
-        let mut examples = examples(&help, three).into_iter();
-        let of_threes = examples.find(|example| example.dangers.contains(straight));
-        assert_eq!(of_threes.unwrap().card, Unseen::Rank(Three));
-    }
+}
+
+/// The ticket's last case: nothing improves an ace-high straight flush, and nothing beats it.
+#[test]
+fn no_next_card_does_anything_to_a_royal_flush() {
+    let help = help_on(&a_holding("A♠ K♠", "Q♠ J♠ T♠ 3♦ 2♣"), Seat::A, Flop);
+    assert_eq!(made(&help).next_cards, Some(vec![]));
+    assert_eq!(dangers(&help), []);
+}
+
+/// "The highest row", before "the widest card", and "where both are in one row, the rival's is" on
+/// top. 10♠ 9♠ on 8♠ 7♠ 2♦ is ten high. The jack of spades makes J 10 9 8 7 of spades and the six 10 9 8
+/// 7 6, a lower one. Of the rivals behind a ten-high, six and five of spades make 8 7 6 5 4 with the four,
+/// and six and four the same with the five. The four is the lower.
+#[test]
+fn a_straight_flush_of_one_card_comes_before_a_flush_of_a_suit() {
+    let of_spades = |cards: [&str; 2]| {
+        let [one, other] = cards.map(|it| Unseen::Card(card(it)));
+        Holding::Two(one, other)
+    };
+    assert_eq!(
+        shown("T♠ 9♠", "8♠ 7♠ 2♦ K♥ K♣", Flop),
+        [
+            NextExample::Hurts(Danger {
+                next: next::<1, 0>(Unseen::Card(card("4♠")), "4♠", ""),
+                threat: threat(StraightFlush, &[Eight], &[of_spades(["6♠", "5♠"])]),
+                own: Flush,
+                above: None,
+            }),
+            NextExample::Helps(NextCardHelps {
+                next: next::<1, 0>(Unseen::Card(card("J♠")), "J♠", ""),
+                makes: name(StraightFlush, &[Jack]),
+                everyone_can_use: false,
+                but: None,
+            }),
+        ]
+    );
+}
+
+/// 8♥ 7♥ on K♥ 9♥ 4♥ are a flush, K 9 8 7 4. A heart above the four comes in for it, and the three and
+/// the two do not. Whichever heart comes, one rival heart above the eight is enough for a higher flush:
+/// two hearts of which one is above it win now already. "It leaves out what the but line already says",
+/// so the danger shown is another: three kings lose to a flush, and four do not. The hearts give A no
+/// pair, so no king helps.
+#[test]
+fn a_flush_can_rise_and_a_higher_heart_would_still_beat_it() {
+    let hearts = Unseen::Suit(Suit::Hearts);
+    let above_the_eight = ["A♥", "Q♥", "J♥", "T♥"];
+    let above_the_eight = above_the_eight.map(|it| Holding::One(Unseen::Card(card(it))));
+    // A queen and a jack of hearts make K Q J 10 9 with the ten.
+    let at_least_a_flush = ThreatKind {
+        some_make_more: true,
+        ..threat(Flush, &[], &above_the_eight)
+    };
+    let higher_flush = Danger {
+        next: next::<8, 0>(hearts, "2♥ 3♥ 5♥ 6♥ T♥ J♥ Q♥ A♥", ""),
+        threat: at_least_a_flush,
+        own: Flush,
+        above: Some(card("8♥")),
+    };
+    let (hurts, helps) = hurts_and_helps(shown("8♥ 7♥", "K♥ 9♥ 4♥ 2♦ 2♠", Flop));
+    assert_eq!(
+        helps,
+        Some(NextCardHelps {
+            next: next::<6, 2>(hearts, "5♥ 6♥ T♥ J♥ Q♥ A♥", "2♥ 3♥"),
+            makes: name(Flush, &[]),
+            everyone_can_use: false,
+            but: Some(But::Danger(higher_flush)),
+        })
+    );
+    let hurts = hurts.expect("another danger");
+    assert_eq!(hurts.next.name, Unseen::Rank(King));
+    assert_eq!(
+        hurts.threat,
+        threat(FourOfAKind, &[King], &[both(King, King)])
+    );
+}
+
+/// "Only if there are none, those that everyone can use." 8♠ 8♥ on 8♦ 8♣ 5♠ are four eights with a
+/// five. No card of A's can add to that. A higher side card would, on the board for everyone, and of the
+/// cards above the five the six is the lowest. No made hand on this board could beat four eights.
+#[test]
+fn a_card_for_everyone_helps_when_none_is_for_you_alone() {
+    assert_eq!(
+        shown("8♠ 8♥", "8♦ 8♣ 5♠ 2♦ 2♥", Flop),
+        [NextExample::Helps(NextCardHelps {
+            next: next::<4, 0>(Unseen::Rank(Six), "6♣ 6♦ 6♥ 6♠", ""),
+            makes: name(FourOfAKind, &[Eight]),
+            everyone_can_use: true,
+            but: None,
+        })]
+    );
+}
+
+/// The list that the danger on show is chosen from has every other one. J♣ 4♠ on 9♥ 9♠ 4♦ 5♣ are nines
+/// and fours with a jack. A five makes nines and fives of it with the jack still beside them, and of a
+/// queen, a king or an ace too: A's own two pair, and the side card decides.
+#[test]
+fn a_danger_can_be_your_own_made_hand_with_a_higher_side_card() {
+    let help = help_on(&a_holding("J♣ 4♠", "9♥ 9♠ 4♦ 5♣ K♦"), Seat::A, Turn);
+    let fives = dangers(&help).iter().find(|danger| {
+        danger.next.name == Unseen::Rank(Five) && danger.threat.makes.category == TwoPair
+    });
+    let fives = fives.expect("a five is a danger");
+    let above_the_jack = [Ace, King, Queen];
+    let decides = HoldingsThatBeat {
+        first_difference: Some(FirstDifference {
+            own: Jack,
+            theirs: above_the_jack.to_vec(),
+        }),
+        holdings: above_the_jack.map(one).to_vec(),
+    };
+    assert_eq!(fives.threat.makes, name(TwoPair, &[Nine, Five]));
+    assert_eq!(fives.threat.holdings, [decides]);
+    assert_eq!(fives.own, TwoPair);
 }
 
 /// The rules: "Once the river arrives, stop proposing future draws", and after A folds there is
@@ -342,10 +414,12 @@ fn cards_of_one_rank_stay_one_example_when_one_suit_lets_a_holding_make_more() {
 #[test]
 fn no_next_card_on_the_river_or_after_a_fold() {
     let called = a_calls(key_deal());
-    let river = help_on(&called, Seat::A, BettingRound::River);
-    assert_eq!(made(&river).next_cards, None);
-    let folded = help_on(&a_folds(key_deal()), Seat::A, BettingRound::Turn);
-    assert_eq!(made(&folded).next_cards, None);
+    let river = help_on(&called, Seat::A, River);
+    let folded = help_on(&a_folds(key_deal()), Seat::A, Turn);
+    for help in [river, folded] {
+        assert_eq!(made(&help).next_cards, None);
+        assert_eq!(made(&help).dangers, None);
+    }
 }
 
 /// The rules, "House information boundary": the key's three deals differ only in cards A cannot
@@ -354,14 +428,14 @@ fn no_next_card_on_the_river_or_after_a_fold() {
 #[test]
 fn the_next_cards_are_the_same_whatever_a_cannot_see() {
     let other_river = a_holding("A♣ 9♦", "A♥ J♠ 6♣ K♦ 2♣");
-    for round in [BettingRound::Flop, BettingRound::Turn] {
+    for round in [Flop, Turn] {
         let helps = key_deals().map(|deal| help_on(&a_calls(deal), Seat::A, round));
         assert!(helps.iter().all(|help| *help == helps[0]));
         assert_eq!(help_on(&other_river, Seat::A, round), helps[0]);
         assert!(made(&helps[0]).next_cards.is_some());
     }
     let other_turn = a_holding("A♣ 9♦", "A♥ J♠ 6♣ Q♦ 6♠");
-    let turn = help_on(&a_calls(key_deal()), Seat::A, BettingRound::Turn);
-    let changed = help_on(&other_turn, Seat::A, BettingRound::Turn);
+    let turn = help_on(&a_calls(key_deal()), Seat::A, Turn);
+    let changed = help_on(&other_turn, Seat::A, Turn);
     assert_ne!(made(&changed).next_cards, made(&turn).next_cards);
 }

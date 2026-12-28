@@ -26,11 +26,10 @@ pub enum Holding {
     Two(Unseen, Unseen),
 }
 
-/// Why holdings beat the member's best five, or tie it: what they make beside it.
+/// Why holdings beat the member's best five: what they make beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reason {
-    /// The least that each of the holdings makes. It has no ranks where they go with the card of a
-    /// suit that comes next, or with the holding, as those of a flush can.
+    /// The least that each of the holdings makes.
     pub makes: HandName,
     /// Some of them make another, stronger made hand than that, or beat an earlier card of the
     /// member's than `first_difference` has.
@@ -122,12 +121,6 @@ impl Reason {
         }
     }
 
-    /// Whether both are of the same made hand and, where it is the member's, of the same card.
-    pub(super) fn is_like(&self, other: &Reason) -> bool {
-        let own = |it: &Reason| it.first_difference.as_ref().map(|it| it.own);
-        self.makes == other.makes && own(self) == own(other)
-    }
-
     /// Takes in the reason of other holdings that is like this one.
     pub(super) fn join(&mut self, other: &Reason) {
         self.some_make_more |= other.some_make_more;
@@ -141,17 +134,35 @@ impl Reason {
 pub(super) struct Rivals {
     outcomes: Vec<Outcome<[Card; 2]>>,
     names: Vec<Holding>,
+    flush_suit: Option<Suit>,
+    /// What two cards make, by the kinds of both.
+    makes: Vec<Option<BestFive>>,
 }
 
 impl Rivals {
     pub(super) fn of(best_five: &BestFive, own: [Card; 2], board: &[Card]) -> Rivals {
         // A rival adds two cards to the board.
-        let unseen = UnseenCards::beside(own, board, flush_suit(board, 3));
+        let flush_suit = flush_suit(board, 3);
+        let unseen = UnseenCards::beside(own, board, flush_suit);
         let outcome = |cards| Outcome::of(cards, BestFive::of(cards, board), best_five);
-        Rivals {
+        let mut rivals = Rivals {
             outcomes: unseen.pairs().into_iter().map(outcome).collect(),
             names: unseen.holdings(),
+            flush_suit,
+            makes: vec![None; KINDS * KINDS],
+        };
+        for outcome in &rivals.outcomes {
+            let [one, other] = outcome.cards.map(|card| kind_of(card, flush_suit));
+            rivals.makes[one * KINDS + other] = Some(outcome.best_five);
+            rivals.makes[other * KINDS + one] = Some(outcome.best_five);
         }
+        rivals
+    }
+
+    /// The best five of a rival with these two unseen cards.
+    pub(super) fn best_five(&self, holding: [Card; 2]) -> BestFive {
+        let [one, other] = holding.map(|card| kind_of(card, self.flush_suit));
+        self.makes[one * KINDS + other].expect("two unseen cards")
     }
 
     /// Every holding that beats the member, each with what the cards that it stands for make, the
@@ -272,6 +283,14 @@ fn kinds<Kind: PartialEq>(
         }
     }
     kinds
+}
+
+/// How many kinds of card there are: of each rank those of the flush suit, and the others.
+const KINDS: usize = 2 * 13;
+
+/// The place of a card's kind among all of them.
+fn kind_of(card: Card, flush_suit: Option<Suit>) -> usize {
+    2 * card.rank as usize + usize::from(Some(card.suit) == flush_suit)
 }
 
 /// The cards a member cannot see: all but their own and the board.
@@ -413,6 +432,11 @@ fn name_outcomes<T: Copy, N: Copy, D: Copy + Ord>(
     let mut told: Vec<Option<D>> = vec![None; outcomes.len()];
     let mut picked = Vec::new();
     for name in names {
+        // Most names stand for something that is not stronger, and that shows at once.
+        let mut others = outcomes.iter().filter(|it| !it.stronger);
+        if others.any(|it| stands_for(name, &it.cards)) {
+            continue;
+        }
         let places = (0..outcomes.len()).filter(|place| stands_for(name, &outcomes[*place].cards));
         let mut places: Vec<usize> = places.collect();
         places.sort_by_key(|place| outcomes[*place].best_five.strength());
@@ -421,7 +445,7 @@ fn name_outcomes<T: Copy, N: Copy, D: Copy + Ord>(
         };
         let promised = does[*weakest];
         let is_new = |place: &usize| does[*place] == promised && told[*place] < Some(promised);
-        if !outcomes[*weakest].stronger || !places.iter().any(is_new) {
+        if !places.iter().any(is_new) {
             continue;
         }
         for place in &places {

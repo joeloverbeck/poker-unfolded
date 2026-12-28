@@ -45,8 +45,8 @@ pub use decision::{
 };
 pub use evening::Evening;
 pub use help::{
-    Against, Ahead, Change, Compared, FirstDifference, Footing, Help, Holding, HoldingsThatBeat,
-    Improvement, MadeHand, MatchingRank, NextCard, NextCards, Only, OrderOfHands, Part,
+    Ahead, But, Change, Compared, Danger, FirstDifference, Help, Holding, HoldingsThatBeat,
+    Improvement, MadeHand, MatchingRank, NextCard, NextCardHelps, NextExample, OrderOfHands, Part,
     PlaceOnBoard, PrivateCard, PrivateCards, Reason, RivalHand, ShownRival, Standing, ThreatKind,
     Unseen,
 };

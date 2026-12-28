@@ -9,14 +9,12 @@ use crate::settlement::AwardedPot;
 use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
-mod names;
 mod next_card;
 mod possibilities;
 mod text;
 mod threats;
 
-pub use names::Only;
-pub use next_card::{Against, Footing, NextCard, NextCards};
+pub use next_card::{But, Danger, NextCard, NextCardHelps, NextExample};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
 pub use threats::{HoldingsThatBeat, ThreatKind};
@@ -138,10 +136,18 @@ pub struct MadeHand {
     /// member's own hand. On the river, and after a fold, they are the strongest four. The list is
     /// empty when nothing beats this hand, and there is none once no rival holds concealed cards.
     pub threat_kinds: Option<Vec<ThreatKind>>,
-    /// What each next card could do, improvement or danger, as examples in the order help
-    /// offers them. There are none once no card is still to come, or once the member has
-    /// folded and has no lead or tie to lose.
-    pub next_cards: Option<NextCards>,
+    /// Every danger: the next cards that would let a rival win who does not beat this hand now, each
+    /// with one made hand and every holding that would make it. The one that hurts most comes first:
+    /// the highest category, then the widest name for the cards, then the strongest made hand, then the
+    /// lowest card. There are none once no card is still to come, or once the member has folded and has
+    /// nothing to lose.
+    pub dangers: Option<Vec<Danger>>,
+    /// The two examples that help shows of the next card, the stronger hand first and the rival's first
+    /// where both are in one category: the first of those dangers that the other example has not told
+    /// already, and the improvement that helps most. That one is chosen in the same order, after those
+    /// that use the member's own cards have come before those that everyone can use. Either is left out
+    /// where there is no such card. There is no such list when there is none of dangers.
+    pub next_cards: Option<Vec<NextExample>>,
 }
 
 /// How one pair, three or four of the best five stands on the board.
@@ -320,8 +326,12 @@ impl MadeHand {
         let every = BestFive::every(own, board);
         let (best_five, equally_good) = every.split_first()?;
         let next_card = card_to_come(view) && still_in(view);
-        let rivals = rival_conceals(view).then(|| Rivals::of(best_five, own, board));
-        let rivals = rivals.as_ref();
+        let conceals = rival_conceals(view);
+        let all_rivals = (conceals || next_card).then(|| Rivals::of(best_five, own, board));
+        let rivals = all_rivals.as_ref().filter(|_| conceals);
+        let outlook = all_rivals.as_ref().filter(|_| next_card);
+        let outlook = outlook.map(|now| next_card::outlook(best_five, own, board, now));
+        let (dangers, next_cards) = outlook.map(|it| (it.dangers, it.shown)).unzip();
         Some(MadeHand {
             best_five: *best_five,
             equally_good: equally_good.to_vec(),
@@ -335,7 +345,8 @@ impl MadeHand {
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
             beaten_by: rivals.map(|rivals| beaten_by(best_five, rivals)),
             threat_kinds: rivals.map(|rivals| threats::shown(best_five, rivals, next_card)),
-            next_cards: next_card.then(|| next_card::next_cards(&every, own, board)),
+            dangers,
+            next_cards,
         })
     }
 }

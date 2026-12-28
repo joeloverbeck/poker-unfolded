@@ -439,11 +439,17 @@ impl Played {
 
     /// Whether a named part of the window is on show.
     pub fn on_show(&mut self, name: &str) -> bool {
+        self.how_many(name) > 0
+    }
+
+    /// How many controls of this name are on show.
+    pub fn how_many(&mut self, name: &str) -> usize {
         let world = self.app.world_mut();
         let mut controls = world.query::<(&Control, &ComputedNode, &InheritedVisibility)>();
-        controls
+        let of_it = controls
             .iter(world)
-            .any(|(it, node, seen)| it.0 == name && seen.get() && node.size() != Vec2::ZERO)
+            .filter(|(it, node, seen)| it.0 == name && seen.get() && node.size() != Vec2::ZERO);
+        of_it.count()
     }
 
     /// Whether Fold, Check or Call, and Bet or Raise all have the look of a closed choice. Open ones

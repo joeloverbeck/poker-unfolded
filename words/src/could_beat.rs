@@ -1,7 +1,10 @@
-//! What could beat the owner now, as plates for the two sides of Help. Which kinds of hand they show
-//! is the game's choice. How the holdings of one are drawn, and what is said of them, is made here.
+//! The plates on the two sides of Help, and what could beat the owner now on them. Which kinds of hand
+//! they show is the game's choice. How the holdings of one are drawn, and what is said of them, is made
+//! here. `next_card` has the plates of what a card to come could do.
 
-use poker_unfolded::{Category, FirstDifference, Holding, MadeHand, Rank, ThreatKind, Unseen};
+use poker_unfolded::{
+    Category, FirstDifference, HandName, Holding, MadeHand, Rank, Suit, ThreatKind, Unseen,
+};
 
 use super::{
     a, all_of, any_of, called, capital, category, holding, kind, one_of_suit, plural, singular,
@@ -11,21 +14,40 @@ use super::{
 /// One plate on a side of Help.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Plate {
-    /// A kind of hand that a rival could hold.
+    /// A kind of hand that a rival could hold, now or after the next card.
     Rival(Example),
+    /// A hand that the owner could have after a card to come.
+    Yours(Example),
     /// One sentence, where there is no such hand to show.
     Plain(String),
 }
 
-/// A kind of hand that a rival could hold, with every holding that makes it.
+/// A kind of hand, with the cards to come and the holdings that make it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Example {
-    /// The holdings, a row for each way of drawing them. A rival could have any one of them all.
+    pub to_come: ToCome,
+    /// Every holding that makes it, a row for each way of drawing them. A rival could have any one of
+    /// them all. The owner's own hand has none, since they know their cards.
     pub picture: Vec<Row>,
     /// The made hand: "Three of a kind", or "At least three sixes" where some holdings make more.
     pub name: String,
-    /// Why it beats the owner, in one line or two.
+    /// Why it beats the owner, or what gives it to whom, in a few short lines.
     pub reason: Vec<String>,
+    /// What the card could do for a rival all the same, for a hand of the owner's.
+    pub but: Vec<String>,
+}
+
+/// The cards on the board to come that an example is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToCome {
+    /// None. It is about now.
+    Nothing,
+    /// The next card. Of a rank, it is of any suit but those that are struck.
+    Next { shows: Unseen, struck: Vec<Suit> },
+    /// Either of these.
+    Either([Unseen; 2]),
+    /// All of these.
+    All(Vec<Unseen>),
 }
 
 /// Holdings that are drawn in one way.
@@ -90,18 +112,21 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
         .iter()
         .any(|it| it.first_difference.is_some());
     let (name, reason) = if is_yours {
+        let own = made.best_five.name();
         (
-            like_yours(made, threat),
+            like_yours(&own, threat.some_make_more),
             side_cards(threat, &picture, &lines),
         )
     } else {
         let reason = reason(made, threat, &picture);
-        (name(threat), reason.into())
+        (name(&threat.makes, threat.some_make_more), reason.into())
     };
     Plate::Rival(Example {
+        to_come: ToCome::Nothing,
         picture,
         name,
         reason,
+        but: Vec::new(),
     })
 }
 
@@ -110,7 +135,7 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
 /// The holdings as rows, with those that beat one card of the owner's apart from the others, and how
 /// many lines those take. That is one, unless some need no second card and others do. A card that
 /// stays the same is drawn once.
-fn picture(threat: &ThreatKind) -> (Vec<Row>, Vec<usize>) {
+pub(super) fn picture(threat: &ThreatKind) -> (Vec<Row>, Vec<usize>) {
     let all = threat.holdings.iter().flat_map(|it| &it.holdings);
     let pairs: Vec<[Unseen; 2]> = all.filter_map(of_two).collect();
     let shared = (threat.holdings.len() > 1 && pairs.len() > 1).then(|| most_shared(&pairs).0);
@@ -225,8 +250,7 @@ fn any_two(pairs: &[[Unseen; 2]]) -> Vec<Unseen> {
 
 /// The made hand of a kind that is not the owner's own: "Ace-high straight", or "Three of a kind"
 /// where the holdings make several.
-fn name(threat: &ThreatKind) -> String {
-    let (makes, at_least) = (&threat.makes, threat.some_make_more);
+pub(super) fn name(makes: &HandName, at_least: bool) -> String {
     let of = makes.category;
     // The ranks of these two stand in the reason.
     let several = makes.ranks.is_empty() || matches!(of, Category::FullHouse | Category::TwoPair);
@@ -243,13 +267,12 @@ fn name(threat: &ThreatKind) -> String {
 }
 
 /// The owner's own made hand: "Pair of aces, like yours".
-fn like_yours(made: &MadeHand, threat: &ThreatKind) -> String {
-    let own = made.best_five.name();
+pub(super) fn like_yours(own: &HandName, at_least: bool) -> String {
     let own = match own.category {
         Category::TwoPair => category(own.category).0.to_lowercase(),
-        _ => called(&own),
+        _ => called(own),
     };
-    match threat.some_make_more {
+    match at_least {
         true => format!("At least your {own}"),
         false => format!("{}, like yours", capital(&own)),
     }
@@ -259,7 +282,7 @@ fn like_yours(made: &MadeHand, threat: &ThreatKind) -> String {
 
 /// Which of a rival's cards beats which of the owner's, where both have the same made hand. Those
 /// that beat one card of the owner's take so many lines of the picture.
-fn side_cards(threat: &ThreatKind, picture: &[Row], lines: &[usize]) -> Vec<String> {
+pub(super) fn side_cards(threat: &ThreatKind, picture: &[Row], lines: &[usize]) -> Vec<String> {
     let beaten = threat
         .holdings
         .iter()
