@@ -87,6 +87,11 @@ pub fn at(x: f32, y: f32, width: f32, height: f32) -> Node {
     }
 }
 
+/// A box over this area.
+pub fn covering(area: Rect) -> Node {
+    at(area.min.x, area.min.y, area.width(), area.height())
+}
+
 /// One line of words, from its top left corner.
 pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<String>) {
     parent.spawn((

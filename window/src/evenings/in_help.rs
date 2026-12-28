@@ -1,9 +1,9 @@
-//! Issues #132, #133 and #134: what stands where on the Help sheet at each moment of a hand, and that
+//! Issues #132 to #135: what stands where on the Help sheet at each moment of a hand, and that
 //! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
 use bevy::math::{Rect, Vec2};
-use poker_unfolded::StagedMember;
-use poker_words::{self as say, Plate, Side, ToCome};
+use poker_unfolded::{Category, StagedMember};
+use poker_words::{self as say, Example, Plate, Side, ToCome};
 
 use super::*;
 use crate::answers::calls;
@@ -52,7 +52,8 @@ fn all_of(plate: &Plate) -> Vec<String> {
     };
     let first = [Some(whose), between, Some(&example.name)];
     let first = first.into_iter().flatten().map(str::to_owned);
-    let more = example.reason.iter().chain(&example.but).cloned();
+    let but = example.but.iter().flat_map(|it| &it.said);
+    let more = example.reason.iter().chain(but).cloned();
     first.chain(more).collect()
 }
 
@@ -107,6 +108,18 @@ impl Played {
     }
 }
 
+/// Where a panel can lie on each side of the boards. Its pointer goes on to 6 before the rows.
+const PANELS: [Rect; 2] = [
+    Rect {
+        min: Vec2::new(492.0, 586.0),
+        max: Vec2::new(1170.0, 1540.0),
+    },
+    Rect {
+        min: Vec2::new(1902.0, 586.0),
+        max: Vec2::new(2580.0, 1540.0),
+    },
+];
+
 /// The sides of the order of hands, on the still.
 const SIDES: [Rect; 2] = [
     Rect {
@@ -153,25 +166,26 @@ impl Played {
     /// size.
     #[track_caller]
     fn plates_hold_everything(&mut self) {
-        let holds = |outer: Rect, inner: Rect| {
-            let outer = outer.inflate(0.5);
-            outer.contains(inner.min) && outer.contains(inner.max)
-        };
+        self.panels_point_and_keep_apart();
+        self.climbs_to_where_the_next_card_leads();
         let plates = self.plates();
         // The least and the most that a card can have been scaled by. Its edges lie on whole pixels, so
         // its width can be off by one.
         let mut scales: Vec<(usize, [f32; 2])> = Vec::new();
-        for (place, plate) in plates.iter().enumerate() {
-            let side = SIDES.iter().position(|side| holds(*side, plate.area));
-            let side = side.unwrap_or_else(|| panic!("{plate:#?} is on neither side"));
-            let above = plates[..place]
-                .iter()
-                .find(|it| !it.area.intersect(plate.area).is_empty());
-            assert!(above.is_none(), "{plate:#?} lies on {above:#?}");
+        for plate in &plates {
+            let lies = match plate.is_plain {
+                true => plate.area,
+                false => {
+                    let torn = plate.torn.iter().flat_map(|it| &it.0);
+                    let corners: Vec<Vec2> = plate.outline.iter().chain(torn).copied().collect();
+                    around(&corners)
+                }
+            };
+            let on_it = |side: &Rect| side.contains(lies.min) && side.contains(lies.max);
+            let side = PANELS.iter().position(on_it);
+            let side = side.unwrap_or_else(|| panic!("{lies:?} is on neither side: {plate:#?}"));
             for card in &plate.cards {
-                let on_it = holds(plate.area.inflate(-4.0), card.area);
-                assert!(on_it, "{card:?} leaves {plate:#?}");
-                let scale = [-1.0, 1.0].map(|off| (card.area.width() + off) / full_width(card));
+                let scale = [-1.0, 1.0].map(|off| (card.width + off) / full_width(card));
                 scales.push((side, scale));
             }
         }
@@ -184,6 +198,250 @@ impl Played {
             assert!(least <= most, "no one scale: {scales:?}, {said:?}");
         }
         assert_eq!(self.unreadable(), NOTHING_WRONG, "{said:?}");
+    }
+}
+
+/// The rows of the order of hands on the boards of T, the strongest first.
+fn row(place: usize) -> Rect {
+    let top = 590.0 + 106.0 * place as f32;
+    Rect::new(1176.0, top, 1896.0, top + 98.0)
+}
+
+/// Whether a place lies inside an outline, and how far it is from it.
+fn inside(outline: &[Vec2], place: Vec2) -> (bool, f32) {
+    let edges = outline.iter().zip(outline.iter().cycle().skip(1));
+    let (mut is_inside, mut nearest) = (false, f32::MAX);
+    for (&from, &to) in edges {
+        let edge = to - from;
+        let along = (place - from).dot(edge) / edge.length_squared().max(f32::MIN_POSITIVE);
+        nearest = nearest.min(place.distance(from + along.clamp(0.0, 1.0) * edge));
+        let crosses = from.x + edge.x * (place.y - from.y) / edge.y;
+        is_inside ^= (from.y > place.y) != (to.y > place.y) && place.x < crosses;
+    }
+    (is_inside, nearest)
+}
+
+/// Whether two outlines go around some of the same paper. Two pieces can share an edge.
+fn overlap(one: &[Vec2], other: &[Vec2]) -> bool {
+    // Every edge in short steps, so that one edge across another is found as well.
+    let lies_in = |one: &[Vec2], other: &[Vec2]| {
+        let mut edges = one.iter().zip(one.iter().cycle().skip(1));
+        edges.any(|(from, to)| {
+            let steps = (from.distance(*to) / 4.0).ceil().max(1.0) as u16;
+            let mut along = (0..steps).map(|step| f32::from(step) / f32::from(steps));
+            along.any(
+                |along| matches!(inside(other, from.lerp(*to, along)), (true, off) if off > 0.5),
+            )
+        })
+    };
+    lies_in(one, other) || lies_in(other, one)
+}
+
+/// Where a pointer ends, and the ends of its base.
+#[derive(Clone, Copy, Debug)]
+struct Pointer {
+    tip: Vec2,
+    base: [f32; 2],
+}
+
+/// The pointer of a panel with this outline: what of it lies between the two sides.
+fn pointer(outline: &[Vec2]) -> Option<Pointer> {
+    let [left, right] = SIDES;
+    let off = |corner: &Vec2| (corner.x - left.max.x).min(right.min.x - corner.x);
+    let nearer = |one: &usize, other: &usize| off(&outline[*one]).total_cmp(&off(&outline[*other]));
+    let tip = (0..outline.len()).max_by(nearer)?;
+    if off(&outline[tip]) <= 0.0 {
+        return None;
+    }
+    let on_the_edge = |it: &&Vec2| off(it) == 0.0;
+    let before = outline[..tip].iter().rev().find(on_the_edge)?;
+    let after = outline[tip..].iter().find(on_the_edge)?;
+    Some(Pointer {
+        tip: outline[tip],
+        base: [before.y.min(after.y), before.y.max(after.y)],
+    })
+}
+
+/// The place of an outline, from its corner at the top left to the one at the bottom right.
+fn around(outline: &[Vec2]) -> Rect {
+    let corners = || outline.iter().copied();
+    Rect::from_corners(
+        corners().fold(Vec2::MAX, Vec2::min),
+        corners().fold(Vec2::MIN, Vec2::max),
+    )
+}
+
+/// The lane of the climb on the boards of T. Its star is 49 wide on each side of 1856.
+const LANE: [f32; 2] = [1807.0, 1905.0];
+
+impl Played {
+    /// Fails unless "the climb goes from the owner's row to the row that the next card could reach, in a
+    /// lane of its own that covers no words", or is not there where no card leads to a higher row. A card
+    /// that could let a rival win with a hand in a still higher row tears the order open from that row down
+    /// to where the owner would be, by the drawing that the owner chose on 28 December 2026.
+    #[track_caller]
+    fn climbs_to_where_the_next_card_leads(&mut self) {
+        let help = self.table().help();
+        let order = help.order_of_hands.strongest_first;
+        let place = |of| order.iter().position(|it| *it == of).expect("a row");
+        let now = help.order_of_hands.current.map(place);
+        let [_, right] = say::sides(help);
+        let gold = match right {
+            Side::NextCard(plates) => plates.into_iter().find_map(|plate| match plate {
+                Plate::Yours(example) => Some(example),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let leads_to = gold.as_ref().map(|it| place(it.makes));
+        let but = gold
+            .and_then(|it| it.but)
+            .and_then(|it| it.makes)
+            .map(place);
+        let climbs = leads_to.filter(|to| Some(*to) < now);
+        let torn = but.filter(|but| Some(*but) < leads_to);
+
+        let words = self.lines_on(row(0).union(row(8)));
+        assert_eq!(
+            words.len(),
+            18,
+            "a name and a definition in each row: {words:?}"
+        );
+        let covers_no_words = |outline: &[Vec2]| {
+            let place = around(outline);
+            for (area, line) in &words {
+                assert!(
+                    place.intersect(*area).is_empty(),
+                    "{place:?} covers {line:?} at {area:?}"
+                );
+            }
+        };
+        let (stars, dashed) = (self.outlines_of("star"), self.outlines_of("row to reach"));
+        let chevrons = self.outlines_of("chevron");
+        assert_eq!(
+            (stars.len(), dashed.len()),
+            (climbs.iter().count(), climbs.iter().count())
+        );
+        assert_eq!(chevrons.is_empty(), climbs.is_none());
+        if let (Some(to), Some(now)) = (climbs, now) {
+            let star = around(&stars[0]);
+            assert_eq!(star.center(), Vec2::new(1856.0, row(to).center().y));
+            assert_eq!(around(&dashed[0]), row(to));
+            covers_no_words(&stars[0]);
+            let mut above = star.max.y;
+            for chevron in &chevrons {
+                let place = around(chevron);
+                assert!(
+                    place.min.x >= LANE[0] && place.max.x <= LANE[1],
+                    "{place:?}"
+                );
+                assert!(
+                    place.min.y > star.center().y && place.max.y < row(now).max.y,
+                    "{place:?}"
+                );
+                assert!(place.max.y > above, "{place:?} hides one");
+                above = place.max.y;
+                covers_no_words(chevron);
+            }
+            let lowest = around(chevrons.last().expect("a chevron"));
+            assert!(
+                row(now).contains(lowest.center()),
+                "{lowest:?} is not in row {now}"
+            );
+        }
+
+        let tears = self.outlines_of("tear in the order");
+        assert_eq!(tears.len(), torn.iter().count());
+        assert_eq!(self.says("a rival, same card"), torn.is_some());
+        if let (Some(from), Some(to)) = (torn, leads_to) {
+            let tear = around(&tears[0]);
+            let ends = [row(from).min.y, row(to).min.y - 6.0];
+            assert_eq!([tear.min.y, tear.max.y], ends);
+            assert!(tear.max.x <= 1896.0, "{tear:?} leaves the rows");
+            covers_no_words(&tears[0]);
+            // Its tag stands on the edge of its row, a little lower where the heading is above it.
+            let tag = self.area_of("tag of the tear");
+            let above = if from == 0 { 14.0 } else { 22.0 };
+            assert_eq!(tag.min, Vec2::new(1162.0, row(from).min.y - above));
+            covers_no_words(&[tag.min, tag.max]);
+        }
+    }
+
+    /// Fails unless each panel "has the same base and reach, and ends beside the row of the hand that its
+    /// panel names", and "no two panels, pointers or arms overlap, and all content stays inside its panel".
+    /// On the boards a base is 72 long, and a pointer ends 6 before the rows. "No pointer is stretched": none
+    /// ends more than 12 above or below its base. A torn piece points only at the row that its panel points
+    /// at. By the owner's decision of 28 December 2026 it has no pointer where the rival's panel points at
+    /// that row too and three have no room, which is so at the first row.
+    #[track_caller]
+    fn panels_point_and_keep_apart(&mut self) {
+        let help = self.table().help();
+        let order = help.order_of_hands.strongest_first;
+        let sides = say::sides(help);
+        let plates = sides.iter().flat_map(|side| match side {
+            Side::CouldBeat { plates, .. } => &plates[..],
+            Side::NextCard(plates) | Side::BoardCouldGive(plates) => &plates[..],
+            _ => &[],
+        });
+        let examples = plates.map(|plate| match plate {
+            Plate::Rival(example) | Plate::Yours(example) => Some(example.clone()),
+            Plate::Plain(_) => None,
+        });
+        let examples: Vec<Option<Example>> = examples.collect();
+        let shown = self.plates();
+        assert_eq!(shown.len(), examples.len(), "{shown:#?}");
+        let at_the_top = |plate: &Plate| match plate {
+            Plate::Rival(example) | Plate::Yours(example) => example.makes == order[0],
+            Plate::Plain(_) => false,
+        };
+        let two_at_the_top = matches!(&sides[1], Side::NextCard(plates)
+            if plates.iter().filter(|it| at_the_top(it)).count() == 2);
+        let mut outlines: Vec<Vec<Vec2>> = Vec::new();
+        for (plate, example) in shown.iter().zip(examples) {
+            assert_eq!(plate.outline.is_empty(), example.is_none(), "{plate:#?}");
+            let Some(example) = example else {
+                continue;
+            };
+            let named = [
+                Some(example.makes),
+                example.but.as_ref().and_then(|it| it.makes),
+            ];
+            let points = |it: &Category| Some(*it) == named[0] && !two_at_the_top;
+            let named = [named[0], named[1].filter(points)];
+            let cards = plate.cards.iter().map(|it| it.area);
+            let on_it = cards.chain(plate.lines.iter().copied()).collect();
+            assert_eq!(plate.torn.is_some(), example.but.is_some(), "{plate:#?}");
+            let pieces = [Some((plate.outline.clone(), on_it)), plate.torn.clone()];
+            for ((outline, on_it), named) in pieces.into_iter().flatten().zip(named) {
+                for it in on_it {
+                    let others = [Vec2::new(it.min.x, it.max.y), Vec2::new(it.max.x, it.min.y)];
+                    for corner in [it.min, it.max].into_iter().chain(others) {
+                        let holds = inside(&outline, corner).0;
+                        assert!(holds, "{corner} of {it:?} leaves {outline:?} of {plate:#?}");
+                    }
+                }
+                let points = pointer(&outline);
+                assert_eq!(
+                    points.is_some(),
+                    named.is_some(),
+                    "{outline:?} of {plate:#?}"
+                );
+                if let (Some(Pointer { tip, base }), Some(named)) = (points, named) {
+                    let place = order.iter().position(|it| *it == named).expect("a row");
+                    let row = row(place);
+                    let beside = tip.x == row.min.x - 6.0 || tip.x == row.max.x + 6.0;
+                    let beside = beside && (row.min.y..=row.max.y).contains(&tip.y);
+                    assert!(beside, "{tip} is not at {named:?}, {row:?}: {plate:#?}");
+                    let long = base[1] - base[0];
+                    assert!((long - 72.0).abs() < 0.1, "{base:?} of {plate:#?}");
+                    let leans = (base[0] - tip.y).max(tip.y - base[1]);
+                    assert!(leans < 12.1, "{leans} beyond {base:?}: {plate:#?}");
+                }
+                let meets = outlines.iter().find(|it| overlap(it, &outline));
+                assert!(meets.is_none(), "{outline:?} lies on {meets:?}");
+                outlines.push(outline);
+            }
+        }
     }
 }
 
@@ -210,6 +468,24 @@ fn up_against(own: &str, board: &str) -> Played {
     dealt(cards([own, &b, &c, &d], board), slowly)
 }
 
+/// Help on such a hand once so many cards of its board lie open.
+fn help_on(own: &str, board: &str, cards: usize) -> Played {
+    let mut hand = up_against(own, board);
+    while hand.table().view().board.len() < cards {
+        hand.goes_on(calls);
+    }
+    hand.opens_help();
+    hand
+}
+
+/// The hands of the boards of T: an easy one, one with long examples, the river, and a row far from its panel.
+const WORKED: [(&str, &str, usize); 4] = [
+    ("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 4),
+    ("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦", 3),
+    ("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 5),
+    ("8♦ 9♦", "8♠ A♥ 3♣ A♦ K♣", 4),
+];
+
 /// The owner calls up to their first decision on the flop.
 fn to_the_flop(hand: &mut Played) {
     while hand.table().view().board.is_empty() || hand.table().choices().is_none() {
@@ -235,8 +511,10 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     assert_eq!(on_three, ["A", "A", "J", "J", "6", "6"]);
     assert_eq!(on_aces, ["A", "K", "Q", "10"]);
     assert!(three.area.max.y < aces.area.min.y, "the stronger is on top");
-    assert_eq!(three.area.height(), aces.area.height());
-    assert!(next.iter().all(|plate| SIDES[1].contains(plate.area.min)));
+    assert!(
+        next.iter()
+            .all(|plate| SIDES[1].contains(plate.area.center()))
+    );
 
     let sides = say::sides(hand.table().help());
     let [Side::CouldBeat { plates: now, .. }, Side::NextCard(to_come)] = &sides else {
@@ -294,7 +572,8 @@ fn before_the_flop_the_board_could_give_you_a_pair_or_a_flush() {
     let [pair, flush] = &shown[..] else {
         panic!("one plate on each side: {shown:#?}");
     };
-    assert_eq!([pair.area, flush.area], SIDES);
+    fills_a_side(pair);
+    fills_a_side(flush);
     assert_eq!(marks(pair), ["Q", "6"]);
     assert_eq!(marks(flush), ["any"; 3]);
     let said = say::sides(hand.table().help()).map(|side| match side {
@@ -317,11 +596,7 @@ fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
             .map(|mut plate| plate.words.remove(usize::from(!plate.is_plain)))
             .collect()
     };
-    let mut hand = up_against("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠");
-    while hand.table().view().board.len() < 5 {
-        hand.goes_on(calls);
-    }
-    hand.opens_help();
+    let mut hand = help_on("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 5);
     assert_eq!(hand.headings(), [BEATS_YOU; 2]);
     let left = ["Ace-high straight", "Two pair"];
     let right = ["Three of a kind", "Pair of aces, like yours"];
@@ -335,8 +610,7 @@ fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
     assert_eq!(hand.headings(), [BEATS_YOUR_CARDS; 2]);
     let three = ["Three of a kind", "Pair of aces, like yours", "Two pair"];
     assert_eq!(names(&mut hand), three);
-    let alone = hand.plates().pop().expect("a plate on the right");
-    assert_eq!(alone.area, SIDES[1]);
+    fills_a_side(&hand.plates().pop().expect("a plate on the right"));
     hand.plates_hold_everything();
 
     let mut hand = up_against("A♠ K♠", "Q♠ J♠ T♠ 2♦ 3♦");
@@ -351,16 +625,131 @@ fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
     hand.plates_hold_everything();
 }
 
+/// Fails unless a panel goes from the top of its side to the foot, which on the boards lie at 586 and 1540.
+#[track_caller]
+fn fills_a_side(plate: &LaidPlate) {
+    let heights = || plate.outline.iter().map(|corner| corner.y);
+    let (top, foot) = (
+        heights().fold(f32::MAX, f32::min),
+        heights().fold(0.0, f32::max),
+    );
+    assert_eq!((top, foot), (586.0, 1540.0), "{plate:#?}");
+}
+
+/// Issue #135: "Every pointer has the same base and reach, and ends beside the row of the hand that its
+/// panel names." On the boards of T they end at these heights, the torn piece's last. On the far row the
+/// rival's hand stands on top, as answer 7 of #131 has it, and on the board the owner's does.
+#[test]
+fn the_worked_hands_point_where_the_boards_do() {
+    let heights = [
+        vec![1063.0, 1381.0, 1063.0, 1169.0],
+        vec![1169.0, 1381.0, 936.0, 1063.0, 978.0],
+        vec![1063.0, 1275.0, 1169.0, 1381.0],
+        vec![745.0, 1275.0, 830.0, 872.0],
+    ];
+    for ((own, board, cards), heights) in WORKED.into_iter().zip(heights) {
+        let mut hand = help_on(own, board, cards);
+        let plates = hand.plates();
+        let panels = plates.iter().map(|plate| &plate.outline);
+        let torn = plates
+            .iter()
+            .filter_map(|plate| plate.torn.as_ref())
+            .map(|it| &it.0);
+        let tips = panels
+            .chain(torn)
+            .map(|outline| pointer(outline).expect("a pointer").tip.y);
+        assert_eq!(tips.collect::<Vec<_>>(), heights, "{own} on {board}");
+        hand.plates_hold_everything();
+    }
+}
+
+/// "No pointer is stretched." A rival's panel, the owner's and the "but" on that can all name one row. By the
+/// owner's decision of 28 December 2026 the "but" has no pointer there where three would not fit, as at the
+/// first row. On 8♥ 9♥ 7♥ the ten of hearts makes a straight flush of the owner's six, and the jack a higher
+/// one for a rival with the ten. At four of a kind, the next row, three fit.
+#[test]
+fn a_but_has_no_pointer_where_three_would_be_stretched() {
+    let (first, second) = (Category::StraightFlush, Category::FourOfAKind);
+    let hands = [
+        ("6♥ T♦", "8♥ 9♥ 7♥ 2♣ 3♦", 3, first, vec![618.0, 660.0]),
+        ("A♥ 4♣", "4♥ 2♣ 3♥ 2♥ 9♠", 4, first, vec![618.0, 660.0]),
+        (
+            "J♣ J♦",
+            "K♠ K♦ 4♦ K♥ Q♣",
+            4,
+            second,
+            vec![711.0, 745.0, 779.0],
+        ),
+    ];
+    for (own, board, cards, makes, heights) in hands {
+        let mut hand = help_on(own, board, cards);
+        let [_, right] = say::sides(hand.table().help());
+        let Side::NextCard(plates) = &right else {
+            panic!("{right:?}");
+        };
+        let [Plate::Rival(rivals), Plate::Yours(yours)] = &plates[..] else {
+            panic!("{plates:?}");
+        };
+        let but = yours.but.as_ref().and_then(|it| it.makes);
+        assert_eq!(
+            [Some(rivals.makes), Some(yours.makes), but],
+            [Some(makes); 3]
+        );
+        assert!(!hand.says("a rival, same card"), "{own} on {board}");
+        let shown = hand.plates();
+        let on_the_right = shown
+            .iter()
+            .filter(|plate| SIDES[1].contains(plate.area.center()));
+        let outlines = on_the_right.flat_map(|plate| {
+            let torn = plate.torn.iter().map(|it| &it.0);
+            [&plate.outline].into_iter().chain(torn)
+        });
+        let outlines: Vec<_> = outlines.collect();
+        assert_eq!(outlines.len(), 3, "{own} on {board}");
+        let tips = outlines
+            .into_iter()
+            .filter_map(|it| pointer(it))
+            .map(|it| it.tip.y);
+        assert_eq!(tips.collect::<Vec<_>>(), heights, "{own} on {board}");
+        hand.plates_hold_everything();
+    }
+}
+
+/// On the boards two cards lean apart, a next card leans with those that it stands beside, and a card
+/// before a few tiles leans away from them. Pairs that overlap and cards before long lines stand upright.
+/// Only the last hand has an arm.
+#[test]
+fn the_cards_of_the_worked_hands_lean_as_on_the_boards() {
+    let leaning = [
+        (vec![-7, 7, -5, -7, 7, 5], 0),
+        (vec![0, 0, 0, 0, 0, 0, 0, 5, -7, -5, 7], 0),
+        (vec![-7, 7, -5], 0),
+        (vec![-7, 7, -5, -7, -5, 7, 5], 2),
+    ];
+    for ((own, board, cards), (leaning, beside_an_arm)) in WORKED.into_iter().zip(leaning) {
+        let mut hand = help_on(own, board, cards);
+        let plates = hand.plates();
+        let whole = plates.iter().flat_map(|plate| &plate.cards);
+        let whole =
+            whole.filter(|it| ["card on a plate", "card to come on a plate"].contains(&it.form));
+        let leans: Vec<i32> = whole.map(|it| it.leans).collect();
+        assert_eq!(leans, leaning, "{own} on {board}");
+        // An arm is 46 wide, and lies at the edge by the order of hands.
+        let arms = plates.iter().filter(|plate| {
+            let from_the_edge = |it: &Vec2| (1112.0 - it.x).max(it.x - 1960.0);
+            let mut corners = plate.outline.iter().map(from_the_edge);
+            corners.any(|it| (40.0..70.0).contains(&it))
+        });
+        assert_eq!(arms.count(), beside_an_arm, "{own} on {board}");
+    }
+}
+
 /// Two whole cards are one holding. Where a rival needs only one of several, each is a tile. On
 /// 4♣ 3♦ 6♥ 5♥ a seven or a two makes five in a row by itself. Two queens on Q♠ Q♦ 8♥ need only a third.
 #[test]
 fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
     let looks = |own: &str, board: &str, cards: usize, name: &str| -> Vec<(String, bool)> {
-        let mut hand = up_against(own, board);
-        while hand.table().view().board.len() < cards {
-            hand.goes_on(calls);
-        }
-        hand.opens_help();
+        let mut hand = help_on(own, board, cards);
         let mut plates = hand.plates().into_iter();
         let plate = plates.find(|plate| plate.words[1] == name);
         let on_it = plate.expect("the plate").cards.into_iter();

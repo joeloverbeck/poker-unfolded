@@ -5,9 +5,11 @@
 
 use poker_unfolded::{Card, Help, Rank, Suit, Unseen};
 use poker_words as words;
-use words::{Example, Plate, Row, Side, ToCome};
+use words::{Example, ForARival, Plate, Row, Side, ToCome};
 
-use super::support::{checked_down, table_of, view_of, view_with_a_board_of};
+use super::support::{
+    checked_down, named_by_a_but, named_in, table_of, view_of, view_with_a_board_of,
+};
 
 use Rank::*;
 use Suit::*;
@@ -34,8 +36,9 @@ fn hurts(to_come: ToCome, theirs: Row, name: &str, reason: &[&str]) -> Plate {
         to_come,
         picture: vec![theirs],
         name: name.to_owned(),
+        makes: named_in(name),
         reason: lines(reason),
-        but: Vec::new(),
+        but: None,
     })
 }
 
@@ -45,8 +48,12 @@ fn helps(to_come: ToCome, name: &str, reason: &[&str], but: &[&str]) -> Plate {
         to_come,
         picture: Vec::new(),
         name: name.to_owned(),
+        makes: named_in(name),
         reason: lines(reason),
-        but: lines(but),
+        but: (!but.is_empty()).then(|| ForARival {
+            makes: named_by_a_but(&but.join(" "), name),
+            said: lines(but),
+        }),
     })
 }
 
@@ -222,7 +229,7 @@ fn a_but_says_no_more_than_is_true_of_every_holding() {
     let but = |own: &str, board: &str| {
         let shown = plates(own, board, 4);
         let gold = shown.iter().find_map(|plate| match plate {
-            Plate::Yours(example) => Some(example.but.join(" ")),
+            Plate::Yours(example) => example.but.as_ref().map(|but| but.said.join(" ")),
             _ => None,
         });
         gold.expect("a card helps")

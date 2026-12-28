@@ -7,13 +7,16 @@ use poker_words::{self as say, Side};
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PLATE, WHITE,
 };
+use crate::climb::Climb;
 use crate::named::{Control, Covers};
 use crate::paint::{
-    self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
-    words,
+    self, Parent, STILL, Type, at, centred, covering, edge, paragraph, picture, placed, set,
+    shadow, shape, words,
 };
-use crate::plates::{self, Area};
+use crate::panels::Beside;
+use crate::plates;
 use crate::play::{Press, Table, pressed};
+use crate::rows::{self, row, row_of};
 use crate::scrolling::{self, InHelp, LongText, whole};
 
 pub fn help_button(parent: &mut Parent) {
@@ -57,10 +60,10 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
                     placed(close, set(30.0, 700, WHITE), "Close  \u{d7}");
                 });
             your_hand(veil, art, table);
-            order_of_hands(veil, art, help);
             let [left, right] = say::sides(help);
-            side(veil, art, table, (InHelp::Left, 492.0), &left);
-            side(veil, art, table, (InHelp::Right, 1960.0), &right);
+            order_of_hands(veil, art, help, &right);
+            side(veil, art, table, Beside::Left, &left);
+            side(veil, art, table, Beside::Right, &right);
         });
 }
 
@@ -143,17 +146,12 @@ fn name(parent: &mut Parent, name: &str) {
 const NUMBER: Type = set(30.0, 900, GOLD);
 
 /// One side of the order of hands under its heading: plates, or a column that scrolls.
-fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32), side: &Side) {
+fn side(parent: &mut Parent, art: &Art, table: &Table, beside: Beside, side: &Side) {
     let Some(title) = side.heading() else {
         return;
     };
-    let (y, width, height) = (590.0, 620.0, 946.0);
-    let area = Area {
-        x,
-        y,
-        width,
-        height,
-    };
+    let area = beside.level_with_the_rows();
+    let (x, y, width, height) = (area.min.x, area.min.y, area.width(), area.height());
     let ink = match side {
         Side::CouldBeat { .. } => CORAL_WORDS,
         _ => MINT,
@@ -162,10 +160,13 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
     if let Side::CouldBeat { plates, .. } | Side::NextCard(plates) | Side::BoardCouldGive(plates) =
         side
     {
-        return plates::side(parent, art, &area, plates);
+        return plates::side(parent, art, &table.help().order_of_hands, beside, plates);
     }
     let bar = (x + width + 12.0, y, 16.0, height);
-    let which = LongText::Help(which);
+    let which = LongText::Help(match beside {
+        Beside::Left => InHelp::Left,
+        Beside::Right => InHelp::Right,
+    });
     let shows = (x, y, width, height);
     scrolling::column(parent, table, which, shows, bar, |column| {
         let sentences = match side {
@@ -236,20 +237,21 @@ fn pots(table: &Table) -> Vec<String> {
 
 // ---- The order of hands ----
 
-/// The nine categories, a plate for each, and where the owner's hand stands among them.
-fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
+/// The nine categories, a plate for each, where the owner's hand stands among them, and where the next
+/// card could take it, which the right side says.
+fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
     let title = set(24.0, 900, GOLD).spaced(3.0);
     words(parent, 1192.0, 542.0, title, "ORDER OF HANDS");
     let first = set(26.0, 700, GREY_LILAC);
     words(parent, 1709.0, 540.0, first, "strongest first");
     let order = &help.order_of_hands;
-    for (row, category) in order.strongest_first.into_iter().enumerate() {
-        let y = 590.0 + 106.0 * row as f32;
-        let plate = at(1176.0, y, 720.0, 98.0);
+    for (place, category) in order.strongest_first.into_iter().enumerate() {
+        let (plate, y) = (covering(row(place)), row(place).min.y);
         if order.current == Some(category) {
-            parent.spawn(shape(plate, 20.0, art::over(NAVY, GOLD, 0.15), 4.0, GOLD));
+            let fill = art::over(NAVY, GOLD, 0.15);
+            parent.spawn(shape(plate, rows::OUTLINED_ROUND, fill, 4.0, GOLD));
         } else {
-            parent.spawn(shape(plate, 14.0, PLATE, 0.0, PLATE));
+            parent.spawn(shape(plate, rows::ROUND, PLATE, 0.0, PLATE));
         }
         let pattern = at(1192.0, y + 23.0, 196.0, 53.0);
         picture(parent, pattern, art.pattern(category));
@@ -258,10 +260,13 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
         let defined = set(22.0, 600, LILAC);
         words(parent, 1406.0, y + 53.0, defined, definition);
     }
-    let is_current = |it| order.current == Some(it);
-    if let Some(row) = order.strongest_first.into_iter().position(is_current) {
+    if let Some(climb) = Climb::of(order, right) {
+        climb.draw(parent);
+    }
+    if let Some(current) = order.current {
         // On the upper edge of its plate, over the gap to the one above.
-        let tag = centred(at(1194.0, 570.0 + 106.0 * row as f32, 205.0, 42.0));
+        let top = row(row_of(order, current)).min.y - 20.0;
+        let tag = centred(at(1194.0, top, 205.0, 42.0));
         parent
             .spawn(shape(tag, 21.0, GOLD, 0.0, GOLD))
             .with_children(|tag| placed(tag, set(24.0, 900, NAVY), "your hand now"));

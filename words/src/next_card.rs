@@ -8,7 +8,7 @@ use poker_unfolded::{
 };
 
 use super::could_beat::{
-    Example, Plate, ToCome, is_like_yours, like_yours, name, picture, side_cards,
+    Example, ForARival, Plate, ToCome, is_like_yours, like_yours, name, picture, side_cards,
 };
 use super::{
     a, all_of, any_of, holding, kind, listed, one_of_suit, plural, singular, suit, unseen,
@@ -41,33 +41,40 @@ pub(super) fn from_the_board(own: &PrivateCards) -> [Vec<Plate>; 2] {
                 struck: Vec::new(),
             };
             let three = format!("Three {}", plural(one.rank));
-            yours(next, three, &a_third(one), &[])
+            yours(next, (Category::ThreeOfAKind, three), &a_third(one), None)
         }
         false => {
             let ranks = own.cards.map(|card| Unseen::Rank(card.rank));
             let either = any_of(&ranks.map(|it| unseen(&it)));
             let said = format!("{either} would match yours");
-            yours(ToCome::Either(ranks), "Pair".to_owned(), &said, &[])
+            let pair = (Category::OnePair, "Pair".to_owned());
+            yours(ToCome::Either(ranks), pair, &said, None)
         }
     };
     let suits = match own.one_suit {
         true => {
             let three = ToCome::All(vec![Unseen::Suit(other.suit); 3]);
             let said = format!("three more {} would join your two", suit(other.suit));
-            yours(three, "Flush".to_owned(), &said, &[])
+            yours(three, (Category::Flush, "Flush".to_owned()), &said, None)
         }
         false => Plate::Plain("A flush would need four more of one suit.".to_owned()),
     };
     [vec![ranks], vec![suits]]
 }
 
-fn yours(to_come: ToCome, name: String, reason: &str, but: &[String]) -> Plate {
+fn yours(
+    to_come: ToCome,
+    (makes, name): (Category, String),
+    reason: &str,
+    but: Option<ForARival>,
+) -> Plate {
     Plate::Yours(Example {
         to_come,
         picture: Vec::new(),
         name,
+        makes,
         reason: in_lines(reason),
-        but: but.iter().flat_map(|said| in_lines(said)).collect(),
+        but,
     })
 }
 
@@ -98,8 +105,9 @@ fn hurts(danger: &Danger) -> Plate {
         to_come: to_come(&danger.next),
         picture,
         name,
+        makes: makes.category,
         reason,
-        but: Vec::new(),
+        but: None,
     })
 }
 
@@ -136,9 +144,15 @@ fn helps(made: &MadeHand, helps: &NextCardHelps) -> Plate {
     if helps.everyone_can_use {
         reason += ", and everyone could use it";
     }
-    let but = helps.but.iter().map(|it| but(it, makes.category));
-    let but: Vec<String> = but.collect();
-    yours(to_come(&helps.next), name(makes, false), &reason, &but)
+    let but = helps.but.as_ref().map(|it| ForARival {
+        said: in_lines(&but(it, makes.category)),
+        makes: match it {
+            But::Danger(danger) => Some(danger.threat.makes.category),
+            But::Cards { makes, .. } => *makes,
+        },
+    });
+    let name = (makes.category, name(makes, false));
+    yours(to_come(&helps.next), name, &reason, but)
 }
 
 /// What the card would do for the owner's hand: "your pair would gain a third ace".

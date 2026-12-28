@@ -14,9 +14,10 @@ use poker_unfolded::Seat;
 use super::Played;
 use crate::art::{Art, GOLD};
 use crate::named::{Control, Covers};
+use crate::outlined::Outline;
 use crate::paint::{self, STILL};
 use crate::plates::{
-    CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE, YOUR_HAND,
+    BUT, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE, YOUR_HAND,
 };
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
@@ -47,6 +48,12 @@ type Laid<'a> = (
 #[derive(Debug, PartialEq)]
 pub struct LaidPlate {
     pub area: Rect,
+    /// The corners that it is drawn with, one after another. A plain one has none.
+    pub outline: Vec<Vec2>,
+    /// The same for the piece that is torn out of it, and where the words on that lie.
+    pub torn: Option<(Vec<Vec2>, Vec<Rect>)>,
+    /// Where the words lie that are on neither a card nor the piece.
+    pub lines: Vec<Rect>,
     /// Whether it has a sentence in place of a hand.
     pub is_plain: bool,
     /// Whether the hand is the owner's.
@@ -62,9 +69,13 @@ pub struct LaidPlate {
 pub struct LaidCard {
     /// Which form it has, by the name of its control.
     pub form: &'static str,
+    /// The room that it takes, which is more than its own width where it leans.
     pub area: Rect,
+    pub width: f32,
     /// The rank or the word on it.
     pub mark: String,
+    /// How many degrees it leans to the right.
+    pub leans: i32,
 }
 
 /// Words on show, and what they lie in or on.
@@ -83,9 +94,13 @@ struct LaidBox {
 }
 
 /// Where a node lies on the table, whatever the scale of the display.
+/// The room that a box takes, which is more than its size where it is turned.
 fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     let scale = node.inverse_scale_factor();
-    Rect::from_center_size(place.translation * scale, node.size() * scale)
+    let turned = Vec2::from_angle(place.to_scale_angle_translation().1).abs();
+    let size = node.size();
+    let size = Vec2::new(size.dot(turned), size.dot(turned.yx()));
+    Rect::from_center_size(place.translation * scale, size * scale)
 }
 
 impl Played {
@@ -246,39 +261,79 @@ impl Played {
     /// The plates on the two sides of Help, from the left to the right and from the top down.
     pub fn plates(&mut self) -> Vec<LaidPlate> {
         let world = self.app.world_mut();
+        let mut outlined = world.query::<(Entity, &Control, &Outline)>();
+        let outlined = outlined.iter(world);
+        let outlined: Vec<(Entity, &str, Vec<Vec2>)> = outlined
+            .map(|(it, control, outline)| (it, control.0, outline.0.clone()))
+            .collect();
         let mut controls = world.query::<(Entity, &Control, &ComputedNode, &UiGlobalTransform)>();
         let controls = controls.iter(world);
-        let laid = controls.map(|(it, control, node, place)| (it, control.0, area(node, place)));
-        let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, _)| {
+        let laid = controls.map(|(it, control, node, place)| {
+            let turned = place.to_scale_angle_translation().1;
+            let leans = turned.to_degrees().round() as i32;
+            let width = node.size().x * node.inverse_scale_factor();
+            (it, control.0, area(node, place), (width, leans))
+        });
+        let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, ..)| {
             [CARD, NEXT_CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name)
         });
         let parents: Vec<(Entity, Entity)> = {
             let mut parents = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
             parents.iter(world).map(|(text, on)| (text, on.0)).collect()
         };
+        // Each torn piece, with where its words lie.
+        let pieces = outlined.iter().filter(|(_, name, _)| *name == BUT);
+        let pieces: Vec<_> = pieces
+            .map(|(piece, _, outline)| {
+                let words = self.texts_under(*piece).into_iter();
+                let words = words.map(|(text, area, _)| (text, area));
+                (outline.clone(), words.collect::<Vec<_>>())
+            })
+            .collect();
         let mut plates = Vec::new();
-        for (plate, name, area) in others {
+        for (plate, name, area, _) in others {
             if ![RIVALS_HAND, YOUR_HAND, PLAIN_PLATE].contains(&name) {
                 continue;
             }
+            let outline = outlined.iter().find(|(it, ..)| *it == plate);
             let mut laid = LaidPlate {
                 area,
+                outline: outline.map_or(Vec::new(), |it| it.2.clone()),
+                torn: None,
+                lines: Vec::new(),
                 is_plain: name == PLAIN_PLATE,
                 is_yours: name == YOUR_HAND,
                 cards: Vec::new(),
                 words: Vec::new(),
             };
             let mut marks = BTreeMap::new();
-            for (text, _, words) in self.texts_under(plate) {
+            for (text, lies, words) in self.texts_under(plate) {
+                let mut pieces = pieces.iter();
+                let piece = pieces.find(|(_, texts)| texts.iter().any(|it| it.0 == text));
+                if let Some((outline, texts)) = piece {
+                    let lines = texts.iter().map(|it| it.1).collect();
+                    laid.torn = Some((outline.clone(), lines));
+                    laid.words.push(words);
+                    continue;
+                }
                 let on = parents.iter().find(|(it, _)| *it == text).map(|it| it.1);
                 match cards.iter().position(|(card, ..)| Some(*card) == on) {
                     Some(card) => drop(marks.insert(card, words)),
-                    None => laid.words.push(words),
+                    None => {
+                        laid.lines.push(lies);
+                        laid.words.push(words);
+                    }
                 }
             }
             let on_it = marks.into_iter().map(|(card, mark)| {
-                let (_, form, area) = cards[card];
-                LaidCard { form, area, mark }
+                let (_, form, area, (width, leans)) = cards[card];
+                LaidCard {
+                    form,
+                    area,
+                    width,
+                    mark,
+                    leans,
+                }
             });
             laid.cards = on_it.collect();
             plates.push(laid);
@@ -286,6 +341,30 @@ impl Played {
         let place = |plate: &LaidPlate| plate.area.min.x * 10.0 + plate.area.min.y;
         plates.sort_by(|one, other| place(one).total_cmp(&place(other)));
         plates
+    }
+
+    /// The corners of everything on show with this name that is drawn from an outline, from the top down.
+    pub fn outlines_of(&mut self, name: &str) -> Vec<Vec<Vec2>> {
+        let world = self.app.world_mut();
+        let mut outlined = world.query::<(&Control, &Outline)>();
+        let named = outlined.iter(world).filter(|(it, _)| it.0 == name);
+        let mut outlines: Vec<Vec<Vec2>> = named.map(|(_, outline)| outline.0.clone()).collect();
+        let top = |outline: &Vec<Vec2>| outline.iter().map(|it| it.y).fold(f32::MAX, f32::min);
+        outlines.sort_by(|one, other| top(one).total_cmp(&top(other)));
+        outlines
+    }
+
+    /// Every line of words on show that lies in this place, but for those on a tag or a button, and where
+    /// its letters are.
+    pub fn lines_on(&mut self, place: Rect) -> Vec<(Rect, String)> {
+        let (lines, _) = self.written();
+        let on_a_sheet = |line: &Line| {
+            line.inside
+                .is_none_or(|it| it.area.contains(place.center()))
+        };
+        let there = lines.into_iter().filter(on_a_sheet);
+        let there = there.filter(|line| place.contains(line.area.center()));
+        there.map(|line| (line.area, line.words)).collect()
     }
 
     /// Where the control of this name lies.
