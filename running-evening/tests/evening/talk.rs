@@ -686,48 +686,28 @@ fn the_owners_words_may_be_answered_by_one_member() {
 /// 4. None yet -> whoever has been silent longest.
 #[test]
 fn latest_line_decides_who_answers_an_unnamed_line() {
+    fn c_and_d(question: &Question, d_to: To) -> Option<Line> {
+        let decides = matches!(question.asks, Asks::Decide(_));
+        match (decides, question.seat) {
+            (true, Seat::C) => Some(line(To::Table, "Quiet.")),
+            (true, Seat::D) => Some(line(d_to, "Cold night.")),
+            _ => None,
+        }
+    }
+
     // Row 1: a member's line to the owner, to several with the owner, or to the whole table.
     // Goes by `To`, never by words such as "Captain".
-    for to_whom in [
-        To::Member(Seat::A),
-        To::Members(vec![Seat::C, Seat::A]),
-        To::Table,
-    ] {
+    let row_one: [(&str, Says); 3] = [
+        ("to the owner", |q| c_and_d(q, To::Member(Seat::A))),
+        ("to several with the owner", |q| {
+            c_and_d(q, To::Members(vec![Seat::C, Seat::A]))
+        }),
+        ("to the whole table", |q| c_and_d(q, To::Table)),
+    ];
+    for (label, says) in row_one {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
-        // C speaks first (to the table), then D speaks with `to_whom` and no form of address.
-        let speaker_to = to_whom.clone();
-        seats.says = |question| {
-            let decides = matches!(question.asks, Asks::Decide(_));
-            match (decides, question.seat) {
-                (true, Seat::C) => Some(line(To::Table, "Quiet.")),
-                (true, Seat::D) => Some(line(To::Member(Seat::A), "Cold night.")),
-                _ => None,
-            }
-        };
-        if speaker_to != To::Member(Seat::A) {
-            seats.says = match speaker_to {
-                To::Table => |question| {
-                    let decides = matches!(question.asks, Asks::Decide(_));
-                    match (decides, question.seat) {
-                        (true, Seat::C) => Some(line(To::Table, "Quiet.")),
-                        (true, Seat::D) => Some(line(To::Table, "Cold night.")),
-                        _ => None,
-                    }
-                },
-                To::Members(_) => |question| {
-                    let decides = matches!(question.asks, Asks::Decide(_));
-                    match (decides, question.seat) {
-                        (true, Seat::C) => Some(line(To::Table, "Quiet.")),
-                        (true, Seat::D) => {
-                            Some(line(To::Members(vec![Seat::C, Seat::A]), "Cold night."))
-                        }
-                        _ => None,
-                    }
-                },
-                To::Member(_) => unreachable!(),
-            };
-        }
+        seats.says = says;
         let mut now = seconds(0.0);
         until(&mut evening, &mut seats, &mut now, waits_to_be_read);
         read_on(&mut evening);
@@ -744,10 +724,10 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::D, Asks::Speak, Some(Seat::A)),
-            "latest line to {to_whom:?} goes to D, not silent-longest B"
+            "latest line {label} goes to D, not silent-longest B"
         );
     }
 
@@ -777,7 +757,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::D, Asks::Speak, Some(Seat::A))
         );
@@ -797,7 +777,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, None)
         );
@@ -810,7 +790,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, Some(Seat::A))
         );
@@ -818,20 +798,20 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
 
     // Row 3: a member's line said only to other members (even mentioning "Captain") -> silent
     // longest. While it is STILL on show, however, the line on show still decides first.
-    for other_only in [To::Member(Seat::C), To::Members(vec![Seat::B, Seat::C])] {
+    let row_three: [(&str, Says); 2] = [
+        ("to one other member", |q| {
+            (matches!(q.asks, Asks::Decide(_)) && q.seat == Seat::D)
+                .then(|| line(To::Member(Seat::C), "Watch the Captain, Calla."))
+        }),
+        ("to two other members", |q| {
+            (matches!(q.asks, Asks::Decide(_)) && q.seat == Seat::D)
+                .then(|| line(To::Members(vec![Seat::B, Seat::C]), "Watch the Captain."))
+        }),
+    ];
+    for (label, says) in row_three {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
-        seats.says = match other_only {
-            To::Member(_) => |question| {
-                (matches!(question.asks, Asks::Decide(_)) && question.seat == Seat::D)
-                    .then(|| line(To::Member(Seat::C), "Watch the Captain, Calla."))
-            },
-            To::Members(_) => |question| {
-                (matches!(question.asks, Asks::Decide(_)) && question.seat == Seat::D)
-                    .then(|| line(To::Members(vec![Seat::B, Seat::C]), "Watch the Captain."))
-            },
-            To::Table => unreachable!(),
-        };
+        seats.says = says;
         let mut now = seconds(0.0);
         until(&mut evening, &mut seats, &mut now, waits_to_be_read);
         assert_eq!(evening.unread().map(|it| it.by), Some(Seat::D));
@@ -848,15 +828,15 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, None),
-            "line only to {other_only:?} falls back to silent longest"
+            "line only {label} falls back to silent longest"
         );
     }
 
     // While a line said only to another member is STILL on show, replying without a name asks its
-    // speaker, as today, with `may_be_for_you`.
+    // speaker, as today, with `may_be_from`.
     {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
@@ -873,7 +853,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::D, Asks::Speak, Some(Seat::A))
         );
@@ -893,7 +873,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, None)
         );
@@ -919,7 +899,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, None),
             "D dozed off -> silent longest B"
@@ -944,8 +924,12 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
         evening.say("Still thinking?", None).expect("words");
         evening.pass(now, &mut seats);
         assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::B, Asks::Speak),
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::B, Asks::Speak, None),
             "D dozed off after owner's line -> silent longest B"
         );
     }
@@ -990,14 +974,14 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::C, Asks::Speak, None),
             "D left -> silent longest C"
         );
     }
 
-    // Member who spoke last to the owner has dozed off by silence on a decision (not session end).
+    // Member who spoke last to the owner has dozed off by silence at a decision (not session end).
     {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
@@ -1011,7 +995,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
         until(&mut evening, &mut seats, &mut now, waits_to_be_read);
         assert_eq!(evening.unread().map(|it| it.by), Some(Seat::C));
         read_on(&mut evening);
-        // Play to the flop (where A, then B, then C act), and let C fall silent on their turn.
+        // Play to the flop (where A, then B, then C act), and let C fall silent at their decision.
         until(&mut evening, &mut seats, &mut now, your_decision);
         act(&mut evening, calls);
         until(&mut evening, &mut seats, &mut now, |evening, _| {
@@ -1051,81 +1035,116 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_for_you
+                seats.last().may_be_from
             ),
             (Seat::B, Asks::Speak, None),
             "C was dozed off (silent) when owner spoke -> silent longest B"
         );
     }
+}
 
-    // When the first named member of an owner's line is already dozed off, the second named
-    // member is asked first and is the one asked again after a subsequent unnamed line.
-    {
-        let (mut evening, mut seats, mut now) = after_two_lines();
-        read_on(&mut evening);
-        seats.says = |_| None;
-        seats.ends(Seat::D, 1, now);
-        evening.pass(now, &mut seats);
-        evening
-            .say("Dorn, Calla, what do you think?", None)
-            .expect("words");
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::C, Asks::Speak)
-        );
-        now += seconds(4.0);
-        evening.pass(now, &mut seats);
-        evening.say("Well?", None).expect("words");
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (
-                seats.last().seat,
-                seats.last().asks,
-                seats.last().may_be_for_you
-            ),
-            (Seat::C, Asks::Speak, Some(Seat::A))
-        );
-    }
+/// Issue #123: when the first named member of an owner's line is already dozed off, the second
+/// named member is asked first and is the one asked again after a subsequent unnamed line.
+#[test]
+fn when_first_named_is_asleep_second_becomes_asked_first() {
+    let (mut evening, mut seats, mut now) = after_two_lines();
+    read_on(&mut evening);
+    seats.says = |_| None;
+    seats.ends(Seat::D, 1, now);
+    evening.pass(now, &mut seats);
+    evening
+        .say("Dorn, Calla, what do you think?", None)
+        .expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(
+        (seats.last().seat, seats.last().asks),
+        (Seat::C, Asks::Speak)
+    );
+    now += seconds(4.0);
+    evening.pass(now, &mut seats);
+    evening.say("Well?", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(
+        (
+            seats.last().seat,
+            seats.last().asks,
+            seats.last().may_be_from
+        ),
+        (Seat::C, Asks::Speak, Some(Seat::A))
+    );
+}
 
-    // When a member's session ends while an inferred `Asks::Speak` is open, waking them preserves
-    // `may_be_for_you` on the re-asked `Asks::Speak`.
-    {
-        let (mut evening, mut seats, mut now) = after_two_lines();
-        read_on(&mut evening);
-        seats.says = |_| None;
-        evening
-            .say("You\u{2019}re very sure of yourself.", None)
-            .unwrap();
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (
-                seats.last().seat,
-                seats.last().asks,
-                seats.last().may_be_for_you
-            ),
-            (Seat::D, Asks::Speak, Some(Seat::A))
-        );
-        seats.ends(Seat::D, 1, now);
-        evening.pass(now, &mut seats);
-        assert!(evening.wake(Seat::D));
-        seats
-            .wakings
-            .push_back(Some((1.0, running_evening::News::Here)));
-        until(&mut evening, &mut seats, &mut now, |_, seats| {
-            seats.last().seat == Seat::D && seats.last().asks == Asks::ComeBack
-        });
-        assert_eq!(seats.last().may_be_for_you, None);
-        until(&mut evening, &mut seats, &mut now, |_, seats| {
-            seats.last().seat == Seat::D && seats.last().asks == Asks::Speak
-        });
-        assert_eq!(seats.last().may_be_for_you, Some(Seat::A));
-    }
+/// Issue #123: when a member's session ends while an inferred `Asks::Speak` is open, waking them
+/// preserves `may_be_from` on the re-asked `Asks::Speak`.
+#[test]
+fn waking_preserves_may_be_from_on_reasked_speak() {
+    let (mut evening, mut seats, mut now) = after_two_lines();
+    read_on(&mut evening);
+    seats.says = |_| None;
+    evening
+        .say("You\u{2019}re very sure of yourself.", None)
+        .unwrap();
+    evening.pass(now, &mut seats);
+    assert_eq!(
+        (
+            seats.last().seat,
+            seats.last().asks,
+            seats.last().may_be_from
+        ),
+        (Seat::D, Asks::Speak, Some(Seat::A))
+    );
+    seats.ends(Seat::D, 1, now);
+    evening.pass(now, &mut seats);
+    assert!(evening.wake(Seat::D));
+    seats
+        .wakings
+        .push_back(Some((1.0, running_evening::News::Here)));
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.last().seat == Seat::D && seats.last().asks == Asks::ComeBack
+    });
+    assert_eq!(seats.last().may_be_from, None);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.last().seat == Seat::D && seats.last().asks == Asks::Speak
+    });
+    assert_eq!(seats.last().may_be_from, Some(Seat::A));
+}
+
+/// Issue #123: when the member picked by the line on show or the latest line is next to decide,
+/// their reply chance folds into `Asks::Decide`, which still carries `may_be_from`.
+#[test]
+fn inferred_listener_who_decides_next_keeps_may_be_from() {
+    // Button at D: A posts SB, B posts BB. B closes pre-flop with a check and a line to A, then on
+    // the flop A checks so B is the very next member to decide.
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = |question| {
+        (matches!(question.asks, Asks::Decide(_))
+            && question.view.board.is_empty()
+            && question.seat == Seat::B)
+            .then(|| line(To::Member(Seat::A), "Let\u{2019}s see a flop."))
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, your_decision);
+    act(&mut evening, calls);
+    // B closes pre-flop with a check and a line to the owner.
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.unread().map(|it| it.by), Some(Seat::B));
+    read_on(&mut evening);
+    // Flop is dealt; A checks, making B the very next to decide.
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
+    });
+    act(&mut evening, calls);
+    evening.say("Glad you checked?", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(seats.last().seat, Seat::B);
+    assert!(matches!(seats.last().asks, Asks::Decide(_)));
+    assert_eq!(seats.last().may_be_from, Some(Seat::A));
 }
 
 /// Issue #123: "There is no time limit. Actions, new cards and a new hand change nothing."
 /// After D's line to the owner has been read, an action, a new card (the flop) and a new hand
-/// leave D as the listener for an unnamed line.
+/// each leave D as the listener for an unnamed line.
 #[test]
 fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
     let setup = || {
@@ -1145,31 +1164,44 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
         (evening, seats, now)
     };
 
-    // After an action (owner calls, B checks -> flop is dealt; first check right after owner's
-    // action before the flop, then on the flop after new cards).
+    // After an action (owner acts pre-flop before any new card is dealt).
+    {
+        let (mut evening, mut seats, now) = setup();
+        assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
+        act(&mut evening, calls);
+        assert_eq!(evening.said().len(), 1);
+        evening.say("Sure of yourself?", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::D, Asks::Speak, Some(Seat::A)),
+            "after an action"
+        );
+    }
+
+    // After new cards (the flop is dealt with no new lines in between).
     {
         let (mut evening, mut seats, mut now) = setup();
         assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
         act(&mut evening, calls);
-        // Owner just acted (pre-flop); before any new card is dealt, unnamed line still goes to D.
-        evening.say("Sure of yourself?", None).expect("words");
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::D, Asks::Speak),
-            "after an action"
-        );
-        // Let D stay silent, play to the flop (new cards), and verify again.
-        now += seconds(4.0);
         until(&mut evening, &mut seats, &mut now, |evening, _| {
             !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
         });
         assert_eq!(evening.view().board.len(), 3);
+        assert_eq!(evening.said().len(), 1);
         evening.say("That flop helps?", None).expect("words");
         evening.pass(now, &mut seats);
         assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::D, Asks::Speak),
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::D, Asks::Speak, Some(Seat::A)),
             "after new cards"
         );
     }
@@ -1186,8 +1218,12 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
         evening.say("Still sure?", None).expect("words");
         evening.pass(now, &mut seats);
         assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::D, Asks::Speak),
+            (
+                seats.last().seat,
+                seats.last().asks,
+                seats.last().may_be_from
+            ),
+            (Seat::D, Asks::Speak, Some(Seat::A)),
             "after a new hand"
         );
     }

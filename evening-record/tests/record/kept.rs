@@ -339,7 +339,7 @@ fn unnamed_line_after_reading_asks_the_last_speaker_and_is_recorded_to_everybody
     it.does(|evening| evening.say("You\u{2019}re very sure of yourself.", None))
         .unwrap();
     it.until(|evening| evening.looks_for_words().is_none() && evening.view().moment.position > 0);
-    // Let Calla answer (silence) and finish.
+    // Let the hand advance through Dorn's fold so the excerpt below finds its end marker.
     for _ in 0..30 {
         it.later(0.2);
     }

@@ -14,7 +14,7 @@ use crate::seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
 };
 use crate::standing::{self, Doing, Ending, Standing};
-use crate::talk::{self, Expression, Face, Floor, Line, Said, To, Unsayable};
+use crate::talk::{self, Expression, Face, Floor, Kept, Line, Said, To, Unsayable};
 use crate::waking::{Became, Dozing, Sessions};
 
 /// How long an action stays on show, at the least, before the next public event follows.
@@ -71,7 +71,6 @@ pub struct RunningEvening {
     said_before: usize,
     /// The number of the line that the owner has not read yet. There is never a second.
     unread: Option<u32>,
-    /// Who is first in line to answer the owner's latest line, while that line is still latest.
     after_owner: Option<AfterOwner>,
     floor: Floor,
     /// The questions that no longer matter, until whoever plays the members is told.
@@ -99,9 +98,10 @@ struct Told {
     lines: usize,
 }
 
-/// Who is first in line to answer the owner's latest line, while that line is still latest.
+/// Tracks who was asked first (or is next to be asked) after the owner's latest line, while that
+/// line remains the latest at the table.
 enum AfterOwner {
-    /// Nobody from that line has been asked yet; these members are in line, in order.
+    /// Nobody from that line has been asked yet; these seats were picked for it, in order.
     Pending(Vec<Seat>),
     /// This member was asked first after that line.
     Asked(Seat),
@@ -621,15 +621,30 @@ impl RunningEvening {
                 let heard = self.heard.get(&seat).copied();
                 self.told.insert(seat, heard.unwrap_or_default());
                 if self.asks(seat) {
+                    if let Some(may_be_from) = self
+                        .open
+                        .as_ref()
+                        .and_then(|open| open.question.may_be_from)
+                    {
+                        self.floor.keeps(
+                            seat,
+                            Kept::SpokenTo {
+                                may_be_from: Some(may_be_from),
+                            },
+                        );
+                    }
                     self.withdraw();
                 }
             }
             // Play does not wait for words. They keep the chance to say something.
             Some(Became::Ended) if self.asks(seat) && self.speaks().is_some() => {
-                let (spoken_to, may_be_from) = self.open.as_ref().map_or((false, None), |open| {
-                    (open.spoken_to, open.question.may_be_for_you)
-                });
-                self.floor.keeps(seat, spoken_to, may_be_from);
+                let kept = match self.open.as_ref() {
+                    Some(open) if open.spoken_to => Kept::SpokenTo {
+                        may_be_from: open.question.may_be_from,
+                    },
+                    _ => Kept::Chance,
+                };
+                self.floor.keeps(seat, kept);
                 self.withdraw();
             }
             _ => {}
@@ -785,7 +800,7 @@ impl RunningEvening {
     pub fn looks_for_an_answer(&self) -> bool {
         let spoken_to = |seat| match &self.open {
             Some(open) => open.spoken_to,
-            None => self.floor.has_spoken_to(seat),
+            None => self.floor.spoken_to(seat).is_some(),
         };
         self.looks_for_words().is_some_and(spoken_to)
     }
@@ -1654,10 +1669,12 @@ impl RunningEvening {
         // What is still to come on show is told to nobody.
         let view = self.evening.view_at(seat, self.view.moment);
         let view = view.expect("whoever is asked is seated");
-        let spoken_to = self.floor.has_spoken_to(seat);
-        let may_be_for_you = (asks == Asks::Speak)
-            .then(|| self.floor.may_be_for(seat))
-            .flatten();
+        let floor_entry = self.floor.spoken_to(seat);
+        let spoken_to = floor_entry.is_some();
+        let may_be_from = match asks {
+            Asks::TakeSeat | Asks::ComeBack => None,
+            Asks::Decide(_) | Asks::BuyInOrLeave { .. } | Asks::Speak => floor_entry.flatten(),
+        };
         // To come back to their seat brings no line, so they keep their chance to speak.
         if asks != Asks::ComeBack {
             self.floor.asked(seat);
@@ -1711,7 +1728,7 @@ impl RunningEvening {
                     cards: self.cards_so_far(seat),
                     afterwards: self.meant.get(&seat).copied(),
                 }),
-                may_be_for_you,
+                may_be_from,
             },
             spoken_to,
             asked_at: self.now,

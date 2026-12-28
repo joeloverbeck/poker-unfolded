@@ -154,6 +154,13 @@ struct Listener {
     may_be_from: Option<Seat>,
 }
 
+/// Why a member kept their place on the floor when their question was interrupted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kept {
+    SpokenTo { may_be_from: Option<Seat> },
+    Chance,
+}
+
 /// Who may say something next, and how much more is said before play goes on.
 #[derive(Debug, Default)]
 pub(crate) struct Floor {
@@ -224,18 +231,13 @@ impl Floor {
         self.spoken_to.splice(0..0, listeners);
     }
 
-    /// Whether somebody has spoken to this member since they were last asked anything.
-    pub(crate) fn has_spoken_to(&self, seat: Seat) -> bool {
-        self.spoken_to.iter().any(|it| it.seat == seat)
-    }
-
-    /// If this member is in line because of the line on show or the latest line, who said the
-    /// unnamed line.
-    pub(crate) fn may_be_for(&self, seat: Seat) -> Option<Seat> {
+    /// Whether somebody has spoken to this member since they were last asked anything, and if
+    /// they were picked because of the line on show or the latest line, who said it.
+    pub(crate) fn spoken_to(&self, seat: Seat) -> Option<Option<Seat>> {
         self.spoken_to
             .iter()
-            .find(|it| it.seat == seat)?
-            .may_be_from
+            .find(|it| it.seat == seat)
+            .map(|it| it.may_be_from)
     }
 
     /// Whatever this member is asked, it is their chance to speak.
@@ -245,10 +247,12 @@ impl Floor {
     }
 
     /// This member can do nothing with the chance that they have just been given, and keeps it.
-    pub(crate) fn keeps(&mut self, seat: Seat, spoken_to: bool, may_be_from: Option<Seat>) {
-        match spoken_to {
-            true => self.spoken_to.insert(0, Listener { seat, may_be_from }),
-            false => self.chances.insert(0, seat),
+    pub(crate) fn keeps(&mut self, seat: Seat, kept: Kept) {
+        match kept {
+            Kept::SpokenTo { may_be_from } => {
+                self.spoken_to.insert(0, Listener { seat, may_be_from });
+            }
+            Kept::Chance => self.chances.insert(0, seat),
         }
     }
 
