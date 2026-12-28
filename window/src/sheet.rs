@@ -7,12 +7,14 @@ use poker_words::{self as say, Side};
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PLATE, WHITE,
 };
+use crate::climb::Climb;
 use crate::named::{Control, Covers};
 use crate::paint::{
     self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
     words,
 };
-use crate::plates::{self, Area};
+use crate::panels::{FIRST_ROW, NEXT_ROW, ROW};
+use crate::plates::{self, Beside};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, InHelp, LongText, whole};
 
@@ -57,8 +59,8 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
                     placed(close, set(30.0, 700, WHITE), "Close  \u{d7}");
                 });
             your_hand(veil, art, table);
-            order_of_hands(veil, art, help);
             let [left, right] = say::sides(help);
+            order_of_hands(veil, art, help, &right);
             side(veil, art, table, (InHelp::Left, 492.0), &left);
             side(veil, art, table, (InHelp::Right, 1960.0), &right);
         });
@@ -148,12 +150,6 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
         return;
     };
     let (y, width, height) = (590.0, 620.0, 946.0);
-    let area = Area {
-        x,
-        y,
-        width,
-        height,
-    };
     let ink = match side {
         Side::CouldBeat { .. } => CORAL_WORDS,
         _ => MINT,
@@ -162,7 +158,11 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
     if let Side::CouldBeat { plates, .. } | Side::NextCard(plates) | Side::BoardCouldGive(plates) =
         side
     {
-        return plates::side(parent, art, &area, plates);
+        let beside = match which {
+            InHelp::Right => Beside::Right,
+            _ => Beside::Left,
+        };
+        return plates::side(parent, art, &table.help().order_of_hands, beside, plates);
     }
     let bar = (x + width + 12.0, y, 16.0, height);
     let which = LongText::Help(which);
@@ -236,16 +236,17 @@ fn pots(table: &Table) -> Vec<String> {
 
 // ---- The order of hands ----
 
-/// The nine categories, a plate for each, and where the owner's hand stands among them.
-fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
+/// The nine categories, a plate for each, where the owner's hand stands among them, and where the next
+/// card could take it, which the right side says.
+fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
     let title = set(24.0, 900, GOLD).spaced(3.0);
     words(parent, 1192.0, 542.0, title, "ORDER OF HANDS");
     let first = set(26.0, 700, GREY_LILAC);
     words(parent, 1709.0, 540.0, first, "strongest first");
     let order = &help.order_of_hands;
     for (row, category) in order.strongest_first.into_iter().enumerate() {
-        let y = 590.0 + 106.0 * row as f32;
-        let plate = at(1176.0, y, 720.0, 98.0);
+        let y = FIRST_ROW + NEXT_ROW * row as f32;
+        let plate = at(1176.0, y, 720.0, ROW);
         if order.current == Some(category) {
             parent.spawn(shape(plate, 20.0, art::over(NAVY, GOLD, 0.15), 4.0, GOLD));
         } else {
@@ -258,10 +259,14 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
         let defined = set(22.0, 600, LILAC);
         words(parent, 1406.0, y + 53.0, defined, definition);
     }
+    if let Some(climb) = Climb::of(order, right) {
+        climb.draw(parent);
+    }
     let is_current = |it| order.current == Some(it);
     if let Some(row) = order.strongest_first.into_iter().position(is_current) {
         // On the upper edge of its plate, over the gap to the one above.
-        let tag = centred(at(1194.0, 570.0 + 106.0 * row as f32, 205.0, 42.0));
+        let top = FIRST_ROW + NEXT_ROW * row as f32 - 20.0;
+        let tag = centred(at(1194.0, top, 205.0, 42.0));
         parent
             .spawn(shape(tag, 21.0, GOLD, 0.0, GOLD))
             .with_children(|tag| placed(tag, set(24.0, 900, NAVY), "your hand now"));

@@ -13,7 +13,8 @@
 //! far, at the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
-//! shows.
+//! shows. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
+//! out, and [`climb`] what rises in the order of hands. [`outlined`] draws such outlines.
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
@@ -30,6 +31,7 @@ mod arrivals;
 mod art;
 mod between_hands;
 mod by_itself;
+mod climb;
 mod controls;
 #[cfg(test)]
 mod evenings;
@@ -40,7 +42,9 @@ mod look_back;
 mod named;
 #[cfg(any(test, feature = "undrawn"))]
 mod orders;
+mod outlined;
 mod paint;
+mod panels;
 mod pause;
 mod plates;
 mod play;
@@ -144,6 +148,7 @@ fn own_window() -> WindowPlugin {
 fn set_up(app: &mut App, table: Table) {
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(app);
+    outlined::add(app);
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Pressing>();

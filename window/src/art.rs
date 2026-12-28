@@ -16,11 +16,18 @@ pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
 pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
 /// What acts.
 pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
-/// The plate of a hand that a rival could hold.
-pub const RIVALS: Color = Color::srgb_u8(0x96, 0x2a, 0x39);
+/// The panel of a hand that a rival could hold, from its top left to its bottom right, and its edge.
+pub const RIVALS: [Color; 2] = [
+    Color::srgb_u8(0x6e, 0x18, 0x36),
+    Color::srgb_u8(0xb9, 0x3a, 0x3c),
+];
+pub const RIVALS_EDGE: Color = Color::srgb_u8(0xf4, 0xee, 0xff);
 pub const CORAL_WORDS: Color = Color::srgb_u8(0xff, 0x80, 0x72);
-/// The plate of a hand that the owner could have, and its edge.
-pub const YOURS: Color = Color::srgb_u8(0x7d, 0x54, 0x13);
+/// The same for a hand that the owner could have.
+pub const YOURS: [Color; 2] = [
+    Color::srgb_u8(0x4e, 0x2e, 0x04),
+    Color::srgb_u8(0xa0, 0x6a, 0x0e),
+];
 pub const YOURS_EDGE: Color = Color::srgb_u8(0xff, 0xe3, 0xa0);
 /// A card that is still to come, and its edge.
 pub const TO_COME: Color = Color::srgb_u8(0xe4, 0xfb, 0xf6);
