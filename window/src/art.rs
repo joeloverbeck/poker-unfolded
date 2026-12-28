@@ -16,6 +16,8 @@ pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
 pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
 /// What acts.
 pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
+/// The plate of a hand that a rival could hold.
+pub const RIVALS: Color = Color::srgb_u8(0x96, 0x2a, 0x39);
 pub const CORAL_WORDS: Color = Color::srgb_u8(0xff, 0x80, 0x72);
 /// What is the owner's, or counts.
 pub const GOLD: Color = Color::srgb_u8(0xff, 0xc9, 0x4d);

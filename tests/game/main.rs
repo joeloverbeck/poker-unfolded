@@ -27,6 +27,7 @@ mod help_from_a_view;
 mod help_next_card;
 mod help_possibilities;
 mod help_text;
+mod help_threats;
 mod key_hands;
 mod live_deal;
 mod live_evenings;

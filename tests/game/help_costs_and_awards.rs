@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{
     Action, Ahead, AwardReason, BettingRound, Call, Category, Choice, ClosedBy, Compared,
-    Difference, Event, Help, Moment, Pot, PotName, Rank, Seat, Standing, TargetSetter, View, Wager,
+    Difference, Event, Help, MadeHand, Moment, Pot, PotName, Rank, Seat, Standing, TargetSetter,
+    View, Wager,
 };
 
 use crate::evenings::{c_faces_an_all_in_call, four_members};
@@ -207,13 +208,8 @@ fn in_the_fold_branch_as_help_is_what_the_key_gives_at_its_four_moments() {
     let pair = |five| best_five(Category::OnePair, five);
     assert_eq!(five(&deciding), pair("A♣ A♥ J♠ 9♦ 6♣"));
     // A member who has folded has no lead or tie to lose to a next card.
-    let without_next_cards = |help: &Help| {
-        let mut made = help.made_hand.clone();
-        made.iter_mut().for_each(|made| made.next_cards = None);
-        made
-    };
     assert_eq!(made(&folded).next_cards, None);
-    assert_eq!(folded.made_hand, without_next_cards(&deciding));
+    assert_eq!(but_for_a_next_card(&folded), but_for_a_next_card(&deciding));
     assert_eq!(five(&turn), pair("A♣ A♥ K♦ J♠ 9♦"));
     let dropped = |help: &Help| made(help).change.clone().unwrap().dropped_out;
     assert_eq!(dropped(&turn), cards::<1>("6♣"));
@@ -227,6 +223,17 @@ fn in_the_fold_branch_as_help_is_what_the_key_gives_at_its_four_moments() {
     assert!(sixes.shared);
 }
 
+/// The made hand without what help leaves out or shows more of once no next card can win or cost the
+/// member anything.
+fn but_for_a_next_card(help: &Help) -> Option<MadeHand> {
+    let mut made = help.made_hand.clone();
+    if let Some(made) = &mut made {
+        made.next_cards = None;
+        made.threat_kinds = None;
+    }
+    made
+}
+
 /// Author-derived from "Fold gives up eligibility for every pot and all later decisions on that
 /// hand": folding changes what a member may still do and win, and nothing about their cards.
 #[test]
@@ -237,12 +244,10 @@ fn folding_changes_nothing_that_help_says_about_the_cards() {
             help_on(&folds, Seat::A, round),
             help_on(&calls, Seat::A, round),
         );
-        // Except that a member who has folded has no lead or tie to lose to a next card.
-        let mut in_the_hand = in_the_hand.made_hand.clone();
-        in_the_hand
-            .iter_mut()
-            .for_each(|made| made.next_cards = None);
-        assert_eq!(folded.made_hand, in_the_hand);
+        assert_eq!(
+            but_for_a_next_card(&folded),
+            but_for_a_next_card(&in_the_hand)
+        );
         assert_eq!(folded.standing, Standing::Folded);
     }
 }

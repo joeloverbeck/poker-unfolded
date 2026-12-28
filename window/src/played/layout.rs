@@ -1,5 +1,7 @@
-//! What the layout has put where: words that cannot be read, cards edged in gold, and columns that
-//! scroll.
+//! What the layout has put where: words that cannot be read, cards edged in gold, columns that scroll,
+//! and the plates on the sides of Help.
+
+use std::collections::BTreeMap;
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
@@ -13,6 +15,7 @@ use super::Played;
 use crate::art::{Art, GOLD};
 use crate::named::{Control, Covers};
 use crate::paint::{self, STILL};
+use crate::plates::{CARD, LARGE_TILE, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -38,12 +41,41 @@ type Laid<'a> = (
     &'a InheritedVisibility,
 );
 
+/// A plate on one of the sides of Help.
+#[derive(Debug, PartialEq)]
+pub struct LaidPlate {
+    pub area: Rect,
+    /// Whether it has a sentence in place of a rival's hand.
+    pub is_plain: bool,
+    /// Its cards and tiles in the order in which they were drawn.
+    pub cards: Vec<LaidCard>,
+    /// Everything else that it says, from its top down.
+    pub words: Vec<String>,
+}
+
+/// A card or a tile on a plate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LaidCard {
+    /// Which of the four forms it has, by the name of its control.
+    pub form: &'static str,
+    pub area: Rect,
+    /// The rank or the word on it.
+    pub mark: String,
+}
+
 /// Words on show, and what they lie in or on.
 struct Line {
     words: String,
     area: Rect,
     /// The box that they are written in, such as a button or a card.
-    inside: Option<Rect>,
+    inside: Option<LaidBox>,
+}
+
+/// A box on show, and how far up it lies among all that overlap.
+#[derive(Clone, Copy)]
+struct LaidBox {
+    area: Rect,
+    order: u32,
 }
 
 /// Where a node lies on the table, whatever the scale of the display.
@@ -56,12 +88,12 @@ impl Played {
     /// Every line of words on show that does not scroll, and every box that words are written in,
     /// with the backs of the cards, which have none. What the small picture of the table says is
     /// left out, and what lies under a sheet or a veil.
-    fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
+    fn written(&mut self) -> (Vec<Line>, Vec<LaidBox>) {
         let world = self.app.world_mut();
         let back = world.resource::<Art>().card_back.clone();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
         let mut texts = world.query::<(&Text, &TextFont, Laid, &ChildOf, &ComputedStackIndex)>();
-        let mut boxes = world.query::<(Laid, &BackgroundColor)>();
+        let mut boxes = world.query::<(Laid, &BackgroundColor, &ComputedStackIndex)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
         let area = |(node, place, _): Laid| area(node, place);
@@ -93,7 +125,7 @@ impl Played {
                 continue;
             }
             let inside = boxes.get(world, parent.0).ok();
-            let inside = inside.filter(|(_, colour)| colour.0.alpha() > 0.5);
+            let inside = inside.filter(|(_, colour, _)| colour.0.alpha() > 0.5);
             // The letters leave some of a line's height empty, above and below.
             let mut letters = area(laid);
             let empty = match font.font_size {
@@ -105,20 +137,26 @@ impl Played {
             lines.push(Line {
                 words: text.0.clone(),
                 area: letters,
-                inside: inside.map(|(laid, _)| area(laid)),
+                inside: inside.map(|(laid, _, order)| LaidBox {
+                    area: area(laid),
+                    order: order.0,
+                }),
             });
         }
         let backs = images.iter(world);
         let backs =
             backs.filter(|(image, laid, order)| image.image == back && !left_out(laid.1, order));
-        let backs = backs.map(|(_, laid, _)| area(laid));
+        let backs = backs.map(|(_, laid, order)| LaidBox {
+            area: area(laid),
+            order: order.0,
+        });
         let boxes = lines.iter().filter_map(|line| line.inside);
         let boxes = boxes.chain(backs).collect();
         (lines, boxes)
     }
 
     /// What cannot be read: a line of words that is not whole inside the window and inside
-    /// its box, or that runs into another line or another box.
+    /// its box, or that runs into another line or into another box, unless its own lies over that.
     pub fn unreadable(&mut self) -> Vec<String> {
         let (lines, boxes) = self.written();
         assert!(lines.len() >= 3, "something is laid out");
@@ -138,8 +176,9 @@ impl Played {
             },
         ) in lines.iter().enumerate()
         {
-            if !holds(inside.unwrap_or(window), *area) {
-                problems.push(format!("{words:?} leaves {inside:?}: {area:?}"));
+            let holder = inside.map_or(window, |it| it.area);
+            if !holds(holder, *area) {
+                problems.push(format!("{words:?} leaves {holder:?}: {area:?}"));
             }
             for other in lines[index + 1..].iter().filter(|it| meet(*area, it.area)) {
                 let (there, it) = (other.area, &other.words);
@@ -147,8 +186,10 @@ impl Played {
             }
             for it in boxes
                 .iter()
-                .filter(|it| !holds(**it, *area) && meet(*area, **it))
+                .filter(|it| inside.is_none_or(|own| own.order <= it.order))
+                .filter(|it| !holds(it.area, *area) && meet(*area, it.area))
             {
+                let it = it.area;
                 problems.push(format!("{words:?} {area:?} runs into a box at {it:?}"));
             }
         }
@@ -171,20 +212,74 @@ impl Played {
             control.0 == column && node.overflow.y == OverflowAxis::Scroll
         });
         let column = that_scrolls.expect("a column that scrolls").0;
+        let texts = self.texts_under(column).into_iter();
+        texts.map(|(_, area, words)| (area, words)).collect()
+    }
+
+    /// Every line of words in a part of the window, from its top down, and where each lies.
+    fn texts_under(&mut self, part: Entity) -> Vec<(Entity, Rect, String)> {
+        let world = self.app.world_mut();
         let texts = world.query::<(Entity, &Text, &ComputedNode, &UiGlobalTransform)>();
         let parents = world.query::<&ChildOf>();
         let world = &*world;
         let lies_in = |text: Entity| {
             let up = |it: &Entity| parents.get_manual(world, *it).ok().map(|parent| parent.0);
-            std::iter::successors(Some(text), up).any(|it| it == column)
+            std::iter::successors(Some(text), up).any(|it| it == part)
         };
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
         let lines = lines.map(|(text, _, node, place)| (text, area(node, place)));
         let (texts, places): (Vec<_>, Vec<_>) = lines.unzip();
-        let mut lines: Vec<_> = places.into_iter().zip(self.read_whole(texts)).collect();
-        lines.sort_by(|one, other| one.0.center().y.total_cmp(&other.0.center().y));
+        let words = self.read_whole(texts.clone());
+        let lines = texts.into_iter().zip(places).zip(words);
+        let mut lines: Vec<_> = lines
+            .map(|((text, area), words)| (text, area, words))
+            .collect();
+        lines.sort_by(|one, other| one.1.center().y.total_cmp(&other.1.center().y));
         lines
+    }
+
+    /// The plates on the two sides of Help, from the left to the right and from the top down.
+    pub fn plates(&mut self) -> Vec<LaidPlate> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(Entity, &Control, &ComputedNode, &UiGlobalTransform)>();
+        let controls = controls.iter(world);
+        let laid = controls.map(|(it, control, node, place)| (it, control.0, area(node, place)));
+        let (cards, others): (Vec<_>, Vec<_>) =
+            laid.partition(|(_, name, _)| [CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name));
+        let parents: Vec<(Entity, Entity)> = {
+            let mut parents = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
+            parents.iter(world).map(|(text, on)| (text, on.0)).collect()
+        };
+        let mut plates = Vec::new();
+        for (plate, name, area) in others {
+            if ![RIVALS_HAND, PLAIN_PLATE].contains(&name) {
+                continue;
+            }
+            let mut laid = LaidPlate {
+                area,
+                is_plain: name == PLAIN_PLATE,
+                cards: Vec::new(),
+                words: Vec::new(),
+            };
+            let mut marks = BTreeMap::new();
+            for (text, _, words) in self.texts_under(plate) {
+                let on = parents.iter().find(|(it, _)| *it == text).map(|it| it.1);
+                match cards.iter().position(|(card, ..)| Some(*card) == on) {
+                    Some(card) => drop(marks.insert(card, words)),
+                    None => laid.words.push(words),
+                }
+            }
+            let on_it = marks.into_iter().map(|(card, mark)| {
+                let (_, form, area) = cards[card];
+                LaidCard { form, area, mark }
+            });
+            laid.cards = on_it.collect();
+            plates.push(laid);
+        }
+        let place = |plate: &LaidPlate| plate.area.min.x * 10.0 + plate.area.min.y;
+        plates.sort_by(|one, other| place(one).total_cmp(&place(other)));
+        plates
     }
 
     /// Where the control of this name lies.

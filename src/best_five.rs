@@ -50,6 +50,25 @@ pub struct HandName {
     pub ranks: Vec<Rank>,
 }
 
+impl HandName {
+    /// The ranks of a straight or a straight flush of this name, the highest first. An ace can be
+    /// at the bottom of a five-high one. Other hands have none, and neither has a name without a
+    /// rank.
+    pub fn in_a_row(&self) -> Vec<Rank> {
+        use Rank::*;
+        let down = [
+            Ace, King, Queen, Jack, Ten, Nine, Eight, Seven, Six, Five, Four, Three, Two, Ace,
+        ];
+        match (self.category, &self.ranks[..]) {
+            (Category::Straight | Category::StraightFlush, [top]) => {
+                let from_the_top = down.into_iter().skip_while(|rank| rank != top);
+                from_the_top.take(5).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
 /// Where the comparison of two best fives stops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Difference {

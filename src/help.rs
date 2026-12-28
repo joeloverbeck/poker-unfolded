@@ -13,18 +13,20 @@ mod names;
 mod next_card;
 mod possibilities;
 mod text;
+mod threats;
 
 pub use names::Only;
 pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
-use possibilities::{beaten_by, helps_everyone, improved_by};
+use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
+pub use threats::{HoldingsThatBeat, ThreatKind};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
 /// [`Help::of`] works it out from that member's [`View`] and is given nothing else, so two
 /// moments that look alike to the member get the same help, whatever the concealed cards are.
 ///
-/// Everything here is a fact, apart from the two lists of possibilities in [`MadeHand`]. They
+/// Everything here is a fact, apart from the lists of possibilities in [`MadeHand`]. They
 /// are grouped by the made hand they lead to, and never counted, weighed or turned into advice.
 ///
 /// These facts are the interface. Printing them gives plain text whose wording is provisional
@@ -131,6 +133,11 @@ pub struct MadeHand {
     /// The made hands a rival could have now that beat this one. The list is empty when none
     /// does. There is none once no rival holds concealed cards.
     pub beaten_by: Option<Vec<RivalHand>>,
+    /// The kinds of those hands that help shows, the strongest first. While a next card can still
+    /// change something for the member, they are the strongest kind and the one just above the
+    /// member's own hand. On the river, and after a fold, they are the strongest four. The list is
+    /// empty when nothing beats this hand, and there is none once no rival holds concealed cards.
+    pub threat_kinds: Option<Vec<ThreatKind>>,
     /// What each next card could do, improvement or danger, as examples in the order help
     /// offers them. There are none once no card is still to come, or once the member has
     /// folded and has no lead or tie to lose.
@@ -312,6 +319,9 @@ impl MadeHand {
         let board = &view.board[..];
         let every = BestFive::every(own, board);
         let (best_five, equally_good) = every.split_first()?;
+        let next_card = card_to_come(view) && still_in(view);
+        let rivals = rival_conceals(view).then(|| Rivals::of(best_five, own, board));
+        let rivals = rivals.as_ref();
         Some(MadeHand {
             best_five: *best_five,
             equally_good: equally_good.to_vec(),
@@ -323,9 +333,9 @@ impl MadeHand {
             matching_ranks: MatchingRank::all(best_five, board),
             change: Change::of(own, board, &every),
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
-            beaten_by: rival_conceals(view).then(|| beaten_by(best_five, own, board)),
-            next_cards: (card_to_come(view) && still_in(view))
-                .then(|| next_card::next_cards(&every, own, board)),
+            beaten_by: rivals.map(|rivals| beaten_by(best_five, rivals)),
+            threat_kinds: rivals.map(|rivals| threats::shown(best_five, rivals, next_card)),
+            next_cards: next_card.then(|| next_card::next_cards(&every, own, board)),
         })
     }
 }

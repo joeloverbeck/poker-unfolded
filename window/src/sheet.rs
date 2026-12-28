@@ -12,6 +12,7 @@ use crate::paint::{
     self, Parent, STILL, Type, at, centred, edge, paragraph, picture, placed, set, shadow, shape,
     words,
 };
+use crate::plates::{self, Area};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, InHelp, LongText, whole};
 
@@ -31,7 +32,7 @@ pub fn help_button(parent: &mut Parent) {
 
 /// The sheet, in the arrangement of alternative T of `art/rounds/03-help`: your hand across its
 /// head, and below it the order of hands between what could beat you and what the next card could
-/// do. The veil behind it takes every press, so nothing on the table can be pressed through it.
+/// do. Once no next card can change anything, what could beat you is on both sides. The veil behind it takes every press, so nothing on the table can be pressed through it.
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
     parent
@@ -141,25 +142,31 @@ fn name(parent: &mut Parent, name: &str) {
 
 const NUMBER: Type = set(30.0, 900, GOLD);
 
-/// One side of the order of hands under its heading, in a column that scrolls.
+/// One side of the order of hands under its heading: plates, or a column that scrolls.
 fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32), side: &Side) {
     let Some(title) = side.heading() else {
         return;
     };
-    let ink = match side {
-        Side::BeatsYou(_) => CORAL_WORDS,
-        _ => MINT,
-    };
     let (y, width, height) = (590.0, 620.0, 946.0);
-    heading(parent, (x, 542.0, width), ink, title);
+    let area = Area {
+        x,
+        y,
+        width,
+        height,
+    };
+    if let Side::CouldBeat { plates, .. } = side {
+        heading(parent, (x, 542.0, width), CORAL_WORDS, title);
+        return plates::side(parent, art, &area, plates);
+    }
+    heading(parent, (x, 542.0, width), MINT, title);
     let bar = (x + width + 12.0, y, 16.0, height);
     let which = LongText::Help(which);
     let shows = (x, y, width, height);
     scrolling::column(parent, table, which, shows, bar, |column| {
         let sentences = match side {
-            Side::Empty => Vec::new(),
+            Side::Empty | Side::CouldBeat { .. } => Vec::new(),
             Side::BoardCouldGive(could_give) => vec![could_give.clone()],
-            Side::BeatsYou(examples) | Side::NextCard(examples) => examples.clone(),
+            Side::NextCard(examples) => examples.clone(),
             Side::HandsShown => {
                 shown(column, art, table);
                 say::compared(table.view(), table.help())

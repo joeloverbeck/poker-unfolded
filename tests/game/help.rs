@@ -353,6 +353,25 @@ fn a_hand_is_named_by_its_matching_ranks_or_its_highest() {
     }
 }
 
+/// "An ace can be at the bottom of A-2-3-4-5, the five-high and lowest straight (or straight flush)."
+/// The hands are those above, with a royal flush and a pair, whose cards are not in a row.
+#[test]
+fn a_straight_has_its_ranks_in_a_row_from_the_top() {
+    use Rank::*;
+    let expected: [(&str, &str, &[Rank]); 4] = [
+        ("9♠ 8♦", "T♥ 7♥ 6♣ K♦ 2♠", &[Ten, Nine, Eight, Seven, Six]),
+        ("5♦ 9♥", "A♠ 2♦ 3♥ 4♣ K♦", &[Five, Four, Three, Two, Ace]),
+        ("A♠ K♠", "Q♠ J♠ T♠ 2♦ 3♦", &[Ace, King, Queen, Jack, Ten]),
+        ("8♦ 3♥", "8♣ K♠ J♥ 7♦ 2♣", &[]),
+    ];
+    for (own, board, in_a_row) in expected {
+        let hand = a_holding(own, board);
+        let help = help_on(&hand, Seat::A, BettingRound::River);
+        let name = made(&help).best_five.name();
+        assert_eq!(name.in_a_row(), in_a_row, "{own} on {board}");
+    }
+}
+
 /// Key, "The hand as each member can see it": "The pair is the highest pair of the board
 /// ranks", and "both shared sixes join A's pair", which "everyone can use". The other rows are
 /// author-derived from the same board: a jack is above B's six, and nothing on J 9 4 is above

@@ -1,37 +1,21 @@
-//! What stands on the two sides of Help at each moment of a hand: every holding that already beats A's
-//! cards, what the next cards could do, and then the hands shown and the pots.
+//! What stands on the two sides of Help at each moment of a hand, and the sentences about what the
+//! next cards could do. `could_beat` has the plates of what beats A's cards now.
 
-use poker_unfolded::{
-    Action, BetweenHands, Evening, Help, Seat, Seed, SubmissionBetweenHands, View,
-};
+use poker_unfolded::{Action, BetweenHands, Evening, Help, Seat, Seed, SubmissionBetweenHands};
 use poker_words as words;
 use words::Side;
 
 use super::support::{
     BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, expect, plain, play,
-    seated, table_of, view_after_your_fold, view_of, view_with_a_board_of, views,
+    seated, table_of, view_of, view_with_a_board_of, views,
 };
 
-/// From A's decision at 88 to the river, where A decides again: A calls and checks the turn, and
-/// so does Calla.
-const TO_THE_RIVER_DECISION: [Action; 3] = [Action::Call, Action::Check, Action::Check];
-
-/// What the two sides say while the board has this many cards: the holdings that beat A's cards, and
-/// what the next cards could do. A side that says neither is empty.
-fn could(evening: &Evening, cards: usize) -> [Vec<String>; 2] {
-    let sides = words::sides(&Help::of(&view_with_a_board_of(evening, cards)));
-    sides.map(|side| match side {
-        Side::BeatsYou(examples) | Side::NextCard(examples) => {
-            examples.iter().map(|it| plain(it)).collect()
-        }
-        Side::Empty => Vec::new(),
-        other => panic!("no example: {other:?}"),
-    })
-}
-
-/// Every example on the sheet while the board has this many cards.
+/// What the next cards could do while the board has this many, one example to a sentence.
 fn examples(evening: &Evening, cards: usize) -> Vec<String> {
-    could(evening, cards).concat()
+    match words::sides(&Help::of(&view_with_a_board_of(evening, cards))) {
+        [_, Side::NextCard(examples)] => examples.iter().map(|it| plain(it)).collect(),
+        other => panic!("no next card: {other:?}"),
+    }
 }
 
 /// What stands on the sheet once a showdown has shown the cards, and once everyone else has folded.
@@ -40,11 +24,6 @@ const WON_BY_FOLDS: [Side; 2] = [Side::Pots, Side::Empty];
 
 fn now(evening: &Evening) -> [Side; 2] {
     words::sides(&Help::of(&view_of(evening)))
-}
-
-fn left(view: &View) -> Side {
-    let [left, _] = words::sides(&Help::of(view));
-    left
 }
 
 /// The headings of the two sides at every moment of the hand, each pair once.
@@ -61,11 +40,12 @@ fn headings(evening: &Evening) -> Vec<[&'static str; 2]> {
 const NOTHING: [&str; 2] = ["", ""];
 const BEFORE_THE_FLOP: [&str; 2] = ["", "WHAT THE BOARD COULD GIVE YOU"];
 const BEFORE_THE_RIVER: [&str; 2] = ["WHAT COULD BEAT YOU NOW", "WHAT THE NEXT CARD COULD DO"];
-const WITHOUT_A_NEXT_CARD: [&str; 2] = ["WHAT COULD BEAT YOU NOW", ""];
+const ON_THE_RIVER: [&str; 2] = ["WHAT COULD BEAT YOU NOW"; 2];
+const AFTER_A_FOLD: [&str; 2] = ["WHAT COULD BEAT YOUR CARDS NOW"; 2];
 const HANDS_SHOWN: [&str; 2] = ["THE HANDS SHOWN", ""];
 const HANDS_AND_POTS: [&str; 2] = ["THE HANDS SHOWN", "THE POTS"];
 
-/// Issue #132, the table of moments, on the key's line to the showdown and on the one where A folds
+/// Issues #132 and #133, the table of moments, on the key's line to the showdown and on the one where A folds
 /// at 88. Nothing went back in the second, so its pots come with the first award, after the cards.
 #[test]
 fn each_side_has_what_belongs_to_the_moment() {
@@ -75,7 +55,7 @@ fn each_side_has_what_belongs_to_the_moment() {
             NOTHING,
             BEFORE_THE_FLOP,
             BEFORE_THE_RIVER,
-            WITHOUT_A_NEXT_CARD,
+            ON_THE_RIVER,
             HANDS_AND_POTS,
         ]
     );
@@ -85,7 +65,7 @@ fn each_side_has_what_belongs_to_the_moment() {
             NOTHING,
             BEFORE_THE_FLOP,
             BEFORE_THE_RIVER,
-            WITHOUT_A_NEXT_CARD,
+            AFTER_A_FOLD,
             HANDS_SHOWN,
             HANDS_AND_POTS,
         ]
@@ -146,120 +126,6 @@ fn only_one(examples: &[String], facts: &[&str]) -> usize {
     place
 }
 
-/// Key, "The hand as each member can see it": on the flop "An unseen ace with queen could beat
-/// it", and "On the turn K♦ replaces 6♣; Q and T in a rival's hand could now make a straight".
-/// play.md, the K♦ row: "Someone holding queen and ten could already have a straight." Spec #36:
-/// "Keep other examples and current threats available in Help at reading speed."
-#[test]
-fn every_holding_that_beats_your_cards_now_is_an_example() {
-    let evening = at_88_then(DEAL, &[Action::Call]);
-    let flop = examples(&evening, 3);
-    one_says(
-        &flop,
-        &["a rival holding", "an ace and a queen", "beat you now"],
-    );
-    // It is a pair of aces like A's, and only the queen beside it, or a king there, is higher.
-    one_says(
-        &flop,
-        &[
-            "The same pair of aces, and their king or queen is higher than your jack",
-            "an ace and a queen",
-        ],
-    );
-    let turn = examples(&evening, 4);
-    one_says(&turn, &["straight", "a queen and a ten", "beat you now"]);
-    // The pair of aces with the queen beside it beats A's on the turn too.
-    one_says(&turn, &["an ace and a queen", "beat you now"]);
-}
-
-/// Each made hand that beats A's two pair, aces and sixes with a king, on the river's board, and
-/// the holding that makes it, the strongest first. Only a six can make more than is said of it.
-/// Two are the key's: "A six in a rival's hand gives at least three sixes", and "Q and T in a rival's
-/// hand could now make a straight", which the river leaves there. The rest is author-derived from
-/// "High-hand order" in the rules.
-const BEATS_ACES_AND_SIXES: [(&str, &str); 11] = [
-    ("four sixes", "two sixes"),
-    ("full house, aces and sixes", "two aces"),
-    ("full house, kings and sixes", "two kings"),
-    ("full house, jacks and sixes", "two jacks"),
-    ("full house, sixes and aces", "an ace and a six"),
-    ("full house, sixes and kings", "a king and a six"),
-    ("full house, sixes and jacks", "a jack and a six"),
-    ("ace-high straight", "a queen and a ten"),
-    ("at least three sixes", "a six"),
-    ("two pair, aces and kings", "an ace and a king"),
-    ("two pair, aces and jacks", "an ace and a jack"),
-];
-
-/// Fails unless the examples are those holdings in that order, each said to beat `yours` now.
-#[track_caller]
-fn all_eleven_beat(river: &[String], yours: &str) {
-    assert_eq!(river.len(), BEATS_ACES_AND_SIXES.len(), "{river:#?}");
-    for (example, (made, holding)) in river.iter().zip(BEATS_ACES_AND_SIXES) {
-        let holding = format!("holding {holding} would beat {yours} now");
-        let example = example.to_lowercase();
-        assert!(example.contains(made), "{made:?} is missing: {example}");
-        assert_eq!(example.contains("at least"), made.contains("at least"));
-        assert!(
-            example.contains(&holding),
-            "{holding:?} is missing: {example}"
-        );
-    }
-}
-
-/// Key, "The hand as each member can see it": "The river is final." `house-rules.md`, "Cards and
-/// explanations": "compare on this board with possible rival holdings".
-#[test]
-fn at_your_river_decision_help_names_the_holdings_that_beat_your_hand() {
-    let evening = at_88_then(DEAL, &TO_THE_RIVER_DECISION);
-    let decision = view_of(&evening).decision.expect("a decision is pending");
-    assert_eq!(decision.seat, Seat::A);
-    all_eleven_beat(&examples(&evening, 5), "you");
-}
-
-/// The same holdings, where no decision is left to A before the cards are shown. Key, "River
-/// before disclosure": "the board is complete and the award is still unknown. A remains folded."
-#[test]
-fn on_the_river_help_names_them_until_the_cards_are_shown() {
-    let bet_80 = at_88_then(DEAL, &TO_THE_RIVER_BY_80);
-    all_eleven_beat(&examples(&bet_80, 5), "you");
-    let folded = at_88_then(DEAL, &[Action::Fold]);
-    all_eleven_beat(&examples(&folded, 5), "your cards");
-}
-
-/// The river's examples at the three moments: A's decision, after the bet of 80, and after the
-/// fold at 88.
-fn on_the_river(own: [&str; 4]) -> [Vec<String>; 3] {
-    let lines: [&[Action]; 3] = [&TO_THE_RIVER_DECISION, &TO_THE_RIVER_BY_80, &[Action::Fold]];
-    lines.map(|line| examples(&at_88_then(own, line), 5))
-}
-
-/// `house-rules.md`, "Cards and explanations": "Once the river arrives, stop proposing future
-/// draws." Each example is of what a rival could hold now, and of nothing else.
-#[test]
-fn no_river_example_speaks_of_a_card_to_come() {
-    for examples in on_the_river(DEAL) {
-        for example in examples {
-            assert!(example.contains("a rival holding"), "{example}");
-            assert!(example.contains("now"), "{example}");
-            for of_a_draw in ["give", "make your", "to come", "next", "turn"] {
-                assert!(!example.contains(of_a_draw), "{of_a_draw:?}: {example}");
-            }
-        }
-    }
-}
-
-/// `house-rules.md`, "House information boundary": "Concealed cards of other members" cannot
-/// affect Help. The two other deals are the key's: "With B's alternate Q♥ 5♥" and "With D's
-/// alternate Q♣ T♣", whose cards are then one of the holdings that Help names.
-#[test]
-fn the_rivers_examples_do_not_tell_what_a_rival_holds() {
-    let [a, b, c, d] = DEAL;
-    let worked = on_the_river(DEAL);
-    assert_eq!(on_the_river([a, "Q♥ 5♥", c, d]), worked);
-    assert_eq!(on_the_river([a, b, c, "Q♣ T♣"]), worked);
-}
-
 /// Key, "If A folds instead": "After disclosure A's current help can explain B's win", so what
 /// a rival could hold is no longer open.
 #[test]
@@ -294,37 +160,6 @@ fn a_hand_that_ends_on_the_flop_leaves_the_pot_to_tell() {
     let view = view_of(&evening);
     assert_eq!((view.board.len(), view.decision), (3, None));
     assert_eq!(now(&evening), WON_BY_FOLDS);
-}
-
-/// Author-derived from "High-hand order": "ace-high is royal flush", the strongest hand there
-/// is, and here it is the board's, so nobody can hold better. The deal is the key's, "Board
-/// alone and odd split".
-#[test]
-fn no_holding_is_said_to_beat_a_royal_flush_on_the_board() {
-    let members = [
-        (Seat::A, 20, "2♥ 3♦"),
-        (Seat::B, 20, "4♥ 5♣"),
-        (Seat::C, 20, "6♦ 7♥"),
-    ];
-    let mut evening = seated(Seat::C, &members, "A♠ K♠ Q♠ J♠ T♠");
-    play(
-        &mut evening,
-        &[Action::Raise { to: 5 }, Action::Call, Action::Call],
-    );
-    play(&mut evening, &[Action::Check, Action::Check, Action::Fold]);
-    play(&mut evening, &[Action::Check, Action::Check]);
-    let view = view_of(&evening);
-    assert_eq!(view.board.len(), 5);
-    assert!(view.decision.is_some(), "the cards are not shown yet");
-    assert_eq!(now(&evening), [Side::Empty, Side::Empty]);
-}
-
-/// Key, "If A folds instead", "Turn before disclosure": "A rival with Q and T could make a
-/// straight, but no holding has been established. A remains folded."
-#[test]
-fn after_a_fold_help_still_names_the_holdings_that_beat_your_cards() {
-    let turn = examples(&at_88_then(DEAL, &[Action::Fold]), 4);
-    one_says(&turn, &["straight", "a queen and a ten"]);
 }
 
 /// Key, "Settlement": "On the turn the private nine and eight were the first difference after
@@ -471,44 +306,6 @@ fn what_only_some_of_the_holdings_make_is_said_to_be_the_least() {
             "two diamonds would beat you with at least a king-high flush.",
         ],
     );
-    let evening = checked_down("A♥ T♦", "Q♣ 9♦ Q♦ 2♠ 7♦");
-    one_says(
-        &examples(&evening, 4),
-        &["At least three queens: a rival holding a queen would beat you now."],
-    );
-    one_says(
-        &examples(&evening, 5),
-        &[
-            "At least the same pair of queens",
-            "a king or jack that is higher than your ten",
-            "an ace and a king or an ace and a jack",
-        ],
-    );
-}
-
-/// The deal is that of #116. Author-derived from `house-rules.md`, "High-hand order", "ranks usually
-/// descend": A holds A 8 7 4 3. An ace with a nine or more puts that card before the eight. With a
-/// six or a five it is A 8 7 6 3 or A 8 7 5 3, above the four.
-#[test]
-fn each_card_of_yours_that_is_beaten_now_is_an_example_of_its_own() {
-    let own = ["A♦ 4♣", "2♥ 3♥", "2♣ 3♣", "4♥ 4♦"];
-    let mut evening = table_of([200; 4], own, "3♠ 8♠ 7♣ K♥ K♦");
-    play(&mut evening, &TO_THE_FLOP);
-    let mut flop = examples(&evening, 3);
-    flop.retain(|example| example.contains("Ace high too"));
-    let [eight, four] = &flop[..] else {
-        panic!("two cards of A's are beaten: {flop:#?}");
-    };
-    let over_the_eight = "king, queen, jack, ten or nine is higher than your eight";
-    expect(
-        eight,
-        &[over_the_eight, "an ace and a king", "an ace and a nine"],
-    );
-    expect(
-        four,
-        &["six or five is higher than your four", "an ace and a six"],
-    );
-    assert!(!eight.contains("six") && !four.contains("nine"));
 }
 
 /// Author-derived from `house-rules.md`: "Equal comparisons through the whole best five tie." On
@@ -552,29 +349,6 @@ fn a_lead_that_becomes_a_tie_and_a_tie_that_is_lost_say_why() {
     );
 }
 
-/// Key, "If A folds instead": A keeps the cards. Author-derived from `house-rules.md`, "High-hand
-/// order": on the flop they are A A J 9 6, and a king or a queen beside an ace beats the jack. On the
-/// river a six has at least three sixes, over A's two pair.
-#[test]
-fn after_a_fold_the_reasons_stay() {
-    let evening = at_88_then(DEAL, &[Action::Fold]);
-    let Side::BeatsYou(flop) = left(&view_after_your_fold(&evening)) else {
-        panic!("A's pair of aces can be beaten");
-    };
-    one_says(
-        &flop,
-        &[
-            "The same pair of aces",
-            "their king or queen is higher than your jack",
-            "would beat your cards now",
-        ],
-    );
-    one_says(
-        &examples(&evening, 5),
-        &["At least three sixes", "a six would beat your cards now"],
-    );
-}
-
 /// A's examples of next cards alone, heads-up against these two cards, which play no part in them.
 /// The board gets this many of the five cards.
 fn next_card_examples(own: &str, rival: &str, board: &str, cards: usize) -> Vec<String> {
@@ -582,8 +356,7 @@ fn next_card_examples(own: &str, rival: &str, board: &str, cards: usize) -> Vec<
     let mut evening = seated(Seat::A, &members, board);
     play(&mut evening, &[Action::Call, Action::Check]);
     play(&mut evening, &[Action::Check; 2 * 3]);
-    let [_, next_card] = could(&evening, cards);
-    next_card
+    examples(&evening, cards)
 }
 
 /// #124, "What is wrong", first row. Author-derived from `house-rules.md`, "High-hand order". A's
@@ -695,7 +468,7 @@ fn the_lowest_card_that_helps_and_threatens_you_comes_first() {
         ],
     );
     // What else the first card does comes straight after it.
-    let [_, next_card] = could(&checked_down("A♣ 9♦", BOARD), 4);
+    let next_card = examples(&checked_down("A♣ 9♦", BOARD), 4);
     expect(
         &next_card[1],
         &[
