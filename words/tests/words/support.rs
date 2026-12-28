@@ -1,6 +1,6 @@
 use poker_unfolded::{
-    Action, Card, Evening, Moment, Seat, StagedDeal, StagedMember, StagedTable, Status, Submission,
-    View,
+    Action, Card, Category, Evening, Moment, Seat, StagedDeal, StagedMember, StagedTable, Status,
+    Submission, View,
 };
 
 pub const EVERYONE: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
@@ -183,4 +183,37 @@ pub fn expect(said: &str, facts: &[&str]) {
     for fact in facts {
         assert!(said.contains(fact), "{fact:?} is missing: {said}");
     }
+}
+
+/// The category that these words name a hand of: "At least three sixes", "Pair of aces, like yours".
+pub fn named_in(words: &str) -> Category {
+    let words = words.to_lowercase();
+    let names = [
+        ("straight flush", Category::StraightFlush),
+        ("four ", Category::FourOfAKind),
+        ("full house", Category::FullHouse),
+        ("flush", Category::Flush),
+        ("straight", Category::Straight),
+        ("three ", Category::ThreeOfAKind),
+        ("two pair", Category::TwoPair),
+        ("pair", Category::OnePair),
+        ("high", Category::HighCard),
+    ];
+    let named = names.into_iter().find(|(name, _)| words.contains(name));
+    named.unwrap_or_else(|| panic!("{words:?} names no hand")).1
+}
+
+/// The same for a line that begins with "but", beside a hand of the owner's with this name. Where it says
+/// only that the rival's is higher or beats it, both are of one category. Some name none.
+pub fn named_by_a_but(said: &str, beside: &str) -> Option<Category> {
+    if said.ends_with("beat it")
+        || said.ends_with("have a higher one")
+        || said.ends_with("make a higher one")
+    {
+        return Some(named_in(beside));
+    }
+    let hand = ["make ", "have ", "give a rival "]
+        .iter()
+        .find_map(|it| said.rsplit_once(it));
+    hand.map(|(_, hand)| named_in(hand))
 }

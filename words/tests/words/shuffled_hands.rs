@@ -12,7 +12,7 @@ use poker_words as words;
 use staged_hand::Next;
 use words::{Example, Plate, Row, Side, ToCome};
 
-use super::support::{EVERYONE, opening, plain, view_of};
+use super::support::{EVERYONE, named_by_a_but, named_in, opening, plain, view_of};
 
 const NAMES: [&str; 4] = ["You", "Bram", "Calla", "Dorn"];
 
@@ -109,7 +109,8 @@ fn everything(
 fn on_a_plate(plate: &Plate) -> String {
     match plate {
         Plate::Rival(example) | Plate::Yours(example) => {
-            let lines = [&example.reason[..], &example.but].concat();
+            let but = example.but.iter().flat_map(|it| &it.said);
+            let lines: Vec<String> = example.reason.iter().chain(but).cloned().collect();
             format!("{}: {}", example.name, lines.join(" "))
         }
         Plate::Plain(said) => said.clone(),
@@ -163,6 +164,8 @@ fn check_a_rivals(example: &Example, threat: &ThreatKind) {
         threat.some_make_more,
         "{example:?}"
     );
+    assert_eq!(example.makes, threat.makes.category);
+    assert_eq!(example.makes, named_in(&example.name), "{example:?}");
     check_lines(&example.name, &example.reason);
 }
 
@@ -196,7 +199,7 @@ fn check_next_card(help: &Help) {
         let (example, next) = match (plate, given) {
             (Plate::Rival(example), NextExample::Hurts(danger)) => {
                 check_a_rivals(example, &danger.threat);
-                assert!(example.but.is_empty(), "{example:?}");
+                assert!(example.but.is_none(), "{example:?}");
                 (example, &danger.next)
             }
             (Plate::Yours(example), NextExample::Helps(helps)) => {
@@ -204,17 +207,20 @@ fn check_next_card(help: &Help) {
                 check_lines(&example.name, &example.reason);
                 let everyone = example.reason.join(" ").contains("everyone could use it");
                 assert_eq!(everyone, helps.everyone_can_use, "{example:?}");
-                assert_eq!(helps.but.is_some(), !example.but.is_empty(), "{example:?}");
-                if helps.but.is_some() {
-                    assert!(example.but[0].starts_with("but "), "{example:?}");
-                    check_lines(&example.name, &example.but);
+                assert_eq!(example.makes, named_in(&example.name), "{example:?}");
+                assert_eq!(helps.but.is_some(), example.but.is_some(), "{example:?}");
+                if let Some(but) = &example.but {
+                    assert!(but.said[0].starts_with("but "), "{example:?}");
+                    assert!(but.said.len() <= 3, "{example:?}");
+                    check_lines(&example.name, &but.said);
+                    let named = named_by_a_but(&but.said.join(" "), &example.name);
+                    assert_eq!(but.makes, named, "{example:?}");
                 }
                 (example, &helps.next)
             }
             other => panic!("another plate than the game's: {other:?}"),
         };
         assert!(example.reason.len() <= 3, "{example:?}");
-        assert!(example.but.len() <= 3, "{example:?}");
         let left_out = match next.name {
             Unseen::Rank(_) => next.left_out.iter().map(|card| card.suit).collect(),
             _ => Vec::new(),

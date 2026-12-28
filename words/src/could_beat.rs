@@ -31,10 +31,22 @@ pub struct Example {
     pub picture: Vec<Row>,
     /// The made hand: "Three of a kind", or "At least three sixes" where some holdings make more.
     pub name: String,
+    /// The category of that hand, which is its row in the order of hands.
+    pub makes: Category,
     /// Why it beats the owner, or what gives it to whom, in a few short lines.
     pub reason: Vec<String>,
     /// What the card could do for a rival all the same, for a hand of the owner's.
-    pub but: Vec<String>,
+    pub but: Option<ForARival>,
+}
+
+/// What a card that helps the owner could do for a rival.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForARival {
+    /// A few short lines that begin with "but".
+    pub said: Vec<String>,
+    /// The category of the hand that they name. They name none where the cards could give a rival
+    /// different ones.
+    pub makes: Option<Category>,
 }
 
 /// The cards on the board to come that an example is about.
@@ -121,8 +133,9 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
         to_come: ToCome::Nothing,
         picture,
         name,
+        makes: threat.makes.category,
         reason,
-        but: Vec::new(),
+        but: None,
     })
 }
 

@@ -8,7 +8,7 @@ use poker_words as words;
 use words::{Example, Plate, Row, Side, ToCome};
 
 use super::support::{
-    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, play, table_of,
+    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, named_in, play, table_of,
     view_after_your_fold, view_with_a_board_of,
 };
 
@@ -53,8 +53,9 @@ fn example(name: &str, reason: &[&str], picture: Vec<Row>) -> Plate {
         to_come: ToCome::Nothing,
         picture,
         name: name.to_owned(),
+        makes: named_in(name),
         reason: reason.iter().map(|&line| line.to_owned()).collect(),
-        but: Vec::new(),
+        but: None,
     })
 }
 

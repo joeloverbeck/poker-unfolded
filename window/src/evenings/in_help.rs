@@ -52,7 +52,8 @@ fn all_of(plate: &Plate) -> Vec<String> {
     };
     let first = [Some(whose), between, Some(&example.name)];
     let first = first.into_iter().flatten().map(str::to_owned);
-    let more = example.reason.iter().chain(&example.but).cloned();
+    let but = example.but.iter().flat_map(|it| &it.said);
+    let more = example.reason.iter().chain(but).cloned();
     first.chain(more).collect()
 }
 

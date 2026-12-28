@@ -147,10 +147,9 @@ fn needs_height(picture: &Picture, example: &Example) -> f32 {
 
 /// The height of the strip at the foot of a plate that says what the card could do for a rival.
 fn strip(example: &Example) -> f32 {
-    match example.but.len() {
-        0 => 0.0,
-        lines => STROKE + 2.0 * STRIP_MARGIN + REASON.line * lines as f32,
-    }
+    example.but.as_ref().map_or(0.0, |but| {
+        STROKE + 2.0 * STRIP_MARGIN + REASON.line * but.said.len() as f32
+    })
 }
 
 /// What a plate leaves free above its picture. A narrow one can stand beside the corner that says
@@ -206,13 +205,9 @@ fn hand(
             for line in &example.reason {
                 placed(plate, REASON, line);
             }
-            if !example.but.is_empty() {
+            if let Some(it) = &example.but {
                 let inside = area.size() - 2.0 * STROKE;
-                but(
-                    plate,
-                    at(0.0, inside.y - strip, inside.x, strip),
-                    &example.but,
-                );
+                but(plate, at(0.0, inside.y - strip, inside.x, strip), &it.said);
             }
         });
 }
