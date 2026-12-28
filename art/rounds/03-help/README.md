@@ -165,7 +165,7 @@ The owner compared seven drawings of this hand on 28 December 2026 and chose the
 Other hands follow from this:
 
 - **One row above:** the tear is one row long.
-- **The same row:** there is no tear and no tag. The piece keeps its pointer, as in the long hand.
+- **The same row:** there is no tear and no tag. The piece keeps its pointer, as in the long hand. The one exception is the top row, when the rival's panel points there as well. Three pointers don't fit beside it, so the piece has none, and the gold pointer above it shows the row. The owner chose that later the same day, from captures of the window.
 - **No star,** because the card improves your hand within its row: the tear stops just above your row.
 - **A “but” that names no one hand:** there is no tear, tag or pointer.
 
