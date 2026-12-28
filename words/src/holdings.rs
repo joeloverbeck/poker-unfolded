@@ -1,6 +1,6 @@
 //! How the holdings that give a rival one kind of hand stand on a plate of Help, and which kicker of
-//! the owner's each line of them beats. The picture and the words come from the same lines, so the
-//! words name the kickers in the order of the picture, whatever that order is.
+//! the owner's each line of them beats. The picture and the words come from the same `lines`, so another
+//! order there changes both.
 
 use poker_unfolded::{FirstDifference, Holding, ThreatKind, Unseen};
 
@@ -26,7 +26,7 @@ pub(super) struct Shown {
     pub picture: Vec<Row>,
     /// Which of a rival's cards beats which of the owner's, in two short lines. Only where the rival
     /// would have the owner's own made hand, so that a kicker decides.
-    pub kickers: Option<Vec<String>>,
+    pub said_of_kickers: Option<Vec<String>>,
 }
 
 /// One line of the picture, and what its holdings beat where a kicker decides.
@@ -39,7 +39,7 @@ struct Line<'a> {
 pub(super) fn shown(threat: &ThreatKind) -> Shown {
     let lines = lines(threat);
     Shown {
-        kickers: is_like_yours(threat).then(|| kickers(&lines)),
+        said_of_kickers: is_like_yours(threat).then(|| said_of_kickers(&lines)),
         picture: picture(lines),
     }
 }
@@ -69,13 +69,13 @@ fn lines(threat: &ThreatKind) -> Vec<Line<'_>> {
     lines
 }
 
-/// The lines as rows. Those beside the same card share a row, so that the card is drawn once.
+/// The lines as rows. Neighbours beside the same card share a row, so that the card is drawn once.
 fn picture(lines: Vec<Line>) -> Vec<Row> {
     let mut picture: Vec<Row> = Vec::new();
     for line in lines {
         match (line.row, picture.last_mut()) {
-            (Row::Beside(card, line), Some(Row::Beside(above, lines))) if *above == card => {
-                lines.extend(line);
+            (Row::Beside(card, more), Some(Row::Beside(above, beside))) if *above == card => {
+                beside.extend(more);
             }
             (row, _) => picture.push(row),
         }
@@ -84,9 +84,9 @@ fn picture(lines: Vec<Line>) -> Vec<Row> {
 }
 
 /// Which of a rival's cards beats which kicker of the owner's, read off the lines from the top.
-fn kickers(lines: &[Line]) -> Vec<String> {
+fn said_of_kickers(lines: &[Line]) -> Vec<String> {
     let yours = |it: &FirstDifference| singular(it.own).to_owned();
-    let theirs = |it: &FirstDifference| {
+    let named = |it: &FirstDifference| {
         let ranks = it.theirs.iter().map(|it| singular(*it).to_owned());
         a(&any_of(&ranks.collect::<Vec<_>>()))
     };
@@ -97,7 +97,7 @@ fn kickers(lines: &[Line]) -> Vec<String> {
     match beaten[..] {
         [only] => {
             let theirs = match &lines[0].row {
-                _ if only.theirs.len() <= 3 => theirs(only),
+                _ if only.theirs.len() <= 3 => named(only),
                 Row::Ones(_) if one_line_each => "any one of these".to_owned(),
                 Row::Beside(..) if one_line_each => "any one beside it".to_owned(),
                 _ => "any of these".to_owned(),
@@ -108,8 +108,8 @@ fn kickers(lines: &[Line]) -> Vec<String> {
             ]
         }
         [one, other] if one.theirs.len() <= 2 && other.theirs.len() <= 2 => vec![
-            format!("{} would beat your {},", theirs(one), yours(one)),
-            format!("{} would beat your {}", theirs(other), yours(other)),
+            format!("{} would beat your {},", named(one), yours(one)),
+            format!("{} would beat your {}", named(other), yours(other)),
         ],
         [one, other] if one_line_each => vec![
             format!("the top row would beat your {},", yours(one)),

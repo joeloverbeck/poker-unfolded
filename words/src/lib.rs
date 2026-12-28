@@ -9,8 +9,8 @@
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,
-//! `holdings` how the holdings on those are drawn and which kicker each line of them beats,
-//! `next_card` those of what a card to come could do, `choices` their decision, `between_hands` the
+//! `next_card` those of what a card to come could do, `holdings` how a plate draws the holdings and which
+//! kicker each line of them beats, `choices` their decision, `between_hands` the
 //! sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
 //! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not
 //! said. The words that all of them build with are here.

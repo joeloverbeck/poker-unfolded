@@ -209,9 +209,9 @@ fn a_better_hand_in_your_own_row_says_that_it_is_higher() {
     );
 }
 
-/// Author-derived from "High-hand order". 5♥ 5♦ on 9♥ 9♠ 9♦ 5♣ is nines full of fives, and a five beside
-/// the last nine makes four fives. That nine gives everyone four nines with one card beside them. A's is
-/// a five, so any one card above it wins but a nine, which nobody can hold once the four lie there.
+/// Author-derived from "High-hand order". 5♥ 5♦ on 9♥ 9♠ 9♦ 5♣ is nines full of fives. The last nine gives
+/// everyone four nines with one card beside them. A's is a five, so any one card above it wins. That
+/// cannot be a nine, since all four lie there.
 #[test]
 fn a_card_that_gives_everyone_your_hand_names_the_kicker_that_any_one_card_beats() {
     let shown = plates("5♥ 5♦", "9♥ 9♠ 9♦ 5♣ K♦", 4);

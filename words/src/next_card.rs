@@ -83,11 +83,14 @@ fn yours(
 fn hurts(danger: &Danger) -> Plate {
     let threat = &danger.threat;
     let (makes, at_least) = (&threat.makes, threat.some_make_more);
-    let Shown { picture, kickers } = shown(threat);
+    let Shown {
+        picture,
+        said_of_kickers,
+    } = shown(threat);
     let card = one_of(&danger.next);
-    let (name, reason) = if let Some(kickers) = kickers {
+    let (name, reason) = if let Some(said) = said_of_kickers {
         let mut reason = in_lines(&format!("with {card} on the board,"));
-        reason.extend(kickers);
+        reason.extend(said);
         (like_yours(makes, at_least), reason)
     } else {
         let whom = format!("any rival with {}", theirs(danger));

@@ -1,6 +1,6 @@
 //! The plates on the two sides of Help, and what could beat the owner now on them. Which kinds of hand
-//! they show is the game's choice. What is said of one is made here, and `holdings` draws its holdings.
-//! `next_card` has the plates of what a card to come could do.
+//! they show is the game's choice. What is said of one is made here, but for the kickers, which
+//! `holdings` tells as it draws the holdings. `next_card` has the plates of what a card to come could do.
 
 use poker_unfolded::{Category, HandName, Holding, MadeHand, Suit, ThreatKind, Unseen};
 
@@ -103,10 +103,13 @@ fn nothing(whom: &str) -> String {
 }
 
 fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
-    let Shown { picture, kickers } = shown(threat);
+    let Shown {
+        picture,
+        said_of_kickers,
+    } = shown(threat);
     let at_least = threat.some_make_more;
-    let (name, reason) = match kickers {
-        Some(kickers) => (like_yours(&made.best_five.name(), at_least), kickers),
+    let (name, reason) = match said_of_kickers {
+        Some(said) => (like_yours(&made.best_five.name(), at_least), said),
         None => (
             name(&threat.makes, at_least),
             reason(made, threat, &picture).into(),
