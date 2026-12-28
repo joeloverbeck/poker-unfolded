@@ -1,9 +1,9 @@
-//! Issues #132 and #133: what stands where on the Help sheet at each moment of a hand, and that all of
-//! it can be read. What the sentences and the plates say is tested in `words/`.
+//! Issues #132, #133 and #134: what stands where on the Help sheet at each moment of a hand, and that
+//! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::StagedMember;
-use poker_words::{self as say, Plate, Side};
+use poker_words::{self as say, Plate, Side, ToCome};
 
 use super::*;
 use crate::answers::calls;
@@ -33,6 +33,28 @@ const HEADINGS: [&str; 6] = [
     HANDS_SHOWN,
     POTS,
 ];
+
+/// What a plate calls a card that is still to come.
+const TO_COME: &str = "card to come on a plate";
+
+/// Everything that a plate in the window says, from its top down.
+fn all_of(plate: &Plate) -> Vec<String> {
+    let (whose, example) = match plate {
+        Plate::Rival(example) => ("a rival", example),
+        Plate::Yours(example) => ("you", example),
+        Plate::Plain(said) => return vec![said.clone()],
+    };
+    // Between the cards to come and those of a rival.
+    let between = match (&example.to_come, &example.picture[..]) {
+        (ToCome::Next { .. }, [_, ..]) => Some("+"),
+        (ToCome::Either(_), _) => Some("or"),
+        _ => None,
+    };
+    let first = [Some(whose), between, Some(&example.name)];
+    let first = first.into_iter().flatten().map(str::to_owned);
+    let more = example.reason.iter().chain(&example.but).cloned();
+    first.chain(more).collect()
+}
 
 impl Played {
     fn opens_help(&mut self) {
@@ -98,9 +120,16 @@ const SIDES: [Rect; 2] = [
 ];
 
 impl Played {
-    /// Opens Help on the flop, the turn and the river of this hand, and after a fold on the flop if the
-    /// owner folds. Nothing may leave its plate.
+    /// Opens Help on two private cards, on the flop, the turn and the river of this hand, and after a fold
+    /// on the flop if the owner folds. Nothing may leave its plate.
     fn looks_at_every_board(&mut self, folds: bool) {
+        while self.table().help().private_cards.is_none() {
+            self.goes_on(calls);
+        }
+        self.opens_help();
+        assert_eq!(self.headings(), [THE_BOARD; 2]);
+        self.plates_hold_everything();
+        self.presses(Press::CloseHelp);
         for cards in [3, 4, 5] {
             while self.table().view().board.len() < cards {
                 self.goes_on(calls);
@@ -161,7 +190,7 @@ impl Played {
 /// How wide a card or a tile of this form is on a plate with room, in a still of the table.
 fn full_width(card: &LaidCard) -> f32 {
     match card.form {
-        "card on a plate" => 98.0,
+        "card on a plate" | TO_COME => 98.0,
         "tile on a plate" => 65.0,
         "large tile on a plate" => 78.0,
         "tile of a pair on a plate" => 70.0,
@@ -190,15 +219,16 @@ fn to_the_flop(hand: &mut Played) {
 
 /// Issue #133: each example "says that this is a rival's hand, draws every holding that makes it, names
 /// the made hand and gives the reason". On the key's flop two aces, jacks or sixes make three of a kind,
-/// and an ace with a king, a queen or a ten beats A's pair. The sentences of the next card are beside it.
+/// and an ace with a king, a queen or a ten beats A's pair. Beside them are the plates of issue #134.
 #[test]
 fn every_example_is_on_the_sheet_when_it_opens() {
     let mut hand = known(slowly);
     to_the_flop(&mut hand);
     hand.opens_help();
     assert_eq!(hand.headings(), [BEATS_YOU, NEXT_CARD]);
-    let [three, aces] = &hand.plates()[..] else {
-        panic!("two plates: {:#?}", hand.plates());
+    let shown = hand.plates();
+    let [three, aces, next @ ..] = &shown[..] else {
+        panic!("two plates on the left: {shown:#?}");
     };
     let marks = |plate: &LaidPlate| plate.cards.iter().map(|it| it.mark.clone()).collect();
     let (on_three, on_aces): (Vec<String>, Vec<String>) = (marks(three), marks(aces));
@@ -206,25 +236,79 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     assert_eq!(on_aces, ["A", "K", "Q", "10"]);
     assert!(three.area.max.y < aces.area.min.y, "the stronger is on top");
     assert_eq!(three.area.height(), aces.area.height());
+    assert!(next.iter().all(|plate| SIDES[1].contains(plate.area.min)));
 
     let sides = say::sides(hand.table().help());
-    let [Side::CouldBeat { plates, .. }, Side::NextCard(next)] = &sides else {
+    let [Side::CouldBeat { plates: now, .. }, Side::NextCard(to_come)] = &sides else {
         panic!("{sides:?}");
     };
-    for (plate, said) in hand.plates().iter().zip(plates) {
-        let Plate::Rival(example) = said else {
-            panic!("{said:?}");
-        };
-        assert_eq!(plate.words[..2], ["a rival", &example.name]);
-        assert_eq!(plate.words[2..], example.reason);
+    let words: Vec<_> = shown.into_iter().map(|plate| plate.words).collect();
+    let said: Vec<_> = now.iter().chain(to_come).map(all_of).collect();
+    assert_eq!(words, said);
+    hand.plates_hold_everything();
+}
+
+/// Issue #134: "The next card has a mint edge, a rival's cards beside it a coral one. A suit that
+/// doesn't count is struck." 10♠3♠ on 10♦8♠2♠ has any spade on a gold plate, and below it any nine but
+/// the spade with a queen and a jack.
+#[test]
+fn the_next_card_stands_apart_from_the_cards_of_a_rival() {
+    let mut hand = up_against("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦");
+    to_the_flop(&mut hand);
+    hand.opens_help();
+    let shown = hand.plates();
+    let [.., yours, rivals] = &shown[..] else {
+        panic!("two plates on the right: {shown:#?}");
+    };
+    assert!(yours.is_yours && !rivals.is_yours);
+    let cards = |plate: &LaidPlate| -> Vec<(String, &str)> {
+        let cards = plate.cards.iter();
+        cards.map(|it| (it.mark.clone(), it.form)).collect()
+    };
+    let there = |mark: &str, form| (mark.to_owned(), form);
+    assert_eq!(cards(yours), [there("any", TO_COME)]);
+    let card = "card on a plate";
+    let beside = [there("9", TO_COME), there("Q", card), there("J", card)];
+    assert_eq!(cards(rivals), beside);
+    let from_the_left = rivals.cards.windows(2);
+    let mut from_the_left = from_the_left.map(|two| two[0].area.max.x < two[1].area.min.x);
+    assert!(from_the_left.all(|it| it), "{rivals:#?}");
+    assert_eq!(hand.how_many("a suit that does not count"), 1);
+    hand.plates_hold_everything();
+}
+
+/// "Before the flop a gold plate on the left shows the pair that either card could make, [...] one on the
+/// right shows a flush for two cards of one suit [...]. No row is marked."
+#[test]
+fn before_the_flop_the_board_could_give_you_a_pair_or_a_flush() {
+    let mut hand = up_against("Q♥ 6♥", "T♦ 8♠ 2♠ K♥ 5♦");
+    while hand.table().help().private_cards.is_none() {
+        hand.goes_on(calls);
     }
-    assert_eq!(hand.told()[1..], *std::slice::from_ref(next));
+    hand.opens_help();
+    let shown = hand.plates();
+    let marks = |plate: &LaidPlate| -> Vec<String> {
+        assert!(plate.is_yours && plate.cards.iter().all(|it| it.form == TO_COME));
+        plate.cards.iter().map(|it| it.mark.clone()).collect()
+    };
+    let [pair, flush] = &shown[..] else {
+        panic!("one plate on each side: {shown:#?}");
+    };
+    assert_eq!([pair.area, flush.area], SIDES);
+    assert_eq!(marks(pair), ["Q", "6"]);
+    assert_eq!(marks(flush), ["any"; 3]);
+    let said = say::sides(hand.table().help()).map(|side| match side {
+        Side::BoardCouldGive(plates) => all_of(&plates[0]),
+        other => panic!("{other:?}"),
+    });
+    assert_eq!([&pair.words, &flush.words], said.each_ref());
+    assert!(!hand.says("your hand now"));
     hand.plates_hold_everything();
 }
 
 /// "On the river the four are read across", "one example on a side fills it", and "a side with none has
 /// a plain navy plate with one true sentence". After a fold the heading speaks of the owner's cards.
-/// Three kinds beat A's pair of aces on the key's flop, and nothing beats A♠ K♠ on Q♠ J♠ T♠.
+/// Three kinds beat A's pair of aces on the key's flop. Nothing beats A♠ K♠ on Q♠ J♠ T♠, now or later.
 #[test]
 fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
     let names = |hand: &mut Played| -> Vec<String> {
@@ -259,9 +343,11 @@ fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
     to_the_flop(&mut hand);
     hand.opens_help();
     let nothing = "Nothing that a rival could hold would beat you now.";
-    assert_eq!(names(&mut hand), [nothing]);
-    let plate = hand.plates().pop().expect("a plate on the left");
-    assert!(plate.is_plain && plate.area == SIDES[0]);
+    let no_next = "No next card would improve your hand or let another rival win.";
+    assert_eq!(names(&mut hand), [nothing, no_next]);
+    for (plate, side) in hand.plates().iter().zip(SIDES) {
+        assert!(plate.is_plain && plate.area == side);
+    }
     hand.plates_hold_everything();
 }
 
@@ -291,7 +377,8 @@ fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
 
 /// "Nothing leaves its plate", on the hands with the most lines, the most pairs, the longest line of
 /// tiles and the longest names that 6,000 random deals had. In the first a line is too wide for its plate,
-/// and in the second two lines beat one card.
+/// and in the second two lines beat one card. The last seven have the most lines and the most tiles beside
+/// a next card.
 #[test]
 fn the_fullest_plates_hold_everything() {
     let hands = [
@@ -315,6 +402,13 @@ fn the_fullest_plates_hold_everything() {
         ("3♣ 3♠", "8♦ 8♥ 3♥ 8♠ 8♣"),
         ("8♥ 7♣", "6♦ 5♥ 4♠ J♣ J♦"),
         ("Q♥ 7♥", "T♥ 2♥ 8♥ 3♣ K♦"),
+        ("8♣ 6♦", "7♦ J♦ T♦ 2♠ 3♣"),
+        ("6♠ J♠", "9♣ 9♠ K♣ K♠ 2♦"),
+        ("5♠ 7♣", "8♣ 3♣ A♣ 2♠ K♦"),
+        ("5♠ 9♥", "Q♥ K♥ 9♠ T♥ 2♦"),
+        ("4♦ 8♠", "K♠ 5♦ 7♦ 3♦ J♣"),
+        ("8♣ T♥", "K♦ K♥ K♣ 8♠ 2♦"),
+        ("Q♦ 8♦", "Q♠ 7♠ 7♦ 7♣ 2♥"),
     ];
     for (own, board) in hands {
         up_against(own, board).looks_at_every_board(true);
@@ -363,7 +457,7 @@ fn the_sheet_follows_the_hand() {
         moments,
         [
             there(&[], 0, false),
-            there(&[THE_BOARD], 2, false),
+            there(&[THE_BOARD; 2], 2, false),
             there(&[BEATS_YOU, NEXT_CARD], 5, true),
             there(&[BEATS_YOU; 2], 5, true),
             there(&[HANDS_SHOWN], 5, true),
@@ -385,15 +479,14 @@ fn the_head_shows_which_cards_make_your_hand_and_whose_they_are() {
     assert_eq!(hand.left_to_right(&["yours", "board"]), under);
 }
 
-/// "A sentence too long for its place scrolls beside a visible scrollbar. So does each side." On the
-/// key's flop the sentence has room. After the fold at 88, it also has the fold to tell.
+/// "A sentence too long for its place scrolls beside a visible scrollbar." On the key's flop the
+/// sentence has room. After the fold at 88, it also has the fold to tell.
 #[test]
 fn a_long_sentence_in_the_head_scrolls_to_its_end() {
     let mut hand = known(slowly);
     to_the_flop(&mut hand);
     hand.opens_help();
     assert!(!hand.reads_to_the_end(COLUMNS[0]), "a short one fits");
-    assert!(hand.reads_to_the_end(COLUMNS[2]));
     hand.presses(Press::CloseHelp);
     hand.act(Action::Fold);
     hand.watch();
@@ -481,22 +574,25 @@ fn help_says_the_same_when_you_look_back_and_changes_nothing() {
     let (before, position) = (hand.words(), hand.position());
     hand.opens_help();
     let (told, plates) = (hand.told(), hand.plates());
-    assert_eq!((told.len(), plates.len()), (2, 2));
-    for column in [COLUMNS[0], COLUMNS[2]] {
-        hand.turn_the_wheel(column, 3.0);
-    }
-    assert!(hand.scrolled(COLUMNS[2]) > 0.0);
+    assert_eq!((told.len(), plates.len()), (1, 4));
     hand.presses(Press::CloseHelp);
     assert_eq!((hand.words(), hand.position()), (before, position));
     assert_eq!(hand.typed_in("amount"), "35");
     hand.act(Action::Fold);
     hand.watch();
+    // Now the sentence is longer than its place.
+    let (before, now) = (hand.words(), hand.position());
+    hand.opens_help();
+    hand.turn_the_wheel(COLUMNS[0], 3.0);
+    assert!(hand.scrolled(COLUMNS[0]) > 0.0);
+    hand.presses(Press::CloseHelp);
+    assert_eq!((hand.words(), hand.position()), (before, now));
     while hand.table().view().moment.position > position {
         hand.presses(Press::Earlier);
     }
     assert!(hand.table().looking_back().is_some());
     hand.opens_help();
-    assert_eq!(hand.scrolled(COLUMNS[2]), 0.0, "it opens at its top");
+    assert_eq!(hand.scrolled(COLUMNS[0]), 0.0, "it opens at its top");
     assert_eq!((hand.told(), hand.plates()), (told, plates));
 }
 

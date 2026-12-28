@@ -9,11 +9,11 @@ use super::possibilities::{FirstDifference, Holding, Reason, Rivals};
 /// The most kinds that help shows once no next card can change anything for the member.
 const MOST: usize = 4;
 
-/// One kind of hand that beats the member's best five now, with every holding that gives a rival
-/// one.
+/// One kind of hand that beats the member's best five, with every holding that gives a rival one.
 ///
-/// A kind is one category of the order of hands. The member's own made hand with a better side card
-/// is a kind apart from any other in its category.
+/// Now, a kind is one category of the order of hands, and the member's own made hand with a better side
+/// card is a kind apart from any other in its category. In a [`super::Danger`] it is one made hand on the
+/// board after the next card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreatKind {
     /// What the holdings make. It has no ranks where they make several made hands of the category.
@@ -78,30 +78,48 @@ fn kinds(best_five: &BestFive, rivals: &Rivals) -> Vec<Kind> {
             kinds.len() - 1
         });
         kinds[place].makes.extend(makes);
-        kinds[place].add(holding, least.first_difference);
+        add(&mut kinds[place].holdings, holding, least.first_difference);
     }
     kinds.sort_by_key(|it| Reverse((it.category, !it.own)));
     kinds
 }
 
-impl Kind {
-    fn add(&mut self, holding: Holding, first_difference: Option<FirstDifference>) {
-        let own_card = |it: &Option<FirstDifference>| it.as_ref().map(|it| it.own);
-        let mut groups = self.holdings.iter_mut();
-        match groups.find(|it| own_card(&it.first_difference) == own_card(&first_difference)) {
-            Some(group) => {
-                group.holdings.push(holding);
-                if let (Some(all), Some(more)) = (&mut group.first_difference, first_difference) {
-                    all.join(&more);
-                }
+/// Adds a holding to those that beat the same card of the member's.
+pub(super) fn add(
+    groups: &mut Vec<HoldingsThatBeat>,
+    holding: Holding,
+    first_difference: Option<FirstDifference>,
+) {
+    let own_card = |it: &Option<FirstDifference>| it.as_ref().map(|it| it.own);
+    let mut there = groups.iter_mut();
+    match there.find(|it| own_card(&it.first_difference) == own_card(&first_difference)) {
+        Some(group) => {
+            group.holdings.push(holding);
+            if let (Some(all), Some(more)) = (&mut group.first_difference, first_difference) {
+                all.join(&more);
             }
-            None => self.holdings.push(HoldingsThatBeat {
-                first_difference,
-                holdings: vec![holding],
-            }),
         }
+        None => groups.push(HoldingsThatBeat {
+            first_difference,
+            holdings: vec![holding],
+        }),
     }
+}
 
+/// Whether a made hand is no more than this one, which has no ranks where it means a whole category.
+pub(super) fn is_it(makes: &HandName, theirs: &HandName) -> bool {
+    match makes.ranks[..] {
+        [] => theirs.category == makes.category,
+        _ => theirs == makes,
+    }
+}
+
+/// The member's card that is compared first comes first.
+pub(super) fn in_order(groups: &mut [HoldingsThatBeat]) {
+    groups.sort_by_key(|it| Reverse(it.first_difference.as_ref().map(|it| it.own)));
+}
+
+impl Kind {
     fn told(mut self, own_name: &HandName) -> ThreatKind {
         let names: Vec<HandName> = self.makes.iter().map(BestFive::name).collect();
         let mut of_the_category = names.iter().filter(|it| it.category == self.category);
@@ -113,13 +131,8 @@ impl Kind {
                 ranks: Vec::new(),
             },
         };
-        let is_it = |it: &HandName| match makes.ranks[..] {
-            [] => it.category == makes.category,
-            _ => *it == makes,
-        };
-        let some_make_more = !names.iter().all(is_it);
-        self.holdings
-            .sort_by_key(|it| Reverse(it.first_difference.as_ref().map(|it| it.own)));
+        let some_make_more = !names.iter().all(|it| is_it(&makes, it));
+        in_order(&mut self.holdings);
         ThreatKind {
             makes,
             some_make_more,

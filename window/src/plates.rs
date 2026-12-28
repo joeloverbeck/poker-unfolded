@@ -1,13 +1,17 @@
-//! The plates on the two sides of Help: a kind of hand that a rival could hold on each, with every
-//! holding drawn, the name of the hand and why it beats the owner. The look is that of alternative T
-//! of `art/rounds/03-help`. What stands on a plate comes from `words/`, but for "a rival" in its
-//! corner and "any" on a card that counts for its suit. The places and sizes are made here.
+//! The plates on the two sides of Help: a kind of hand on each that a rival or the owner could hold, now
+//! or after a card to come, with the cards that make it, its name and the reason. The look is that of
+//! alternative T of `art/rounds/03-help`. What stands on a plate comes from `words/`, but for whose hand
+//! it is in the corner, "any" on a card that counts for its suit, and "+" and "or" between cards. The
+//! places and sizes are made here.
 
 use bevy::prelude::*;
 use poker_unfolded::{Suit, Unseen};
-use poker_words::{self as say, Example, PAIRS_AS_CARDS, Plate, Row};
+use poker_words::{self as say, Example, PAIRS_AS_CARDS, Plate, Row, ToCome};
 
-use crate::art::{self, Art, CORAL, GREY_LILAC, NAVY, PLATE, RIVALS, WHITE};
+use crate::art::{
+    self, Art, CORAL, GOLD, GREY_LILAC, NAVY, PLATE, RIVALS, TO_COME, TO_COME_EDGE, WHITE, YOURS,
+    YOURS_EDGE,
+};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, placed, set, shape};
 
@@ -32,29 +36,69 @@ const NAME: Type = set(50.0, 900, WHITE).line(62.0);
 const REASON: Type = set(31.0, 600, WHITE).line(39.0);
 /// Between the picture and the name.
 const ABOVE_THE_NAME: f32 = 12.0;
+/// What the strip of a "but" leaves free above and below its lines.
+const STRIP_MARGIN: f32 = 12.0;
 
 /// Cards and tiles get no smaller than this part of their size.
 const LEAST: f32 = 2.0 / 3.0;
 
+/// Whose hand a plate shows, which its colours and its corner say.
+struct Whose {
+    says: &'static str,
+    corner: Color,
+    corner_width: f32,
+    fill: Color,
+    edge: Color,
+    name: Color,
+    control: &'static str,
+}
+
+const A_RIVALS: Whose = Whose {
+    says: "a rival",
+    corner: CORAL,
+    corner_width: WHOSE.x,
+    fill: RIVALS,
+    edge: WHITE,
+    name: WHITE,
+    control: RIVALS_HAND,
+};
+const THE_OWNERS: Whose = Whose {
+    says: "you",
+    corner: GOLD,
+    corner_width: 76.0,
+    fill: YOURS,
+    edge: YOURS_EDGE,
+    name: GOLD,
+    control: YOUR_HAND,
+};
+
 /// The plates of one side, the first on top.
 pub fn side(parent: &mut Parent, art: &Art, area: &Area, plates: &[Plate]) {
-    let examples: Vec<&Example> = plates
-        .iter()
-        .filter_map(|plate| match plate {
-            Plate::Rival(example) => Some(example),
-            Plate::Plain(_) => None,
-        })
-        .collect();
-    let mut y = area.y;
-    for (example, (picture, height)) in examples.iter().zip(pictures(&examples, area)) {
-        let place = at(area.x, y, area.width, height);
-        rival(parent, art, place, example, picture);
-        y += height + APART;
-    }
+    let (mut whose, mut examples) = (Vec::new(), Vec::new());
     for plate in plates {
-        if let Plate::Plain(said) = plate {
-            plain(parent, at(area.x, area.y, area.width, area.height), said);
+        match plate {
+            Plate::Rival(example) => {
+                whose.push(A_RIVALS);
+                examples.push(example);
+            }
+            Plate::Yours(example) => {
+                whose.push(THE_OWNERS);
+                examples.push(example);
+            }
+            Plate::Plain(said) => {
+                plain(parent, at(area.x, area.y, area.width, area.height), said);
+            }
         }
+    }
+    let mut y = area.y;
+    let pictures = pictures(&examples, area);
+    for ((whose, example), (picture, height)) in whose.iter().zip(&examples).zip(pictures) {
+        let place = Rect::from_corners(
+            Vec2::new(area.x, y),
+            Vec2::new(area.x + area.width, y + height),
+        );
+        hand(parent, art, place, whose, example, picture);
+        y += height + APART;
     }
 }
 
@@ -97,7 +141,16 @@ fn inside(width: f32) -> f32 {
 /// The height that a plate takes with this picture.
 fn needs_height(picture: &Picture, example: &Example) -> f32 {
     let words = NAME.line + REASON.line * example.reason.len() as f32;
-    head(picture) + picture.size().y + ABOVE_THE_NAME + words + MARGIN + 2.0 * STROKE
+    let strip = strip(example);
+    head(picture) + picture.size().y + ABOVE_THE_NAME + words + MARGIN + strip + 2.0 * STROKE
+}
+
+/// The height of the strip at the foot of a plate that says what the card could do for a rival.
+fn strip(example: &Example) -> f32 {
+    match example.but.len() {
+        0 => 0.0,
+        lines => STROKE + 2.0 * STRIP_MARGIN + REASON.line * lines as f32,
+    }
 }
 
 /// What a plate leaves free above its picture. A narrow one can stand beside the corner that says
@@ -110,30 +163,78 @@ fn head(picture: &Picture) -> f32 {
     }
 }
 
-/// A kind of hand that a rival could hold.
-fn rival(parent: &mut Parent, art: &Art, place: Node, example: &Example, picture: Picture) {
+/// A hand that somebody could have.
+fn hand(
+    parent: &mut Parent,
+    art: &Art,
+    area: Rect,
+    whose: &Whose,
+    example: &Example,
+    picture: Picture,
+) {
+    let strip = strip(example);
+    let place = at(area.min.x, area.min.y, area.width(), area.height());
     let place = Node {
         flex_direction: FlexDirection::Column,
-        padding: UiRect::top(px(head(&picture))).with_bottom(px(MARGIN)),
+        padding: UiRect::top(px(head(&picture))).with_bottom(px(MARGIN + strip)),
         ..centred(place)
     };
     // The names of hands are in small letters, which take less than `fitted_name` allows for: a
     // little less than half their size.
-    let name = NAME.fitted(1.04 * picture.inside, &example.name);
+    let name = Type {
+        colour: whose.name,
+        ..NAME.fitted(1.04 * picture.inside, &example.name)
+    };
     parent
         .spawn((
-            shape(place, 0.0, RIVALS, STROKE, WHITE),
-            Control(RIVALS_HAND),
+            shape(place, 0.0, whose.fill, STROKE, whose.edge),
+            Control(whose.control),
         ))
         .with_children(|plate| {
-            let corner = centred(at(WHOSE_AT, WHOSE_AT, WHOSE.x, WHOSE.y));
+            let corner = centred(at(WHOSE_AT, WHOSE_AT, whose.corner_width, WHOSE.y));
             plate
-                .spawn(shape(corner, 0.5 * WHOSE.y, CORAL, 0.0, CORAL))
-                .with_children(|corner| placed(corner, set(25.0, 900, NAVY), "a rival"));
+                .spawn(shape(
+                    corner,
+                    0.5 * WHOSE.y,
+                    whose.corner,
+                    0.0,
+                    whose.corner,
+                ))
+                .with_children(|corner| placed(corner, set(25.0, 900, NAVY), whose.says));
             picture.draw(plate, art);
             placed(plate, name, &example.name);
             for line in &example.reason {
                 placed(plate, REASON, line);
+            }
+            if !example.but.is_empty() {
+                let inside = area.size() - 2.0 * STROKE;
+                but(
+                    plate,
+                    at(0.0, inside.y - strip, inside.x, strip),
+                    &example.but,
+                );
+            }
+        });
+}
+
+/// The strip at the foot of the owner's plate, in the colour of a rival's.
+fn but(plate: &mut Parent, place: Node, lines: &[String]) {
+    let place = Node {
+        flex_direction: FlexDirection::Column,
+        border: UiRect::top(px(STROKE)),
+        ..centred(place)
+    };
+    plate
+        .spawn((
+            place,
+            BackgroundColor(RIVALS),
+            BorderColor::all(WHITE),
+            Pickable::IGNORE,
+            Control(BUT),
+        ))
+        .with_children(|strip| {
+            for line in lines {
+                placed(strip, REASON, line);
             }
         });
 }
@@ -161,13 +262,17 @@ fn plain(parent: &mut Parent, place: Node, said: &str) {
         });
 }
 
-/// What the tests call the two kinds of plate, and each form of a card on one.
+/// What the tests call each kind of plate, its strip, and each form of a card on one.
 pub const RIVALS_HAND: &str = "a rival's hand";
+pub const YOUR_HAND: &str = "a hand of yours";
 pub const PLAIN_PLATE: &str = "plain plate";
+pub const BUT: &str = "but on a plate";
 pub const CARD: &str = "card on a plate";
+pub const NEXT_CARD: &str = "card to come on a plate";
 pub const TILE: &str = "tile on a plate";
 pub const LARGE_TILE: &str = "large tile on a plate";
 pub const PAIR_TILE: &str = "tile of a pair on a plate";
+pub const STRUCK: &str = "a suit that does not count";
 
 // ---- Cards that nobody has seen ----
 
@@ -176,6 +281,8 @@ pub const PAIR_TILE: &str = "tile of a pair on a plate";
 enum Form {
     /// Like the other cards on the table.
     Card,
+    /// The same for one that is still to come.
+    ToCome,
     /// A tile that stands beside a card or among other rows.
     Tile,
     /// A tile of a row that has the plate to itself.
@@ -187,7 +294,7 @@ enum Form {
 impl Form {
     const fn size(self) -> Vec2 {
         match self {
-            Form::Card => Vec2::new(98.0, 140.0),
+            Form::Card | Form::ToCome => Vec2::new(98.0, 140.0),
             Form::Tile => Vec2::splat(65.0),
             Form::LargeTile => Vec2::splat(78.0),
             Form::PairTile => Vec2::splat(70.0),
@@ -197,6 +304,7 @@ impl Form {
     const fn name(self) -> &'static str {
         match self {
             Form::Card => CARD,
+            Form::ToCome => NEXT_CARD,
             Form::Tile => TILE,
             Form::LargeTile => LARGE_TILE,
             Form::PairTile => PAIR_TILE,
@@ -206,6 +314,9 @@ impl Form {
 
 /// Between a card and what stands beside it, and between two tiles.
 const CARDS_APART: f32 = 12.0;
+/// The room of a "+" or an "or" between two cards.
+const PLUS_WIDTH: f32 = 56.0;
+const OR_WIDTH: f32 = 72.0;
 const TILES_APART: f32 = 9.0;
 /// How far the second card of a pair lies from the first, which it covers in part, and how far a pair
 /// is from the next. First for cards, then for tiles.
@@ -220,31 +331,46 @@ const IN_A_LINE: usize = 6;
 
 const CAPTION: Type = set(28.0, 700, WHITE);
 const CAPTION_WIDTH: f32 = 140.0;
+const PLUS: Type = set(60.0, 900, WHITE);
+const OR: Type = set(36.0, 700, WHITE);
 
 /// A card or a tile in its place, at its full size.
 struct PlacedCard {
     shows: Unseen,
+    /// The suits that do not count, of a card of any suit.
+    struck: Vec<Suit>,
     form: Form,
     at: Vec2,
     /// How much of its right and of its foot lies under another.
     covered: Vec2,
 }
 
-/// The holdings of one plate, row under row. Everything in it is placed at its full size, counted from
-/// the middle of its top, and gets smaller by one scale when it is drawn.
+/// The cards of one plate: those to come, and beside them the holdings, row under row. Everything in it
+/// is placed at its full size, counted from the middle of its top, and gets smaller by one scale when
+/// it is drawn.
 struct Picture {
     full: Vec2,
     cards: Vec<PlacedCard>,
-    /// What stands before a row, and where.
-    captions: Vec<(&'static str, Rect)>,
+    /// What stands before a row or between two cards, and where.
+    captions: Vec<Caption>,
     scale: f32,
     /// The width that it may take on its plate.
     inside: f32,
 }
 
+/// Words in a picture. Those before a row begin at its left end, and those between two cards stand in
+/// the middle.
+struct Caption {
+    says: &'static str,
+    set: Type,
+    is_centred: bool,
+    place: Rect,
+}
+
 impl Picture {
     fn of(example: &Example, inside: f32, scale: f32) -> Picture {
         let alone = example.picture.len() == 1;
+        let to_come = to_come(&example.to_come, !example.picture.is_empty());
         let mut picture = Picture {
             full: Vec2::ZERO,
             cards: Vec::new(),
@@ -253,7 +379,7 @@ impl Picture {
             inside,
         };
         for row in &example.picture {
-            let mut cards = laid(row, alone, inside / scale);
+            let mut cards = laid(row, alone, inside / scale - to_come.width);
             let caption = example.caption(row);
             if caption.is_some() {
                 cards.iter_mut().for_each(|it| it.at.x += CAPTION_WIDTH);
@@ -269,11 +395,48 @@ impl Picture {
             if let Some(said) = caption {
                 let room = Vec2::new(CAPTION_WIDTH, size.y);
                 let place = Rect::from_corners(from, from + room);
-                picture.captions.push((said, place));
+                picture.captions.push(Caption {
+                    says: said,
+                    set: CAPTION,
+                    is_centred: false,
+                    place,
+                });
             }
             picture.full = Vec2::new(picture.full.x.max(size.x), picture.full.y + size.y);
         }
-        picture
+        picture.after(to_come)
+    }
+
+    /// The same with the cards to come at its left, in the middle of its height.
+    fn after(mut self, to_come: CardsToCome) -> Picture {
+        if to_come.cards.is_empty() {
+            return self;
+        }
+        let high = Form::ToCome.size().y;
+        let full = Vec2::new(to_come.width + self.full.x, self.full.y.max(high));
+        let aside = Vec2::new(0.5 * to_come.width, 0.5 * (full.y - self.full.y));
+        self.cards.iter_mut().for_each(|it| it.at += aside);
+        for Caption { place, .. } in &mut self.captions {
+            *place = Rect::from_corners(place.min + aside, place.max + aside);
+        }
+        let from = Vec2::new(-0.5 * full.x, 0.5 * (full.y - high));
+        let mut cards = to_come.cards;
+        cards.iter_mut().for_each(|it| it.at += from);
+        cards.append(&mut self.cards);
+        for (said, set, left, width) in to_come.between {
+            let corner = from + Vec2::new(left, 0.0);
+            self.captions.push(Caption {
+                says: said,
+                set,
+                is_centred: true,
+                place: Rect::from_corners(corner, corner + Vec2::new(width, high)),
+            });
+        }
+        Picture {
+            full,
+            cards,
+            ..self
+        }
     }
 
     fn size(&self) -> Vec2 {
@@ -297,21 +460,76 @@ impl Picture {
         plate
             .spawn((place, Pickable::IGNORE))
             .with_children(|picture| {
-                for (said, place) in self.captions {
-                    let place = Node {
-                        align_items: AlignItems::Center,
-                        ..place_of(place.min, place.size())
+                for caption in self.captions {
+                    let place = place_of(caption.place.min, caption.place.size());
+                    let place = match caption.is_centred {
+                        true => centred(place),
+                        false => Node {
+                            align_items: AlignItems::Center,
+                            ..place
+                        },
                     };
-                    let set = set(scale * CAPTION.size, CAPTION.weight, CAPTION.colour);
+                    let Type {
+                        size,
+                        weight,
+                        colour,
+                        ..
+                    } = caption.set;
                     picture
                         .spawn((place, Pickable::IGNORE))
-                        .with_children(|before| placed(before, set, said));
+                        .with_children(|room| {
+                            placed(room, set(scale * size, weight, colour), caption.says);
+                        });
                 }
                 for card in self.cards {
                     let place = place_of(card.at, card.form.size());
                     card.draw(picture, art, place, scale);
                 }
             });
+    }
+}
+
+/// The cards to come from the left end of a picture, and how much of its width they take.
+struct CardsToCome {
+    cards: Vec<PlacedCard>,
+    /// What stands between them or behind them, from where on and how wide.
+    between: Vec<(&'static str, Type, f32, f32)>,
+    width: f32,
+}
+
+/// `beside` is whether a holding stands beside them.
+fn to_come(cards: &ToCome, beside: bool) -> CardsToCome {
+    let wide = Form::ToCome.size().x;
+    let card = |shows: Unseen, struck: &[Suit], x: f32| PlacedCard {
+        shows,
+        struck: struck.to_vec(),
+        form: Form::ToCome,
+        at: Vec2::new(x, 0.0),
+        covered: Vec2::ZERO,
+    };
+    let (cards, mut between, mut width) = match cards {
+        ToCome::Nothing => (Vec::new(), Vec::new(), 0.0),
+        ToCome::Next { shows, struck } => (vec![card(*shows, struck, 0.0)], Vec::new(), wide),
+        ToCome::Either([one, other]) => {
+            let second = wide + OR_WIDTH;
+            let cards = vec![card(*one, &[], 0.0), card(*other, &[], second)];
+            (cards, vec![("or", OR, wide, OR_WIDTH)], second + wide)
+        }
+        ToCome::All(all) => {
+            let places = (0..all.len()).map(|place| (wide + CARDS_APART) * place as f32);
+            let cards = all.iter().zip(places).map(|(it, x)| card(*it, &[], x));
+            let width = (wide + CARDS_APART) * all.len() as f32 - CARDS_APART;
+            (cards.collect(), Vec::new(), width)
+        }
+    };
+    if beside && !cards.is_empty() {
+        between.push(("+", PLUS, width, PLUS_WIDTH));
+        width += PLUS_WIDTH;
+    }
+    CardsToCome {
+        cards,
+        between,
+        width,
     }
 }
 
@@ -352,6 +570,7 @@ fn laid(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
             others.iter_mut().for_each(|it| it.at += from);
             let card = PlacedCard {
                 shows: *card,
+                struck: Vec::new(),
                 form: Form::Card,
                 at: Vec2::new(0.0, (0.5 * (high - size.y)).max(0.0)),
                 covered: Vec2::ZERO,
@@ -369,6 +588,7 @@ fn beside(cards: &[Unseen], form: Form) -> Vec<PlacedCard> {
     };
     let cards = cards.iter().enumerate().map(|(place, card)| PlacedCard {
         shows: *card,
+        struck: Vec::new(),
         form,
         at: Vec2::new((form.size().x + apart) * place as f32, 0.0),
         covered: Vec2::ZERO,
@@ -418,6 +638,7 @@ fn pairs(pairs: &[[Unseen; 2]], form: Form, in_a_line: usize) -> Vec<PlacedCard>
         let first = Vec2::new(wide * place as f32, high * line as f32);
         let lies = |shows, at, covered| PlacedCard {
             shows,
+            struck: Vec::new(),
             form,
             at,
             covered,
@@ -441,14 +662,18 @@ impl PlacedCard {
             padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
             ..centred(place)
         };
-        let is_card = matches!(self.form, Form::Card);
-        let face = shape(place, 0.16 * wide, WHITE, 0.055 * wide, CORAL);
+        let is_card = matches!(self.form, Form::Card | Form::ToCome);
+        let (paper, edge) = match self.form {
+            Form::ToCome => (TO_COME, TO_COME_EDGE),
+            _ => (WHITE, CORAL),
+        };
+        let face = shape(place, 0.16 * wide, paper, 0.055 * wide, edge);
         picture
             .spawn((face, Control(self.form.name())))
             .with_children(|face| match (self.shows, is_card) {
                 (Unseen::Rank(rank), true) => {
                     mark(face, 0.54 * wide, NAVY, say::rank_mark(rank));
-                    four_suits(face, art, 0.31 * wide);
+                    four_suits(face, art, 0.31 * wide, &self.struck);
                 }
                 (Unseen::Rank(rank), false) => {
                     mark(face, 0.64 * wide, NAVY, say::rank_mark(rank));
@@ -473,17 +698,41 @@ fn mark(face: &mut Parent, size: f32, ink: Color, mark: &str) {
 }
 
 fn pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
-    let place = Node {
+    let picture = ImageNode::new(art.pip(suit));
+    face.spawn((picture, square(size), Pickable::IGNORE));
+}
+
+/// A suit that does not count: pale, with a stroke across it.
+fn struck_pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
+    let pale = ImageNode {
+        color: WHITE.with_alpha(0.3),
+        ..ImageNode::new(art.pip(suit))
+    };
+    let (long, wide) = (1.15 * size, 0.13 * size);
+    let stroke = at(0.5 * (size - long), 0.5 * (size - wide), long, wide);
+    face.spawn((pale, square(size), Pickable::IGNORE))
+        .with_children(|pip| {
+            pip.spawn((
+                stroke,
+                UiTransform::from_rotation(Rot2::degrees(-45.0)),
+                BackgroundColor(NAVY),
+                Pickable::IGNORE,
+                Control(STRUCK),
+            ));
+        });
+}
+
+fn square(size: f32) -> Node {
+    Node {
         width: px(size),
         height: px(size),
         flex_shrink: 0.0,
         ..default()
-    };
-    face.spawn((ImageNode::new(art.pip(suit)), place, Pickable::IGNORE));
+    }
 }
 
-/// Four small suits: a card of its rank in any of them.
-fn four_suits(face: &mut Parent, art: &Art, size: f32) {
+/// Four small suits: a card of its rank in any of them but those that are struck.
+fn four_suits(face: &mut Parent, art: &Art, size: f32, struck: &[Suit]) {
     let place = Node {
         width: px(2.12 * size),
         height: px(2.06 * size),
@@ -496,7 +745,10 @@ fn four_suits(face: &mut Parent, art: &Art, size: f32) {
     face.spawn((place, Pickable::IGNORE))
         .with_children(|suits| {
             for suit in [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades] {
-                pip(suits, art, size, suit);
+                match struck.contains(&suit) {
+                    true => struck_pip(suits, art, size, suit),
+                    false => pip(suits, art, size, suit),
+                }
             }
         });
 }

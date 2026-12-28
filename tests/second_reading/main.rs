@@ -7,8 +7,9 @@
 //! - what members buy or take away between hands, and when the evening ends;
 //! - which holdings beat a made hand and what they beat it with, which kinds of hand help shows of
 //!   them, also after a fold, and which private cards play;
-//! - which next cards improve a made hand and which rivals each would let win or tie, and so whether
-//!   help says that truly, in no more words than it needs, and of every such card.
+//! - which next cards improve a made hand, which rivals each would let win who do not beat it now, and
+//!   so whether help lists every such danger, names its cards as widely as it is true, and shows the one
+//!   that hurts most, the one that helps most and what that one could do for a rival.
 //!
 //! It leaves everything else to `tests/game/`. That includes the pots offered for a whole-stack
 //! call while somebody still has to act, the reasons for closed actions, refused submissions,
@@ -19,9 +20,8 @@
 //! was then arranged into these files without a change to its rulings. Where the rules are
 //! silent, three parts follow the game's documentation, and each says so in its place:
 //! `Hand::can_still_add` in [`rules`], which was added later, how help names a holding or a card
-//! in [`help`], and there too what a made hand is called and what a reason holds. That an
-//! example of a next card has one kind of rival, and which example comes first, is issue #124's, and
-//! which kinds of hand help shows is issue #133's.
+//! in [`help`], and there too what a made hand is called and what a reason holds. Which
+//! next cards help shows is issue #134's, and which kinds of hand is issue #133's.
 //!
 //! When an accepted rule changes, change this reading from the text of the rule and never from
 //! `src/`, or the comparison shows nothing. Where the two agree, two readings of one text agree.

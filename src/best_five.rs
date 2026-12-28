@@ -120,6 +120,17 @@ impl BestFive {
         }
     }
 
+    /// The ranks that [`Self::name`] has, of which there are two at most. Help compares thousands of made
+    /// hands by them, and a name takes memory of its own.
+    pub(crate) fn named_by(&self) -> [Option<Rank>; 2] {
+        let second = match self.category {
+            Category::TwoPair => Some(2),
+            Category::FullHouse => Some(3),
+            _ => None,
+        };
+        [Some(0), second].map(|place| Some(self.cards[place?].rank))
+    }
+
     /// The side cards that can break a tie once the matching ranks are compared. A hand
     /// without matching ranks has none.
     pub fn kickers(&self) -> &[Card] {

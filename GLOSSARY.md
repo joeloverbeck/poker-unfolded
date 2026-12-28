@@ -209,7 +209,7 @@ A possible next card on the **board** that strengthens a **member**’s **best f
 _Avoid_: Out, winning card
 
 **Danger**:
-A possible next card on the **board** that turns a **member**’s lead into a tie or a loss, or a tie into a loss, against the same possible **holding**. The same card can also be an **improvement**.
+A possible next card on the **board** that turns a **member**’s lead into a tie or a loss, or a tie into a loss, against the same possible **holding**. After it, what that holding makes is a **threat**. The same card can also be an **improvement**. **Help** tells only of dangers that would let a rival win who does not beat the member now, and never of a lead that would become a tie.
 _Avoid_: Bad card, losing card
 
 ### Checking the rules

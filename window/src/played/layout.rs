@@ -15,7 +15,9 @@ use super::Played;
 use crate::art::{Art, GOLD};
 use crate::named::{Control, Covers};
 use crate::paint::{self, STILL};
-use crate::plates::{CARD, LARGE_TILE, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE};
+use crate::plates::{
+    CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE, YOUR_HAND,
+};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -45,8 +47,10 @@ type Laid<'a> = (
 #[derive(Debug, PartialEq)]
 pub struct LaidPlate {
     pub area: Rect,
-    /// Whether it has a sentence in place of a rival's hand.
+    /// Whether it has a sentence in place of a hand.
     pub is_plain: bool,
+    /// Whether the hand is the owner's.
+    pub is_yours: bool,
     /// Its cards and tiles in the order in which they were drawn.
     pub cards: Vec<LaidCard>,
     /// Everything else that it says, from its top down.
@@ -56,7 +60,7 @@ pub struct LaidPlate {
 /// A card or a tile on a plate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LaidCard {
-    /// Which of the four forms it has, by the name of its control.
+    /// Which form it has, by the name of its control.
     pub form: &'static str,
     pub area: Rect,
     /// The rank or the word on it.
@@ -245,20 +249,22 @@ impl Played {
         let mut controls = world.query::<(Entity, &Control, &ComputedNode, &UiGlobalTransform)>();
         let controls = controls.iter(world);
         let laid = controls.map(|(it, control, node, place)| (it, control.0, area(node, place)));
-        let (cards, others): (Vec<_>, Vec<_>) =
-            laid.partition(|(_, name, _)| [CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name));
+        let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, _)| {
+            [CARD, NEXT_CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name)
+        });
         let parents: Vec<(Entity, Entity)> = {
             let mut parents = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
             parents.iter(world).map(|(text, on)| (text, on.0)).collect()
         };
         let mut plates = Vec::new();
         for (plate, name, area) in others {
-            if ![RIVALS_HAND, PLAIN_PLATE].contains(&name) {
+            if ![RIVALS_HAND, YOUR_HAND, PLAIN_PLATE].contains(&name) {
                 continue;
             }
             let mut laid = LaidPlate {
                 area,
                 is_plain: name == PLAIN_PLATE,
+                is_yours: name == YOUR_HAND,
                 cards: Vec::new(),
                 words: Vec::new(),
             };
