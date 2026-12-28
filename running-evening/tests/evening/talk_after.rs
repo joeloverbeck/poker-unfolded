@@ -260,8 +260,8 @@ fn a_deal_leaves_what_comes_with_a_purchase_to_be_read() {
 }
 
 /// A member who has been spoken to looks for an answer, and whoever only has their chance after
-/// the hand doesn't. The owner speaks to C while B still looks for something to say, and later to
-/// the whole table, where B has been silent longest.
+/// the hand doesn't. The owner speaks to C while B still looks for something to say, and later
+/// without a name, which goes back to C as whoever was asked first after the owner's own last line.
 #[test]
 fn whoever_was_spoken_to_looks_for_an_answer() {
     let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, |_| None);
@@ -281,7 +281,7 @@ fn whoever_was_spoken_to_looks_for_an_answer() {
     assert_eq!(looks(&mut evening), (None, false));
 
     evening.say("Good night, all.", None).expect("words");
-    assert_eq!(looks(&mut evening), (Some(Seat::B), true));
+    assert_eq!(looks(&mut evening), (Some(Seat::C), true));
     assert_eq!(looks(&mut evening), (None, false));
 }
 

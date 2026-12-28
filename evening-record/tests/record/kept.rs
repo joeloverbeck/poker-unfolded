@@ -318,3 +318,38 @@ fn the_record_names_called_out_listeners_and_goodbyes_before_departure() {
         .expect("Bram goes home");
     assert!(goodbye < goes_home, "{written}");
 }
+
+/// Issue #123: after reading a member's line to the owner, an unnamed line from the owner asks
+/// that member, and the record still has the owner's line as said to everybody.
+#[test]
+fn unnamed_line_after_reading_asks_the_last_speaker_and_is_recorded_to_everybody() {
+    let mut seats = Scripted::new(2.0, folds);
+    seats.says = |question| match (question.seat, question.asks) {
+        (Seat::C, Asks::Decide(_)) => Some(Line {
+            to: To::Member(YOU),
+            words: "Easy fold.".to_owned(),
+            expression: Expression::Sly,
+        }),
+        _ => None,
+    };
+    let mut it = Playing::new(evening(Seat::D, 0), seats);
+    it.until(|evening| evening.unread().is_some());
+    let number = it.evening.unread().unwrap().number;
+    it.does(|evening| evening.read(number));
+    it.does(|evening| evening.say("You\u{2019}re very sure of yourself.", None))
+        .unwrap();
+    it.until(|evening| evening.looks_for_words().is_none() && evening.view().moment.position > 0);
+    // Let the hand advance through Dorn's fold so the excerpt below finds its end marker.
+    for _ in 0..30 {
+        it.later(0.2);
+    }
+    let written = it.to_read();
+    assert_eq!(
+        lines(&written, "Easy fold.", "Dorn folds"),
+        [
+            "21:30:04  Calla, sly, to you: \u{201c}Easy fold.\u{201d}",
+            "21:30:04  You, to everybody: \u{201c}You\u{2019}re very sure of yourself.\u{201d}",
+            "21:30:06  Calla has nothing to say (after 2.0 s).",
+        ]
+    );
+}

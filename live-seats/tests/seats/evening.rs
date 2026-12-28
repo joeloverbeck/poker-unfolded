@@ -284,3 +284,170 @@ fn live_members_can_say_goodbye_to_somebody_going_home() {
         evening.said()
     );
 }
+
+/// Issue #123: a member picked because of the line on show or the latest line reads that the
+/// owner's words may be meant for them (including when they are next to decide), while whoever is
+/// picked as silent longest reads only "You can say something if you like." In every case the
+/// owner's unnamed line stays to everybody in WHAT WAS SAID.
+#[test]
+fn member_picked_by_line_on_show_or_latest_line_is_told_it_may_be_for_them() {
+    fn talks(told: &str) -> Option<Value> {
+        let mut answer = calls(told)?;
+        if !told.contains("\u{201c}speak\u{201d}") {
+            return Some(answer);
+        }
+        let is_lucian = told.contains("Hedvig Storm, at your left");
+        let is_hedvig = told.contains("Casimir Roth, at your left");
+        let is_casimir = told.contains("Ada, at your left");
+        if is_hedvig && told.contains("Hedvig Storm, what do you think?") {
+            answer["say"] = json!("I\u{2019}m watching the pot.");
+            answer["to"] = json!("Ada");
+            answer["face"] = json!("at ease");
+        } else if is_casimir && told.contains("Casimir Roth, your turn to talk?") {
+            answer["say"] = json!("Nice call, Lucian.");
+            answer["to"] = json!("Lucian Vale");
+            answer["face"] = json!("sly");
+        } else if is_casimir && told.contains("Casimir Roth, one more?") {
+            answer["say"] = json!("Just between us, Hedvig.");
+            answer["to"] = json!("Hedvig Storm");
+            answer["face"] = json!("sly");
+        } else if is_lucian && told.contains("Lucian Vale, ready for the flop?") {
+            answer["say"] = json!("Always ready.");
+            answer["to"] = json!("Ada");
+            answer["face"] = json!("at ease");
+        }
+        Some(answer)
+    }
+    let mut table = table(talks);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    table.now += crate::support::seconds(3.0);
+    evening.pass(table.now, &mut table);
+
+    let drain_words = |table: &mut crate::support::Table,
+                       evening: &mut running_evening::RunningEvening| {
+        table.until(evening, |evening, _| {
+            evening.unread().is_some()
+                || (evening.waits_for() == WaitsFor::YourDecision
+                    && evening.looks_for_words().is_none())
+        });
+    };
+    let check_last = |table: &crate::support::Table, window: &str, line: &str, may_be: bool| {
+        let questions = table.clients.told(window);
+        let told = questions.last().expect("member asked");
+        assert!(
+            told.contains(&format!("Ada: \u{201c}{line}\u{201d}")),
+            "{told}"
+        );
+        assert!(
+            !told.contains("Ada, to you:"),
+            "unnamed line stays to everybody: {told}"
+        );
+        if may_be {
+            assert!(
+                told.contains(
+                    "What Ada said may be meant for you, and you can answer if you like. To say nothing is as good."
+                ),
+                "{told}"
+            );
+        } else {
+            assert!(
+                told.contains("You can say something if you like. To say nothing is as good."),
+                "{told}"
+            );
+            assert!(!told.contains("may be meant for you"), "{told}");
+        }
+    };
+
+    // 1. None yet -> Lucian picked as silent longest: no "may be meant for you".
+    assert!(evening.said().is_empty());
+    evening.say("Good evening.", None).expect("words");
+    drain_words(&mut table, &mut evening);
+    check_last(&table, "lucian-1", "Good evening.", false);
+
+    // 2. Latest line is owner's own ("Good evening.") -> Lucian was asked first (and stayed
+    // silent) -> asked again with "may be meant for you".
+    evening.say("Quiet bunch tonight.", None).expect("words");
+    drain_words(&mut table, &mut evening);
+    check_last(&table, "lucian-1", "Quiet bunch tonight.", true);
+
+    // 3. Hedvig speaks to Ada, Ada reads it, then sends an unnamed line -> Hedvig gets
+    // "may be meant for you".
+    evening
+        .say("Hedvig Storm, what do you think?", None)
+        .expect("words");
+    drain_words(&mut table, &mut evening);
+    let hedvig_line = evening.unread().expect("Hedvig spoke").clone();
+    assert_eq!(hedvig_line.by, Seat::C);
+    assert!(evening.read(hedvig_line.number));
+    evening
+        .say("You\u{2019}re very sure of yourself.", None)
+        .expect("words");
+    drain_words(&mut table, &mut evening);
+    check_last(
+        &table,
+        "hedvig-1",
+        "You\u{2019}re very sure of yourself.",
+        true,
+    );
+
+    // 4. Casimir speaks only to Lucian; while Casimir's line is STILL ON SHOW, Ada replies without
+    // a name -> Casimir gets "may be meant for you".
+    evening
+        .say("Casimir Roth, your turn to talk?", None)
+        .expect("words");
+    drain_words(&mut table, &mut evening);
+    let casimir_line = evening.unread().expect("Casimir spoke").clone();
+    assert_eq!(casimir_line.by, Seat::D);
+    evening
+        .say("Steady on.", Some(casimir_line.number))
+        .expect("words");
+    drain_words(&mut table, &mut evening);
+    check_last(&table, "casimir-1", "Steady on.", true);
+
+    // 5. Casimir speaks only to Hedvig; Ada READS it first, Hedvig says nothing, then Ada sends an
+    // unnamed line -> silent longest (Lucian, who has never spoken) gets "You can say something if
+    // you like." without "may be meant for you".
+    evening.say("Casimir Roth, one more?", None).expect("words");
+    drain_words(&mut table, &mut evening);
+    let casimir_line = evening.unread().expect("Casimir spoke again").clone();
+    assert_eq!(casimir_line.by, Seat::D);
+    assert!(evening.read(casimir_line.number));
+    drain_words(&mut table, &mut evening);
+    let lucian_before = table.clients.told("lucian-1").len();
+    evening.say("Anyone else?", None).expect("words");
+    drain_words(&mut table, &mut evening);
+    assert_eq!(
+        table.clients.told("lucian-1").len(),
+        lucian_before + 1,
+        "Lucian picked as silent longest"
+    );
+    check_last(&table, "lucian-1", "Anyone else?", false);
+
+    // 6. Lucian speaks to Ada, Ada reads it and calls (so Lucian is next to decide), then Ada
+    // sends an unnamed line -> Lucian's `Asks::Decide` still tells him it may be meant for him.
+    evening
+        .say("Lucian Vale, ready for the flop?", None)
+        .expect("words");
+    drain_words(&mut table, &mut evening);
+    let lucian_line = evening.unread().expect("Lucian spoke").clone();
+    assert_eq!(lucian_line.by, Seat::B);
+    assert!(evening.read(lucian_line.number));
+    let decision = evening.view().decision.expect("Ada decides").moment;
+    evening
+        .submit(decision, poker_unfolded::Action::Call)
+        .expect("call");
+    evening.say("Glad to hear it.", None).expect("words");
+    let lucian_before = table.clients.told("lucian-1").len();
+    table.until(&mut evening, |_, table| {
+        table.clients.told("lucian-1").len() > lucian_before
+    });
+    let lucian_questions = table.clients.told("lucian-1");
+    let told = lucian_questions.last().expect("Lucian asked to decide");
+    assert!(told.contains("It is your turn."), "{told}");
+    check_last(&table, "lucian-1", "Glad to hear it.", true);
+}

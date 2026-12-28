@@ -135,7 +135,7 @@ pub fn question(question: &Question, untold: &Untold, names: &BTreeMap<Seat, Str
         }
     }
     text += &the_table(question);
-    text += &asks(question, &untold.said);
+    text += &asks(question, &untold.said, names);
     text
 }
 
@@ -299,8 +299,15 @@ fn the_table(question: &Question) -> String {
 }
 
 /// What is asked, and what may be answered.
-fn asks(question: &Question, said: &[Said]) -> String {
+fn asks(question: &Question, said: &[Said], names: &BTreeMap<Seat, String>) -> String {
     let (view, number) = (&question.view, question.number);
+    let to_you = said
+        .iter()
+        .any(|it| it.to.includes(view.seat) && it.by != view.seat);
+    let may_be = (!to_you)
+        .then_some(question.may_be_from)
+        .flatten()
+        .map(|speaker| named(names, speaker));
     let mut text = "\nWHAT YOU ARE ASKED\n".to_owned();
     match question.asks {
         Asks::TakeSeat => {
@@ -327,6 +334,13 @@ fn asks(question: &Question, said: &[Said]) -> String {
                 text,
                 "Answer question {number} with one of them. You may say something with it."
             );
+            if let Some(who) = may_be {
+                let _ = write!(
+                    text,
+                    " What {who} said may be meant for you, and you can answer if you like. To \
+                     say nothing is as good."
+                );
+            }
         }
         Asks::BuyInOrLeave { .. } => {
             text += "You have no chips left. You can do one of these:\n";
@@ -340,15 +354,25 @@ fn asks(question: &Question, said: &[Said]) -> String {
                 "- go home: your evening ends here.\nAnswer question {number} with one of them. You \
                  may say something with it."
             );
+            if let Some(who) = may_be {
+                let _ = write!(
+                    text,
+                    " What {who} said may be meant for you, and you can answer if you like. To \
+                     say nothing is as good."
+                );
+            }
         }
         Asks::Speak => {
-            let to_you = said
-                .iter()
-                .any(|it| it.to.includes(view.seat) && it.by != view.seat);
-            text += match to_you {
-                true => "You have been spoken to, and can answer if you like.",
-                false => "You can say something if you like.",
-            };
+            match (to_you, may_be) {
+                (true, _) => text += "You have been spoken to, and can answer if you like.",
+                (false, Some(who)) => {
+                    let _ = write!(
+                        text,
+                        "What {who} said may be meant for you, and you can answer if you like."
+                    );
+                }
+                (false, None) => text += "You can say something if you like.",
+            }
             let _ = write!(
                 text,
                 " To say nothing is as good. Answer question {number} with \u{201c}speak\u{201d}, \
