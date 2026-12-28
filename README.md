@@ -24,7 +24,7 @@ Welcome to **The Side Pot**, a private poker club for adventurers between jobs. 
 ```sh
 cargo build --locked --release --package side-pot
 install -D target/release/the-side-pot target/play/the-side-pot
-cargo test --locked --package live-seats --test clients -- claude codex --record
+cargo test --locked --package live-seats --test clients -- check claude codex --record
 ```
 
 The last command takes about two minutes. It runs both clients as Poker does, against a fake model on this computer, without your sign-ins or your allowance. Only a client that has passed it may take a seat.
