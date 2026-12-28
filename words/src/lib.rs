@@ -9,6 +9,7 @@
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,
+//! `holdings` how the holdings on those are drawn and which kicker each line of them beats,
 //! `next_card` those of what a card to come could do, `choices` their decision, `between_hands` the
 //! sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
 //! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not
@@ -21,6 +22,7 @@ mod could_beat;
 mod dozing;
 mod hand;
 mod happening;
+mod holdings;
 mod next_card;
 mod record;
 mod settled;
@@ -41,13 +43,14 @@ pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
 };
 pub use choices::{NO_AMOUNT, NOT_SHUFFLED, all_in_for, folded, judged, not_placed, why_closed};
-pub use could_beat::{Example, ForARival, PAIRS_AS_CARDS, Plate, Row, ToCome};
+pub use could_beat::{Example, ForARival, Plate, ToCome};
 pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{
     betting_is_over, closing_stacks, happened, pot_sources, pots, situation, stopped, this_hand,
     unmatched,
 };
+pub use holdings::{PAIRS_AS_CARDS, Row};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ranks};
 pub use talk::{face, line_waits, looks_for_words, manner, not_said, read_first, sentences};

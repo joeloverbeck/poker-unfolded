@@ -209,6 +209,26 @@ fn a_better_hand_in_your_own_row_says_that_it_is_higher() {
     );
 }
 
+/// Author-derived from "High-hand order". 5♥ 5♦ on 9♥ 9♠ 9♦ 5♣ is nines full of fives, and a five beside
+/// the last nine makes four fives. That nine gives everyone four nines with one card beside them. A's is
+/// a five, so any one card above it wins but a nine, which nobody can hold once the four lie there.
+#[test]
+fn a_card_that_gives_everyone_your_hand_names_the_kicker_that_any_one_card_beats() {
+    let shown = plates("5♥ 5♦", "9♥ 9♠ 9♦ 5♣ K♦", 4);
+    let above_the_five = [Ace, King, Queen, Jack, Ten, Eight, Seven, Six].map(rank);
+    let danger = hurts(
+        next(rank(Nine), &[]),
+        Row::Ones(above_the_five.to_vec()),
+        "Four nines, like yours",
+        &[
+            "with a nine on the board,",
+            "any one of these would beat",
+            "your five",
+        ],
+    );
+    assert!(shown.contains(&danger), "{shown:?}");
+}
+
 /// The ticket's last case: A K Q J 10 of spades. Nothing beats it and nothing improves it.
 #[test]
 fn with_neither_example_a_plain_plate_says_so() {
