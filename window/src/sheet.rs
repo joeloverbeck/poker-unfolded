@@ -112,15 +112,17 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table) {
 }
 
 /// The name of the hand, across its place on one line. One that would be small there takes two
-/// lines, the ranks that follow a comma on the second.
+/// lines: the ranks that follow a comma stand on the second, and any other name wraps.
 fn name(parent: &mut Parent, name: &str) {
     let width = 640.0;
     let on_one = set(96.0, 900, WHITE).fitted_name(width, name);
     let (height, set, name) = if on_one.size >= 74.0 {
         (131.0, on_one, name.to_owned())
     } else {
-        let lines = name.replace(", ", ",\n");
-        let ranks = name.split(", ").nth(1).unwrap_or_default();
+        let (ranks, lines) = match name.split_once(", ") {
+            Some((hand, ranks)) => (ranks, format!("{hand},\n{ranks}")),
+            None => ("", name.to_owned()),
+        };
         let on_two = set(74.0, 900, WHITE).fitted_name(width, ranks);
         (164.0, on_two.line(82.0), lines)
     };
@@ -156,7 +158,7 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
     scrolling::column(parent, table, which, shows, bar, |column| {
         let sentences = match side {
             Side::Empty => Vec::new(),
-            Side::TheBoard(could_give) => vec![could_give.clone()],
+            Side::BoardCouldGive(could_give) => vec![could_give.clone()],
             Side::BeatsYou(examples) | Side::NextCard(examples) => examples.clone(),
             Side::HandsShown => {
                 shown(column, art, table);
@@ -245,8 +247,8 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help) {
         let defined = set(22.0, 600, LILAC);
         words(parent, 1406.0, y + 53.0, defined, definition);
     }
-    let current = order.strongest_first.iter();
-    if let Some(row) = { current }.position(|it| order.current == Some(*it)) {
+    let is_current = |it| order.current == Some(it);
+    if let Some(row) = order.strongest_first.into_iter().position(is_current) {
         // On the upper edge of its plate, over the gap to the one above.
         let tag = centred(at(1194.0, 570.0 + 106.0 * row as f32, 205.0, 42.0));
         parent

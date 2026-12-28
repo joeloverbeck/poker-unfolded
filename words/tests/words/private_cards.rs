@@ -15,7 +15,7 @@ fn dealt(own: &str) -> Evening {
 /// Everything the window says about two private cards before the flop.
 fn said(own: &str) -> String {
     let help = Help::of(&view_of(&dealt(own)));
-    let [Side::Empty, Side::TheBoard(could_give)] = words::sides(&help) else {
+    let [Side::Empty, Side::BoardCouldGive(could_give)] = words::sides(&help) else {
         panic!("only what the board could give");
     };
     let parts = [

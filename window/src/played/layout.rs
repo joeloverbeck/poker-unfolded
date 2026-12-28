@@ -31,6 +31,13 @@ const CARDS: [(&str, f32, f32); 13] = [
     ("Dorn 2", 2506.0, 1080.0),
 ];
 
+/// Where a box lies, and whether it is on show.
+type Laid<'a> = (
+    &'a ComputedNode,
+    &'a UiGlobalTransform,
+    &'a InheritedVisibility,
+);
+
 /// Words on show, and what they lie in or on.
 struct Line {
     words: String,
@@ -50,11 +57,6 @@ impl Played {
     /// with the backs of the cards, which have none. What the small picture of the table says is
     /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<Rect>) {
-        type Laid<'a> = (
-            &'a ComputedNode,
-            &'a UiGlobalTransform,
-            &'a InheritedVisibility,
-        );
         let world = self.app.world_mut();
         let back = world.resource::<Art>().card_back.clone();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
@@ -334,11 +336,6 @@ impl Played {
     }
 
     fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
-        type Laid<'a> = (
-            &'a ComputedNode,
-            &'a UiGlobalTransform,
-            &'a InheritedVisibility,
-        );
         let world = self.app.world_mut();
         let mut texts = world.query::<(&Text, Laid)>();
         let texts = texts

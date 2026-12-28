@@ -7,6 +7,7 @@ use poker_words::{self as say, Side};
 
 use super::*;
 use crate::answers::calls;
+use crate::scrolling::{InHelp, LongText};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -62,11 +63,12 @@ impl Played {
         }
         let (last, words) = texts.last().expect("a line").clone();
         let scrolls = last.max.y > shows.max.y + 1.0;
-        let bar = match column {
-            "your hand in help" => "your hand scrollbar",
-            "left side of help" => "left side scrollbar",
-            _ => "right side scrollbar",
-        };
+        let parts = [InHelp::YourHand, InHelp::Left, InHelp::Right];
+        let names = parts.map(|part| LongText::Help(part).names());
+        let [_, bar] = names
+            .into_iter()
+            .find(|it| it[0] == column)
+            .expect("a part of Help");
         assert_eq!(self.on_show(bar), scrolls, "{column}: {bar}");
         self.turn_the_wheel(column, 1000.0);
         let (last, _) = self.texts_in(column).pop().expect("the last line");
@@ -79,13 +81,10 @@ impl Played {
     }
 }
 
-/// The owner calls and checks to the end.
+/// The owner calls up to their first decision on the flop.
 fn to_the_flop(hand: &mut Played) {
     while hand.table().view().board.is_empty() || hand.table().choices().is_none() {
-        match hand.table().choices() {
-            Some(_) => hand.act(calls(hand.table().view())),
-            None => hand.until_due(),
-        }
+        hand.goes_on(calls);
     }
 }
 
@@ -123,10 +122,7 @@ fn the_sheet_follows_the_hand() {
         if hand.table().hand_is_over() {
             break;
         }
-        match hand.table().choices() {
-            Some(_) => hand.act(calls(hand.table().view())),
-            None => hand.until_due(),
-        }
+        hand.goes_on(calls);
     }
     moments.dedup();
     assert_eq!(
@@ -172,7 +168,8 @@ fn a_long_sentence_in_the_head_scrolls_to_its_end() {
 }
 
 /// "The longest name fits." Two cards of the owner's and a flop for each of the longest: they stand on
-/// one line or two in their place.
+/// one line or two in their place. Author-derived from the categories in `house-rules.md`: each name
+/// is the best five of those cards.
 #[test]
 fn the_longest_names_fit_in_the_head() {
     let hands = [

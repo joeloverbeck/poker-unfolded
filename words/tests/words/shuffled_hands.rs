@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, BetweenHands, Choice, Evening, Event, Help, Moment, PotName, Seat, Seed, Submission,
-    SubmissionBetweenHands, View,
+    Action, BetweenHands, Choice, Evening, Event, Help, Moment, PotName, Seat, Seed, Status,
+    Submission, SubmissionBetweenHands, View,
 };
 use poker_words as words;
 use staged_hand::Next;
@@ -53,12 +53,15 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
     said.push(("your hand", words::your_hand(&help)));
     for side in words::sides(&help) {
         let (what, examples) = match side {
-            Side::TheBoard(could_give) => ("the board could give", vec![could_give]),
+            Side::BoardCouldGive(could_give) => ("the board could give", vec![could_give]),
             Side::BeatsYou(examples) => ("beats you", examples),
             Side::NextCard(examples) => ("the next card", examples),
             Side::Empty | Side::HandsShown | Side::Pots => continue,
         };
         said.extend(examples.into_iter().map(|it| (what, it)));
+    }
+    if view.members[&Seat::A].status == Status::Folded {
+        said.push(("folded", words::folded(view)));
     }
     if let Some(choices) = &view.choices {
         for wager in [&choices.bet, &choices.raise] {
@@ -271,6 +274,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "beats you",
         "the board could give",
         "the next card",
+        "folded",
         "closed",
         "all-in",
         "every chip",

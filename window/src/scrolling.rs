@@ -97,7 +97,7 @@ impl LongText {
     }
 
     /// What a test calls the column and its scrollbar.
-    fn names(self) -> [&'static str; 2] {
+    pub fn names(self) -> [&'static str; 2] {
         match self {
             LongText::Help(InHelp::YourHand) => ["your hand in help", "your hand scrollbar"],
             LongText::Help(InHelp::Left) => ["left side of help", "left side scrollbar"],

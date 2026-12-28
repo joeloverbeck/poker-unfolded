@@ -1,7 +1,9 @@
 //! What stands on the two sides of Help at each moment of a hand: every holding that already beats A's
 //! cards, what the next cards could do, and then the hands shown and the pots.
 
-use poker_unfolded::{Action, Evening, Help, Seat, View};
+use poker_unfolded::{
+    Action, BetweenHands, Evening, Help, Seat, Seed, SubmissionBetweenHands, View,
+};
 use poker_words as words;
 use words::Side;
 
@@ -100,6 +102,27 @@ fn a_hand_won_by_folds_ends_with_the_pot_alone() {
         headings(&evening),
         [NOTHING, BEFORE_THE_FLOP, ["THE POTS", ""]]
     );
+}
+
+/// Key, "Button movement": "If B leaves, C is due the big blind, B's former seat is the missing small
+/// blind and A holds the button." When D and A then fold, C's 2 go back and there is no pot. The hand
+/// is over all the same, and the chips that went back are what there is to tell of it.
+#[test]
+fn a_hand_that_ends_without_a_pot_tells_what_went_back() {
+    let mut evening = table_of([200; 4], DEAL, BOARD);
+    play(&mut evening, &[Action::Fold; 3]);
+    let left = evening.submit_between_hands(SubmissionBetweenHands {
+        after_hand: 1,
+        seat: Seat::B,
+        choice: BetweenHands::Leave,
+    });
+    left.expect("anybody can leave between hands");
+    let dealt = evening.next_live_hand(Seed::recorded(1));
+    dealt.expect("three are left");
+    play(&mut evening, &[Action::Fold; 2]);
+    let settlement = view_of(&evening).settlement.expect("the hand is over");
+    assert_eq!((settlement.pots.len(), settlement.returns.len()), (0, 1));
+    assert_eq!(now(&evening), WON_BY_FOLDS);
 }
 
 /// Fails unless one of the examples has every one of `facts`.

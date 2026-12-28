@@ -31,7 +31,7 @@ These SHA-256 values bind what was tested and what changed after the reading.
 | `first-hand.md` | `72eb4d32f31cb30e02965936144d27bcc0e3e7f74f3efb6a593bc1adc4daa44b` | `d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd` |
 | `worked-answers.md` | `6d21409360723bd41f23919a8e0fc451760ffa753e713e2cac042b249564d846` | `9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e` |
 
-For publication, the acceptance sentence in `house-rules.md` was updated to record the owner's decision. Its published SHA-256 is `6f57ccd21b3b4f41b7ded7e89ac474d12c44d31e9d9fe4da8a5197c6e4ba7c8b`. The staged questions and answer key retain their accepted-candidate digests.
+For publication, the acceptance sentence in `house-rules.md` was updated to record the owner's decision. Its published SHA-256 is `6f57ccd21b3b4f41b7ded7e89ac474d12c44d31e9d9fe4da8a5197c6e4ba7c8b`. On 2026-12-28 the words "and prices" were taken out of its sentence on what Help describes, as the owner accepted in [issue #132](https://github.com/joeloverbeck/poker-unfolded/issues/132), and its SHA-256 is now `377284fba7335f534650497e25546281a6c63a333a2f56d7cbff7d804b7afc37`. The staged questions and answer key retain their accepted-candidate digests.
 
 ### Recorded observations
 

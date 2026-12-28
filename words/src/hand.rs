@@ -208,7 +208,7 @@ pub enum Side {
     /// There is nothing to say.
     Empty,
     /// What the board could make of the two private cards, before the flop.
-    TheBoard(String),
+    BoardCouldGive(String),
     /// The holdings that beat the owner's cards now, one made hand to a sentence, the strongest
     /// first.
     BeatsYou(Vec<String>),
@@ -224,7 +224,7 @@ impl Side {
     pub fn heading(&self) -> Option<&'static str> {
         match self {
             Side::Empty => None,
-            Side::TheBoard(_) => Some("WHAT THE BOARD COULD GIVE YOU"),
+            Side::BoardCouldGive(_) => Some("WHAT THE BOARD COULD GIVE YOU"),
             Side::BeatsYou(_) => Some("WHAT COULD BEAT YOU NOW"),
             Side::NextCard(_) => Some("WHAT THE NEXT CARD COULD DO"),
             Side::HandsShown => Some("THE HANDS SHOWN"),
@@ -233,13 +233,16 @@ impl Side {
     }
 }
 
-/// What stands on the left and on the right side of Help. Once cards are shown or a pot is
-/// awarded, facts take the place of possibilities. After a fold the cards are still the owner's, so
+/// What stands on the left and on the right side of Help. Once cards are shown or the hand is
+/// over, facts take the place of possibilities. After a fold the cards are still the owner's, so
 /// what beats them is there too, but no card to come can win them a pot.
 pub fn sides(help: &Help) -> [Side; 2] {
-    let settled = !help.awarded.is_empty();
+    // Chips can go back while a hand goes on, and are told at the table then. The big blind can go
+    // back whole, and that ends the hand with nothing to award.
+    let went_back = !help.returns.is_empty();
+    let settled = !help.awarded.is_empty() || (went_back && help.pot.total() == 0);
     if !help.shown.is_empty() {
-        let pots = match settled || !help.returns.is_empty() {
+        let pots = match settled || went_back {
             true => Side::Pots,
             false => Side::Empty,
         };
@@ -250,7 +253,7 @@ pub fn sides(help: &Help) -> [Side; 2] {
     }
     match (&help.private_cards, &help.made_hand) {
         (None, _) => [Side::Empty, Side::Empty],
-        (Some(own), None) => [Side::Empty, Side::TheBoard(from_the_board(own))],
+        (Some(own), None) => [Side::Empty, Side::BoardCouldGive(from_the_board(own))],
         (Some(_), Some(made)) => {
             let yours = match help.standing {
                 Standing::InTheHand { .. } => "you",
