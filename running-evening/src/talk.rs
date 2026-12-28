@@ -145,13 +145,22 @@ enum Part {
     AfterAHand,
 }
 
+/// One member in line to answer what was said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Listener {
+    seat: Seat,
+    /// If they were picked because of the line on show or the latest line, who said the line
+    /// without a name.
+    may_be_from: Option<Seat>,
+}
+
 /// Who may say something next, and how much more is said before play goes on.
 #[derive(Debug, Default)]
 pub(crate) struct Floor {
     /// How many lines from members may still follow.
     more: u32,
     /// Whoever has been spoken to and not been asked since. The first comes next.
-    spoken_to: Vec<Seat>,
+    spoken_to: Vec<Listener>,
     /// After a hand and on arriving, whoever still has the chance that everybody gets, in their
     /// order.
     chances: Vec<Seat>,
@@ -192,7 +201,12 @@ impl Floor {
     /// The owner said something, which begins an exchange too, unless the talk after a hand still
     /// `goes_on`. Whoever may answer them comes first, in order, and anybody spoken to before keeps
     /// their chance. So does whoever has just sat down.
-    pub(crate) fn owner_said(&mut self, answers: &[Seat], goes_on: bool) {
+    pub(crate) fn owner_said(
+        &mut self,
+        answers: &[Seat],
+        may_be_from: Option<Seat>,
+        goes_on: bool,
+    ) {
         match self.part {
             Part::AfterAHand if goes_on => {}
             Part::Arriving => self.more = MORE_LINES,
@@ -202,25 +216,38 @@ impl Floor {
                 self.part = Part::Hand;
             }
         }
-        self.spoken_to.retain(|seat| !answers.contains(seat));
-        self.spoken_to.splice(0..0, answers.iter().copied());
+        self.spoken_to.retain(|it| !answers.contains(&it.seat));
+        let listeners = answers
+            .iter()
+            .copied()
+            .map(|seat| Listener { seat, may_be_from });
+        self.spoken_to.splice(0..0, listeners);
     }
 
     /// Whether somebody has spoken to this member since they were last asked anything.
     pub(crate) fn has_spoken_to(&self, seat: Seat) -> bool {
-        self.spoken_to.contains(&seat)
+        self.spoken_to.iter().any(|it| it.seat == seat)
+    }
+
+    /// If this member is in line because of the line on show or the latest line, who said the
+    /// unnamed line.
+    pub(crate) fn may_be_for(&self, seat: Seat) -> Option<Seat> {
+        self.spoken_to
+            .iter()
+            .find(|it| it.seat == seat)?
+            .may_be_from
     }
 
     /// Whatever this member is asked, it is their chance to speak.
     pub(crate) fn asked(&mut self, seat: Seat) {
-        self.spoken_to.retain(|it| *it != seat);
+        self.spoken_to.retain(|it| it.seat != seat);
         self.chances.retain(|it| *it != seat);
     }
 
     /// This member can do nothing with the chance that they have just been given, and keeps it.
-    pub(crate) fn keeps(&mut self, seat: Seat, spoken_to: bool) {
+    pub(crate) fn keeps(&mut self, seat: Seat, spoken_to: bool, may_be_from: Option<Seat>) {
         match spoken_to {
-            true => self.spoken_to.insert(0, seat),
+            true => self.spoken_to.insert(0, Listener { seat, may_be_from }),
             false => self.chances.insert(0, seat),
         }
     }
@@ -232,14 +259,20 @@ impl Floor {
 
     /// The next member to be asked for something to say, among those who `may`.
     pub(crate) fn next(&self, may: impl Fn(Seat) -> bool) -> Option<Seat> {
-        let in_order = self.spoken_to.iter().chain(&self.chances);
-        in_order.copied().find(|seat| may(*seat))
+        let spoken = self.spoken_to.iter().map(|it| it.seat);
+        let mut in_order = spoken.chain(self.chances.iter().copied());
+        in_order.find(|seat| may(*seat))
     }
 
     fn wait(&mut self, spoken_to: &[Seat]) {
         for &seat in spoken_to {
-            if !self.spoken_to.contains(&seat) {
-                self.spoken_to.push(seat);
+            if let Some(existing) = self.spoken_to.iter_mut().find(|it| it.seat == seat) {
+                existing.may_be_from = None;
+            } else {
+                self.spoken_to.push(Listener {
+                    seat,
+                    may_be_from: None,
+                });
             }
         }
     }

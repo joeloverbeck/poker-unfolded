@@ -79,6 +79,7 @@ fn question(number: u32, seat: Seat, asks: Asks) -> Question {
         going_home: [].into(),
         introductions: BTreeMap::new(),
         recalls: None,
+        may_be_for_you: None,
     }
 }
 

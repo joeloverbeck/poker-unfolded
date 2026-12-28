@@ -724,9 +724,36 @@ fn whoever_was_not_spoken_to_looks_for_something_to_say() {
     ];
     let seen: Vec<_> = seen.iter().flatten().collect();
     assert_eq!(seen, expected);
-    // Nobody has said anything tonight, so Bram has been silent longest.
+    // The latest line was the owner's own ("And you, Bram?"), after which Bram was asked first.
     say(&mut hand, "Well played, all of you.");
     assert!(hand.says(expected[1]));
+}
+
+/// Issue #123: after reading a member's line to the owner, an unnamed line from the owner asks
+/// that member rather than whoever has been silent longest, and stays to everybody in Table Talk.
+#[test]
+fn unnamed_line_after_reading_asks_the_last_speaker_and_stays_to_everybody_in_table_talk() {
+    let says: Says = |question| match (question.seat, question.asks) {
+        (Seat::D, Asks::Decide(_)) => Some(line(To::Member(Seat::A), "Easy call.")),
+        (Seat::D, Asks::Speak) => Some(line(To::Member(Seat::A), "Always am.")),
+        _ => None,
+    };
+    let mut hand = who_say(says);
+    hand.listen();
+    assert!(hand.quotes("Easy call."));
+    hand.read();
+    hand.fill("reply", "You\u{2019}re very sure of yourself.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(hand.talk_has("You\u{2019}re very sure of yourself."));
+    assert!(!hand.talk_has("to Dorn  You\u{2019}re very sure of yourself."));
+    assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
+    hand.can_all_be_read();
+    hand.listen();
+    assert!(hand.quotes("Always am."));
+    hand.read();
+    hand.can_all_be_read();
 }
 
 /// Issue #87: "'Back' returns to the sheet with nothing changed." So it does with a result and a
