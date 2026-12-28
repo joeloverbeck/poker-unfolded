@@ -10,6 +10,8 @@ This round is the [visual direction study](../../README.md) that comes before th
 
 The owner also decided, on 28 December 2026, that every study of this round stays in the repository, the declined boards of O, P, Q, R and S and their sources included. `PUB-1` asks for that decision before declined work reaches main. The declined boards are a record of the comparison. Nothing may be built from them.
 
+Later that day the owner settled one moment that T had left open, with [the tear](#the-tear). Its six declined drawings are not in the repository, by the owner's decision.
+
 | Third look | An easy hand | A hand with long examples | The river | A row far from its panel |
 |---|---|---|---|---|
 | **T. The order in the middle, redrawn** (selected) | [t-order-redrawn-easy.png](t-order-redrawn-easy.png) | [t-order-redrawn-long.png](t-order-redrawn-long.png) | [t-order-redrawn-river.png](t-order-redrawn-river.png) | [t-order-redrawn-far.png](t-order-redrawn-far.png) |
@@ -95,7 +97,7 @@ T as drawn is the accepted direction for the Help sheet, and replaces the sheet 
 
 - **The arrangement.** Your hand runs across the head of the sheet: its name, the best five and the sentence. Below it the order of hands stands in the middle, one plate for each row. What could beat you now is on its left and what the next card could do on its right, two panels to a side, with the stronger hand of each side on top.
 - **A panel** says whose hand it is, draws the cards, names the made hand and gives the reason in at most two lines. Its colour says whose hand it is and nothing else: coral with spikes closing in for a rival's, gold with rising rays for yours. A label says the same in words.
-- **A card that helps you and could help a rival more** tears a coral piece out of the gold panel. The line beginning with “but” stands there, and both pieces point at a row.
+- **A card that helps you and could help a rival more** tears a coral piece out of the gold panel. The line beginning with “but” stands there, and both pieces point at a row. When the rival's hand is in a higher row than yours, [the tear](#the-tear) shows that row and the coral piece has no pointer.
 - **Pointers** all have the same base and reach. The line between two panels moves so that each stands beside its row. A panel whose row is still out of reach grows a straight arm along its edge.
 - **The climb.** Chevrons rise from your row, growing and brightening, to a star on the row that the next card could take you to. Your row has a solid gold outline and that row a dashed one. The climb has a lane of its own beside the words.
 - **The river.** Four coral panels, read across from the strongest, under WHAT COULD BEAT YOU NOW on both sides. Nothing climbs.
@@ -147,6 +149,27 @@ In 4,000 random deals for each round, S's fixed line left a pointer more than 60
 
 - **Gains over S.** A panel and its pointer look alike on every hand. The climb is part of the comic look and shows how far you would go. The river has a drawing of its own, and a long name such as "Two pair, aces and eights" fits on two lines.
 - **Costs.** The panels are 20 pixels narrower, and their heights change from hand to hand. An arm is a second shape to learn, on a few hands. The lowest panel can be as low as 334 pixels, where five tiles and two lines of reasons just fit. On the river both headings say the same thing.
+
+## The tear
+
+T draws the “but” line with both hands in one row. While the panels were being built for [#135](https://github.com/joeloverbeck/poker-unfolded/issues/135), the other case turned up: the same card often puts the rival in a higher row than you. That happens on 19.7% of flops and 23.3% of turns, in 120,000 random deals of each. Both pointers leave from the same edge of the gold panel, so with the coral piece at its foot they would cross.
+
+![T, the tear](t-order-redrawn-tear.png)
+
+The owner compared seven drawings of this hand on 28 December 2026 and chose the tear: “Less obnoxious, and uses the same visual imagery as the tear.”
+
+- **The panel.** The coral piece stays at the foot, so “but” still comes after the hand that it answers. It has no pointer.
+- **The order of hands** is ripped open in the lane of the climb, in the coral and with the white ragged edge of the piece. The wide end fills the right end of the rival's row. It narrows downwards and stops just above your star. You climb from below, and the threat comes down from above.
+- **The tag** on the rival's row reads “a rival, same card”, as your row has “your hand now”.
+
+Other hands follow from this:
+
+- **One row above:** the tear is one row long.
+- **The same row:** there is no tear and no tag. The piece keeps its pointer, as in the long hand.
+- **No star,** because the card improves your hand within its row: the tear stops just above your row.
+- **A “but” that names no one hand:** there is no tear, tag or pointer.
+
+Only the hand above is drawn.
 
 ## The second look: R and S
 
@@ -246,7 +269,7 @@ The editors were vectorcraft-cli 0.25.3 and figcraft-cli 0.21.0, driven through 
 
 | File | Made in | What it is |
 |---|---|---|
-| [help.figcraft](help.figcraft) | FigCraft | The fourteen boards, with the card and marker components they use beside them. It began as a copy of round 1's `table.figcraft`, of which only frame G was kept |
+| [help.figcraft](help.figcraft) | FigCraft | The fifteen boards, with the card and marker components they use beside them. It began as a copy of round 1's `table.figcraft`, of which only frame G was kept |
 | `o-*.png` to `t-*.png` | FigCraft | Each board exported at scale 1, 3072 × 1728 |
 | [elements/unseen-cards.vectorcraft](elements/unseen-cards.vectorcraft) | VectorCraft | The four suits, the four with a struck spade and the two arrows, exported as `any-suit.png`, `any-suit-but-spades.png`, `makes-coral.png` and `makes-gold.png` |
 | [elements/p-ladder.vectorcraft](elements/p-ladder.vectorcraft) | VectorCraft | P's rail and climbing arrows, exported as `p-rail.png`, `p-climb-two.png` and `p-climb-four.png` |
@@ -254,5 +277,6 @@ The editors were vectorcraft-cli 0.25.3 and figcraft-cli 0.21.0, driven through 
 | [elements/r-panels.vectorcraft](elements/r-panels.vectorcraft) | VectorCraft | R's panels, exported as `r-now.png`, `r-next-rival.png`, `r-next-you.png` and `r-next-both.png` |
 | [elements/s-balloons.vectorcraft](elements/s-balloons.vectorcraft) | VectorCraft | S's balloons for both hands, exported as `s-balloons-easy.png` and `s-balloons-long.png`, and the head of the climbing arrow in R and S, `climb-head.png` |
 | [elements/t-balloons.vectorcraft](elements/t-balloons.vectorcraft) | VectorCraft | T's balloons and climb for the four hands, one group each from top to bottom, exported as `t-easy.png`, `t-long.png`, `t-far.png` and `t-river.png` |
+| [elements/t-tear.vectorcraft](elements/t-tear.vectorcraft) | VectorCraft | The panels, the climb and the tear of the last board, exported as `t-tear.png` |
 
 The large suit marks on the cards are round 1's. To redraw the text in `help.figcraft`, load the typefaces in [art/fonts](../../fonts/README.md) with `text.loadFont` after opening it. Previews made while working went to `tmp/`, which Git ignores.
