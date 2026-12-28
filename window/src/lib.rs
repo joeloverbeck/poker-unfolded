@@ -42,6 +42,7 @@ mod named;
 mod orders;
 mod paint;
 mod pause;
+mod plates;
 mod play;
 #[cfg(any(test, feature = "undrawn"))]
 #[cfg_attr(not(test), allow(dead_code))]

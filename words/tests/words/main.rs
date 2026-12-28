@@ -8,6 +8,7 @@
 mod arriving;
 mod between_hands;
 mod choices;
+mod could_beat;
 mod dozing;
 mod finish;
 mod happening;

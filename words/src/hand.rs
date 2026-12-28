@@ -5,6 +5,7 @@ use poker_unfolded::{
     NextCard, NextCards, Only, Part, PlaceOnBoard, PrivateCards, Reason, Standing, Unseen,
 };
 
+use super::could_beat::{self, Plate};
 use super::{
     a, all_of, any_of, called, capital, category, holding, kind, listed, one_of_suit, plural,
     ranks, singular, suit, unseen, with_article,
@@ -209,9 +210,9 @@ pub enum Side {
     Empty,
     /// What the board could make of the two private cards, before the flop.
     BoardCouldGive(String),
-    /// The holdings that beat the owner's cards now, one made hand to a sentence, the strongest
-    /// first.
-    BeatsYou(Vec<String>),
+    /// The kinds of hand that would beat the owner's cards now, the stronger on top. After a fold
+    /// it is the cards that they would beat.
+    CouldBeat { plates: Vec<Plate>, folded: bool },
     /// What the next card could do, as examples in the order in which the game gives them.
     NextCard(Vec<String>),
     /// The best fives shown beside the owner's, and [`compared`](super::compared).
@@ -225,7 +226,8 @@ impl Side {
         match self {
             Side::Empty => None,
             Side::BoardCouldGive(_) => Some("WHAT THE BOARD COULD GIVE YOU"),
-            Side::BeatsYou(_) => Some("WHAT COULD BEAT YOU NOW"),
+            Side::CouldBeat { folded: false, .. } => Some("WHAT COULD BEAT YOU NOW"),
+            Side::CouldBeat { folded: true, .. } => Some("WHAT COULD BEAT YOUR CARDS NOW"),
             Side::NextCard(_) => Some("WHAT THE NEXT CARD COULD DO"),
             Side::HandsShown => Some("THE HANDS SHOWN"),
             Side::Pots => Some("THE POTS"),
@@ -254,20 +256,24 @@ pub fn sides(help: &Help) -> [Side; 2] {
     match (&help.private_cards, &help.made_hand) {
         (None, _) => [Side::Empty, Side::Empty],
         (Some(own), None) => [Side::Empty, Side::BoardCouldGive(from_the_board(own))],
-        (Some(_), Some(made)) => {
-            let yours = match help.standing {
-                Standing::InTheHand { .. } => "you",
-                Standing::Folded => "your cards",
-            };
-            let beats_you = beaten_by(made, yours);
-            let beats_you = match beats_you.is_empty() {
-                true => Side::Empty,
-                false => Side::BeatsYou(beats_you),
-            };
-            let next = made.next_cards.as_ref();
-            let next = next.map_or(Side::Empty, |next| Side::NextCard(next_cards(made, next)));
-            [beats_you, next]
+        (Some(_), Some(made)) => could_beat_you(made, help.standing == Standing::Folded),
+    }
+}
+
+/// What could beat the owner now, and beside it what the next card could do while there is one that
+/// can change something for them.
+fn could_beat_you(made: &MadeHand, folded: bool) -> [Side; 2] {
+    let Some(threats) = &made.threat_kinds else {
+        return [Side::Empty, Side::Empty];
+    };
+    let whom = if folded { "your cards" } else { "you" };
+    let side = |plates| Side::CouldBeat { plates, folded };
+    match &made.next_cards {
+        Some(next) => {
+            let left = could_beat::on_the_left(made, threats, whom);
+            [side(left), Side::NextCard(next_cards(made, next))]
         }
+        None => could_beat::across(made, threats, whom).map(side),
     }
 }
 
@@ -305,23 +311,6 @@ fn next_cards(made: &MadeHand, next: &NextCards) -> Vec<String> {
     examples.extend(more.into_iter().flatten());
     examples.extend(next.others.iter().flat_map(|card| next_card(made, card)));
     examples
-}
-
-/// Every holding that beats the owner's cards now, one sentence for each made hand they make, and
-/// for each card of the owner's that is beaten where it is the owner's made hand too.
-/// `yours` is who they would beat.
-fn beaten_by(made: &MadeHand, yours: &str) -> Vec<String> {
-    let hands = made.beaten_by.iter().flatten();
-    let said = hands.map(|hand| {
-        let makes = beats_with(&hand.reason);
-        let holdings: Vec<String> = hand.holdings.iter().map(holding).collect();
-        format!(
-            "{}: a rival holding {} would beat {yours} now.",
-            capital(&makes),
-            any_of(&holdings)
-        )
-    });
-    said.collect()
 }
 
 /// What holdings beat the owner with: "three sevens", or "at least three sixes" where some of them

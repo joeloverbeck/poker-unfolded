@@ -421,7 +421,7 @@ fn every_name_stands_for_a_card_that_is_unseen() {
             let unseen = unseen(cards(own), &hand.deal.board[..dealt]);
             let mut named: Vec<Unseen> = Vec::new();
             let beaten_by = made(&help).beaten_by.iter().flatten();
-            let threats = made(&help).threats.iter().flatten();
+            let threats = made(&help).threat_kinds.iter().flatten();
             let threats = threats.flat_map(|threat| &threat.holdings);
             let holdings = beaten_by.map(|rival| &rival.holdings);
             for holdings in holdings.chain(threats.map(|it| &it.holdings)) {

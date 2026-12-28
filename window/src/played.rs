@@ -35,6 +35,9 @@ use staged_hand::{Next, StagedHand};
 
 mod layout;
 
+#[cfg(test)]
+pub use layout::LaidPlate;
+
 use crate::by_itself::Clock;
 use crate::named::Control;
 use crate::play::{Press, Table, Underway};

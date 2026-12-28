@@ -19,7 +19,7 @@ pub use names::Only;
 pub use next_card::{Against, Footing, NextCard, NextCards};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
-pub use threats::{HoldingsThatBeat, Threat};
+pub use threats::{HoldingsThatBeat, ThreatKind};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
@@ -137,7 +137,7 @@ pub struct MadeHand {
     /// change something for the member, they are the strongest kind and the one just above the
     /// member's own hand. On the river, and after a fold, they are the strongest four. The list is
     /// empty when nothing beats this hand, and there is none once no rival holds concealed cards.
-    pub threats: Option<Vec<Threat>>,
+    pub threat_kinds: Option<Vec<ThreatKind>>,
     /// What each next card could do, improvement or danger, as examples in the order help
     /// offers them. There are none once no card is still to come, or once the member has
     /// folded and has no lead or tie to lose.
@@ -334,7 +334,7 @@ impl MadeHand {
             change: Change::of(own, board, &every),
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
             beaten_by: rivals.map(|rivals| beaten_by(best_five, rivals)),
-            threats: rivals.map(|rivals| threats::shown(best_five, rivals, next_card)),
+            threat_kinds: rivals.map(|rivals| threats::shown(best_five, rivals, next_card)),
             next_cards: next_card.then(|| next_card::next_cards(&every, own, board)),
         })
     }

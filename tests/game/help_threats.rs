@@ -6,7 +6,7 @@
 
 use poker_unfolded::{
     BettingRound, Category, FirstDifference, Help, Holding, HoldingsThatBeat, Rank, Seat, Standing,
-    Suit, Threat, Unseen,
+    Suit, ThreatKind, Unseen,
 };
 
 use crate::key_hands::{a_calls, a_folds, a_holding, everyone_folds_to_b, help_on, made, name};
@@ -30,8 +30,8 @@ fn one(rank: Rank) -> Holding {
 
 /// A kind other than the member's own made hand. It has no ranks where its holdings make several
 /// made hands of the category.
-fn kind(category: Category, ranks: &[Rank], holdings: &[Holding]) -> Threat {
-    Threat {
+fn kind(category: Category, ranks: &[Rank], holdings: &[Holding]) -> ThreatKind {
+    ThreatKind {
         makes: name(category, ranks),
         some_make_more: false,
         holdings: vec![HoldingsThatBeat {
@@ -42,7 +42,7 @@ fn kind(category: Category, ranks: &[Rank], holdings: &[Holding]) -> Threat {
 }
 
 /// The same, where some of the holdings make more than that.
-fn at_least(mut threat: Threat) -> Threat {
+fn at_least(mut threat: ThreatKind) -> ThreatKind {
     threat.some_make_more = true;
     threat
 }
@@ -53,7 +53,7 @@ fn like_yours(
     category: Category,
     ranks: &[Rank],
     beaten: &[(Rank, &[Rank], &[Holding])],
-) -> Threat {
+) -> ThreatKind {
     let beaten = beaten.iter().map(|(own, theirs, holdings)| {
         let first_difference = FirstDifference {
             own: *own,
@@ -64,20 +64,20 @@ fn like_yours(
             holdings: holdings.to_vec(),
         }
     });
-    Threat {
+    ThreatKind {
         makes: name(category, ranks),
         some_make_more: false,
         holdings: beaten.collect(),
     }
 }
 
-fn threats(help: &Help) -> &[Threat] {
-    let threats = made(help).threats.as_deref();
+fn threats(help: &Help) -> &[ThreatKind] {
+    let threats = made(help).threat_kinds.as_deref();
     threats.expect("a rival could still hold anything")
 }
 
 /// What help shows while A holds `own` on the board as `round` leaves it.
-fn threats_to(own: &str, board: &str, round: BettingRound) -> Vec<Threat> {
+fn threats_to(own: &str, board: &str, round: BettingRound) -> Vec<ThreatKind> {
     threats(&help_on(&a_holding(own, board), Seat::A, round)).to_vec()
 }
 
@@ -271,7 +271,7 @@ fn after_a_fold_the_kinds_are_chosen_as_on_the_river() {
         let view = folded.evening.view_at(Seat::A, moment).unwrap();
         let help = Help::of(&view);
         let folded = matches!(help.standing, Standing::Folded);
-        let Some(shown) = help.made_hand.and_then(|made| made.threats) else {
+        let Some(shown) = help.made_hand.and_then(|made| made.threat_kinds) else {
             continue;
         };
         let categories: Vec<_> = shown.iter().map(|it| it.makes.category).collect();
@@ -298,7 +298,7 @@ fn after_a_fold_the_kinds_are_chosen_as_on_the_river() {
 fn there_are_no_threats_once_no_rival_holds_concealed_cards() {
     let hand = a_calls(key_deal());
     let shown = Help::of(&view(&hand.evening, Seat::A));
-    assert_eq!(made(&shown).threats, None);
+    assert_eq!(made(&shown).threat_kinds, None);
     let before_the_flop = Help::of(&view(&everyone_folds_to_b().evening, Seat::A));
     assert_eq!(before_the_flop.made_hand, None);
 }

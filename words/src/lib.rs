@@ -8,14 +8,16 @@
 //! drawn in gold.
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
-//! owner's cards and the two sides of Help, `choices` their decision, `between_hands` the sheet,
-//! `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
-//! `talk` how a line was said and in which sentences, whom the talk waits for and why words were
-//! not said. The words that all of them build with are here.
+//! owner's cards and the two sides of Help, `could_beat` the plates of what could beat them now,
+//! `choices` their decision, `between_hands` the sheet, `dozing` whoever has to be woken, `record`
+//! the private record while it cannot be written, and `talk` how a line was said and in which
+//! sentences, whom the talk waits for and why words were not said. The words that all of them build
+//! with are here.
 
 mod arriving;
 mod between_hands;
 mod choices;
+mod could_beat;
 mod dozing;
 mod hand;
 mod happening;
@@ -38,6 +40,7 @@ pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
 };
 pub use choices::{NO_AMOUNT, NOT_SHUFFLED, all_in_for, folded, judged, not_placed, why_closed};
+pub use could_beat::{Example, Plate, Row};
 pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{

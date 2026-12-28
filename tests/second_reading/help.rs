@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use poker_unfolded::{
     Action, Against, Card, Category, Choice, Evening, Footing, Help, Holding, MadeHand, NextCard,
-    Only, Part, Reason, Seat, StagedMember, StagedTable, Standing, Submission, Threat, Unseen,
+    Only, Part, Reason, Seat, StagedMember, StagedTable, Standing, Submission, ThreatKind, Unseen,
 };
 
 use crate::chance::{Chance, every_card};
@@ -139,7 +139,10 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card], folded: bool) {
     for hand in beaten_by {
         compare_reason(&hand.reason, &[(&mine, named(&hand.holdings, &holdings))]);
     }
-    let shown = made.threats.as_ref().expect("somebody could still win");
+    let shown = made
+        .threat_kinds
+        .as_ref()
+        .expect("somebody could still win");
     compare_threats(shown, &mine, &holdings, folded || board.len() == 5);
 
     assert_eq!(made.improved_by.is_none(), board.len() == 5);
@@ -166,7 +169,7 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card], folded: bool) {
 /// the member's own made hand with a better side card. The strongest four are shown once no next
 /// card can change anything for the member, and before that the strongest and the weakest.
 fn compare_threats(
-    shown: &[Threat],
+    shown: &[ThreatKind],
     mine: &Strength,
     holdings: &[([Card; 2], Strength)],
     nothing_to_come: bool,

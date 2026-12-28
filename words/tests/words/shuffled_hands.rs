@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, BetweenHands, Choice, Evening, Event, Help, Moment, PotName, Seat, Seed, Status,
-    Submission, SubmissionBetweenHands, View,
+    Action, BetweenHands, Choice, Evening, Event, Help, Holding, Moment, PotName, Seat, Seed,
+    Status, Submission, SubmissionBetweenHands, ThreatKind, Unseen, View,
 };
 use poker_words as words;
 use staged_hand::Next;
-use words::Side;
+use words::{Plate, Row, Side};
 
 use super::support::{EVERYONE, opening, plain, view_of};
 
@@ -39,8 +39,11 @@ fn some_action(view: &View, turn: usize) -> Action {
 }
 
 /// Everything said at this moment, each with what it is.
-fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, String)> {
-    let help = Help::of(view);
+fn everything(
+    evening: &Evening,
+    (view, help): (&View, &Help),
+    over: bool,
+) -> Vec<(&'static str, String)> {
     let mut said = Vec::new();
     let next = if over { Next::HandOver } else { Next::Continue };
     if let Some(event) = view.history.last() {
@@ -48,13 +51,15 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
     }
     said.push(("situation", words::situation(view, next)));
     said.push(("pot sources", words::pot_sources(view)));
-    said.push(("hand name", words::hand_name(&help)));
-    said.push(("hand line", words::hand_line(&help)));
-    said.push(("your hand", words::your_hand(&help)));
-    for side in words::sides(&help) {
+    said.push(("hand name", words::hand_name(help)));
+    said.push(("hand line", words::hand_line(help)));
+    said.push(("your hand", words::your_hand(help)));
+    for side in words::sides(help) {
         let (what, examples) = match side {
             Side::BoardCouldGive(could_give) => ("the board could give", vec![could_give]),
-            Side::BeatsYou(examples) => ("beats you", examples),
+            Side::CouldBeat { plates, .. } => {
+                ("could beat", plates.iter().map(on_a_plate).collect())
+            }
             Side::NextCard(examples) => ("the next card", examples),
             Side::Empty | Side::HandsShown | Side::Pots => continue,
         };
@@ -75,7 +80,7 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
         }
     }
     said.extend(
-        words::compared(view, &help)
+        words::compared(view, help)
             .into_iter()
             .map(|it| ("compared", it)),
     );
@@ -101,6 +106,96 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
             .filter_map(|(what, it)| Some((what, it?))),
     );
     said
+}
+
+fn on_a_plate(plate: &Plate) -> String {
+    match plate {
+        Plate::Rival(example) => format!("{}: {}", example.name, example.reason.join(" ")),
+        Plate::Plain(said) => said.clone(),
+    }
+}
+
+/// Every plate draws the holdings that the game gives for it and no other, says "could" or "would"
+/// of them, and says so when some make more.
+fn check_plates(view: &View, help: &Help) {
+    let shown = words::sides(help).map(|side| match side {
+        Side::CouldBeat { plates, .. } => plates,
+        _ => Vec::new(),
+    });
+    let threats = help.made_hand.iter().flat_map(|made| &made.threat_kinds);
+    let threats: Vec<&ThreatKind> = threats.flatten().collect();
+    // Read across: the left and the right one of each row.
+    let read = |row: usize| shown.iter().filter_map(move |side| side.get(row));
+    let mut examples = Vec::new();
+    for plate in read(0).chain(read(1)) {
+        match plate {
+            Plate::Rival(example) => examples.push(example),
+            Plate::Plain(said) => assert!(said.ends_with('.') && !said.contains("next"), "{said}"),
+        }
+    }
+    assert_eq!(examples.len(), threats.len(), "at {:?}", view.moment);
+    for (example, threat) in examples.into_iter().zip(threats) {
+        let sorted = |mut holdings: Vec<String>| {
+            holdings.sort_unstable();
+            holdings
+        };
+        let drawn = example.picture.iter().flat_map(drawn);
+        let given = threat.holdings.iter().flat_map(|it| &it.holdings);
+        let given = given.map(|it| match *it {
+            Holding::One(one) => format!("{:?}", [one]),
+            Holding::Two(one, other) => two(one, other),
+        });
+        assert_eq!(
+            sorted(drawn.collect()),
+            sorted(given.collect()),
+            "{example:?}"
+        );
+        let (name, reason) = (&example.name, example.reason.join(" "));
+        assert_eq!(
+            name.starts_with("At least"),
+            threat.some_make_more,
+            "{example:?}"
+        );
+        assert!(reason.contains("would"), "{example:?}");
+        assert!(
+            !format!("{name} {reason}").contains("others"),
+            "{example:?}"
+        );
+        let lines = example.reason.iter().map(|line| line.chars().count());
+        assert!(
+            example.reason.len() <= 2 && lines.max() <= Some(38),
+            "{example:?}"
+        );
+    }
+}
+
+/// Two cards of a rival's, whichever is named first.
+fn two(one: Unseen, other: Unseen) -> String {
+    let mut two = [format!("{one:?}"), format!("{other:?}")];
+    two.sort_unstable();
+    two.join(" and ")
+}
+
+/// Each holding that a row stands for.
+fn drawn(row: &Row) -> Vec<String> {
+    match row {
+        Row::Holdings(holdings) => {
+            let named = holdings.iter().map(|it| match *it {
+                Holding::One(one) => format!("{:?}", [one]),
+                Holding::Two(one, other) => two(one, other),
+            });
+            named.collect()
+        }
+        Row::AnyTwo(cards) => {
+            let pairs = cards.iter().enumerate();
+            let pairs = pairs.flat_map(|(place, one)| {
+                let below = cards[place + 1..].iter();
+                below.map(|other| two(*one, *other))
+            });
+            pairs.collect()
+        }
+        Row::Beside(card, lines) => lines.concat().iter().map(|it| two(*card, *it)).collect(),
+    }
 }
 
 /// The seats that a sentence names. "You" and "you" are the owner.
@@ -209,12 +304,14 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                 let moment = Moment { position, ..last };
                 let view = evening.view_at(Seat::A, moment).expect("A stays");
                 let over = position == last.position;
-                for (what, said) in everything(&evening, &view, over) {
+                let help = Help::of(&view);
+                for (what, said) in everything(&evening, (&view, &help), over) {
                     check(&view, what, &said);
                     *seen.entry(what).or_default() += 1;
                 }
                 check_who(&view);
                 check_winners(&view);
+                check_plates(&view, &help);
             }
             let settlement = view_of(&evening).settlement.expect("the hand is over");
             for pot in &settlement.pots {
@@ -248,7 +345,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                     break;
                 }
                 let view = view_of(&evening);
-                for (what, said) in everything(&evening, &view, true) {
+                for (what, said) in everything(&evening, (&view, &Help::of(&view)), true) {
                     check(&view, what, &said);
                 }
                 check_who(&view);
@@ -271,7 +368,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "awarded",
         "came back",
         "compared",
-        "beats you",
+        "could beat",
         "the board could give",
         "the next card",
         "folded",

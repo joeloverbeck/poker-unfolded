@@ -229,7 +229,7 @@ fn but_for_a_next_card(help: &Help) -> Option<MadeHand> {
     let mut made = help.made_hand.clone();
     if let Some(made) = &mut made {
         made.next_cards = None;
-        made.threats = None;
+        made.threat_kinds = None;
     }
     made
 }

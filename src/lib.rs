@@ -47,7 +47,7 @@ pub use evening::Evening;
 pub use help::{
     Against, Ahead, Change, Compared, FirstDifference, Footing, Help, Holding, HoldingsThatBeat,
     Improvement, MadeHand, MatchingRank, NextCard, NextCards, Only, OrderOfHands, Part,
-    PlaceOnBoard, PrivateCard, PrivateCards, Reason, RivalHand, ShownRival, Standing, Threat,
+    PlaceOnBoard, PrivateCard, PrivateCards, Reason, RivalHand, ShownRival, Standing, ThreatKind,
     Unseen,
 };
 pub use pots::{Pot, PotName, Return};

@@ -15,7 +15,7 @@ const ON_THE_RIVER: usize = 4;
 /// A kind is one category of the order of hands. The member's own made hand with a better side card
 /// is a kind apart from any other in its category.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Threat {
+pub struct ThreatKind {
     /// What the holdings make. It has no ranks where they make several made hands of the category.
     pub makes: HandName,
     /// Some of the holdings make another, stronger made hand than that.
@@ -44,7 +44,7 @@ struct Kind {
 
 /// The kinds that help shows, the strongest first: the strongest and the one just above the member's
 /// hand while a next card can still change something for them, and otherwise the strongest few.
-pub(super) fn shown(best_five: &BestFive, rivals: &Rivals, next_card: bool) -> Vec<Threat> {
+pub(super) fn shown(best_five: &BestFive, rivals: &Rivals, next_card: bool) -> Vec<ThreatKind> {
     let mut kinds = kinds(best_five, rivals);
     if next_card && kinds.len() > 2 {
         kinds.drain(1..kinds.len() - 1);
@@ -102,7 +102,7 @@ impl Kind {
         }
     }
 
-    fn told(mut self, own_name: &HandName) -> Threat {
+    fn told(mut self, own_name: &HandName) -> ThreatKind {
         let names: Vec<HandName> = self.makes.iter().map(BestFive::name).collect();
         let mut of_the_category = names.iter().filter(|it| it.category == self.category);
         let makes = match of_the_category.next() {
@@ -120,7 +120,7 @@ impl Kind {
         let some_make_more = !names.iter().all(is_it);
         self.holdings
             .sort_by_key(|it| Reverse(it.first_difference.as_ref().map(|it| it.own)));
-        Threat {
+        ThreatKind {
             makes,
             some_make_more,
             holdings: self.holdings,
