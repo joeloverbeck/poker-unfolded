@@ -256,13 +256,13 @@ pub fn sides(help: &Help) -> [Side; 2] {
     match (&help.private_cards, &help.made_hand) {
         (None, _) => [Side::Empty, Side::Empty],
         (Some(own), None) => [Side::Empty, Side::BoardCouldGive(from_the_board(own))],
-        (Some(_), Some(made)) => could_beat_you(made, help.standing == Standing::Folded),
+        (Some(_), Some(made)) => now_and_next(made, help.standing == Standing::Folded),
     }
 }
 
 /// What could beat the owner now, and beside it what the next card could do while there is one that
 /// can change something for them.
-fn could_beat_you(made: &MadeHand, folded: bool) -> [Side; 2] {
+fn now_and_next(made: &MadeHand, folded: bool) -> [Side; 2] {
     let Some(threats) = &made.threat_kinds else {
         return [Side::Empty, Side::Empty];
     };

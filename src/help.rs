@@ -26,7 +26,7 @@ pub use threats::{HoldingsThatBeat, ThreatKind};
 /// [`Help::of`] works it out from that member's [`View`] and is given nothing else, so two
 /// moments that look alike to the member get the same help, whatever the concealed cards are.
 ///
-/// Everything here is a fact, apart from the two lists of possibilities in [`MadeHand`]. They
+/// Everything here is a fact, apart from the lists of possibilities in [`MadeHand`]. They
 /// are grouped by the made hand they lead to, and never counted, weighed or turned into advice.
 ///
 /// These facts are the interface. Printing them gives plain text whose wording is provisional

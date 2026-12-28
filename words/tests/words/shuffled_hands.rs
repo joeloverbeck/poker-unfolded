@@ -162,8 +162,10 @@ fn check_plates(view: &View, help: &Help) {
             "{example:?}"
         );
         let lines = example.reason.iter().map(|line| line.chars().count());
+        // Two lines of these many letters go across a plate in the window.
+        let longest = 38;
         assert!(
-            example.reason.len() <= 2 && lines.max() <= Some(38),
+            example.reason.len() <= 2 && lines.max() <= Some(longest),
             "{example:?}"
         );
     }
@@ -179,13 +181,8 @@ fn two(one: Unseen, other: Unseen) -> String {
 /// Each holding that a row stands for.
 fn drawn(row: &Row) -> Vec<String> {
     match row {
-        Row::Holdings(holdings) => {
-            let named = holdings.iter().map(|it| match *it {
-                Holding::One(one) => format!("{:?}", [one]),
-                Holding::Two(one, other) => two(one, other),
-            });
-            named.collect()
-        }
+        Row::Ones(cards) => cards.iter().map(|one| format!("{:?}", [one])).collect(),
+        Row::Pairs(pairs) => pairs.iter().map(|[one, other]| two(*one, *other)).collect(),
         Row::AnyTwo(cards) => {
             let pairs = cards.iter().enumerate();
             let pairs = pairs.flat_map(|(place, one)| {

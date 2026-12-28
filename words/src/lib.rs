@@ -40,7 +40,7 @@ pub use between_hands::{
     before_the_end, change, deal_waits, how_you_leave, starts_once, unfinished,
 };
 pub use choices::{NO_AMOUNT, NOT_SHUFFLED, all_in_for, folded, judged, not_placed, why_closed};
-pub use could_beat::{Example, Plate, Row};
+pub use could_beat::{Example, PAIRS_AS_CARDS, Plate, Row};
 pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{

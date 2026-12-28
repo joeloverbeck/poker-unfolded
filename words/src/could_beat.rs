@@ -31,23 +31,15 @@ pub struct Example {
 /// Holdings that are drawn in one way.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
-    /// Each holding by itself, one beside another.
-    Holdings(Vec<Holding>),
+    /// Cards that each do it alone, whatever the other one is.
+    Ones(Vec<Unseen>),
+    /// Pairs of cards, one beside another.
+    Pairs(Vec<[Unseen; 2]>),
     /// Any two of these cards.
     AnyTwo(Vec<Unseen>),
     /// The first card with any one of the others. They stand in lines, one for each card of the
     /// owner's that those beat.
     Beside(Unseen, Vec<Vec<Unseen>>),
-}
-
-impl Row {
-    /// How many lines of cards it has.
-    fn lines(&self) -> usize {
-        match self {
-            Row::Holdings(_) | Row::AnyTwo(_) => 1,
-            Row::Beside(_, lines) => lines.len(),
-        }
-    }
 }
 
 impl Example {
@@ -70,8 +62,8 @@ pub(super) fn across(made: &MadeHand, threats: &[ThreatKind], whom: &str) -> [Ve
         }
     };
     let no_other = match threats {
-        [] => "No hand on this board is stronger than yours.".to_owned(),
-        _ => format!("No other kind of hand would beat {whom} now."),
+        [] => "Your hand is as good as any that a rival could hold.".to_owned(),
+        _ => format!("Nothing else that a rival could hold would beat {whom} now."),
     };
     [
         or_plain([plate(0), plate(2)], nothing(whom)),
@@ -92,13 +84,16 @@ fn nothing(whom: &str) -> String {
 }
 
 fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
-    let picture = picture(threat);
+    let (picture, lines) = picture(threat);
     let is_yours = threat
         .holdings
         .iter()
         .any(|it| it.first_difference.is_some());
     let (name, reason) = if is_yours {
-        (like_yours(made, threat), side_cards(threat, &picture))
+        (
+            like_yours(made, threat),
+            side_cards(threat, &picture, &lines),
+        )
     } else {
         let reason = reason(made, threat, &picture);
         (name(threat), reason.into())
@@ -112,24 +107,32 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
 
 // ---- The picture ----
 
-/// The holdings as rows, with those that beat one card of the owner's in a line of their own. A card
-/// that stays the same is drawn once.
-fn picture(threat: &ThreatKind) -> Vec<Row> {
+/// The holdings as rows, with those that beat one card of the owner's apart from the others, and how
+/// many lines those take. That is one, unless some need no second card and others do. A card that
+/// stays the same is drawn once.
+fn picture(threat: &ThreatKind) -> (Vec<Row>, Vec<usize>) {
     let all = threat.holdings.iter().flat_map(|it| &it.holdings);
     let pairs: Vec<[Unseen; 2]> = all.filter_map(of_two).collect();
     let shared = (threat.holdings.len() > 1 && pairs.len() > 1).then(|| most_shared(&pairs).0);
     let mut picture: Vec<Row> = Vec::new();
+    let mut lines_of_each = Vec::new();
     for holdings in threat.holdings.iter().map(|it| &it.holdings) {
         let beside = shared.and_then(|card| Some((card, all_beside(card, holdings)?)));
+        let mut takes = 1;
         match (beside, picture.last_mut()) {
             (Some((card, line)), Some(Row::Beside(above, lines))) if *above == card => {
                 lines.push(line);
             }
             (Some((card, line)), _) => picture.push(Row::Beside(card, vec![line])),
-            (None, _) => picture.extend(rows(holdings)),
+            (None, _) => {
+                let rows = rows(holdings);
+                takes = rows.len();
+                picture.extend(rows);
+            }
         }
+        lines_of_each.push(takes);
     }
-    picture
+    (picture, lines_of_each)
 }
 
 /// The cards that stand beside this one, if it is in each of the holdings.
@@ -150,8 +153,8 @@ fn of_two(holding: &Holding) -> Option<[Unseen; 2]> {
     }
 }
 
-/// The most pairs that are drawn as cards.
-const PAIRS_AS_CARDS: usize = 3;
+/// The most pairs that are drawn as cards. More of them are tiles.
+pub const PAIRS_AS_CARDS: usize = 3;
 
 /// The fewest rows that show each of the holdings and nothing else: cards that do it alone, any two
 /// of several, a card with any one of several, and then the pairs.
@@ -159,8 +162,8 @@ fn rows(holdings: &[Holding]) -> Vec<Row> {
     let (mut alone, mut pairs, mut mixed) = (Vec::new(), Vec::new(), Vec::new());
     for holding in holdings {
         match *holding {
-            Holding::One(_) => alone.push(*holding),
-            Holding::Two(one, other) if one == other => pairs.push(*holding),
+            Holding::One(one) => alone.push(one),
+            Holding::Two(one, other) if one == other => pairs.push([one, other]),
             Holding::Two(one, other) => mixed.push([one, other]),
         }
     }
@@ -177,16 +180,16 @@ fn rows(holdings: &[Holding]) -> Vec<Row> {
             mixed.retain(|[one, other]| !(two.contains(one) && two.contains(other)));
             any.push(Row::AnyTwo(two));
         } else {
-            let left = mixed.drain(..);
-            pairs.extend(left.map(|[one, other]| Holding::Two(one, other)));
+            pairs.append(&mut mixed);
         }
     }
-    let each = [alone, pairs].into_iter().filter(|it| !it.is_empty());
-    each.map(Row::Holdings).chain(any).collect()
+    let alone = (!alone.is_empty()).then_some(Row::Ones(alone));
+    let pairs = (!pairs.is_empty()).then_some(Row::Pairs(pairs));
+    alone.into_iter().chain(pairs).chain(any).collect()
 }
 
 /// Whether what is left can be drawn as cards, beside the pairs there are.
-fn few(mixed: &[[Unseen; 2]], pairs: &[Holding]) -> bool {
+fn few(mixed: &[[Unseen; 2]], pairs: &[[Unseen; 2]]) -> bool {
     mixed.len() + pairs.len() <= PAIRS_AS_CARDS
 }
 
@@ -254,18 +257,14 @@ fn like_yours(made: &MadeHand, threat: &ThreatKind) -> String {
 
 // ---- The reason ----
 
-/// Which of a rival's cards beats which of the owner's, where both have the same made hand.
-fn side_cards(threat: &ThreatKind, picture: &[Row]) -> Vec<String> {
+/// Which of a rival's cards beats which of the owner's, where both have the same made hand. Those
+/// that beat one card of the owner's take so many lines of the picture.
+fn side_cards(threat: &ThreatKind, picture: &[Row], lines: &[usize]) -> Vec<String> {
     let beaten = threat
         .holdings
         .iter()
         .filter_map(|it| it.first_difference.as_ref());
     let beaten: Vec<&FirstDifference> = beaten.collect();
-    debug_assert_eq!(
-        picture.iter().map(Row::lines).sum::<usize>(),
-        beaten.len(),
-        "a line for each card of the owner's: {picture:?}"
-    );
     let named = |ranks: &[Rank]| {
         let ranks: Vec<String> = ranks.iter().map(|it| singular(*it).to_owned()).collect();
         a(&any_of(&ranks))
@@ -278,8 +277,9 @@ fn side_cards(threat: &ThreatKind, picture: &[Row]) -> Vec<String> {
         [only] => {
             let theirs = match (&only.theirs[..], picture) {
                 (few, _) if few.len() <= 3 => named(few),
-                (_, [Row::Holdings(_)]) => "any one of these".to_owned(),
-                _ => "any one beside it".to_owned(),
+                (_, [Row::Ones(_)]) => "any one of these".to_owned(),
+                (_, [Row::Beside(..)]) => "any one beside it".to_owned(),
+                _ => "any of these".to_owned(),
             };
             vec![format!("{theirs} would beat"), format!("your {}", yours[0])]
         }
@@ -287,14 +287,19 @@ fn side_cards(threat: &ThreatKind, picture: &[Row]) -> Vec<String> {
             format!("{} would beat your {},", named(&one.theirs), yours[0]),
             format!("{} would beat your {}", named(&other.theirs), yours[1]),
         ],
-        [_, _] => vec![
+        [_, _] if lines == [1, 1] => vec![
             format!("the top row would beat your {},", yours[0]),
             format!("the bottom row your {}", yours[1]),
         ],
-        _ => vec![
-            "from the top, the rows would beat".to_owned(),
-            format!("your {}", all_of(&yours)),
-        ],
+        _ => {
+            // A card that two lines beat is named for each.
+            let each = yours.iter().zip(lines);
+            let each = each.flat_map(|(yours, takes)| vec![yours.clone(); *takes]);
+            vec![
+                "from the top, the rows would beat".to_owned(),
+                format!("your {}", all_of(&each.collect::<Vec<_>>())),
+            ]
+        }
     }
 }
 
@@ -365,7 +370,7 @@ fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] 
         (Category::Straight, [Holding::Two(Unseen::Rank(one), Unseen::Rank(other))])
             if ranks.len() == 1 =>
         {
-            let in_a_row = in_a_row(ranks[0]);
+            let in_a_row = threat.makes.in_a_row().into_iter();
             let on_the_board = in_a_row.filter(|rank| rank != one && rank != other);
             let on_the_board: Vec<String> =
                 on_the_board.map(|rank| singular(rank).to_owned()).collect();
@@ -410,7 +415,6 @@ fn is_two_ranks(holding: &Holding) -> bool {
 
 /// The holdings as the subject of a sentence: "a queen and a ten", "any two of these".
 fn they(holdings: &[Holding], picture: &[Row]) -> String {
-    let is_pair = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     match (holdings, picture) {
         ([Holding::One(Unseen::Suit(of))], _) => format!("any {}", one_of_suit(*of)),
         ([Holding::Two(Unseen::Suit(of), Unseen::Suit(_))], _) => format!("two {}", suit(*of)),
@@ -418,20 +422,10 @@ fn they(holdings: &[Holding], picture: &[Row]) -> String {
             holding(&holdings[0])
         }
         ([_], _) => "these two".to_owned(),
-        (_, [Row::Holdings(all)]) if all.iter().all(is_pair) => "any of these pairs".to_owned(),
+        (_, [Row::Pairs(all)]) if all.iter().all(|[one, other]| one == other) => {
+            "any of these pairs".to_owned()
+        }
         (_, [Row::AnyTwo(_)]) => "any two of these".to_owned(),
         _ => "any of these".to_owned(),
     }
-}
-
-/// The ranks that a straight with this one on top is made of, the highest first.
-fn in_a_row(top: Rank) -> impl Iterator<Item = Rank> {
-    use Rank::*;
-    // The ace stands below a two as well.
-    let down = [
-        Ace, King, Queen, Jack, Ten, Nine, Eight, Seven, Six, Five, Four, Three, Two, Ace,
-    ];
-    down.into_iter()
-        .skip_while(move |rank| *rank != top)
-        .take(5)
 }

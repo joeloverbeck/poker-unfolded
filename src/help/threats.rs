@@ -7,7 +7,7 @@ use crate::best_five::{BestFive, Category, HandName};
 use super::possibilities::{FirstDifference, Holding, Reason, Rivals};
 
 /// The most kinds that help shows once no next card can change anything for the member.
-const ON_THE_RIVER: usize = 4;
+const MOST: usize = 4;
 
 /// One kind of hand that beats the member's best five now, with every holding that gives a rival
 /// one.
@@ -49,7 +49,7 @@ pub(super) fn shown(best_five: &BestFive, rivals: &Rivals, next_card: bool) -> V
     if next_card && kinds.len() > 2 {
         kinds.drain(1..kinds.len() - 1);
     }
-    kinds.truncate(ON_THE_RIVER);
+    kinds.truncate(MOST);
     let own_name = best_five.name();
     kinds.into_iter().map(|it| it.told(&own_name)).collect()
 }

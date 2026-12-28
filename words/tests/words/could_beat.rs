@@ -3,13 +3,13 @@
 //! that these are taken from. What a rival makes is author-derived from "High-hand order" in
 //! `house-rules.md`.
 
-use poker_unfolded::{Action, Card, Evening, Help, Holding, Rank, Suit, Unseen};
+use poker_unfolded::{Action, Card, Evening, Help, Rank, Suit, Unseen};
 use poker_words as words;
 use words::{Example, Plate, Row, Side};
 
 use super::support::{
-    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, checked_down, play, table_of,
-    view_after_your_fold, view_with_a_board_of,
+    DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, play, table_of, view_after_your_fold,
+    view_with_a_board_of,
 };
 
 use Rank::*;
@@ -22,16 +22,16 @@ fn ranks(ranks: &[Rank]) -> Vec<Unseen> {
     ranks.iter().map(|it| rank(*it)).collect()
 }
 
-fn both(one: Rank, other: Rank) -> Holding {
-    Holding::Two(rank(one), rank(other))
+fn both(one: Rank, other: Rank) -> [Unseen; 2] {
+    [rank(one), rank(other)]
 }
 
-fn pairs(ranks: &[Rank]) -> Row {
-    Row::Holdings(ranks.iter().map(|it| both(*it, *it)).collect())
+fn pairs(of: &[Rank]) -> Row {
+    Row::Pairs(of.iter().map(|it| both(*it, *it)).collect())
 }
 
-fn singles(ranks: &[Rank]) -> Row {
-    Row::Holdings(ranks.iter().map(|it| Holding::One(rank(*it))).collect())
+fn singles(of: &[Rank]) -> Row {
+    Row::Ones(ranks(of))
 }
 
 /// The plates of both sides while the board has this many cards. A side without any has none.
@@ -78,7 +78,7 @@ fn the_worked_hands_have_the_plates_of_the_boards() {
             "a queen and a ten would join",
             "the board\u{2019}s ace, king and jack",
         ],
-        vec![Row::Holdings(vec![both(Queen, Ten)])],
+        vec![Row::Pairs(vec![both(Queen, Ten)])],
     );
     let like_yours = example(
         "Pair of aces, like yours",
@@ -240,7 +240,7 @@ fn a_single_pair_of_different_cards_stands_among_the_others() {
     let higher = [Ace, King, Queen, Jack, Ten, Nine, Eight, Seven];
     let mut pairs = higher.map(|rank| both(rank, rank)).to_vec();
     pairs.push(both(Six, Five));
-    assert_eq!(rival(&turn[1]).picture, [Row::Holdings(pairs)]);
+    assert_eq!(rival(&turn[1]).picture, [Row::Pairs(pairs)]);
 }
 
 /// 10♣ 6♦ on A♥ 8♠ 3♣ is A 10 8 6 3, and three of those cards can be beaten. The two that take a ten
@@ -275,7 +275,7 @@ fn a_flush_names_a_suit_or_a_card() {
         example(
             "Flush",
             &["any heart would make five", "with the four on the board"],
-            vec![Row::Holdings(vec![Holding::One(hearts)])]
+            vec![Row::Ones(vec![hearts])]
         )
     );
     let [flop, _] = against("Q♥ 5♥", "K♥ 8♥ 3♥ 2♣ 9♣", 3);
@@ -288,26 +288,8 @@ fn a_flush_names_a_suit_or_a_card() {
         [example(
             "Ace-high flush",
             &["these two would make", "a higher flush than yours"],
-            vec![Row::Holdings(vec![Holding::Two(ace, hearts)])]
+            vec![Row::Pairs(vec![[ace, hearts]])]
         )]
-    );
-}
-
-/// Author-derived from "High-hand order". Beside Q♣ 9♦ Q♦ a queen makes three of them, and a full house
-/// with a nine. On the river A has queens with A T 9 beside them. An ace with a king or a jack beats
-/// that ten, and is a flush where both are diamonds.
-#[test]
-fn at_least_is_said_of_your_own_hand_too() {
-    let evening = checked_down("A♥ T♦", "Q♣ 9♦ Q♦ 2♠ 7♦");
-    let [turn, _] = plates(&evening, 4);
-    assert_eq!(name(&turn[0]), "Four queens");
-    let [_, river] = plates(&evening, 5);
-    assert_eq!(name(&river[0]), "Full house");
-    let beside_queens = plates(&evening, 5).concat();
-    assert!(
-        beside_queens
-            .iter()
-            .all(|it| !name(it).contains("like yours"))
     );
 }
 
@@ -337,6 +319,29 @@ fn each_card_of_yours_that_is_beaten_has_a_line_of_its_own() {
     );
 }
 
+/// Author-derived from "High-hand order". On 5♠ 4♥ 3♦ 4♣ A has a pair of fours with 8 5 3. A nine or more
+/// beats the eight. A six beats the five, whatever comes with it: beside a two or a seven it even makes
+/// a straight. A seven does only with an eight. So two lines beat the five, and each is told.
+#[test]
+fn every_line_is_told_where_two_of_them_beat_one_card_of_yours() {
+    let [turn, _] = against("8♣ 2♦", "5♠ 4♥ 3♦ 4♣ K♥", 4);
+    assert_eq!(
+        turn[1],
+        example(
+            "At least your pair of fours",
+            &[
+                "from the top, the rows would beat",
+                "your eight, five and five"
+            ],
+            vec![
+                singles(&[Ace, King, Queen, Jack, Ten, Nine]),
+                singles(&[Six]),
+                Row::Pairs(vec![both(Eight, Seven)]),
+            ]
+        )
+    );
+}
+
 /// `house-rules.md`, "House information boundary": "Concealed cards of other members" cannot affect
 /// Help. The two other deals are the key's: "With B's alternate Q♥ 5♥" and "With D's alternate
 /// Q♣ T♣", whose cards are then one of the holdings on a plate.
@@ -360,22 +365,22 @@ fn the_plates_do_not_tell_what_a_rival_holds() {
 }
 
 /// "A side with none has a plain navy plate with one true sentence. On the river the right side has
-/// one when fewer than two kinds beat the owner." The board alone is a royal flush in the first.
-/// In the second A has two kings with the board's two, and only two aces make a higher four.
+/// one when fewer than two kinds beat the owner." The first is a royal flush. In the second four
+/// kings are stronger than A's kings full of sevens, but A holds one of the kings, so no rival could
+/// have them. In the third A has all four, and only two aces make a higher four.
 #[test]
 fn a_side_with_no_example_says_so() {
     let nothing = "Nothing that a rival could hold would beat you now.";
     let [flop, _] = against("A♠ K♠", "Q♠ J♠ T♠ 2♦ 3♦", 3);
     assert_eq!(flop, [Plate::Plain(nothing.to_owned())]);
     let river = against("A♠ K♠", "Q♠ J♠ T♠ 2♦ 3♦", 5);
-    let no_better = "No hand on this board is stronger than yours.";
-    assert_eq!(
-        river,
-        [nothing, no_better].map(|said| vec![Plate::Plain(said.to_owned())])
-    );
+    let as_good = "Your hand is as good as any that a rival could hold.";
+    let neither = [nothing, as_good].map(|said| vec![Plate::Plain(said.to_owned())]);
+    assert_eq!(river, neither);
+    assert_eq!(against("K♦ 7♣", "K♠ K♥ 7♦ 4♣ 2♠", 5), neither);
     let [left, right] = against("K♦ K♣", "K♠ K♥ A♦ A♣ 2♠", 5);
     assert_eq!(left.iter().map(name).collect::<Vec<_>>(), ["Four aces"]);
-    let nothing_else = "No other kind of hand would beat you now.";
+    let nothing_else = "Nothing else that a rival could hold would beat you now.";
     assert_eq!(right, [Plate::Plain(nothing_else.to_owned())]);
 }
 

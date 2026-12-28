@@ -1,5 +1,5 @@
-//! What the layout has put where: words that cannot be read, cards edged in gold, and columns that
-//! scroll.
+//! What the layout has put where: words that cannot be read, cards edged in gold, columns that scroll,
+//! and the plates on the sides of Help.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use super::Played;
 use crate::art::{Art, GOLD};
 use crate::named::{Control, Covers};
 use crate::paint::{self, STILL};
-use crate::plates::{ON_A_PLATE, PLAIN_PLATE, RIVALS_HAND};
+use crate::plates::{CARD, LARGE_TILE, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -47,10 +47,20 @@ pub struct LaidPlate {
     pub area: Rect,
     /// Whether it has a sentence in place of a rival's hand.
     pub is_plain: bool,
-    /// Its cards and tiles in the order in which they were drawn, and what each has on it.
-    pub cards: Vec<(Rect, String)>,
+    /// Its cards and tiles in the order in which they were drawn.
+    pub cards: Vec<LaidCard>,
     /// Everything else that it says, from its top down.
     pub words: Vec<String>,
+}
+
+/// A card or a tile on a plate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LaidCard {
+    /// Which of the four forms it has, by the name of its control.
+    pub form: &'static str,
+    pub area: Rect,
+    /// The rank or the word on it.
+    pub mark: String,
 }
 
 /// Words on show, and what they lie in or on.
@@ -235,7 +245,8 @@ impl Played {
         let mut controls = world.query::<(Entity, &Control, &ComputedNode, &UiGlobalTransform)>();
         let controls = controls.iter(world);
         let laid = controls.map(|(it, control, node, place)| (it, control.0, area(node, place)));
-        let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, _)| *name == ON_A_PLATE);
+        let (cards, others): (Vec<_>, Vec<_>) =
+            laid.partition(|(_, name, _)| [CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name));
         let parents: Vec<(Entity, Entity)> = {
             let mut parents = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
             parents.iter(world).map(|(text, on)| (text, on.0)).collect()
@@ -259,8 +270,11 @@ impl Played {
                     None => laid.words.push(words),
                 }
             }
-            let marks = marks.into_iter();
-            laid.cards = marks.map(|(card, mark)| (cards[card].2, mark)).collect();
+            let on_it = marks.into_iter().map(|(card, mark)| {
+                let (_, form, area) = cards[card];
+                LaidCard { form, area, mark }
+            });
+            laid.cards = on_it.collect();
             plates.push(laid);
         }
         let place = |plate: &LaidPlate| plate.area.min.x * 10.0 + plate.area.min.y;

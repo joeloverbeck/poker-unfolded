@@ -3,11 +3,11 @@
 
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::StagedMember;
-use poker_words::{self as say, Side};
+use poker_words::{self as say, Plate, Side};
 
 use super::*;
 use crate::answers::calls;
-use crate::played::LaidPlate;
+use crate::played::{LaidCard, LaidPlate};
 use crate::scrolling::{InHelp, LongText};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
@@ -119,41 +119,53 @@ impl Played {
         }
     }
 
-    /// Fails unless each plate lies on its side with everything that stands on it, and its cards and
-    /// tiles are at least two thirds as large as on a plate with room. Gives the smallest part of
-    /// their size that any of them has.
+    /// Fails unless each plate lies on its side with everything that stands on it. "Cards and tiles get
+    /// smaller together, to two thirds at the least", so all on a side have one part of their full
+    /// size.
     #[track_caller]
-    fn plates_hold_everything(&mut self) -> f32 {
+    fn plates_hold_everything(&mut self) {
         let holds = |outer: Rect, inner: Rect| {
             let outer = outer.inflate(0.5);
             outer.contains(inner.min) && outer.contains(inner.max)
         };
         let plates = self.plates();
-        let mut smallest = 1.0_f32;
+        // The least and the most that a card can have been scaled by. Its edges lie on whole pixels, so
+        // its width can be off by one.
+        let mut scales: Vec<(usize, [f32; 2])> = Vec::new();
         for (place, plate) in plates.iter().enumerate() {
-            let side = SIDES.into_iter().find(|side| holds(*side, plate.area));
-            assert!(side.is_some(), "{plate:#?} is on neither side");
+            let side = SIDES.iter().position(|side| holds(*side, plate.area));
+            let side = side.unwrap_or_else(|| panic!("{plate:#?} is on neither side"));
             let above = plates[..place]
                 .iter()
                 .find(|it| !it.area.intersect(plate.area).is_empty());
             assert!(above.is_none(), "{plate:#?} lies on {above:#?}");
-            for (card, mark) in &plate.cards {
-                assert!(
-                    holds(plate.area.inflate(-4.0), *card),
-                    "{mark:?} leaves {plate:#?}"
-                );
-                let full = if card.height() > 1.2 * card.width() {
-                    98.0
-                } else {
-                    65.0
-                };
-                smallest = smallest.min(card.width() / full);
+            for card in &plate.cards {
+                let on_it = holds(plate.area.inflate(-4.0), card.area);
+                assert!(on_it, "{card:?} leaves {plate:#?}");
+                let scale = [-1.0, 1.0].map(|off| (card.area.width() + off) / full_width(card));
+                scales.push((side, scale));
             }
         }
         let said: Vec<_> = plates.iter().map(|plate| &plate.words).collect();
-        assert!(smallest > 0.666, "{smallest}: {said:?}");
+        for side in 0..SIDES.len() {
+            let on_it = scales.iter().filter(|it| it.0 == side).map(|it| it.1);
+            let [least, most] = on_it.fold([2.0_f32 / 3.0, 1.0_f32], |[least, most], scale| {
+                [least.max(scale[0]), most.min(scale[1])]
+            });
+            assert!(least <= most, "no one scale: {scales:?}, {said:?}");
+        }
         assert_eq!(self.unreadable(), NOTHING_WRONG, "{said:?}");
-        smallest
+    }
+}
+
+/// How wide a card or a tile of this form is on a plate with room, in a still of the table.
+fn full_width(card: &LaidCard) -> f32 {
+    match card.form {
+        "card on a plate" => 98.0,
+        "tile on a plate" => 65.0,
+        "large tile on a plate" => 78.0,
+        "tile of a pair on a plate" => 70.0,
+        other => panic!("{other}"),
     }
 }
 
@@ -188,25 +200,25 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     let [three, aces] = &hand.plates()[..] else {
         panic!("two plates: {:#?}", hand.plates());
     };
-    let marks = |plate: &LaidPlate| plate.cards.iter().map(|(_, mark)| mark.clone()).collect();
+    let marks = |plate: &LaidPlate| plate.cards.iter().map(|it| it.mark.clone()).collect();
     let (on_three, on_aces): (Vec<String>, Vec<String>) = (marks(three), marks(aces));
     assert_eq!(on_three, ["A", "A", "J", "J", "6", "6"]);
     assert_eq!(on_aces, ["A", "K", "Q", "10"]);
-    let said = [
-        "a rival",
-        "Three of a kind",
-        "two aces, two jacks or two sixes",
-        "would match one on the board",
-    ];
-    assert_eq!(three.words, said);
-    assert_eq!(aces.words[..2], ["a rival", "Pair of aces, like yours"]);
     assert!(three.area.max.y < aces.area.min.y, "the stronger is on top");
     assert_eq!(three.area.height(), aces.area.height());
 
-    let [_, Side::NextCard(next)] = say::sides(hand.table().help()) else {
-        panic!("no next card");
+    let sides = say::sides(hand.table().help());
+    let [Side::CouldBeat { plates, .. }, Side::NextCard(next)] = &sides else {
+        panic!("{sides:?}");
     };
-    assert_eq!(hand.told()[1..], [next]);
+    for (plate, said) in hand.plates().iter().zip(plates) {
+        let Plate::Rival(example) = said else {
+            panic!("{said:?}");
+        };
+        assert_eq!(plate.words[..2], ["a rival", &example.name]);
+        assert_eq!(plate.words[2..], example.reason);
+    }
+    assert_eq!(hand.told()[1..], *std::slice::from_ref(next));
     hand.plates_hold_everything();
 }
 
@@ -266,8 +278,9 @@ fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
         let mut plates = hand.plates().into_iter();
         let plate = plates.find(|plate| plate.words[1] == name);
         let on_it = plate.expect("the plate").cards.into_iter();
-        let is_card = |area: Rect| area.height() > 1.2 * area.width();
-        on_it.map(|(area, mark)| (mark, is_card(area))).collect()
+        on_it
+            .map(|it| (it.mark, it.form == "card on a plate"))
+            .collect()
     };
     let there = |mark: &str, is_card| (mark.to_owned(), is_card);
     let straight = looks("5♦ 6♠", "4♣ 3♦ 6♥ 5♥ J♠", 4, "Straight");
@@ -277,10 +290,13 @@ fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
 }
 
 /// "Nothing leaves its plate", on the hands with the most lines, the most pairs, the longest line of
-/// tiles and the longest names that 6,000 random deals had.
+/// tiles and the longest names that 6,000 random deals had. In the first a line is too wide for its plate,
+/// and in the second two lines beat one card.
 #[test]
 fn the_fullest_plates_hold_everything() {
     let hands = [
+        ("5♣ 3♠", "2♥ 6♦ 5♥ K♠ J♣"),
+        ("8♣ 2♦", "5♠ 4♥ 3♦ 4♣ J♠"),
         ("2♦ 3♦", "5♦ 3♠ 5♣ 9♥ K♣"),
         ("2♣ 7♣", "5♥ 7♦ 7♥ K♠ J♦"),
         ("A♠ 3♠", "7♣ T♠ Q♦ 2♥ 5♥"),

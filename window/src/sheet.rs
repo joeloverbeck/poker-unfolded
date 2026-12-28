@@ -32,7 +32,7 @@ pub fn help_button(parent: &mut Parent) {
 
 /// The sheet, in the arrangement of alternative T of `art/rounds/03-help`: your hand across its
 /// head, and below it the order of hands between what could beat you and what the next card could
-/// do. The veil behind it takes every press, so nothing on the table can be pressed through it.
+/// do. Once no next card can change anything, what could beat you is on both sides. The veil behind it takes every press, so nothing on the table can be pressed through it.
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
     parent

@@ -1,6 +1,7 @@
 //! What the window says, tried on hands and tables that the staged deal does not have as well as
 //! on the staged one. These tests look for the facts in a sentence, and for the whole of it only
-//! when it is one short fact.
+//! when it is one short fact. A plate of what could beat the owner is so short that `could_beat`
+//! compares the whole of it.
 //!
 //! Every expected fact cites the answer key, `docs/rules/worked-answers.md`, or is labelled
 //! "author-derived" with the rule of `docs/rules/house-rules.md` it follows from.
