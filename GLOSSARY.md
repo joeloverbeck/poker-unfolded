@@ -193,12 +193,16 @@ Everything one **member** may know at a given **moment**: the public facts and t
 _Avoid_: Observation, perspective
 
 **Help**:
-The human **member**’s private, factual account of their cards, choices and costs, worked out from their **view** alone.
+The human **member**’s private, factual account of their cards, the **threats** to them and what the next card could do, worked out from their **view** alone. What each action costs is shown where they act, outside help.
 _Avoid_: Advice, coaching, hint
 
 **Holding**:
 **Private cards** that a rival could have, named in **help** as a possibility. It is never a statement about the cards anyone has, and it is two cards at most, unlike a **hand** or a **made hand**.
 _Avoid_: Hand, range
+
+**Threat**:
+A **made hand** that a possible **holding** would give a rival on the present **board**, and that beats the **member**’s **best five**. It is never a statement about the cards anyone has. A **danger** is a next card, and a threat needs none.
+_Avoid_: Beating hand, better hand
 
 **Improvement**:
 A possible next card on the **board** that strengthens a **member**’s **best five**, even if only by giving them a higher **kicker**.

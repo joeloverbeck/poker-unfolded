@@ -6,7 +6,7 @@ Choose no-limit Texas Hold’em. Everyone reacts to the same shared cards. A cha
 
 Keep the cards, whose turn it is, the last action, chips already committed this round, remaining stacks, pot amounts, price to continue and available actions readable together. Distinguish the amount to add from the total bet. Show the outcome of an amount selection before commitment. A legal minimum, maximum and easy sizing controls should spare arithmetic while leaving the size up to the player. Reading an explanation, advancing dialogue or editing an amount cannot place a bet.
 
-For example, “Mara raised to 30. You have 10 in already. Call for 20 more and keep 70. Luis still has a turn and can raise.” Derive every clause from the current state. If calling costs the last of your chips, explain which pot you can win. Explain checking, folding and raising here in the same concrete terms.
+For example, “Mara raised to 30. You have 10 in already” stands beside a button that says “Call 20”, with 30 in and 70 left. Derive every clause from the current state. If calling costs the last of your chips, explain which pot you can win. If raising is closed, say why. These facts belong beside the buttons. Help does not repeat them or explain what checking, folding and raising do.
 
 Before the flop, describe the two private cards honestly. “Both are hearts” makes sense. A five-card flush does not exist yet. From the flop onward, mark the best five, name the hand and show exactly which cards play. Include when a private card drops out or the board alone plays. Equal choices of five must never imply that suit breaks a tie. Give the player a nearby way to see the full order of hands with the current one marked.
 
