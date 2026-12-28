@@ -34,8 +34,7 @@ RULES
 # corresponding literal Codex blocks. Unrelated disabled servers stay separate.
 jq -e '.mcpServers == (["anicraft","effectcraft","figcraft","vectorcraft"] |
     map({key: (. + "-poker"), value: {command: (. + "-cli"),
-         args: (["mcp"] + (if . == "effectcraft" then [] else ["--headless"] end) +
-                ["--automation-read-root","art","--automation-write-root","art"])}}) |
+         args: ["mcp","--headless","--automation-read-root","art","--automation-write-root","art"]}}) |
     from_entries)' .mcp.json >/dev/null || fail 'unexpected art server, command or permissions in .mcp.json'
 expected=$(jq -r '.mcpServers | to_entries[] |
     "[mcp_servers.\(.key)]", "command = \(.value.command | @json)",
