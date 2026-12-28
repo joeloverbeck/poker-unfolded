@@ -438,12 +438,9 @@ fn every_name_stands_for_a_card_that_is_unseen() {
             for example in examples {
                 named.push(example.card);
                 for against in &example.dangers {
-                    assert!(!against.holdings.is_empty());
-                    for holding in &against.holdings {
-                        match holding {
-                            Holding::One(one) => named.push(*one),
-                            Holding::Two(one, other) => named.extend([*one, *other]),
-                        }
+                    match against.holding {
+                        Holding::One(one) => named.push(one),
+                        Holding::Two(one, other) => named.extend([one, other]),
                     }
                 }
             }

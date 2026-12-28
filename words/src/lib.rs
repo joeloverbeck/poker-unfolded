@@ -242,6 +242,15 @@ fn suit(suit: Suit) -> &'static str {
     }
 }
 
+fn one_of_suit(suit: Suit) -> &'static str {
+    match suit {
+        Suit::Clubs => "club",
+        Suit::Diamonds => "diamond",
+        Suit::Hearts => "heart",
+        Suit::Spades => "spade",
+    }
+}
+
 fn a(noun: &str) -> String {
     let an = noun.starts_with(['a', 'e']);
     format!("{} {noun}", if an { "an" } else { "a" })

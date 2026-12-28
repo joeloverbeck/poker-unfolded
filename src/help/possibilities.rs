@@ -29,7 +29,8 @@ pub enum Holding {
 /// Why holdings beat the member's best five, or tie it: what they make beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reason {
-    /// The least that each of the holdings makes.
+    /// The least that each of the holdings makes. It has no ranks where they go with the card of a
+    /// suit that comes next, or with the holding, as those of a flush can.
     pub makes: HandName,
     /// Some of them make another, stronger made hand than that, or beat an earlier card of the
     /// member's than `first_difference` has.
@@ -116,8 +117,13 @@ impl Reason {
         }
     }
 
-    /// Takes in the reason of other holdings that make the same made hand and, where it is the
-    /// member's, beat the same card.
+    /// Whether both are of the same made hand and, where it is the member's, of the same card.
+    pub(super) fn is_like(&self, other: &Reason) -> bool {
+        let own = |it: &Reason| it.first_difference.as_ref().map(|it| it.own);
+        self.makes == other.makes && own(self) == own(other)
+    }
+
+    /// Takes in the reason of other holdings that is like this one.
     pub(super) fn join(&mut self, other: &Reason) {
         self.some_make_more |= other.some_make_more;
         if let (Some(all), Some(more)) = (&mut self.first_difference, &other.first_difference) {
@@ -250,22 +256,8 @@ pub(super) struct UnseenCards {
 }
 
 impl UnseenCards {
-    fn beside(own: [Card; 2], board: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
-        Self::without(&[&own, board].concat(), flush_suit)
-    }
-
-    /// The unseen cards once `next` is dealt as well.
-    pub(super) fn beside_also(
-        own: [Card; 2],
-        board: &[Card],
-        next: Card,
-        flush_suit: Option<Suit>,
-    ) -> UnseenCards {
-        Self::without(&[&own, board, &[next]].concat(), flush_suit)
-    }
-
-    fn without(seen: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
-        let unseen = deck().filter(|card| !seen.contains(card));
+    pub(super) fn beside(own: [Card; 2], board: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
+        let unseen = deck().filter(|card| !own.contains(card) && !board.contains(card));
         let kinds = kinds(unseen, |card| (card.rank, Some(card.suit) == flush_suit));
         UnseenCards { kinds, flush_suit }
     }
@@ -285,26 +277,6 @@ impl UnseenCards {
                     .iter()
                     .map(|other| [one[0], other[0]]),
             );
-        }
-        pairs
-    }
-
-    /// Every pair of cards that one of [`Self::pairs`] stands for: the same two kinds.
-    pub(super) fn stood_for(&self, [one, other]: [Card; 2]) -> Vec<[Card; 2]> {
-        let kind_of = |card: Card| {
-            let mut kinds = self.kinds.iter();
-            kinds
-                .find(|like| like.contains(&card))
-                .expect("an unseen card")
-        };
-        let (ones, others) = (kind_of(one), kind_of(other));
-        let mut pairs = Vec::new();
-        for (place, one) in ones.iter().enumerate() {
-            if ones == others {
-                pairs.extend(ones[place + 1..].iter().map(|other| [*one, *other]));
-            } else {
-                pairs.extend(others.iter().map(|other| [*one, *other]));
-            }
         }
         pairs
     }
@@ -333,7 +305,7 @@ impl UnseenCards {
 
     /// The names of a holding, from the widest to the narrowest. Two cards matter together
     /// through their ranks or as cards of the flush suit, so no name mixes the two.
-    pub(super) fn holdings(&self) -> Vec<Holding> {
+    fn holdings(&self) -> Vec<Holding> {
         let mut holdings: Vec<Holding> = self.names().into_iter().map(Holding::One).collect();
         let flush_cards = self.of_flush_suit();
         if let Some(suit) = self.flush_suit.map(Unseen::Suit) {
@@ -354,7 +326,7 @@ impl UnseenCards {
 }
 
 impl Unseen {
-    fn stands_for(&self, card: &Card) -> bool {
+    pub(super) fn stands_for(&self, card: &Card) -> bool {
         match self {
             Unseen::Rank(rank) => card.rank == *rank,
             Unseen::Suit(suit) => card.suit == *suit,

@@ -1,13 +1,13 @@
 //! The owner's cards: what they make, which of them play, and what the board could still do.
 
 use poker_unfolded::{
-    Against, Card, Category, Change, FirstDifference, Footing, Help, MadeHand, NextCard, Part,
-    PlaceOnBoard, Reason, Standing,
+    Against, Card, Category, Change, FirstDifference, Footing, Help, Holding, MadeHand, NextCard,
+    Only, Part, PlaceOnBoard, Reason, Standing, Unseen,
 };
 
 use super::{
-    a, all_of, any_of, called, capital, category, holding, kind, listed, plural, ranks, singular,
-    suit, unseen, with_article,
+    a, all_of, any_of, called, capital, category, holding, kind, listed, one_of_suit, plural,
+    ranks, singular, suit, unseen, with_article,
 };
 
 /// The name of the made hand, or of the two private cards before there is one.
@@ -208,11 +208,11 @@ pub fn could_change_heading(help: &Help) -> &'static str {
 }
 
 /// What the board could still do for the owner's cards, as examples to read one at a time: the
-/// first two sentences come first, then the holdings that beat the cards now, one made hand at a
-/// time and the strongest first, then the other next cards. After a fold the cards are still the
-/// owner's, so the holdings that beat them are there too. On the river only those holdings are
-/// left, until the cards are shown, and nothing when none beats the cards. All of it is
-/// possibility.
+/// next card that comes first, with an example for each kind of rival it is a danger against, then
+/// the holdings that beat the cards now, one made hand at a time and the strongest first, then the
+/// other next cards. After a fold the cards are still the owner's, so the holdings that beat them
+/// are there too. On the river only those holdings are left, until the cards are shown, and nothing
+/// when none beats the cards. All of it is possibility.
 pub fn could_change(help: &Help) -> Option<Vec<String>> {
     let own = help.private_cards.as_ref()?;
     let Some(made) = &help.made_hand else {
@@ -258,17 +258,17 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
         examples.extend(beaten_by(made, "your cards"));
         return Some(examples);
     };
-    let mut examples = Vec::new();
-    examples.push(match &next.lead[..] {
+    let lead = next.lead.iter().map(|card| next_card(made, card));
+    let (first, more): (Vec<String>, Vec<Vec<String>>) =
+        lead.map(|mut said| (said.remove(0), said)).unzip();
+    let mut examples = vec![match &first[..] {
         [] => "No next card would make your best five stronger, or cost you a lead or a tie."
             .to_owned(),
-        lead => {
-            let each: Vec<String> = lead.iter().map(|card| next_card(made, card)).collect();
-            each.join(" ")
-        }
-    });
+        _ => first.join(" "),
+    }];
+    examples.extend(more.into_iter().flatten());
     examples.extend(beaten_by(made, "you"));
-    examples.extend(next.others.iter().map(|card| next_card(made, card)));
+    examples.extend(next.others.iter().flat_map(|card| next_card(made, card)));
     Some(examples)
 }
 
@@ -317,90 +317,170 @@ fn beats_with(reason: &Reason) -> String {
     }
 }
 
-/// What one next card would do, in one or two sentences.
-fn next_card(made: &MadeHand, next: &NextCard) -> String {
-    let card = capital(&unseen(&next.card));
-    let moved = |from, to| {
-        next.dangers
-            .iter()
-            .find(|it| it.from == from && it.to == to)
-    };
-    let lead_lost = moved(Footing::Lead, Footing::Loss);
-    let tie_lost = moved(Footing::Tie, Footing::Loss);
-    let tied = moved(Footing::Lead, Footing::Tie);
-    let lost = lead_lost.or(tie_lost);
-    let rival = |against: &Against| {
-        let holding = holding(&against.holdings[0]);
-        match against.from {
-            Footing::Tie => format!("a rival holding {holding}, who ties you now,"),
-            _ => format!("a rival holding {holding}"),
-        }
-    };
-    let level = |against: &Against| {
-        format!(
-            "your lead over {} into a tie: you would both play the same five ranks, {}",
-            holding(&against.holdings[0]),
-            ranks(&next.best_five.cards)
-        )
-    };
-    let dropped: Vec<String> = next
-        .dropped_out
-        .iter()
-        .map(|c| singular(c.rank).to_owned())
-        .collect();
-    let drop_out = match &dropped[..] {
-        [] => None,
-        cards => Some(format!("your {} would drop out", all_of(cards))),
-    };
-    if !next.improves {
-        // The lead lost first, then a tie lost, then a lead turned into a tie.
-        let beaten = [lead_lost, tie_lost].into_iter().flatten();
-        let mut said: Vec<String> = beaten
-            .enumerate()
-            .map(|(place, against)| {
-                let (rival, with) = (rival(against), beats_with(&against.reason));
-                match place {
-                    0 => format!(
-                        "With {}, {rival} would beat you with {with}.",
-                        unseen(&next.card)
-                    ),
-                    _ => format!("{} would beat you too, with {with}.", capital(&rival)),
-                }
-            })
-            .collect();
-        said.extend(tied.map(|tied| match said.is_empty() {
-            true => format!("{card} would turn {}.", level(tied)),
-            false => format!("It would also turn {}.", level(tied)),
-        }));
-        return said.join(" ");
+/// A flush above another whose highest card is left open.
+const HIGHER: &str = "a higher flush";
+
+/// What one next card would do, in examples that each name one kind of rival at most. The first says
+/// what the card would give the owner too.
+fn next_card(made: &MadeHand, next: &NextCard) -> Vec<String> {
+    let mut dangers = next.dangers.iter();
+    let mut said = Vec::new();
+    if next.improves {
+        let better = gives(made, next);
+        let higher = match better.ends_with(HIGHER) {
+            true => "an even higher flush",
+            false => HIGHER,
+        };
+        said.push(match dangers.next() {
+            Some(against) => {
+                let rival = rival(made, against);
+                let does = match against.to {
+                    Footing::Tie => format!("tie you: {}", level(next)),
+                    _ => format!("beat you with {}", with(next, against, higher)),
+                };
+                format!("{better}, but {rival} would {does}.")
+            }
+            None => format!("{better}."),
+        });
     }
+    said.extend(dangers.map(|against| {
+        let (rival, card) = (rival(made, against), one_of(next));
+        if against.to == Footing::Tie {
+            let rival = capital(&rival);
+            return format!("{rival} would tie you with {card}: {}.", level(next));
+        }
+        let card = match holds_one_of(against, next.card) {
+            true => card.replacen("any", "any other", 1),
+            false => card,
+        };
+        let with = with(next, against, HIGHER);
+        format!("With {card}, {rival} would beat you with {with}.")
+    }));
+    said
+}
+
+/// "A six would give you two pair, aces and sixes, and everyone could use it".
+fn gives(made: &MadeHand, next: &NextCard) -> String {
+    let card = capital(&one_of(next));
     let name = next.best_five.name();
-    let mut better = if name == made.best_five.name() {
-        format!(
-            "{card} would give your {} a higher side card",
-            called(&name)
-        )
-    } else {
-        format!("{card} would give you {}", with_article(&name))
+    let mut better = match next.card {
+        // The cards of a suit make several flushes.
+        Unseen::Suit(_) if name.category == Category::Flush => {
+            let flush = match made.best_five.category {
+                Category::Flush => HIGHER.to_owned(),
+                _ => kind(name.category),
+            };
+            format!("{card} would give you {flush}")
+        }
+        _ if name == made.best_five.name() => {
+            format!(
+                "{card} would give your {} a higher side card",
+                called(&name)
+            )
+        }
+        _ => format!("{card} would give you {}", with_article(&name)),
     };
     if next.everyone_can_use {
         better += ", and everyone could use it";
     }
-    let first = match lost {
-        Some(lost) => {
-            let (rival, with) = (rival(lost), beats_with(&lost.reason));
-            format!("{better}, but {rival} would beat you with {with}.")
+    better
+}
+
+/// The next cards that an example is about: "a four", "any club except the ace".
+fn one_of(next: &NextCard) -> String {
+    let but = next.but.iter();
+    match next.card {
+        Unseen::Suit(of) if next.but.is_empty() => format!("any {}", one_of_suit(of)),
+        Unseen::Suit(of) => {
+            let but = but.map(|card| format!("the {}", singular(card.rank)));
+            let but = all_of(&but.collect::<Vec<_>>());
+            format!("any {} except {but}", one_of_suit(of))
         }
-        None => format!("{better}."),
+        _ if next.but.is_empty() => unseen(&next.card),
+        _ => {
+            let but = but.map(|card| a(one_of_suit(card.suit)));
+            let but = any_of(&but.collect::<Vec<_>>());
+            format!("{} that is not {but}", unseen(&next.card))
+        }
+    }
+}
+
+/// Whether the rival is said to hold a card of this suit, which then cannot come next.
+fn holds_one_of(against: &Against, next: Unseen) -> bool {
+    let Unseen::Suit(suit) = next else {
+        return false;
     };
-    let second = match (tied, drop_out) {
-        (Some(tied), Some(drop)) => Some(format!("{}, turning {}.", capital(&drop), level(tied))),
-        (Some(tied), None) => Some(format!("It would also turn {}.", level(tied))),
-        (None, _) => None,
+    let is_one = |it: Unseen| matches!(it, Unseen::Card(card) if card.suit == suit);
+    match against.holding {
+        Holding::One(one) => is_one(one),
+        Holding::Two(one, other) => is_one(one) || is_one(other),
+    }
+}
+
+/// "a rival holding a queen and a two, whom you beat now,". Of a rival who would beat the owner it
+/// says nothing about now, unless they tie.
+fn rival(made: &MadeHand, against: &Against) -> String {
+    let held = holding(&against.holding);
+    let held = match (&against.holding, against.only) {
+        (_, None) => held,
+        (Holding::Two(Unseen::Card(one), other), Some(Only::OfDifferentSuits)) => {
+            let one = unseen(&Unseen::Card(*one));
+            format!("{one} and {} of another suit", unseen(other))
+        }
+        (_, Some(Only::OfDifferentSuits)) => format!("{held} of different suits"),
+        (_, Some(Only::NotOf(of))) => format!("{held} that are not {}", suit(of)),
+        (of, Some(Only::HigherThan(card))) => {
+            let mut yours = made.private_cards.iter();
+            let whose = match yours.any(|own| own.card == card) {
+                true => "your",
+                false => "the",
+            };
+            let one = one_of_suit(card.suit);
+            let higher = format!("a higher {one} than {whose} {}", singular(card.rank));
+            match of {
+                Holding::One(_) => higher,
+                Holding::Two(..) => format!("{higher} and any other {one}"),
+            }
+        }
     };
-    match second {
-        Some(second) => format!("{first} {second}"),
-        None => first,
+    match (against.from, against.to) {
+        (Footing::Tie, _) => format!("a rival holding {held}, who ties you now,"),
+        (_, Footing::Tie) => format!("a rival holding {held}, whom you beat now,"),
+        _ => format!("a rival holding {held}"),
+    }
+}
+
+/// What a rival would beat the owner with once the next card is dealt. A flush whose highest card is
+/// left open is higher than the owner's, if they have one.
+fn with(next: &NextCard, against: &Against, higher: &str) -> String {
+    let Reason { makes, .. } = &against.reason;
+    if !makes.ranks.is_empty() {
+        return beats_with(&against.reason);
+    }
+    let made = match (makes.category, next.best_five.category) {
+        (Category::Flush, Category::Flush) => higher.to_owned(),
+        _ => kind(makes.category),
+    };
+    match against.reason.some_make_more {
+        true => format!("at least {made}"),
+        false => made,
+    }
+}
+
+/// Why a lead would become a tie: "your nine would drop out, and you would both play A A 6 6 K".
+fn level(next: &NextCard) -> String {
+    let both = format!("you would both play {}", ranks(&next.best_five.cards));
+    match next.dropped_out[..] {
+        [] => both,
+        [one, other] if one.rank == other.rank => {
+            format!("your {} would drop out, and {both}", plural(one.rank))
+        }
+        _ => {
+            let dropped = next.dropped_out.iter();
+            let dropped = dropped.map(|card| singular(card.rank).to_owned());
+            let dropped = all_of(&dropped.collect::<Vec<_>>());
+            format!("your {dropped} would drop out, and {both}")
+        }
     }
 }
 

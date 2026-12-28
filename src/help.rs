@@ -13,7 +13,7 @@ mod next_card;
 mod possibilities;
 mod text;
 
-pub use next_card::{Against, Footing, NextCard, NextCards};
+pub use next_card::{Against, Footing, NextCard, NextCards, Only};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{beaten_by, helps_everyone, improved_by};
 
