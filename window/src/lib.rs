@@ -14,7 +14,8 @@
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
 //! shows. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
-//! out, and [`climb`] what rises in the order of hands. [`outlined`] draws such outlines.
+//! out. [`rows`] has the places in the order of hands, and [`climb`] what rises there to the owner's next
+//! hand and what tears it open for a rival's. [`outlined`] draws such outlines.
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
@@ -53,6 +54,7 @@ mod play;
 mod played;
 mod portraits;
 mod recording;
+mod rows;
 mod scrolling;
 mod sheet;
 mod table;

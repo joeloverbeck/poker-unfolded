@@ -3,19 +3,16 @@
 //! that a piece is torn along. It is a calculation only. Nothing here knows Bevy's layout or draws.
 //!
 //! Heights are those of the still. Widths are counted from the edge that a panel turns to the order of hands,
-//! so that both sides are worked out alike. Pointers reach to the other side of that edge, below zero.
+//! so that both sides are worked out alike, and [`Beside`] says where they are on the still. Pointers reach to
+//! the other side of that edge, below zero.
 
 use bevy::math::{Rect, Vec2, vec2};
 
-/// The order of hands, which the pointers end beside: where its first row begins, how high a row is, and
-/// how far it is from one to the next.
-pub const FIRST_ROW: f32 = 590.0;
-pub const ROW: f32 = 98.0;
-pub const NEXT_ROW: f32 = 106.0;
+use crate::rows::row;
 
 /// The top and the foot of a side, and its width.
-pub const TOP: f32 = 586.0;
-pub const FOOT: f32 = 1540.0;
+const TOP: f32 = 586.0;
+const FOOT: f32 = 1540.0;
 pub const WIDTH: f32 = 620.0;
 
 /// Every pointer has this base and this reach.
@@ -23,6 +20,9 @@ const BASE: f32 = 72.0;
 const REACH: f32 = 58.0;
 /// How far a pointer may lean: its tip can lie so far above or below its base.
 const LEAN: f32 = 12.0;
+/// From one tip to the next where two pointers end beside one row, and where three do.
+const TWO_TIPS_APART: f32 = 42.0;
+const THREE_TIPS_APART: f32 = 34.0;
 
 /// Between two panels, and how much further down their line lies at the outer edge.
 const APART: f32 = 30.0;
@@ -49,7 +49,43 @@ const TORN: [Vec2; 10] = [
     vec2(620.0, -12.0),
 ];
 
-/// What lies between two pieces.
+/// On which side of the order of hands something stands.
+#[derive(Clone, Copy)]
+pub enum Beside {
+    Left,
+    Right,
+}
+
+impl Beside {
+    /// The place on the still of one that is counted from the edge at the order of hands.
+    fn on_the_still(self, place: Vec2) -> Vec2 {
+        match self {
+            Beside::Left => vec2(1112.0 - place.x, place.y),
+            Beside::Right => vec2(1960.0 + place.x, place.y),
+        }
+    }
+
+    pub fn area(self, of: Rect) -> Rect {
+        Rect::from_corners(self.on_the_still(of.min), self.on_the_still(of.max))
+    }
+
+    /// The whole side from the first row to the last, for what is no panel.
+    pub fn level_with_the_rows(self) -> Rect {
+        self.area(Rect::new(0.0, row(0).min.y, WIDTH, row(8).max.y))
+    }
+
+    /// This part from its head to its foot, across the whole side.
+    pub fn whole(self, laid: &Laid) -> Rect {
+        self.area(Rect::new(0.0, laid.free.min.y, WIDTH, laid.free.max.y))
+    }
+
+    pub fn outline(self, laid: &Laid) -> Vec<Vec2> {
+        let corners = laid.outline.iter();
+        corners.map(|it| self.on_the_still(*it)).collect()
+    }
+}
+
+/// What lies between two parts of a side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Between {
     /// Two panels, a little apart.
@@ -58,16 +94,16 @@ pub enum Between {
     Torn,
 }
 
-/// A panel, or a piece torn out of one.
+/// A part of a side: a panel, or the piece torn out of one.
 #[derive(Clone, Copy, Debug)]
-pub struct Piece {
+pub struct Part {
     /// The row that it points at. Without one it has no pointer.
     pub row: Option<usize>,
     /// The least height that its contents take.
     pub needs: f32,
 }
 
-/// A piece in its place.
+/// A part in its place.
 #[derive(Clone, Debug)]
 pub struct Laid {
     /// Its corners in order, with its pointer and its arm.
@@ -89,15 +125,22 @@ impl Laid {
     }
 }
 
-/// The middle of a row in the order of hands.
-pub fn middle_of(row: usize) -> f32 {
-    FIRST_ROW + 0.5 * ROW + NEXT_ROW * row as f32
+/// Whether two panels and a torn piece can all point at this row and none leans too far. At the first row they
+/// cannot, because the side begins level with it.
+pub fn three_can_point_at(row: usize) -> bool {
+    let part = Part {
+        row: Some(row),
+        needs: 0.0,
+    };
+    let side = [part; 3];
+    let side = Side::new(&side, &[Between::Panels, Between::Torn]);
+    side.bases.iter().all(|[highest, lowest]| highest <= lowest)
 }
 
-/// The pieces of one side from its top down, with what lies between each two of them. Where a line between
+/// The parts of one side from its top down, with what lies between each two of them. Where a line between
 /// two can be moved so that both pointers are in reach, it is. Otherwise an arm goes to the row.
-pub fn laid(pieces: &[Piece], between: &[Between]) -> Vec<Laid> {
-    let side = Side::new(pieces, between);
+pub fn laid(parts: &[Part], between: &[Between]) -> Vec<Laid> {
+    let side = Side::new(parts, between);
     // The line between two panels comes before a torn edge, which has what it leaves.
     let panels = side.heights_to_try(Between::Panels, vec![None; between.len()]);
     let all = panels
@@ -116,7 +159,7 @@ pub fn laid(pieces: &[Piece], between: &[Between]) -> Vec<Laid> {
 }
 
 struct Side<'a> {
-    pieces: &'a [Piece],
+    parts: &'a [Part],
     between: &'a [Between],
     /// The height of each pointer's tip.
     tips: Vec<Option<f32>>,
@@ -125,7 +168,7 @@ struct Side<'a> {
     bases: Vec<[f32; 2]>,
 }
 
-/// What lies between two pieces, once it has its place.
+/// What lies between two parts, once it has its place.
 #[derive(Clone, Copy, Debug)]
 struct Seam {
     between: Between,
@@ -154,7 +197,7 @@ enum Tried {
 type Height = Option<(f32, Tried)>;
 
 impl Between {
-    /// From the height of a seam to where the upper piece ends and the lower one begins at the edge.
+    /// From the height of a seam to where the upper part ends and the lower one begins at the edge.
     fn at_the_edge(self) -> [f32; 2] {
         match self {
             Between::Panels => [-0.5 * (APART + SLANT), -0.5 * (APART + SLANT) + APART],
@@ -162,7 +205,7 @@ impl Between {
         }
     }
 
-    /// Half of what it leaves free between the two pieces, and the same beside an arm.
+    /// Half of what it leaves free between the two parts, and the same beside an arm.
     fn half(self) -> [f32; 2] {
         match self {
             Between::Panels => [0.5 * APART, 0.5 * BESIDE_AN_ARM],
@@ -172,16 +215,18 @@ impl Between {
 }
 
 impl<'a> Side<'a> {
-    fn new(pieces: &'a [Piece], between: &'a [Between]) -> Self {
-        assert_eq!(pieces.len(), between.len() + 1);
+    fn new(parts: &'a [Part], between: &'a [Between]) -> Self {
+        assert_eq!(parts.len(), between.len() + 1);
         // Pointers at one row end one under another beside it.
-        let tips = pieces.iter().enumerate().map(|(place, piece)| {
-            let row = piece.row?;
-            let at_it = |it: &&Piece| it.row == Some(row);
-            let above = pieces[..place].iter().filter(at_it).count() as f32;
-            let all = pieces.iter().filter(at_it).count() as f32;
-            let apart = if all > 2.0 { 34.0 } else { 42.0 };
-            Some(middle_of(row) + apart * (above - 0.5 * (all - 1.0)))
+        let tips = parts.iter().enumerate().map(|(place, part)| {
+            let at_it = |it: &&Part| it.row == part.row;
+            let above = parts[..place].iter().filter(at_it).count() as f32;
+            let all = parts.iter().filter(at_it).count() as f32;
+            let apart = match all > 2.0 {
+                true => THREE_TIPS_APART,
+                false => TWO_TIPS_APART,
+            };
+            Some(row(part.row?).center().y + apart * (above - 0.5 * (all - 1.0)))
         });
         let tips: Vec<Option<f32>> = tips.collect();
         // Where no other pointer is in the way.
@@ -202,7 +247,7 @@ impl<'a> Side<'a> {
             bases[place][1] = bases[place][1].min(below.unwrap_or(FOOT - BASE));
         }
         Side {
-            pieces,
+            parts,
             between,
             tips,
             bases,
@@ -230,11 +275,11 @@ impl<'a> Side<'a> {
 
     /// The heights at which one seam could lie, while some others have theirs.
     fn heights_of(&self, place: usize, others: &[Height]) -> [(f32, Tried); 3] {
-        // What the pieces up to the next seam that has its height need above this one, and below it.
+        // What the parts up to the next seam that has its height need above this one, and below it.
         let half = |it: usize| self.between[it].half()[0];
         let (mut least, mut above) = (half(place), place);
         let from = loop {
-            least += self.pieces[above].needs;
+            least += self.parts[above].needs;
             let Some(next) = above.checked_sub(1) else {
                 break TOP;
             };
@@ -246,7 +291,7 @@ impl<'a> Side<'a> {
         };
         let (mut most, mut below) = (half(place), place + 1);
         let to = loop {
-            most += self.pieces[below].needs;
+            most += self.parts[below].needs;
             let Some(kind) = self.between.get(below) else {
                 break FOOT;
             };
@@ -296,7 +341,7 @@ impl<'a> Side<'a> {
             let edge = self.between[place].at_the_edge();
             edge.map(|it| heights[place] + it)
         };
-        // Where each piece begins at the edge.
+        // Where each part begins at the edge.
         let mut begins = TOP;
         let mut crossings: Vec<Option<(f32, bool)>> = Vec::new();
         for (place, kind) in self.between.iter().enumerate() {
@@ -328,7 +373,7 @@ impl<'a> Side<'a> {
                 .map(|it| it.0)
         };
         let mut depths = vec![0.0; self.between.len()];
-        // An arm goes around another that comes from beyond its own piece.
+        // An arm goes around another that comes from beyond its own part.
         for place in 0..depths.len() {
             if arm(place, false).is_some() {
                 let beyond = |&it: &usize| arm(it, false) > Some(heights[place]);
@@ -356,7 +401,7 @@ impl<'a> Side<'a> {
     }
 
     fn outlined(&self, seams: &[Seam]) -> Vec<Laid> {
-        let pieces = self.tips.iter().enumerate().map(|(place, tip)| {
+        let parts = self.tips.iter().enumerate().map(|(place, tip)| {
             let above = place.checked_sub(1).map(|it| &seams[it]);
             let below = seams.get(place);
             let top = above.map_or_else(|| across(TOP), |it| it.edges()[1].clone());
@@ -387,7 +432,7 @@ impl<'a> Side<'a> {
                 taken: vec![(taken[0], [TOP, begins]), (taken[1], [ends, FOOT])],
             }
         });
-        pieces.collect()
+        parts.collect()
     }
 }
 
@@ -400,11 +445,14 @@ fn across(height: f32) -> Vec<Vec2> {
 /// drawn as short straight lines.
 fn pointer(base: f32, tip: Vec2) -> Vec<Vec2> {
     const STEPS: u8 = 8;
-    /// How far out the point lies that a curve bends towards.
+    /// The point that a curve bends towards: how far out it lies, and what part of the way from the height of
+    /// the tip to that of the upper and of the lower end.
     const BEND: f32 = 30.0;
+    const TO_THE_UPPER: f32 = 0.265;
+    const TO_THE_LOWER: f32 = 0.412;
     let (from, to) = (vec2(0.0, base), vec2(0.0, base + BASE));
-    let upper = vec2(-BEND, tip.y - 0.265 * (tip.y - from.y));
-    let lower = vec2(-BEND, tip.y + 0.412 * (to.y - tip.y));
+    let upper = vec2(-BEND, tip.y - TO_THE_UPPER * (tip.y - from.y));
+    let lower = vec2(-BEND, tip.y + TO_THE_LOWER * (to.y - tip.y));
     let curve = |from: Vec2, by: Vec2, to: Vec2| {
         (0..=STEPS).map(move |step| {
             let along = f32::from(step) / f32::from(STEPS);
@@ -425,7 +473,7 @@ impl Seam {
         }
     }
 
-    /// The foot of the upper piece and the head of the lower one, from the order of hands outwards.
+    /// The foot of the upper part and the head of the lower one, from the order of hands outwards.
     fn edges(&self) -> [Vec<Vec2>; 2] {
         match self.between {
             Between::Torn => {
@@ -490,7 +538,7 @@ impl Seam {
             .collect()
     }
 
-    /// What an arm takes of the width of the piece above, which it goes up beside, and of the one below.
+    /// What an arm takes of the width of the part above, which it goes up beside, and of the one below.
     fn takes_above(&self) -> f32 {
         match self.goes_up() {
             true => self.depth + 2.0 * self.between.half()[1],

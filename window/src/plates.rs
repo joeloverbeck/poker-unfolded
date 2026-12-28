@@ -8,7 +8,7 @@
 use std::iter::zip;
 
 use bevy::prelude::*;
-use poker_unfolded::{Category, OrderOfHands, Suit, Unseen};
+use poker_unfolded::{OrderOfHands, Suit, Unseen};
 use poker_words::{self as say, Example, ForARival, PAIRS_AS_CARDS, Plate, Row, ToCome};
 
 use crate::art::{
@@ -17,22 +17,16 @@ use crate::art::{
 };
 use crate::named::Control;
 use crate::outlined::{self, Paint, Rays};
-use crate::paint::{Parent, Type, at, centred, placed, set, shape};
-use crate::panels::{self, Between, Laid, Piece, WIDTH};
-
-/// On which side of the order of hands a panel stands.
-#[derive(Clone, Copy)]
-pub enum Beside {
-    Left,
-    Right,
-}
+use crate::paint::{Parent, Type, at, centred, covering, placed, set, shape};
+use crate::panels::{self, Beside, Between, Laid, Part, WIDTH};
+use crate::rows::{RivalsRow, row_of};
 
 const STROKE: f32 = 5.0;
 /// What a panel leaves free around what stands on it, and what it does beside a torn edge.
 const MARGIN: f32 = 24.0;
 const TORN_MARGIN: f32 = 36.0;
-/// What a torn piece leaves free at its other side.
-const PIECE_MARGIN: f32 = 14.0;
+/// What a torn piece leaves free above and below what stands on it.
+const PIECE_MARGINS: [f32; 2] = [TORN_MARGIN, 14.0];
 /// What says whose hand it is, in the corner of its panel.
 const WHOSE: Vec2 = Vec2::new(105.0, 42.0);
 const WHOSE_AT: f32 = 16.0;
@@ -51,13 +45,15 @@ const LEAST: f32 = 2.0 / 3.0;
 const BELOW_A_PIECE: f32 = 388.0;
 const BELOW_A_PANEL: f32 = 40.0;
 
-/// Whose hand a panel shows, which its colours and its corner say.
+/// Whose hand a panel shows, which its colours, its rays and its corner say.
 struct Whose {
     says: &'static str,
     corner: Color,
     corner_width: f32,
     fill: [Color; 2],
     edge: Color,
+    /// Those in its panel, by the middle of the cards and the height of the foot.
+    rays: fn(Vec2, f32) -> Rays,
     name: Color,
     control: &'static str,
 }
@@ -68,6 +64,7 @@ const A_RIVALS: Whose = Whose {
     corner_width: WHOSE.x,
     fill: RIVALS,
     edge: RIVALS_EDGE,
+    rays: |cards, _| Rays::CloseIn(cards),
     name: WHITE,
     control: RIVALS_HAND,
 };
@@ -77,16 +74,37 @@ const THE_OWNERS: Whose = Whose {
     corner_width: 74.0,
     fill: YOURS,
     edge: YOURS_EDGE,
+    rays: |cards, foot| Rays::Rise(Vec2::new(cards.x, foot + BELOW_A_PANEL)),
     name: GOLD,
     control: YOUR_HAND,
 };
 
-/// What stands on a panel, or on the piece torn out of one.
-#[derive(Clone, Copy)]
-enum Part<'a> {
-    Hand(&'a Whose, &'a Example),
-    /// With the hand that it points at.
-    But(&'a ForARival, Option<Category>),
+impl Whose {
+    /// How a panel or a torn piece is painted that lies here.
+    fn paint(&self, lies: Rect, rays: Rays) -> Paint {
+        Paint {
+            fill: self.fill,
+            gradient: lies,
+            stroke: STROKE,
+            edge: self.edge,
+            rays,
+            alpha: 1.0,
+        }
+    }
+}
+
+/// A hand that somebody could have, with the piece that is torn out of its panel.
+struct Panel<'a> {
+    whose: &'a Whose,
+    example: &'a Example,
+    torn: Option<TornPiece<'a>>,
+}
+
+/// The piece at the foot of the owner's panel, where its line follows on the reason. It is in the colours of a
+/// rival's.
+struct TornPiece<'a> {
+    but: &'a ForARival,
+    points_at: Option<usize>,
 }
 
 /// The panels of one side, the first on top.
@@ -100,114 +118,106 @@ pub fn side(
     if let [Plate::Plain(said)] = plates {
         return plain(parent, beside, said);
     }
-    let parts = worked_out(order, plates);
-    for (place, (part, fitted)) in parts.iter().enumerate() {
-        let (Part::Hand(whose, example), Some(picture)) = (part, &fitted.picture) else {
-            continue;
-        };
-        let torn = match parts.get(place + 1) {
-            Some((Part::But(but, _), fitted)) => Some((*but, fitted)),
-            _ => None,
-        };
-        hand(
-            parent,
-            art,
-            beside,
-            (whose, example),
-            (fitted, picture),
-            torn,
-        );
+    for panel in fitted(order, &panels_of(order, plates)) {
+        panel.draw(parent, art, beside);
     }
 }
 
-/// Every part of the panels of one side from its top down, with its place and the size of its cards.
-fn worked_out<'a>(order: &OrderOfHands, plates: &'a [Plate]) -> Vec<(Part<'a>, Fitted)> {
+fn panels_of<'a>(order: &OrderOfHands, plates: &'a [Plate]) -> Vec<Panel<'a>> {
     let hands = plates.iter().filter_map(|plate| match plate {
         Plate::Rival(example) => Some((&A_RIVALS, example)),
         Plate::Yours(example) => Some((&THE_OWNERS, example)),
         Plate::Plain(_) => None,
     });
-    let (parts, between) = stacked(hands);
-    let fitted = fitted(order, &parts, &between);
-    zip(parts, fitted).collect()
+    let hands: Vec<(&Whose, &Example)> = hands.collect();
+    let rows: Vec<usize> = hands
+        .iter()
+        .map(|(_, example)| row_of(order, example.makes))
+        .collect();
+    let panels = hands.into_iter().map(|(whose, example)| Panel {
+        whose,
+        example,
+        torn: example.but.as_ref().map(|but| TornPiece {
+            but,
+            points_at: piece_points_at(RivalsRow::beside(example, order), &rows),
+        }),
+    });
+    panels.collect()
 }
 
-/// What stands on a side from its top down, and what lies between each two. A piece is torn out at the foot
-/// of the owner's panel, where its line follows on the reason.
-fn stacked<'a>(
-    hands: impl Iterator<Item = (&'a Whose, &'a Example)>,
-) -> (Vec<Part<'a>>, Vec<Between>) {
-    let (mut parts, mut between) = (Vec::new(), Vec::new());
-    for (whose, example) in hands {
-        if !parts.is_empty() {
-            between.push(Between::Panels);
-        }
-        parts.push(Part::Hand(whose, example));
-        if let Some(but) = &example.but {
-            between.push(Between::Torn);
-            // From the foot its pointer would cross the panel's own on the way to a higher row.
-            let points_at = but.makes.filter(|it| *it <= example.makes);
-            parts.push(Part::But(but, points_at));
+/// The row that a torn piece points at, beside panels that point at these rows.
+fn piece_points_at(rivals: Option<RivalsRow>, panels: &[usize]) -> Option<usize> {
+    match rivals? {
+        // The tear in the order of hands shows it. From the foot a pointer would cross the panel's own.
+        RivalsRow::Higher(_) => None,
+        RivalsRow::Same(row) => {
+            // The owner's panel points there too. Where a rival's does as well and there is no room for
+            // three, the owner's shows the row for its piece.
+            let both_panels = panels.iter().filter(|it| **it == row).count() == 2;
+            (!both_panels || panels::three_can_point_at(row)).then_some(row)
         }
     }
-    (parts, between)
 }
 
-/// Where a part has its place, and the cards on it.
-struct Fitted {
+/// A panel in its place, with its cards in the size that fits.
+struct Fitted<'a> {
+    panel: &'a Panel<'a>,
+    picture: Picture,
     laid: Laid,
-    picture: Option<Picture>,
-    /// What it leaves free above and below what stands on it.
-    margins: [f32; 2],
+    torn: Option<(&'a TornPiece<'a>, Laid)>,
 }
 
-/// The parts of a side with room for all that stands on them. Only when moving the lines between them is not
-/// enough, or a row is too wide, do the cards and tiles of all get smaller.
-fn fitted(order: &OrderOfHands, parts: &[Part], between: &[Between]) -> Vec<Fitted> {
-    let torn = |place: Option<usize>| {
-        let between = place.and_then(|it| between.get(it));
-        between == Some(&Between::Torn)
-    };
+/// The panels of a side with room for all that stands on them. Only when moving the lines between them is not
+/// enough, or a row of cards is too wide, do the cards and tiles of all get smaller.
+fn fitted<'a>(order: &OrderOfHands, panels: &'a [Panel<'a>]) -> Vec<Fitted<'a>> {
     let mut scales = (0..=20_u8).map(|step| 1.0 - (1.0 - LEAST) * f32::from(step) / 20.0);
     loop {
         let scale = scales.next().unwrap_or(LEAST);
-        // An arm takes some of a neighbour's width, and in less width its contents can need more height.
-        let mut widths = vec![WIDTH; parts.len()];
-        let (fitted, pieces) = loop {
-            let on_them = zip(parts, &widths)
-                .enumerate()
-                .map(|(place, (part, width))| {
-                    let picture = part.picture(inside(*width), scale);
-                    let torn = [torn(place.checked_sub(1)), torn(Some(place))];
-                    let margins = margins(picture.as_ref(), torn);
-                    (picture, margins)
-                });
-            let on_them: Vec<(Option<Picture>, [f32; 2])> = on_them.collect();
-            let pieces = zip(parts, &on_them).map(|(part, (picture, [head, foot]))| Piece {
-                row: part.row(order),
-                needs: head + part.height(picture.as_ref()) + foot,
-            });
-            let pieces: Vec<Piece> = pieces.collect();
-            let laid = panels::laid(&pieces, between);
-            let free = zip(&widths, &laid).map(|(width, it)| width.min(it.free.width()));
-            let free: Vec<f32> = free.collect();
-            if free == widths {
-                let fitted = zip(laid, on_them).map(|(laid, (picture, margins))| Fitted {
-                    laid,
-                    picture,
-                    margins,
-                });
-                break (fitted.collect::<Vec<_>>(), pieces);
-            }
-            widths = free;
-        };
-        let fits = zip(&fitted, pieces).all(|(it, piece)| {
-            let wide = |it: &Picture| it.size().x <= it.inside;
-            it.laid.free.height() >= piece.needs - 0.1 && it.picture.as_ref().is_none_or(wide)
-        });
-        if fits || scale <= LEAST {
+        let (fitted, has_room) = at_scale(scale, order, panels);
+        if has_room || scale <= LEAST {
             return fitted;
         }
+    }
+}
+
+/// The panels of a side with their cards at one scale, and whether all that stands on them has room.
+fn at_scale<'a>(
+    scale: f32,
+    order: &OrderOfHands,
+    panels: &'a [Panel<'a>],
+) -> (Vec<Fitted<'a>>, bool) {
+    let between = panels.iter().flat_map(|panel| {
+        let torn = panel.torn.as_ref().map(|_| Between::Torn);
+        [Some(Between::Panels), torn].into_iter().flatten()
+    });
+    // Nothing lies above the first panel.
+    let between: Vec<Between> = between.skip(1).collect();
+    // An arm takes some of a neighbour's width, and in less width its contents can need more height.
+    let mut widths = vec![WIDTH; panels.len()];
+    loop {
+        let pictures =
+            zip(panels, &widths).map(|(it, width)| Picture::of(it.example, inside(*width), scale));
+        let pictures: Vec<Picture> = pictures.collect();
+        let parts = zip(panels, &pictures).flat_map(|(panel, picture)| panel.parts(order, picture));
+        let parts: Vec<Part> = parts.collect();
+        let laid = panels::laid(&parts, &between);
+        let has_room = zip(&laid, &parts).all(|(it, part)| it.free.height() >= part.needs - 0.1)
+            && pictures.iter().all(|it| it.size().x <= it.inside);
+        let mut laid = laid.into_iter();
+        let mut next = || laid.next().expect("a place for each part");
+        let fitted = zip(panels, pictures).map(|(panel, picture)| Fitted {
+            panel,
+            picture,
+            laid: next(),
+            torn: panel.torn.as_ref().map(|piece| (piece, next())),
+        });
+        let fitted: Vec<Fitted> = fitted.collect();
+        let free = zip(&widths, &fitted).map(|(width, it)| width.min(it.laid.free.width()));
+        let free: Vec<f32> = free.collect();
+        if free == widths {
+            return (fitted, has_room);
+        }
+        widths = free;
     }
 }
 
@@ -216,51 +226,44 @@ fn inside(width: f32) -> f32 {
     width - 2.0 * MARGIN
 }
 
-impl Part<'_> {
-    fn picture(&self, inside: f32, scale: f32) -> Option<Picture> {
-        match self {
-            Part::Hand(_, example) => Some(Picture::of(example, inside, scale)),
-            Part::But(..) => None,
-        }
+impl Panel<'_> {
+    /// The panel with these cards on it, and the piece torn out of it.
+    fn parts(&self, order: &OrderOfHands, picture: &Picture) -> impl Iterator<Item = Part> {
+        let [head, foot] = self.margins(picture);
+        let panel = Part {
+            row: Some(row_of(order, self.example.makes)),
+            needs: head + self.height(picture) + foot,
+        };
+        let torn = self.torn.as_ref().map(|piece| {
+            let [head, foot] = PIECE_MARGINS;
+            Part {
+                row: piece.points_at,
+                needs: head + REASON.line * piece.but.said.len() as f32 + foot,
+            }
+        });
+        [Some(panel), torn].into_iter().flatten()
     }
 
     /// The height of what stands on it, one under another.
-    fn height(&self, picture: Option<&Picture>) -> f32 {
-        match self {
-            Part::But(but, _) => REASON.line * but.said.len() as f32,
-            Part::Hand(_, example) => {
-                let words = NAME.line + REASON.line * example.reason.len() as f32;
-                picture.map_or(0.0, |it| it.size().y) + ABOVE_THE_NAME + words
-            }
-        }
+    fn height(&self, picture: &Picture) -> f32 {
+        let words = NAME.line + REASON.line * self.example.reason.len() as f32;
+        picture.size().y + ABOVE_THE_NAME + words
     }
 
-    /// The row that it points at, if it points at one.
-    fn row(&self, order: &OrderOfHands) -> Option<usize> {
-        let makes = match self {
-            Part::Hand(_, example) => Some(example.makes),
-            Part::But(_, makes) => *makes,
+    /// What it leaves free above and below what stands on it. Its picture stands below the corner that says
+    /// whose hand it is only where it is too wide to stand beside that.
+    fn margins(&self, picture: &Picture) -> [f32; 2] {
+        // Beside the corner it can come as near to the other edge as the corner is to this one.
+        let room = picture.inside - AFTER_THE_CORNER + MARGIN - WHOSE_AT;
+        let head = match picture.size().x <= room {
+            true => MARGIN,
+            false => BELOW_THE_CORNER,
         };
-        order
-            .strongest_first
-            .iter()
-            .position(|it| Some(*it) == makes)
-    }
-}
-
-/// What a part leaves free above and below what stands on it, where its head and its foot are torn or not.
-/// Its picture stands below the corner that says whose hand it is only where it is too wide to stand beside
-/// that.
-fn margins(picture: Option<&Picture>, torn: [bool; 2]) -> [f32; 2] {
-    let Some(picture) = picture else {
-        return torn.map(|torn| if torn { TORN_MARGIN } else { PIECE_MARGIN });
-    };
-    let [head, foot] = torn.map(|torn| if torn { TORN_MARGIN } else { MARGIN });
-    // Beside the corner it can come as near to the other edge as the corner is to this one.
-    let room = picture.inside - AFTER_THE_CORNER + MARGIN - WHOSE_AT;
-    match picture.size().x <= room {
-        true => [head, foot],
-        false => [BELOW_THE_CORNER + head - MARGIN, foot],
+        let foot = match self.torn {
+            Some(_) => TORN_MARGIN,
+            None => MARGIN,
+        };
+        [head, foot]
     }
 }
 
@@ -268,101 +271,66 @@ fn margins(picture: Option<&Picture>, torn: [bool; 2]) -> [f32; 2] {
 const AFTER_THE_CORNER: f32 = WHOSE_AT + WHOSE.x + 12.0 - MARGIN;
 const BELOW_THE_CORNER: f32 = WHOSE_AT + WHOSE.y + 12.0;
 
-impl Beside {
-    /// The place on the still of one that is counted from the edge at the order of hands.
-    fn on_the_still(self, place: Vec2) -> Vec2 {
-        match self {
-            Beside::Left => Vec2::new(1112.0 - place.x, place.y),
-            Beside::Right => Vec2::new(1960.0 + place.x, place.y),
-        }
-    }
-
-    fn area(self, of: Rect) -> Rect {
-        Rect::from_corners(self.on_the_still(of.min), self.on_the_still(of.max))
-    }
-
-    /// The panel from its head to its foot, across the whole side.
-    fn whole(self, laid: &Laid) -> Rect {
-        self.area(Rect::new(0.0, laid.free.min.y, WIDTH, laid.free.max.y))
-    }
-
-    fn outline(self, laid: &Laid) -> Vec<Vec2> {
-        let corners = laid.outline.iter();
-        corners.map(|it| self.on_the_still(*it)).collect()
-    }
-}
-
-/// A hand that somebody could have, with the piece that is torn out of its panel.
-fn hand(
-    parent: &mut Parent,
-    art: &Art,
-    beside: Beside,
-    (whose, example): (&Whose, &Example),
-    (fitted, picture): (&Fitted, &Picture),
-    torn: Option<(&ForARival, &Fitted)>,
-) {
-    let (free, whole) = (beside.area(fitted.laid.free), beside.whole(&fitted.laid));
-    // The cards stand in the middle with what is under them, but for a wide row beside the corner.
-    let [head, foot] = fitted.margins;
-    let stands = Part::Hand(whose, example).height(Some(picture));
-    let spare = free.height() - head - foot - stands;
-    let below_the_name = (0.5 * spare).clamp(0.0, BELOW_THE_NAME);
-    let top = head + 0.5 * (spare - below_the_name);
-    let cards = free.min.y + top + 0.5 * picture.size().y;
-    let aside = match head < BELOW_THE_CORNER && top < BELOW_THE_CORNER {
-        true => AFTER_THE_CORNER + 0.5 * (picture.size().x - picture.inside),
-        false => 0.0,
-    };
-    let paint = Paint {
-        fill: whose.fill,
-        gradient: whole,
-        stroke: STROKE,
-        edge: whose.edge,
-        rays: match whose.control {
-            RIVALS_HAND => Rays::CloseIn(Vec2::new(free.center().x, cards)),
-            _ => Rays::Rise(Vec2::new(free.center().x, free.max.y + BELOW_A_PANEL)),
-        },
-        alpha: 1.0,
-    };
-    let outline = beside.outline(&fitted.laid);
-    let (from, mut panel) = outlined::shape(parent, Vec2::ZERO, outline, &paint);
-    let name = Type {
-        colour: whose.name,
-        // The names of hands are in small letters, which take less than `fitted_name` allows for: a
-        // little less than half their size.
-        ..NAME.fitted(1.04 * picture.inside, &example.name)
-    };
-    panel.insert(Control(whose.control)).with_children(|panel| {
-        let mut corner = whole.min - from + WHOSE_AT;
-        // On this side an arm of a neighbour can lie where the corner is.
-        if matches!(beside, Beside::Right) {
-            let top = whole.min.y + WHOSE_AT;
-            corner.x += fitted.laid.taken_between(top, top + WHOSE.y + 12.0);
-        }
-        let corner = centred(at(corner.x, corner.y, whose.corner_width, WHOSE.y));
-        panel
-            .spawn(shape(
-                corner,
-                0.5 * WHOSE.y,
-                whose.corner,
-                0.0,
-                whose.corner,
-            ))
-            .with_children(|corner| placed(corner, set(24.0, 900, NAVY), whose.says));
-        column(panel, from, free, fitted.margins, |column| {
-            picture.draw(column, art, aside.max(0.0));
-            placed(column, name, &example.name);
-            column.spawn(Node {
-                height: px(below_the_name),
-                flex_shrink: 0.0,
-                ..default()
+impl Fitted<'_> {
+    fn draw(&self, parent: &mut Parent, art: &Art, beside: Beside) {
+        let Fitted {
+            panel,
+            picture,
+            laid,
+            torn,
+        } = self;
+        let Panel { whose, example, .. } = panel;
+        let (free, whole) = (beside.area(laid.free), beside.whole(laid));
+        // The cards stand in the middle with what is under them, but for a wide row beside the corner.
+        let [head, foot] = panel.margins(picture);
+        let spare = free.height() - head - foot - panel.height(picture);
+        let below_the_name = (0.5 * spare).clamp(0.0, BELOW_THE_NAME);
+        let top = head + 0.5 * (spare - below_the_name);
+        let cards = Vec2::new(free.center().x, free.min.y + top + 0.5 * picture.size().y);
+        let aside = match head < BELOW_THE_CORNER && top < BELOW_THE_CORNER {
+            true => AFTER_THE_CORNER + 0.5 * (picture.size().x - picture.inside),
+            false => 0.0,
+        };
+        let paint = whose.paint(whole, (whose.rays)(cards, free.max.y));
+        let (from, mut drawn) = outlined::shape(parent, Vec2::ZERO, beside.outline(laid), &paint);
+        let name = Type {
+            colour: whose.name,
+            // The names of hands are in small letters, which take less than `fitted_name` allows for: a
+            // little less than half their size.
+            ..NAME.fitted(1.04 * picture.inside, &example.name)
+        };
+        drawn.insert(Control(whose.control)).with_children(|panel| {
+            let mut corner = whole.min - from + WHOSE_AT;
+            // On this side an arm of a neighbour can lie where the corner is.
+            if matches!(beside, Beside::Right) {
+                let top = whole.min.y + WHOSE_AT;
+                corner.x += laid.taken_between(top, top + WHOSE.y + 12.0);
+            }
+            let corner = centred(at(corner.x, corner.y, whose.corner_width, WHOSE.y));
+            panel
+                .spawn(shape(
+                    corner,
+                    0.5 * WHOSE.y,
+                    whose.corner,
+                    0.0,
+                    whose.corner,
+                ))
+                .with_children(|corner| placed(corner, set(24.0, 900, NAVY), whose.says));
+            column(panel, from, free, [head, foot], |column| {
+                picture.draw(column, art, aside.max(0.0));
+                placed(column, name, &example.name);
+                column.spawn(Node {
+                    height: px(below_the_name),
+                    flex_shrink: 0.0,
+                    ..default()
+                });
+                lines(column, &example.reason, picture.inside);
             });
-            lines(column, &example.reason, picture.inside);
+            if let Some((piece, laid)) = torn {
+                piece.draw(panel, from, beside, laid);
+            }
         });
-        if let Some((but, fitted)) = torn {
-            piece(panel, from, beside, but, fitted);
-        }
-    });
+    }
 }
 
 /// What stands in the middle of a panel, one under another. Its places are counted from `from`.
@@ -393,34 +361,26 @@ fn lines(parent: &mut Parent, said: &[String], inside: f32) {
     }
 }
 
-/// The piece torn out of the owner's panel, in the colours of a rival's.
-fn piece(parent: &mut Parent, from: Vec2, beside: Beside, but: &ForARival, fitted: &Fitted) {
-    let free = beside.area(fitted.laid.free);
-    let below = Vec2::new(free.center().x, free.max.y + BELOW_A_PIECE);
-    let paint = Paint {
-        fill: RIVALS,
-        gradient: beside.whole(&fitted.laid),
-        stroke: STROKE,
-        edge: RIVALS_EDGE,
-        rays: Rays::CloseIn(below),
-        alpha: 1.0,
-    };
-    let (corner, mut piece) = outlined::shape(parent, from, beside.outline(&fitted.laid), &paint);
-    piece.insert(Control(BUT)).with_children(|piece| {
-        column(piece, corner, free, fitted.margins, |column| {
-            lines(column, &but.said, inside(free.width()));
+impl TornPiece<'_> {
+    fn draw(&self, panel: &mut Parent, from: Vec2, beside: Beside, laid: &Laid) {
+        let free = beside.area(laid.free);
+        let below = Vec2::new(free.center().x, free.max.y + BELOW_A_PIECE);
+        let paint = A_RIVALS.paint(beside.whole(laid), Rays::CloseIn(below));
+        let (corner, mut piece) = outlined::shape(panel, from, beside.outline(laid), &paint);
+        piece.insert(Control(BUT)).with_children(|piece| {
+            column(piece, corner, free, PIECE_MARGINS, |column| {
+                lines(column, &self.but.said, inside(free.width()));
+            });
         });
-    });
+    }
 }
 
 /// One true sentence, where there is no hand to show.
 fn plain(parent: &mut Parent, beside: Beside, said: &str) {
-    let free = Rect::new(0.0, 590.0, WIDTH, 1536.0);
-    let area = beside.area(free);
-    let place = at(area.min.x, area.min.y, area.width(), area.height());
+    let place = centred(covering(beside.level_with_the_rows()));
     parent
         .spawn((
-            shape(centred(place), 0.0, PLATE, STROKE, GREY_LILAC),
+            shape(place, 0.0, PLATE, STROKE, GREY_LILAC),
             Control(PLAIN_PLATE),
         ))
         .with_children(|plate| {
@@ -439,7 +399,7 @@ fn plain(parent: &mut Parent, beside: Beside, said: &str) {
         });
 }
 
-/// What the tests call each kind of plate, its torn piece, and each form of a card on one.
+/// What the tests call a panel of each kind, the torn piece, a plain plate, and each form of a card.
 pub const RIVALS_HAND: &str = "a rival's hand";
 pub const YOUR_HAND: &str = "a hand of yours";
 pub const PLAIN_PLATE: &str = "plain plate";
@@ -462,7 +422,7 @@ enum Form {
     ToCome,
     /// A tile that stands beside a card or among other rows.
     Tile,
-    /// A tile of a row that has the plate to itself.
+    /// A tile of a row that has the panel to itself.
     LargeTile,
     /// A tile of a pair of tiles.
     PairTile,
@@ -534,7 +494,7 @@ impl PlacedCard {
     }
 }
 
-/// The cards of one plate: those to come, and beside them the holdings, row under row. Everything in it
+/// The cards of one panel: those to come, and beside them the holdings, row under row. Everything in it
 /// is placed at its full size, counted from the middle of its top, and gets smaller by one scale when
 /// it is drawn.
 struct Picture {
@@ -543,7 +503,7 @@ struct Picture {
     /// What stands before a row or between two cards, and where.
     captions: Vec<Caption>,
     scale: f32,
-    /// The width that it may take on its plate.
+    /// The width that it may take on its panel.
     inside: f32,
 }
 
@@ -568,7 +528,7 @@ impl Picture {
             inside,
         };
         for row in &example.picture {
-            let mut cards = laid(row, alone, inside / scale - to_come.width);
+            let mut cards = cards_of(row, alone, inside / scale - to_come.width);
             let caption = example.caption(row);
             if caption.is_some() {
                 cards.iter_mut().for_each(|it| it.at.x += CAPTION_WIDTH);
@@ -654,7 +614,7 @@ impl Picture {
     }
 
     /// So far to the right of the middle.
-    fn draw(&self, plate: &mut Parent, art: &Art, aside: f32) {
+    fn draw(&self, panel: &mut Parent, art: &Art, aside: f32) {
         let (size, scale) = (self.size(), self.scale);
         let place = Node {
             width: px(size.x),
@@ -668,7 +628,7 @@ impl Picture {
             let (from, size) = (scale * from, scale * size);
             at(middle + from.x, from.y, size.x, size.y)
         };
-        plate
+        panel
             .spawn((place, Pickable::IGNORE))
             .with_children(|picture| {
                 for caption in &self.captions {
@@ -745,9 +705,9 @@ fn to_come(cards: &ToCome, beside: bool) -> CardsToCome {
     }
 }
 
-/// The cards and tiles of a row, from its left end. `alone` is whether the plate has no other, and
+/// The cards and tiles of a row, from its left end. `alone` is whether the panel has no other, and
 /// `width` is what a line of pairs may take.
-fn laid(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
+fn cards_of(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
     let tile = if alone { Form::LargeTile } else { Form::Tile };
     match row {
         // Two whole cards side by side are one holding, so cards that each do it alone are tiles unless
@@ -797,7 +757,7 @@ fn laid(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
     }
 }
 
-/// Whole cards that have a plate to themselves.
+/// Whole cards that have a panel to themselves.
 fn leaning(cards: &[Unseen]) -> Vec<PlacedCard> {
     let cards = beside(cards, Form::Card)
         .into_iter()

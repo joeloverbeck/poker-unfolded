@@ -14,11 +14,10 @@ use crate::art::{self, CORAL, GOLD, NAVY, PLATE, RIVALS, RIVALS_EDGE, WHITE};
 use crate::named::Control;
 use crate::outlined::{self, Paint, Rays};
 use crate::paint::{Parent, at, centred, placed, set, shape};
-use crate::panels::{NEXT_ROW, ROW, middle_of};
+use crate::rows::{self, RivalsRow, row, row_of};
 
-/// The middle of the lane, and the right end of the rows.
+/// The middle of the lane.
 const LANE: f32 = 1856.0;
-const ROWS_END: f32 = 1896.0;
 
 /// The rows of the lane, counted from the strongest hand.
 pub struct Climb {
@@ -39,13 +38,13 @@ impl Climb {
             Plate::Yours(example) => Some(example),
             Plate::Rival(_) | Plate::Plain(_) => None,
         })?;
-        let row = |of| order.strongest_first.iter().position(|it| *it == of);
-        let to = row(yours.makes)?;
-        let but = yours.but.as_ref().and_then(|but| row(but.makes?));
         Some(Climb {
-            from: row(order.current?)?,
-            to,
-            torn_from: but.filter(|it| *it < to),
+            from: row_of(order, order.current?),
+            to: row_of(order, yours.makes),
+            torn_from: match RivalsRow::beside(yours, order) {
+                Some(RivalsRow::Higher(row)) => Some(row),
+                Some(RivalsRow::Same(_)) | None => None,
+            },
         })
     }
 
@@ -63,10 +62,8 @@ impl Climb {
     }
 
     fn dashes(&self, parent: &mut Parent) {
-        let half = 0.5 * vec2(720.0, ROW);
-        let middle = vec2(ROWS_END - half.x, middle_of(self.to));
-        let row = Rect::from_center_half_size(middle, half);
-        outlined::dashes(parent, row, 3.0, GOLD).insert(Control(ROW_TO_REACH));
+        outlined::dashes(parent, row(self.to), rows::OUTLINED_ROUND, 3.0, GOLD)
+            .insert(Control(ROW_TO_REACH));
     }
 
     /// They grow and brighten from the owner's row up to the star.
@@ -88,7 +85,8 @@ impl Climb {
             vec2(0.0, 20.0),
             vec2(-30.0, 42.0),
         ];
-        let (lowest, highest) = (middle_of(self.from) + 8.0, middle_of(self.to) + 51.0);
+        let [lowest, highest] = [self.from, self.to].map(|it| row(it).center().y);
+        let (lowest, highest) = (lowest + 8.0, highest + 51.0);
         let steps = ((lowest - highest - 1.0) / APART).ceil() as u8;
         for step in 0..=steps {
             let along = f32::from(step) / f32::from(steps);
@@ -116,7 +114,7 @@ impl Climb {
             vec2(-9.0, 1.0),
             vec2(-22.0, 1.0),
         ];
-        let middle = vec2(LANE, middle_of(self.to));
+        let middle = vec2(LANE, row(self.to).center().y);
         let corners = (0..2 * POINTS).map(|place| {
             let far = if place % 2 == 0 { 49.0 } else { 34.0 };
             let turned = f32::from(place) * PI / f32::from(POINTS);
@@ -139,7 +137,7 @@ impl Climb {
 /// How far above the row that the owner would reach the tear ends.
 const ABOVE_THE_ROW: f32 = 6.0;
 /// The place across the rows where it ends.
-const POINT: f32 = ROWS_END - 38.0;
+const POINT: f32 = rows::RIGHT - 38.0;
 /// How long the tear on the board is, which goes over three rows. One of another length has its outline
 /// drawn out or pressed together, with more or fewer teeth.
 const DRAWN: f32 = 312.0;
@@ -167,26 +165,25 @@ const RIGHT_NOTCHES: [Vec2; 3] = [vec2(120.0, 26.0), vec2(182.0, 22.0), vec2(240
 const RIGHT_TIPS: [Vec2; 3] = [vec2(130.0, 38.0), vec2(192.0, 32.0), vec2(248.0, 22.0)];
 /// Down to here its right edge is that of the row, whose corner is round.
 const STRAIGHT: f32 = 98.0;
-const CORNER: f32 = 14.0;
 /// Down to here the spike beside that corner follows it.
 const ROUND_TO: f32 = 26.0;
 
 /// The order torn open from the upper row down to just above the lower one.
 fn tear(parent: &mut Parent, upper: usize, lower: usize) {
-    let top = middle_of(upper) - 0.5 * ROW;
+    let top = row(upper).min.y;
     let rows = lower - upper;
-    let long = NEXT_ROW * rows as f32 - ABOVE_THE_ROW;
+    let long = rows::NEXT * rows as f32 - ABOVE_THE_ROW;
     let drawn_out = long / DRAWN;
     let place = |right: f32, down: f32| vec2(POINT + right, top + down);
 
     let round = (0..=4_u8).map(|step| {
         let turned = f32::from(step) * FRAC_PI_8;
-        let middle = place(ROWS_END - POINT - CORNER, CORNER);
-        middle + CORNER * vec2(turned.sin(), -turned.cos())
+        let middle = place(rows::RIGHT - POINT - rows::ROUND, rows::ROUND);
+        middle + rows::ROUND * vec2(turned.sin(), -turned.cos())
     });
     let mut outline = vec![place(-60.0, 0.0)];
     outline.extend(round);
-    outline.push(place(ROWS_END - POINT, drawn_out * STRAIGHT));
+    outline.push(place(rows::RIGHT - POINT, drawn_out * STRAIGHT));
     let right = teeth(&RIGHT_NOTCHES, &RIGHT_TIPS, rows.max(2), drawn_out);
     outline.extend(right.into_iter().flatten().map(|it| place(it.y, it.x)));
     outline.push(place(0.0, long));
@@ -256,10 +253,10 @@ fn teeth(first: &[Vec2], second: &[Vec2], count: usize, drawn_out: f32) -> Vec<[
 
 /// Says whose hand stands where the tear begins. It is in the place of the owner's own tag, but goes on
 /// further to the left, so that it covers no name.
-fn tag(parent: &mut Parent, row: usize) {
+fn tag(parent: &mut Parent, from: usize) {
     // In the first row it stands lower, clear of the heading.
-    let above = if row == 0 { 14.0 } else { 22.0 };
-    let top = middle_of(row) - 0.5 * ROW - above;
+    let above = if from == 0 { 14.0 } else { 22.0 };
+    let top = row(from).min.y - above;
     let tag = centred(at(1162.0, top, 236.0, 42.0));
     parent
         .spawn((shape(tag, 21.0, CORAL, 0.0, CORAL), Control(TAG)))

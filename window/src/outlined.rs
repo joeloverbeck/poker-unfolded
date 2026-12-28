@@ -1,13 +1,13 @@
-//! Shapes that are drawn from an outline worked out while the program runs: the comic panels of Help, and
-//! what climbs in its order of hands. The graphics card draws each at the size of the display, so its edges
-//! are sharp there. `outlined.wgsl` is what it runs.
+//! Shapes that are drawn from an outline worked out while the program runs: the comic panels of Help, what
+//! climbs in its order of hands, and the tear in that. The graphics card draws each at the size of the
+//! display, so its edges are sharp there. `outlined.wgsl` is what it runs.
 
 use bevy::asset::{load_internal_asset, uuid_handle};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
-use crate::paint::{Parent, at};
+use crate::paint::{Parent, at, covering};
 
 const SHADER: Handle<Shader> = uuid_handle!("3f0f6a1e-7a55-4c0b-9a53-0c6d9f0e6b1d");
 
@@ -50,6 +50,7 @@ struct Shape {
     count: u32,
     rays: u32,
     alpha: f32,
+    round: f32,
 }
 
 /// How a shape is painted.
@@ -111,70 +112,72 @@ pub fn shape<'a>(
     // A little more than it, for the edges to end softly in.
     let least = corners.iter().copied().fold(outline[0], Vec2::min).floor() - 1.0;
     let most = corners.iter().copied().fold(outline[0], Vec2::max).ceil() + 1.0;
-    let mut packed = [Vec4::ZERO; MOST / 2];
-    for (place, corner) in corners.iter().enumerate() {
-        let corner = *corner - least;
-        let two = &mut packed[place / 2];
-        *two = match place % 2 {
-            0 => corner.extend(0.0).extend(0.0),
-            _ => two.truncate().truncate().extend(corner.x).extend(corner.y),
-        };
-    }
-    let (rays, rays_from, ray_colour) = match paint.rays {
-        Rays::None => (0, least, Vec4::ZERO),
-        Rays::CloseIn(place) => (1, place, stored(Color::WHITE.with_alpha(0.1))),
-        Rays::Rise(place) => (2, place, stored(crate::art::GOLD.with_alpha(0.2))),
-    };
-    let [first, last] = [paint.gradient.min - least, paint.gradient.max - least];
-    let shape = Shape {
-        corners: packed,
-        from_colour: stored(paint.fill[0]),
-        to_colour: stored(paint.fill[1]),
-        stroke_colour: stored(paint.edge),
-        ray_colour,
-        gradient: Vec4::new(first.x, first.y, last.x, last.y),
-        size: most - least,
-        rays_from: rays_from - least,
-        stroke: paint.stroke,
-        count: corners.len() as u32,
-        rays,
-        alpha: paint.alpha,
-    };
+    let shape = Shape::packed(Rect::from_corners(least, most), &corners, paint);
     let size = most - least;
     let place = at(least.x - from.x, least.y - from.y, size.x, size.y);
     (least, drawn(parent, place, shape, Outline(outline)))
 }
 
-/// Dashes of this colour along the inside of a rounded box.
+/// Dashes of this colour along the inside of a box whose corners are so round.
 pub fn dashes<'a>(
     parent: &'a mut Parent,
     area: Rect,
+    round: f32,
     stroke: f32,
     colour: Color,
 ) -> EntityCommands<'a> {
-    let nothing = stored(colour);
-    let shape = Shape {
-        corners: [Vec4::ZERO; MOST / 2],
-        from_colour: nothing,
-        to_colour: nothing,
-        stroke_colour: stored(colour),
-        ray_colour: nothing,
-        gradient: Vec4::ZERO,
-        size: area.size(),
-        rays_from: Vec2::ZERO,
+    let paint = Paint {
         stroke,
-        count: 0,
-        rays: 0,
-        alpha: 1.0,
+        ..Paint::plain(colour)
     };
-    let place = at(area.min.x, area.min.y, area.width(), area.height());
+    let shape = Shape {
+        round,
+        ..Shape::packed(area, &[], &paint)
+    };
     let corners = [
         area.min,
         Vec2::new(area.max.x, area.min.y),
         area.max,
         Vec2::new(area.min.x, area.max.y),
     ];
-    drawn(parent, place, shape, Outline(corners.to_vec()))
+    drawn(parent, covering(area), shape, Outline(corners.to_vec()))
+}
+
+impl Shape {
+    /// The shape with these corners in a node over this area, both on the still. Without corners it is that of
+    /// the dashes.
+    fn packed(area: Rect, corners: &[Vec2], paint: &Paint) -> Shape {
+        let mut packed = [Vec4::ZERO; MOST / 2];
+        for (place, corner) in corners.iter().enumerate() {
+            let corner = *corner - area.min;
+            let two = &mut packed[place / 2];
+            *two = match place % 2 {
+                0 => corner.extend(0.0).extend(0.0),
+                _ => two.truncate().truncate().extend(corner.x).extend(corner.y),
+            };
+        }
+        let (rays, rays_from, ray_colour) = match paint.rays {
+            Rays::None => (0, area.min, Vec4::ZERO),
+            Rays::CloseIn(place) => (1, place, stored(Color::WHITE.with_alpha(0.1))),
+            Rays::Rise(place) => (2, place, stored(crate::art::GOLD.with_alpha(0.2))),
+        };
+        let [first, last] = [paint.gradient.min, paint.gradient.max].map(|it| it - area.min);
+        Shape {
+            corners: packed,
+            from_colour: stored(paint.fill[0]),
+            to_colour: stored(paint.fill[1]),
+            stroke_colour: stored(paint.edge),
+            ray_colour,
+            gradient: Vec4::new(first.x, first.y, last.x, last.y),
+            size: area.size(),
+            rays_from: rays_from - area.min,
+            stroke: paint.stroke,
+            count: corners.len() as u32,
+            rays,
+            alpha: paint.alpha,
+            round: 0.0,
+        }
+    }
 }
 
 fn drawn<'a>(

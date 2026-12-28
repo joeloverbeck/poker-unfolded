@@ -21,6 +21,8 @@ struct Shape {
     // 0 for no rays, 1 for spikes that close in, 2 for rays that rise.
     rays: u32,
     alpha: f32,
+    // How round the corners of the box are that dashes go along.
+    round: f32,
 }
 
 @group(1) @binding(0)
@@ -74,7 +76,7 @@ fn part_covered(inside_by: f32, pixel: f32) -> f32 {
 // The part of this place that a dash covers. They begin at the left end of the upper side and go around
 // clockwise.
 fn dashed(place: vec2<f32>, pixel: f32) -> f32 {
-    let radius = 20.0;
+    let radius = shape.round;
     let long = 14.0;
     let each = long + 10.0;
     let half = 0.5 * shape.size - 0.5 * shape.stroke;
