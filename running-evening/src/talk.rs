@@ -150,14 +150,14 @@ pub(crate) struct OwnerLine<'a> {
     pub(crate) you: Seat,
     /// Members addressed by name in the owner's words, in order.
     pub(crate) named: &'a [Seat],
-    /// The line currently on show waiting to be read, if any.
-    pub(crate) unread: Option<&'a Said>,
+    /// Whoever said the line currently on show waiting to be read, if any.
+    pub(crate) unread_by: Option<Seat>,
     /// Everything said before this new line.
     pub(crate) said: &'a [Said],
     /// Other seated members who are awake and not dozing, clockwise after the owner.
     pub(crate) available: &'a [Seat],
-    /// Whether talk after a hand is still running.
-    pub(crate) goes_on: bool,
+    /// Whether a member's line is already on its way to come on show.
+    pub(crate) coming: bool,
 }
 
 /// Tracks who was asked first (or is next to be asked) after the owner's latest line, while that
@@ -181,7 +181,7 @@ struct Listener {
     asked: bool,
 }
 
-/// One member's arrival or post-hand chance to speak.
+/// One member's arrival or after-a-hand chance to speak.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Chance {
     seat: Seat,
@@ -228,6 +228,7 @@ impl Floor {
 
     /// A member said something with their action or as they arrived, which begins an exchange.
     pub(crate) fn begins(&mut self, spoken_to: &[Seat]) {
+        debug_assert!(self.exchange.asking.is_none());
         self.after_owner = None;
         self.exchange.more = MORE_LINES;
         self.wait(spoken_to);
@@ -235,6 +236,7 @@ impl Floor {
 
     /// A hand is over, and everybody gets their chance in this order.
     pub(crate) fn opens_after_a_hand(&mut self, order: Vec<Seat>) {
+        debug_assert!(self.exchange.asking.is_none());
         self.exchange.more = LINES_AFTER_A_HAND;
         self.exchange.chances = order
             .into_iter()
@@ -245,6 +247,7 @@ impl Floor {
 
     /// A member said something that follows from what was said before, or after the hand.
     pub(crate) fn follows(&mut self, spoken_to: &[Seat]) {
+        debug_assert!(self.exchange.asking.is_none());
         self.after_owner = None;
         self.exchange.more = self.exchange.more.saturating_sub(1);
         match (self.exchange.more, self.exchange.part) {
@@ -256,13 +259,13 @@ impl Floor {
     }
 
     /// The owner said something, which begins an exchange too, unless the talk after a hand still
-    /// `goes_on`. Whoever may answer them comes first, in order, and anybody spoken to before keeps
+    /// goes on. Whoever may answer them comes first, in order, and anybody spoken to before keeps
     /// their chance. So does whoever has just sat down.
     pub(crate) fn owner_said(&mut self, line: OwnerLine<'_>) {
         let available = |seat: Seat| line.available.contains(&seat);
         let inferred = || {
-            let candidate = if let Some(said) = line.unread {
-                Some(said.by)
+            let candidate = if let Some(by) = line.unread_by {
+                Some(by)
             } else {
                 match line.said.last() {
                     Some(said) if said.by != line.you => {
@@ -297,8 +300,12 @@ impl Floor {
         if answers.is_empty() {
             return;
         }
+        let goes_on = line.coming
+            || self.exchange.asking.is_some()
+            || !self.exchange.spoken_to.is_empty()
+            || !self.exchange.chances.is_empty();
         match self.exchange.part {
-            Part::AfterAHand if line.goes_on => {}
+            Part::AfterAHand if goes_on => {}
             Part::Arriving => self.exchange.more = MORE_LINES,
             Part::Hand | Part::AfterAHand => {
                 self.exchange.more = MORE_LINES;
@@ -393,7 +400,8 @@ impl Floor {
         }
     }
 
-    /// Whether this member is answering (or waiting to answer) somebody who spoke to them.
+    /// Whether this member's open question answers somebody who spoke to them, or—when no open
+    /// question is for them—whether they are waiting to answer somebody who spoke to them.
     pub(crate) fn looks_for_an_answer(&self, seat: Seat) -> bool {
         match self.exchange.asking {
             Some(asking) if asking.seat == seat => asking.spoken_to,

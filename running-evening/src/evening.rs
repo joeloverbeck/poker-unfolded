@@ -698,17 +698,14 @@ impl RunningEvening {
             .map(|(seat, _)| seat)
             .filter(|seat| self.sessions.is_awake(*seat) && self.dozing(*seat).is_none())
             .collect();
-        let goes_on = self.open.is_some() || self.coming.is_some() || self.speaks_next().is_some();
-        let unread = self
-            .unread
-            .and_then(|number| self.said.iter().find(|said| said.number == number));
+        let unread_by = self.unread().map(|said| said.by);
         self.floor.owner_said(OwnerLine {
             you: self.you,
             named: &named,
-            unread,
+            unread_by,
             said: &self.said,
             available: &available,
-            goes_on,
+            coming: self.coming.is_some(),
         });
         let to = To::for_seats(&named);
         self.is_said(Said {
@@ -1494,13 +1491,16 @@ impl RunningEvening {
     /// Takes back the question that is open, spending any chance it held.
     fn withdraw(&mut self) {
         self.floor.finished();
-        let question = self.open.take().map(|open| open.question.number);
-        self.withdrawn.extend(question);
+        self.drop_open();
     }
 
     /// Takes back the question that is open, keeping its chance at its place on the floor.
     fn withdraw_interrupted(&mut self) {
         self.floor.interrupted();
+        self.drop_open();
+    }
+
+    fn drop_open(&mut self) {
         let question = self.open.take().map(|open| open.question.number);
         self.withdrawn.extend(question);
     }

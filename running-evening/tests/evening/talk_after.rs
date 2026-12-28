@@ -904,3 +904,103 @@ fn a_waiting_deal_clears_when_the_last_member_at_zero_leaves() {
             .any(|it| it.words == "See you next week.")
     );
 }
+
+/// Issue #142: after a hand, an owner line spoken while only an asleep member's interrupted chance
+/// remains keeps that chance behind the newer listener and keeps the four-line limit after a hand.
+#[test]
+fn an_owner_line_after_a_hand_keeps_an_asleep_members_chance_and_the_four_line_limit() {
+    // 1. B's chance after the hand is interrupted; C and D finish silently; owner speaks to C
+    // while B still sleeps; B wakes and still gets their chance behind C.
+    {
+        let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, |_| None);
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (Seat::B, Asks::Speak)
+        );
+        seats.ends(Seat::B, 1, now);
+        evening.pass(now, &mut seats);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.looks_for_words().is_none()
+        });
+        assert_eq!(
+            evening.dozing(Seat::B),
+            Some(running_evening::Dozing::SessionEnded)
+        );
+
+        evening.say("Calla, good hand?", None).expect("words");
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.looks_for_words().is_none()
+        });
+
+        let before_wake = seats.asked.len();
+        assert!(evening.wake(Seat::B));
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.dozing(Seat::B).is_none()
+                && !evening.comes_back(Seat::B)
+                && evening.looks_for_words().is_none()
+        });
+        let asks: Vec<(Seat, Asks)> = seats.asked[before_wake..]
+            .iter()
+            .map(|it| (it.seat, it.asks))
+            .collect();
+        assert_eq!(
+            asks,
+            [(Seat::B, Asks::ComeBack), (Seat::B, Asks::Speak)],
+            "B keeps their chance after waking"
+        );
+    }
+
+    // 2. Three lines after the hand have been spoken (ending with C speaking to asleep B, leaving
+    // one line of the four). An owner line naming C and D must allow only one more member line
+    // (four total after the hand, not five).
+    {
+        let says: Says = |question| match question.asks {
+            Asks::Speak => match (question.seat, question.said.len()) {
+                (Seat::C, 0) => line(To::Member(Seat::D)),
+                (Seat::D, _) => line(To::Member(Seat::C)),
+                (Seat::C, _) => line(To::Member(Seat::B)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+        evening.pass(now, &mut seats);
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (Seat::B, Asks::Speak)
+        );
+        seats.ends(Seat::B, 1, now);
+        evening.pass(now, &mut seats);
+
+        // Read the three lines (C -> D -> C -> asleep B) until nobody awake looks for words.
+        for _ in 0..3 {
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                evening.unread().is_some()
+            });
+            let number = evening.unread().expect("a line").number;
+            assert!(evening.read(number));
+        }
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.looks_for_words(), None);
+        assert_eq!(evening.said_after_the_hand().len(), 3);
+
+        // Now everyone would reply if asked; the four-line limit after a hand still allows one.
+        seats.says = |question| then(question, line(To::Table));
+        evening
+            .say("Calla and Dorn, well played!", None)
+            .expect("words");
+        let (_, said) = goes_on(&mut evening, &mut seats, &mut now);
+        assert_eq!(
+            said,
+            [Seat::C],
+            "only the fourth member line after the hand"
+        );
+        let member_lines = evening
+            .said_after_the_hand()
+            .iter()
+            .filter(|it| it.by != Seat::A)
+            .count();
+        assert_eq!(member_lines, 4);
+    }
+}

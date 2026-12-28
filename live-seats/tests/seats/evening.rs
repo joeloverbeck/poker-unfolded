@@ -452,19 +452,155 @@ fn member_picked_by_line_on_show_or_latest_line_is_told_it_may_be_for_them() {
     check_last(&table, "lucian-1", "Glad to hear it.", true);
 }
 
-/// Issue #142: across waking, a member's rendered seat words keep the "may be meant for you" hint
-/// when an unnamed line targets them, drop any stale hint when a named line takes precedence
-/// (both on `Speak` and on `Decide`), and carry no hint on `ComeBack`.
-#[test]
-fn waking_seat_words_keep_valid_hint_and_carry_no_stale_guess() {
-    fn hold_on_phrase(told: &str) -> Option<Value> {
-        if told.contains("\u{201c}Good evening.\u{201d}")
-            || told.contains("\u{201c}Quiet tonight.\u{201d}")
-        {
-            return None;
-        }
-        calls(told)
+fn at_your_first_decision(
+    plays: crate::stand_ins::Plays,
+) -> (crate::support::Table, running_evening::RunningEvening) {
+    let mut table = table(plays);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    table.now += crate::support::seconds(3.0);
+    evening.pass(table.now, &mut table);
+    (table, evening)
+}
+
+fn hold_on_phrase(told: &str) -> Option<Value> {
+    if told.contains("\u{201c}Good evening.\u{201d}")
+        || told.contains("\u{201c}Quiet tonight.\u{201d}")
+    {
+        return None;
     }
+    calls(told)
+}
+
+fn wait_until_told(
+    table: &mut crate::support::Table,
+    evening: &mut running_evening::RunningEvening,
+    window: &str,
+    at_least: usize,
+) {
+    while table.clients.told(window).len() < at_least {
+        evening.pass(table.now, table);
+        if table.clients.told(window).len() >= at_least {
+            break;
+        }
+        table.wait();
+    }
+}
+
+fn drain_words_for_seat(
+    table: &mut crate::support::Table,
+    evening: &mut running_evening::RunningEvening,
+    seat: Seat,
+) {
+    table.until(evening, |evening, _| {
+        evening.unread().is_some()
+            || (evening.waits_for() == WaitsFor::YourDecision
+                && evening.looks_for_words().is_none()
+                && evening.dozing(seat).is_none()
+                && !evening.comes_back(seat))
+    });
+}
+
+/// Issue #142: when "How are things?" follows "Good evening." while Lucian's first `Speak` is
+/// open, waking him keeps "What Ada said may be meant for you" on the next `Speak`, keeps both
+/// lines public to everybody, and carries no such wording on `ComeBack`.
+#[test]
+fn waking_speak_keeps_may_be_meant_for_you_wording() {
+    let (mut table, mut evening) = at_your_first_decision(calls);
+    assert!(evening.said().is_empty());
+
+    table.clients.play(hold_on_phrase);
+    let before = table.clients.told("lucian-1").len();
+    evening.say("Good evening.", None).expect("words");
+    wait_until_told(&mut table, &mut evening, "lucian-1", before + 1);
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+
+    evening.say("How are things?", None).expect("words");
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    table.clients.play(calls);
+    let before_wake = table.clients.told("lucian-1").len();
+    assert!(evening.wake(Seat::B));
+    drain_words_for_seat(&mut table, &mut evening, Seat::B);
+
+    let after_wake = &table.clients.told("lucian-1")[before_wake..];
+    assert_eq!(after_wake.len(), 2, "{after_wake:#?}");
+    let (come_back, speak) = (&after_wake[0], &after_wake[1]);
+    assert!(come_back.contains("Come back to your seat"), "{come_back}");
+    assert!(!come_back.contains("may be meant for you"), "{come_back}");
+    assert!(
+        come_back.contains("Ada: \u{201c}Good evening.\u{201d}")
+            && come_back.contains("Ada: \u{201c}How are things?\u{201d}"),
+        "{come_back}"
+    );
+    assert!(!come_back.contains("Ada, to you:"), "{come_back}");
+    assert!(
+        speak.contains(
+            "What Ada said may be meant for you, and you can answer if you like. To say nothing is as good."
+        ),
+        "{speak}"
+    );
+}
+
+/// Issue #142: when Lucian declines "Good evening.", gets "What Ada said may be meant for you" on
+/// `Speak` for "Quiet tonight.", and "Lucian Vale, how are things?" arrives while it is pending,
+/// waking him drops the stale wording on both `ComeBack` and the re-asked `Speak`.
+#[test]
+fn waking_speak_after_named_line_carries_no_stale_may_be_meant_for_you() {
+    let (mut table, mut evening) = at_your_first_decision(calls);
+
+    evening.say("Good evening.", None).expect("words");
+    drain_words_for_seat(&mut table, &mut evening, Seat::B);
+
+    table.clients.play(hold_on_phrase);
+    let before = table.clients.told("lucian-1").len();
+    evening.say("Quiet tonight.", None).expect("words");
+    wait_until_told(&mut table, &mut evening, "lucian-1", before + 1);
+    assert!(
+        table
+            .clients
+            .told("lucian-1")
+            .last()
+            .unwrap()
+            .contains("What Ada said may be meant for you")
+    );
+
+    evening
+        .say("Lucian Vale, how are things?", None)
+        .expect("words");
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    table.clients.play(calls);
+    let before_wake = table.clients.told("lucian-1").len();
+    assert!(evening.wake(Seat::B));
+    drain_words_for_seat(&mut table, &mut evening, Seat::B);
+
+    let after_wake = &table.clients.told("lucian-1")[before_wake..];
+    assert_eq!(after_wake.len(), 2, "{after_wake:#?}");
+    let (come_back, speak) = (&after_wake[0], &after_wake[1]);
+    assert!(come_back.contains("Come back to your seat"), "{come_back}");
+    assert!(
+        come_back.contains("Ada, to you: \u{201c}Lucian Vale, how are things?\u{201d}"),
+        "{come_back}"
+    );
+    assert!(!come_back.contains("may be meant for you"), "{come_back}");
+    assert!(
+        speak.contains("\u{201c}speak\u{201d}"),
+        "re-asked Speak: {speak}"
+    );
+    assert!(
+        !speak.contains("may be meant for you"),
+        "no stale wording on Speak after named line: {speak}"
+    );
+}
+
+/// Issue #142: when Lucian's `Decide` carries "What Ada said may be meant for you" and a named
+/// line arrives while it is pending, waking him carries no stale wording on `ComeBack` or the
+/// re-asked `Decide`.
+#[test]
+fn waking_decide_after_named_line_carries_no_stale_may_be_meant_for_you() {
     fn lucian_answers_once(told: &str) -> Option<Value> {
         let mut answer = calls(told)?;
         if told.contains("\u{201c}speak\u{201d}")
@@ -477,292 +613,147 @@ fn waking_seat_words_keep_valid_hint_and_carry_no_stale_guess() {
         }
         Some(answer)
     }
-    let wait_until_told = |table: &mut crate::support::Table,
-                           evening: &mut running_evening::RunningEvening,
-                           window: &str,
-                           before: usize| {
-        while table.clients.told(window).len() <= before {
-            evening.pass(table.now, table);
-            if table.clients.told(window).len() > before {
-                break;
-            }
-            table.wait();
+    let (mut table, mut evening) = at_your_first_decision(lucian_answers_once);
+
+    evening
+        .say("Lucian Vale, ready for the flop?", None)
+        .expect("words");
+    drain_words_for_seat(&mut table, &mut evening, Seat::B);
+    let lucian_line = evening.unread().expect("Lucian spoke").clone();
+    assert_eq!(lucian_line.by, Seat::B);
+    assert!(evening.read(lucian_line.number));
+
+    let decision = evening.view().decision.expect("Ada decides").moment;
+    evening.submit(decision, Action::Call).expect("call");
+
+    table.is_to_be_quiet("lucian-1");
+    evening.say("Quiet tonight.", None).expect("words");
+    table.until(&mut evening, |_, table| table.is_quiet(Seat::B));
+    let first_decide = table.clients.told("lucian-1").last().unwrap().clone();
+    assert!(
+        first_decide.contains("It is your turn.")
+            && first_decide.contains("What Ada said may be meant for you"),
+        "{first_decide}"
+    );
+
+    evening
+        .say("Lucian Vale, how are things?", None)
+        .expect("words");
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    table.clients.seen.lock().unwrap().quiet.clear();
+    table.clients.play(calls);
+    let before_wake = table.clients.told("lucian-1").len();
+    assert!(evening.wake(Seat::B));
+    table.until(&mut evening, |_, table| {
+        table.clients.told("lucian-1").len() >= before_wake + 2
+    });
+
+    let after_wake = &table.clients.told("lucian-1")[before_wake..];
+    let (come_back, decide) = (&after_wake[0], &after_wake[1]);
+    assert!(come_back.contains("Come back to your seat"), "{come_back}");
+    assert!(!come_back.contains("may be meant for you"), "{come_back}");
+    assert!(decide.contains("It is your turn."), "{decide}");
+    assert!(
+        !decide.contains("may be meant for you"),
+        "no stale wording on Decide after named line: {decide}"
+    );
+}
+
+/// Issue #142: on `BuyInOrLeave`, an unnamed line gives the re-asked question "What Ada said may
+/// be meant for you" across waking, and a subsequent named line drops that wording across a fresh
+/// session wake while `ComeBack` carries none.
+#[test]
+fn waking_buy_in_keeps_and_supersedes_may_be_meant_for_you_wording() {
+    fn all_in_and_pause_at_zero(told: &str) -> Option<Value> {
+        if told.contains("You have no chips left.") && told.contains("Hedvig Storm, at your left") {
+            return None;
         }
-    };
-    let drain_words = |table: &mut crate::support::Table,
-                       evening: &mut running_evening::RunningEvening| {
-        table.until(evening, |evening, _| {
-            evening.unread().is_some()
-                || (evening.waits_for() == WaitsFor::YourDecision
-                    && evening.looks_for_words().is_none()
-                    && evening.dozing(Seat::B).is_none()
-                    && !evening.comes_back(Seat::B))
-        });
-    };
-
-    // 1. "Good evening." -> while Lucian's Speak is open, "How are things?" -> Lucian wakes.
-    // ComeBack carries no hint; the next Speak keeps "may be meant for you", and both lines stay
-    // public to everybody.
-    {
-        let mut table = table(calls);
-        let mut hall = the_hall();
-        table.arrive(&mut hall);
-        let mut evening = sit_down(hall);
-        table.until(&mut evening, |evening, _| {
-            evening.waits_for() == WaitsFor::YourDecision
-        });
-        table.now += crate::support::seconds(3.0);
-        evening.pass(table.now, &mut table);
-        assert!(evening.said().is_empty());
-
-        table.clients.play(hold_on_phrase);
-        let before = table.clients.told("lucian-1").len();
-        evening.say("Good evening.", None).expect("words");
-        wait_until_told(&mut table, &mut evening, "lucian-1", before);
-        assert_eq!(evening.looks_for_words(), Some(Seat::B));
-
-        evening.say("How are things?", None).expect("words");
-        table.loses(&mut evening, "lucian-1", Seat::B);
-        table.clients.play(calls);
-        let before_wake = table.clients.told("lucian-1").len();
-        assert!(evening.wake(Seat::B));
-        drain_words(&mut table, &mut evening);
-
-        let after_wake = &table.clients.told("lucian-1")[before_wake..];
-        assert_eq!(after_wake.len(), 2, "{after_wake:#?}");
-        let (come_back, speak) = (&after_wake[0], &after_wake[1]);
-        assert!(come_back.contains("Come back to your seat"), "{come_back}");
-        assert!(!come_back.contains("may be meant for you"), "{come_back}");
-        assert!(
-            come_back.contains("Ada: \u{201c}Good evening.\u{201d}")
-                && come_back.contains("Ada: \u{201c}How are things?\u{201d}"),
-            "{come_back}"
-        );
-        assert!(!come_back.contains("Ada, to you:"), "{come_back}");
-        assert!(
-            speak.contains(
-                "What Ada said may be meant for you, and you can answer if you like. To say nothing is as good."
-            ),
-            "{speak}"
-        );
-    }
-
-    // 2. Reverse on Speak: Lucian declines "Good evening.", then gets an inferred Speak for
-    // "Quiet tonight."; while it is pending, "Lucian Vale, how are things?" takes precedence.
-    // Waking him carries no stale guess.
-    {
-        let mut table = table(calls);
-        let mut hall = the_hall();
-        table.arrive(&mut hall);
-        let mut evening = sit_down(hall);
-        table.until(&mut evening, |evening, _| {
-            evening.waits_for() == WaitsFor::YourDecision
-        });
-        table.now += crate::support::seconds(3.0);
-        evening.pass(table.now, &mut table);
-
-        evening.say("Good evening.", None).expect("words");
-        drain_words(&mut table, &mut evening);
-
-        table.clients.play(hold_on_phrase);
-        let before = table.clients.told("lucian-1").len();
-        evening.say("Quiet tonight.", None).expect("words");
-        wait_until_told(&mut table, &mut evening, "lucian-1", before);
-        assert!(
-            table
-                .clients
-                .told("lucian-1")
-                .last()
-                .unwrap()
-                .contains("What Ada said may be meant for you")
-        );
-
-        evening
-            .say("Lucian Vale, how are things?", None)
-            .expect("words");
-        table.loses(&mut evening, "lucian-1", Seat::B);
-        table.clients.play(calls);
-        let before_wake = table.clients.told("lucian-1").len();
-        assert!(evening.wake(Seat::B));
-        drain_words(&mut table, &mut evening);
-
-        let after_wake = &table.clients.told("lucian-1")[before_wake..];
-        assert_eq!(after_wake.len(), 2, "{after_wake:#?}");
-        let (come_back, speak) = (&after_wake[0], &after_wake[1]);
-        assert!(come_back.contains("Come back to your seat"), "{come_back}");
-        assert!(
-            come_back.contains("Ada, to you: \u{201c}Lucian Vale, how are things?\u{201d}"),
-            "{come_back}"
-        );
-        assert!(!come_back.contains("may be meant for you"), "{come_back}");
-        assert!(
-            speak.contains("\u{201c}speak\u{201d}"),
-            "re-asked Speak: {speak}"
-        );
-        assert!(
-            !speak.contains("may be meant for you"),
-            "no stale guess on Speak after named line: {speak}"
-        );
-    }
-
-    // 3. Reverse on Decide: Lucian speaks to Ada, Ada reads it and calls so Lucian decides next;
-    // Ada says "Quiet tonight." (giving his Decide the hint) and then "Lucian Vale, how are
-    // things?". Waking him carries no stale guess on the re-asked Decide.
-    {
-        let mut table = table(lucian_answers_once);
-        let mut hall = the_hall();
-        table.arrive(&mut hall);
-        let mut evening = sit_down(hall);
-        table.until(&mut evening, |evening, _| {
-            evening.waits_for() == WaitsFor::YourDecision
-        });
-        table.now += crate::support::seconds(3.0);
-        evening.pass(table.now, &mut table);
-
-        evening
-            .say("Lucian Vale, ready for the flop?", None)
-            .expect("words");
-        drain_words(&mut table, &mut evening);
-        let lucian_line = evening.unread().expect("Lucian spoke").clone();
-        assert_eq!(lucian_line.by, Seat::B);
-        assert!(evening.read(lucian_line.number));
-
-        let decision = evening.view().decision.expect("Ada decides").moment;
-        evening
-            .submit(decision, poker_unfolded::Action::Call)
-            .expect("call");
-
-        table.is_to_be_quiet("lucian-1");
-        evening.say("Quiet tonight.", None).expect("words");
-        table.until(&mut evening, |_, table| table.is_quiet(Seat::B));
-        let first_decide = table.clients.told("lucian-1").last().unwrap().clone();
-        assert!(
-            first_decide.contains("It is your turn.")
-                && first_decide.contains("What Ada said may be meant for you"),
-            "{first_decide}"
-        );
-
-        evening
-            .say("Lucian Vale, how are things?", None)
-            .expect("words");
-        table.loses(&mut evening, "lucian-1", Seat::B);
-        table.clients.seen.lock().unwrap().quiet.clear();
-        table.clients.play(calls);
-        let before_wake = table.clients.told("lucian-1").len();
-        assert!(evening.wake(Seat::B));
-        table.until(&mut evening, |_, table| {
-            table.clients.told("lucian-1").len() >= before_wake + 2
-        });
-
-        let after_wake = &table.clients.told("lucian-1")[before_wake..];
-        let (come_back, decide) = (&after_wake[0], &after_wake[1]);
-        assert!(come_back.contains("Come back to your seat"), "{come_back}");
-        assert!(!come_back.contains("may be meant for you"), "{come_back}");
-        assert!(decide.contains("It is your turn."), "{decide}");
-        assert!(
-            !decide.contains("may be meant for you"),
-            "no stale guess on Decide after named line: {decide}"
-        );
-    }
-
-    // 4. BuyInOrLeave: Lucian goes all-in with a line to Ada and finishes at zero; Ada sends
-    // "Tough break." so his woken BuyInOrLeave carries "may be meant for you", then Ada sends
-    // "Lucian Vale, how are things?" so waking him again carries no stale guess.
-    {
-        fn all_in_and_pause_at_zero(told: &str) -> Option<Value> {
-            if told.contains("You have no chips left.")
-                && told.contains("Hedvig Storm, at your left")
-            {
-                return None;
+        if told.contains("It is your turn.") {
+            let mut answer = if told.contains("\n- raise:") {
+                json!({"question": number(told), "action": "raise", "total": 200})
+            } else {
+                calls(told)?
+            };
+            if told.contains("Hedvig Storm, at your left") {
+                answer["say"] = json!("All in.");
+                answer["to"] = json!("Ada");
+                answer["face"] = json!("at ease");
             }
-            if told.contains("It is your turn.") {
-                let mut answer = if told.contains("\n- raise:") {
-                    json!({"question": number(told), "action": "raise", "total": 200})
-                } else {
-                    calls(told)?
-                };
-                if told.contains("Hedvig Storm, at your left") {
-                    answer["say"] = json!("All in.");
-                    answer["to"] = json!("Ada");
-                    answer["face"] = json!("at ease");
-                }
-                return Some(answer);
-            }
-            calls(told)
+            return Some(answer);
         }
-        let cards = |written: [&str; 2]| written.map(|c| c.parse::<Card>().expect("a card"));
-        let deal = StagedDeal {
-            private_cards: [
-                (Seat::A, cards(["A♣", "9♦"])),
-                (Seat::B, cards(["7♣", "2♠"])),
-                (Seat::C, cards(["A♦", "8♣"])),
-                (Seat::D, cards(["6♥", "5♥"])),
-            ]
-            .into(),
-            board: ["A♥", "J♠", "6♣", "K♦", "6♠"].map(|c| c.parse().expect("a card")),
-        };
-        let mut table = table(all_in_and_pause_at_zero);
-        let mut evening = dealt(&mut table, deal);
-        table.until(&mut evening, |evening, _| {
-            evening.waits_for() == WaitsFor::YourDecision
-        });
-        let decision = evening.view().decision.expect("Ada decides").moment;
-        evening.submit(decision, Action::Call).expect("call all-in");
-
-        // Wait until Lucian has been asked to buy in (and paused without answering).
-        table.until(&mut evening, |_, table| {
-            table
-                .clients
-                .told("lucian-1")
-                .last()
-                .is_some_and(|it| it.contains("You have no chips left."))
-        });
-
-        // First wake: unnamed "Tough break." gives the re-asked BuyInOrLeave the hint.
-        evening.say("Tough break.", None).expect("words");
-        table.loses(&mut evening, "lucian-1", Seat::B);
-        let before_first_wake = table.clients.told("lucian-1").len();
-        assert!(evening.wake(Seat::B));
-        wait_until_told(&mut table, &mut evening, "lucian-1", before_first_wake + 1);
-        let first_wake = &table.clients.told("lucian-1")[before_first_wake..];
-        assert!(
-            first_wake[0].contains("Come back to your seat")
-                && !first_wake[0].contains("may be meant for you"),
-            "{}",
-            first_wake[0]
-        );
-        assert!(
-            first_wake[1].contains("You have no chips left.")
-                && first_wake[1].contains("What Ada said may be meant for you"),
-            "{}",
-            first_wake[1]
-        );
-
-        // Second wake: named line takes precedence; the fresh session's BuyInOrLeave carries no
-        // stale guess.
-        evening
-            .say("Lucian Vale, how are things?", None)
-            .expect("words");
-        table.loses(&mut evening, "lucian-1", Seat::B);
-        table.clients.play(calls);
-        assert!(evening.wake(Seat::B));
-        wait_until_told(&mut table, &mut evening, "lucian-2", 1);
-        let second_wake = table.clients.told("lucian-2");
-        assert!(
-            second_wake[0].contains("Come back to your seat")
-                && !second_wake[0].contains("may be meant for you"),
-            "{}",
-            second_wake[0]
-        );
-        assert!(
-            second_wake[1].contains("You have no chips left."),
-            "{}",
-            second_wake[1]
-        );
-        assert!(
-            !second_wake[1].contains("may be meant for you"),
-            "no stale guess on BuyInOrLeave after named line: {}",
-            second_wake[1]
-        );
+        calls(told)
     }
+    let cards = |written: [&str; 2]| written.map(|c| c.parse::<Card>().expect("a card"));
+    let deal = StagedDeal {
+        private_cards: [
+            (Seat::A, cards(["A♣", "9♦"])),
+            (Seat::B, cards(["7♣", "2♠"])),
+            (Seat::C, cards(["A♦", "8♣"])),
+            (Seat::D, cards(["6♥", "5♥"])),
+        ]
+        .into(),
+        board: ["A♥", "J♠", "6♣", "K♦", "6♠"].map(|c| c.parse().expect("a card")),
+    };
+    let mut table = table(all_in_and_pause_at_zero);
+    let mut evening = dealt(&mut table, deal);
+    table.until(&mut evening, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    let decision = evening.view().decision.expect("Ada decides").moment;
+    evening.submit(decision, Action::Call).expect("call all-in");
+
+    table.until(&mut evening, |_, table| {
+        table
+            .clients
+            .told("lucian-1")
+            .last()
+            .is_some_and(|it| it.contains("You have no chips left."))
+    });
+
+    // First wake: unnamed "Tough break." gives the re-asked BuyInOrLeave the wording.
+    evening.say("Tough break.", None).expect("words");
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    let before_first_wake = table.clients.told("lucian-1").len();
+    assert!(evening.wake(Seat::B));
+    wait_until_told(&mut table, &mut evening, "lucian-1", before_first_wake + 2);
+    let first_wake = &table.clients.told("lucian-1")[before_first_wake..];
+    assert!(
+        first_wake[0].contains("Come back to your seat")
+            && !first_wake[0].contains("may be meant for you"),
+        "{}",
+        first_wake[0]
+    );
+    assert!(
+        first_wake[1].contains("You have no chips left.")
+            && first_wake[1].contains("What Ada said may be meant for you"),
+        "{}",
+        first_wake[1]
+    );
+
+    // Second wake: named line takes precedence; the fresh session's BuyInOrLeave carries no stale
+    // wording.
+    evening
+        .say("Lucian Vale, how are things?", None)
+        .expect("words");
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    table.clients.play(calls);
+    assert!(evening.wake(Seat::B));
+    wait_until_told(&mut table, &mut evening, "lucian-2", 2);
+    let second_wake = table.clients.told("lucian-2");
+    assert!(
+        second_wake[0].contains("Come back to your seat")
+            && !second_wake[0].contains("may be meant for you"),
+        "{}",
+        second_wake[0]
+    );
+    assert!(
+        second_wake[1].contains("You have no chips left."),
+        "{}",
+        second_wake[1]
+    );
+    assert!(
+        !second_wake[1].contains("may be meant for you"),
+        "no stale wording on BuyInOrLeave after named line: {}",
+        second_wake[1]
+    );
 }

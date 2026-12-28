@@ -1231,11 +1231,31 @@ fn waking_does_not_jump_ahead_of_newer_listeners() {
     );
 }
 
+/// Ends `seat`'s first session, wakes them, and advances until `Asks::ComeBack` is asked (checking
+/// that `ComeBack` carries no `may_be_from`).
+fn wake_to_come_back(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    seat: Seat,
+) {
+    seats.ends(seat, 1, *now);
+    evening.pass(*now, seats);
+    assert!(evening.wake(seat));
+    seats
+        .wakings
+        .push_back(Some((1.0, running_evening::News::Here)));
+    until(evening, seats, now, |_, seats| {
+        seats.last().seat == seat && seats.last().asks == Asks::ComeBack
+    });
+    assert_eq!(seats.last().may_be_from, None);
+}
+
 /// Issue #142: when the owner follows "Good evening." with an unnamed "How are things?" while
 /// Bram's first `Speak` is still open, Bram's next `Speak` carries `may_be_from = Some(Seat::A)`
 /// with or without waking, and both lines stay public to everybody.
 #[test]
-fn waking_keeps_inferred_hint_from_newer_unnamed_line() {
+fn waking_keeps_may_be_from_for_newer_unnamed_line() {
     for wake_bram in [false, true] {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
@@ -1262,17 +1282,8 @@ fn waking_keeps_inferred_hint_from_newer_unnamed_line() {
         );
 
         if wake_bram {
-            seats.ends(Seat::B, 1, now);
-            evening.pass(now, &mut seats);
+            wake_to_come_back(&mut evening, &mut seats, &mut now, Seat::B);
             assert!(seats.withdrawn.contains(&first_question));
-            assert!(evening.wake(Seat::B));
-            seats
-                .wakings
-                .push_back(Some((1.0, running_evening::News::Here)));
-            until(&mut evening, &mut seats, &mut now, |_, seats| {
-                seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
-            });
-            assert_eq!(seats.last().may_be_from, None);
         }
 
         let before = seats.asked.len();
@@ -1290,11 +1301,11 @@ fn waking_keeps_inferred_hint_from_newer_unnamed_line() {
     }
 }
 
-/// Issue #142: when Bram declines the first chance, then gets an inferred `Speak` for
-/// "Quiet tonight.", and while it is pending the owner names him with "Bram, how are things?",
-/// waking him must carry no stale hint from the earlier unnamed line.
+/// Issue #142: when Bram declines the first chance, then gets a `Speak` with
+/// `may_be_from = Some(Seat::A)` for "Quiet tonight.", and while it is pending the owner names him
+/// with "Bram, how are things?", waking him carries `may_be_from = None`.
 #[test]
-fn named_line_supersedes_inferred_hint_when_speaking_member_wakes() {
+fn named_line_supersedes_may_be_from_when_speaking_member_wakes() {
     let mut evening = evening(Seat::D, 1);
     let mut seats = Scripted::new(4.0, calls);
     let mut now = seconds(0.0);
@@ -1325,16 +1336,7 @@ fn named_line_supersedes_inferred_hint_when_speaking_member_wakes() {
     evening.say("Bram, how are things?", None).expect("words");
     assert_eq!(evening.said().last().unwrap().to, To::Member(Seat::B));
 
-    seats.ends(Seat::B, 1, now);
-    evening.pass(now, &mut seats);
-    assert!(evening.wake(Seat::B));
-    seats
-        .wakings
-        .push_back(Some((1.0, running_evening::News::Here)));
-    until(&mut evening, &mut seats, &mut now, |_, seats| {
-        seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
-    });
-    assert_eq!(seats.last().may_be_from, None);
+    wake_to_come_back(&mut evening, &mut seats, &mut now, Seat::B);
 
     let before = seats.asked.len();
     until(&mut evening, &mut seats, &mut now, |_, seats| {
@@ -1349,8 +1351,7 @@ fn named_line_supersedes_inferred_hint_when_speaking_member_wakes() {
 /// chances that expire when play resumes or a new hand starts.
 #[test]
 fn owners_latest_line_memory_survives_play_and_a_new_hand() {
-    // Across an action and new cards (the flop).
-    {
+    let start_with_good_evening = || {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
         let mut now = seconds(0.0);
@@ -1361,13 +1362,11 @@ fn owners_latest_line_memory_survives_play_and_a_new_hand() {
             (seats.last().seat, seats.last().asks),
             (Seat::B, Asks::Speak)
         );
-        // Owner acts while Bram's Speak is open (closing the exchange).
-        act(&mut evening, calls);
-        until(&mut evening, &mut seats, &mut now, |evening, _| {
-            !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
-        });
+        (evening, seats, now)
+    };
+    let check_still_quiet = |evening: &mut RunningEvening, seats: &mut Scripted, now: Duration| {
         evening.say("Still quiet?", None).expect("words");
-        evening.pass(now, &mut seats);
+        evening.pass(now, seats);
         assert_eq!(
             (
                 seats.last().seat,
@@ -1376,43 +1375,35 @@ fn owners_latest_line_memory_survives_play_and_a_new_hand() {
             ),
             (Seat::B, Asks::Speak, Some(Seat::A))
         );
+    };
+
+    // Across an action and new cards (the flop).
+    {
+        let (mut evening, mut seats, mut now) = start_with_good_evening();
+        act(&mut evening, calls);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            !evening.view().board.is_empty() && evening.waits_for() == WaitsFor::YourDecision
+        });
+        check_still_quiet(&mut evening, &mut seats, now);
     }
 
     // Across a new hand.
     {
-        let mut evening = evening(Seat::D, 1);
-        let mut seats = Scripted::new(4.0, calls);
-        let mut now = seconds(0.0);
-        until(&mut evening, &mut seats, &mut now, your_decision);
-        evening.say("Good evening.", None).expect("words");
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (seats.last().seat, seats.last().asks),
-            (Seat::B, Asks::Speak)
-        );
+        let (mut evening, mut seats, mut now) = start_with_good_evening();
         to_the_end(&mut evening, &mut seats, &mut now, calls);
         assert!(evening.deal(1, Seed::recorded(2)));
         until(&mut evening, &mut seats, &mut now, |evening, _| {
             evening.view().moment.hand == 2 && evening.waits_for() == WaitsFor::YourDecision
         });
-        evening.say("Still quiet?", None).expect("words");
-        evening.pass(now, &mut seats);
-        assert_eq!(
-            (
-                seats.last().seat,
-                seats.last().asks,
-                seats.last().may_be_from
-            ),
-            (Seat::B, Asks::Speak, Some(Seat::A))
-        );
+        check_still_quiet(&mut evening, &mut seats, now);
     }
 }
 
-/// Issue #142: an inferred hint on `Asks::Decide` survives waking when nothing supersedes it, and
-/// is cleared when a named line to that member takes precedence (whether sent before or after they
-/// dozed off). `ComeBack` carries no hint and spends no chance.
+/// Issue #142: `may_be_from` on `Asks::Decide` survives waking when nothing supersedes it, and is
+/// cleared when a named line to that member takes precedence (whether sent before or after they
+/// dozed off). `ComeBack` carries no `may_be_from` and spends no chance.
 #[test]
-fn waking_on_decide_keeps_or_supersedes_hint() {
+fn waking_on_decide_keeps_or_supersedes_may_be_from() {
     #[derive(Clone, Copy)]
     enum Newer {
         None,
@@ -1455,19 +1446,21 @@ fn waking_on_decide_keeps_or_supersedes_hint() {
         if matches!(mode, Newer::NamedBeforeEnding) {
             evening.say("Bram, how are things?", None).expect("words");
         }
-        seats.ends(Seat::B, 1, now);
-        evening.pass(now, &mut seats);
         if matches!(mode, Newer::NamedWhileDozing) {
+            seats.ends(Seat::B, 1, now);
+            evening.pass(now, &mut seats);
             evening.say("Bram, how are things?", None).expect("words");
+            assert!(evening.wake(Seat::B));
+            seats
+                .wakings
+                .push_back(Some((1.0, running_evening::News::Here)));
+            until(&mut evening, &mut seats, &mut now, |_, seats| {
+                seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
+            });
+            assert_eq!(seats.last().may_be_from, None);
+        } else {
+            wake_to_come_back(&mut evening, &mut seats, &mut now, Seat::B);
         }
-        assert!(evening.wake(Seat::B));
-        seats
-            .wakings
-            .push_back(Some((1.0, running_evening::News::Here)));
-        until(&mut evening, &mut seats, &mut now, |_, seats| {
-            seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
-        });
-        assert_eq!(seats.last().may_be_from, None);
         assert!(seats.withdrawn.contains(&first.number));
 
         let before = seats.asked.len();
@@ -1480,11 +1473,11 @@ fn waking_on_decide_keeps_or_supersedes_hint() {
     }
 }
 
-/// Issue #142: an inferred hint on `Asks::BuyInOrLeave` survives waking when nothing supersedes
-/// it, and is cleared when a named line to that member takes precedence. `ComeBack` carries no
-/// hint and spends no chance.
+/// Issue #142: `may_be_from` on `Asks::BuyInOrLeave` survives waking when nothing supersedes it,
+/// and is cleared when a named line to that member takes precedence. `ComeBack` carries no
+/// `may_be_from` and spends no chance.
 #[test]
-fn waking_on_buy_in_keeps_or_supersedes_hint() {
+fn waking_on_buy_in_keeps_or_supersedes_may_be_from() {
     let setup = || {
         // Give D the winning three sixes so A, B and C all finish at zero; B is asked to buy in
         // first, then C.
@@ -1524,16 +1517,7 @@ fn waking_on_buy_in_keeps_or_supersedes_hint() {
         if named_line {
             evening.say("Calla, how are things?", None).expect("words");
         }
-        seats.ends(Seat::C, 1, now);
-        evening.pass(now, &mut seats);
-        assert!(evening.wake(Seat::C));
-        seats
-            .wakings
-            .push_back(Some((1.0, running_evening::News::Here)));
-        until(&mut evening, &mut seats, &mut now, |_, seats| {
-            seats.last().seat == Seat::C && seats.last().asks == Asks::ComeBack
-        });
-        assert_eq!(seats.last().may_be_from, None);
+        wake_to_come_back(&mut evening, &mut seats, &mut now, Seat::C);
         assert!(seats.withdrawn.contains(&first.number));
 
         let before = seats.asked.len();
