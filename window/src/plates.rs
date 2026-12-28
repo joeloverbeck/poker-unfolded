@@ -407,7 +407,7 @@ impl Picture {
         picture.after(to_come)
     }
 
-    /// The same with the cards to come at its left, half as high as it is.
+    /// The same with the cards to come at its left, in the middle of its height.
     fn after(mut self, to_come: CardsToCome) -> Picture {
         if to_come.cards.is_empty() {
             return self;

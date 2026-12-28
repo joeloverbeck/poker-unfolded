@@ -1,8 +1,9 @@
 //! Two private cards on their own.
 
-use super::support::{expect, table_of, view_of, views};
 use poker_unfolded::{Evening, Help};
 use poker_words as words;
+
+use super::support::{expect, table_of, view_of, views};
 
 /// A hand in which A holds these cards, before anyone acts.
 fn dealt(own: &str) -> Evening {

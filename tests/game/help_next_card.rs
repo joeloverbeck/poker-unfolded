@@ -35,11 +35,11 @@ fn two_of(suit: Suit) -> Holding {
 }
 
 /// Next cards by their name, those that it stands for, and the unseen ones that it leaves out.
-fn next<const N: usize, const M: usize>(name: Unseen, meant: &str, but: &str) -> NextCard {
+fn next<const N: usize, const M: usize>(name: Unseen, meant: &str, left_out: &str) -> NextCard {
     NextCard {
         name,
         cards: cards::<N>(meant).to_vec(),
-        but: cards::<M>(but).to_vec(),
+        left_out: cards::<M>(left_out).to_vec(),
     }
 }
 
@@ -265,8 +265,48 @@ fn a_but_that_is_true_of_one_card_names_that_card() {
     );
     let hurts = hurts.expect("a danger");
     assert_eq!(hurts.next.name, Unseen::Suit(Suit::Hearts));
-    assert_eq!(hurts.next.but, []);
+    assert_eq!(hurts.next.left_out, []);
     assert_eq!(hurts.threat, threat(Flush, &[], &[two_of(Suit::Hearts)]));
+}
+
+/// "A card is named as widely as what the plate says is true of every unseen card it covers." 3♥ 2♥ on
+/// A♠ K♣ 10♣ ties with a three and a two, and loses to all others. So of any two clubs only 3♣ 2♣ could
+/// win that do not beat A now, and neither of those cards can then come. With the 2♣ on the board two clubs
+/// are a flush all the same, and any club is true. With Q♣ or A♣ some of them make a straight flush.
+///
+/// 8♣ Q♣ on 10♣ 5♣ K♦ 8♦ is a pair of eights and has a queen-high flush with any club. After the A♣ only the
+/// king beats it, and a king is ahead of the eights already. The K♣ and the A♣ still beat a queen after any
+/// club. What that does to the gold plate stands on the coral one, so it has no "but".
+#[test]
+fn a_suit_is_named_whole_where_it_only_helps_those_who_are_ahead_already() {
+    let (hurts, _) = hurts_and_helps(shown("3♥ 2♥", "A♠ K♣ T♣ 7♦ 8♦", Flop));
+    let clubs = "2♣ 3♣ 4♣ 5♣ 6♣ 7♣ 8♣ 9♣ J♣ Q♣ A♣";
+    assert_eq!(
+        hurts,
+        Some(Danger {
+            next: next::<11, 0>(Unseen::Suit(Suit::Clubs), clubs, ""),
+            threat: ThreatKind {
+                some_make_more: true,
+                ..threat(Flush, &[], &[two_of(Suit::Clubs)])
+            },
+            own: HighCard,
+            above: None,
+        })
+    );
+
+    let (hurts, helps) = hurts_and_helps(shown("8♣ Q♣", "T♣ 5♣ K♦ 8♦ 2♥", Turn));
+    let clubs = "2♣ 3♣ 4♣ 6♣ 7♣ 9♣ J♣ K♣ A♣";
+    let with = |one| Holding::Two(Unseen::Card(card(one)), Unseen::Suit(Suit::Clubs));
+    assert_eq!(
+        hurts,
+        Some(Danger {
+            next: next::<9, 0>(Unseen::Suit(Suit::Clubs), clubs, ""),
+            threat: threat(Flush, &[], &[with("A♣"), with("K♣")]),
+            own: Flush,
+            above: Some(card("Q♣")),
+        })
+    );
+    assert_eq!(helps.expect("any club helps").but, None);
 }
 
 /// The ticket's seventh case. 9♠ 8♦ on 7♣ 6♥ 5♠ is a nine-high straight. Three sevens, sixes or fives

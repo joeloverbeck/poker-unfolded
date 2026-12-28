@@ -107,11 +107,7 @@ fn nothing(whom: &str) -> String {
 
 fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
     let (picture, lines) = picture(threat);
-    let is_yours = threat
-        .holdings
-        .iter()
-        .any(|it| it.first_difference.is_some());
-    let (name, reason) = if is_yours {
+    let (name, reason) = if is_like_yours(threat) {
         let own = made.best_five.name();
         (
             like_yours(&own, threat.some_make_more),
@@ -131,6 +127,12 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
 }
 
 // ---- The picture ----
+
+/// Whether the rival would have the owner's own made hand, and a side card decides.
+pub(super) fn is_like_yours(threat: &ThreatKind) -> bool {
+    let mut holdings = threat.holdings.iter();
+    holdings.any(|it| it.first_difference.is_some())
+}
 
 /// The holdings as rows, with those that beat one card of the owner's apart from the others, and how
 /// many lines those take. That is one, unless some need no second card and others do. A card that
@@ -248,11 +250,10 @@ fn any_two(pairs: &[[Unseen; 2]]) -> Vec<Unseen> {
 
 // ---- The name ----
 
-/// The made hand of a kind that is not the owner's own: "Ace-high straight", or "Three of a kind"
-/// where the holdings make several.
+/// A made hand by itself: "Ace-high straight", or "Three of a kind" where it stands for several.
 pub(super) fn name(makes: &HandName, at_least: bool) -> String {
     let of = makes.category;
-    // The ranks of these two stand in the reason.
+    // The names of these two would be long with their ranks.
     let several = makes.ranks.is_empty() || matches!(of, Category::FullHouse | Category::TwoPair);
     match (several, at_least) {
         (true, _) if of == Category::HighCard => match at_least {

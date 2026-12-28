@@ -216,7 +216,7 @@ fn check_next_card(help: &Help) {
         assert!(example.reason.len() <= 3, "{example:?}");
         assert!(example.but.len() <= 3, "{example:?}");
         let left_out = match next.name {
-            Unseen::Rank(_) => next.but.iter().map(|card| card.suit).collect(),
+            Unseen::Rank(_) => next.left_out.iter().map(|card| card.suit).collect(),
             _ => Vec::new(),
         };
         let to_come = ToCome::Next {

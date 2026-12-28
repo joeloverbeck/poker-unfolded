@@ -297,7 +297,7 @@ fn kind_of(card: Card, flush_suit: Option<Suit>) -> usize {
 ///
 /// Cards revealed at a showdown need no place here. The showdown reveals every rival still in
 /// the hand, on a complete board, so afterwards there is no possibility left to name.
-pub(super) struct UnseenCards {
+struct UnseenCards {
     /// The cards in kinds, from the highest rank down. All cards of one kind make the same
     /// hands: they have one rank, and all of them or none of them are of the flush suit.
     kinds: Vec<Vec<Card>>,
@@ -305,7 +305,7 @@ pub(super) struct UnseenCards {
 }
 
 impl UnseenCards {
-    pub(super) fn beside(own: [Card; 2], board: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
+    fn beside(own: [Card; 2], board: &[Card], flush_suit: Option<Suit>) -> UnseenCards {
         let unseen = deck().filter(|card| !own.contains(card) && !board.contains(card));
         let kinds = kinds(unseen, |card| (card.rank, Some(card.suit) == flush_suit));
         UnseenCards { kinds, flush_suit }
@@ -317,7 +317,7 @@ impl UnseenCards {
     }
 
     /// One pair of cards for each two kinds.
-    pub(super) fn pairs(&self) -> Vec<[Card; 2]> {
+    fn pairs(&self) -> Vec<[Card; 2]> {
         let mut pairs = Vec::new();
         for (place, one) in self.kinds.iter().enumerate() {
             pairs.extend(one.get(1).map(|second| [one[0], *second]));

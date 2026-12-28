@@ -36,8 +36,9 @@ const AFTER_A_FOLD: [&str; 2] = ["WHAT COULD BEAT YOUR CARDS NOW"; 2];
 const HANDS_SHOWN: [&str; 2] = ["THE HANDS SHOWN", ""];
 const HANDS_AND_POTS: [&str; 2] = ["THE HANDS SHOWN", "THE POTS"];
 
-/// Issues #132, #133 and #134, the table of moments, on the key's line to the showdown and on the one where A folds
-/// at 88. Nothing went back in the second, so its pots come with the first award, after the cards.
+/// Issues #132, #133 and #134, the table of moments, on the key's line to the showdown and on the one
+/// where A folds at 88. Nothing went back in the second, so its pots come with the first award, after
+/// the cards.
 #[test]
 fn each_side_has_what_belongs_to_the_moment() {
     assert_eq!(
@@ -117,9 +118,9 @@ fn once_everyone_else_has_folded_on_the_river_no_holding_is_named() {
     assert_eq!(now(&evening), WON_BY_FOLDS);
 }
 
-/// Folds can end a hand on the flop too, with no card to come. Author-derived from `house-rules.md`, "Ending
-/// the hand": A has folded and Calla wins, and "an uncontested winner's cards stay private", so a
-/// rival's cards are still concealed.
+/// Folds can end a hand on the flop too, with no card to come. Author-derived from `house-rules.md`,
+/// "Ending the hand": A has folded and Calla wins, and "an uncontested winner's cards stay private", so
+/// a rival's cards are still concealed.
 #[test]
 fn a_hand_that_ends_on_the_flop_leaves_the_pot_to_tell() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);

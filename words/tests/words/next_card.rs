@@ -213,6 +213,30 @@ fn with_neither_example_a_plain_plate_says_so() {
     );
 }
 
+/// What is said of a rival has to be true of every holding it names. 6♥ J♣ on 3♦ J♠ 2♠ 5♠ has a six-high
+/// straight with a four. Seven and six then have a seven-high one, and after the 4♠ the two spades have a
+/// flush, which is no higher straight. J♠ 8♥ on 3♥ 3♠ 7♥ 7♠ has jacks and sevens with a jack. A rival
+/// needs a jack for that too, and beside it a nine, a ten, a queen, a king or an ace.
+#[test]
+fn a_but_says_no_more_than_is_true_of_every_holding() {
+    let but = |own: &str, board: &str| {
+        let shown = plates(own, board, 4);
+        let gold = shown.iter().find_map(|plate| match plate {
+            Plate::Yours(example) => Some(example.but.join(" ")),
+            _ => None,
+        });
+        gold.expect("a card helps")
+    };
+    assert_eq!(
+        but("6♥ J♣", "3♦ J♠ 2♠ 5♠ K♦"),
+        "but a rival\u{2019}s seven and six would beat it"
+    );
+    assert_eq!(
+        but("J♠ 8♥", "3♥ 3♠ 7♥ 7♠ K♦"),
+        "but a rival with a jack and a higher side card would beat it"
+    );
+}
+
 /// "A gold plate says so when everyone could use the card as well." With 8♠8♥ on 8♦8♣5♠, only a
 /// card above the five gives A anything, a higher side card on the board.
 #[test]

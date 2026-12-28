@@ -372,16 +372,15 @@ impl Dealt {
         self.rivals.iter().filter(|it| it.wins && !it.beats_now)
     }
 
-    /// Whether everyone in this group would win with at least this made hand, one of them newly.
+    /// Whether everyone in this group would win with at least this made hand.
     fn lets_win(&self, who: impl Fn(&[Card; 2]) -> bool, with: &Made) -> bool {
         let mut group = self.rivals.iter().filter(|it| who(&it.pair)).peekable();
-        let mut is_new = false;
-        group.peek().is_some()
-            && group.all(|it| {
-                is_new |= !it.beats_now;
-                it.wins && at_least(&it.makes, with)
-            })
-            && is_new
+        group.peek().is_some() && group.all(|it| it.wins && at_least(&it.makes, with))
+    }
+
+    /// Whether one of this group does not beat the member now.
+    fn has_new(&self, who: impl Fn(&[Card; 2]) -> bool) -> bool {
+        self.rivals.iter().any(|it| who(&it.pair) && !it.beats_now)
     }
 
     /// Whether nobody of this group is left once this card lies on the board.
@@ -433,7 +432,11 @@ fn told_as(makes: &Strength) -> Made {
 #[derive(Clone, Debug)]
 struct Found {
     name: Unseen,
+    /// Every card of which it is true.
     cards: Vec<Card>,
+    /// Those that the rules of choice speak of. In a danger they let a rival win "who doesn't beat the
+    /// owner now", and in an improvement they are all the cards.
+    chosen_by: Vec<Card>,
     /// What it would make of a rival's hand, or of the member's.
     makes: Made,
     /// The highest row, the widest card, the strongest made hand and the lowest card, in that order.
@@ -441,8 +444,14 @@ struct Found {
 }
 
 impl Found {
-    /// `least` is the weakest made hand that the cards lead to.
-    fn new(cards: Vec<Card>, makes: Made, least: &Strength, all: &[Dealt]) -> Found {
+    /// `least` is the weakest made hand that the cards lead to by which it is chosen.
+    fn new(
+        cards: Vec<Card>,
+        chosen_by: Vec<Card>,
+        makes: Made,
+        least: &Strength,
+        all: &[Dealt],
+    ) -> Found {
         let first = cards[0];
         let of_its_rank = all.iter().filter(|it| it.card.rank == first.rank);
         let name = match makes.0 {
@@ -456,10 +465,11 @@ impl Found {
                 Reverse(makes.0),
                 width(name),
                 Reverse(called(least).1),
-                rank(first.rank),
+                rank(chosen_by[0].rank),
             ),
             name,
             cards,
+            chosen_by,
             makes,
         }
     }
@@ -496,14 +506,17 @@ fn every_danger(own: [Card; 2], board: &[Card], all: &[Dealt]) -> Vec<(Found, Ve
                     it.card == dealt.card
                         || made.0 != 8 && it.lets_win(|it| their_ranks.contains(&ranks(it)), &made)
                 };
-                let cards = of_one_rank.iter().filter(does_it).map(|it| it.card);
-                let cards: Vec<Card> = cards.collect();
+                let does_it = || of_one_rank.iter().filter(does_it);
+                let cards: Vec<Card> = does_it().map(|it| it.card).collect();
+                let named = |pair: &[Card; 2]| their_ranks.contains(&ranks(pair));
+                let new = does_it().filter(|it| it.has_new(named)).map(|it| it.card);
+                let new: Vec<Card> = new.collect();
                 if told.contains(&(made.clone(), cards.clone())) {
                     continue;
                 }
                 told.push((made.clone(), cards.clone()));
                 let least = (made.0, made.1.clone());
-                found.push((Found::new(cards, made, &least, all), who));
+                found.push((Found::new(cards, new, made, &least, all), who));
             }
         }
     }
@@ -527,12 +540,14 @@ fn every_danger(own: [Card; 2], board: &[Card], all: &[Dealt]) -> Vec<(Found, Ve
         if !does_it.iter().any(is_flush) {
             continue;
         }
-        let rivals = does_it.iter().flat_map(|it| &it.rivals);
-        let winners: Vec<&Rival> = rivals.filter(|it| who(&it.pair)).collect();
-        let least = winners.iter().map(|it| &it.makes).min().expect("one wins");
+        let new: Vec<&&Dealt> = does_it.iter().filter(|it| it.has_new(who)).collect();
+        let rivals = new.iter().flat_map(|it| &it.rivals);
+        let least = rivals.filter(|it| who(&it.pair)).map(|it| &it.makes).min();
+        let new = new.iter().map(|it| it.card).collect();
         let cards = does_it.iter().map(|it| it.card).collect();
-        let found_here = Found::new(cards, flush, least, all);
-        let who: BTreeSet<[Card; 2]> = winners.iter().map(|it| it.pair).collect();
+        let found_here = Found::new(cards, new, flush, least.expect("one wins"), all);
+        let rivals = does_it.iter().flat_map(|it| &it.rivals).map(|it| it.pair);
+        let who: BTreeSet<[Card; 2]> = rivals.filter(who).collect();
         found.push((found_here, who.into_iter().collect()));
     }
     found.sort_by_key(|(found, _)| found.key.clone());
@@ -555,12 +570,12 @@ fn helps_most(all: &[Dealt]) -> Option<(Found, bool)> {
     }
     let found = groups.into_iter().map(|((everyone, made, _), group)| {
         let least = group.iter().map(|it| &it.mine).min().expect("a card");
-        let cards = group.iter().map(|it| it.card).collect();
+        let cards: Vec<Card> = group.iter().map(|it| it.card).collect();
         let made = match group[..] {
             [only] => called(&only.mine),
             _ => made,
         };
-        (Found::new(cards, made, least, all), everyone)
+        (Found::new(cards.clone(), cards, made, least, all), everyone)
     });
     found.min_by_key(|(found, everyone)| (*everyone, found.key.clone()))
 }
@@ -628,11 +643,16 @@ fn compare_danger(danger: &Danger, own: [Card; 2], all: &[Dealt], at: &str) {
     for dealt in covered.clone() {
         let (is_meant, is_out) = (
             next.cards.contains(&dealt.card),
-            next.but.contains(&dealt.card),
+            next.left_out.contains(&dealt.card),
         );
         assert_eq!(is_meant, dealt.lets_win(who, &made), "{at}");
         assert_eq!(!is_meant && !is_out, dealt.takes_away(who), "{at}");
     }
+    let newly = |it: &Dealt| next.cards.contains(&it.card) && it.has_new(who);
+    assert!(
+        all.iter().any(newly),
+        "it lets nobody win who does not now: {at}"
+    );
     // A rank is named where two of its cards do it. "No plate names one card of a suit where the whole
     // suit does the same", and none names a rank there either.
     let does_it = |it: &&Dealt| it.lets_win(who, &made);
@@ -743,7 +763,7 @@ fn compare_choice(
     // the rival could hold cannot come.
     let one_for_all = helps.as_ref().and_then(|(helps, _)| {
         dangers.iter().find(|(danger, who)| {
-            let is_one = |card: &Card| danger.cards.contains(card);
+            let is_one = |card: &Card| danger.chosen_by.contains(card);
             let cannot_come = |card: &Card| who.iter().all(|pair| pair.contains(card));
             helps.cards.iter().any(is_one)
                 && helps.cards.iter().all(|it| {
@@ -792,7 +812,7 @@ fn compare_choice(
         .map(|it| it.card)
         .filter(|it| covers(next.name, *it));
     let left_out: Vec<Card> = covered.filter(|it| !next.cards.contains(it)).collect();
-    assert_eq!(next.but, left_out, "{at}");
+    assert_eq!(next.left_out, left_out, "{at}");
 
     // "If only some of them would, the line names those cards, unless the other plate already shows
     // them."

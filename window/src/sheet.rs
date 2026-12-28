@@ -174,7 +174,8 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, (which, x): (InHelp, f32)
                 say::compared(table.view(), table.help())
             }
             Side::Pots => pots(table),
-            _ => Vec::new(),
+            Side::Empty | Side::CouldBeat { .. } => Vec::new(),
+            Side::NextCard(_) | Side::BoardCouldGive(_) => Vec::new(),
         };
         let set = set(30.0, 600, WHITE).line(which.line());
         for (index, said) in sentences.iter().enumerate() {

@@ -120,7 +120,8 @@ impl BestFive {
         }
     }
 
-    /// The ranks in the name of the made hand, of which there are two at most.
+    /// The ranks that [`Self::name`] has, of which there are two at most. Help compares thousands of made
+    /// hands by them, and a name takes memory of its own.
     pub(crate) fn named_by(&self) -> [Option<Rank>; 2] {
         let second = match self.category {
             Category::TwoPair => Some(2),

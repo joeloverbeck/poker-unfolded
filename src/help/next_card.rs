@@ -2,9 +2,9 @@
 //! member's best five stronger. Like the other possibilities, nothing here is counted or weighed. What
 //! help shows of it is chosen by the rules below, never by likelihood.
 //!
-//! A danger is stated by itself. It says nothing of what the same card gives the member, so that it can
-//! name the card as widely as it is true: a suit for a flush, a rank for most other hands, and one card
-//! where only that one does it.
+//! A danger is stated by itself. What the same card gives the member decides neither its name nor its
+//! place, so that it can name the card as widely as it is true: a suit for a flush, a rank for most other
+//! hands, and one card where only that one does it.
 
 use std::cmp::Reverse;
 use std::rc::Rc;
@@ -27,16 +27,16 @@ pub struct NextCard {
     pub cards: Vec<Card>,
     /// The unseen cards that the name covers and that do not do it, the lowest first. In a danger, a
     /// card that only the rival themselves could hold is in neither list, since it cannot come then.
-    pub but: Vec<Card>,
+    pub left_out: Vec<Card>,
 }
 
 /// Next cards that would let a rival win who does not beat the member now, with one made hand.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Danger {
     pub next: NextCard,
-    /// The threat that each of the cards would be: one made hand, and every holding that would make
-    /// it. A flush has no ranks where the cards of its suit make several. Some of the holdings can beat
-    /// the member already. With each of the cards, at least one does not.
+    /// The threat that would stand on the board after each of the cards: one made hand, and every holding
+    /// that would make it. A flush has no ranks where the cards of its suit make several. Some of the holdings can beat
+    /// the member already. With at least one of the cards, one of them does not.
     pub threat: ThreatKind,
     /// The category that the member would have beside it, or the lowest where the cards make several.
     pub own: Category,
@@ -61,14 +61,15 @@ pub struct NextCardHelps {
 /// What a card that helps the member could also do for a rival.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum But {
-    /// Each of the cards would be this danger, the strongest that they have in common.
+    /// This danger is true of each of the cards, the strongest that they have in common. A card that only
+    /// the rival themselves could hold counts as one of them.
     Danger(Danger),
     /// These cards would each let some rival win. No one danger is true of all that help.
     Cards {
         /// The cards, the lowest first.
         cards: Vec<Card>,
-        /// These are all the cards that help. Otherwise a danger that is shown beside this has told of
-        /// any others.
+        /// These are all the cards that help. Otherwise any others that could let a rival win are told by
+        /// the danger that is shown beside this.
         every: bool,
         /// The highest category that each of them could give a rival, where it is the same.
         makes: Option<Category>,
@@ -101,6 +102,7 @@ pub(super) fn outlook(
     let dangers = deal.dangers();
     let helps = deal.helps_most();
     let but = helps.as_ref().and_then(|helps| common(helps, &dangers));
+    let every = || dangers.iter().map(|found| &found.danger);
     let already_said = |danger: &Danger| {
         let (Some(helps), Some(but)) = (&helps, but) else {
             return false;
@@ -110,7 +112,7 @@ pub(super) fn outlook(
             || danger.next.cards.iter().all(|it| meant.contains(it));
         danger == but && of_the_same
     };
-    let hurts = dangers.iter().find(|danger| !already_said(danger)).cloned();
+    let hurts = every().find(|danger| !already_said(danger)).cloned();
     let but = match (&helps, but) {
         (_, Some(danger)) => Some(But::Danger(danger.clone())),
         (Some(helps), None) => of_some(helps, &dangers, hurts.as_ref()),
@@ -121,25 +123,32 @@ pub(super) fn outlook(
     shown.extend(helps.map(NextExample::Helps));
     // Where both are in one row, the rival's stays first.
     shown.sort_by_key(|example| Reverse(example.category()));
-    Outlook { dangers, shown }
+    Outlook {
+        dangers: every().cloned().collect(),
+        shown,
+    }
 }
 
 /// The strongest danger that every card that helps would be.
-fn common<'a>(helps: &NextCardHelps, dangers: &'a [Danger]) -> Option<&'a Danger> {
+fn common<'a>(helps: &NextCardHelps, dangers: &'a [Found]) -> Option<&'a Danger> {
     let meant = &helps.next.cards;
-    dangers.iter().find(|danger| {
-        meant.iter().any(|card| danger.next.cards.contains(card))
-            && meant.iter().all(|card| danger.next.speaks_of(card))
-    })
+    let found = dangers.iter().find(|Found { danger, new, .. }| {
+        let cannot_come = |card| danger.next.speaks_of(card) && !danger.next.cards.contains(card);
+        meant.iter().any(|card| new.contains(card))
+            && meant
+                .iter()
+                .all(|card| new.contains(card) || cannot_come(card))
+    });
+    found.map(|found| &found.danger)
 }
 
 /// What only some of the cards that help could do for a rival, or each in its own way. Of those cards
 /// it leaves out the ones that the danger on show speaks of.
-fn of_some(helps: &NextCardHelps, dangers: &[Danger], shown: Option<&Danger>) -> Option<But> {
+fn of_some(helps: &NextCardHelps, dangers: &[Found], shown: Option<&Danger>) -> Option<But> {
     // The dangers come with the highest category first.
     let highest = |card: &Card| {
-        let mut of_it = dangers.iter().filter(|it| it.next.cards.contains(card));
-        of_it.next().map(|danger| danger.threat.makes.category)
+        let mut of_it = dangers.iter().filter(|it| it.new.contains(card));
+        of_it.next().map(|it| it.danger.threat.makes.category)
     };
     let meant = helps.next.cards.iter();
     let mut found: Vec<(Card, Category)> = meant
@@ -169,7 +178,7 @@ impl NextExample {
 impl NextCard {
     /// Whether the name covers this card without leaving it out.
     fn speaks_of(&self, card: &Card) -> bool {
-        self.name.stands_for(card) && !self.but.contains(card)
+        self.name.stands_for(card) && !self.left_out.contains(card)
     }
 
     /// How wide the name is: a suit before a rank, and a rank before one card.
@@ -187,9 +196,8 @@ impl NextCard {
 type Choice = (Reverse<Category>, u8, Reverse<Vec<Rank>>, Card);
 
 /// `least` is the weakest made hand that the cards lead to.
-fn choice(next: &NextCard, least: HandName) -> Choice {
+fn choice(next: &NextCard, lowest: Card, least: HandName) -> Choice {
     let HandName { category, ranks } = least;
-    let lowest = *next.cards.first().expect("some card does it");
     (Reverse(category), next.width(), Reverse(ranks), lowest)
 }
 
@@ -230,6 +238,15 @@ fn does(theirs: &BestFive, own: &BestFive) -> Does {
         _ => None,
     };
     (category, ranks, beaten)
+}
+
+/// A danger, and those of its cards that make it one.
+struct Found {
+    choice: Choice,
+    danger: Danger,
+    /// The cards that let a rival win who does not beat the member now. What the danger says can be true
+    /// of more cards, where whoever would hold the rest beats the member already.
+    new: Vec<Card>,
 }
 
 /// One made hand that beats the member after a card, and every holding that would make it.
@@ -350,7 +367,7 @@ impl<'a> Deal<'a> {
                 but: None,
                 next,
             };
-            found.push((choice(&helps.next, least), helps));
+            found.push((choice(&helps.next, first.card, least), helps));
         }
         let first = found
             .into_iter()
@@ -361,8 +378,8 @@ impl<'a> Deal<'a> {
     // ---- What hurts ----
 
     /// Every danger, the one that hurts most first.
-    fn dangers(&self) -> Vec<Danger> {
-        let mut found: Vec<(Choice, Danger)> = Vec::new();
+    fn dangers(&self) -> Vec<Found> {
+        let mut found: Vec<Found> = Vec::new();
         for of_one_rank in self.next.chunk_by(|a, b| a.card.rank == b.card.rank) {
             let mut told: Vec<(Vec<Card>, Beaten)> = Vec::new();
             for after in of_one_rank {
@@ -395,14 +412,14 @@ impl<'a> Deal<'a> {
         for suit in [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades] {
             found.extend(self.flush(suit));
         }
-        found.sort_by(|(one, _), (other, _)| one.cmp(other));
-        found.into_iter().map(|(_, danger)| danger).collect()
+        found.sort_by(|one, other| one.choice.cmp(&other.choice));
+        found
     }
 
     /// The danger of a flush of this suit, where the board has two cards of it or more. Every card of
     /// the suit that does it lets the same rivals win: whoever has enough of the suit, and one above the
     /// member's highest if the member would have a flush too.
-    fn flush(&self, suit: Suit) -> Option<(Choice, Danger)> {
+    fn flush(&self, suit: Suit) -> Option<Found> {
         let any = Unseen::Suit(suit);
         let of_suit = || self.next.iter().filter(|it| it.card.suit == suit);
         // Without anyone who would win with a flush and nothing higher, it is another danger.
@@ -467,30 +484,27 @@ impl<'a> Deal<'a> {
         })
     }
 
-    fn danger(
-        &self,
-        cards: Vec<Card>,
-        beaten: Beaten,
-        held_by_the_rival: &[Card],
-    ) -> (Choice, Danger) {
+    fn danger(&self, cards: Vec<Card>, beaten: Beaten, held_by_the_rival: &[Card]) -> Found {
         let after = || self.next.iter().filter(|it| cards.contains(&it.card));
+        let covered = |after: &After| -> Vec<[Card; 2]> {
+            let by = beaten.all_holdings();
+            by.flat_map(|by| self.covered(by, after.card)).collect()
+        };
+        let is_new = |after: &&After| covered(after).iter().any(|it| !self.is_beaten_now(*it));
+        let new: Vec<Card> = after().filter(is_new).map(|it| it.card).collect();
         let weakest = after().min_by_key(|it| it.best_five.strength());
         let weakest = weakest.expect("a danger has a card").best_five;
         let theirs = || {
-            let each = after().flat_map(|it| beaten.all_holdings().map(move |by| (it, by)));
-            each.flat_map(|(after, by)| {
-                let covered = self.covered(by, after.card).into_iter();
-                covered.map(|holding| after.rivals.best_five(holding))
+            after().flat_map(|after| {
+                let holdings = covered(after).into_iter();
+                holdings.map(|holding| (after.card, after.rivals.best_five(holding)))
             })
         };
-        let least = theirs().min_by_key(BestFive::strength);
-        let least = least.expect("a danger has a holding").name();
+        let of_new = theirs().filter(|(card, _)| new.contains(card));
+        let least = of_new.map(|(_, five)| five).min_by_key(BestFive::strength);
+        let least = least.expect("a danger lets someone win").name();
         let makes = beaten.made.name();
-        let is_it = |theirs: &BestFive| match makes.ranks[..] {
-            [] => theirs.category == makes.category,
-            _ => theirs.name() == makes,
-        };
-        let some_make_more = !theirs().all(|it| is_it(&it));
+        let some_make_more = !theirs().all(|(_, it)| threats::is_it(&makes, &it.name()));
         let next = self.named(cards.clone(), makes.category, held_by_the_rival);
         // Cards of a flush are named one by one only where they have to be above the member's.
         let is_card = |by: &Holding| {
@@ -511,7 +525,11 @@ impl<'a> Deal<'a> {
             own: weakest.category,
             next,
         };
-        (choice(&danger.next, least), danger)
+        Found {
+            choice: choice(&danger.next, new[0], least),
+            danger,
+            new,
+        }
     }
 
     /// The made hands that would let a rival win after this card who does not beat the member now.
@@ -545,11 +563,10 @@ impl<'a> Deal<'a> {
         found
     }
 
-    /// Whether the same holdings would beat the member with at least the same after this card, one of
-    /// them that does not now.
+    /// Whether the same holdings would beat the member with at least the same after this card.
     fn is_true(&self, after: &After, beaten: &Beaten) -> bool {
         let own = &after.best_five;
-        let mut is_new = false;
+        let mut can_be_held = false;
         for group in &beaten.holdings {
             let beats = group.first_difference.as_ref().map(|it| it.own);
             let Made {
@@ -565,10 +582,10 @@ impl<'a> Deal<'a> {
                 if !as_much || theirs.strength() <= own.strength() {
                     return false;
                 }
-                is_new |= !self.is_beaten_now(holding);
+                can_be_held = true;
             }
         }
-        is_new
+        can_be_held
     }
 
     fn is_beaten_now(&self, holding: [Card; 2]) -> bool {
@@ -609,16 +626,20 @@ impl<'a> Deal<'a> {
             _ => Unseen::Rank(first.rank),
         };
         let unseen = self.next.iter().map(|it| it.card);
-        let but = unseen
+        let left_out = unseen
             .filter(|card| name.stands_for(card) && !cards.contains(card) && !held.contains(card));
-        let but: Vec<Card> = but.collect();
+        let left_out: Vec<Card> = left_out.collect();
         match cards[..] {
-            [only] if !but.is_empty() => NextCard {
+            [only] if !left_out.is_empty() => NextCard {
                 name: Unseen::Card(only),
                 cards,
-                but: Vec::new(),
+                left_out: Vec::new(),
             },
-            _ => NextCard { name, cards, but },
+            _ => NextCard {
+                name,
+                cards,
+                left_out,
+            },
         }
     }
 }

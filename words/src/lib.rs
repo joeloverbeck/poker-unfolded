@@ -8,7 +8,7 @@
 //! drawn in gold.
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
-//! owner's cards and the two sides of Help, `could_beat` the plates of what could beat them now,
+//! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,
 //! `next_card` those of what a card to come could do, `choices` their decision, `between_hands` the
 //! sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
 //! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not

@@ -1,5 +1,5 @@
-//! Issues #132, #133 and #134: what stands where on the Help sheet at each moment of a hand, and that all of
-//! it can be read. What the sentences and the plates say is tested in `words/`.
+//! Issues #132, #133 and #134: what stands where on the Help sheet at each moment of a hand, and that
+//! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::StagedMember;
@@ -248,9 +248,9 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     hand.plates_hold_everything();
 }
 
-/// Issue #134: "The next card has a mint edge, a rival's cards beside it a coral one. A suit that doesn't
-/// count is struck." 10♠3♠ on 10♦8♠2♠ has any spade on a gold plate, and below it any nine but the spade with a
-/// queen and a jack.
+/// Issue #134: "The next card has a mint edge, a rival's cards beside it a coral one. A suit that
+/// doesn't count is struck." 10♠3♠ on 10♦8♠2♠ has any spade on a gold plate, and below it any nine but
+/// the spade with a queen and a jack.
 #[test]
 fn the_next_card_stands_apart_from_the_cards_of_a_rival() {
     let mut hand = up_against("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦");
@@ -479,7 +479,8 @@ fn the_head_shows_which_cards_make_your_hand_and_whose_they_are() {
     assert_eq!(hand.left_to_right(&["yours", "board"]), under);
 }
 
-/// "A sentence too long for its place scrolls beside a visible scrollbar." On the key's flop the sentence has room. After the fold at 88, it also has the fold to tell.
+/// "A sentence too long for its place scrolls beside a visible scrollbar." On the key's flop the
+/// sentence has room. After the fold at 88, it also has the fold to tell.
 #[test]
 fn a_long_sentence_in_the_head_scrolls_to_its_end() {
     let mut hand = known(slowly);

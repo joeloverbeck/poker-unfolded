@@ -4,10 +4,12 @@
 
 use poker_unfolded::{
     But, Card, Category, Danger, HandName, Holding, MadeHand, NextCard, NextCardHelps, NextExample,
-    PrivateCards, Unseen,
+    PrivateCards, ThreatKind, Unseen,
 };
 
-use super::could_beat::{Example, Plate, ToCome, like_yours, name, picture, side_cards};
+use super::could_beat::{
+    Example, Plate, ToCome, is_like_yours, like_yours, name, picture, side_cards,
+};
 use super::{
     a, all_of, any_of, holding, kind, listed, one_of_suit, plural, singular, suit, unseen,
 };
@@ -77,14 +79,16 @@ fn hurts(danger: &Danger) -> Plate {
     let (makes, at_least) = (&threat.makes, threat.some_make_more);
     let (picture, lines) = picture(threat);
     let card = one_of(&danger.next);
-    let (name, reason) = if is_like_yours(danger) {
+    let (name, reason) = if is_like_yours(&danger.threat) {
         let mut reason = in_lines(&format!("with {card} on the board,"));
         reason.extend(side_cards(threat, &picture, &lines));
         (like_yours(makes, at_least), reason)
     } else {
         let whom = format!("any rival with {}", theirs(danger));
-        // Where one of their cards has to be above the owner's, that says why theirs is higher.
-        let said = match danger.own == makes.category && danger.above.is_none() {
+        // Where one of their cards has to be above the owner's, that says why theirs is higher. Where some
+        // of them would have more, it is not a higher one of the same.
+        let is_higher = danger.own == makes.category && !at_least && danger.above.is_none();
+        let said = match is_higher {
             true => format!("{card} would give a higher one than yours to {whom}"),
             false => format!("{card} would give it to {whom}"),
         };
@@ -97,12 +101,6 @@ fn hurts(danger: &Danger) -> Plate {
         reason,
         but: Vec::new(),
     })
-}
-
-/// Whether both would have one made hand, and a side card decides.
-fn is_like_yours(danger: &Danger) -> bool {
-    let mut holdings = danger.threat.holdings.iter();
-    holdings.any(|it| it.first_difference.is_some())
 }
 
 /// What the rival holds: "a queen and a jack", "two hearts, one above your ten".
@@ -204,8 +202,9 @@ fn but(but: &But, yours: Category) -> String {
         }
     };
     let HandName { category, .. } = danger.threat.makes;
-    if is_like_yours(danger) {
-        return "but a rival\u{2019}s higher side card would beat it".to_owned();
+    let made = |what: String| (format!("make {what}"), format!("have {what}"));
+    if is_like_yours(&danger.threat) {
+        return beside_it(&danger.threat);
     }
     let mut holdings = danger.threat.holdings.iter().flat_map(|it| &it.holdings);
     if let Some(above) = danger.above {
@@ -221,10 +220,12 @@ fn but(but: &But, yours: Category) -> String {
             ),
         };
     }
-    let made = match (category == yours, danger.threat.some_make_more) {
-        (true, _) => "a higher one".to_owned(),
-        (false, true) => format!("at least {}", kind(category)),
-        (false, false) => kind(category),
+    // Where some of them make another, stronger hand, "a higher one" would be untrue of those.
+    let (would, could) = match (category == yours, danger.threat.some_make_more) {
+        (true, true) => ("beat it".to_owned(), "beat it".to_owned()),
+        (true, false) => made("a higher one".to_owned()),
+        (false, true) => made(format!("at least {}", kind(category))),
+        (false, false) => made(kind(category)),
     };
     let rivals = match holdings.collect::<Vec<_>>()[..] {
         [Holding::One(Unseen::Suit(of))] => format!("a rival {}", one_of_suit(*of)),
@@ -244,16 +245,46 @@ fn but(but: &But, yours: Category) -> String {
         [Holding::Two(Unseen::Card(one), Unseen::Card(other))] => {
             format!("a rival\u{2019}s {}", cards_named(&[*one, *other], all_of))
         }
-        _ => return format!("but a rival could then have {made}"),
+        _ => return format!("but a rival could then {could}"),
     };
-    format!("but {rivals} would make {made}")
+    format!("but {rivals} would {would}")
+}
+
+/// What a rival with the owner's own made hand would beat it with: a side card, and beside it the card
+/// that gives them that hand, where every holding has the same one.
+fn beside_it(threat: &ThreatKind) -> String {
+    let holdings = || threat.holdings.iter().flat_map(|it| &it.holdings);
+    if holdings().all(|it| matches!(it, Holding::One(_))) {
+        return "but a rival\u{2019}s higher side card would beat it".to_owned();
+    }
+    let in_all = |card: &Unseen| {
+        holdings().all(|it| match it {
+            Holding::One(_) => false,
+            Holding::Two(one, other) => one == card || other == card,
+        })
+    };
+    let is_side_card = |card: &Unseen| {
+        let mut decides = threat.holdings.iter().flat_map(|it| &it.first_difference);
+        decides.any(|it| it.theirs.iter().any(|rank| *card == Unseen::Rank(*rank)))
+    };
+    let mut cards = holdings().flat_map(|it| match it {
+        Holding::One(one) => vec![one],
+        Holding::Two(one, other) => vec![one, other],
+    });
+    match cards.find(|card| in_all(card) && !is_side_card(card)) {
+        Some(card) => format!(
+            "but a rival with {} and a higher side card would beat it",
+            unseen(card)
+        ),
+        None => "but a rival\u{2019}s higher side card could beat it".to_owned(),
+    }
 }
 
 // ---- The cards ----
 
 fn to_come(next: &NextCard) -> ToCome {
     let struck = match next.name {
-        Unseen::Rank(_) => next.but.iter().map(|card| card.suit).collect(),
+        Unseen::Rank(_) => next.left_out.iter().map(|card| card.suit).collect(),
         // The words name the cards of a suit that do not count.
         Unseen::Suit(_) | Unseen::Card(_) => Vec::new(),
     };
@@ -267,7 +298,11 @@ fn to_come(next: &NextCard) -> ToCome {
 /// ace".
 fn one_of(next: &NextCard) -> String {
     let but = |name: fn(&Card) -> &'static str| {
-        let named: Vec<String> = next.but.iter().map(|card| name(card).to_owned()).collect();
+        let named: Vec<String> = next
+            .left_out
+            .iter()
+            .map(|card| name(card).to_owned())
+            .collect();
         match named.is_empty() {
             true => String::new(),
             false => format!(" but the {}", all_of(&named)),
@@ -277,7 +312,7 @@ fn one_of(next: &NextCard) -> String {
         Unseen::Suit(of) => {
             format!("any {}{}", one_of_suit(of), but(|card| singular(card.rank)))
         }
-        Unseen::Rank(of) if !next.but.is_empty() => {
+        Unseen::Rank(of) if !next.left_out.is_empty() => {
             format!("any {}{}", singular(of), but(|card| one_of_suit(card.suit)))
         }
         _ => unseen(&next.name),

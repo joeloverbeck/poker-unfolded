@@ -9,11 +9,11 @@ use super::possibilities::{FirstDifference, Holding, Reason, Rivals};
 /// The most kinds that help shows once no next card can change anything for the member.
 const MOST: usize = 4;
 
-/// One kind of hand that beats the member's best five now, with every holding that gives a rival
-/// one.
+/// One kind of hand that beats the member's best five, with every holding that gives a rival one.
 ///
-/// A kind is one category of the order of hands. The member's own made hand with a better side card
-/// is a kind apart from any other in its category.
+/// Now, a kind is one category of the order of hands, and the member's own made hand with a better side
+/// card is a kind apart from any other in its category. In a [`super::Danger`] it is one made hand on the
+/// board after the next card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreatKind {
     /// What the holdings make. It has no ranks where they make several made hands of the category.
@@ -106,6 +106,14 @@ pub(super) fn add(
     }
 }
 
+/// Whether a made hand is no more than this one, which has no ranks where it means a whole category.
+pub(super) fn is_it(makes: &HandName, theirs: &HandName) -> bool {
+    match makes.ranks[..] {
+        [] => theirs.category == makes.category,
+        _ => theirs == makes,
+    }
+}
+
 /// The member's card that is compared first comes first.
 pub(super) fn in_order(groups: &mut [HoldingsThatBeat]) {
     groups.sort_by_key(|it| Reverse(it.first_difference.as_ref().map(|it| it.own)));
@@ -123,11 +131,7 @@ impl Kind {
                 ranks: Vec::new(),
             },
         };
-        let is_it = |it: &HandName| match makes.ranks[..] {
-            [] => it.category == makes.category,
-            _ => *it == makes,
-        };
-        let some_make_more = !names.iter().all(is_it);
+        let some_make_more = !names.iter().all(|it| is_it(&makes, it));
         in_order(&mut self.holdings);
         ThreatKind {
             makes,
