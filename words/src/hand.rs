@@ -2,7 +2,7 @@
 
 use poker_unfolded::{
     Against, BestFive, Card, Category, Change, FirstDifference, Footing, Help, Holding, MadeHand,
-    NextCard, Only, Part, PlaceOnBoard, Reason, Standing, Unseen,
+    NextCard, NextCards, Only, Part, PlaceOnBoard, PrivateCards, Reason, Standing, Unseen,
 };
 
 use super::{
@@ -68,8 +68,16 @@ pub fn hand_line(help: &Help) -> String {
     format!("{suits}, {pair}")
 }
 
-/// What the owner's cards are and make, for the Help sheet.
+/// What the owner's cards are and make, for the Help sheet. After a fold that is said first.
 pub fn your_hand(help: &Help) -> String {
+    let cards = your_cards(help);
+    match help.standing {
+        Standing::Folded => format!("You folded, so you can\u{2019}t win the pot. {cards}"),
+        Standing::InTheHand { .. } => cards,
+    }
+}
+
+fn your_cards(help: &Help) -> String {
     let Some(own) = &help.private_cards else {
         return "Your two cards come once both blinds are posted.".to_owned();
     };
@@ -193,71 +201,96 @@ fn came_and_went(change: &Change) -> Option<String> {
     })
 }
 
-/// Whether the board is complete, so that no card can change the owner's cards any more.
-fn on_the_river(help: &Help) -> bool {
-    help.board.len() == 5
+/// What stands on one side of the order of hands in Help. What could beat the owner and what a card
+/// could do are possibilities, and never say what anybody holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// There is nothing to say.
+    Empty,
+    /// What the board could make of the two private cards, before the flop.
+    TheBoard(String),
+    /// The holdings that beat the owner's cards now, one made hand to a sentence, the strongest
+    /// first.
+    BeatsYou(Vec<String>),
+    /// What the next card could do, as examples in the order in which the game gives them.
+    NextCard(Vec<String>),
+    /// The best fives shown beside the owner's, and [`compared`](super::compared).
+    HandsShown,
+    /// What went back, and where each pot went and why.
+    Pots,
 }
 
-/// The heading over the examples of [`could_change`], which has to be true on the river too,
-/// where nothing can change.
-pub fn could_change_heading(help: &Help) -> &'static str {
-    match on_the_river(help) {
-        true => "WHAT COULD BEAT YOUR HAND",
-        false => "WHAT COULD CHANGE",
+impl Side {
+    pub fn heading(&self) -> Option<&'static str> {
+        match self {
+            Side::Empty => None,
+            Side::TheBoard(_) => Some("WHAT THE BOARD COULD GIVE YOU"),
+            Side::BeatsYou(_) => Some("WHAT COULD BEAT YOU NOW"),
+            Side::NextCard(_) => Some("WHAT THE NEXT CARD COULD DO"),
+            Side::HandsShown => Some("THE HANDS SHOWN"),
+            Side::Pots => Some("THE POTS"),
+        }
     }
 }
 
-/// What the board could still do for the owner's cards, as examples to read one at a time: the
-/// next card that comes first, with an example for each kind of rival it is a danger against, then
-/// the holdings that beat the cards now, one made hand at a time and the strongest first, then the
-/// other next cards. After a fold the cards are still the owner's, so the holdings that beat them
-/// are there too. On the river only those holdings are left, until the cards are shown, and nothing
-/// when none beats the cards. All of it is possibility.
-pub fn could_change(help: &Help) -> Option<Vec<String>> {
-    let own = help.private_cards.as_ref()?;
-    let Some(made) = &help.made_hand else {
-        let [one, other] = own.cards;
-        let mut text = if own.pair {
-            let again = singular(one.rank);
-            format!("Another {again} on the board would give you three of a kind.")
-        } else {
-            let (one, other) = (a(singular(one.rank)), a(singular(other.rank)));
-            format!(
-                "{} or {other} on the board would give you a pair.",
-                capital(&one)
-            )
+/// What stands on the left and on the right side of Help. Once cards are shown or a pot is
+/// awarded, facts take the place of possibilities. After a fold the cards are still the owner's, so
+/// what beats them is there too, but no card to come can win them a pot.
+pub fn sides(help: &Help) -> [Side; 2] {
+    let settled = !help.awarded.is_empty();
+    if !help.shown.is_empty() {
+        let pots = match settled || !help.returns.is_empty() {
+            true => Side::Pots,
+            false => Side::Empty,
         };
-        if own.one_suit {
-            let more = suit(own.cards[0].suit);
-            text += &format!(" Three more {more} would give you a flush.");
-        }
-        return Some(vec![text]);
-    };
-    if on_the_river(help) {
-        let yours = match help.standing {
-            Standing::InTheHand { .. } => "you",
-            Standing::Folded => "your cards",
-        };
-        let examples = beaten_by(made, yours);
-        return (!examples.is_empty()).then_some(examples);
+        return [Side::HandsShown, pots];
     }
-    let improvements = made.improved_by.as_ref()?;
-    let Some(next) = &made.next_cards else {
-        // Folded: the cards are still the owner's, and no pot is.
-        let mut text = "You have folded, so no card to come can win you a pot.".to_owned();
-        if let Some(better) = improvements.first()
-            && let Some(card) = better.cards.first()
-        {
-            text += &format!(
-                " {} would still make your cards {}.",
-                capital(&unseen(card)),
-                with_article(&better.makes)
-            );
+    if settled {
+        return [Side::Pots, Side::Empty];
+    }
+    match (&help.private_cards, &help.made_hand) {
+        (None, _) => [Side::Empty, Side::Empty],
+        (Some(own), None) => [Side::Empty, Side::TheBoard(from_the_board(own))],
+        (Some(_), Some(made)) => {
+            let yours = match help.standing {
+                Standing::InTheHand { .. } => "you",
+                Standing::Folded => "your cards",
+            };
+            let beats_you = beaten_by(made, yours);
+            let beats_you = match beats_you.is_empty() {
+                true => Side::Empty,
+                false => Side::BeatsYou(beats_you),
+            };
+            let next = made.next_cards.as_ref();
+            let next = next.map_or(Side::Empty, |next| Side::NextCard(next_cards(made, next)));
+            [beats_you, next]
         }
-        let mut examples = vec![text];
-        examples.extend(beaten_by(made, "your cards"));
-        return Some(examples);
+    }
+}
+
+/// What the board could make of two private cards.
+fn from_the_board(own: &PrivateCards) -> String {
+    let [one, other] = own.cards;
+    let mut text = if own.pair {
+        let again = singular(one.rank);
+        format!("Another {again} on the board would give you three of a kind.")
+    } else {
+        let (one, other) = (a(singular(one.rank)), a(singular(other.rank)));
+        format!(
+            "{} or {other} on the board would give you a pair.",
+            capital(&one)
+        )
     };
+    if own.one_suit {
+        let more = suit(own.cards[0].suit);
+        text += &format!(" Three more {more} would give you a flush.");
+    }
+    text
+}
+
+/// What the next card could do, one example to a sentence. The card that comes first has one for
+/// each kind of rival it is a danger against, and then come the others.
+fn next_cards(made: &MadeHand, next: &NextCards) -> Vec<String> {
     let lead = next.lead.iter().map(|card| next_card(made, card));
     let (first, more): (Vec<String>, Vec<Vec<String>>) =
         lead.map(|mut said| (said.remove(0), said)).unzip();
@@ -267,9 +300,8 @@ pub fn could_change(help: &Help) -> Option<Vec<String>> {
         _ => first.join(" "),
     }];
     examples.extend(more.into_iter().flatten());
-    examples.extend(beaten_by(made, "you"));
     examples.extend(next.others.iter().flat_map(|card| next_card(made, card)));
-    Some(examples)
+    examples
 }
 
 /// Every holding that beats the owner's cards now, one sentence for each made hand they make, and

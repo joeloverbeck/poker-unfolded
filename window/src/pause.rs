@@ -65,7 +65,7 @@ pub fn veil(parent: &mut Parent, table: &Table) {
                          and what is being said wait as they are."
                 );
                 let body = set(30.0, 600, LILAC).line(42.0);
-                paragraph(sign, Node::default(), body, body, None, &text);
+                paragraph(sign, Node::default(), body, body, &text);
             });
     });
 }

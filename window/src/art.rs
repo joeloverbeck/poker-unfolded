@@ -12,6 +12,8 @@ use running_evening::Face;
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
+/// A plate on a navy sheet.
+pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
 /// What acts.
 pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
 pub const CORAL_WORDS: Color = Color::srgb_u8(0xff, 0x80, 0x72);
@@ -20,7 +22,6 @@ pub const GOLD: Color = Color::srgb_u8(0xff, 0xc9, 0x4d);
 pub const WHITE: Color = Color::WHITE;
 pub const LILAC: Color = Color::srgb_u8(0xd9, 0xcd, 0xf0);
 pub const GREY_LILAC: Color = Color::srgb_u8(0x8f, 0x88, 0xad);
-pub const RAISE_LILAC: Color = Color::srgb_u8(0xb9, 0xb3, 0xdc);
 pub const FOLDED: Color = Color::srgb_u8(0x5d, 0x58, 0x78);
 pub const MINT: Color = Color::srgb_u8(0xbf, 0xf3, 0xea);
 /// What shows beside the table when the window has another shape.

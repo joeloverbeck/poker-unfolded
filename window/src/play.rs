@@ -129,14 +129,12 @@ pub struct Table {
     pub paused: bool,
 }
 
-/// Where the owner is reading: how far the public history and each column are scrolled down, and
-/// which of Help's examples is on show.
+/// Where the owner is reading: how far the public history and each column are scrolled down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     pub history: f32,
-    /// Which of Help's examples is on show, counted from the first.
-    pub example: usize,
-    help: f32,
+    /// The sentence at the head of Help, and its two sides.
+    help: [f32; 3],
     settled: f32,
     result: f32,
     talk: f32,
@@ -158,11 +156,10 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// A moment shown afresh: the history at its end, Help at its top and first example.
+    /// A moment shown afresh: the history at its end, and Help at its top.
     const AFRESH: Reading = Reading {
         history: THE_END,
-        example: 0,
-        help: 0.0,
+        help: [0.0; 3],
         settled: 0.0,
         result: 0.0,
         talk: THE_END,
@@ -178,7 +175,7 @@ impl Reading {
 
     pub fn place(&self, column: LongText) -> f32 {
         match column {
-            LongText::Help => self.help,
+            LongText::Help(part) => self.help[part as usize],
             LongText::Settled => self.settled,
             LongText::Result => self.result,
             LongText::Talk => self.talk,
@@ -199,7 +196,7 @@ impl Reading {
 
     pub fn place_mut(&mut self, column: LongText) -> &mut f32 {
         match column {
-            LongText::Help => &mut self.help,
+            LongText::Help(part) => &mut self.help[part as usize],
             LongText::Settled => &mut self.settled,
             LongText::Result => &mut self.result,
             LongText::Talk => &mut self.talk,
@@ -276,8 +273,6 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
-    /// Shows Help's next example.
-    AnotherExample,
     Pause,
     Resume,
     /// Shows the moment before the one on show, read-only: "Look back" from the live moment,
@@ -915,30 +910,6 @@ impl Table {
         Some(self.preview_of(decision, wager.to(self.total()?)))
     }
 
-    /// The total of a bet or a raise that Help works with: the one on show, or at an earlier
-    /// moment the least, as it stood when the decision came.
-    pub fn sizing(&self) -> Option<u32> {
-        match self.looking_back {
-            Some(_) => self.wager().map(|(_, sizes)| sizes.least.total),
-            None => self.total(),
-        }
-    }
-
-    /// What the owner's `action` at the decision on show would cost, and where the betting
-    /// would stand after it, as the game previews it, also at an earlier decision. Nothing while
-    /// the decision is not theirs or the game would refuse it.
-    pub fn then(&self, action: Action) -> Option<Preview> {
-        let decision = self.choices().and(self.view().decision)?.moment;
-        let preview = match self.looking_back {
-            Some(_) => match &self.play {
-                Play::Staged { hand, .. } => hand.preview_then(decision, action),
-                Play::Evening(it) => it.evening.preview_then(decision, action),
-            },
-            None => self.preview_of(decision, action),
-        };
-        preview.ok()
-    }
-
     fn preview_of(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
         match &self.play {
             Play::Staged { hand, .. } => hand.preview(decision, action),
@@ -1033,11 +1004,9 @@ impl Table {
             }
             Press::OpenHelp => {
                 self.help_open = true;
-                self.reading.example = 0;
-                self.reading.help = 0.0;
+                self.reading.help = Reading::AFRESH.help;
             }
             Press::CloseHelp => self.help_open = false,
-            Press::AnotherExample => self.reading.example += 1,
             Press::Pause => self.paused = true,
             Press::Resume => self.paused = false,
             Press::Earlier => self.look_back(1),
@@ -1230,8 +1199,8 @@ impl Table {
         self.stands = Stands::AtTheSheet;
     }
 
-    /// Another moment is on show: its Help, the history at its end, and Help at its top and
-    /// first example. The talk goes on from hand to hand, so its place stays.
+    /// Another moment is on show: its Help, from its top, and the history at its end. The talk goes
+    /// on from hand to hand, so its place stays.
     fn shown_afresh(&mut self) {
         self.help = Help::of(self.view());
         self.reading = Reading {
@@ -1375,21 +1344,22 @@ mod tests {
     }
 
     /// Spec #36, story 42: "review earlier moments read-only and return to the same decision and
-    /// reading position". Where the history and Help were scrolled, and Help's example, wait
-    /// at the live moment while the owner looks back.
+    /// reading position". Where the history and Help were scrolled waits at the live moment
+    /// while the owner looks back.
     #[test]
     fn back_to_now_keeps_the_reading_position() {
         let mut table = worked();
         to_your_decision(&mut table);
         table.press(Press::OpenHelp);
-        table.press(Press::AnotherExample);
-        table.press(Press::AnotherExample);
-        table.reading.help = 120.0;
+        table.reading.help = [38.0, 120.0, 84.0];
         table.press(Press::CloseHelp);
         table.reading.history = 66.0;
         let reading = table.reading;
         table.press(Press::Earlier);
-        assert_eq!(table.reading.example, 0, "an earlier moment starts afresh");
+        assert_eq!(
+            table.reading.help, [0.0; 3],
+            "an earlier moment starts afresh"
+        );
         table.press(Press::Earlier);
         table.press(Press::Later);
         table.press(Press::BackToNow);

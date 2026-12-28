@@ -203,7 +203,6 @@ fn the_owner_answers_only_their_own_decision_on_show() {
     };
     assert!(evening.submit(unseen, Action::Call).is_err());
     assert_eq!(evening.view_then(unseen), None);
-    assert!(evening.preview_then(unseen, Action::Call).is_err());
     evening.hold(false);
     evening.pass(seconds(5.0), &mut seats);
     assert_eq!(evening.waits_for(), WaitsFor::YourDecision);

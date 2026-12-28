@@ -18,6 +18,7 @@ use crate::played::Played;
 
 mod at_the_sheet;
 mod faces;
+mod in_help;
 mod in_the_hall;
 mod recording;
 mod talking;

@@ -1,9 +1,12 @@
 //! The best five: which cards play, and what the latest card did.
 
-use poker_unfolded::Help;
+use poker_unfolded::{Action, Help};
 use poker_words as words;
 
-use super::support::{BOARD, checked_down, expect, plain, view_with_a_board_of};
+use super::support::{
+    BOARD, DEAL, at_88_then, checked_down, expect, plain, play, table_of, view_after_your_fold,
+    view_of, view_with_a_board_of,
+};
 
 /// Help for A with these cards, while the board has as many cards as given.
 fn help(own: &str, board: &str, cards: usize) -> Help {
@@ -156,4 +159,30 @@ fn a_flush_is_named_by_its_highest_card() {
     let (line, account) = said("K♥ 9♥", "J♥ 7♥ 5♥ 8♦ 6♠", 3);
     expect(&line, &["five cards of one suit"]);
     expect(&account, &["a king-high flush", "both of your own cards"]);
+}
+
+/// Key, "If A folds instead": A "gives up all pot eligibility", and keeps the cards: on the flop
+/// "Pair A A J 9 6". Issue #132: the sentence "begins by saying that the owner folded and can't win
+/// the pot", and goes on as it did.
+#[test]
+fn after_your_fold_the_account_begins_with_what_it_cost_you() {
+    let evening = at_88_then(DEAL, &[Action::Fold]);
+    let account = |view| plain(&words::your_hand(&Help::of(&view)));
+    let folded = account(view_after_your_fold(&evening));
+    let before = account(view_with_a_board_of(&evening, 3));
+    assert!(before.starts_with("Your best five make a pair of aces."));
+    assert_eq!(
+        folded,
+        format!("You folded, so you can\u{2019}t win the pot. {before}")
+    );
+}
+
+/// Author-derived from `house-rules.md`: a fold "gives up eligibility for every pot", also
+/// before there is a made hand.
+#[test]
+fn a_fold_before_the_flop_is_said_before_your_two_cards() {
+    let mut evening = table_of([200; 4], DEAL, BOARD);
+    play(&mut evening, &[Action::Call, Action::Call, Action::Fold]);
+    let account = words::your_hand(&Help::of(&view_of(&evening)));
+    assert!(account.starts_with("You folded, so you can\u{2019}t win the pot. You hold "));
 }

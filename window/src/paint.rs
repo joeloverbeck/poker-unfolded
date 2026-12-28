@@ -104,28 +104,24 @@ pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<St
 }
 
 /// Words that wrap within `width`. What stands between asterisks is a number of chips, in
-/// `gold`. `opening` goes first, in a type of its own.
-pub fn paragraph(
-    parent: &mut Parent,
+/// `gold`.
+pub fn paragraph<'a>(
+    parent: &'a mut Parent,
     node: Node,
     set: Type,
     gold: Type,
-    opening: Option<(&str, Type)>,
     words: &str,
-) {
-    parent
-        .spawn((node, Text::default(), set.font(), Pickable::IGNORE))
-        .with_children(|text| {
-            if let Some((opening, own)) = opening {
-                text.spawn((TextSpan::new(opening), own.line(set.line).font()));
+) -> EntityCommands<'a> {
+    let mut paragraph = parent.spawn((node, Text::default(), set.font(), Pickable::IGNORE));
+    paragraph.with_children(|text| {
+        for (index, part) in words.split('*').enumerate() {
+            let own = if index % 2 == 1 { gold } else { set };
+            if !part.is_empty() {
+                text.spawn((TextSpan::new(part), own.line(set.line).font()));
             }
-            for (index, part) in words.split('*').enumerate() {
-                let own = if index % 2 == 1 { gold } else { set };
-                if !part.is_empty() {
-                    text.spawn((TextSpan::new(part), own.line(set.line).font()));
-                }
-            }
-        });
+        }
+    });
+    paragraph
 }
 
 /// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
@@ -274,8 +270,8 @@ pub fn glow(blur: f32, colour: Color) -> ShadowStyle {
 
 /// How a card is drawn at one size. The pips' numbers are their size and place.
 pub struct Face {
-    width: f32,
-    height: f32,
+    pub width: f32,
+    pub height: f32,
     radius: f32,
     rank: (f32, Vec2),
     small_pip: Option<(f32, Vec2)>,
@@ -324,13 +320,14 @@ pub const SHOWN: Face = Face {
     drop: 0.0,
 };
 
+/// One of the five at the head of Help.
 pub const IN_HELP: Face = Face {
-    width: 150.0,
-    height: 210.0,
-    radius: 18.0,
-    rank: (84.0, Vec2::new(16.0, -10.0)),
+    width: 135.0,
+    height: 189.0,
+    radius: 16.0,
+    rank: (76.0, Vec2::new(14.0, -9.0)),
     small_pip: None,
-    pip: (84.0, Vec2::new(56.0, 112.0)),
+    pip: (76.0, Vec2::new(50.0, 101.0)),
     drop: 0.0,
 };
 

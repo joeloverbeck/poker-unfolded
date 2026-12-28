@@ -17,8 +17,8 @@ use crate::play::{Shown, THE_END, Table};
 /// The texts that can be longer than their place. The table keeps how far each is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LongText {
-    /// Help's left column.
-    Help,
+    /// A part of the Help sheet.
+    Help(InHelp),
     /// Why a pot went where it did, in the action area. Before the first hand it is why somebody is
     /// unable to come, or that they have dozed off.
     Settled,
@@ -40,11 +40,22 @@ pub enum LongText {
     NotWoken(Seat),
 }
 
+/// The parts of the Help sheet that scroll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InHelp {
+    /// The sentence beside the owner's five cards.
+    YourHand,
+    /// What stands on either side of the order of hands.
+    Left,
+    Right,
+}
+
 impl LongText {
     /// The height of a line, which is also how far one notch of the wheel moves it.
     pub const fn line(self) -> f32 {
         match self {
-            LongText::Help => 42.0,
+            LongText::Help(InHelp::YourHand) => 38.0,
+            LongText::Help(_) => 42.0,
             LongText::Settled => 34.0,
             LongText::Result => 68.0,
             LongText::Talk => 38.0,
@@ -88,7 +99,9 @@ impl LongText {
     /// What a test calls the column and its scrollbar.
     fn names(self) -> [&'static str; 2] {
         match self {
-            LongText::Help => ["your hand in help", "help scrollbar"],
+            LongText::Help(InHelp::YourHand) => ["your hand in help", "your hand scrollbar"],
+            LongText::Help(InHelp::Left) => ["left side of help", "left side scrollbar"],
+            LongText::Help(InHelp::Right) => ["right side of help", "right side scrollbar"],
             LongText::Settled => ["settled", "settled scrollbar"],
             LongText::Result => ["result", "result scrollbar"],
             LongText::Talk | LongText::TalkOnTheSheet => ["table talk", "talk scrollbar"],

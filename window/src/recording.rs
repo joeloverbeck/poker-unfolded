@@ -69,10 +69,10 @@ pub fn veil(parent: &mut Parent, why: &Trouble) {
         veil.spawn(shape(sign, 40.0, NAVY, 3.0, WHITE))
             .with_children(|sign| {
                 let title = set(48.0, 900, WHITE).line(60.0);
-                paragraph(sign, Node::default(), title, title, None, say::NO_RECORD);
+                paragraph(sign, Node::default(), title, title, say::NO_RECORD);
                 let body = set(30.0, 600, LILAC).line(42.0);
                 let why = say::record_waits(&why.to_string());
-                paragraph(sign, Node::default(), body, body, None, &why);
+                paragraph(sign, Node::default(), body, body, &why);
                 let pill = Node {
                     margin: UiRect::top(px(12)),
                     position_type: PositionType::Relative,

@@ -24,7 +24,7 @@ done
 # values from them. When one changes, bring src/ and tests/ into line with it before recording
 # its new digest here.
 sha256sum --check --quiet --strict <<'RULES' ||
-6f57ccd21b3b4f41b7ded7e89ac474d12c44d31e9d9fe4da8a5197c6e4ba7c8b  docs/rules/house-rules.md
+377284fba7335f534650497e25546281a6c63a333a2f56d7cbff7d804b7afc37  docs/rules/house-rules.md
 9a4578dd33cf54ca88eaf844d6d368276a64270414abba9aeafceff3b2b5a15e  docs/rules/worked-answers.md
 d61e44823c73fbf8166b25a433c2408aa0b7e0c515e631b1bd91f475d4674acd  docs/rules/first-hand.md
 RULES

@@ -10,6 +10,7 @@ use poker_unfolded::{
 };
 use poker_words as words;
 use staged_hand::Next;
+use words::Side;
 
 use super::support::{EVERYONE, opening, plain, view_of};
 
@@ -50,29 +51,26 @@ fn everything(evening: &Evening, view: &View, over: bool) -> Vec<(&'static str, 
     said.push(("hand name", words::hand_name(&help)));
     said.push(("hand line", words::hand_line(&help)));
     said.push(("your hand", words::your_hand(&help)));
-    let sizing = view
-        .choices
-        .as_ref()
-        .and_then(|choices| match (&choices.bet, &choices.raise) {
-            (Choice::Offered(sizes), _) | (_, Choice::Offered(sizes)) => Some(sizes.least.total),
-            _ => None,
-        });
-    let then = |action| {
-        let decision = view.choices.as_ref().and(view.decision)?;
-        let (decision, seat) = (decision.moment, Seat::A);
-        evening
-            .preview_at(Submission {
-                decision,
-                seat,
-                action,
-            })
-            .ok()
-    };
-    let (heading, choices) = words::choices(view, &help, next, sizing, &then);
-    said.push(("choices", heading));
-    said.extend(choices.into_iter().map(|choice| ("a choice", choice.text)));
-    let examples = words::could_change(&help).into_iter().flatten();
-    said.extend(examples.map(|example| ("could change", example)));
+    for side in words::sides(&help) {
+        let (what, examples) = match side {
+            Side::TheBoard(could_give) => ("the board could give", vec![could_give]),
+            Side::BeatsYou(examples) => ("beats you", examples),
+            Side::NextCard(examples) => ("the next card", examples),
+            Side::Empty | Side::HandsShown | Side::Pots => continue,
+        };
+        said.extend(examples.into_iter().map(|it| (what, it)));
+    }
+    if let Some(choices) = &view.choices {
+        for wager in [&choices.bet, &choices.raise] {
+            if let Choice::Closed(rule) = wager {
+                said.push(("closed", words::why_closed(view, Seat::A, *rule)));
+            }
+        }
+        if let Choice::Offered(call) = &choices.call {
+            let all_in = call.whole_stack.iter();
+            said.extend(all_in.map(|it| ("all-in", words::all_in_for(view, it))));
+        }
+    }
     said.extend(
         words::compared(view, &help)
             .into_iter()
@@ -270,7 +268,11 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "awarded",
         "came back",
         "compared",
-        "could change",
+        "beats you",
+        "the board could give",
+        "the next card",
+        "closed",
+        "all-in",
         "every chip",
         "pots",
         "unmatched",

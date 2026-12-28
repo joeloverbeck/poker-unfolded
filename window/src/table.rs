@@ -648,7 +648,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                 height: Val::Auto,
                 ..at(622.0, 1580.0, 400.0, 0.0)
             };
-            paint::paragraph(parent, place, set, set, None, words);
+            paint::paragraph(parent, place, set, set, words);
         }
         None => {}
     }
@@ -710,7 +710,7 @@ fn so_far(parent: &mut Parent, table: &Table) {
                         };
                         let entry = say::happened(view, event);
                         let gold = paint::set(24.0, 900, if index == last { GOLD } else { ink });
-                        paint::paragraph(entries, node, set, gold, None, &entry);
+                        paint::paragraph(entries, node, set, gold, &entry);
                     }
                 });
             if table.next() == Next::Continue && !looking_back && !table.runs_by_itself() {

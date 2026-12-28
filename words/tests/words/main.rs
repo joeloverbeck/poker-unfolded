@@ -8,7 +8,6 @@
 mod arriving;
 mod between_hands;
 mod choices;
-mod could_change;
 mod dozing;
 mod finish;
 mod happening;
@@ -17,6 +16,7 @@ mod order_of_hands;
 mod private_cards;
 mod settlement;
 mod shuffled_hands;
+mod sides;
 mod support;
 mod talk;
 mod winners;

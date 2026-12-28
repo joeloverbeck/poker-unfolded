@@ -79,7 +79,7 @@ pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
                     height: Val::Auto,
                     ..at(24.0, 44.0, 570.0, 0.0)
                 };
-                paragraph(panel, node, waits, waits, None, text);
+                paragraph(panel, node, waits, waits, text);
                 return;
             }
             beside_the_heading(panel, table, talk, 214.0, 13.0, 20.0);
