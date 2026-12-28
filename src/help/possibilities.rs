@@ -230,7 +230,7 @@ pub(super) fn flush_suit(cards: &[Card], enough: usize) -> Option<Suit> {
 
 /// `cards` in kinds, in the order the first card of each kind comes. Two cards are of one kind
 /// when `kind` gives them the same.
-pub(super) fn kinds<Kind: PartialEq>(
+fn kinds<Kind: PartialEq>(
     cards: impl Iterator<Item = Card>,
     kind: impl Fn(&Card) -> Kind,
 ) -> Vec<Vec<Card>> {

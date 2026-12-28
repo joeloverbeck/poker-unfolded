@@ -80,8 +80,8 @@ fn dangers<'a>(
 }
 
 /// The first of those dangers.
-fn against<'a>(help: &'a Help, card: &str, pair: &str, from: Footing, to: Footing) -> &'a Against {
-    let found = dangers(help, card, pair, (from, to));
+fn against<'a>(help: &'a Help, card: &str, pair: &str, way: (Footing, Footing)) -> &'a Against {
+    let found = dangers(help, card, pair, way);
     let found = found.first().copied();
     found.unwrap_or_else(|| {
         panic!(
@@ -113,11 +113,11 @@ fn on_the_turn_a_six_gives_two_pair_yet_loses_to_a_six_and_ties_an_ace_and_a_two
     assert_eq!(six.best_five.name(), name(TwoPair, &[Ace, Six]));
     assert_eq!(six.dropped_out, cards::<1>("9♦"));
 
-    let lost = against(help, "6♠", "6♥ 5♥", Footing::Lead, Footing::Loss);
+    let lost = against(help, "6♠", "6♥ 5♥", (Footing::Lead, Footing::Loss));
     assert_eq!(lost.holding, Holding::One(Unseen::Rank(Six)));
     assert_eq!(lost.reason.makes, name(ThreeOfAKind, &[Six]));
     assert!(lost.reason.some_make_more);
-    let tied = against(help, "6♠", "A♠ 2♦", Footing::Lead, Footing::Tie);
+    let tied = against(help, "6♠", "A♠ 2♦", (Footing::Lead, Footing::Tie));
     let ace_two = Holding::Two(Unseen::Rank(Ace), Unseen::Rank(Two));
     assert_eq!((tied.holding, tied.only), (ace_two, None));
     assert_eq!(tied.reason.makes, name(TwoPair, &[Ace, Six]));
@@ -127,7 +127,7 @@ fn on_the_turn_a_six_gives_two_pair_yet_loses_to_a_six_and_ties_an_ace_and_a_two
     assert_eq!(queen.card, Unseen::Rank(Queen));
     assert!(queen.improves);
     assert_eq!(queen.best_five.name(), name(OnePair, &[Ace]));
-    let straight = against(help, "Q♠", "T♥ 2♣", Footing::Lead, Footing::Loss);
+    let straight = against(help, "Q♠", "T♥ 2♣", (Footing::Lead, Footing::Loss));
     assert_eq!(straight.holding, Holding::One(Unseen::Rank(Ten)));
     assert_eq!(straight.reason.makes, name(Straight, &[Ace]));
 
@@ -145,7 +145,7 @@ fn on_the_turn_a_six_gives_two_pair_yet_loses_to_a_six_and_ties_an_ace_and_a_two
 
     // A two improves nothing and loses the lead to two twos, now a pair below A's.
     assert!(examples(help, "2♦").iter().all(|two| !two.improves));
-    let twos = against(help, "2♦", "2♥ 2♣", Footing::Lead, Footing::Loss);
+    let twos = against(help, "2♦", "2♥ 2♣", (Footing::Lead, Footing::Loss));
     assert_eq!(twos.reason.makes, name(ThreeOfAKind, &[Two]));
 }
 
@@ -162,13 +162,13 @@ fn a_danger_can_leave_the_best_five_unchanged() {
     assert_eq!(four.card, Unseen::Rank(Four));
     assert!(!four.improves);
     assert_eq!(four.best_five, made(&help).best_five);
-    let straight = against(&help, "4♠", "5♣ 6♥", Footing::Lead, Footing::Loss);
+    let straight = against(&help, "4♠", "5♣ 6♥", (Footing::Lead, Footing::Loss));
     assert_eq!(straight.reason.makes, name(Straight, &[Eight]));
 }
 
 /// Spec #36, "Dangers", second row: A♣ Q♦ against A♠ Q♠ on A♥ K♠ 7♠ 2♦. Both make A A K Q 7 now,
-/// a tie; the 3♠ gives A♠ Q♠ the flush and leaves A as it is. Every other spade does this too, and
-/// no other three, so the example is of the spades.
+/// a tie; the 3♠ gives A♠ Q♠ the flush and leaves A as it is. Every other spade gives them the flush
+/// too, and no other three does, so the example is of the spades.
 #[test]
 fn a_danger_can_turn_a_tie_into_a_loss() {
     let help = help_on(
@@ -178,7 +178,7 @@ fn a_danger_can_turn_a_tie_into_a_loss() {
     );
     assert!(examples(&help, "3♠").iter().all(|three| !three.improves));
     let lost = (Footing::Tie, Footing::Loss);
-    let flush = against(&help, "3♠", "A♠ Q♠", lost.0, lost.1);
+    let flush = against(&help, "3♠", "A♠ Q♠", lost);
     assert_eq!(flush.reason.makes.category, Flush);
     let of_spades = examples(&help, "3♠")
         .into_iter()
@@ -189,7 +189,7 @@ fn a_danger_can_turn_a_tie_into_a_loss() {
 }
 
 /// Spec #36, "Dangers", third row: T♣ 2♥ on 9♣ 8♥ 7♦ 6♠ has the straight T 9 8 7 6 now, and two
-/// twos have 9 8 7 6 2. A ten puts that straight on the board for both: a tie.
+/// twos are a pair, 2 2 9 8 7. A ten puts that straight on the board for both: a tie.
 #[test]
 fn a_danger_can_put_the_same_straight_on_the_board() {
     let help = help_on(
@@ -198,7 +198,7 @@ fn a_danger_can_put_the_same_straight_on_the_board() {
         BettingRound::Turn,
     );
     assert!(examples(&help, "T♦").iter().all(|ten| !ten.improves));
-    let tied = against(&help, "T♦", "2♣ 2♦", Footing::Lead, Footing::Tie);
+    let tied = against(&help, "T♦", "2♣ 2♦", (Footing::Lead, Footing::Tie));
     assert_eq!(tied.reason.makes, name(Straight, &[Ten]));
 }
 
@@ -214,12 +214,12 @@ fn a_tie_that_one_suit_would_break_is_of_cards_of_different_suits() {
     );
     let tie = (Footing::Lead, Footing::Tie);
     for pair in ["3♣ T♠", "3♠ T♦", "T♠ 3♦"] {
-        let tied = against(&help, "2♥", pair, tie.0, tie.1);
+        let tied = against(&help, "2♥", pair, tie);
         assert_eq!(tied.only, Some(Only::OfDifferentSuits));
         assert_eq!(tied.reason.makes, name(TwoPair, &[Nine, Two]));
     }
     assert!(dangers(&help, "2♥", "T♥ 3♥", tie).is_empty());
-    let flush = against(&help, "2♥", "T♥ 3♥", Footing::Lead, Footing::Loss);
+    let flush = against(&help, "2♥", "T♥ 3♥", (Footing::Lead, Footing::Loss));
     assert_eq!(flush.reason.makes.category, Flush);
 }
 
@@ -239,7 +239,7 @@ fn no_card_is_a_danger_to_a_royal_flush() {
 
 /// 7♣ 7♦ on 7♥ 2♠ 2♦ is a full house, sevens full of twos. Only the last seven improves it, to
 /// four sevens, and no holding can then catch up. A two improves nothing and lets a rival with
-/// the last two make four twos, where it had twos full of sevens behind A. The lowest danger is
+/// the last two make four twos, where it had three twos behind A. The lowest danger is
 /// that two, so the examples lead with the seven and then the two.
 #[test]
 fn separate_cards_lead_when_none_does_both() {
@@ -257,7 +257,7 @@ fn separate_cards_lead_when_none_does_both() {
     assert_eq!(seven.best_five.name(), name(FourOfAKind, &[Seven]));
     assert_eq!(two.card, Unseen::Rank(Two));
     assert!(!two.improves);
-    let quads = against(&help, "2♥", "2♣ K♥", Footing::Lead, Footing::Loss);
+    let quads = against(&help, "2♥", "2♣ K♥", (Footing::Lead, Footing::Loss));
     assert_eq!(quads.reason.makes, name(FourOfAKind, &[Two]));
 }
 
@@ -272,7 +272,7 @@ fn a_danger_with_the_same_made_hand_says_which_cards_decide() {
         Seat::A,
         BettingRound::Turn,
     );
-    let queen = against(&help, "5♦", "Q♦ 2♣", Footing::Lead, Footing::Loss);
+    let queen = against(&help, "5♦", "Q♦ 2♣", (Footing::Lead, Footing::Loss));
     assert_eq!(queen.holding, Holding::One(Unseen::Rank(Queen)));
     assert_eq!(queen.reason.makes, name(TwoPair, &[Nine, Five]));
     let decides = FirstDifference {
@@ -280,10 +280,10 @@ fn a_danger_with_the_same_made_hand_says_which_cards_decide() {
         theirs: vec![Ace, King, Queen],
     };
     assert_eq!(queen.reason.first_difference, Some(decides));
-    let level = against(&help, "5♦", "J♦ 2♣", Footing::Lead, Footing::Tie);
+    let level = against(&help, "5♦", "J♦ 2♣", (Footing::Lead, Footing::Tie));
     assert_eq!(level.reason.first_difference, None);
 
-    let twos = against(&help, "2♦", "2♥ 2♠", Footing::Lead, Footing::Loss);
+    let twos = against(&help, "2♦", "2♥ 2♠", (Footing::Lead, Footing::Loss));
     assert_eq!(twos.reason.makes, name(FullHouse, &[Two, Nine]));
     assert_eq!(twos.reason.first_difference, None);
 }
@@ -302,14 +302,14 @@ fn a_danger_says_whether_some_of_its_holdings_make_more() {
         BettingRound::Flop,
     );
     for (card, ranks) in [("6♦", &[][..]), ("K♦", &[King])] {
-        let flush = against(&help, card, "5♦ 4♦", Footing::Lead, Footing::Loss);
+        let flush = against(&help, card, "5♦ 4♦", (Footing::Lead, Footing::Loss));
         assert_eq!(flush.reason.makes, name(Flush, ranks), "{card}");
         assert!(flush.reason.some_make_more);
     }
-    let straight = against(&help, "K♦", "A♣ J♠", Footing::Lead, Footing::Loss);
+    let straight = against(&help, "K♦", "A♣ J♠", (Footing::Lead, Footing::Loss));
     assert_eq!(straight.reason.makes, name(Straight, &[Ace]));
     assert!(straight.reason.some_make_more);
-    let fours = against(&help, "4♣", "4♥ 4♠", Footing::Lead, Footing::Loss);
+    let fours = against(&help, "4♣", "4♥ 4♠", (Footing::Lead, Footing::Loss));
     assert_eq!(fours.reason.makes, name(FullHouse, &[Four, Queen]));
     assert!(!fours.reason.some_make_more);
 }
@@ -326,7 +326,7 @@ fn cards_of_one_rank_stay_one_example_when_one_suit_lets_a_holding_make_more() {
         Seat::A,
         BettingRound::Turn,
     );
-    let straight = against(&help, "3♣", "5♥ 4♣", Footing::Tie, Footing::Loss);
+    let straight = against(&help, "3♣", "5♥ 4♣", (Footing::Tie, Footing::Loss));
     assert_eq!(straight.reason.makes, name(Straight, &[Seven]));
     assert!(straight.reason.some_make_more);
     for three in ["3♣", "3♠"] {

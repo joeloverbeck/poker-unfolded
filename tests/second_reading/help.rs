@@ -241,9 +241,16 @@ struct Dealt {
     card: Card,
     /// The member's best five with it.
     mine: Strength,
-    /// Every holding that is still possible, how the member stands against it before and after the
-    /// card, and what it makes after.
-    rivals: Vec<([Card; 2], Footing, Footing, Strength)>,
+    /// Every holding that is still possible.
+    rivals: Vec<Moved>,
+}
+
+/// How the member stands against one holding before and after the card, and what it makes after.
+struct Moved {
+    pair: [Card; 2],
+    from: Footing,
+    to: Footing,
+    makes: Strength,
 }
 
 /// What a sentence of help says of a rival, whose name can be tried without a part of it.
@@ -275,54 +282,58 @@ impl Rival {
             }
     }
 
-    fn named<'a>(
-        &self,
-        dealt: &'a Dealt,
-    ) -> impl Iterator<Item = &'a ([Card; 2], Footing, Footing, Strength)> {
+    fn named<'a>(&self, dealt: &'a Dealt) -> impl Iterator<Item = &'a Moved> {
         let rival = *self;
-        dealt.rivals.iter().filter(move |it| rival.names(it.0))
+        dealt.rivals.iter().filter(move |it| rival.names(it.pair))
     }
 
     /// Whether the card does this to everyone who is meant, and to somebody. "Would beat you" says
-    /// nothing of now, so it needs only one whom the member beats now.
+    /// nothing of now, so it needs only one who does not beat the member now.
     fn is_true(&self, dealt: &Dealt) -> bool {
         let (from, to) = self.way;
         let would_beat = self.way == (Footing::Lead, Footing::Loss);
-        self.named(dealt).any(|it| it.1 == from)
+        let is_one = |it: &Moved| match would_beat {
+            true => it.from != Footing::Loss,
+            false => it.from == from,
+        };
+        self.named(dealt).any(is_one)
             && self
                 .named(dealt)
-                .all(|it| it.2 == to && (would_beat || it.1 == from))
+                .all(|it| it.to == to && (would_beat || is_one(it)))
     }
 
-    /// Whether everyone who is meant makes the hand that is said, or more where that is said.
-    fn make(&self, dealt: &Dealt, said: &Reason) -> bool {
+    /// Whether everyone who is meant makes the hand that is said, or more where `or_more`.
+    fn make(&self, dealt: &Dealt, said: &Reason, or_more: bool) -> bool {
         let makes = &said.makes;
         let ranks: Vec<u32> = makes.ranks.iter().map(|it| rank(*it)).collect();
         let said_to_make = (category(makes.category), ranks);
-        self.named(dealt).all(|(.., theirs)| {
-            let (made, mut ranks) = called(theirs);
+        self.named(dealt).all(|it| {
+            let (made, mut ranks) = called(&it.makes);
             ranks.truncate(said_to_make.1.len());
-            match said.some_make_more {
+            match or_more {
                 true => (made, ranks) >= said_to_make,
                 false => (made, ranks) == said_to_make,
             }
         })
     }
 
-    /// The same without a card, a suit or a limit, wherever the name has one to leave out.
-    fn wider(&self) -> Vec<Rival> {
-        let by_rank = |card: Unseen| match card {
-            Unseen::Card(card) => Unseen::Rank(card.rank),
-            other => other,
+    /// The same without a card, a suit or a limit, wherever the name has one to leave out. That a
+    /// card is higher than the member's own says why it wins, so that limit can stay.
+    fn wider(&self, own: [Card; 2]) -> Vec<Rival> {
+        let wider = |unseen: Unseen| match unseen {
+            Unseen::Card(card) => vec![Unseen::Rank(card.rank), Unseen::Suit(card.suit)],
+            _ => Vec::new(),
         };
         let mut holdings = Vec::new();
         match self.holding {
-            Holding::One(one) => holdings.push(Holding::One(by_rank(one))),
+            Holding::One(one) => holdings.extend(wider(one).into_iter().map(Holding::One)),
             Holding::Two(one, other) => {
                 holdings.extend([Holding::One(one), Holding::One(other)]);
-                holdings.push(Holding::Two(by_rank(one), other));
-                holdings.push(Holding::Two(one, by_rank(other)));
-                holdings.push(Holding::Two(by_rank(one), by_rank(other)));
+                let ones = [vec![one], wider(one)].concat();
+                let others = [vec![other], wider(other)].concat();
+                for one in &ones {
+                    holdings.extend(others.iter().map(|other| Holding::Two(*one, *other)));
+                }
             }
         }
         holdings.retain(|holding| *holding != self.holding);
@@ -332,18 +343,16 @@ impl Rival {
             ..*self
         };
         let mut wider: Vec<Rival> = holdings.iter().map(|it| with(*it, self.only)).collect();
-        if !matches!(self.only, None | Some(Only::HigherThan(_))) {
+        let says_why = matches!(self.only, Some(Only::HigherThan(card)) if own.contains(&card));
+        if self.only.is_some() && !says_why {
             wider.push(with(self.holding, None));
         }
         wider
     }
 
-    /// Whether everyone who is meant holds this card, so that it cannot come next.
-    fn holds(&self, card: Card) -> bool {
-        match self.holding {
-            Holding::One(one) => one == Unseen::Card(card),
-            Holding::Two(one, other) => [one, other].contains(&Unseen::Card(card)),
-        }
+    /// Whether nobody who is meant is left with this card on the board.
+    fn is_gone(&self, dealt: &Dealt) -> bool {
+        self.named(dealt).next().is_none()
     }
 }
 
@@ -369,7 +378,12 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
             let rivals = possible.map(|(pair, theirs)| {
                 let then = strength(&[&pair[..], &with].concat());
                 let (from, to) = (footing(&before, theirs), footing(&mine, &then));
-                (*pair, from, to, then)
+                Moved {
+                    pair: *pair,
+                    from,
+                    to,
+                    makes: then,
+                }
             });
             let rivals = rivals.collect();
             Dealt {
@@ -400,7 +414,7 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
 
         for (place, against) in example.dangers.iter().enumerate() {
             let rival = Rival::of(against);
-            let holds = |rival: &Rival, it: &Dealt| rival.is_true(it) || rival.holds(it.card);
+            let holds = |rival: &Rival, it: &Dealt| rival.is_true(it) || rival.is_gone(it);
             assert!(
                 about.iter().all(|it| holds(&rival, it)),
                 "{rival:?}: {}",
@@ -411,33 +425,54 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
                 "{rival:?}: {}",
                 at()
             );
-            for wider in rival.wider() {
-                let as_true = about.iter().all(|it| holds(&wider, it));
+            for wider in rival.wider(own) {
+                // A name that lets them make less than is said would say less.
+                let says = |it: &&Dealt| holds(&wider, it) && wider.make(it, &against.reason, true);
+                let as_true = about.iter().all(says);
                 assert!(!as_true, "{wider:?} is as true as {rival:?}: {}", at());
             }
             // The first sentence says what the card gives the member too. A tie names five ranks.
-            let says = |it: &&&Dealt| {
+            let says = |it: &Dealt| {
                 let gives = !(example.improves && place == 0)
                     || it.mine > before && called(&it.mine) == made[0];
                 let level = against.to != Footing::Tie || it.mine == about[0].mine;
-                gives && level && holds(&rival, it) && rival.make(it, &against.reason)
+                // "A higher flush" is higher than a flush of the member's.
+                let beside = !against.reason.makes.ranks.is_empty()
+                    || rival.is_gone(it)
+                    || it.mine.0 == about[0].mine.0;
+                gives
+                    && level
+                    && beside
+                    && holds(&rival, it)
+                    && rival.make(it, &against.reason, against.reason.some_make_more)
             };
-            let shorter = |name: Unseen| {
-                let mut left_out = others.iter().filter(|it| covers(name, it.card)).peekable();
-                left_out.peek().is_some() && left_out.all(|it| says(&it))
+            let left_out = |name: Unseen| {
+                let others = others.iter().filter(move |it| covers(name, it.card));
+                others.collect::<Vec<_>>()
             };
             let first = about[0].card;
             if about.iter().all(|it| it.card.rank == first.rank) {
-                assert!(!shorter(Unseen::Rank(first.rank)), "by rank: {}", at());
+                // Where no such rival is left, there is nothing to say of the card.
+                let others = left_out(Unseen::Rank(first.rank));
+                let as_true = others.iter().all(|it| says(it) && !rival.is_gone(it));
+                assert!(others.is_empty() || !as_true, "by rank: {}", at());
             }
             if about.iter().all(|it| it.card.suit == first.suit) {
-                assert!(!shorter(Unseen::Suit(first.suit)), "by suit: {}", at());
+                let others = left_out(Unseen::Suit(first.suit));
+                let as_true = others.iter().all(|it| says(it));
+                assert!(others.is_empty() || !as_true, "by suit: {}", at());
             }
             let beside = about.iter().map(|it| {
-                let theirs = rival.named(it).map(|it| it.3.clone());
+                let theirs = rival.named(it).map(|it| it.makes.clone());
                 (&it.mine, theirs.collect::<Vec<_>>())
             });
             compare_reason(&against.reason, &beside.collect::<Vec<_>>());
+            if against.reason.makes.ranks.is_empty() {
+                let is_flush = category(example.best_five.category) == 5;
+                let mut beside = about.iter().filter(|it| !rival.is_gone(it));
+                let alike = beside.all(|it| (it.mine.0 == 5) == is_flush);
+                assert!(alike, "a higher flush: {}", at());
+            }
             if against.to == Footing::Tie {
                 assert!(about.iter().all(|it| it.mine == about[0].mine), "{}", at());
             }
@@ -458,13 +493,13 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
             (Footing::Tie, Footing::Loss),
             (Footing::Lead, Footing::Tie),
         ] {
-            let does = it.rivals.iter().any(|rival| (rival.1, rival.2) == way);
+            let does = it.rivals.iter().any(|rival| (rival.from, rival.to) == way);
             // An example of a suit whose rival would have to hold this card has told of it too.
-            let tells = |rival: &Rival| rival.is_true(it) || rival.holds(it.card);
+            let tells = |rival: &Rival| rival.is_true(it) || rival.is_gone(it);
             let said = rivals().any(|rival| rival.way == way && tells(&rival));
             assert!(!does || said, "{way:?} with {}", at());
         }
-        let is_danger = it.rivals.iter().any(|rival| rival.2 > rival.1);
+        let is_danger = is_danger(it);
         let said = rivals().any(|rival| rival.is_true(it));
         assert_eq!(is_danger, said, "{}", at());
         // What only this card of its rank lets a rival do is said too.
@@ -477,29 +512,38 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
         };
         let beaten_there = |pair: [Card; 2]| {
             let mut rivals = other.rivals.iter();
-            rivals.any(|rival| rival.0 == pair && rival.2 == Footing::Loss)
+            rivals.any(|rival| rival.pair == pair && rival.to == Footing::Loss)
         };
         let mut alone = it.rivals.iter().filter(|rival| {
-            let (pair, from, to, _) = rival;
-            (*from, *to) == (Footing::Lead, Footing::Loss)
-                && !pair.contains(&other.card)
-                && !beaten_there(*pair)
+            (rival.from, rival.to) == (Footing::Lead, Footing::Loss)
+                && !rival.pair.contains(&other.card)
+                && !beaten_there(rival.pair)
         });
         if alone.clone().next().is_some() {
-            let said = alone.any(|(pair, ..)| rivals().any(|rival| rival.names(*pair)));
+            let said = alone.any(|it| rivals().any(|rival| rival.names(it.pair)));
             assert!(said, "only {}", at());
         }
     }
 
-    // First comes a card that both improves and is a danger, and of those the lowest.
-    let does_both = |it: &&NextCard| it.improves && !it.dangers.is_empty();
-    let lowest = |example: &NextCard| {
-        let cards = unseen.iter().filter(|card| speaks_of(example, **card));
-        cards.map(|card| card.rank).min().expect("a card")
+    // First comes the lowest card that both improves and is a danger. An example of that rank tells
+    // both, or else two examples of that card do.
+    let does_both = |it: &&Dealt| it.mine > before && is_danger(it);
+    let Some(lowest) = dealt.iter().filter(does_both).map(|it| it.card.rank).min() else {
+        return;
     };
-    let both: Vec<&&NextCard> = examples.iter().filter(|it| does_both(it)).collect();
-    if let Some(first) = both.iter().map(|it| lowest(it)).min() {
-        assert_eq!(next.lead.len(), 1);
-        assert!(does_both(&&next.lead[0]) && lowest(&next.lead[0]) == first);
-    }
+    let mut lowest = dealt
+        .iter()
+        .filter(|it| does_both(it) && it.card.rank == lowest);
+    let first = lowest.any(|it| {
+        let speaks_of_it = next.lead.iter().all(|example| speaks_of(example, it.card));
+        let improves = next.lead.iter().any(|example| example.improves);
+        let dangers = next.lead.iter().any(|example| !example.dangers.is_empty());
+        speaks_of_it && improves && dangers
+    });
+    assert!(first, "{:?} for {own:?} on {board:?}", next.lead);
+}
+
+/// Whether the card turns a lead into a tie or a loss, or a tie into a loss, against anyone.
+fn is_danger(dealt: &Dealt) -> bool {
+    dealt.rivals.iter().any(|rival| rival.to > rival.from)
 }

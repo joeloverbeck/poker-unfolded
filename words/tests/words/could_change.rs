@@ -375,7 +375,7 @@ fn a_danger_names_the_hand_that_would_beat_you() {
 /// kicker". On 9 9 4 5 a jack and a four make 9 9 4 4 J. With another five everyone has nines and
 /// fives, so the fifth card decides. A queen is above the jack, and beside her a rival could have a
 /// king or an ace, or a hand of another name. With another jack A has J J 9 9 5, and whoever holds
-/// the last one with a six has a six in the five's place.
+/// another with a six has a six in the five's place.
 #[test]
 fn a_danger_with_your_own_made_hand_names_the_two_cards_that_decide() {
     let turn = examples(&checked_down("J♣ 4♠", "9♥ 9♠ 4♦ 5♣ K♦"), 4);
@@ -660,7 +660,7 @@ fn a_higher_flush_than_your_higher_flush_is_said_to_be_higher_still() {
 }
 
 /// Author-derived from `house-rules.md`, "High-hand order": with a fifth heart the board alone is a
-/// king-high flush, and neither A's black aces nor a pair of twos has a part in it.
+/// king-high flush, and neither of A's aces nor a pair of twos has a part in it.
 #[test]
 fn two_private_cards_of_one_rank_drop_out_together() {
     let turn = next_card_examples("A♠ A♦", "4♦ 4♠", "K♥ Q♥ 8♥ 7♥ J♠", 4);
@@ -672,4 +672,112 @@ fn two_private_cards_of_one_rank_drop_out_together() {
         &turn[two],
         &["would tie you: your aces would drop out, and you would both play K Q 8 7 2."],
     );
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order". A has two pair, aces and nines, and the
+/// king of spades makes five spades of the queen, the ace, the jack and the nine: a flush. Two of
+/// the other kings then have three kings and two nines, a full house, which stands above it.
+#[test]
+fn a_flush_that_a_full_house_would_beat_says_so_for_that_very_card() {
+    let turn = next_card_examples("Q♠ A♣", "4♦ 4♥", "J♠ 9♦ A♠ 9♠ 2♣", 4);
+    one_says(
+        &turn,
+        &[
+            "The king of spades would give you an ace-high flush",
+            "a rival holding two kings would beat you with a full house, kings and nines.",
+        ],
+    );
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order". With the three of spades A has A K 7 6 3
+/// of spades. Two more spades beat that with an eight or higher, and the five with the four are a
+/// straight from the six down. With K♥ 5♥ and the queen of hearts, only the ace is above A's king.
+/// With A♥ and the ten of hearts, only the king of hearts makes more: K Q J T 9.
+#[test]
+fn a_rival_is_not_said_to_hold_a_higher_card_than_one_you_beat_yourself() {
+    let two_spades = next_card_examples("4♣ 7♠", "9♦ 9♥", "2♠ 6♠ K♠ A♠ J♦", 4);
+    one_says(
+        &two_spades,
+        &[
+            "The three of spades would",
+            "a rival holding two spades would beat you",
+        ],
+    );
+    let ace = next_card_examples("K♥ 5♥", "9♦ 9♠", "7♥ 8♥ J♥ K♦ 2♣", 4);
+    one_says(
+        &ace,
+        &[
+            "The queen of hearts would",
+            "a rival holding the ace of hearts would beat you with an ace-high flush",
+        ],
+    );
+    let king = next_card_examples("A♥ 8♣", "7♦ 7♠", "Q♥ J♥ 9♥ 2♣ 3♦", 3);
+    one_says(
+        &king,
+        &["a rival holding the king of hearts would beat you with a king-high straight flush."],
+    );
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order". A's four is the lowest heart but the two
+/// and the three, and the king and the seven are on the board, so every higher heart that a rival
+/// could hold makes the higher flush, whichever heart comes: with the six, too, the eight makes
+/// K 8 7 6 5 over A's K 7 6 5 4. The nine and the eight then have more: 9 8 7 6 5 of hearts.
+#[test]
+fn every_card_of_the_suit_is_meant_where_a_higher_one_always_wins() {
+    let flop = next_card_examples("8♣ 4♥", "2♦ 2♠", "T♣ 5♥ 7♥ K♥ 3♠", 4);
+    one_says(
+        &flop,
+        &[
+            "Any heart would give you a flush",
+            "a rival holding a higher heart than your four would beat you with at least a higher \
+             flush.",
+        ],
+    );
+}
+
+/// #124, "What to build", 3: the lowest card that improves the hand and is a danger comes first.
+/// Author-derived from `house-rules.md`, "High-hand order". The two of diamonds makes a flush of
+/// A's ace and king with the queen and the five. Two other twos then have twos full of queens.
+#[test]
+fn the_lowest_card_comes_first_also_when_two_examples_tell_of_it() {
+    let flop = next_card_examples("K♦ A♦", "9♣ 9♠", "Q♦ 5♦ Q♠ A♥ 7♣", 4);
+    let first = "Any diamond would give you a flush. With a two, a rival holding two twos would beat \
+                 you with a full house, twos and queens.";
+    assert_eq!(flop[0], first, "{flop:#?}");
+}
+
+/// Author-derived from `house-rules.md`, "High-hand order". A three with any club plays Q Q 3 3 A, as
+/// A does. With a fourth club on the board that club makes a flush, whichever two they are.
+#[test]
+fn a_suit_and_a_rank_are_named_without_the_rank_of_the_suit() {
+    let flop = next_card_examples("3♥ J♥", "9♦ 9♠", "A♣ 3♣ Q♣ Q♠ 2♦", 4);
+    one_says(
+        &flop,
+        &[
+            "With any club, a rival holding one of the clubs and a three, who ties you now, would \
+             beat you with",
+        ],
+    );
+}
+
+/// #124, "What to build", 2. Author-derived from `house-rules.md`, "High-hand order". On A 6 6 7 two
+/// eights have a full house with any other eight, eights and sixes, whichever suit it is of. The
+/// eight of clubs gives A a flush, and the ten and the nine of clubs T 9 8 7 6 of one suit, which is
+/// more. So two eights are not said of that eight again.
+#[test]
+fn a_card_that_gives_a_flush_is_not_named_by_its_suit_for_what_its_rank_does() {
+    let turn = next_card_examples("A♣ 2♣", "K♦ K♥", "A♦ 6♦ 6♣ 7♣ 3♥", 4);
+    let eight = only_one(
+        &turn,
+        &["The eight of clubs would give you an ace-high flush"],
+    );
+    expect(
+        &turn[eight],
+        &[
+            "a rival holding the ten of clubs and the nine of clubs would beat you with a ten-high \
+             straight flush.",
+        ],
+    );
+    let two_eights = only_one(&turn, &["two eights would beat you with a full house"]);
+    expect(&turn[two_eights], &["An eight that is not a club would"]);
 }

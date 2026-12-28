@@ -2,7 +2,8 @@
 //! each holding a rival could have. Like the other possibilities, nothing here is counted or
 //! weighed. The examples come in an order that the rules of help choose, never by likelihood.
 //!
-//! An example is of one next card and of one kind of rival, and names both as widely as is true.
+//! An example is of one next card and of one kind of rival, and names both as widely as is true. A
+//! [`NextCard`] holds every example of the cards that it names.
 //! What a card does by its rank is told of every unseen card of the rank. What it does by its suit,
 //! such as a flush, is told of the suit where most cards of it do the same, and else of the card.
 
@@ -12,6 +13,7 @@ use std::rc::Rc;
 use crate::best_five::{BestFive, Category, HandName};
 use crate::cards::{Card, Rank, Suit, deck};
 
+use super::names::{Name, Only, names_by_rank, names_by_suit};
 use super::only_in;
 use super::possibilities::{Holding, Reason, Unseen, UnseenCards, flush_suit, helps_everyone};
 
@@ -41,31 +43,21 @@ pub struct Against {
     pub reason: Reason,
 }
 
-/// What two cards have to be, besides what [`Holding`] says of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Only {
-    /// They are of different suits.
-    OfDifferentSuits,
-    /// Neither of them is of this suit.
-    NotOf(Suit),
-    /// One of them is of this card's suit and higher than it. The member sees this card.
-    HigherThan(Card),
-}
-
 /// What one possible next card would do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextCard {
-    /// The card, by the widest name that is true: all that is said here holds for every unseen card
-    /// of that rank or suit, apart from those in `but`. A rival who is said to hold a card of the
-    /// suit is one only while another card of it comes.
+    /// The card, by the widest name that is true: what `improves` and `dangers` say holds for every
+    /// unseen card of that rank or suit, apart from those in `but`. A rival who is said to hold a
+    /// card of the suit is one only while another card of it comes.
     pub card: Unseen,
     /// The unseen cards of that rank or suit that this does not speak of, the lowest first.
     pub but: Vec<Card>,
-    /// The member's best five with it. Of a suit, whose cards make several, it is the weakest.
+    /// The member's best five with it. Where the cards make several, it is the weakest: those of a
+    /// suit can, and so can those of a rank of which one gives the member a flush.
     pub best_five: BestFive,
-    /// The card would make the best five stronger: it is an improvement. When some cards of a suit
-    /// improve it and others do not, this says nothing of it, and each that does has an example of
-    /// its own.
+    /// The card would make the best five stronger: it is an improvement. When some of the cards
+    /// improve it and others do not, or not alike, this is `false`, and another example tells of
+    /// each that does.
     pub improves: bool,
     /// The improvement would help everyone alike, as [`super::Improvement`] says.
     pub everyone_can_use: bool,
@@ -81,11 +73,12 @@ pub struct NextCard {
 /// The next cards that would change something, as examples in the order help offers them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NextCards {
-    /// What help says first. One card when a single card both improves the best five and is a
-    /// danger. Otherwise an improvement and a danger, each where there is one.
+    /// What help says first: the lowest card that both improves the best five and is a danger, or
+    /// else an improvement and a danger, each where there is one. It is two where no one name tells
+    /// both of that card: its improvement and then its danger.
     pub lead: Vec<NextCard>,
-    /// Every other card that would improve the best five or is a danger, for the member to read at
-    /// their own pace.
+    /// What help says of every other card that would improve the best five or is a danger, for the
+    /// member to read at their own pace. It can speak again of a card in `lead`, by another name.
     pub others: Vec<NextCard>,
 }
 
@@ -108,37 +101,27 @@ const WAYS: [Way; 3] = [
 /// Every next card that would improve the best five or is a danger, as examples in order.
 pub(super) fn next_cards(every: &[BestFive], own: [Card; 2], board: &[Card]) -> NextCards {
     let deal = Deal::new(every, own, board);
-    let mut examples: Vec<(Key, NextCard)> = deal
-        .examples()
-        .iter()
-        .map(|example| (deal.place(example), deal.told(example)))
+    let statements = deal.statements().into_iter();
+    let mut said: Vec<(Statement, NextCard)> = statements
+        .map(|statement| {
+            let next_card = deal.next_card(&statement);
+            (statement, next_card)
+        })
         .collect();
-    examples.sort_by_key(|(place, example)| {
-        let does_both = example.improves && example.is_danger();
-        (!does_both, *place)
+    said.sort_by_key(|(statement, next_card)| {
+        let does_both = next_card.improves && next_card.is_danger();
+        (!does_both, deal.key(statement))
     });
-    let mut examples: Vec<NextCard> = examples.into_iter().map(|(_, example)| example).collect();
-
-    let lead: Vec<NextCard> = match examples.first() {
-        Some(first) if first.improves && first.is_danger() => vec![first.clone()],
-        _ => {
-            let improvement = examples.iter().find(|it| it.improves);
-            let danger = examples.iter().find(|it| it.is_danger());
-            [improvement, danger]
-                .into_iter()
-                .flatten()
-                .cloned()
-                .collect()
-        }
-    };
-    examples.retain(|it| !lead.contains(it));
+    let lead = deal.lead(&said);
+    let of = |place: &usize| said[*place].1.clone();
+    let others = (0..said.len()).filter(|place| !lead.contains(place));
     NextCards {
-        lead,
-        others: examples,
+        others: others.map(|place| of(&place)).collect(),
+        lead: lead.iter().map(of).collect(),
     }
 }
 
-/// Where an example comes among those that do as much: the lowest rank that it speaks of, a rank
+/// Where a statement comes among those that do as much: the lowest rank that it speaks of, a rank
 /// before a suit before one card, and the suit.
 type Key = (Rank, u8, Suit);
 
@@ -176,16 +159,8 @@ struct Rivals {
     beside: Vec<Option<(Footing, BestFive)>>,
 }
 
-/// A name for holdings a rival could have.
-struct Name {
-    holding: Holding,
-    only: Option<Only>,
-    /// Every two unseen cards that it covers.
-    pairs: Vec<[usize; 2]>,
-}
-
 /// Next cards of which the same is true, and the kinds of rival that all of them move alike.
-struct Example<'a> {
+struct Statement<'a> {
     cards: Vec<usize>,
     dangers: Vec<(Way, &'a Name)>,
 }
@@ -224,7 +199,8 @@ impl Rivals {
         one * Self::KINDS + other
     }
 
-    fn holding(&self, pair: [Card; 2]) -> &(Footing, BestFive) {
+    /// How the member stands against this holding, and what it makes.
+    fn against(&self, pair: [Card; 2]) -> &(Footing, BestFive) {
         let there = self.beside[self.place(pair)].as_ref();
         there.expect("two unseen cards")
     }
@@ -237,52 +213,11 @@ impl Next {
         self.improves && self.best_five.category == Category::Flush
     }
 
-    /// What an example can say that the card gives the member, and whether everyone could use it. Of
+    /// What a statement can say that the card gives the member, and whether everyone could use it. Of
     /// a flush that the card's suit makes, it leaves the highest card open.
     fn gives(&self) -> Option<(Option<HandName>, bool)> {
         let made = (!self.improves_by_suit()).then(|| self.best_five.name());
         self.improves.then_some((made, self.everyone_can_use))
-    }
-}
-
-impl Name {
-    fn is(&self, other: &Name) -> bool {
-        (self.holding, self.only) == (other.holding, other.only)
-    }
-
-    /// Whether everyone it covers holds this card.
-    fn holds(&self, card: Card) -> bool {
-        let this = Unseen::Card(card);
-        match self.holding {
-            Holding::One(one) => one == this,
-            Holding::Two(one, other) => one == this || other == this,
-        }
-    }
-
-    /// The widest names first, and among names alike the lower ranks first.
-    fn width(&self) -> (u8, Rank, Rank) {
-        let width = |unseen: &Unseen| match unseen {
-            Unseen::Suit(_) => 0,
-            Unseen::Rank(_) => 1,
-            Unseen::Card(_) => 2,
-        };
-        let rank = |unseen: &Unseen| match unseen {
-            Unseen::Rank(rank) => *rank,
-            Unseen::Card(card) => card.rank,
-            Unseen::Suit(_) => Rank::Two,
-        };
-        let limited = match self.only {
-            None | Some(Only::HigherThan(_)) => 0,
-            Some(Only::OfDifferentSuits) => 5,
-            Some(Only::NotOf(_)) => 10,
-        };
-        match &self.holding {
-            Holding::One(one) => (limited + width(one), rank(one), rank(one)),
-            Holding::Two(one, other) => {
-                let (high, low) = (rank(one).max(rank(other)), rank(one).min(rank(other)));
-                (limited + 3 + width(one) + width(other), high, low)
-            }
-        }
     }
 }
 
@@ -339,13 +274,13 @@ impl Deal {
         }
     }
 
-    /// Every example there is, in no order.
-    fn examples(&self) -> Vec<Example<'_>> {
-        let mut examples = Vec::new();
+    /// Everything that is said of a next card, in no order.
+    fn statements(&self) -> Vec<Statement<'_>> {
+        let mut statements = Vec::new();
         for cards in self.alike() {
-            self.tell(&cards, &mut examples);
+            self.tell(&cards, &mut statements);
         }
-        // A flush that no example has told of yet.
+        // A flush that no statement has told of yet.
         for suit in &self.suits {
             for everyone in [false, true] {
                 let of_suit = |place: &usize| {
@@ -356,18 +291,19 @@ impl Deal {
                 };
                 let all: Vec<usize> = (0..self.next.len()).filter(of_suit).collect();
                 let is_told = |place: &usize| {
-                    let mut examples = examples.iter();
-                    examples.any(|it: &Example| it.cards.contains(place) && self.improve(&it.cards))
+                    let mut statements = statements.iter();
+                    statements
+                        .any(|it: &Statement| it.cards.contains(place) && self.improve(&it.cards))
                 };
                 let left: Vec<usize> = all.iter().copied().filter(|it| !is_told(it)).collect();
                 match left[..] {
                     [] => {}
-                    [_] => add(&mut examples, left, None),
-                    _ => add(&mut examples, all, None),
+                    [_] => add(&mut statements, left, None),
+                    _ => add(&mut statements, all, None),
                 }
             }
         }
-        examples
+        statements
     }
 
     /// The unseen cards in groups of one rank that leave the member with an equally strong best five.
@@ -389,24 +325,23 @@ impl Deal {
         groups
     }
 
-    /// Adds the examples of `cards`, which are of one rank and leave the member with the same: what
+    /// Adds the statements of `cards`, which are of one rank and leave the member with the same: what
     /// they all do, and then what each does by its suit alone.
-    fn tell<'a>(&'a self, cards: &[usize], examples: &mut Vec<Example<'a>>) {
+    fn tell<'a>(&'a self, cards: &[usize], statements: &mut Vec<Statement<'a>>) {
         let first = &self.next[cards[0]];
         if first.improves && !first.improves_by_suit() {
-            add(examples, cards.to_vec(), None);
+            add(statements, cards.to_vec(), None);
         }
-        let mut says_improvement: Vec<bool> = cards
-            .iter()
-            .map(|place| self.next[*place].improves)
-            .collect();
+        // Whether the next danger of each card by its suit says what the card gives the member too.
+        let mut says_improvement = vec![first.improves; cards.len()];
         for way in WAYS {
             // What the names of this way tell of already.
-            let mut told = vec![false; self.unseen.len() * self.unseen.len()];
-            let names = self.names(cards, way, &self.by_rank, &mut told);
+            let mut pairs_told = vec![false; self.unseen.len() * self.unseen.len()];
+            let names = self.names(cards, way, &self.by_rank, &mut pairs_told);
             let by_rank = self.strongest(cards, &names);
-            if let Some(name) = by_rank {
-                self.tell_by_rank(cards, way, says_improvement[0], name, examples);
+            // What the cards give by their rank is said with every danger by their rank.
+            if let Some(name) = by_rank.filter(|_| !first.improves_by_suit()) {
+                self.tell_by_rank(cards, way, first.improves, name, statements);
             }
             for (place, says_improvement) in cards.iter().zip(&mut says_improvement) {
                 let suit = self.next[*place].card.suit;
@@ -416,16 +351,21 @@ impl Deal {
                     continue;
                 }
                 let names = suit.map_or(&self.by_rank, |suit| &self.by_suit[suit]);
-                let names = self.names(&[*place], way, names, &mut told.clone());
+                let names = self.names(&[*place], way, names, &mut pairs_told.clone());
                 if !names.is_empty() {
-                    self.tell_by_suit(*place, way, *says_improvement, &names, examples);
+                    self.tell_by_suit(*place, way, *says_improvement, &names, statements);
                     *says_improvement = false;
                 }
+            }
+            // A flush is said with a danger by its suit where there is one.
+            if let Some(name) = by_rank.filter(|_| first.improves_by_suit()) {
+                self.tell_by_rank(cards, way, says_improvement[0], name, statements);
+                says_improvement[0] = false;
             }
         }
     }
 
-    /// Adds what the cards do in this way by their rank. An example that says nothing of what they
+    /// Adds what the cards do in this way by their rank. A statement that says nothing of what they
     /// give the member is of every card of the rank that does it, also of one that gives them a
     /// flush, and then that card needs none of its own.
     fn tell_by_rank<'a>(
@@ -434,19 +374,20 @@ impl Deal {
         way: Way,
         says_improvement: bool,
         name: &'a Name,
-        examples: &mut Vec<Example<'a>>,
+        statements: &mut Vec<Statement<'a>>,
     ) {
         let first = &self.next[cards[0]];
-        let tells = |example: &Example| {
-            let mut dangers = example.dangers.iter();
-            let covers = cards.iter().all(|place| example.cards.contains(place));
-            covers && dangers.any(|(theirs, _)| *theirs == way)
+        let tells = |statement: &Statement| {
+            let mut dangers = statement.dangers.iter();
+            let covers = cards.iter().all(|place| statement.cards.contains(place));
+            let is_true = |name| cards.iter().all(|place| self.is_true(name, *place, way));
+            covers && dangers.any(|(theirs, name)| *theirs == way && is_true(name))
         };
-        if first.improves_by_suit() && examples.iter().any(tells) {
+        if first.improves_by_suit() && statements.iter().any(tells) {
             return;
         }
         if says_improvement {
-            return add(examples, cards.to_vec(), Some((way, name)));
+            return add(statements, cards.to_vec(), Some((way, name)));
         }
         let does = |place: &usize| {
             let next = &self.next[*place];
@@ -457,10 +398,10 @@ impl Deal {
                 && self.is_true(name, *place, way)
         };
         let all = (0..self.next.len()).filter(does).collect();
-        add(examples, all, Some((way, name)));
+        add(statements, all, Some((way, name)));
     }
 
-    /// Adds what the card does in this way by itself, which `names` say: one example, of its suit
+    /// Adds what the card does in this way by itself, which `names` say: one statement, of its suit
     /// where most of that does the same, and another where this card also makes a stronger hand
     /// possible, such as a straight flush.
     fn tell_by_suit<'a>(
@@ -469,45 +410,44 @@ impl Deal {
         way: Way,
         says_improvement: bool,
         names: &[&'a Name],
-        examples: &mut Vec<Example<'a>>,
+        statements: &mut Vec<Statement<'a>>,
     ) {
-        let card = self.next[place].card;
         let shared = |name: &Name| self.shared(place, way, says_improvement, name);
-        // Whether some example already names a rival whom this very card would let win.
-        let is_told_of = examples.iter().any(|example| {
-            let mut dangers = example.dangers.iter();
-            example.cards.contains(&place)
+        // Whether some statement already names a rival whom this very card would let win.
+        let is_told_of = statements.iter().any(|statement| {
+            let mut dangers = statement.dangers.iter();
+            statement.cards.contains(&place)
                 && dangers.any(|(theirs, name)| self.is_true(name, place, *theirs))
         });
-        // An example of the suit has told of it. Where its rival would have to hold this card,
+        // A statement of the suit has told of it. Where its rival would have to hold this card,
         // naming another such rival would say the same again, once the card is told of at all.
-        let told = examples.iter().find_map(|example| {
-            let mut dangers = example.dangers.iter();
+        let already = statements.iter().find_map(|statement| {
+            let mut dangers = statement.dangers.iter();
             let (_, name) = dangers.find(|(theirs, name)| {
                 *theirs == way
-                    && example.cards.len() > 1
-                    && (self.is_true(name, place, way) || is_told_of && name.holds(card))
-                    && shared(name) == example.cards
+                    && statement.cards.len() > 1
+                    && (self.is_true(name, place, way) || is_told_of && name.needs(place))
+                    && shared(name) == statement.cards
             })?;
             Some(*name)
         });
-        let name = told.unwrap_or_else(|| {
+        let name = already.unwrap_or_else(|| {
             let of_suit = names.iter().copied().filter(|it| shared(it).len() > 1);
             let of_suit = self.strongest(&[place], &of_suit.collect::<Vec<_>>());
             let name = of_suit.or_else(|| self.strongest(&[place], names));
             let name = name.expect("some name says it");
-            add(examples, shared(name), Some((way, name)));
+            add(statements, shared(name), Some((way, name)));
             name
         });
         let category = self.least(&shared(name), name).category;
         let others = names.iter().copied().filter(|it| !it.is(name));
         let stronger = others.filter(|it| self.least(&[place], it).category > category);
         if let Some(name) = self.strongest(&[place], &stronger.collect::<Vec<_>>()) {
-            add(examples, vec![place], Some((way, name)));
+            add(statements, vec![place], Some((way, name)));
         }
     }
 
-    /// The cards that one example can say this of: those of the card's suit that do the same, or
+    /// The cards that one statement can say this of: those of the card's suit that do the same, or
     /// the card alone when they are not most of the suit.
     fn shared(&self, place: usize, way: Way, says_improvement: bool, name: &Name) -> Vec<usize> {
         let next = &self.next[place];
@@ -520,9 +460,9 @@ impl Deal {
         let is_true = |it: &usize| self.is_true(name, *it, way);
         let does = |it: &usize| {
             let other = &self.next[*it];
-            // Whoever holds the card themselves is no rival once it is dealt.
-            (is_true(it) || name.holds(other.card))
-                && (!says_improvement || other.gives() == next.gives())
+            // A rival who needs the card themselves is none once it is dealt.
+            let does = is_true(it) && self.has_flush(*it) == self.has_flush(place);
+            (does || name.needs(*it)) && (!says_improvement || other.gives() == next.gives())
         };
         let alike: Vec<usize> = of_suit.iter().copied().filter(does).collect();
         // What a card gives by its rank is told with the card, unless the whole suit gives it.
@@ -535,41 +475,78 @@ impl Deal {
     }
 
     /// Whether every holding that the name covers would stand as `way` ends once the card is dealt,
-    /// and stands as it begins now. A lead lost needs only one rival that the member beats now,
-    /// because its example says no more than that they all would beat the member.
+    /// and stands as it begins now. A lead lost needs only one rival who does not beat the member
+    /// now, because its statement says no more than that they all would beat the member.
+    /// [`Only::HigherThan`] is true only beside the member's own flush, where it says what decides.
     fn is_true(&self, name: &Name, next: usize, way: Way) -> bool {
-        let has_flush = self.next[next].best_five.category == Category::Flush;
-        let any_of_suit = matches!(
-            name.holding,
-            Holding::One(Unseen::Suit(_)) | Holding::Two(Unseen::Suit(_), Unseen::Suit(_))
-        );
-        // Beside the member's own flush, what decides is a card higher than theirs.
-        if any_of_suit && has_flush != matches!(name.only, Some(Only::HigherThan(_))) {
+        if !self.has_flush(next) && matches!(name.only, Some(Only::HigherThan(_))) {
             return false;
         }
         let mut found = false;
         for pair in name.pairs.iter().filter(|pair| !pair.contains(&next)) {
             let pair = pair.map(|place| self.unseen[place]);
-            if self.next[next].rivals.holding(pair).0 != way.1 {
+            if self.next[next].rivals.against(pair).0 != way.1 {
                 return false;
             }
-            let as_it_begins = self.now.holding(pair).0 == way.0;
-            if !as_it_begins && way != (Footing::Lead, Footing::Loss) {
-                return false;
+            let now = self.now.against(pair).0;
+            match way {
+                (Footing::Lead, Footing::Loss) => found |= now != Footing::Loss,
+                (from, _) if now != from => return false,
+                _ => found = true,
             }
-            found |= as_it_begins;
         }
         found
     }
 
+    /// Whether the member would have a flush, of which a rival's can be said to be higher.
+    fn has_flush(&self, next: usize) -> bool {
+        self.next[next].best_five.category == Category::Flush
+    }
+
+    /// Whether the card turns a lead into a tie or a loss, or a tie into a loss, against anyone.
+    fn is_danger(&self, next: usize) -> bool {
+        let rivals = &self.next[next].rivals;
+        let mut others = self.unseen.iter().enumerate().filter(|it| it.0 != next);
+        others.any(|(place, one)| {
+            let mut lower = self.unseen[..place].iter().enumerate();
+            lower.any(|(place, other)| {
+                let pair = [*one, *other];
+                place != next && rivals.against(pair).0 > self.now.against(pair).0
+            })
+        })
+    }
+
+    /// The places in `said`, which is in order, of what help says first.
+    fn lead(&self, said: &[(Statement, NextCard)]) -> Vec<usize> {
+        let does_both = |place: &usize| self.next[*place].improves && self.is_danger(*place);
+        let lowest = (0..self.next.len()).find(does_both);
+        let rank = |place: usize| self.unseen[place].rank;
+        let both = said.iter().position(|(statement, next_card)| {
+            let mut cards = statement.cards.iter().copied();
+            let is_lowest = |it| Some(rank(it)) == lowest.map(rank) && does_both(&it);
+            next_card.improves && next_card.is_danger() && cards.any(is_lowest)
+        });
+        if let Some(both) = both {
+            return vec![both];
+        }
+        let speaks_of_it = |it: &Statement| lowest.is_none_or(|card| it.cards.contains(&card));
+        let improvement = |it: &(Statement, NextCard)| it.1.improves && speaks_of_it(&it.0);
+        let danger = |it: &(Statement, NextCard)| it.1.is_danger() && speaks_of_it(&it.0);
+        let lead = [
+            said.iter().position(improvement),
+            said.iter().position(danger),
+        ];
+        lead.into_iter().flatten().collect()
+    }
+
     /// Those of `names` that are true of every one of `cards` in this way, each only when it tells
-    /// of a holding that none before it did. What they tell of is kept in `told`.
+    /// of a holding that none before it did. What they tell of is kept in `pairs_told`.
     fn names<'a>(
         &self,
         cards: &[usize],
         way: Way,
         names: &'a [Name],
-        told: &mut [bool],
+        pairs_told: &mut [bool],
     ) -> Vec<&'a Name> {
         let mut found = Vec::new();
         for name in names {
@@ -578,9 +555,9 @@ impl Deal {
             }
             let mut is_new = false;
             for pair in &name.pairs {
-                let told = &mut told[pair[0] * self.unseen.len() + pair[1]];
+                let told = &mut pairs_told[pair[0] * self.unseen.len() + pair[1]];
                 let cards = pair.map(|place| self.unseen[place]);
-                let moves = self.now.holding(cards).0 == way.0;
+                let moves = self.now.against(cards).0 == way.0;
                 is_new |= moves && !*told;
                 *told = true;
             }
@@ -596,7 +573,7 @@ impl Deal {
         let possible = name.pairs.iter().filter(|pair| !pair.contains(&next));
         let pairs = possible.map(|pair| pair.map(|place| self.unseen[place]));
         let rivals = &self.next[next].rivals;
-        pairs.map(|pair| rivals.holding(pair).1).collect()
+        pairs.map(|pair| rivals.against(pair).1).collect()
     }
 
     /// The weakest best five that a holding the name covers would have with one of the cards.
@@ -614,7 +591,7 @@ impl Deal {
         })
     }
 
-    /// Whether every one of the cards improves the best five and one example can say how.
+    /// Whether every one of the cards improves the best five and one statement can say how.
     fn improve(&self, cards: &[usize]) -> bool {
         let first = self.next[cards[0]].gives();
         first.is_some() && cards.iter().all(|place| self.next[*place].gives() == first)
@@ -628,11 +605,13 @@ impl Deal {
             self.next[*it].card.rank == self.next[cards[0]].card.rank
                 && own(*it).strength() == own(cards[0]).strength()
         };
-        if !higher && cards.iter().all(alike) {
+        let category = self.least(cards, name).category;
+        // Beside the member's flush, a higher card of its suit says enough of another flush.
+        if (!higher || category != Category::Flush) && cards.iter().all(alike) {
             let theirs = cards.iter().flat_map(|next| self.make(*next, name));
             return Reason::of(&theirs.collect::<Vec<_>>(), own(cards[0]));
         }
-        let each = cards.iter().filter(|next| !name.holds(self.unseen[**next]));
+        let each = cards.iter().filter(|next| !name.needs(**next));
         let each = each.map(|next| Reason::of(&self.make(*next, name), own(*next)));
         let each: Vec<Reason> = each.collect();
         if !higher && each.iter().all(|it| it.is_like(&each[0])) {
@@ -640,9 +619,8 @@ impl Deal {
                 all.join(&other);
                 all
             });
-            return joined.expect("an example has a card");
+            return joined.expect("a statement has a card");
         }
-        let category = self.least(cards, name).category;
         let theirs = cards.iter().flat_map(|next| self.make(*next, name));
         Reason {
             makes: HandName {
@@ -654,7 +632,7 @@ impl Deal {
         }
     }
 
-    /// The cards' name, and the unseen cards that it covers and the example does not.
+    /// The cards' name, and the unseen cards that it covers and the statement does not.
     fn named(&self, cards: &[usize]) -> (Unseen, Vec<Card>) {
         let first = self.next[cards[0]].card;
         let but = |name: Unseen| {
@@ -674,9 +652,9 @@ impl Deal {
         }
     }
 
-    fn place(&self, example: &Example) -> Key {
-        let lowest = self.unseen[example.cards[0]];
-        let width = match self.named(&example.cards).0 {
+    fn key(&self, statement: &Statement) -> Key {
+        let lowest = self.unseen[statement.cards[0]];
+        let width = match self.named(&statement.cards).0 {
             Unseen::Rank(_) => 0,
             Unseen::Suit(_) => 1,
             Unseen::Card(_) => 2,
@@ -684,13 +662,13 @@ impl Deal {
         (lowest.rank, width, lowest.suit)
     }
 
-    fn told(&self, example: &Example) -> NextCard {
-        let cards = &example.cards;
+    fn next_card(&self, statement: &Statement) -> NextCard {
+        let cards = &statement.cards;
         let each = || cards.iter().map(|place| &self.next[*place]);
         let weakest = each().min_by_key(|next| next.best_five.strength());
-        let weakest = weakest.expect("an example has a card");
+        let weakest = weakest.expect("a statement has a card");
         let improves = self.improve(cards);
-        let mut dangers: Vec<Against> = example
+        let mut dangers: Vec<Against> = statement
             .dangers
             .iter()
             .map(|((from, to), name)| Against {
@@ -721,124 +699,19 @@ impl Deal {
     }
 }
 
-/// Adds what is true of these cards to the example that speaks of them, or to a new one.
-fn add<'a>(examples: &mut Vec<Example<'a>>, cards: Vec<usize>, danger: Option<(Way, &'a Name)>) {
-    let place = examples.iter().position(|example| example.cards == cards);
+/// Adds what is true of these cards to the statement that speaks of them, or to a new one.
+fn add<'a>(
+    statements: &mut Vec<Statement<'a>>,
+    cards: Vec<usize>,
+    danger: Option<(Way, &'a Name)>,
+) {
+    let place = statements
+        .iter()
+        .position(|statement| statement.cards == cards);
     let place = place.unwrap_or_else(|| {
         let dangers = Vec::new();
-        examples.push(Example { cards, dangers });
-        examples.len() - 1
+        statements.push(Statement { cards, dangers });
+        statements.len() - 1
     });
-    examples[place].dangers.extend(danger);
-}
-
-/// Every name for holdings by one rank or two, the widest first. One that leaves out the flushes of
-/// `suits` comes after the same ranks without that.
-fn names_by_rank(unseen: &[Card], suits: &[Suit]) -> Vec<Name> {
-    let mut ranks: Vec<Rank> = unseen.iter().map(|card| card.rank).collect();
-    ranks.dedup();
-    let mut limits = vec![None];
-    if !suits.is_empty() {
-        limits.push(Some(Only::OfDifferentSuits));
-        limits.extend(suits.iter().map(|suit| Some(Only::NotOf(*suit))));
-    }
-    let ones = ranks.iter().map(|rank| Holding::One(Unseen::Rank(*rank)));
-    let mut names: Vec<Name> = ones.map(|one| Name::of(one, None, unseen)).collect();
-    for only in limits {
-        for (place, low) in ranks.iter().enumerate() {
-            for high in &ranks[place..] {
-                let both = Holding::Two(Unseen::Rank(*high), Unseen::Rank(*low));
-                names.push(Name::of(both, only, unseen));
-            }
-        }
-    }
-    names.retain(|name| !name.pairs.is_empty());
-    names
-}
-
-/// Every name for holdings with one card or two of `suit`.
-fn names_by_suit(unseen: &[Card], own: [Card; 2], board: &[Card], suit: Suit) -> Vec<Name> {
-    let any = Unseen::Suit(suit);
-    let cards: Vec<Card> = unseen
-        .iter()
-        .copied()
-        .filter(|it| it.suit == suit)
-        .collect();
-    // Cards that the member sees, each with another number of unseen cards above it. Between two
-    // that have the same, the member's own is named, or else the higher.
-    let mut seen: Vec<Card> = [&own, board].concat();
-    seen.retain(|card| card.suit == suit);
-    seen.sort_by_key(|card| Reverse((own.contains(card), card.rank)));
-    let above = |than: &Card| cards.iter().filter(|card| card.rank > than.rank).count();
-    let mut limits: Vec<Card> = Vec::new();
-    for card in seen {
-        // The only card above has a name of its own.
-        if above(&card) > 1 && !limits.iter().any(|it| above(it) == above(&card)) {
-            limits.push(card);
-        }
-    }
-
-    let mut names = Vec::new();
-    let mut add = |holding, only| names.push(Name::of(holding, only, unseen));
-    for only in [None]
-        .into_iter()
-        .chain(limits.iter().map(|it| Some(Only::HigherThan(*it))))
-    {
-        add(Holding::One(any), only);
-        add(Holding::Two(any, any), only);
-    }
-    let mut ranks: Vec<Rank> = unseen.iter().map(|card| card.rank).collect();
-    ranks.dedup();
-    for (place, card) in cards.iter().enumerate() {
-        let this = Unseen::Card(*card);
-        add(Holding::One(this), None);
-        add(Holding::Two(this, any), None);
-        for only in [None, Some(Only::OfDifferentSuits)] {
-            for rank in &ranks {
-                add(Holding::Two(this, Unseen::Rank(*rank)), only);
-            }
-        }
-        for lower in &cards[..place] {
-            add(Holding::Two(this, Unseen::Card(*lower)), None);
-        }
-    }
-    names.retain(|name| !name.pairs.is_empty());
-    names
-}
-
-impl Name {
-    fn of(holding: Holding, only: Option<Only>, unseen: &[Card]) -> Name {
-        let is_meant = |pair: &[Card; 2]| {
-            holding.is_in(pair)
-                && match only {
-                    None => true,
-                    Some(Only::OfDifferentSuits) => pair[0].suit != pair[1].suit,
-                    Some(Only::NotOf(suit)) => pair.iter().all(|card| card.suit != suit),
-                    Some(Only::HigherThan(than)) => pair
-                        .iter()
-                        .any(|card| card.suit == than.suit && card.rank > than.rank),
-                }
-        };
-        // Of a name for both cards, only the cards that it can mean are worth pairing.
-        let can_be_meant = |place: &usize| match holding {
-            Holding::One(_) => true,
-            Holding::Two(one, other) => {
-                one.stands_for(&unseen[*place]) || other.stands_for(&unseen[*place])
-            }
-        };
-        let places: Vec<usize> = (0..unseen.len()).filter(can_be_meant).collect();
-        let mut pairs = Vec::new();
-        for (after, one) in places.iter().enumerate() {
-            for other in &places[after + 1..] {
-                if is_meant(&[unseen[*one], unseen[*other]]) {
-                    pairs.push([*one, *other]);
-                }
-            }
-        }
-        Name {
-            holding,
-            only,
-            pairs,
-        }
-    }
+    statements[place].dangers.extend(danger);
 }

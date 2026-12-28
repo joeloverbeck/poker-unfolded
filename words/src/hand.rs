@@ -1,8 +1,8 @@
 //! The owner's cards: what they make, which of them play, and what the board could still do.
 
 use poker_unfolded::{
-    Against, Card, Category, Change, FirstDifference, Footing, Help, Holding, MadeHand, NextCard,
-    Only, Part, PlaceOnBoard, Reason, Standing, Unseen,
+    Against, BestFive, Card, Category, Change, FirstDifference, Footing, Help, Holding, MadeHand,
+    NextCard, Only, Part, PlaceOnBoard, Reason, Standing, Unseen,
 };
 
 use super::{
@@ -327,7 +327,7 @@ fn next_card(made: &MadeHand, next: &NextCard) -> Vec<String> {
     let mut said = Vec::new();
     if next.improves {
         let better = gives(made, next);
-        let higher = match better.ends_with(HIGHER) {
+        let higher = match raises_a_flush(made, next) {
             true => "an even higher flush",
             false => HIGHER,
         };
@@ -344,15 +344,15 @@ fn next_card(made: &MadeHand, next: &NextCard) -> Vec<String> {
         });
     }
     said.extend(dangers.map(|against| {
-        let (rival, card) = (rival(made, against), one_of(next));
+        let any = match holds_one_of(against, next.card) {
+            true => "any other",
+            false => "any",
+        };
+        let (rival, card) = (rival(made, against), one_of(next, any));
         if against.to == Footing::Tie {
             let rival = capital(&rival);
             return format!("{rival} would tie you with {card}: {}.", level(next));
         }
-        let card = match holds_one_of(against, next.card) {
-            true => card.replacen("any", "any other", 1),
-            false => card,
-        };
         let with = with(next, against, HIGHER);
         format!("With {card}, {rival} would beat you with {with}.")
     }));
@@ -361,14 +361,14 @@ fn next_card(made: &MadeHand, next: &NextCard) -> Vec<String> {
 
 /// "A six would give you two pair, aces and sixes, and everyone could use it".
 fn gives(made: &MadeHand, next: &NextCard) -> String {
-    let card = capital(&one_of(next));
+    let card = capital(&one_of(next, "any"));
     let name = next.best_five.name();
     let mut better = match next.card {
         // The cards of a suit make several flushes.
         Unseen::Suit(_) if name.category == Category::Flush => {
-            let flush = match made.best_five.category {
-                Category::Flush => HIGHER.to_owned(),
-                _ => kind(name.category),
+            let flush = match raises_a_flush(made, next) {
+                true => HIGHER.to_owned(),
+                false => kind(name.category),
             };
             format!("{card} would give you {flush}")
         }
@@ -386,15 +386,22 @@ fn gives(made: &MadeHand, next: &NextCard) -> String {
     better
 }
 
-/// The next cards that an example is about: "a four", "any club except the ace".
-fn one_of(next: &NextCard) -> String {
+/// Whether the cards of a suit would each give the owner a higher flush than they have.
+fn raises_a_flush(made: &MadeHand, next: &NextCard) -> bool {
+    let is_flush = |five: &BestFive| five.category == Category::Flush;
+    matches!(next.card, Unseen::Suit(_)) && is_flush(&made.best_five) && is_flush(&next.best_five)
+}
+
+/// The next cards that an example is about: "a four", "any club except the ace". A suit's begin
+/// with `any`.
+fn one_of(next: &NextCard, any: &str) -> String {
     let but = next.but.iter();
     match next.card {
-        Unseen::Suit(of) if next.but.is_empty() => format!("any {}", one_of_suit(of)),
+        Unseen::Suit(of) if next.but.is_empty() => format!("{any} {}", one_of_suit(of)),
         Unseen::Suit(of) => {
             let but = but.map(|card| format!("the {}", singular(card.rank)));
             let but = all_of(&but.collect::<Vec<_>>());
-            format!("any {} except {but}", one_of_suit(of))
+            format!("{any} {} except {but}", one_of_suit(of))
         }
         _ if next.but.is_empty() => unseen(&next.card),
         _ => {
@@ -423,9 +430,8 @@ fn rival(made: &MadeHand, against: &Against) -> String {
     let held = holding(&against.holding);
     let held = match (&against.holding, against.only) {
         (_, None) => held,
-        (Holding::Two(Unseen::Card(one), other), Some(Only::OfDifferentSuits)) => {
-            let one = unseen(&Unseen::Card(*one));
-            format!("{one} and {} of another suit", unseen(other))
+        (Holding::Two(one @ Unseen::Card(_), other), Some(Only::OfDifferentSuits)) => {
+            format!("{} and {} of another suit", unseen(one), unseen(other))
         }
         (_, Some(Only::OfDifferentSuits)) => format!("{held} of different suits"),
         (_, Some(Only::NotOf(of))) => format!("{held} that are not {}", suit(of)),
