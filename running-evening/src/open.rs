@@ -23,8 +23,6 @@ pub enum State {
 
 pub(crate) struct Open {
     pub(crate) question: Question,
-    /// Whether they had been spoken to and not been asked since.
-    pub(crate) spoken_to: bool,
     pub(crate) asked_at: Duration,
     pub(crate) refused: u32,
 }

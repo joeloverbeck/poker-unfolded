@@ -145,6 +145,31 @@ enum Part {
     AfterAHand,
 }
 
+/// What the floor needs from the evening when the owner speaks.
+pub(crate) struct OwnerLine<'a> {
+    pub(crate) you: Seat,
+    /// Members addressed by name in the owner's words, in order.
+    pub(crate) named: &'a [Seat],
+    /// Whoever said the line currently on show waiting to be read, if any.
+    pub(crate) unread_by: Option<Seat>,
+    /// Everything said before this new line.
+    pub(crate) said: &'a [Said],
+    /// Other seated members who are awake and not dozing, clockwise after the owner.
+    pub(crate) available: &'a [Seat],
+    /// Whether a member's line is already on its way to come on show.
+    pub(crate) coming: bool,
+}
+
+/// Tracks who was asked first (or is next to be asked) after the owner's latest line, while that
+/// line remains the latest at the table.
+#[derive(Debug)]
+enum AfterOwner {
+    /// Nobody from that line has been asked yet; these seats were picked for it, in order.
+    Pending(Vec<Seat>),
+    /// This member was asked first after that line.
+    Asked(Seat),
+}
+
 /// One member in line to answer what was said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Listener {
@@ -152,130 +177,279 @@ struct Listener {
     /// If they were picked because of the line on show or the latest line, who said the line
     /// without a name.
     may_be_from: Option<Seat>,
+    /// Whether the open question is giving them this chance right now.
+    asked: bool,
 }
 
-/// Why a member kept their place on the floor when their question was interrupted.
+/// One member's arrival or after-a-hand chance to speak.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kept {
-    SpokenTo { may_be_from: Option<Seat> },
-    Chance,
+struct Chance {
+    seat: Seat,
+    /// Whether the open question is giving them this chance right now.
+    asked: bool,
+}
+
+/// The open question's place on the floor, while it waits for an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Asking {
+    seat: Seat,
+    spoken_to: bool,
+}
+
+/// Chances to speak that expire when play resumes or an exchange reaches its limit.
+#[derive(Debug, Default)]
+struct Exchange {
+    /// How many lines from members may still follow.
+    more: u32,
+    /// Whoever has been spoken to and has not finished answering since. The first comes next.
+    spoken_to: Vec<Listener>,
+    /// After a hand and on arriving, whoever still has the chance that everybody gets, in their
+    /// order.
+    chances: Vec<Chance>,
+    part: Part,
+    /// What the open question is doing on the floor, while it is open.
+    asking: Option<Asking>,
 }
 
 /// Who may say something next, and how much more is said before play goes on.
 #[derive(Debug, Default)]
 pub(crate) struct Floor {
-    /// How many lines from members may still follow.
-    more: u32,
-    /// Whoever has been spoken to and not been asked since. The first comes next.
-    spoken_to: Vec<Listener>,
-    /// After a hand and on arriving, whoever still has the chance that everybody gets, in their
-    /// order.
-    chances: Vec<Seat>,
-    part: Part,
+    exchange: Exchange,
+    /// Kept separate from `exchange` so it survives when play resumes or a new hand starts.
+    after_owner: Option<AfterOwner>,
 }
 
 impl Floor {
     /// Somebody has taken their seat, and gets their chance after whoever sat down before.
     pub(crate) fn takes_a_seat(&mut self, seat: Seat) {
-        self.part = Part::Arriving;
-        self.chances.push(seat);
+        self.exchange.part = Part::Arriving;
+        self.exchange.chances.push(Chance { seat, asked: false });
     }
 
     /// A member said something with their action or as they arrived, which begins an exchange.
     pub(crate) fn begins(&mut self, spoken_to: &[Seat]) {
-        self.more = MORE_LINES;
+        debug_assert!(self.exchange.asking.is_none());
+        self.after_owner = None;
+        self.exchange.more = MORE_LINES;
         self.wait(spoken_to);
     }
 
     /// A hand is over, and everybody gets their chance in this order.
     pub(crate) fn opens_after_a_hand(&mut self, order: Vec<Seat>) {
-        self.more = LINES_AFTER_A_HAND;
-        self.chances = order;
-        self.part = Part::AfterAHand;
+        debug_assert!(self.exchange.asking.is_none());
+        self.exchange.more = LINES_AFTER_A_HAND;
+        self.exchange.chances = order
+            .into_iter()
+            .map(|seat| Chance { seat, asked: false })
+            .collect();
+        self.exchange.part = Part::AfterAHand;
     }
 
     /// A member said something that follows from what was said before, or after the hand.
     pub(crate) fn follows(&mut self, spoken_to: &[Seat]) {
-        self.more = self.more.saturating_sub(1);
-        match (self.more, self.part) {
+        debug_assert!(self.exchange.asking.is_none());
+        self.after_owner = None;
+        self.exchange.more = self.exchange.more.saturating_sub(1);
+        match (self.exchange.more, self.exchange.part) {
             // Whoever has just sat down keeps the chance that they still have.
-            (0, Part::Arriving) => self.spoken_to.clear(),
+            (0, Part::Arriving) => self.exchange.spoken_to.clear(),
             (0, _) => self.closes(),
             _ => self.wait(spoken_to),
         }
     }
 
     /// The owner said something, which begins an exchange too, unless the talk after a hand still
-    /// `goes_on`. Whoever may answer them comes first, in order, and anybody spoken to before keeps
+    /// goes on. Whoever may answer them comes first, in order, and anybody spoken to before keeps
     /// their chance. So does whoever has just sat down.
-    pub(crate) fn owner_said(
-        &mut self,
-        answers: &[Seat],
-        may_be_from: Option<Seat>,
-        goes_on: bool,
-    ) {
-        match self.part {
+    pub(crate) fn owner_said(&mut self, line: OwnerLine<'_>) {
+        let available = |seat: Seat| line.available.contains(&seat);
+        let inferred = || {
+            let candidate = if let Some(by) = line.unread_by {
+                Some(by)
+            } else {
+                match line.said.last() {
+                    Some(said) if said.by != line.you => {
+                        (said.to == To::Table || said.to.includes(line.you)).then_some(said.by)
+                    }
+                    Some(_) => match &self.after_owner {
+                        Some(AfterOwner::Asked(seat)) => Some(*seat),
+                        Some(AfterOwner::Pending(seats)) => {
+                            seats.iter().copied().find(|seat| available(*seat))
+                        }
+                        None => None,
+                    },
+                    None => None,
+                }
+            };
+            candidate.filter(|seat| available(*seat))
+        };
+        let silent = || {
+            line.available
+                .iter()
+                .copied()
+                .min_by_key(|seat| line.said.iter().rposition(|said| said.by == *seat))
+        };
+        let (answers, may_be_from) = if !line.named.is_empty() {
+            (line.named.to_vec(), None)
+        } else if let Some(seat) = inferred() {
+            (vec![seat], Some(line.you))
+        } else {
+            (silent().into_iter().collect(), None)
+        };
+        self.after_owner = (!answers.is_empty()).then(|| AfterOwner::Pending(answers.clone()));
+        if answers.is_empty() {
+            return;
+        }
+        let goes_on = line.coming
+            || self.exchange.asking.is_some()
+            || !self.exchange.spoken_to.is_empty()
+            || !self.exchange.chances.is_empty();
+        match self.exchange.part {
             Part::AfterAHand if goes_on => {}
-            Part::Arriving => self.more = MORE_LINES,
+            Part::Arriving => self.exchange.more = MORE_LINES,
             Part::Hand | Part::AfterAHand => {
-                self.more = MORE_LINES;
-                self.chances.clear();
-                self.part = Part::Hand;
+                self.exchange.more = MORE_LINES;
+                self.exchange.chances.clear();
+                self.exchange.part = Part::Hand;
             }
         }
-        self.spoken_to.retain(|it| !answers.contains(&it.seat));
-        let listeners = answers
-            .iter()
-            .copied()
-            .map(|seat| Listener { seat, may_be_from });
-        self.spoken_to.splice(0..0, listeners);
+        self.exchange
+            .spoken_to
+            .retain(|it| !answers.contains(&it.seat));
+        let listeners = answers.iter().copied().map(|seat| Listener {
+            seat,
+            may_be_from,
+            asked: false,
+        });
+        self.exchange.spoken_to.splice(0..0, listeners);
     }
 
-    /// Whether somebody has spoken to this member since they were last asked anything, and if
-    /// they were picked because of the line on show or the latest line, who said it.
-    pub(crate) fn spoken_to(&self, seat: Seat) -> Option<Option<Seat>> {
-        self.spoken_to
-            .iter()
-            .find(|it| it.seat == seat)
-            .map(|it| it.may_be_from)
+    /// Gives this member the open question (`Speak`, `Decide`, or `BuyInOrLeave`), keeping track of
+    /// its chance until it finishes or is interrupted. Returns who said an unnamed line that may be
+    /// meant for them, if any.
+    pub(crate) fn ask(&mut self, seat: Seat) -> Option<Seat> {
+        debug_assert!(self.exchange.asking.is_none());
+        let mut spoken_to = false;
+        let mut may_be_from = None;
+        if let Some(listener) = self
+            .exchange
+            .spoken_to
+            .iter_mut()
+            .find(|it| it.seat == seat && !it.asked)
+        {
+            listener.asked = true;
+            spoken_to = true;
+            may_be_from = listener.may_be_from;
+        }
+        if let Some(chance) = self
+            .exchange
+            .chances
+            .iter_mut()
+            .find(|it| it.seat == seat && !it.asked)
+        {
+            chance.asked = true;
+        }
+        self.exchange.asking = Some(Asking { seat, spoken_to });
+        if spoken_to
+            && matches!(&self.after_owner, Some(AfterOwner::Pending(seats)) if seats.contains(&seat))
+        {
+            self.after_owner = Some(AfterOwner::Asked(seat));
+        }
+        may_be_from
     }
 
-    /// Whatever this member is asked, it is their chance to speak.
-    pub(crate) fn asked(&mut self, seat: Seat) {
-        self.spoken_to.retain(|it| it.seat != seat);
-        self.chances.retain(|it| *it != seat);
+    /// The open question finished or was withdrawn without keeping its chance. Returns whether it
+    /// was answering somebody who had spoken to that member.
+    pub(crate) fn finished(&mut self) -> bool {
+        let Some(asking) = self.exchange.asking.take() else {
+            return false;
+        };
+        self.exchange
+            .spoken_to
+            .retain(|it| !(it.seat == asking.seat && it.asked));
+        self.exchange
+            .chances
+            .retain(|it| !(it.seat == asking.seat && it.asked));
+        asking.spoken_to
     }
 
-    /// This member can do nothing with the chance that they have just been given, and keeps it.
-    pub(crate) fn keeps(&mut self, seat: Seat, kept: Kept) {
-        match kept {
-            Kept::SpokenTo { may_be_from } => {
-                self.spoken_to.insert(0, Listener { seat, may_be_from });
+    /// The open question was interrupted before its member could answer, so any chance it held
+    /// stays at its place with its reason.
+    pub(crate) fn interrupted(&mut self) {
+        let Some(asking) = self.exchange.asking.take() else {
+            return;
+        };
+        for listener in &mut self.exchange.spoken_to {
+            if listener.seat == asking.seat && listener.asked {
+                listener.asked = false;
             }
-            Kept::Chance => self.chances.insert(0, seat),
+        }
+        for chance in &mut self.exchange.chances {
+            if chance.seat == asking.seat && chance.asked {
+                chance.asked = false;
+            }
+        }
+    }
+
+    /// This member has left or is going home with no session left, so they hold no chance here.
+    pub(crate) fn leaves(&mut self, seat: Seat) {
+        self.exchange.spoken_to.retain(|it| it.seat != seat);
+        self.exchange.chances.retain(|it| it.seat != seat);
+        if self.exchange.asking.is_some_and(|it| it.seat == seat) {
+            self.exchange.asking = None;
+        }
+    }
+
+    /// Whether this member's open question answers somebody who spoke to them, or—when no open
+    /// question is for them—whether they are waiting to answer somebody who spoke to them.
+    pub(crate) fn looks_for_an_answer(&self, seat: Seat) -> bool {
+        match self.exchange.asking {
+            Some(asking) if asking.seat == seat => asking.spoken_to,
+            _ => self
+                .exchange
+                .spoken_to
+                .iter()
+                .any(|it| it.seat == seat && !it.asked),
         }
     }
 
     /// Nobody says any more for now.
     pub(crate) fn closes(&mut self) {
-        *self = Floor::default();
+        self.exchange = Exchange::default();
     }
 
     /// The next member to be asked for something to say, among those who `may`.
     pub(crate) fn next(&self, may: impl Fn(Seat) -> bool) -> Option<Seat> {
-        let spoken = self.spoken_to.iter().map(|it| it.seat);
-        let mut in_order = spoken.chain(self.chances.iter().copied());
-        in_order.find(|seat| may(*seat))
+        let spoken = self
+            .exchange
+            .spoken_to
+            .iter()
+            .filter(|it| !it.asked)
+            .map(|it| it.seat);
+        let chances = self
+            .exchange
+            .chances
+            .iter()
+            .filter(|it| !it.asked)
+            .map(|it| it.seat);
+        spoken.chain(chances).find(|seat| may(*seat))
     }
 
     fn wait(&mut self, spoken_to: &[Seat]) {
         for &seat in spoken_to {
-            if let Some(existing) = self.spoken_to.iter_mut().find(|it| it.seat == seat) {
+            if let Some(existing) = self
+                .exchange
+                .spoken_to
+                .iter_mut()
+                .find(|it| it.seat == seat)
+            {
                 existing.may_be_from = None;
+                existing.asked = false;
             } else {
-                self.spoken_to.push(Listener {
+                self.exchange.spoken_to.push(Listener {
                     seat,
                     may_be_from: None,
+                    asked: false,
                 });
             }
         }
