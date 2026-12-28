@@ -262,6 +262,7 @@ pub fn help_without_possibilities(view: &View) -> Help {
     if let Some(made) = &mut help.made_hand {
         made.improved_by = None;
         made.beaten_by = None;
+        made.threats = None;
         made.next_cards = None;
     }
     help

@@ -45,9 +45,10 @@ pub use decision::{
 };
 pub use evening::Evening;
 pub use help::{
-    Against, Ahead, Change, Compared, FirstDifference, Footing, Help, Holding, Improvement,
-    MadeHand, MatchingRank, NextCard, NextCards, Only, OrderOfHands, Part, PlaceOnBoard,
-    PrivateCard, PrivateCards, Reason, RivalHand, ShownRival, Standing, Unseen,
+    Against, Ahead, Change, Compared, FirstDifference, Footing, Help, Holding, HoldingsThatBeat,
+    Improvement, MadeHand, MatchingRank, NextCard, NextCards, Only, OrderOfHands, Part,
+    PlaceOnBoard, PrivateCard, PrivateCards, Reason, RivalHand, ShownRival, Standing, Threat,
+    Unseen,
 };
 pub use pots::{Pot, PotName, Return};
 pub use seed::{NoFreshSeed, Seed};

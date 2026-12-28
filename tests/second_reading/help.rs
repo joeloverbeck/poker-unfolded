@@ -8,15 +8,16 @@
 //! changes the result, and comes in this order is issue #124's. What the names cover comes from the
 //! game's documentation of `NextCard` and `Against`. Which ranks a made hand is called by comes from
 //! `HandName`. That a card decides only between two made hands of one name, and when some holdings
-//! make more than is said of them, comes from `Reason`.
+//! make more than is said of them, comes from `Reason`. What a kind of hand is, which kinds are shown
+//! and in what order is issue #133's.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use poker_unfolded::{
     Action, Against, Card, Category, Choice, Evening, Footing, Help, Holding, MadeHand, NextCard,
-    Only, Part, Reason, Seat, StagedMember, StagedTable, Submission, Unseen,
+    Only, Part, Reason, Seat, StagedMember, StagedTable, Standing, Submission, Threat, Unseen,
 };
 
 use crate::chance::{Chance, every_card};
@@ -65,37 +66,46 @@ fn help_and_a_second_reading_of_the_rules_agree_on_random_boards() {
 }
 
 /// Plays one random deal to the end and compares what help says on each board. Gives what the
-/// member had on them.
+/// member had on them. In every fourth deal the member folds on the flop, and help goes on to say
+/// what could beat their cards.
 fn compare_a_deal(number: u64) -> Vec<Category> {
     let mut boards = Vec::new();
     let mut chance = Chance::new(number);
-    let deal = chance.deal(&[Seat::A, Seat::B]);
+    let deal = chance.deal(&[Seat::A, Seat::B, Seat::C]);
     let own = deal.private_cards[&Seat::A];
     let member = || StagedMember {
         name: "Somebody".to_owned(),
         stack: 20,
     };
     let table = StagedTable {
-        members: BTreeMap::from([(Seat::A, member()), (Seat::B, member())]),
+        members: BTreeMap::from([Seat::A, Seat::B, Seat::C].map(|seat| (seat, member()))),
         human: Seat::A,
         button: Seat::A,
         previous_big_blind: None,
     };
     let mut evening = Evening::staged(table, deal).expect("a table and a deal of the rules");
-    // Both check or call to the end.
+    // Everybody checks or calls to the end, unless the member folds.
+    let folds = number.is_multiple_of(4);
+    let mut compared = None;
     while let Some(decision) = evening.view(Seat::A).and_then(|view| view.decision) {
-        let view = evening.view(decision.seat).expect("a member has a view");
-        if decision.seat == Seat::A && !view.board.is_empty() {
-            let made = Help::of(&view).made_hand.expect("there is a board");
-            compare(&made, own, &view.board);
+        let view = evening.view(Seat::A).expect("a member has a view");
+        let help = Help::of(&view);
+        let folded = matches!(help.standing, Standing::Folded);
+        let now = (view.board.len(), folded);
+        let is_new = compared != Some(now) && (folded || decision.seat == Seat::A);
+        if is_new && let Some(made) = help.made_hand {
+            compared = Some(now);
+            compare(&made, own, &view.board, folded);
             // Every holding against every next card takes a while, so a tenth of the boards.
-            if number.is_multiple_of(10) {
+            if number.is_multiple_of(10) && !folded {
                 compare_next_cards(&made, own, &view.board);
             }
             boards.push(made.best_five.category);
         }
-        let choices = view.choices.expect("the deciding member has choices");
+        let deciding = evening.view(decision.seat).expect("a member has a view");
+        let choices = deciding.choices.expect("the deciding member has choices");
         let action = match choices.check {
+            _ if folds && decision.seat == Seat::A && !view.board.is_empty() => Action::Fold,
             Choice::Offered(_) => Action::Check,
             Choice::Closed(_) => Action::Call,
         };
@@ -104,12 +114,12 @@ fn compare_a_deal(number: u64) -> Vec<Category> {
             seat: decision.seat,
             action,
         };
-        evening.submit(submission).expect("a check or a call");
+        evening.submit(submission).expect("a legal action");
     }
     boards
 }
 
-fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
+fn compare(made: &MadeHand, own: [Card; 2], board: &[Card], folded: bool) {
     let mine = strength(&[&own, board].concat());
     assert_eq!(category(made.best_five.category), mine.0);
     let mut unseen = every_card();
@@ -129,6 +139,8 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     for hand in beaten_by {
         compare_reason(&hand.reason, &[(&mine, named(&hand.holdings, &holdings))]);
     }
+    let shown = made.threats.as_ref().expect("somebody could still win");
+    compare_threats(shown, &mine, &holdings, folded || board.len() == 5);
 
     assert_eq!(made.improved_by.is_none(), board.len() == 5);
     for next in unseen.iter().filter(|_| board.len() < 5) {
@@ -148,6 +160,90 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     }
     let board_alone = board.len() == 5 && strength(board) == mine;
     assert_eq!(made.board_alone, board_alone);
+}
+
+/// The kinds of hand that help shows, against those that the holdings make. A kind is a category, or
+/// the member's own made hand with a better side card. The strongest four are shown once no next
+/// card can change anything for the member, and before that the strongest and the weakest.
+fn compare_threats(
+    shown: &[Threat],
+    mine: &Strength,
+    holdings: &[([Card; 2], Strength)],
+    nothing_to_come: bool,
+) {
+    // Of two in one category, the one that is not the member's own made hand is the stronger.
+    let kind = |theirs: &Strength| (theirs.0, called(theirs) != called(mine));
+    let beating = holdings.iter().filter(|(_, theirs)| theirs > mine);
+    let beating: Vec<_> = beating.collect();
+    let mut kinds: Vec<(u32, bool)> = beating.iter().map(|(_, it)| kind(it)).collect();
+    kinds.sort_by(|one, other| other.cmp(one));
+    kinds.dedup();
+    if nothing_to_come {
+        kinds.truncate(4);
+    } else if let [strongest, .., weakest] = kinds[..] {
+        kinds = vec![strongest, weakest];
+    }
+    let said = shown.iter().map(|threat| {
+        let others = threat.holdings.iter();
+        let mut others = others.map(|it| it.first_difference.is_none());
+        let other = others.next().expect("a kind has holdings");
+        assert!(others.all(|it| !it && !other), "{threat:?}");
+        (category(threat.makes.category), other)
+    });
+    assert_eq!(said.collect::<Vec<_>>(), kinds, "beside {mine:?}");
+
+    for (threat, this) in shown.iter().zip(kinds) {
+        let by: Vec<Holding> = threat
+            .holdings
+            .iter()
+            .flat_map(|it| it.holdings.clone())
+            .collect();
+        let meant = named(&by, holdings);
+        assert!(meant.iter().all(|it| it > mine && kind(it) >= this));
+        let more = meant.iter().any(|it| kind(it) > this);
+        assert_eq!(threat.some_make_more, more, "{threat:?}");
+
+        let of_it = beating.iter().filter(|(_, theirs)| kind(theirs) == this);
+        let of_it: Vec<_> = of_it.collect();
+        let mut ranks: Vec<Vec<u32>> = of_it.iter().map(|(_, it)| called(it).1).collect();
+        ranks.dedup();
+        let said: Vec<u32> = threat.makes.ranks.iter().map(|it| rank(*it)).collect();
+        match &ranks[..] {
+            [one] => assert_eq!(said, *one, "{threat:?}"),
+            _ => assert!(said.is_empty(), "{threat:?}"),
+        }
+
+        // Which card of the member's each of them beats, and with which.
+        let decides = |theirs: &Strength| {
+            let mut places = 0..mine.1.len();
+            let place = places.find(|place| theirs.1[*place] != mine.1[*place]);
+            let place = place.expect("one of two made hands of one name is the stronger");
+            (mine.1[place], theirs.1[place])
+        };
+        let mut beaten: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for (pair, theirs) in of_it {
+            let deciding = (!this.1).then(|| decides(theirs));
+            let there = threat.holdings.iter().find(|it| {
+                let own = it.first_difference.as_ref().map(|it| rank(it.own));
+                own == deciding.map(|(own, _)| own)
+            });
+            let there = there.expect("the card that is beaten is named");
+            let is_named = there.holdings.iter().any(|it| names(*it, *pair));
+            assert!(is_named, "{pair:?} is left out of {threat:?}");
+            if let Some((own, theirs)) = deciding {
+                beaten.entry(own).or_default().insert(theirs);
+            }
+        }
+        let differences = threat.holdings.iter();
+        let differences = differences.filter_map(|it| it.first_difference.as_ref());
+        let said = differences.map(|it| {
+            let theirs = it.theirs.iter().map(|it| rank(*it)).collect();
+            (rank(it.own), theirs)
+        });
+        // The card that is compared first is the highest.
+        let beaten: Vec<_> = beaten.into_iter().rev().collect();
+        assert_eq!(said.collect::<Vec<(u32, BTreeSet<u32>)>>(), beaten);
+    }
 }
 
 /// Every two of the unseen cards, and how strong they are with the board.

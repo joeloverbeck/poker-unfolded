@@ -56,6 +56,11 @@ impl FirstDifference {
         theirs.dedup();
         FirstDifference { own, theirs }
     }
+
+    /// Takes in the higher cards of another that is of the same card of the member's.
+    pub(super) fn join(&mut self, other: &FirstDifference) {
+        *self = FirstDifference::new(self.own, [&self.theirs[..], &other.theirs].concat());
+    }
 }
 
 /// A made hand a rival could have on this board that beats the member's best five.
@@ -127,25 +132,49 @@ impl Reason {
     pub(super) fn join(&mut self, other: &Reason) {
         self.some_make_more |= other.some_make_more;
         if let (Some(all), Some(more)) = (&mut self.first_difference, &other.first_difference) {
-            *all = FirstDifference::new(all.own, [&all.theirs[..], &more.theirs].concat());
+            all.join(more);
         }
+    }
+}
+
+/// What every two cards that a rival could hold make beside the board, and the names for them.
+pub(super) struct Rivals {
+    outcomes: Vec<Outcome<[Card; 2]>>,
+    names: Vec<Holding>,
+}
+
+impl Rivals {
+    pub(super) fn of(best_five: &BestFive, own: [Card; 2], board: &[Card]) -> Rivals {
+        // A rival adds two cards to the board.
+        let unseen = UnseenCards::beside(own, board, flush_suit(board, 3));
+        let outcome = |cards| Outcome::of(cards, BestFive::of(cards, board), best_five);
+        Rivals {
+            outcomes: unseen.pairs().into_iter().map(outcome).collect(),
+            names: unseen.holdings(),
+        }
+    }
+
+    /// Every holding that beats the member, each with what the cards that it stands for make, the
+    /// weakest first. One is named again where it does what `does` ranks higher than what was said
+    /// of it.
+    pub(super) fn that_beat<D: Copy + Ord>(
+        &self,
+        does: impl Fn(&BestFive) -> D,
+    ) -> Vec<(Holding, Vec<BestFive>)> {
+        let named = name_outcomes(&self.outcomes, &self.names, Holding::is_in, does).into_iter();
+        let makes = |meant: Vec<Outcome<_>>| meant.iter().map(|it| it.best_five).collect();
+        named
+            .map(|(holding, meant)| (holding, makes(meant)))
+            .collect()
     }
 }
 
 /// Every holding that would beat `best_five`, as [`RivalHand`] defines it, grouped by the made
 /// hand it leads to and the member's card it beats, from the strongest to the weakest.
-pub(super) fn beaten_by(best_five: &BestFive, own: [Card; 2], board: &[Card]) -> Vec<RivalHand> {
-    // A rival adds two cards to the board.
-    let unseen = UnseenCards::beside(own, board, flush_suit(board, 3));
-    let outcomes = unseen
-        .pairs()
-        .into_iter()
-        .map(|cards| Outcome::of(cards, BestFive::of(cards, board), best_five))
-        .collect();
+pub(super) fn beaten_by(best_five: &BestFive, rivals: &Rivals) -> Vec<RivalHand> {
     let own_card = |reason: &Reason| reason.first_difference.as_ref().map(|it| it.own);
     let mut hands: Vec<RivalHand> = Vec::new();
-    for (holding, meant) in name_outcomes(outcomes, &unseen.holdings(), Holding::is_in) {
-        let theirs: Vec<BestFive> = meant.iter().map(|it| it.best_five).collect();
+    for (holding, theirs) in rivals.that_beat(|five| five.category) {
         let reason = Reason::of(&theirs, best_five);
         let group = |it: &Reason| (it.makes.clone(), own_card(it));
         let wanted = group(&reason);
@@ -179,13 +208,14 @@ pub(super) fn improved_by(
     let with = |card: &Card| [board, &[*card]].concat();
     // The next card adds one to the member's cards and the board.
     let unseen = UnseenCards::beside(own, board, flush_suit(&[&own, board].concat(), 4));
-    let outcomes = unseen
+    let outcomes: Vec<Outcome<Card>> = unseen
         .each()
         .into_iter()
         .map(|card| Outcome::of(card, BestFive::of(own, &with(&card)), best_five))
         .collect();
     let mut improvements: Vec<Improvement> = Vec::new();
-    for (name, meant) in name_outcomes(outcomes, &unseen.names(), Unseen::stands_for) {
+    let category = |five: &BestFive| five.category;
+    for (name, meant) in name_outcomes(&outcomes, &unseen.names(), Unseen::stands_for, category) {
         let weakest = &meant[0];
         let makes = weakest.best_five.name();
         let everyone_can_use = helps_everyone(weakest.cards, own, &with(&weakest.cards));
@@ -353,8 +383,6 @@ struct Outcome<T> {
     best_five: BestFive,
     /// Whether that is stronger than the member's best five.
     stronger: bool,
-    /// The category that the names chosen so far say these cards make at least.
-    told: Option<Category>,
 }
 
 impl<T> Outcome<T> {
@@ -364,46 +392,47 @@ impl<T> Outcome<T> {
             cards,
             stronger: best_five.strength() > than.strength(),
             best_five,
-            told: None,
         }
     }
 }
 
 /// Picks from `names`, which go from wide to narrow, those that say which outcomes are stronger
-/// and what each of them makes. Each comes with the outcomes it stands for, the weakest first.
+/// and what each of them does, such as the category it makes. Each comes with the outcomes it stands
+/// for, the weakest first. A stronger best five never does less by `does` than a weaker one.
 ///
 /// A name will do only when everything it stands for is stronger. It is picked when it says
-/// something new: that some cards make a category no earlier name has promised.
-fn name_outcomes<T: Copy, N: Copy>(
-    mut outcomes: Vec<Outcome<T>>,
+/// something new: that some cards do more than every earlier name has promised of them.
+fn name_outcomes<T: Copy, N: Copy, D: Copy + Ord>(
+    outcomes: &[Outcome<T>],
     names: &[N],
     stands_for: impl Fn(&N, &T) -> bool,
+    does: impl Fn(&BestFive) -> D,
 ) -> Vec<(N, Vec<Outcome<T>>)> {
+    let does: Vec<D> = outcomes.iter().map(|it| does(&it.best_five)).collect();
+    // What the names chosen so far say that each outcome does at least.
+    let mut told: Vec<Option<D>> = vec![None; outcomes.len()];
     let mut picked = Vec::new();
     for name in names {
-        let meant = outcomes.iter().filter(|it| stands_for(name, &it.cards));
-        let mut meant: Vec<Outcome<T>> = meant.copied().collect();
-        meant.sort_by_key(|outcome| outcome.best_five.strength());
-        let Some(weakest) = meant.first() else {
+        let places = (0..outcomes.len()).filter(|place| stands_for(name, &outcomes[*place].cards));
+        let mut places: Vec<usize> = places.collect();
+        places.sort_by_key(|place| outcomes[*place].best_five.strength());
+        let Some(weakest) = places.first() else {
             continue;
         };
-        let promised = weakest.best_five.category;
-        let is_new = |outcome: &Outcome<T>| {
-            outcome.best_five.category == promised && outcome.told < Some(promised)
-        };
-        if !weakest.stronger || !meant.iter().any(is_new) {
+        let promised = does[*weakest];
+        let is_new = |place: &usize| does[*place] == promised && told[*place] < Some(promised);
+        if !outcomes[*weakest].stronger || !places.iter().any(is_new) {
             continue;
         }
-        for outcome in &mut outcomes {
-            if stands_for(name, &outcome.cards) {
-                outcome.told = outcome.told.max(Some(promised));
-            }
+        for place in &places {
+            told[*place] = told[*place].max(Some(promised));
         }
+        let meant = places.iter().map(|place| outcomes[*place]).collect();
         picked.push((*name, meant));
     }
-    debug_assert!(outcomes.iter().all(|outcome| {
-        let told = outcome.stronger.then_some(outcome.best_five.category);
-        outcome.told == told
+    debug_assert!((0..outcomes.len()).all(|place| {
+        let all = outcomes[place].stronger.then_some(does[place]);
+        told[place] == all
     }));
     picked
 }
