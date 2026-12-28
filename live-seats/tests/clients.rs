@@ -3,12 +3,12 @@
 //! to. It uses no sign-in of the owner's and no allowance, and takes about two minutes.
 //!
 //! ```sh
-//! cargo test -p live-seats --test clients -- claude codex --record
+//! cargo test -p live-seats --test clients -- check claude codex --record
 //! ```
 //!
 //! With `--record`, a client that passed every part may play on this computer from then on. Without
-//! a client's name this does nothing. After one, the names of parts hold it to those alone, and
-//! nothing is recorded.
+//! `check` as its first word, or with `check` alone, it skips. After `check` and a client's name,
+//! the names of parts hold it to those alone (`--record` with a named part is refused).
 //!
 //! This program is also what launches a client (`launch`) and serves its session's tools (`seat`), as
 //! Poker's own program does it.
@@ -31,7 +31,7 @@ use running_evening::{
     Answer, Asks, Expression, News, Question, Said, Seats, To, TurnedAway, Wake,
 };
 use serde_json::json;
-use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stop, Stuck, Table};
+use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stuck, Table};
 use unfolded_client_launch::{Launcher, Machine};
 
 /// Where the club's data is, from the owner's home.
@@ -340,52 +340,20 @@ impl Drop for Tonight {
 
 // ---- The program ----
 
-fn part(name: &str) -> Part {
-    let parts = [
-        Part::Seats,
-        Part::Sitting,
-        Part::Stopped(Stop::Limit),
-        Part::Stopped(Stop::SignIn),
-        Part::CloudTasks,
-        Part::LeftAlone,
-    ];
-    let mut parts = parts.into_iter();
-    let part = parts.find(|part| part.name() == name);
-    part.unwrap_or_else(|| panic!("{name} is no part of the check"))
-}
-
-/// What one client is held to, and what came of it. Says whether it passed.
-fn holds(check: &Check, client: Client, parts: &[Part], record: bool) -> bool {
-    let found = match parts {
-        [] => check.run(client),
-        parts => check.parts(client, parts),
+fn record(client: Client) -> Result<String, String> {
+    let data =
+        Folder::of_the_owner().ok_or_else(|| "cannot find the owner's home folder".to_owned())?;
+    let launcher = Launcher {
+        game: GAME,
+        machine: Machine::this(data.path()),
     };
-    let name = client.name();
-    for seen in found.seen {
-        println!("{name}: {seen}");
-    }
-    for problem in &found.problems {
-        eprintln!("{name} FAILS: {problem}");
-    }
-    println!("{name}: {} problems", found.problems.len());
-    if !found.problems.is_empty() {
-        return false;
-    }
-    if record && parts.is_empty() {
-        let data = Folder::of_the_owner().expect("a home folder");
-        let launcher = Launcher {
-            game: GAME,
-            machine: Machine::this(data.path()),
-        };
-        match launcher.record_check(client, SystemTime::now()) {
-            Ok(checked) => println!("{name}: recorded for version {}", checked.version),
-            Err(why) => {
-                eprintln!("{name}: it could not be recorded: {why:?}");
-                return false;
-            }
-        }
-    }
-    true
+    let checked = launcher
+        .record_check(client, SystemTime::now())
+        .map_err(|why| {
+            let turned = live_seats::why::not_kept(&why, client, "the-side-pot");
+            format!("{} {}", turned.why, turned.remedy)
+        })?;
+    Ok(format!("recorded for version {}", checked.version))
 }
 
 fn main() -> ExitCode {
@@ -409,20 +377,6 @@ fn main() -> ExitCode {
             |()| ExitCode::SUCCESS,
         );
     }
-    let record = words.contains(&"--record");
-    let mut asked: Vec<(Client, Vec<Part>)> = Vec::new();
-    // Cargo's own options, such as `-q`, are none of the check's.
-    for word in words.iter().filter(|word| !word.starts_with('-')) {
-        match (Client::named(word), asked.last_mut()) {
-            (Some(client), _) => asked.push((client, Vec::new())),
-            (None, Some((_, parts))) => parts.push(part(word)),
-            (None, None) => panic!("name a client first: claude or codex"),
-        }
-    }
-    if asked.is_empty() {
-        println!("clients: skipped. Name an installed client to check it: claude, codex.");
-        return ExitCode::SUCCESS;
-    }
     let kept = Path::new(env!("CARGO_TARGET_TMPDIR")).join("client-check");
     let check = Check {
         game: &GAME,
@@ -439,17 +393,5 @@ fn main() -> ExitCode {
         table: &|owner, client, part| Ok(Box::new(Tonight::open(owner, client, part)?)),
         kept: &kept,
     };
-    let passed = thread::scope(|scope| {
-        let check = &check;
-        let held = asked
-            .iter()
-            .map(|(client, parts)| scope.spawn(move || holds(check, *client, parts, record)));
-        let held: Vec<_> = held.collect();
-        let passed = held.into_iter().map(|it| it.join().expect("a check"));
-        !passed.collect::<Vec<_>>().contains(&false)
-    });
-    match passed {
-        true => ExitCode::SUCCESS,
-        false => ExitCode::FAILURE,
-    }
+    check.command(&words, record).into()
 }
