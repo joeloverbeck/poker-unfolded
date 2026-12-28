@@ -8,7 +8,7 @@ args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-writ
 
 [mcp_servers.effectcraft-poker]
 command = "effectcraft-cli"
-args = ["mcp", "--automation-read-root", "art", "--automation-write-root", "art"]
+args = ["mcp", "--headless", "--automation-read-root", "art", "--automation-write-root", "art"]
 
 [mcp_servers.anicraft-poker]
 command = "anicraft-cli"
