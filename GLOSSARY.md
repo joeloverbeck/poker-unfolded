@@ -64,6 +64,10 @@ _Avoid_: Profile, bio
 One thing a **member** says in public text at the table, shown with its speaker.
 _Avoid_: Message, bark, bubble
 
+**Balloon**:
+What shows a waiting **line** beside its speaker at the table: one whole sentence, or several short ones together. A long **line** takes several balloons, one after another.
+_Avoid_: Speech bubble, bubble
+
 **Exchange**:
 A few **lines** in which **members** answer one another, during a **hand** or after it. It has a fixed most, so that play always goes on.
 _Avoid_: Conversation, thread
