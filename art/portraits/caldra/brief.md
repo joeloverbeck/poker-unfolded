@@ -68,6 +68,8 @@ IMAGE 4, FURIOUS: glaring toward the left of the picture from under eyebrows dra
 
 ### Group C
 
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with a clear edge" when asking for it again.
+
 ```text
 The attached picture is Caldra. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
 
