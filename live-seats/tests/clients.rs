@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -143,11 +143,10 @@ struct Tonight {
     running: Option<JoinHandle<()>>,
     /// Whether the second session has been brought back.
     returned: bool,
-    /// Where the check keeps files and the environment for launching an unwanted start against the
-    /// same fake model.
-    kept: PathBuf,
+    /// The stand-in owner's environment for launching an unwanted start against the same fake
+    /// model.
     env: Vec<(String, String)>,
-    /// Whether an unwanted continued start has been checked on `second-again`.
+    /// Whether an unwanted continued start has been checked while `second-again` is open.
     checked_continued: bool,
 }
 
@@ -198,7 +197,6 @@ impl Tonight {
             closing,
             running: Some(running),
             returned: false,
-            kept: owner.kept().to_owned(),
             env: owner.env(),
             checked_continued: false,
         };
@@ -232,8 +230,10 @@ impl Tonight {
 
     /// Runs `live_seats::launch` inside the check's own environment and fake-model setup for a
     /// session whose place was already taken back, and checks that it prepares the session, exits
-    /// without starting the client, and leaves no owner news. Any request it sent to the fake
-    /// model while the active seat is open also fails the check's turn count.
+    /// without recording a started client, and leaves no owner news. Because this runs while an
+    /// active seat of `Part::Sitting` is open, any client launch or request to the fake model also
+    /// fails `unfolded-client-check`'s own client-count and turn-count checks without touching any
+    /// private files of the check harness.
     fn check_unwanted(
         &self,
         tag: &str,
@@ -252,28 +252,6 @@ impl Tonight {
         let started_before = started(&launch.folder)
             .map_err(|why| format!("{tag}: cannot read started record: {why:?}"))?;
         let _ = fs::remove_file(admission_path(&launch.folder));
-
-        let session_dir = self.kept.join(tag);
-        fs::create_dir_all(&session_dir)
-            .map_err(|error| format!("{tag}: cannot make kept folder: {error}"))?;
-        let session_file = self.kept.join("session");
-        let previous_session = fs::read_to_string(&session_file)
-            .map_err(|error| format!("{tag}: cannot read session name: {error}"))?;
-        fs::write(&session_file, tag)
-            .map_err(|error| format!("{tag}: cannot write session name: {error}"))?;
-        struct RestoreSession {
-            path: PathBuf,
-            previous: String,
-        }
-        impl Drop for RestoreSession {
-            fn drop(&mut self) {
-                let _ = fs::write(&self.path, &self.previous);
-            }
-        }
-        let _restore = RestoreSession {
-            path: session_file,
-            previous: previous_session,
-        };
 
         let program = std::env::current_exe().expect("this program");
         let mut command: Vec<OsString> = vec!["env".into(), "-i".into()];
@@ -315,14 +293,6 @@ impl Tonight {
                 "{tag}: launcher did not prepare the session before asking wanted"
             ));
         }
-        if session_dir.join("started").exists() {
-            return Err(format!("{tag}: unwanted launch started its client"));
-        }
-        if session_dir.join("strace.log").exists() {
-            return Err(format!(
-                "{tag}: unwanted launch ran its client under strace"
-            ));
-        }
         let started_after = started(&launch.folder)
             .map_err(|why| format!("{tag}: cannot read started record after: {why:?}"))?;
         if started_after != started_before {
@@ -334,6 +304,19 @@ impl Tonight {
             return Err(format!("{tag}: unwanted start produced news for the owner"));
         }
         Ok(())
+    }
+
+    /// Runs the unwanted continued-start check once, while `second-again` is open so any stray
+    /// client launch or fake-model request is caught by `unfolded-client-check`.
+    fn check_unwanted_continued(&mut self, seat: Seat) -> Option<String> {
+        if self.part != Part::Sitting || !self.returned || seat != Seat::C || self.checked_continued
+        {
+            return None;
+        }
+        self.checked_continued = true;
+        self.heard().seats.goes_home(Seat::B);
+        self.check_unwanted("unwanted-continued", Seat::B, "lucian-1", Start::Continued)
+            .err()
     }
 
     fn heard(&self) -> MutexGuard<'_, Heard> {
@@ -448,22 +431,7 @@ impl Table for Tonight {
         let right = match moment {
             Moment::Looked(told) => {
                 let mut problems = self.judge_what_was_told(seat, told);
-                if self.part == Part::Sitting
-                    && self.returned
-                    && seat == Seat::C
-                    && !self.checked_continued
-                {
-                    self.checked_continued = true;
-                    self.heard().seats.goes_home(Seat::B);
-                    if let Err(problem) = self.check_unwanted(
-                        "unwanted-continued",
-                        Seat::B,
-                        "lucian-1",
-                        Start::Continued,
-                    ) {
-                        problems.push(problem);
-                    }
-                }
+                problems.extend(self.check_unwanted_continued(seat));
                 return problems;
             }
             // The decision is still open, and nobody has answered in their place.

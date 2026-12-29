@@ -64,10 +64,7 @@ fn launch_with(
 fn wanted(launch: &Launch) -> bool {
     let asked = || -> std::io::Result<Told> {
         let key = launch.key.clone();
-        let mut request = serde_json::to_string(&Request::Wanted { key })?;
-        request.push('\n');
-        let mut table = UnixStream::connect(&launch.socket)?;
-        table.write_all(request.as_bytes())?;
+        let table = send(launch, &Request::Wanted { key })?;
         let mut answer = String::new();
         BufReader::new(table).read_line(&mut answer)?;
         serde_json::from_str(&answer).map_err(std::io::Error::from)
@@ -78,10 +75,15 @@ fn wanted(launch: &Launch) -> bool {
 /// Tells the table that this session's client runs, for as long as the connection is open.
 fn runs(launch: &Launch) -> std::io::Result<UnixStream> {
     let key = launch.key.clone();
-    let mut request = serde_json::to_string(&Request::Runs { key })?;
-    request.push('\n');
+    send(launch, &Request::Runs { key })
+}
+
+/// Sends one request line to the table on a connection of its own.
+fn send(launch: &Launch, request: &Request) -> std::io::Result<UnixStream> {
+    let mut line = serde_json::to_string(request)?;
+    line.push('\n');
     let mut table = UnixStream::connect(&launch.socket)?;
-    table.write_all(request.as_bytes())?;
+    table.write_all(line.as_bytes())?;
     Ok(table)
 }
 
@@ -191,6 +193,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
     use std::path::PathBuf;
+    use std::process::Command;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
@@ -199,13 +202,14 @@ mod tests {
     use super::*;
     use crate::launch::Rooms;
 
+    const CHILD_LAUNCH: &str = "POKER_SERVE_TEST_LAUNCH";
+
     /// A stand-in machine inside a temporary folder so `launcher.start` never touches `/tmp` or
     /// the owner's real clients.
     struct StandInMachine {
         dir: tempfile::TempDir,
         launcher: Launcher,
         ran_marker: PathBuf,
-        prepared_marker: PathBuf,
     }
 
     impl StandInMachine {
@@ -221,20 +225,17 @@ mod tests {
             });
             let _ = tmp;
             let ran_marker = dir.path().join("ran");
-            let prepared_marker = dir.path().join("prepared");
 
             let claude = format!(
                 r#"#!/bin/sh
 case "$1" in
   --version) printf '%s (Claude Code)\n' '{}' ;;
   auth)
-    : > '{}'
     printf '{{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max", "configDirectory": "%s"}}\n' "$CLAUDE_CONFIG_DIR" ;;
   *) printf 'ran\n' >> '{}' ;;
 esac
 "#,
                 GAME.claude_code.version,
-                prepared_marker.display(),
                 ran_marker.display()
             );
             let codex_models = format!(
@@ -246,14 +247,11 @@ esac
 case "$1" in
   --version) printf 'codex-cli %s\n' '{}' ;;
   login) printf 'Logged in using ChatGPT\n' >&2 ;;
-  debug)
-    : > '{}'
-    printf '%s\n' '{}' ;;
+  debug) printf '%s\n' '{}' ;;
   *) printf 'ran\n' >> '{}' ;;
 esac
 "#,
                 GAME.codex.version,
-                prepared_marker.display(),
                 codex_models,
                 ran_marker.display()
             );
@@ -286,7 +284,6 @@ esac
                 dir,
                 launcher,
                 ran_marker,
-                prepared_marker,
             }
         }
 
@@ -317,6 +314,7 @@ esac
         }
     }
 
+    #[derive(Clone)]
     enum WantedReply {
         /// Send this exact line on the `Wanted` connection.
         Line(String),
@@ -326,13 +324,25 @@ esac
         CloseBeforeWanted,
     }
 
-    type SeenRequests = Arc<Mutex<Vec<(String, bool)>>>;
+    impl WantedReply {
+        fn told(told: &Told) -> Self {
+            Self::Line(serde_json::to_string(told).expect("Told is JSON"))
+        }
+    }
 
-    /// Runs a small Unix-socket table that accepts `Runs` (keeping it open until the returned
-    /// guard drops) and answers the next `Wanted` request according to `reply`.
-    fn mock_table(
+    #[derive(Debug)]
+    struct SeenRequest {
+        line: String,
+        admitted: bool,
+    }
+
+    type SeenRequests = Arc<Mutex<Vec<SeenRequest>>>;
+
+    /// Runs a small Unix-socket stand-in table that accepts `Runs`, answers the next `Wanted`
+    /// request according to `reply`, and then holds `Runs` open briefly until the client finishes.
+    fn stand_in_table(
         socket: &Path,
-        prepared_marker: PathBuf,
+        admission: PathBuf,
         reply: WantedReply,
     ) -> (SeenRequests, std::thread::JoinHandle<()>) {
         let _ = fs::remove_file(socket);
@@ -364,10 +374,10 @@ esac
             };
             let mut runs_line = String::new();
             let _ = BufReader::new(&runs_stream).read_line(&mut runs_line);
-            seen_thread
-                .lock()
-                .unwrap()
-                .push((runs_line.trim().to_owned(), prepared_marker.exists()));
+            seen_thread.lock().unwrap().push(SeenRequest {
+                line: runs_line.trim().to_owned(),
+                admitted: admission.exists(),
+            });
 
             if matches!(reply, WantedReply::CloseBeforeWanted) {
                 drop(runs_stream);
@@ -382,10 +392,10 @@ esac
             };
             let mut wanted_line = String::new();
             let _ = BufReader::new(&wanted_stream).read_line(&mut wanted_line);
-            seen_thread
-                .lock()
-                .unwrap()
-                .push((wanted_line.trim().to_owned(), prepared_marker.exists()));
+            seen_thread.lock().unwrap().push(SeenRequest {
+                line: wanted_line.trim().to_owned(),
+                admitted: admission.exists(),
+            });
             match reply {
                 WantedReply::Line(line) => {
                     let _ = writeln!(wanted_stream, "{line}");
@@ -394,7 +404,6 @@ esac
                 WantedReply::CloseBeforeWanted => unreachable!(),
             }
             drop(wanted_stream);
-            // Keep Runs open briefly until the client finishes.
             let mut buf = [0u8; 1];
             let _ = runs_stream.set_read_timeout(Some(Duration::from_millis(200)));
             let _ = std::io::Read::read(&mut &runs_stream, &mut buf);
@@ -402,39 +411,87 @@ esac
         (seen, handle)
     }
 
+    /// Runs `launch_with` in a dedicated child process when `Session::run` will execute, so its
+    /// `SIGINT`/`SIGQUIT`/`SIGHUP` ignore and closer thread never outlive or alter the test runner.
+    #[test]
+    fn runs_wanted_launch_in_child() {
+        let Ok(spec) = std::env::var(CHILD_LAUNCH) else {
+            return;
+        };
+        let [how, root, data, file]: [String; 4] =
+            serde_json::from_str(&spec).expect("valid launch spec");
+        let start = Launch::start_named(&how).expect("start");
+        let root = PathBuf::from(root);
+        let env = [
+            ("PATH", root.join("bin").display().to_string()),
+            ("HOME", root.join("home").display().to_string()),
+        ]
+        .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+        .into();
+        let launcher = Launcher {
+            game: GAME,
+            machine: Machine {
+                env,
+                root,
+                data: PathBuf::from(data),
+            },
+        };
+        launch_with(
+            Path::new(&file),
+            start,
+            Path::new("/opt/the-side-pot"),
+            &launcher,
+        )
+        .expect("wanted launch succeeds");
+    }
+
     #[test]
     fn launch_asks_wanted_after_preparing_and_runs_only_on_yes_for_fresh_and_continued() {
-        for (client, start, name) in [
-            (Client::ClaudeCode, Start::Fresh, "lucian"),
-            (Client::Codex, Start::Fresh, "hedvig"),
-            (Client::ClaudeCode, Start::Continued, "casimir"),
-            (Client::Codex, Start::Continued, "petronella"),
+        let exe = std::env::current_exe().expect("test executable");
+        for (client, start, how, name) in [
+            (Client::ClaudeCode, Start::Fresh, "fresh", "lucian"),
+            (Client::Codex, Start::Fresh, "fresh", "hedvig"),
+            (Client::ClaudeCode, Start::Continued, "continued", "casimir"),
+            (Client::Codex, Start::Continued, "continued", "petronella"),
         ] {
             let machine = StandInMachine::new();
             let launch = machine.make_launch(name, client);
-            let _ = fs::remove_file(&machine.prepared_marker);
-            let (seen, server) = mock_table(
+            let (seen, server) = stand_in_table(
                 &launch.socket,
-                machine.prepared_marker.clone(),
-                WantedReply::Line(serde_json::to_string(&Told::Wanted).unwrap()),
+                admission_path(&launch.folder),
+                WantedReply::told(&Told::Wanted),
             );
 
-            let result = launch_with(
-                &launch.file(),
-                start,
-                Path::new("/opt/the-side-pot"),
-                &machine.launcher,
+            let spec = serde_json::to_string(&[
+                how.to_owned(),
+                machine.dir.path().display().to_string(),
+                machine.launcher.machine.data.display().to_string(),
+                launch.file().display().to_string(),
+            ])
+            .expect("JSON");
+            let output = Command::new(&exe)
+                .args(["--exact", "serve::tests::runs_wanted_launch_in_child"])
+                .env(CHILD_LAUNCH, spec)
+                .output()
+                .expect("run child launch");
+            assert!(
+                output.status.success(),
+                "{client:?} {start:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
             );
-            assert!(result.is_ok(), "{client:?} {start:?}: {result:?}");
             server.join().expect("server");
 
             let requests = seen.lock().unwrap();
             assert_eq!(requests.len(), 2, "{client:?} {start:?}: {requests:?}");
-            assert!(requests[0].0.contains(r#""op":"runs""#));
-            assert!(requests[1].0.contains(r#""op":"wanted""#));
+            assert!(requests[0].line.contains(r#""op":"runs""#));
             assert!(
-                requests[1].1,
-                "{client:?} {start:?}: Wanted must be asked after preparing the session"
+                !requests[0].admitted,
+                "{client:?} {start:?}: Runs comes before session preparation"
+            );
+            assert!(requests[1].line.contains(r#""op":"wanted""#));
+            assert!(
+                requests[1].admitted,
+                "{client:?} {start:?}: Wanted must be asked after session preparation completed"
             );
             assert!(
                 machine.ran_marker.exists(),
@@ -453,51 +510,34 @@ esac
 
     #[test]
     fn launch_does_not_run_client_when_taken_back_closed_missing_or_unreadable() {
+        let taken_back = WantedReply::told(&Told::Refused {
+            words: "taken back".to_owned(),
+        });
         let cases: &[(&str, Client, Start, Option<WantedReply>)] = &[
             ("no-table", Client::Codex, Start::Fresh, None),
             (
                 "taken-back-fresh-codex",
                 Client::Codex,
                 Start::Fresh,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Refused {
-                        words: "taken back".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(taken_back.clone()),
             ),
             (
                 "taken-back-fresh-claude",
                 Client::ClaudeCode,
                 Start::Fresh,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Refused {
-                        words: "taken back".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(taken_back.clone()),
             ),
             (
                 "taken-back-continued-codex",
                 Client::Codex,
                 Start::Continued,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Refused {
-                        words: "taken back".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(taken_back.clone()),
             ),
             (
                 "taken-back-continued-claude",
                 Client::ClaudeCode,
                 Start::Continued,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Refused {
-                        words: "taken back".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(taken_back),
             ),
             (
                 "table-closed-before-wanted",
@@ -527,38 +567,26 @@ esac
                 "wrong-status-told",
                 Client::Codex,
                 Start::Fresh,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Told {
-                        words: "wanted".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(WantedReply::told(&Told::Told {
+                    words: "wanted".to_owned(),
+                })),
             ),
             (
                 "wrong-status-joined",
                 Client::Codex,
                 Start::Fresh,
-                Some(WantedReply::Line(
-                    serde_json::to_string(&Told::Joined {
-                        identity: "1".to_owned(),
-                    })
-                    .unwrap(),
-                )),
+                Some(WantedReply::told(&Told::Joined {
+                    identity: "1".to_owned(),
+                })),
             ),
         ];
 
         for (label, client, start, reply) in cases {
             let machine = StandInMachine::new();
             let launch = machine.make_launch(label, *client);
-            let _ = fs::remove_file(&machine.prepared_marker);
-            let server = reply.as_ref().map(|r| {
-                let copied = match r {
-                    WantedReply::Line(s) => WantedReply::Line(s.clone()),
-                    WantedReply::DropConnection => WantedReply::DropConnection,
-                    WantedReply::CloseBeforeWanted => WantedReply::CloseBeforeWanted,
-                };
-                mock_table(&launch.socket, machine.prepared_marker.clone(), copied)
-            });
+            let server = reply
+                .as_ref()
+                .map(|r| stand_in_table(&launch.socket, admission_path(&launch.folder), r.clone()));
 
             let result = launch_with(
                 &launch.file(),
