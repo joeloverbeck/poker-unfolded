@@ -2,8 +2,7 @@
 //! whoever else comes. The other is about those who are there tonight, and nobody else.
 //!
 //! `company.md` of a member has a part for each other member they can meet: how the two talk, and the
-//! samples said to that one. Below the name of a matter stand the samples that come only with it. A
-//! part with two names has the samples that need both.
+//! samples said to that one. Below the name of a matter stand the samples that come only with it.
 
 use crate::Character;
 use crate::pasts::{Matter, past};
@@ -49,30 +48,26 @@ impl Character {
     pub fn company(&self, others: &[&Character], tonight: &[Matter]) -> String {
         let mut told = vec![ALL_OF_THEM.to_owned()];
         for part in self.company.split("\n## ").skip(1) {
-            let (heading, words) = part.split_once('\n').expect("words below the names");
-            let about: Vec<&str> = heading.trim().split(" and ").collect();
-            let who = |name: &&str| others.iter().find(|it| it.name == *name);
-            let Some(there) = about.iter().map(who).collect::<Option<Vec<_>>>() else {
+            let (name, words) = part.split_once('\n').expect("words below the name");
+            let Some(other) = others.iter().find(|it| it.name == name.trim()) else {
                 continue;
             };
-            told.push(format!("## {}", heading.trim()));
-            let theirs = |it: &&Matter| about.iter().any(|name| it.is_between(self.name, name));
+            told.push(format!("## {}", other.name));
+            let known = other.known();
+            told.push(format!("**Long known to the whole club.** {known}"));
+            let settled = past(self.name, other.name).and_then(|it| it.settled());
+            told.extend(settled.map(|it| format!("**Long settled between them.** {it}")));
+            let theirs = |it: &&Matter| it.is_between(self.name, other.name);
             let matters: Vec<&Matter> = tonight.iter().filter(theirs).collect();
-            if let [other] = there[..] {
-                let known = other.known();
-                told.push(format!("**Long known to the whole club.** {known}"));
-                let settled = past(self.name, other.name).and_then(|it| it.settled());
-                told.extend(settled.map(|it| format!("**Long settled between them.** {it}")));
-                for it in &matters {
-                    told.push(format!("**Open between them.** {}", it.happened()));
-                    let own = it.to(self.name);
-                    told.push(format!("**To {}.** {own}", self.name));
-                }
+            for it in &matters {
+                told.push(format!("**Open between them.** {}", it.happened()));
+                let own = it.to(self.name);
+                told.push(format!("**To {}.** {own}", self.name));
             }
             let mut words = words.split("\n### ");
             told.extend(words.next().map(|it| it.trim().to_owned()));
             let waiting = words.filter_map(|it| it.split_once('\n'));
-            let drawn = waiting.filter(|(name, _)| matters.iter().any(|it| it.name == name.trim()));
+            let drawn = waiting.filter(|(of, _)| matters.iter().any(|it| it.name == of.trim()));
             told.extend(drawn.map(|(_, samples)| samples.trim().to_owned()));
         }
         told.join("\n\n")

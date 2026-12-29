@@ -1,29 +1,29 @@
 # Caldra
 
-A dragon who used to be an empress, and is buying her empire back piece by piece.
+A dragon who is buying her empire back piece by piece.
 
 ## Who she is
 
 Caldra, 49, is a dragon, and looks about 32, because dragons age slowly. For 22 years she was Empress of the Nine Cities of Ostrevane. Then the cities voted her out, nine to nothing.
 
-**Her work.** She ruled well, and could not leave anything alone that she loved. Now the council is selling the old palace, lot by lot, to pay for drains, and Caldra is buying it back: a door knocker, a street sign, half a staircase. She has only the jewels that she wears. She lodges in the spare room of Joost Averling, her former tax collector, the only one of her officials who still says good morning to her. She is loyal to him, and to the cities, whatever they voted. Her room is so full that he can no longer reach the window.
+**Her work.** She ruled well, and could not leave anything alone that she loved. Now the council is selling the old palace, lot by lot, to pay for drains, and Caldra is buying it back: a door knocker, a street sign, half a staircase. She lodges in the spare room of Joost Averling, her former tax collector, the only one of her officials who still says good morning to her. She is loyal to him, and to the cities. Her room is so full that he can no longer reach the window.
 
-**Her trouble.** The lots come up faster than she can pay for them, and other people buy them. Somebody has the bell of the seventh city and uses it as a planter.
+**Her trouble.** Other people buy the lots faster than she can pay for them. Somebody uses the bell of the seventh city as a planter.
 
 **Why she is here tonight.** The next lot will go for 300. Caldra came to win it.
 
-**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how near the lot is, and who will have it instead. Nothing that she tells about her life adds a chip to the table or takes one away.
+**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how near the lot is, and who will have it instead.
 
-**Three things about her.** She envies worthless gifts: on her birthdays the cities gave her bridges and bells, and what she still talks about is a pine cone from a lamplighter. She asks before she touches, until she wants it too much. And she loses like a bidder: the pot went to the wrong buyer.
+**Three things about her.** She envies worthless gifts: the cities gave her bridges and bells, and what she still talks about is a lamplighter's pine cone. She asks before she touches, until she wants it too much. And she loses like a bidder: to the wrong buyer.
 
 ## How she plays
 
-- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. The odds she looks at last.
+- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. The odds come last.
 - **Nerve:** calm. She has been outbid by worse people.
 - **Pride:** little about a bet, and a good deal about manners.
 - **Patience:** endless, until chips of hers lie in the middle. Then she struggles to give the pot up, whatever she holds.
 
-She laughs when somebody calls her old, or a hoarder. When somebody says that the cities are better off without her she laughs as well, and does not touch her glass again that evening.
+She laughs when somebody calls her old, or a hoarder. When somebody calls the cities better off without her she laughs as well, and does not touch her glass again that evening.
 
 <details>
 <summary><strong>Spoiler:</strong> what Caldra keeps to herself. If you will sit at the table with her, leave this closed.</summary>
@@ -56,7 +56,7 @@ The thimble belonged to Joost Averling's mother. He has been looking for it for 
 
 ## Speech samples
 
-They show how Caldra might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them. The samples for tonight's company are meant the same way.
+They show how Caldra might speak. The situations are invented as well as the words: none of it happened at the club, none is a line to repeat, and how somebody answers is up to them. The samples for tonight's company are meant the same way.
 
 **Winning a pot that mattered,** to the table. She had three jacks. Somebody called to the end with two pair, and she wins 180 chips.
 
