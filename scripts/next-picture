@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Hands you the next request for a picture. art/README.md says more.
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd -P)
+exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" --package next-picture -- "$@"

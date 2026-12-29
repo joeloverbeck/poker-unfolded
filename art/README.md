@@ -13,7 +13,26 @@ Check the accepted design on main. If it covers the work, cite it and identify w
 
 ## Portraits and sources
 
-For generated portrait references, prepare briefs for the owner. The owner requests the images in Gemini's Nano Banana 3 web app and supplies chosen PNGs. Plan consistent identity, framing, costume, eyeline and lighting across expressions. Trace and refine the chosen PNGs in VectorCraft, then check recognition and expression changes in FigCraft at actual seat size. A cast idea, source image or mockup alone grants no permission to publish it. Keep private inputs out of Git and use only material cleared for the public PR. Check in the editors that committed projects reopen without missing links. `scripts/check` refuses a personal path or a file link in any file under `art/`.
+For generated pictures, prepare briefs and [order from them](#ordering-pictures). The owner requests the images in Gemini's Nano Banana 3 web app and chooses among them. For portraits, plan consistent identity, framing, costume, eyeline and lighting across expressions. Trace and refine the chosen PNGs in VectorCraft, then check recognition and expression changes in FigCraft at actual seat size. A cast idea, source image or mockup alone grants no permission to publish it. Keep private inputs out of Git and use only material cleared for the public PR. Check in the editors that committed projects reopen without missing links. `scripts/check` refuses a personal path or a file link in any file under `art/`.
+
+## Ordering pictures
+
+Every image that has to be commissioned goes through `scripts/next-picture`, whatever it shows: a portrait, a background, a card, a chip or anything else (the owner's decision, 29 December 2026). The agent writes one request for each chat, and the owner's part is to run the command, attach, send and download.
+
+A request is a folder in `~/.local/share/poker-unfolded-pictures`, outside the repository, where the pictures stay too:
+
+- `prompt.txt` holds what the owner pastes, taken from the brief.
+- `images/` holds the pictures to attach, `01-…`, `02-…`. With nothing to attach it is there and empty.
+- `names.txt` is for a chat that gives several pictures: a file name for each, one to a line, in the order of the prompt. Without it the one picture gets the folder's name.
+
+The requests are ready once `scripts/next-picture list` shows each of them as waiting. Then give the owner the command:
+
+```sh
+scripts/next-picture           # the first request that lacks a picture
+scripts/next-picture caldra-C  # one request, by its name or a part of it
+```
+
+The program is the family's `unfolded-drawing-requests`, whose documentation says the rest. `next-picture/` gives it this game's name and folder.
 
 ## Project MCPs
 

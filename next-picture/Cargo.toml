@@ -1,0 +1,12 @@
+# The command that hands the owner one request for a Gemini picture at a time and files what they
+# download. It is a tool for art/, and no part of the program that they play.
+[package]
+name = "next-picture"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+unfolded-drawing-requests = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }

@@ -31,6 +31,7 @@ fn every_shared_package_and_the_patch_name_one_full_commit() {
         "Cargo.toml",
         "files/Cargo.toml",
         "live-seats/Cargo.toml",
+        "next-picture/Cargo.toml",
         "scripted-members/Cargo.toml",
         "side-pot/Cargo.toml",
         "window/Cargo.toml",
