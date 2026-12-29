@@ -7,16 +7,18 @@ Everybody here is an original adult from a fantasy world of their own.
 | **Lucian** | Writes love letters for hire, and is engaged to three of the people who received them. | [Brief](lucian/brief.md), [introduction](lucian/introduction.txt) |
 | **Hedvig** | Physician to licensed monsters, with eight fingers left. Nothing alarms her. | [Brief](hedvig/brief.md), [introduction](hedvig/introduction.txt) |
 | **Casimir** | A duellist's second from a canal city, who has never yet let a duel happen. | [Brief](casimir/brief.md), [introduction](casimir/introduction.txt) |
-| **Theodora** | A deposed empress who lodges with her former tax collector. | Comes with a later evening |
-| **Petronella** | A siege mage licensed for one spell a year. | Comes with a later evening |
+| **Petronella** | A siege mage licensed for one spell a year. This year's met the wrong hill. | [Brief](petronella/brief.md), [introduction](petronella/introduction.txt). Comes with a later evening |
+| **Caldra** | A dragon who was voted out as empress, and is buying her empire back piece by piece. | [Brief](caldra/brief.md), [introduction](caldra/introduction.txt). Comes with a later evening |
+
+Lucian and Petronella share the seat at your left, and Casimir and Caldra the one at your right. So those who are easiest to confuse never meet.
 
 **Spoilers.** Each brief has one part that is folded shut under the word "Spoiler". It is what the member keeps from the table. If you will sit at the table with them, leave it closed and meet it there. In a brief's source and in a pull request's list of changes, nothing is folded.
 
 **What each file is.** Whoever plays a member is told of the character in two parts.
 
 - `introduction.txt` is what everybody at the table reads before the first hand: at most 600 characters, in letters that the window's typeface has.
-- `brief.md` is the member's own part: who they are, how they play and how they talk. Whoever plays that member gets all of it when their client starts, the spoiler included, and nobody else at the table gets any. It names no other member, because it is the same whoever else comes.
-- `company.md` has a part for each other member, with how the two talk and the speech samples said to that one. Samples below the name of a matter come only with that matter. A part with two names needs both.
+- `brief.md` is the member's own part: who they are, how they play and how they talk. Whoever plays that member gets it when their client starts, the spoiler included, and nobody else at the table gets any. It names no other member, because it is the same whoever else comes. Only a last part, "For whoever writes her", goes to no client. It says what sets her apart from the member who shares her seat.
+- `company.md` has a part for each other member, with how the two talk and the speech samples said to that one. Samples below the name of a matter come only with that matter. A part with two names needs both. For Petronella and Caldra it has only the part for Hedvig so far, who is there in every lineup.
 - `known.txt` is the one sentence that the whole club has long known of a member.
 - `pasts/` has a file for each pair. It begins with what is long settled between the two, if there is such a thing, and both are always told of it. Then come the matters that stand open: what happened, and what it is to each of them. The club draws one for an evening. They are no spoilers, but they are nicer to meet at the table.
 
@@ -24,4 +26,4 @@ With the first question after you sit down, a member is told of whoever is there
 
 The [portraits](../art/portraits/README.md) lie with the rest of the art, and `src/lib.rs` says which picture belongs to which face. [People at The Side Pot](../docs/foundation/people.md) says what a brief has to hold.
 
-**Where the voices come from.** On 26 December 2026 the owner chose each voice from three performed takes, and picked every speech sample in `brief.md` and `company.md` from lines that the chosen voice had performed. A new sample needs the owner's pick too.
+**Where the voices come from.** On 26 December 2026 the owner chose the voices of Lucian, Hedvig and Casimir from three performed takes each, and picked every speech sample in `brief.md` and `company.md` from the lines that were performed. On 29 December they did the same for Petronella and Caldra. Petronella's voice joins two of her takes, and Caldra's is one take with the eye of another. A new sample needs the owner's pick too.
