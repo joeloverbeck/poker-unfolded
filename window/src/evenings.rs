@@ -28,6 +28,13 @@ mod waking;
 
 const SECOND: Duration = Duration::from_secs(1);
 
+/// Widest-glyph, all-caps, and mixed-case 24-letter rival names for layout tests.
+const WIDE_NAMES: [&str; 3] = [
+    "WWWWWWWWWWWWWWWWWWWWWWWW",
+    "BARTHOLOMEW FEATHERSTONE",
+    "Wolframmwintersteinbrook",
+];
+
 /// An evening of hands that are shuffled from this number and those after it.
 fn shuffled(number: u64, sends: Sends) -> Underway {
     who_mean(number, sends, |_| None)
@@ -619,13 +626,17 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
 fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
     use crate::art::GOLD;
     use poker_unfolded::StagedMember;
-    use running_evening::LONGEST_NAME;
+    use running_evening::{Asks, Expression, LONGEST_NAME, Line, To};
 
     let check_status = |hand: &mut Played, expected: &str, gold_numbers: &[&str]| {
         let line = hand
             .place_of(expected)
             .unwrap_or_else(|| panic!("missing status {expected:?} in {:#?}", hand.words()));
-        let fold = hand.area_of("fold, not now");
+        let fold = if hand.on_show("fold") {
+            hand.area_of("fold")
+        } else {
+            hand.area_of("fold, not now")
+        };
         assert!(
             line.max.y < fold.min.y,
             "{expected:?} ({line:?}) reaches Fold ({fold:?})"
@@ -644,7 +655,8 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         assert_eq!(hand.unreadable(), Vec::<String>::new(), "{expected:?}");
     };
 
-    // Case 1: Petronella on the small blind facing Caldra, Hedvig, or Casimir's big blind.
+    // Case 1: Petronella on the small blind facing Caldra, Hedvig, or Casimir's big blind, plus
+    // a postflop bet facing Petronella.
     for big_blind in ["Caldra", "Hedvig", "Casimir"] {
         let names = ["You", "Petronella", big_blind, "Lucian"].map(str::to_owned);
         let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
@@ -659,25 +671,51 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         }
         check_status(&mut hand, &expected, &["2", "1"]);
     }
+    {
+        // Postflop: button at C -> on flop D (Casimir) bets 20, You call, Petronella decides.
+        let names = ["You", "Petronella", "Hedvig", "Casimir"].map(str::to_owned);
+        let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::C);
+        let bet_on_flop = |question: &Question, _: u32| {
+            let play = |view: &View| {
+                if !view.board.is_empty() && view.seat == Seat::D && view.target == 0 {
+                    Action::Bet { to: 20 }
+                } else {
+                    calls(view)
+                }
+            };
+            vec![(SECOND, reply(question, play))]
+        };
+        let mut hand = at_the_table(
+            table,
+            staged_hand::cards(),
+            Answers::of(bet_on_flop, |_| None),
+        );
+        while hand.table().view().board.is_empty() {
+            hand.goes_on(calls);
+        }
+        hand.watch();
+        hand.act(Action::Call);
+        let postflop = "Petronella decides. Casimir bets 20. Petronella has 0 in.";
+        while !hand.says(postflop) {
+            hand.until_due();
+        }
+        check_status(&mut hand, postflop, &["20", "0"]);
+    }
 
-    // Case 2: 24-letter wide/all-caps names on preflop small-blind, flop decision, and dozed_off.
-    let wide = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide {
+    // Case 2: 24-letter wide/all-caps names on preflop small-blind, flop decision, read_first,
+    // and dozed_off.
+    for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
     {
-        let names = ["You", wide[0], wide[1], wide[2]].map(str::to_owned);
+        let names = ["You", WIDE_NAMES[0], WIDE_NAMES[1], WIDE_NAMES[2]].map(str::to_owned);
         let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(slowly, |_| None));
         hand.watch();
         hand.act(Action::Call);
         let preflop = format!(
             "{} decides. {}\u{2019}s big blind asks for 2. {} has 1 in.",
-            wide[0], wide[1], wide[0]
+            WIDE_NAMES[0], WIDE_NAMES[1], WIDE_NAMES[0]
         );
         while !hand.says(&preflop) {
             hand.until_due();
@@ -685,41 +723,72 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         check_status(&mut hand, &preflop, &["2", "1"]);
 
         // Flop decision with 24-letter name.
-        let flop = format!("{} decides. Nobody has bet in this round.", wide[0]);
+        let flop = format!("{} decides. Nobody has bet in this round.", WIDE_NAMES[0]);
         while !hand.says(&flop) {
             hand.until_due();
         }
         check_status(&mut hand, &flop, &[]);
     }
 
+    // `read_first` at the owner's decision with a 24-letter wide name.
+    {
+        let speaks_before_you = |question: &Question| {
+            (question.seat == Seat::D
+                && matches!(question.asks, Asks::Decide(_))
+                && question.view.board.is_empty())
+            .then(|| Line {
+                to: To::Table,
+                words: "Steady now.".to_owned(),
+                expression: Expression::AtEase,
+            })
+        };
+        let mut hand = first_dealt_with(
+            [WIDE_NAMES[1], WIDE_NAMES[2], WIDE_NAMES[0]],
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None).who_say(speaks_before_you),
+        );
+        let read_first = format!(
+            "{}\u{2019}s line waits. Read it first, then choose.",
+            WIDE_NAMES[0]
+        );
+        while !hand.says(&read_first) {
+            hand.until_due();
+        }
+        check_status(&mut hand, &read_first, &[]);
+    }
+
     // Dozed off with 24-letter name.
     {
-        let mut hand = first_dealt_with(wide, staged_hand::cards(), Answers::of(never, |_| None));
+        let mut hand = first_dealt_with(
+            WIDE_NAMES,
+            staged_hand::cards(),
+            Answers::of(never, |_| None),
+        );
         while hand.position() < 2 {
             hand.until_due();
         }
         hand.later(120 * SECOND);
         let dozed = format!(
             "{} has dozed off. The answer stays with {}.",
-            wide[1], wide[1]
+            WIDE_NAMES[1], WIDE_NAMES[1]
         );
         check_status(&mut hand, &dozed, &[]);
     }
 
-    // Case 3: `under()` with three 24-letter names able to add in an all-in call, AND a multi-pot
-    // all-in with three pots + unmatched return.
+    // Case 3: `under()` with two 24-letter names able to add (the 4-seat maximum, since the raiser
+    // already covers your all-in) and a 3-pot all-in + unmatched return at a 3x24-letter table.
     let member = |name: &str, stack| StagedMember {
         name: name.to_owned(),
         stack,
     };
     {
-        // Button at You (50); D raises to 80 (120 left), so all three rivals can still add.
+        // Button at You (50); D raises to 80 (120 left), so B and C can still add to You's pot.
         let mut table = staged_hand::table();
         table.button = Seat::A;
         table.members.insert(Seat::A, member("You", 50));
-        table.members.insert(Seat::B, member(wide[0], 200));
-        table.members.insert(Seat::C, member(wide[1], 200));
-        table.members.insert(Seat::D, member(wide[2], 200));
+        table.members.insert(Seat::B, member(WIDE_NAMES[0], 200));
+        table.members.insert(Seat::C, member(WIDE_NAMES[1], 200));
+        table.members.insert(Seat::D, member(WIDE_NAMES[2], 200));
         let raises_80 = |question: &Question, _: u32| {
             vec![(SECOND, reply(question, |_| Action::Raise { to: 80 }))]
         };
@@ -731,7 +800,7 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         hand.watch();
         let expected_under = format!(
             "This call is all-in. You could win a pot of 103. {} and {} can still add to that.",
-            wide[0], wide[1]
+            WIDE_NAMES[0], WIDE_NAMES[1]
         );
         let under = hand
             .place_of(&expected_under)
@@ -744,19 +813,19 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
     }
     {
         // Button at C: SB D (200), BB A (60). B (20) all-in, C (40) all-in, D (200) raises all-in
-        // to 200 -> A decides facing main pot, side pot 1, side pot 2 AND unmatched return to D!
+        // to 200 -> A decides facing main pot, side pot 1, side pot 2 AND unmatched return to D.
         let mut table = staged_hand::table();
         table.button = Seat::C;
         table.members.insert(Seat::A, member("You", 60));
-        table.members.insert(Seat::B, member(wide[2], 20));
-        table.members.insert(Seat::C, member(wide[1], 40));
-        table.members.insert(Seat::D, member(wide[0], 200));
+        table.members.insert(Seat::B, member(WIDE_NAMES[2], 20));
+        table.members.insert(Seat::C, member(WIDE_NAMES[1], 40));
+        table.members.insert(Seat::D, member(WIDE_NAMES[0], 200));
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
         hand.watch();
         let expected_under = format!(
             "This call is all-in. You could win the main pot of 80, side pot 1 of 60 and side pot \
              2 of 40. Nobody can add to that. 140 go back to {} at once, unmatched.",
-            wide[0]
+            WIDE_NAMES[0]
         );
         let under = hand.place_of(&expected_under).unwrap_or_else(|| {
             panic!(
@@ -818,12 +887,7 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
     }
 
     // 24-letter wide, all-caps, and mixed-case names with 3-digit unmatched amounts.
-    let wide = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide {
+    for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
         let mut hand = first_dealt_with(
             ["Caldra", name, "Lucian"],

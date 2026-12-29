@@ -10,8 +10,8 @@ use crate::art::{
 use crate::climb::Climb;
 use crate::named::{Control, Covers};
 use crate::paint::{
-    self, Parent, STILL, Type, at, centred, covering, edge, paragraph, picture, placed, set,
-    shadow, shape, words,
+    self, Parent, STILL, Type, at, centred, covering, edge, fitted_words, paragraph, picture,
+    placed, set, shadow, shape, words,
 };
 use crate::panels::Beside;
 use crate::plates;
@@ -185,9 +185,7 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, beside: Beside, side: &Si
                 ..whole()
             };
             // Only shrinks when a single unbroken token (such as 24 W's) exceeds the column.
-            let line_set = said.split_whitespace().fold(full, |type_, word| {
-                type_.fitted_to(width - 8.0, &word.replace('*', ""))
-            });
+            let line_set = full.fitted_words_to(width - 8.0, &said.replace('*', ""));
             let number = NUMBER.scaled(line_set.size / full.size);
             paragraph(column, apart, line_set, number, said);
         }
@@ -213,10 +211,7 @@ fn shown(column: &mut Parent, art: &Art, table: &Table) {
             ..whole()
         };
         column.spawn((row, Pickable::IGNORE)).with_children(|row| {
-            let full = set(30.0, 900, WHITE);
-            let name_set = full.fitted_to(178.0, &name).own_line();
-            let top = 18.0 + 0.5 * (full.line - name_set.line);
-            words(row, 0.0, top, name_set, name);
+            fitted_words(row, 0.0, 18.0, 178.0, set(30.0, 900, WHITE), name);
             let named = say::ranks(&five.cards);
             words(row, 0.0, 60.0, set(26.0, 700, LILAC), named);
             let making = say::making(&five);

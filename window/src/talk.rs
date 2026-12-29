@@ -28,7 +28,7 @@ use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::keys::ReplyOnItsWay;
 use crate::named::Control;
-use crate::paint::{Parent, Type, at, centred, placed, set, shape, text, words};
+use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
 use crate::play::{Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
@@ -394,8 +394,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                     };
                     text(balloon, place, fitted, &line.manner);
                 } else {
-                    let top = 312.0 + 0.5 * (small.line - one_line.line);
-                    words(balloon, left + 50.0, top, one_line, line.manner);
+                    fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
                 }
             }
             next(balloon, left + 384.0, 282.0, line.shown);

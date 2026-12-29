@@ -1087,5 +1087,6 @@ fn help_shown_names_stay_clear_of_cards_with_wide_names() {
         );
     }
     hand.reads_to_the_end("left side of help");
+    hand.reads_to_the_end("right side of help");
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }

@@ -120,14 +120,12 @@ fn lines(panel: &mut Parent, table: &Table, read: &[Read]) {
                 flex_shrink: 0.0,
                 ..default()
             };
-            let body = set(28.0, 600, WHITE).line(38.0);
-            let who = set(28.0, 800, GOLD).fitted_to(540.0, &said.by).line(38.0);
-            let manner = said
-                .manner
-                .split_whitespace()
-                .fold(set(24.0, 600, GREY_LILAC), |type_, word| {
-                    type_.fitted_to(540.0, word)
-                })
+            let body = set(28.0, 600, WHITE)
+                .fitted_words_to(540.0, &said.words)
+                .line(38.0);
+            let who = set(28.0, 800, GOLD).fitted_to(536.0, &said.by).line(38.0);
+            let manner = set(24.0, 600, GREY_LILAC)
+                .fitted_words_to(540.0, &said.manner)
                 .line(38.0);
             lines
                 .spawn((row, Text::default(), body.font(), Pickable::IGNORE))
@@ -226,10 +224,8 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
 /// Scales a speaker name and its manner together so both stay on one row inside `width` with `gap`
 /// between them.
 fn fit_header(
-    name_type: Type,
-    name: &str,
-    manner_type: Type,
-    manner: &str,
+    (name_type, name): (Type, &str),
+    (manner_type, manner): (Type, &str),
     width: f32,
     gap: f32,
 ) -> (Type, Type) {
@@ -267,10 +263,8 @@ fn said_on_the_sheet(lines: &mut Parent, said: &Read, dimmed: bool) {
                 ..default()
             };
             let (who, manner) = fit_header(
-                set(34.0, 800, ink(GOLD)),
-                &said.by,
-                set(28.0, 600, GREY_LILAC),
-                &said.manner,
+                (set(34.0, 800, ink(GOLD)), &said.by),
+                (set(28.0, 600, GREY_LILAC), &said.manner),
                 WORDS.1 - 8.0,
                 16.0,
             );
@@ -343,10 +337,8 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
                 ..at(22.0, 10.0, wraps, 50.0)
             };
             let (who, manner) = fit_header(
-                set(34.0, 800, deep),
-                &line.name,
-                set(28.0, 700, art::FOLDED),
-                &line.manner,
+                (set(34.0, 800, deep), &line.name),
+                (set(28.0, 700, art::FOLDED), &line.manner),
                 wraps - 8.0,
                 16.0,
             );

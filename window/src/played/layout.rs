@@ -133,6 +133,7 @@ fn text_area(node: &ComputedNode, info: &TextLayoutInfo, place: &UiGlobalTransfo
     let ink_x = info
         .glyphs
         .iter()
+        .filter(|glyph| glyph.atlas_info.rect.width() > 0.0)
         .map(|glyph| glyph.position.x + 0.5 * glyph.atlas_info.rect.width())
         .fold(0.0_f32, f32::max);
     let drawn = Vec2::new(ink_x, info.size.y) * transform_scale;
@@ -460,19 +461,11 @@ impl Played {
 
     /// Each span's text and colour inside the visible full-size text matching `words`.
     pub fn span_colours_of(&mut self, words: &str) -> Vec<(String, Color)> {
-        let world = self.app.world_mut();
-        let mut texts = world.query::<(Entity, &Text, Laid)>();
-        let candidates: Vec<Entity> = texts
-            .iter(world)
-            .filter(|(_, _, (_, place, seen))| seen.get() && is_full_size(place))
-            .map(|(entity, ..)| entity)
-            .collect();
-        let whole = self.read_whole(candidates.clone());
-        let entity = candidates
+        let entity = self
+            .full_size_texts()
             .into_iter()
-            .zip(whole)
-            .find(|(_, text)| text == words)
-            .map(|(entity, _)| entity)
+            .find(|(_, _, text)| text == words)
+            .map(|(entity, ..)| entity)
             .unwrap_or_else(|| panic!("no text {words:?}"));
         let world = self.app.world_mut();
         let children: Vec<Entity> = world
@@ -708,7 +701,7 @@ impl Played {
         places.into_iter().map(|(_, words)| words).collect()
     }
 
-    fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
+    fn full_size_texts(&mut self) -> Vec<(Entity, Rect, String)> {
         let world = self.app.world_mut();
         let mut texts = world.query::<(Entity, &Text, &TextLayoutInfo, Laid)>();
         let (entities, areas): (Vec<_>, Vec<_>) = texts
@@ -716,11 +709,20 @@ impl Played {
             .filter(|(_, _, _, (_, place, seen))| seen.get() && is_full_size(place))
             .map(|(entity, _, info, (node, place, _))| (entity, text_area(node, info, place)))
             .unzip();
-        let whole = self.read_whole(entities);
-        areas
+        let whole = self.read_whole(entities.clone());
+        entities
             .into_iter()
+            .zip(areas)
             .zip(whole)
-            .filter(|(_, text)| words.contains(&text.as_str()))
+            .map(|((entity, area), text)| (entity, area, text))
+            .collect()
+    }
+
+    fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
+        self.full_size_texts()
+            .into_iter()
+            .filter(|(_, _, text)| words.contains(&text.as_str()))
+            .map(|(_, area, text)| (area, text))
             .collect()
     }
 

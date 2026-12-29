@@ -12,8 +12,8 @@ use staged_hand::YOU;
 use crate::art::{self, Art, CORAL, CORAL_WORDS, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::{Control, Covers};
 use crate::paint::{
-    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, glass, large, paragraph, picture, placed,
-    set, shape, text, words,
+    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, fitted_words, glass, large, paragraph,
+    picture, placed, set, shape, text, words,
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
@@ -277,15 +277,19 @@ fn person<'a>(
         face(row, &who, 14.0 - stroke, 12.0 - stroke);
         let x = 157.0 - stroke;
         let name = if who.seat == YOU { "You" } else { who.name };
-        let large = set(48.0, 800, ink(WHITE));
         let chips_width = set(figures[0].size, figures[0].weight, ink(figures[0].colour))
             .width_of(&figures[0].text);
         // Keep clear of column 0 (right-aligned at COLUMNS[0]) for any stack width, leaving room
         // even for a 4-digit stack in another row.
         let room = (COLUMNS[0] - 157.0 - chips_width - 24.0).clamp(0.0, 390.0);
-        let name_set = large.fitted_to(room, name).own_line();
-        let name_top = 10.0 - stroke + 0.5 * (large.line - name_set.line);
-        words(row, x, name_top, name_set, name);
+        fitted_words(
+            row,
+            x,
+            10.0 - stroke,
+            room,
+            set(48.0, 800, ink(WHITE)),
+            name,
+        );
         words(row, x, 78.0 - stroke, set(30.0, 600, LILAC), small);
         for (right, it) in COLUMNS.into_iter().zip(figures) {
             let set = set(it.size, it.weight, ink(it.colour));

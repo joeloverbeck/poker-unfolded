@@ -720,21 +720,23 @@ fn deal_button_note_stays_inside_its_button_with_long_names() {
     use running_evening::LONGEST_NAME;
 
     let sets = [
-        [
-            "Wolframmwintersteinbrook",
-            "Margaret Mountwarrington",
-            "Bartholomew Featherstone",
-        ],
-        [
-            "WWWWWWWWWWWWWWWWWWWWWWWW",
-            "BARTHOLOMEW FEATHERSTONE",
-            "Wolframmwintersteinbrook",
-        ],
+        (["Petronella", "Hedvig", "Caldra"], true),
+        (
+            [
+                "Wolframmwintersteinbrook",
+                "Margaret Mountwarrington",
+                "Bartholomew Featherstone",
+            ],
+            false,
+        ),
+        (WIDE_NAMES, false),
     ];
     let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
-    for names in sets {
-        for name in names {
-            assert_eq!(name.chars().count(), LONGEST_NAME);
+    for (names, full_size) in sets {
+        if !full_size {
+            for name in names {
+                assert_eq!(name.chars().count(), LONGEST_NAME);
+            }
         }
         let mut hand = first_dealt_with(names, deal.clone(), Answers::of(buys_in_slowly, |_| None));
         hand.play_to_the_end(most);
@@ -744,36 +746,44 @@ fn deal_button_note_stays_inside_its_button_with_long_names() {
             "starts once {}, {} and {} have decided",
             names[0], names[1], names[2]
         );
+        if full_size {
+            assert_eq!(hand.size_of(&before), 28.0);
+        }
         let note = hand
             .place_of(&before)
             .unwrap_or_else(|| panic!("missing Deal note {before:?} in {:#?}", hand.words()));
         let button = hand.area_of("deal");
         assert!(
-            note.min.x >= button.min.x + 28.0 && note.max.x <= button.max.x - 28.0,
+            note.min.x >= button.min.x + 32.0 && note.max.x <= button.max.x - 32.0,
             "{before:?} ({note:?}) leaves Deal interior ({button:?})"
         );
         assert!(
             note.min.y >= button.min.y + 4.0 && note.max.y <= button.max.y - 4.0,
             "{before:?} ({note:?}) leaves Deal vertically ({button:?})"
         );
+        assert_eq!(hand.unreadable(), NOTHING_WRONG, "{names:?} before deal");
 
         hand.presses(Press::Deal { after: 1 });
         let after = format!(
             "waits for {}, {} and {}. Press to take it back.",
             names[0], names[1], names[2]
         );
+        if full_size {
+            assert_eq!(hand.size_of(&after), 28.0);
+        }
         let note = hand
             .place_of(&after)
             .unwrap_or_else(|| panic!("missing take-back note {after:?} in {:#?}", hand.words()));
         let button = hand.area_of("take back");
         assert!(
-            note.min.x >= button.min.x + 28.0 && note.max.x <= button.max.x - 28.0,
+            note.min.x >= button.min.x + 32.0 && note.max.x <= button.max.x - 32.0,
             "{after:?} ({note:?}) leaves take-back interior ({button:?})"
         );
         assert!(
             note.min.y >= button.min.y + 4.0 && note.max.y <= button.max.y - 4.0,
             "{after:?} ({note:?}) leaves take-back vertically ({button:?})"
         );
+        assert_eq!(hand.unreadable(), NOTHING_WRONG, "{names:?} after deal");
     }
 }
 
@@ -827,12 +837,7 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
     }
 
     // Case 2: 24-letter wide, all-caps, and mixed-case names with 4-digit stack (1006) + Wake/Waking.
-    let wide = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide {
+    for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
     let member = |name: &str, stack| StagedMember {
@@ -842,9 +847,9 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
     let mut table = staged_hand::table();
     table.button = Seat::D;
     table.members.insert(Seat::A, member("You", 1000));
-    table.members.insert(Seat::B, member(wide[0], 1000));
-    table.members.insert(Seat::C, member(wide[1], 1000));
-    table.members.insert(Seat::D, member(wide[2], 1000));
+    table.members.insert(Seat::B, member(WIDE_NAMES[0], 1000));
+    table.members.insert(Seat::C, member(WIDE_NAMES[1], 1000));
+    table.members.insert(Seat::D, member(WIDE_NAMES[2], 1000));
     let members = Answers::of(slowly, |_| None).who_doze(seat_b_dozes, |_, _| None);
     let mut hand = at_the_table(table, staged_hand::cards(), members);
     hand.plays_up_to_the_sheet(calls);
@@ -853,20 +858,20 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
     }
     // B wins 8 (stack 1006); C and D have 998. Every row name stays strictly left of its chips.
     let chips_b = hand.place_of("1006").expect("B's 4-digit stack");
-    let name_b = hand.place_of(wide[0]).expect("B's row name");
+    let name_b = hand.place_of(WIDE_NAMES[0]).expect("B's row name");
     assert!(
         name_b.max.x < chips_b.min.x,
         "{} ({name_b:?}) runs into 4-digit stack ({chips_b:?})",
-        wide[0]
+        WIDE_NAMES[0]
     );
-    for name in [wide[1], wide[2]] {
+    for name in [WIDE_NAMES[1], WIDE_NAMES[2]] {
         let label = hand.place_of(name).expect("rival row name");
         assert!(
             label.max.x < chips_b.min.x,
             "{name} ({label:?}) runs into chips column ({chips_b:?})"
         );
     }
-    let wake_label = format!("Wake {}", wide[0]);
+    let wake_label = format!("Wake {}", WIDE_NAMES[0]);
     let wake_box = hand.area_of("wake");
     let wake_text = hand.place_of(&wake_label).expect("Wake wide name");
     assert!(
@@ -876,7 +881,7 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 
     hand.clicks(Press::Wake(Seat::B), 1);
-    let waking_label = format!("Waking {}\u{2026}", wide[0]);
+    let waking_label = format!("Waking {}\u{2026}", WIDE_NAMES[0]);
     let waking_box = hand.area_of("waking");
     let waking_text = hand.place_of(&waking_label).expect("Waking wide name");
     assert!(

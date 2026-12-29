@@ -1366,12 +1366,7 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
     );
 
     // Case 3: 24-letter mixed-case, all-caps, and widest-glyph (24 W) names in tab and manner.
-    let wide_names = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide_names {
+    for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
     let wide_says: Says = |question| {
@@ -1398,21 +1393,21 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
         }
     };
     run_case(
-        wide_names,
+        WIDE_NAMES,
         wide_says,
         [
             (
-                wide_names[0],
+                WIDE_NAMES[0],
                 "struck by inspiration, to BARTHOLOMEW FEATHERSTONE and Wolframmwintersteinbrook",
                 false,
             ),
             (
-                wide_names[1],
+                WIDE_NAMES[1],
                 "a salesman\u{2019}s regret, to WWWWWWWWWWWWWWWWWWWWWWWW and Wolframmwintersteinbrook",
                 false,
             ),
             (
-                wide_names[2],
+                WIDE_NAMES[2],
                 "mortally wounded, to WWWWWWWWWWWWWWWWWWWWWWWW and BARTHOLOMEW FEATHERSTONE",
                 false,
             ),
@@ -1431,13 +1426,17 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
             if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
                 return None;
             }
+            let seat_b = &question.view.members[&Seat::B].name;
             let (to, words) = match question.seat {
-                Seat::B => (To::Member(Seat::A), "All of it! Obviously!"),
-                Seat::C => (To::Member(Seat::A), "I\u{2019}ll look."),
-                Seat::D => (To::Members(vec![Seat::B, Seat::C]), "A steady hand."),
+                Seat::B => (To::Member(Seat::A), "All of it! Obviously!".to_owned()),
+                Seat::C => (To::Member(Seat::A), format!("{seat_b}, nice call!")),
+                Seat::D => (
+                    To::Members(vec![Seat::B, Seat::C]),
+                    "A steady hand.".to_owned(),
+                ),
                 Seat::A => return None,
             };
-            Some(line(to, words))
+            Some(line(to, &words))
         };
         let mut hand = first_dealt_with(
             names,
@@ -1479,15 +1478,10 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
     };
 
     check_table_talk(["Petronella", "Casimir", "Caldra"]);
-    let wide = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide {
+    for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
-    check_table_talk(wide);
+    check_table_talk(WIDE_NAMES);
 }
 
 /// Issue #167: Table Talk on the sheet keeps header rows (`said_on_the_sheet`, `on_show`) and
@@ -1496,16 +1490,7 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
 fn sheet_table_talk_stays_in_its_column_with_long_names() {
     use running_evening::LONGEST_NAME;
 
-    let wide = [
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-        "Wolframmwintersteinbrook",
-    ];
-    for name in wide {
-        assert_eq!(name.chars().count(), LONGEST_NAME);
-    }
-
-    let after_hand_wide: Says = |question| {
+    let after_hand_line: Says = |question| {
         if question.asks == Asks::Speak
             && question.view.settlement.is_some()
             && question.seat == Seat::B
@@ -1518,73 +1503,97 @@ fn sheet_table_talk_stays_in_its_column_with_long_names() {
             None
         }
     };
-    let mut hand = first_dealt_with(
-        wide,
-        staged_hand::cards(),
-        Answers::of(slowly, |_| None).who_say(after_hand_wide),
-    );
-    hand.plays_up_to_the_sheet(calls);
 
-    // 1. `thinking` on the sheet stays inside the WORDS column (1853..2943).
-    let thinking = format!("{} is thinking of something to say\u{2026}", wide[0]);
-    while !hand.says(&thinking) {
-        hand.until_due();
+    for (names, full_size) in [
+        (["Petronella", "Hedvig", "Caldra"], true),
+        (WIDE_NAMES, false),
+    ] {
+        if !full_size {
+            for name in names {
+                assert_eq!(name.chars().count(), LONGEST_NAME);
+            }
+        }
+        let mut hand = first_dealt_with(
+            names,
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None).who_say(after_hand_line),
+        );
+        hand.plays_up_to_the_sheet(calls);
+
+        // 1. `thinking` on the sheet stays inside the WORDS column (1853..2943).
+        let thinking = format!("{} is thinking of something to say\u{2026}", names[0]);
+        while !hand.says(&thinking) {
+            hand.until_due();
+        }
+        if full_size {
+            assert_eq!(hand.size_of(&thinking), 32.0);
+        }
+        let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
+        assert!(
+            thinking_area.max.x <= 1853.0 + 1090.0,
+            "{thinking:?} ({thinking_area:?}) leaves sheet Table Talk column"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+
+        // 2. `on_show` on the sheet keeps speaker name and manner inside the white box and clear
+        // of Next.
+        hand.listen();
+        let box_area = hand.area_of("line on show");
+        let next_area = hand.area_of("next");
+        let manner_text = format!("sly, to {} and {}", names[1], names[2]);
+        let speaker_area = hand
+            .all_places_of(names[0])
+            .into_iter()
+            .find(|area| box_area.contains(area.center()))
+            .unwrap_or_else(|| panic!("no speaker name inside {box_area:?}"));
+        let manner_area = hand
+            .place_of(&manner_text)
+            .unwrap_or_else(|| panic!("no manner {manner_text:?} in {:#?}", hand.words()));
+        if full_size {
+            assert!(hand.sizes_of(names[0]).contains(&34.0));
+            assert_eq!(hand.size_of(&manner_text), 28.0);
+        }
+        assert!(
+            speaker_area.max.x < manner_area.min.x,
+            "speaker ({speaker_area:?}) overlaps manner ({manner_area:?})"
+        );
+        assert!(
+            manner_area.max.x < next_area.min.x,
+            "manner ({manner_area:?}) runs into Next ({next_area:?})"
+        );
+        assert!(
+            manner_area.max.x <= box_area.max.x,
+            "manner ({manner_area:?}) leaves white box ({box_area:?})"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+
+        // 3. `said_on_the_sheet` keeps speaker name and manner inside the scrolling Table Talk
+        // column, and handles an owner's own line with empty manner too.
+        hand.read();
+        hand.fill("reply", "Good hand.");
+        hand.enter();
+        hand.next();
+        let column = hand.area_of("table talk");
+        let entries = hand.texts_in("table talk");
+        let speaker = entries
+            .iter()
+            .find(|(_, text)| text == names[0])
+            .map(|(area, _)| *area)
+            .expect("read speaker on sheet");
+        let manner = entries
+            .iter()
+            .find(|(_, text)| text == &manner_text)
+            .map(|(area, _)| *area)
+            .expect("read manner on sheet");
+        assert!(
+            speaker.max.x < manner.min.x,
+            "sheet speaker ({speaker:?}) overlaps manner ({manner:?})"
+        );
+        assert!(
+            manner.max.x <= column.max.x + 1.0,
+            "sheet manner ({manner:?}) leaves Table Talk column ({column:?})"
+        );
+        assert!(entries.iter().any(|(_, text)| text == "Good hand."));
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
-    let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
-    assert!(
-        thinking_area.max.x <= 1853.0 + 1090.0,
-        "{thinking:?} ({thinking_area:?}) leaves sheet Table Talk column"
-    );
-    assert_eq!(hand.unreadable(), Vec::<String>::new());
-
-    // 2. `on_show` on the sheet keeps speaker name and manner inside the white box and clear of Next.
-    hand.listen();
-    let box_area = hand.area_of("line on show");
-    let next_area = hand.area_of("next");
-    let manner_text = format!("sly, to {} and {}", wide[1], wide[2]);
-    let speaker_area = hand
-        .all_places_of(wide[0])
-        .into_iter()
-        .find(|area| box_area.contains(area.center()))
-        .unwrap_or_else(|| panic!("no speaker name inside {box_area:?}"));
-    let manner_area = hand
-        .place_of(&manner_text)
-        .unwrap_or_else(|| panic!("no manner {manner_text:?} in {:#?}", hand.words()));
-    assert!(
-        speaker_area.max.x < manner_area.min.x,
-        "speaker ({speaker_area:?}) overlaps manner ({manner_area:?})"
-    );
-    assert!(
-        manner_area.max.x < next_area.min.x,
-        "manner ({manner_area:?}) runs into Next ({next_area:?})"
-    );
-    assert!(
-        manner_area.max.x <= box_area.max.x,
-        "manner ({manner_area:?}) leaves white box ({box_area:?})"
-    );
-    assert_eq!(hand.unreadable(), Vec::<String>::new());
-
-    // 3. `said_on_the_sheet` keeps speaker name and manner inside the scrolling Table Talk column.
-    hand.read();
-    let column = hand.area_of("table talk");
-    let entries = hand.texts_in("table talk");
-    let speaker = entries
-        .iter()
-        .find(|(_, text)| text == wide[0])
-        .map(|(area, _)| *area)
-        .expect("read speaker on sheet");
-    let manner = entries
-        .iter()
-        .find(|(_, text)| text == &manner_text)
-        .map(|(area, _)| *area)
-        .expect("read manner on sheet");
-    assert!(
-        speaker.max.x < manner.min.x,
-        "sheet speaker ({speaker:?}) overlaps manner ({manner:?})"
-    );
-    assert!(
-        manner.max.x <= column.max.x + 1.0,
-        "sheet manner ({manner:?}) leaves Table Talk column ({column:?})"
-    );
-    assert_eq!(hand.unreadable(), Vec::<String>::new());
 }

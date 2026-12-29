@@ -527,7 +527,7 @@ fn sit_down_note_stays_inside_its_button_with_long_names() {
             .unwrap_or_else(|| panic!("missing Sit down note {expected:?}"));
         let button = hall.area_of("sit down");
         assert!(
-            note.min.x >= button.min.x + 28.0 && note.max.x <= button.max.x - 28.0,
+            note.min.x >= button.min.x + 32.0 && note.max.x <= button.max.x - 32.0,
             "{expected:?} ({note:?}) leaves Sit down interior ({button:?})"
         );
         assert!(
