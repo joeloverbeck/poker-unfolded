@@ -88,7 +88,7 @@ fn a_fresh_session_is_told_of_the_same_company() {
 fn a_first_question_that_was_taken_back_leaves_it_to_the_next() {
     let mut table = table(calls);
     for seat in MEMBERS {
-        table.call(seat, seconds(0.0));
+        table.call(seat, 0, seconds(0.0));
     }
     while table.news.len() < 3 {
         table.wait();

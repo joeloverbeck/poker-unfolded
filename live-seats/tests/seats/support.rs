@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use live_seats::{Client, LiveSeats, Member, Rooms};
+use live_seats::{Client, LiveSeats, Member, Rooms, Who};
 use poker_unfolded::{Action, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
 use running_evening::{
     Answer, Asks, Dozing, Expression, Hall, Introduction, News, Question, Refused, RunningEvening,
@@ -74,11 +74,12 @@ fn an_evening(plays: Plays, evening: &str, data: Arc<tempfile::TempDir>) -> Tabl
         .each_ref()
         .map(|(seat, it)| (*seat, it.name.clone()));
     let names = BTreeMap::from(names);
-    let company = move |seat: Seat, others: &[Seat]| {
-        let others: Vec<&str> = others.iter().map(|it| names[it].as_str()).collect();
+    let company = move |(seat, _): Who, others: &[Who]| {
+        let others: Vec<&str> = others.iter().map(|it| names[&it.0].as_str()).collect();
         format!("{} knows of {}.", names[&seat], others.join(" and "))
     };
     let clients_of_theirs = Arc::new(clients.clone());
+    let members = members.map(|(seat, member)| (seat, vec![member]));
     let mut seats = LiveSeats::new(rooms, members.into(), Arc::new(company), clients_of_theirs);
     let rings = Mutex::new(rings);
     seats.rings(Arc::new(move || {
@@ -106,7 +107,7 @@ pub fn the_hall() -> Hall {
     let [_, lucian, hedvig, casimir] = names();
     let members = [lucian, hedvig, casimir].map(|name| {
         let words = format!("{name} is glad to be here.");
-        Introduction::new(&name, &words).expect("words")
+        vec![Introduction::new(&name, &words).expect("words")]
     });
     Hall::open(Seat::A, members)
 }
@@ -119,7 +120,7 @@ pub fn sit_down(hall: Hall) -> RunningEvening {
 /// An evening that starts at once with this deal, and members who are ready to be asked.
 pub fn dealt(table: &mut Table, deal: StagedDeal) -> RunningEvening {
     for seat in MEMBERS {
-        table.call(seat, Duration::ZERO);
+        table.call(seat, 0, Duration::ZERO);
     }
     while table.is_expecting() {
         table.wait();
@@ -295,9 +296,9 @@ impl Table {
 
 /// The live seats do the work, and this notes it.
 impl Seats for Table {
-    fn call(&mut self, seat: Seat, now: Duration) {
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
         self.expected.insert(seat);
-        self.seats.call(seat, now);
+        self.seats.call(seat, member, now);
     }
 
     fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {

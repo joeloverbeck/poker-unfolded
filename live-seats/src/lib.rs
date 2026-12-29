@@ -27,6 +27,6 @@ pub use desk::{Request, Told};
 pub use launch::{Launch, Rooms};
 pub use once::Step;
 pub use profile::{GAME, MARKER, played_by};
-pub use seats::{Company, LiveSeats, Member};
+pub use seats::{Company, LiveSeats, Member, Who};
 pub use serve::{launch, serve};
 pub use unfolded_client_launch::{Client, Start};

@@ -21,8 +21,8 @@ struct Watched {
 }
 
 impl Seats for Watched {
-    fn call(&mut self, seat: Seat, now: Duration) {
-        self.members.call(seat, now);
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        self.members.call(seat, member, now);
     }
 
     fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
@@ -407,5 +407,6 @@ fn they_take_their_seats_and_greet_the_owner() {
 
 fn the_hall() -> Hall {
     let introduction = |name| Introduction::new(name, "").expect("an introduction");
-    Hall::open(Seat::A, ["Bram", "Calla", "Dorn"].map(introduction))
+    let members = ["Bram", "Calla", "Dorn"];
+    Hall::open(Seat::A, members.map(|name| vec![introduction(name)]))
 }

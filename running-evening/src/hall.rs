@@ -42,21 +42,26 @@ pub enum Absence {
 /// The hall before the owner sits down.
 pub struct Hall {
     you: Seat,
-    /// The members who are expected, as they introduce themselves.
-    members: BTreeMap<Seat, Introduction>,
+    /// Everybody who takes each seat, as they introduce themselves.
+    members: BTreeMap<Seat, Vec<Introduction>>,
     /// Which expressions a member chooses among, where they are not those that everybody has.
-    expressions: BTreeMap<Seat, BTreeSet<Expression>>,
+    expressions: BTreeMap<(Seat, usize), BTreeSet<Expression>>,
     arrivals: Arrivals,
 }
 
 impl Hall {
-    /// Opens the hall for the owner, who will sit at `you`, and the three members with their
-    /// introductions, clockwise from the seat after the owner's. They are called as soon as time
-    /// passes.
-    pub fn open(you: Seat, members: [Introduction; 3]) -> Self {
+    /// Opens the hall for the owner, who will sit at `you`. `members` are the introductions of
+    /// everybody who takes each other seat, at least one for each, clockwise from the seat after
+    /// the owner's. The first of each comes tonight, until somebody else is asked. They are called
+    /// as soon as time passes.
+    pub fn open(you: Seat, members: [Vec<Introduction>; 3]) -> Self {
         let seats = SEATS.into_iter().filter(|seat| *seat > you);
         let seats = seats.chain(SEATS.into_iter().filter(|seat| *seat < you));
-        let members: BTreeMap<Seat, Introduction> = seats.zip(members).collect();
+        let members: BTreeMap<Seat, Vec<Introduction>> = seats.zip(members).collect();
+        assert!(
+            members.values().all(|it| !it.is_empty()),
+            "somebody takes each seat"
+        );
         Hall {
             you,
             arrivals: Arrivals::of(members.keys().copied()),
@@ -65,18 +70,29 @@ impl Hall {
         }
     }
 
-    /// These members choose among these expressions for their lines. Whoever is not named has
+    /// These members, each named by their seat and their place among everybody who takes it, choose
+    /// among these expressions for their lines. Whoever is not named has
     /// [`Expression::EVERYBODYS`].
-    pub fn with_expressions(self, expressions: BTreeMap<Seat, BTreeSet<Expression>>) -> Self {
+    pub fn with_expressions(
+        self,
+        expressions: BTreeMap<(Seat, usize), BTreeSet<Expression>>,
+    ) -> Self {
         Hall {
             expressions,
             ..self
         }
     }
 
-    /// The members who are expected, with their introductions.
-    pub fn members(&self) -> &BTreeMap<Seat, Introduction> {
-        &self.members
+    /// Who comes tonight, by their place among everybody who takes this seat.
+    pub fn tonight(&self, seat: Seat) -> usize {
+        self.arrivals.tonight(seat)
+    }
+
+    /// Asks the member at this place among everybody who takes this seat to come tonight, instead of
+    /// whoever would have. Says whether they are called now. They are not if they come already.
+    pub fn ask_instead(&mut self, seat: Seat, member: usize) -> bool {
+        let there = self.members.get(&seat);
+        there.is_some_and(|it| member < it.len()) && self.arrivals.ask_instead(seat, member)
     }
 
     /// Lets time pass up to `now`: calls whoever is to be called, and hears who has arrived. It
@@ -112,19 +128,25 @@ impl Hall {
     /// `button` picks the first button and `deck` shuffles the first hand, as in
     /// [`Evening::live`]. That hand is dealt once everybody has taken their seat.
     pub fn sit_down(self, yours: Introduction, button: Seed, deck: Seed) -> RunningEvening {
-        let mut introductions = self.members;
-        introductions.insert(self.you, yours);
+        let Hall {
+            you,
+            members,
+            expressions,
+            arrivals,
+        } = self;
+        let theirs = members.into_iter();
+        let theirs = theirs.map(|(seat, mut it)| (seat, it.swap_remove(arrivals.tonight(seat))));
+        let mut introductions: BTreeMap<Seat, Introduction> = theirs.collect();
+        introductions.insert(you, yours);
+        let expressions = expressions.into_iter();
+        let expressions = expressions
+            .filter(|((seat, member), _)| arrivals.tonight(*seat) == *member)
+            .map(|((seat, _), theirs)| (seat, theirs))
+            .collect();
         let names = SEATS.map(|seat| introductions[&seat].name().to_owned());
         let seeds = [button.number(), deck.number()];
-        let evening = Evening::live(names, self.you, button, deck);
-        RunningEvening::from_the_hall(
-            evening,
-            seeds,
-            self.you,
-            self.arrivals,
-            introductions,
-            self.expressions,
-        )
+        let evening = Evening::live(names, you, button, deck);
+        RunningEvening::from_the_hall(evening, seeds, you, arrivals, introductions, expressions)
     }
 }
 
@@ -133,6 +155,8 @@ impl Hall {
 /// The members on their way to the table, from the first call until each has taken their seat.
 pub(crate) struct Arrivals {
     members: BTreeMap<Seat, Stage>,
+    /// Which of the members who take each seat comes tonight.
+    tonight: BTreeMap<Seat, usize>,
     now: Duration,
 }
 
@@ -150,10 +174,26 @@ enum Stage {
 
 impl Arrivals {
     fn of(members: impl Iterator<Item = Seat>) -> Self {
+        let members: BTreeMap<_, _> = members.map(|seat| (seat, Stage::ToBeCalled)).collect();
         Arrivals {
-            members: members.map(|seat| (seat, Stage::ToBeCalled)).collect(),
+            tonight: members.keys().map(|&seat| (seat, 0)).collect(),
+            members,
             now: Duration::ZERO,
         }
+    }
+
+    fn tonight(&self, seat: Seat) -> usize {
+        self.tonight.get(&seat).copied().unwrap_or_default()
+    }
+
+    /// Has this member called instead of whoever it was for this seat, before anybody is asked.
+    fn ask_instead(&mut self, seat: Seat, member: usize) -> bool {
+        let another = self.tonight(seat) != member;
+        if another {
+            self.tonight.insert(seat, member);
+            self.members.insert(seat, Stage::ToBeCalled);
+        }
+        another
     }
 
     pub(crate) fn arrival(&self, seat: Seat) -> Option<Arrival> {
@@ -222,7 +262,7 @@ impl Arrivals {
         self.now = self.now.max(now);
         for (&seat, stage) in &mut self.members {
             if matches!(stage, Stage::ToBeCalled) {
-                seats.call(seat, self.now);
+                seats.call(seat, self.tonight[&seat], self.now);
                 *stage = Stage::OnTheWay {
                     called_at: self.now,
                 };

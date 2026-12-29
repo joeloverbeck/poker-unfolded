@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use live_seats::{
-    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, why,
+    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, Who, why,
 };
 use poker_unfolded::{Evening, Seat, Seed};
 use running_evening::{Asks, Expression, News, Question, Seats, TurnedAway, Wake};
@@ -18,7 +18,8 @@ use crate::support::names;
 
 const NEVER: Duration = Duration::from_secs(5);
 
-fn members() -> BTreeMap<Seat, Member> {
+/// Lucian Vale and Bettina Frost share a seat.
+fn members() -> BTreeMap<Seat, Vec<Member>> {
     let member = |name: &str, client| Member {
         name: name.to_owned(),
         client,
@@ -26,9 +27,15 @@ fn members() -> BTreeMap<Seat, Member> {
         faces: vec![Expression::AtEase],
     };
     [
-        (Seat::B, member("Lucian Vale", Client::ClaudeCode)),
-        (Seat::C, member("Hedvig Storm", Client::Codex)),
-        (Seat::D, member("Casimir Roth", Client::ClaudeCode)),
+        (
+            Seat::B,
+            vec![
+                member("Lucian Vale", Client::ClaudeCode),
+                member("Bettina Frost", Client::ClaudeCode),
+            ],
+        ),
+        (Seat::C, vec![member("Hedvig Storm", Client::Codex)]),
+        (Seat::D, vec![member("Casimir Roth", Client::ClaudeCode)]),
     ]
     .into()
 }
@@ -43,7 +50,7 @@ fn live_table(
         data: data.path().to_owned(),
         evening: evening.to_owned(),
     };
-    let nothing = Arc::new(|_: Seat, _: &[Seat]| String::new());
+    let nothing = Arc::new(|_: Who, _: &[Who]| String::new());
     let mut seats = LiveSeats::new(rooms, members(), nothing, clients);
     let bell_rings = Mutex::new(rings);
     seats.rings(Arc::new(move || {
@@ -247,9 +254,9 @@ fn speak_question(seat: Seat, number: u32) -> Question {
 #[test]
 fn wanted_rests_on_having_a_place_in_either_order() {
     let mut table = SocketTable::new();
-    table.seats.call(Seat::B, Duration::ZERO);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
     let lucian = table.wait_launch(0);
-    table.seats.call(Seat::D, Duration::ZERO);
+    table.seats.call(Seat::D, 0, Duration::ZERO);
     let casimir = table.wait_launch(1);
 
     // Order 1: Wanted before Runs.
@@ -285,7 +292,7 @@ fn wanted_rests_on_having_a_place_in_either_order() {
     assert!(matches!(table.wanted(&casimir), Told::Refused { .. }));
 
     // Taking back a seat after Wanted said yes, even before Runs arrives, still closes Runs.
-    table.seats.call(Seat::B, Duration::ZERO);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
     let lucian_again = table.wait_launch(2);
     assert!(matches!(table.wanted(&lucian_again), Told::Wanted));
     table.seats.goes_home(Seat::B);
@@ -296,7 +303,7 @@ fn wanted_rests_on_having_a_place_in_either_order() {
 #[test]
 fn a_session_going_on_in_a_new_client_is_wanted_until_taken_back() {
     let mut table = SocketTable::new();
-    table.seats.call(Seat::C, Duration::ZERO);
+    table.seats.call(Seat::C, 0, Duration::ZERO);
     let deadline = Instant::now() + NEVER;
     while !table
         .seats
@@ -357,7 +364,7 @@ fn a_session_going_on_in_a_new_client_is_wanted_until_taken_back() {
 fn no_wanted_start_is_turned_away_when_runs_and_wanted_race() {
     let mut table = SocketTable::new();
     for round in 0..24 {
-        table.seats.call(Seat::B, Duration::ZERO);
+        table.seats.call(Seat::B, 0, Duration::ZERO);
         let launch = table.wait_launch(round);
         let socket = launch.socket.clone();
         let key = launch.key.clone();
@@ -557,7 +564,7 @@ impl PausedTable {
 #[test]
 fn taking_back_a_called_seat_while_starting_tells_the_owner_nothing() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::B, Duration::ZERO);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
     let first = table.wait_paused(0);
     table.seats.goes_home(Seat::B);
     let news = table.release_and_drain_refused(&first.key);
@@ -571,9 +578,9 @@ fn taking_back_a_called_seat_while_starting_tells_the_owner_nothing() {
 #[test]
 fn replacing_a_call_while_starting_tells_the_owner_nothing_and_lets_the_new_one_arrive() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::B, Duration::ZERO);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
     let replaced = table.wait_paused(0);
-    table.seats.call(Seat::B, Duration::ZERO);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
     let replacement = table.wait_paused(1);
 
     let news = table.release_and_drain_refused(&replaced.key);
@@ -599,10 +606,34 @@ fn replacing_a_call_while_starting_tells_the_owner_nothing_and_lets_the_new_one_
     assert_eq!(table.clients.state.0.lock().unwrap().ran, [replacement.key]);
 }
 
+/// Issue #153: "Asking back and forth faster than a client starts leaves one client for the seat,
+/// that of the member who was asked last", and nobody hears of the others.
+#[test]
+fn asking_back_and_forth_while_clients_start_leaves_that_of_the_last() {
+    let mut table = PausedTable::new();
+    table.seats.call(Seat::B, 1, Duration::ZERO);
+    let bettina = table.wait_paused(0);
+    table.seats.call(Seat::B, 0, Duration::ZERO);
+    let lucian = table.wait_paused(1);
+    table.seats.call(Seat::B, 1, Duration::ZERO);
+    let bettina_again = table.wait_paused(2);
+    let windows = [&bettina, &lucian, &bettina_again].map(|it| it.window.as_str());
+    assert_eq!(windows, ["bettina-1", "lucian-1", "bettina-2"]);
+
+    for replaced in [&lucian, &bettina] {
+        let news = table.release_and_drain_refused(&replaced.key);
+        assert!(news.is_empty(), "{}: {news:?}", replaced.window);
+    }
+    table.clients.release(&bettina_again.key);
+    table.wait_news(Seat::B, News::Here);
+    let state = table.clients.state.0.lock().unwrap();
+    assert_eq!(state.ran, [bettina_again.key]);
+}
+
 #[test]
 fn leaving_while_codex_starts_after_sitting_down_tells_the_owner_nothing() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::C, Duration::ZERO);
+    table.seats.call(Seat::C, 0, Duration::ZERO);
     table.wait_news(Seat::C, News::Here);
     table.seats.ask(&speak_question(Seat::C, 1), Duration::ZERO);
     let codex_start = table.wait_paused(0);
@@ -618,7 +649,7 @@ fn leaving_while_codex_starts_after_sitting_down_tells_the_owner_nothing() {
 #[test]
 fn stopping_a_fresh_session_while_starting_tells_the_owner_nothing() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::C, Duration::ZERO);
+    table.seats.call(Seat::C, 0, Duration::ZERO);
     table.wait_news(Seat::C, News::Here);
     table
         .seats
@@ -636,7 +667,7 @@ fn stopping_a_fresh_session_while_starting_tells_the_owner_nothing() {
 #[test]
 fn replacing_a_fresh_session_while_starting_tells_the_owner_nothing_and_starts_the_new_one() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::C, Duration::ZERO);
+    table.seats.call(Seat::C, 0, Duration::ZERO);
     table.wait_news(Seat::C, News::Here);
     table
         .seats
@@ -681,7 +712,7 @@ fn replacing_a_fresh_session_while_starting_tells_the_owner_nothing_and_starts_t
 #[test]
 fn taking_back_a_continued_session_while_restarting_tells_the_owner_nothing() {
     let mut table = PausedTable::new();
-    table.seats.call(Seat::C, Duration::ZERO);
+    table.seats.call(Seat::C, 0, Duration::ZERO);
     table.wait_news(Seat::C, News::Here);
     table.seats.ask(&speak_question(Seat::C, 1), Duration::ZERO);
     let first = table.wait_paused(0);

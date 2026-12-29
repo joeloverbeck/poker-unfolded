@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, Event, Seat};
 use running_evening::{
-    Absence, Arrival, Asks, Expression, Hall, Line, News, Question, Refused, Reply, RunningEvening,
-    State, To, TurnedAway, Unsayable, WaitsFor,
+    Absence, Arrival, Asks, Expression, Hall, Introduction, Line, News, Question, Refused, Reply,
+    RunningEvening, State, To, TurnedAway, Unsayable, WaitsFor,
 };
 
 use crate::support::{
@@ -21,6 +21,11 @@ fn all_but(seat: Seat, arrives: Arrives) -> Scripted {
     let mut seats = Scripted::new(1.0, calls);
     seats.arrives.insert(seat, arrives);
     seats
+}
+
+/// The member who comes to this seat where nobody else has been asked.
+fn first(seat: Seat) -> (Seat, usize) {
+    (seat, 0)
 }
 
 fn turned_away() -> TurnedAway {
@@ -89,7 +94,7 @@ fn each_member_is_on_the_way_until_they_arrive() {
     stay(&mut hall, &mut seats, &mut now, 30.0);
     assert_eq!(hall.arrival(Seat::D), Arrival::Here);
     assert_eq!(hall.due(&seats), None, "nothing else is to come");
-    assert_eq!(seats.called, OTHERS, "each was called once");
+    assert_eq!(seats.called, OTHERS.map(first), "each was called once");
     assert!(seats.asked.is_empty(), "nobody was asked anything");
 }
 
@@ -107,7 +112,11 @@ fn whoever_has_not_arrived_after_two_minutes_is_unable_to_come() {
         Arrival::UnableToCome(Absence::NotInTime)
     );
     stay(&mut hall, &mut seats, &mut now, 600.0);
-    assert_eq!(seats.called, OTHERS, "nothing calls them again by itself");
+    assert_eq!(
+        seats.called,
+        OTHERS.map(first),
+        "nothing calls them again by itself"
+    );
     assert_eq!(hall.due(&seats), None);
 }
 
@@ -140,7 +149,10 @@ fn calling_again_makes_one_more_attempt() {
     );
     stay(&mut hall, &mut seats, &mut now, 0.1);
     assert_eq!(hall.arrival(Seat::D), Arrival::Here);
-    assert_eq!(seats.called, [Seat::B, Seat::C, Seat::D, Seat::D]);
+    assert_eq!(
+        seats.called,
+        [Seat::B, Seat::C, Seat::D, Seat::D].map(first)
+    );
 }
 
 #[test]
@@ -174,7 +186,70 @@ fn whoever_arrives_after_all_is_here() {
     assert_eq!(hall.arrival(Seat::D), Arrival::Here);
 }
 
+/// Bram and Edda share the left seat, and Bram comes unless Edda is asked.
+fn a_seat_for_two() -> Hall {
+    let edda = Introduction::new("Edda", "Edda keeps the score in ink.").expect("an introduction");
+    let [bram, calla, dorn] = OTHERS.map(introduction);
+    Hall::open(YOU, [vec![bram, edda], vec![calla], vec![dorn]])
+}
+
+/// Issue #153: "The new member is called at once and has the usual two minutes from then", and
+/// "the other two stay as they are".
+#[test]
+fn whoever_is_asked_instead_is_called_with_two_minutes_of_their_own() {
+    let mut seats = all_but(Seat::B, Arrives::Never);
+    let (mut hall, mut now) = (a_seat_for_two(), Duration::ZERO);
+    stay(&mut hall, &mut seats, &mut now, 30.0);
+    assert_eq!((hall.tonight(Seat::B), hall.tonight(Seat::C)), (0, 0));
+    assert!(!hall.ask_instead(Seat::B, 0), "he comes already");
+    assert!(!hall.ask_instead(Seat::B, 2), "nobody else sits there");
+    assert!(hall.ask_instead(Seat::B, 1));
+    assert_eq!(hall.tonight(Seat::B), 1);
+    assert_eq!(hall.arrival(Seat::B), Arrival::OnTheWay);
+    assert_eq!(hall.due(&seats), Some(now), "called as soon as time passes");
+    hall.pass(now, &mut seats);
+    let called = [(Seat::B, 0), (Seat::C, 0), (Seat::D, 0), (Seat::B, 1)];
+    assert_eq!(seats.called, called);
+    assert_eq!(hall.arrival(Seat::C), Arrival::Here);
+
+    stay(&mut hall, &mut seats, &mut now, 149.9);
+    assert_eq!(hall.arrival(Seat::B), Arrival::OnTheWay);
+    stay(&mut hall, &mut seats, &mut now, 150.0);
+    let late = Arrival::UnableToCome(Absence::NotInTime);
+    assert_eq!(hall.arrival(Seat::B), late);
+    assert!(hall.call_again(Seat::B));
+    hall.pass(now, &mut seats);
+    assert_eq!(seats.called.last(), Some(&(Seat::B, 1)), "Edda, not Bram");
+    assert!(hall.ask_instead(Seat::B, 0));
+    hall.pass(now, &mut seats);
+    assert_eq!(seats.called.last(), Some(&(Seat::B, 0)), "and Bram again");
+}
+
 // ---- Taking a seat ----
+
+/// Issue #153: "Whoever sits there is told of the company that really came."
+#[test]
+fn whoever_was_asked_instead_sits_at_the_table() {
+    let mut seats = Scripted::new(1.0, calls);
+    let (mut hall, mut now) = (a_seat_for_two(), Duration::ZERO);
+    hall.pass(now, &mut seats);
+    assert!(hall.ask_instead(Seat::B, 1));
+    let mut evening = sit_down(hall);
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.view().members[&Seat::B].name, "Edda");
+    let questions = asked(&seats);
+    assert_eq!(questions.len(), 3, "{questions:?}");
+    for question in &seats.asked {
+        assert_eq!(question.introductions[&Seat::B].name(), "Edda");
+    }
+    // She dozes off over it, and is called to her seat once more.
+    seats.coming.clear();
+    sit(&mut evening, &mut seats, &mut now, 130.0);
+    assert!(evening.wake(Seat::B));
+    evening.pass(now, &mut seats);
+    let called = seats.called.iter().filter(|(seat, _)| *seat == Seat::B);
+    assert_eq!(called.map(|(_, who)| *who).collect::<Vec<_>>(), [0, 1, 1]);
+}
 
 /// Issue #85: "I sit down. Casimir isn't here yet." Then "Lucian and Hedvig get all four
 /// introductions and nothing else about me. Nothing is dealt. No seat had been asked anything

@@ -744,7 +744,7 @@ fn the_first_hand_waits_for_whoever_sleeps() {
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         evening.arrival(Seat::B) == Arrival::Seated && evening.looks_for_words().is_none()
     });
-    let called = seats.called.iter().filter(|seat| **seat == Seat::B);
+    let called = seats.called.iter().filter(|(seat, _)| *seat == Seat::B);
     assert_eq!(called.count(), 2);
     now += seconds(300.0);
     evening.pass(now, &mut seats);

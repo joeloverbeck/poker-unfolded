@@ -39,16 +39,22 @@ pub struct Member {
     pub faces: Vec<Expression>,
 }
 
-/// What the member at this seat is told of the members at these other seats. It is asked for with the
-/// first question that a session gets, so never before the owner has sat down.
-pub type Company = Arc<dyn Fn(Seat, &[Seat]) -> String + Send + Sync>;
+/// A member by the seat that they take, and their place, counted from 0, among everybody who takes
+/// it.
+pub type Who = (Seat, usize);
+
+/// What this member is told of these others. It is asked for with the first question that a session
+/// gets, so never before the owner has sat down.
+pub type Company = Arc<dyn Fn(Who, &[Who]) -> String + Send + Sync>;
 
 /// The members of an evening, played by the official clients.
 pub struct LiveSeats {
     desk: Desk,
     clients: Arc<dyn Clients>,
     rooms: Rooms,
-    members: BTreeMap<Seat, Played>,
+    seats: BTreeMap<Seat, Played>,
+    /// How many sessions there have been, by the name that their windows begin with.
+    sessions: BTreeMap<String, u32>,
     company: Company,
     news: Vec<(Seat, News)>,
     /// What came of the work on the clients.
@@ -60,13 +66,20 @@ pub struct LiveSeats {
 }
 
 struct Played {
-    member: Member,
+    /// Everybody who takes this seat.
+    members: Vec<Member>,
+    /// Which of them was called last. All the rest here is about them.
+    called: usize,
     /// The session that plays them, once it has come to the table.
     sits: Option<Sitting>,
     /// The attempt to bring them to the table, or back to it.
     attempt: Option<Attempt>,
-    /// How many sessions there have been for them.
-    sessions: u32,
+}
+
+impl Played {
+    fn member(&self) -> &Member {
+        &self.members[self.called]
+    }
 }
 
 /// A session that has a place at the table.
@@ -141,20 +154,21 @@ enum Came {
 }
 
 impl LiveSeats {
-    /// Seats for these members. Nothing is opened, checked or started before the first is called.
+    /// Seats for these members, everybody who takes each seat. Nothing is opened, checked or started
+    /// before the first is called.
     pub fn new(
         rooms: Rooms,
-        members: BTreeMap<Seat, Member>,
+        members: BTreeMap<Seat, Vec<Member>>,
         company: Company,
         clients: Arc<dyn Clients>,
     ) -> Self {
         let (tells, done) = mpsc::channel();
-        let members = members.into_iter().map(|(seat, member)| {
+        let seats = members.into_iter().map(|(seat, members)| {
             let played = Played {
-                member,
+                members,
+                called: 0,
                 sits: None,
                 attempt: None,
-                sessions: 0,
             };
             (seat, played)
         });
@@ -162,7 +176,8 @@ impl LiveSeats {
             desk: Desk::default(),
             clients,
             rooms,
-            members: members.collect(),
+            seats: seats.collect(),
+            sessions: BTreeMap::new(),
             company,
             news: Vec::new(),
             done: Mutex::new(done),
@@ -186,19 +201,20 @@ impl LiveSeats {
     }
 
     fn played(&mut self, seat: Seat) -> &mut Played {
-        self.members.get_mut(&seat).expect("a member of tonight")
+        self.seats.get_mut(&seat).expect("a member of tonight")
     }
 
     /// What the member is told who gets this question of the others whose introductions come with it.
     /// The owner is nobody of whom a member's brief tells.
     fn company(&self, question: &Question) -> Option<String> {
-        let others = question.introductions.keys().copied();
-        let others = others.filter(|it| *it != question.seat && self.members.contains_key(it));
-        let others: Vec<Seat> = others.collect();
+        let who = |seat: &Seat| Some((*seat, self.seats.get(seat)?.called));
+        let others = question.introductions.keys();
+        let others = others.filter(|it| **it != question.seat).filter_map(who);
+        let others: Vec<Who> = others.collect();
         if others.is_empty() {
             return None;
         }
-        let words = (self.company)(question.seat, &others);
+        let words = (self.company)(who(&question.seat)?, &others);
         (!words.trim().is_empty()).then_some(words)
     }
 
@@ -227,7 +243,7 @@ impl LiveSeats {
         let seat = session.0;
         match self.a_new_launch(seat) {
             Ok(launch) => {
-                let faces = self.played(seat).member.faces.clone();
+                let faces = self.played(seat).member().faces.clone();
                 self.desk.hand_over(session, &launch.key, faces);
                 let client = None;
                 let brings = Sitting {
@@ -245,14 +261,15 @@ impl LiveSeats {
     }
 
     fn a_new_launch(&mut self, seat: Seat) -> io::Result<Launch> {
-        let played = self.members.get_mut(&seat).expect("a member of tonight");
-        played.sessions += 1;
-        let member = &played.member;
+        let member = self.seats[&seat].member();
         let first_name = member.name.split_whitespace().next().unwrap_or("member");
+        let first_name = first_name.to_lowercase();
+        let sessions = self.sessions.entry(first_name.clone()).or_default();
+        *sessions += 1;
         let faces = member.faces.iter().map(|it| say::face(*it).to_owned());
         let launch = Launch::new(
             &self.rooms,
-            (&first_name.to_lowercase(), played.sessions),
+            (&first_name, *sessions),
             member.client,
             asked::seat_brief(&member.name, &member.brief),
             faces.collect(),
@@ -405,7 +422,7 @@ impl LiveSeats {
         self.desk.look();
         for became in self.desk.became() {
             let (Became::Called(session) | Became::Ended(session)) = became;
-            let Some(played) = self.members.get_mut(&session.0) else {
+            let Some(played) = self.seats.get_mut(&session.0) else {
                 continue;
             };
             let attempt = played.attempt.as_mut();
@@ -433,14 +450,13 @@ impl LiveSeats {
 }
 
 impl Seats for LiveSeats {
-    fn call(&mut self, seat: Seat, now: Duration) {
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        self.goes_home(seat);
+        self.news.retain(|(of, _)| *of != seat);
+        self.played(seat).called = member;
         if let Err(why) = self.open() {
             self.news.push((seat, News::TurnedAway(why)));
             return;
-        }
-        self.give_up(seat);
-        if let Some(sits) = self.played(seat).sits.take() {
-            self.desk.take_back(sits.session);
         }
         self.begin_with_a_new_one(How::Called, (seat, 1), Task::Prepare, now);
     }
@@ -478,7 +494,7 @@ impl Seats for LiveSeats {
 
     fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
         self.hear();
-        let late = self.members.iter().filter(|(_, played)| {
+        let late = self.seats.iter().filter(|(_, played)| {
             let attempt = played.attempt.as_ref();
             attempt.is_some_and(|it| it.stage == Stage::ToCome && now >= it.since + TO_COME)
         });
@@ -517,7 +533,7 @@ impl Seats for LiveSeats {
         if self.desk.has_answers() {
             return Some(Duration::ZERO);
         }
-        let attempts = self.members.values().filter_map(|it| it.attempt.as_ref());
+        let attempts = self.seats.values().filter_map(|it| it.attempt.as_ref());
         let to_come = attempts.filter(|it| it.stage == Stage::ToCome);
         to_come.map(|it| it.since + TO_COME).min()
     }
@@ -545,7 +561,7 @@ impl Drop for LiveSeats {
     /// No thread starts a client for an evening that is gone. Those that run are closed by the
     /// programs that launched them, once the table no longer listens.
     fn drop(&mut self) {
-        for attempt in self.members.values().filter_map(|it| it.attempt.as_ref()) {
+        for attempt in self.seats.values().filter_map(|it| it.attempt.as_ref()) {
             attempt.given_up.store(true, Ordering::Relaxed);
         }
     }
