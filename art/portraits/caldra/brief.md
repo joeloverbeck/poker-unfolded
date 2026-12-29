@@ -32,7 +32,7 @@ Download it at full size as `caldra-at-ease.png`.
 
 ## 2. The other sixteen, four at a time
 
-Start a new chat for each group. Attach `caldra-at-ease.png` and paste the group whole. If one picture fails, ask in the same chat for that one again.
+Each group is a chat of its own, with `caldra-at-ease.png` attached. [`scripts/next-picture`](../../README.md#ordering-pictures) hands over one group at a time and names the four pictures. If one picture fails, ask in the same chat for that one again.
 
 ### Group A
 
@@ -98,11 +98,11 @@ IMAGE 3, THINKING: with thumb and forefinger she slowly turns her long gold earr
 IMAGE 4, DOZED OFF: fast asleep where she sits, and still a lady. The head moves: it has sunk far forward and a little to the left of the picture, so that the top of her head can be seen and both horns point up and forward. Eyes closed in two downward curves, face slack, mouth hanging a little open. Her long hair has fallen forward over one cheek. No hand.
 ```
 
-## 3. What to send back
+## 3. What to download
 
-One picture for each face, downloaded at full size and named after it, such as `caldra-amused.png`. Where you can't decide between two, send both.
+One picture for each face, at full size. Where you can't decide between two, download the second once the four are filed. It stays in Downloads.
 
-Send a picture back to Gemini if:
+Before you download a picture, ask Gemini for it again if:
 
 - she has become somebody else, younger, older or coarser than at ease,
 - a horn is cut off, hidden, missing or of another shape,
