@@ -4,7 +4,7 @@ Read the [club foundation](docs/foundation/club.md) first. Follow [play](docs/fo
 
 Two decisions precede feature work.
 
-1. Before drafting a spec, ticket or implementation plan whose result a screen will show, check the [art direction procedure](art/README.md). That includes work with no screen of its own, such as the game, because the chosen look decides which facts it must supply. For any new direction, run the study in the working session: create at least three competent alternatives through both VectorCraft and FigCraft. Include motion where needed. The owner chooses. Merge the design PR, pull main and verify the selection locally **before** drafting affected work.
+1. Before drafting a spec, ticket or implementation plan whose result a screen will show, check the [art direction procedure](art/README.md). That includes work with no screen of its own, such as the game, because the chosen look decides which facts it must supply. For any new direction, run the study in the working session: commission at least three competent alternatives from Gemini and lay them out at playing size. Include motion where needed. The owner chooses. Merge the design PR, pull main and verify the selection locally **before** drafting affected work.
 2. Every feature spec and ticket, including tooling, applies the [Unfolded investigation and adoption procedure](docs/foundation/engineering.md). Investigate the shared repository and all sibling games. Land and verify warranted shared changes and originating game migrations before using them here.
 
 Order every image that has to be commissioned, whatever it shows, [through `scripts/next-picture`](art/README.md#ordering-pictures): you write the requests, the owner runs the command.
