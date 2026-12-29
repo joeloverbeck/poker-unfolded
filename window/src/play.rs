@@ -140,13 +140,13 @@ pub struct Reading {
     result: f32,
     talk: f32,
     talk_on_the_sheet: f32,
-    /// The number of a spoken line, and which of its sentences is on show at the table. Any other
+    /// The number of a spoken line, and which of its balloons is on show at the table. Any other
     /// line is at its first.
-    sentence: (u32, usize),
+    balloon: (u32, usize),
     /// How far a spoken line is scrolled where the whole of it stands, as on the sheet, and how far
-    /// one of its sentences at the table. Any others are at their top.
+    /// one of its balloons at the table. Any others are at their top.
     whole_line: (Shown, f32),
-    one_sentence: (Shown, f32),
+    one_balloon: (Shown, f32),
     /// How far a member's introduction is scrolled, the row of faces above it, and what leaves this
     /// computer.
     introduction: f32,
@@ -167,9 +167,9 @@ impl Reading {
         result: 0.0,
         talk: THE_END,
         talk_on_the_sheet: THE_END,
-        sentence: (0, 0),
+        balloon: (0, 0),
         whole_line: (Shown::NOTHING, 0.0),
-        one_sentence: (Shown::NOTHING, 0.0),
+        one_balloon: (Shown::NOTHING, 0.0),
         introduction: 0.0,
         faces: 0.0,
         leaves: 0.0,
@@ -203,9 +203,9 @@ impl Reading {
             LongText::Absence => self.absence,
             LongText::NotWoken(seat) => self.not_woken[seat as usize],
             LongText::Line(shown) => {
-                let (scrolled, place) = match shown.sentence {
+                let (scrolled, place) = match shown.balloon {
                     None => self.whole_line,
-                    Some(_) => self.one_sentence,
+                    Some(_) => self.one_balloon,
                 };
                 if scrolled == shown { place } else { 0.0 }
             }
@@ -225,9 +225,9 @@ impl Reading {
             LongText::Absence => &mut self.absence,
             LongText::NotWoken(seat) => &mut self.not_woken[seat as usize],
             LongText::Line(shown) => {
-                let line = match shown.sentence {
+                let line = match shown.balloon {
                     None => &mut self.whole_line,
-                    Some(_) => &mut self.one_sentence,
+                    Some(_) => &mut self.one_balloon,
                 };
                 line.0 = shown;
                 &mut line.1
@@ -237,19 +237,19 @@ impl Reading {
 }
 
 /// What stands on show of a line that waits to be read: the number of the line, and at the table
-/// of an evening which of its sentences, counted from 0. On the sheet the whole line stands. The
-/// staged hand counts each of its sentences as a line. Lines are counted from 1.
+/// of an evening which of its balloons, counted from 0. On the sheet the whole line stands. The
+/// staged hand counts each of its balloons as a line. Lines are counted from 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
     pub line: u32,
-    pub sentence: Option<usize>,
+    pub balloon: Option<usize>,
 }
 
 impl Shown {
     /// The default, for a constant.
     const NOTHING: Shown = Shown {
         line: 0,
-        sentence: None,
+        balloon: None,
     };
 }
 
@@ -434,7 +434,7 @@ impl Table {
 
     /// Whether the table itself is out of reach: behind the hall, paused, waiting for the record,
     /// covered by Help or by the question before the end, or showing an earlier moment. Then
-    /// nothing goes on, nothing is placed, and no sentence is read.
+    /// nothing goes on, nothing is placed, and no balloon is read.
     pub fn frozen(&self) -> bool {
         let covered = self.paused || self.help_open || self.asks_to_end;
         let covered = covered || self.waits_for_the_record();
@@ -720,30 +720,32 @@ impl Table {
         names
     }
 
-    /// What stands on show of the line that waits to be read: at the table one sentence after
+    /// What stands on show of the line that waits to be read: at the table one balloon after
     /// another, and on the sheet the whole of it.
     pub fn shown(&self) -> Option<Shown> {
         let line = self.unread()?.number;
-        let sentence = match self.reading.sentence {
-            (begun, sentence) if begun == line => sentence,
+        let balloon = match self.reading.balloon {
+            (begun, balloon) if begun == line => balloon,
             _ => 0,
         };
         Some(Shown {
             line,
-            sentence: (!self.at_the_sheet()).then_some(sentence),
+            balloon: (!self.at_the_sheet()).then_some(balloon),
         })
     }
 
-    /// The owner has read what stands on show and goes on, to the next sentence or from the whole
+    /// The owner has read what stands on show and goes on, to the next balloon or from the whole
     /// line. A press for anything else does nothing.
     pub fn read(&mut self, shown: Shown) {
         if self.shown() != Some(shown) {
             return;
         }
-        let line = self.unread().map(|it| words::sentences(&it.words).len());
-        match (shown.sentence, &mut self.play) {
-            (Some(sentence), _) if line.is_some_and(|count| sentence + 1 < count) => {
-                self.reading.sentence = (shown.line, sentence + 1);
+        let balloons = self
+            .unread()
+            .map(|it| crate::talk::balloons(&it.words).len());
+        match (shown.balloon, &mut self.play) {
+            (Some(balloon), _) if balloons.is_some_and(|count| balloon + 1 < count) => {
+                self.reading.balloon = (shown.line, balloon + 1);
             }
             (_, Play::Evening(it)) => {
                 it.evening.read(shown.line);
@@ -1231,7 +1233,7 @@ impl Table {
         self.reading = Reading {
             talk: self.reading.talk,
             whole_line: self.reading.whole_line,
-            one_sentence: self.reading.one_sentence,
+            one_balloon: self.reading.one_balloon,
             ..Reading::AFRESH
         };
     }

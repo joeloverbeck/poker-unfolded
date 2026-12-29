@@ -68,7 +68,7 @@ const CLOSES: [char; 7] = ['"', '\'', '\u{201d}', '\u{2019}', '\u{bb}', ')', ']'
 /// sentence if a capital or a number comes next.
 const TITLES: [&str; 5] = ["Mr.", "Mrs.", "Ms.", "Dr.", "St."];
 
-/// The sentences of a line, which the balloon shows one after another. Only the spaces between them
+/// The sentences of a line, which the window divides into balloons. Only the spaces between them
 /// are left out.
 ///
 /// A sentence ends with its mark, and with the quotation or the bracket that closes after it. A

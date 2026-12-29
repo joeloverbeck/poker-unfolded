@@ -87,9 +87,13 @@ impl Played {
         self.words().iter().any(|it| it.ends_with(words))
     }
 
-    /// The balloon and the box on the sheet put a line in quotation marks.
+    /// The balloon and the box on the sheet put a line in quotation marks. At the table the
+    /// balloon draws pre-broken lines joined by newlines.
     fn quotes(&mut self, words: &str) -> bool {
-        self.talk_has(&format!("\u{201c}{words}\u{201d}"))
+        let quoted = format!("\u{201c}{words}\u{201d}");
+        self.words()
+            .iter()
+            .any(|it| it.replace('\n', " ").ends_with(&quoted))
     }
 
     fn can_all_be_read(&mut self) {
@@ -116,7 +120,9 @@ fn a_line_stands_beside_its_speaker_with_the_action_it_came_with() {
     }
     assert!(hand.says("Calla calls 2."));
     assert!(hand.quotes(SIX) && hand.says("sly, to Bram"));
-    assert!(hand.says("1 of 1 \u{b7} waiting"));
+    assert_eq!(hand.times("waiting"), 1);
+    assert!(!hand.says("1 of 1"));
+    assert_eq!(hand.balloon_dots(), 0);
     assert!(hand.says("Calla has said something."));
     assert!(!hand.says("Deciding"), "nobody is asked yet");
     let goes_on = "This is not your decision. Play goes on once you have read it.";
@@ -421,10 +427,10 @@ fn a_late_press_on_next_reads_nothing_more() {
     assert!(hand.quotes(STORY[2]));
 }
 
-// ---- Sentence by sentence ----
+// ---- Balloon by balloon ----
 
 /// Dorn's story, which he tells the owner as he calls. Its sentences have 49, 29 and 103
-/// characters.
+/// characters; none of them can join, so they stand in three balloons.
 const STORY: [&str; 3] = [
     "I worked nights at a lighthouse for eleven years.",
     "Nobody bluffed me there once.",
@@ -438,22 +444,22 @@ fn dorn_tells(question: &Question) -> Option<Line> {
 }
 
 impl Played {
-    /// This sentence alone stands in the balloon, with its place in the line.
-    fn has_come_to(&mut self, sentence: usize) {
+    /// This balloon alone stands on show, with its place in the line.
+    fn has_come_to(&mut self, balloon: usize) {
         for (index, words) in STORY.into_iter().enumerate() {
-            assert_eq!(self.quotes(words), index == sentence, "{words}");
+            assert_eq!(self.quotes(words), index == balloon, "{words}");
         }
-        assert!(self.says(&format!("{} of 3 \u{b7} waiting", sentence + 1)));
+        assert!(self.says(&format!("{} of 3 \u{b7} waiting", balloon + 1)));
         assert!(self.says("sly, to you"));
         assert!(!self.talk_has(STORY[2]), "nobody has read the line yet");
         self.can_all_be_read();
     }
 }
 
-/// `art/rounds/01-table`, "A spoken line": "showing one sentence at a time with a count of the
-/// sentences and "Next"". The last Next or Space reads the line.
+/// `art/rounds/01-table`, "Short sentences share a balloon": the balloon counts balloons and
+/// advances with Next or Space. The last Next or Space reads the line.
 #[test]
-fn a_line_is_read_sentence_by_sentence() {
+fn a_line_is_read_balloon_by_balloon() {
     let mut hand = who_say(dorn_tells);
     hand.listen();
     hand.has_come_to(0);
@@ -609,10 +615,10 @@ fn the_sheet_has_the_whole_line() {
     assert!(hand.unread().is_none() && hand.talk_has(&STORY.join(" ")));
 }
 
-/// The type goes by the sentence on show. The still sets one of 58 characters at 46, and one that
-/// is longer than 60 is set at 36. Each begins at its top, whatever the one before it needed.
+/// The type goes by whether the balloon fits in three lines of large type (46 px) or needs small
+/// type (36 px). Each balloon begins at its top, whatever the one before it needed.
 #[test]
-fn each_sentence_has_its_own_type_and_begins_at_its_top() {
+fn each_balloon_has_its_own_type_and_begins_at_its_top() {
     let says: Says = |question| {
         let long = "Seven wide women waited while Willem won, and nobody said a word to them, ";
         let long = format!("{}until it rained.", long.repeat(2));
@@ -635,17 +641,67 @@ fn each_sentence_has_its_own_type_and_begins_at_its_top() {
     assert_eq!(hand.scrolled("line"), 0.0);
 }
 
-/// A line can have more sentences than there is room for dots.
+/// Fifty short "No." sentences pack into a few balloons rather than fifty, and a line that still
+/// takes more than four balloons shows its count without dots.
 #[test]
 fn many_short_sentences_are_counted() {
-    let says: Says = |question| {
+    let fifty_no: Says = |question| {
         let words = "No. ".repeat(LONGEST_LINE / 4);
         (question.seat == Seat::C).then(|| line(To::Member(Seat::B), words.trim_end()))
     };
-    let mut hand = who_say(says);
+    let mut hand = who_say(fifty_no);
     hand.listen();
-    for sentence in 1..=50 {
-        assert!(hand.says(&format!("{sentence} of 50 \u{b7} waiting")));
+    let mut seen_words = Vec::new();
+    let mut count = 0usize;
+    while hand.on_show("balloon") {
+        count += 1;
+        let laid = hand.line_layout();
+        assert!(laid.lines <= 3, "balloon {count} drew {} lines", laid.lines);
+        assert!(laid.area.max.x <= laid.column.max.x + 1.0, "{laid:?}");
+        assert!(!hand.on_show("line scrollbar"), "balloon {count} scrolled");
+        let text = laid.text.replace('\n', " ");
+        let inner = text
+            .strip_prefix('\u{201c}')
+            .and_then(|it| it.strip_suffix('\u{201d}'))
+            .expect("quoted balloon text");
+        seen_words.push(inner.to_owned());
+        hand.can_all_be_read();
+        hand.read();
+    }
+    assert!(count < 5, "fifty 'No.'s packed into {count} balloons");
+    assert_eq!(
+        seen_words.join(" "),
+        "No. ".repeat(LONGEST_LINE / 4).trim_end()
+    );
+
+    // Five sentences that cannot join pairwise fit inside 200 characters and produce 5 balloons,
+    // which is above four so there are no dots.
+    const FIVE: [&str; 5] = [
+        "WWWWWW WWWWWW WWWWWW WWWWWW.",
+        "MMMMMM MMMMMM MMMMMM MMMMMM.",
+        "WWWWWW MMMMMM WWWWWW MMMMMM.",
+        "MMMMMM WWWWWW MMMMMM WWWWWW.",
+        "WWWWWW WWWWWW MMMMMM MMMMMM.",
+    ];
+    let five_balloons: Says = |question| {
+        let joined = FIVE.join(" ");
+        assert!(joined.chars().count() <= LONGEST_LINE);
+        (question.seat == Seat::C).then(|| line(To::Member(Seat::B), &joined))
+    };
+    let mut hand = who_say(five_balloons);
+    hand.listen();
+    for (index, sentence) in FIVE.into_iter().enumerate() {
+        assert!(
+            hand.quotes(sentence),
+            "balloon {index}: {:?}",
+            hand.line_layout().text
+        );
+        assert!(hand.says(&format!("{} of 5 \u{b7} waiting", index + 1)));
+        assert_eq!(
+            hand.balloon_dots(),
+            0,
+            "above four balloons there are no dots"
+        );
         hand.can_all_be_read();
         hand.read();
     }
@@ -783,10 +839,10 @@ fn back_returns_to_where_the_owner_was_reading() {
     assert_eq!(places(&mut hand), read);
 }
 
-/// The sheet shows a whole line and the balloon one sentence of it, and each scrolls by itself.
+/// The sheet shows a whole line and the balloon one balloon of it, and each scrolls by itself.
 /// What the owner scrolls in the one changes nothing in the other.
 #[test]
-fn the_line_on_the_sheet_and_its_sentence_keep_their_own_places() {
+fn the_line_on_the_sheet_and_its_balloon_keep_their_own_places() {
     let says: Says = |question| {
         let long = "Seven wide women waited while Willem won, and nobody said a word to them, ";
         let words = format!("Listen. {long}{long}until it rained.");
@@ -1190,6 +1246,319 @@ fn every_moment_of_the_talk_can_be_read() {
         "{seen:?}"
     );
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// Issue #171: the owner's examples and row B of `art/rounds/01-table/balloon-limits.png` divide
+/// into balloons under limit B, with measured large/small type, matching rendered line counts, and
+/// balloon counts ("waiting" without dots when a single balloon holds the line).
+#[test]
+fn short_sentences_share_a_balloon_in_the_owner_and_sheet_examples() {
+    const OWNER_ONE: &str = "So. I've lost. I would have wished something better for such an \
+                             evening, but it seems luck isn't with me. Tomorrow then.";
+    const OWNER_TWO: &str = "Ha ha! I knew I had it. You were bluffing!";
+    const SHEET_LINE: &str = "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                              A small boat, perhaps. Deal again.";
+    fn says_one(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Member(Seat::A), OWNER_ONE))
+    }
+    fn says_two(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Member(Seat::A), OWNER_TWO))
+    }
+    fn says_sheet(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Member(Seat::A), SHEET_LINE))
+    }
+
+    struct Expected {
+        words: &'static str,
+        size: f32,
+        max_lines: usize,
+    }
+    struct Case<'a> {
+        spoken: &'static str,
+        says: Says,
+        balloons: &'a [Expected],
+    }
+    const fn balloon(words: &'static str, size: f32, max_lines: usize) -> Expected {
+        Expected {
+            words,
+            size,
+            max_lines,
+        }
+    }
+
+    let cases = [
+        Case {
+            spoken: OWNER_ONE,
+            says: says_one,
+            balloons: &[
+                balloon("So. I've lost.", 46.0, 3),
+                // A single 4-line sentence stands alone without joining; 4 × 46 = 184 still fits.
+                balloon(
+                    "I would have wished something better for such an evening, but it seems luck \
+                     isn't with me.",
+                    36.0,
+                    4,
+                ),
+                balloon("Tomorrow then.", 46.0, 3),
+            ],
+        },
+        Case {
+            spoken: OWNER_TWO,
+            says: says_two,
+            balloons: &[balloon(OWNER_TWO, 46.0, 3)],
+        },
+        Case {
+            spoken: SHEET_LINE,
+            says: says_sheet,
+            balloons: &[
+                balloon(
+                    "Oh, that was unkind. I had such plans for those chips. A new coat.",
+                    36.0,
+                    3,
+                ),
+                balloon("A small boat, perhaps. Deal again.", 46.0, 3),
+            ],
+        },
+    ];
+
+    for Case {
+        spoken,
+        says,
+        balloons: expected,
+    } in cases
+    {
+        let mut hand = first_dealt(
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None).who_say(says),
+        );
+        hand.listen();
+        let count = expected.len();
+        for (
+            index,
+            &Expected {
+                words,
+                size: expected_size,
+                max_lines,
+            },
+        ) in expected.iter().enumerate()
+        {
+            assert!(
+                hand.quotes(words),
+                "case {spoken:?}, balloon {index}: got {:?}",
+                hand.line_layout().text
+            );
+            let laid = hand.line_layout();
+            assert_eq!(
+                laid.size, expected_size,
+                "case {spoken:?}, balloon {index}: {laid:?}"
+            );
+            assert!(
+                laid.lines <= max_lines,
+                "case {spoken:?}, balloon {index} drew {} lines (expected <= {max_lines}): {laid:?}",
+                laid.lines
+            );
+            assert!(
+                laid.area.max.x <= laid.column.max.x + 1.0,
+                "case {spoken:?}, balloon {index} ink {:?} exceeds column {:?}",
+                laid.area,
+                laid.column
+            );
+            assert!(
+                !hand.on_show("line scrollbar"),
+                "case {spoken:?}, balloon {index} should not scroll: {laid:?}"
+            );
+            if count == 1 {
+                assert_eq!(hand.balloon_dots(), 0, "single balloon has no dot");
+                assert!(hand.times("waiting") == 1, "{:#?}", hand.words());
+                assert!(!hand.says("1 of 1"), "{:#?}", hand.words());
+            } else {
+                assert_eq!(hand.balloon_dots(), count, "dots match balloon count");
+                assert!(
+                    hand.says(&format!("{} of {count} \u{b7} waiting", index + 1)),
+                    "{:#?}",
+                    hand.words()
+                );
+            }
+            hand.can_all_be_read();
+            hand.read();
+        }
+        assert!(!hand.on_show("balloon"), "case {spoken:?} ended");
+        assert!(hand.talk_has(spoken), "Table Talk holds whole line");
+    }
+}
+
+/// Issue #171: large vs small type follows the shipped typeface rather than 60 characters,
+/// no balloon in large type needs a scrollbar, and consecutive scrolling balloons each begin at
+/// their top.
+#[test]
+fn type_size_and_scrolling_follow_measured_lines_not_character_count() {
+    const NARROW: &str = "It is a little tilt, still I'll sit till it lifts; it fits all right.";
+    const WIDE: &str = "WWWWWW WWWWWW WWWWWW WWWWWW WWWWWW.";
+    fn says_narrow(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Table, NARROW))
+    }
+    fn says_wide(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Table, WIDE))
+    }
+    fn says_two_scrolling(question: &Question) -> Option<Line> {
+        let first = "WWWWWW ".repeat(14);
+        let second = "MMMMMM ".repeat(14);
+        let words = format!("{}. {}.", first.trim_end(), second.trim_end());
+        assert!(words.chars().count() <= LONGEST_LINE);
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Table, &words))
+    }
+
+    // Narrow > 60 chars gets large type (46 px) with <= 3 rendered lines and no scrollbar.
+    assert!(NARROW.chars().count() > 60);
+    let mut hand = who_say(says_narrow);
+    hand.listen();
+    let laid = hand.line_layout();
+    assert_eq!(laid.size, 46.0, "{laid:?}");
+    assert!(laid.lines <= 3, "{laid:?}");
+    assert!(laid.area.max.x <= laid.column.max.x + 1.0, "{laid:?}");
+    assert!(!hand.on_show("line scrollbar"));
+    hand.can_all_be_read();
+
+    // Wide <= 60 chars gets small type (36 px) so large type never needs a scrollbar.
+    assert!(WIDE.chars().count() <= 60);
+    let mut hand = who_say(says_wide);
+    hand.listen();
+    let laid = hand.line_layout();
+    assert_eq!(laid.size, 36.0, "{laid:?}");
+    assert!(laid.lines <= 3, "{laid:?}");
+    assert!(laid.area.max.x <= laid.column.max.x + 1.0, "{laid:?}");
+    assert!(!hand.on_show("line scrollbar"));
+    hand.can_all_be_read();
+
+    // Razor-edge 3-line balloons in both large (46 px) and small (36 px) type draw in exactly 3
+    // lines on screen with no scrollbar and stay clear of the scrollbar at left + 590.
+    const LARGE_THREE: &str = "Alpha bravo charlie delta echo foxtrot golf hotel india kilo.";
+    const SMALL_THREE: &str =
+        "Oh, that was unkind. I had such plans for those chips. A new coat of dark velvet cloth.";
+    fn says_large_three(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Table, LARGE_THREE))
+    }
+    fn says_small_three(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Table, SMALL_THREE))
+    }
+    for (says, expected_size) in [(says_large_three as Says, 46.0), (says_small_three, 36.0)] {
+        let mut hand = who_say(says);
+        hand.listen();
+        let laid = hand.line_layout();
+        assert_eq!(laid.size, expected_size, "{laid:?}");
+        assert_eq!(
+            laid.lines, 3,
+            "razor-edge balloon must draw 3 lines: {laid:?}"
+        );
+        assert!(
+            laid.area.max.x <= laid.column.max.x + 1.0,
+            "razor-edge balloon ink {:?} exceeds column {:?}",
+            laid.area,
+            laid.column
+        );
+        assert!(!hand.on_show("line scrollbar"), "{laid:?}");
+        hand.can_all_be_read();
+    }
+
+    // Two consecutive scrolling balloons in one line: scrolling the first leaves the second at its
+    // top (0.0).
+    let mut hand = who_say(says_two_scrolling);
+    hand.listen();
+    assert_eq!(hand.line_layout().size, 36.0);
+    assert!(hand.on_show("line scrollbar"));
+    assert_eq!(hand.scrolled("line"), 0.0);
+    hand.turn_the_wheel("line", 20.0);
+    assert!(hand.scrolled("line") > 0.0);
+    hand.read();
+    assert_eq!(hand.line_layout().size, 36.0);
+    assert!(hand.on_show("line scrollbar"));
+    assert_eq!(
+        hand.scrolled("line"),
+        0.0,
+        "second scrolling balloon starts at its top"
+    );
+    hand.can_all_be_read();
+    hand.read();
+    assert!(!hand.on_show("balloon"));
+}
+
+/// Issue #171: Next, Space, double clicks, closed actions, Help, Pause, Look back, and replies all
+/// operate on joined balloons at the table.
+#[test]
+fn reading_joined_balloons_with_next_space_double_click_and_interruptions() {
+    const LINE: &str = "So. I've lost. I would have wished something better for such an evening, \
+                        but it seems luck isn't with me. Tomorrow then.";
+    const BALLOONS: [&str; 3] = [
+        "So. I've lost.",
+        "I would have wished something better for such an evening, but it seems luck isn't with me.",
+        "Tomorrow then.",
+    ];
+    fn dorn_speaks(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::D && matches!(question.asks, Asks::Decide(_));
+        speaks.then(|| line(To::Member(Seat::A), LINE))
+    }
+
+    // 1. Double click on Next passes one balloon, Space double-tap passes one balloon, and actions
+    // stay closed until the last balloon is read.
+    let mut hand = who_say(dorn_speaks);
+    hand.listen();
+    while hand.table().choices().is_none() {
+        hand.until_due();
+    }
+    assert!(hand.quotes(BALLOONS[0]) && hand.buttons_are_closed());
+    hand.click("call");
+    hand.next();
+    assert!(hand.quotes(BALLOONS[0]) && hand.buttons_are_closed());
+
+    let shown = hand.table().shown().unwrap();
+    hand.clicks(Press::Next(shown), 2);
+    assert!(hand.quotes(BALLOONS[1]) && hand.buttons_are_closed());
+    assert!(hand.says("2 of 3 \u{b7} waiting"));
+
+    // Help, Pause and Look back all return to balloon 1 (the second balloon).
+    for (away, back) in [
+        (Press::OpenHelp, Press::CloseHelp),
+        (Press::Pause, Press::Resume),
+        (Press::Earlier, Press::BackToNow),
+    ] {
+        hand.clicks(away, 1);
+        hand.keys(" ");
+        hand.next();
+        hand.clicks(back, 1);
+        assert!(hand.quotes(BALLOONS[1]), "{away:?}");
+        assert!(hand.says("2 of 3 \u{b7} waiting"), "{away:?}");
+    }
+
+    // Double tap of Space in one frame passes one balloon (from balloon 1 to balloon 2).
+    hand.keys("  ");
+    hand.next();
+    assert!(hand.quotes(BALLOONS[2]) && hand.buttons_are_closed());
+    assert!(hand.says("3 of 3 \u{b7} waiting"));
+
+    // Reading the last balloon opens the owner's actions and puts the whole line in Table Talk.
+    hand.keys(" ");
+    hand.next();
+    assert!(!hand.on_show("balloon") && !hand.buttons_are_closed());
+    assert!(hand.talk_has(LINE));
+    hand.act(Action::Call);
+
+    // 2. A reply on balloon 0 of a joined multi-balloon line reads the whole line at once.
+    let mut hand = who_say(dorn_speaks);
+    hand.listen();
+    assert!(hand.quotes(BALLOONS[0]));
+    hand.fill("reply", "Tomorrow then.");
+    hand.next();
+    hand.enter();
+    hand.next();
+    assert!(!hand.on_show("balloon") && hand.talk_has(LINE));
 }
 
 /// Issue #167: the balloon's speaker tab and manner line stay inside the balloon and clear of
