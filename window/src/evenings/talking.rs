@@ -1191,3 +1191,409 @@ fn every_moment_of_the_talk_can_be_read() {
     );
     assert!(problems.is_empty(), "{problems:#?}");
 }
+
+/// Issue #167: the balloon's speaker tab and manner line stay inside the balloon and clear of
+/// Next for Petronella, the rest of the live cast, and 24-letter wide/all-caps names.
+#[test]
+fn balloon_tab_and_manner_stay_clear_with_long_names() {
+    use super::in_the_hall::{a_folder, at_once, tonight};
+    use crate::portraits::Portraits;
+    use running_evening::{Introduction, LONGEST_NAME};
+
+    const SAMPLE: &[u8] = include_bytes!("../../../art/rounds/01-table/elements/b-chip-blue.png");
+    let portraits_with_all = || Portraits {
+        at_ease: SAMPLE,
+        thinking: SAMPLE,
+        dozed_off: SAMPLE,
+        others: [
+            (Expression::AtEase, SAMPLE),
+            (Expression::Sly, SAMPLE),
+            (Expression::MortallyWounded, SAMPLE),
+            (Expression::StruckByInspiration, SAMPLE),
+            (Expression::SalesmansRegret, SAMPLE),
+        ]
+        .into(),
+    };
+
+    let check_balloon =
+        |hand: &mut Played, speaker: &str, expected_manner: &str, full_tab: bool| {
+            assert!(hand.on_show("balloon"), "{speaker}: {expected_manner}");
+            let balloon = hand.area_of("balloon");
+            let next = hand.area_of("next");
+            let tab_text = hand
+                .all_places_of(speaker)
+                .into_iter()
+                .find(|area| balloon.contains(area.center()))
+                .unwrap_or_else(|| panic!("no tab name for {speaker:?} inside {balloon:?}"));
+            assert!(
+                tab_text.min.x >= balloon.min.x && tab_text.max.x <= balloon.max.x - 24.0,
+                "tab name for {speaker:?} leaves balloon {balloon:?}: {tab_text:?}"
+            );
+            if full_tab {
+                let sizes = hand.sizes_of(speaker);
+                assert!(
+                    sizes.contains(&32.0),
+                    "{speaker:?} shrunk below 32 in tab: {sizes:?}"
+                );
+            }
+            let manner = hand.place_of(expected_manner).unwrap_or_else(|| {
+                panic!("missing manner {expected_manner:?} in {:?}", hand.words())
+            });
+            assert!(
+                manner.max.x < next.min.x,
+                "{expected_manner:?} ({manner:?}) runs into Next ({next:?})"
+            );
+            // White interior of the balloon ends ~366.5 px below balloon.min.y.
+            assert!(
+                manner.max.y <= balloon.min.y + 366.5,
+                "{expected_manner:?} ({manner:?}) leaves white balloon bottom ({})",
+                balloon.min.y + 366.5
+            );
+            assert_eq!(
+                hand.unreadable(),
+                Vec::<String>::new(),
+                "speaker={speaker:?}, manner={expected_manner:?}"
+            );
+        };
+
+    let run_case = |names: [&str; 3], says: Says, checks: [(&str, &str, bool); 3]| {
+        let place = a_folder();
+        let (mut evening, _) = tonight(place.path(), at_once, says);
+        for (seat, name) in names.into_iter().enumerate() {
+            evening.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
+            evening.members[seat][0].portraits = Some(portraits_with_all());
+        }
+        let mut hand = Played::in_the_hall(evening);
+        hand.writes("your name", "Robin");
+        hand.chooses("sit down");
+        let mut seen = [false; 3];
+        while !seen.iter().all(|&it| it) {
+            if let Some(unread) = hand.unread() {
+                let speaker = hand.table().names()[&unread.by].clone();
+                if let Some((idx, &(_, expected_manner, full_tab))) = checks
+                    .iter()
+                    .enumerate()
+                    .find(|(_, (who, ..))| *who == speaker)
+                {
+                    check_balloon(&mut hand, &speaker, expected_manner, full_tab);
+                    seen[idx] = true;
+                }
+                hand.read();
+            } else if hand.table().choices().is_some() {
+                hand.act(calls(hand.table().view()));
+            } else {
+                hand.until_due();
+            }
+        }
+    };
+
+    // Case 1: Live cast with Petronella (Seat B, left-tail), Hedvig (Seat C, right-tail),
+    // Caldra (Seat D, right-tail) — covers Petronella's coral tab and the live manner overflows.
+    let live_says: Says = |question| {
+        if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
+            return None;
+        }
+        match question.seat {
+            Seat::B => Some(Line {
+                to: To::Members(vec![Seat::A, Seat::C]),
+                words: "Watch this angle.".to_owned(),
+                expression: Expression::AtEase,
+            }),
+            Seat::C => Some(Line {
+                to: To::Members(vec![Seat::B, Seat::D]),
+                words: "Steady now.".to_owned(),
+                expression: Expression::AtEase,
+            }),
+            Seat::D => Some(Line {
+                to: To::Members(vec![Seat::B, Seat::C]),
+                words: "A bold idea.".to_owned(),
+                expression: Expression::StruckByInspiration,
+            }),
+            Seat::A => None,
+        }
+    };
+    run_case(
+        ["Petronella", "Hedvig", "Caldra"],
+        live_says,
+        [
+            ("Petronella", "at ease, to you and Hedvig", true),
+            ("Hedvig", "at ease, to Petronella and Caldra", true),
+            (
+                "Caldra",
+                "struck by inspiration, to Petronella and Hedvig",
+                true,
+            ),
+        ],
+    );
+
+    // Case 2: Live cast with Petronella, Lucian, and Casimir — covers salesman's regret,
+    // mortally wounded, and struck by inspiration to you and Petronella.
+    let live_two: Says = |question| {
+        if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
+            return None;
+        }
+        match question.seat {
+            Seat::B => Some(Line {
+                to: To::Member(Seat::C),
+                words: "My deepest apologies.".to_owned(),
+                expression: Expression::SalesmansRegret,
+            }),
+            Seat::C => Some(Line {
+                to: To::Member(Seat::B),
+                words: "You cut me to the quick.".to_owned(),
+                expression: Expression::MortallyWounded,
+            }),
+            Seat::D => Some(Line {
+                to: To::Members(vec![Seat::A, Seat::B]),
+                words: "I just thought of something.".to_owned(),
+                expression: Expression::StruckByInspiration,
+            }),
+            Seat::A => None,
+        }
+    };
+    run_case(
+        ["Petronella", "Lucian", "Casimir"],
+        live_two,
+        [
+            ("Petronella", "a salesman\u{2019}s regret, to Lucian", true),
+            ("Lucian", "mortally wounded, to Petronella", true),
+            (
+                "Casimir",
+                "struck by inspiration, to you and Petronella",
+                true,
+            ),
+        ],
+    );
+
+    // Case 3: 24-letter mixed-case, all-caps, and widest-glyph (24 W) names in tab and manner.
+    for name in WIDE_NAMES {
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+    }
+    let wide_says: Says = |question| {
+        if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
+            return None;
+        }
+        match question.seat {
+            Seat::B => Some(Line {
+                to: To::Members(vec![Seat::C, Seat::D]),
+                words: "Wide greeting.".to_owned(),
+                expression: Expression::StruckByInspiration,
+            }),
+            Seat::C => Some(Line {
+                to: To::Members(vec![Seat::B, Seat::D]),
+                words: "All-caps greeting.".to_owned(),
+                expression: Expression::SalesmansRegret,
+            }),
+            Seat::D => Some(Line {
+                to: To::Members(vec![Seat::B, Seat::C]),
+                words: "Mixed-case greeting.".to_owned(),
+                expression: Expression::MortallyWounded,
+            }),
+            Seat::A => None,
+        }
+    };
+    run_case(
+        WIDE_NAMES,
+        wide_says,
+        [
+            (
+                WIDE_NAMES[0],
+                "struck by inspiration, to BARTHOLOMEW FEATHERSTONE and Wolframmwintersteinbrook",
+                false,
+            ),
+            (
+                WIDE_NAMES[1],
+                "a salesman\u{2019}s regret, to WWWWWWWWWWWWWWWWWWWWWWWW and Wolframmwintersteinbrook",
+                false,
+            ),
+            (
+                WIDE_NAMES[2],
+                "mortally wounded, to WWWWWWWWWWWWWWWWWWWWWWWW and BARTHOLOMEW FEATHERSTONE",
+                false,
+            ),
+        ],
+    );
+}
+
+/// Issue #167: Table Talk at the table keeps Petronella, Casimir, and 24-letter speaker names
+/// clear of their spoken words and inside the Table Talk column without clipping or overlap.
+#[test]
+fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
+    use running_evening::LONGEST_NAME;
+
+    let check_table_talk = |names: [&str; 3]| {
+        let speaks: Says = |question| {
+            if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
+                return None;
+            }
+            let seat_b = &question.view.members[&Seat::B].name;
+            let (to, words) = match question.seat {
+                Seat::B => (To::Member(Seat::A), "All of it! Obviously!".to_owned()),
+                Seat::C => (To::Member(Seat::A), format!("{seat_b}, nice call!")),
+                Seat::D => (
+                    To::Members(vec![Seat::B, Seat::C]),
+                    "A steady hand.".to_owned(),
+                ),
+                Seat::A => return None,
+            };
+            Some(line(to, &words))
+        };
+        let mut hand = first_dealt_with(
+            names,
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None).who_say(speaks),
+        );
+        // Play through preflop reading all three lines into Table Talk.
+        while hand.table().view().board.is_empty() {
+            if hand.unread().is_some() {
+                hand.read();
+            } else if hand.table().choices().is_some() {
+                hand.act(calls(hand.table().view()));
+            } else {
+                hand.until_due();
+            }
+        }
+        let column = hand.area_of("table talk");
+        let entries = hand.texts_in("table talk");
+        assert!(!entries.is_empty(), "Table Talk has read lines");
+        for (i, (area, text)) in entries.iter().enumerate() {
+            assert!(
+                area.min.x >= column.min.x - 1.0 && area.max.x <= column.max.x + 1.0,
+                "{text:?} ({area:?}) leaves Table Talk column ({column:?})"
+            );
+            for (other_area, other_text) in &entries[i + 1..] {
+                assert!(
+                    area.intersect(*other_area).inflate(-0.5).is_empty(),
+                    "{text:?} ({area:?}) overlaps {other_text:?} ({other_area:?})"
+                );
+            }
+        }
+        for name in names {
+            assert!(
+                entries.iter().any(|(_, text)| text.contains(name)),
+                "missing {name:?} in {entries:#?}"
+            );
+        }
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    };
+
+    check_table_talk(["Petronella", "Casimir", "Caldra"]);
+    for name in WIDE_NAMES {
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+    }
+    check_table_talk(WIDE_NAMES);
+}
+
+/// Issue #167: Table Talk on the sheet keeps header rows (`said_on_the_sheet`, `on_show`) and
+/// `thinking` inside their columns for Petronella and 24-letter wide/all-caps names.
+#[test]
+fn sheet_table_talk_stays_in_its_column_with_long_names() {
+    use running_evening::LONGEST_NAME;
+
+    let after_hand_line: Says = |question| {
+        if question.asks == Asks::Speak
+            && question.view.settlement.is_some()
+            && question.seat == Seat::B
+        {
+            Some(line(
+                To::Members(vec![Seat::C, Seat::D]),
+                "That pot took a turn.",
+            ))
+        } else {
+            None
+        }
+    };
+
+    for (names, full_size) in [
+        (["Petronella", "Hedvig", "Caldra"], true),
+        (WIDE_NAMES, false),
+    ] {
+        if !full_size {
+            for name in names {
+                assert_eq!(name.chars().count(), LONGEST_NAME);
+            }
+        }
+        let mut hand = first_dealt_with(
+            names,
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None).who_say(after_hand_line),
+        );
+        hand.plays_up_to_the_sheet(calls);
+
+        // 1. `thinking` on the sheet stays inside the WORDS column (1853..2943).
+        let thinking = format!("{} is thinking of something to say\u{2026}", names[0]);
+        while !hand.says(&thinking) {
+            hand.until_due();
+        }
+        if full_size {
+            assert_eq!(hand.size_of(&thinking), 32.0);
+        }
+        let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
+        assert!(
+            thinking_area.max.x <= 1853.0 + 1090.0,
+            "{thinking:?} ({thinking_area:?}) leaves sheet Table Talk column"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+
+        // 2. `on_show` on the sheet keeps speaker name and manner inside the white box and clear
+        // of Next.
+        hand.listen();
+        let box_area = hand.area_of("line on show");
+        let next_area = hand.area_of("next");
+        let manner_text = format!("sly, to {} and {}", names[1], names[2]);
+        let speaker_area = hand
+            .all_places_of(names[0])
+            .into_iter()
+            .find(|area| box_area.contains(area.center()))
+            .unwrap_or_else(|| panic!("no speaker name inside {box_area:?}"));
+        let manner_area = hand
+            .place_of(&manner_text)
+            .unwrap_or_else(|| panic!("no manner {manner_text:?} in {:#?}", hand.words()));
+        if full_size {
+            assert!(hand.sizes_of(names[0]).contains(&34.0));
+            assert_eq!(hand.size_of(&manner_text), 28.0);
+        }
+        assert!(
+            speaker_area.max.x < manner_area.min.x,
+            "speaker ({speaker_area:?}) overlaps manner ({manner_area:?})"
+        );
+        assert!(
+            manner_area.max.x < next_area.min.x,
+            "manner ({manner_area:?}) runs into Next ({next_area:?})"
+        );
+        assert!(
+            manner_area.max.x <= box_area.max.x,
+            "manner ({manner_area:?}) leaves white box ({box_area:?})"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+
+        // 3. `said_on_the_sheet` keeps speaker name and manner inside the scrolling Table Talk
+        // column, and handles an owner's own line with empty manner too.
+        hand.read();
+        hand.fill("reply", "Good hand.");
+        hand.enter();
+        hand.next();
+        let column = hand.area_of("table talk");
+        let entries = hand.texts_in("table talk");
+        let speaker = entries
+            .iter()
+            .find(|(_, text)| text == names[0])
+            .map(|(area, _)| *area)
+            .expect("read speaker on sheet");
+        let manner = entries
+            .iter()
+            .find(|(_, text)| text == &manner_text)
+            .map(|(area, _)| *area)
+            .expect("read manner on sheet");
+        assert!(
+            speaker.max.x < manner.min.x,
+            "sheet speaker ({speaker:?}) overlaps manner ({manner:?})"
+        );
+        assert!(
+            manner.max.x <= column.max.x + 1.0,
+            "sheet manner ({manner:?}) leaves Table Talk column ({column:?})"
+        );
+        assert!(entries.iter().any(|(_, text)| text == "Good hand."));
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
+}

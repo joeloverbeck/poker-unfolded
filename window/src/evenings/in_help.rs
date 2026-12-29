@@ -1053,3 +1053,40 @@ fn an_all_in_call_has_its_pots_beside_the_buttons() {
     let said = "This call is all-in. You could win a pot of 152. Bram can still add to that.";
     assert!(hand.says(said), "{:#?}", hand.words());
 }
+
+/// Issue #167: Help's `THE HANDS SHOWN` keeps Petronella at full 30 px and fits wide/all-caps
+/// 24-letter names strictly clear of the cards at x = 190.
+#[test]
+fn help_shown_names_stay_clear_of_cards_with_wide_names() {
+    use running_evening::LONGEST_NAME;
+
+    let names = [
+        "Petronella",
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "BARTHOLOMEW FEATHERSTONE",
+    ];
+    assert_eq!(names[1].chars().count(), LONGEST_NAME);
+    assert_eq!(names[2].chars().count(), LONGEST_NAME);
+    let mut hand = first_dealt_with(names, staged_hand::cards(), Answers::of(slowly, |_| None));
+    hand.play_to_the_end(calls);
+    hand.opens_help();
+    assert_eq!(hand.headings(), [HANDS_SHOWN, POTS]);
+    let column = hand.area_of("left side of help");
+    let entries = hand.texts_in("left side of help");
+    assert!(hand.sizes_of("Petronella").contains(&30.0));
+    for name in names {
+        let area = entries
+            .iter()
+            .find(|(_, text)| text == name)
+            .map(|(area, _)| *area)
+            .unwrap_or_else(|| panic!("missing {name:?} in {entries:#?}"));
+        assert!(
+            area.max.x < column.min.x + 190.0,
+            "{name:?} ({area:?}) reaches cards at {}",
+            column.min.x + 190.0
+        );
+    }
+    hand.reads_to_the_end("left side of help");
+    hand.reads_to_the_end("right side of help");
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+}

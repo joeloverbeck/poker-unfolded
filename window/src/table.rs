@@ -24,7 +24,8 @@ use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAV
 use crate::look_back;
 use crate::named::Control;
 use crate::paint::{
-    self, Parent, at, centred, edge, empty_place, glass, picture, placed, set, shape, text, words,
+    self, Parent, at, centred, edge, empty_place, fitted_words, glass, picture, placed, set, shape,
+    text, words,
 };
 use crate::play::{Press, THE_END, Table, pressed};
 use crate::portraits;
@@ -198,8 +199,14 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     let Vec2 { x, y } = place.plate;
     let fill = art::over(art::RAIL, NAVY, 0.94);
     parent.spawn(shape(at(x, y, 460.0, 84.0), 42.0, fill, 3.0, GREY_LILAC));
-    let name = set(48.0, 800, GREY_LILAC).fitted_name(388.0, &member.name);
-    words(parent, x + 36.0, y + 8.0, name, member.name.clone());
+    fitted_words(
+        parent,
+        x + 36.0,
+        y + 8.0,
+        384.0,
+        set(48.0, 800, GREY_LILAC),
+        member.name.clone(),
+    );
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -537,7 +544,8 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     number(parent, 2242.0, 1220.0 + lower, size, total);
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
-        words(parent, 2060.0, 1404.0, small, unmatched);
+        // Keep a 12 px gap before the SO FAR panel at x = 2420.
+        fitted_words(parent, 2060.0, 1404.0, 348.0, small, unmatched);
     }
 }
 

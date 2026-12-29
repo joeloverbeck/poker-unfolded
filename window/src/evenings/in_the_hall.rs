@@ -491,6 +491,77 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     );
 }
 
+/// Issue #167: the `Sit down` button's waiting note stays inside its button (clear of its padding
+/// and border) for Petronella + Casimir/Caldra and for two 24-letter wide/all-caps names.
+#[test]
+fn sit_down_note_stays_inside_its_button_with_long_names() {
+    fn first_two_late(seat: Seat, _: u32) -> Come {
+        let takes = if seat == Seat::D { 0 } else { 30 };
+        Some((takes * SECOND, Ok(())))
+    }
+    let cases = [
+        ["Petronella", "Casimir", "Hedvig"],
+        ["Petronella", "Caldra", "Hedvig"],
+        [
+            "Wolframmwintersteinbrook",
+            "Margaret Mountwarrington",
+            "Hedvig",
+        ],
+        [
+            "WWWWWWWWWWWWWWWWWWWWWWWW",
+            "BARTHOLOMEW FEATHERSTONE",
+            "Hedvig",
+        ],
+    ];
+    for names in cases {
+        let place = a_folder();
+        let (mut evening, _) = tonight(place.path(), first_two_late, |_| None);
+        for (seat, name) in names.into_iter().enumerate() {
+            evening.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
+        }
+        let mut hall = Played::in_the_hall(evening);
+        hall.writes("your name", "Robin");
+        let expected = format!("the first hand waits for {} and {}", names[0], names[1]);
+        let note = hall
+            .place_of(&expected)
+            .unwrap_or_else(|| panic!("missing Sit down note {expected:?}"));
+        let button = hall.area_of("sit down");
+        assert!(
+            note.min.x >= button.min.x + 32.0 && note.max.x <= button.max.x - 32.0,
+            "{expected:?} ({note:?}) leaves Sit down interior ({button:?})"
+        );
+        assert!(
+            note.min.y >= button.min.y + 4.0 && note.max.y <= button.max.y - 4.0,
+            "{expected:?} ({note:?}) leaves Sit down vertically ({button:?})"
+        );
+        assert_eq!(hall.unreadable(), NOTHING_WRONG, "{names:?}");
+    }
+}
+
+/// Issue #167: `coming` plates keep Petronella at full 48 px and fit wide/all-caps 24-letter names
+/// cleanly inside their 460 px plates.
+#[test]
+fn coming_plate_fits_wide_and_all_caps_names() {
+    let names = [
+        "Petronella",
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "BARTHOLOMEW FEATHERSTONE",
+    ];
+    assert_eq!(names[1].chars().count(), LONGEST_NAME);
+    assert_eq!(names[2].chars().count(), LONGEST_NAME);
+    let place = a_folder();
+    let mut table = seated_with(place.path(), nobody_at_first, names);
+    assert_eq!(table.size_of("Petronella"), 48.0);
+    for name in names {
+        let widths = table.widths_of(name);
+        assert!(
+            widths.len() == 1 && widths[0] < 388.0,
+            "{name} plate widths {widths:?}"
+        );
+    }
+    assert_eq!(table.unreadable(), NOTHING_WRONG);
+}
+
 /// Sits down at the table with these three rivals.
 fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
     let (mut evening, _) = tonight(place, comes, |_| None);

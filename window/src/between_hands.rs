@@ -12,8 +12,8 @@ use staged_hand::YOU;
 use crate::art::{self, Art, CORAL, CORAL_WORDS, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::{Control, Covers};
 use crate::paint::{
-    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, glass, large, paragraph, picture, placed,
-    set, shape, text, words,
+    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, fitted_words, glass, large, paragraph,
+    picture, placed, set, shape, text, words,
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
@@ -277,7 +277,19 @@ fn person<'a>(
         face(row, &who, 14.0 - stroke, 12.0 - stroke);
         let x = 157.0 - stroke;
         let name = if who.seat == YOU { "You" } else { who.name };
-        words(row, x, 10.0 - stroke, set(48.0, 800, ink(WHITE)), name);
+        let chips_width = set(figures[0].size, figures[0].weight, ink(figures[0].colour))
+            .width_of(&figures[0].text);
+        // Keep clear of column 0 (right-aligned at COLUMNS[0]) for any stack width, leaving room
+        // even for a 4-digit stack in another row.
+        let room = (COLUMNS[0] - 157.0 - chips_width - 24.0).clamp(0.0, 390.0);
+        fitted_words(
+            row,
+            x,
+            10.0 - stroke,
+            room,
+            set(48.0, 800, ink(WHITE)),
+            name,
+        );
         words(row, x, 78.0 - stroke, set(30.0, 600, LILAC), small);
         for (right, it) in COLUMNS.into_iter().zip(figures) {
             let set = set(it.size, it.weight, ink(it.colour));
@@ -391,7 +403,9 @@ fn way_on<'a>(
 ) -> EntityCommands<'a> {
     let (x, width) = (1410.0, 262.0);
     let node = centred(at(x, y, width, 56.0));
-    let set = set(28.0, 800, ink).fitted(width - 48.0, title);
+    let set = set(28.0, 800, ink)
+        .fitted_to(width - 38.0, title)
+        .own_line();
     let mut button = row.spawn(shape(node, 28.0, NAVY, 3.0, line));
     button.with_children(|button| placed(button, set, title));
     button

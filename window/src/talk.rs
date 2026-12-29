@@ -28,7 +28,7 @@ use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::keys::ReplyOnItsWay;
 use crate::named::Control;
-use crate::paint::{Parent, Type, at, centred, placed, set, shape, words};
+use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
 use crate::play::{Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
@@ -338,11 +338,21 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
             ));
             // The body of the picture: its tail takes 18 of the 640 on one side.
             let left = if tail_left { 18.0 } else { 0.0 };
-            let tab = centred(at(left + 40.0, 0.0, 140.0, 56.0));
+            // Grow with the speaker's name up to the balloon body's width, then fit inside it.
+            let tab = Node {
+                width: Val::Auto,
+                min_width: px(140),
+                max_width: px(540),
+                padding: UiRect::horizontal(px(20)),
+                ..centred(at(left + 40.0, 0.0, 0.0, 56.0))
+            };
+            let name = set(32.0, 900, WHITE)
+                .fitted_to(488.0, &line.name)
+                .own_line();
             balloon
                 .spawn(shape(tab, 28.0, CORAL, 4.0, NAVY))
                 .with_children(|tab| {
-                    placed(tab, set(32.0, 900, WHITE), &*line.name);
+                    placed(tab, name, &*line.name);
                 });
 
             // The still's sentence of 58 characters fills three lines at its size. One of more than
@@ -358,18 +368,34 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                 quoted(column, set_, &line.words);
             });
 
-            // The still has one line of type beside Next, and here stand two. Between them they are
-            // as high as Next.
+            // Room to the left of Next (which stands at left + 384): 320 px keeps a 14 px gap.
+            // Short manners sit on one line beside Next; longer ones wrap onto two inside the
+            // balloon's white body, nudging the sentence count up to make room.
             let small = set(26.0, 700, GREY_LILAC);
-            let (counts, says) = match line.manner.is_empty() {
-                true => (298.0, 0.0),
-                false => (278.0, 312.0),
+            let one_line = small.fitted_to(320.0, &line.manner).own_line();
+            let two_lines = !line.manner.is_empty() && one_line.size < 22.0;
+            let counts = match (line.manner.is_empty(), two_lines) {
+                (true, _) => 298.0,
+                (false, false) => 278.0,
+                (false, true) => 262.0,
             };
             if let Some(count) = line.count {
                 counted(balloon, left + 50.0, counts, small, count);
             }
             if !line.manner.is_empty() {
-                words(balloon, left + 50.0, says, small, line.manner);
+                if two_lines {
+                    let base = set(22.0, small.weight, small.colour);
+                    let scale = base.two_line_scale(312.0, &line.manner);
+                    let fitted = base.scaled(scale).line(28.0 * scale);
+                    let top = 296.0 + 0.5 * (56.0 - 2.0 * fitted.line);
+                    let place = Node {
+                        height: Val::Auto,
+                        ..at(left + 50.0, top, 320.0, 0.0)
+                    };
+                    text(balloon, place, fitted, &line.manner);
+                } else {
+                    fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
+                }
             }
             next(balloon, left + 384.0, 282.0, line.shown);
         });

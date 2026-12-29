@@ -116,40 +116,28 @@ fn lines(panel: &mut Parent, table: &Table, read: &[Read]) {
     scrolling::column(panel, table, LongText::Talk, shows, bar, |lines| {
         for said in read {
             let row = Node {
+                width: px(548),
                 flex_shrink: 0.0,
                 ..default()
             };
-            lines.spawn((row, Pickable::IGNORE)).with_children(|row| {
-                let name = Node {
-                    width: px(98),
-                    flex_shrink: 0.0,
-                    ..default()
-                };
-                let who = set(28.0, 800, GOLD).line(38.0);
-                let name = (name, Text::new(&*said.by), who.font(), Pickable::IGNORE);
-                row.spawn(name);
-                let words = Node {
-                    width: px(450),
-                    ..default()
-                };
-                let manner = (&*said.manner, set(24.0, 600, GREY_LILAC));
-                spoken(row, words, set(28.0, 600, WHITE).line(38.0), manner, said);
-            });
+            let body = set(28.0, 600, WHITE)
+                .fitted_words_to(540.0, &said.words)
+                .line(38.0);
+            let who = set(28.0, 800, GOLD).fitted_to(536.0, &said.by).line(38.0);
+            let manner = set(24.0, 600, GREY_LILAC)
+                .fitted_words_to(540.0, &said.manner)
+                .line(38.0);
+            lines
+                .spawn((row, Text::default(), body.font(), Pickable::IGNORE))
+                .with_children(|text| {
+                    text.spawn((TextSpan::new(format!("{}  ", said.by)), who.font()));
+                    if !said.manner.is_empty() {
+                        text.spawn((TextSpan::new(format!("{}  ", said.manner)), manner.font()));
+                    }
+                    text.spawn((TextSpan::new(&*said.words), body.font()));
+                });
         }
     });
-}
-
-/// The words as they were said, after the face that went with them.
-fn spoken(parent: &mut Parent, node: Node, set: Type, (manner, own): (&str, Type), said: &Read) {
-    parent
-        .spawn((node, Text::default(), set.font(), Pickable::IGNORE))
-        .with_children(|text| {
-            if !manner.is_empty() {
-                let manner = format!("{manner}  ");
-                text.spawn((TextSpan::new(manner), own.line(set.line).font()));
-            }
-            text.spawn((TextSpan::new(&*said.words), set.font()));
-        });
 }
 
 // ---- On the sheet ----
@@ -204,7 +192,9 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     if let Some(line) = talk::on_show(table, talk) {
         shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
     } else if let Some((_, thinking)) = table.looks_for_words() {
-        let set = set(32.0, 600, GREY_LILAC);
+        let set = set(32.0, 600, GREY_LILAC)
+            .fitted_to(WORDS.1 - 8.0, &thinking)
+            .own_line();
         shows_to -= set.line;
         words(sheet, WORDS.0, shows_to, set, thinking);
         shows_to -= 12.0;
@@ -231,6 +221,30 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     });
 }
 
+/// Scales a speaker name and its manner together so both stay on one row inside `width` with `gap`
+/// between them.
+fn fit_header(
+    (name_type, name): (Type, &str),
+    (manner_type, manner): (Type, &str),
+    width: f32,
+    gap: f32,
+) -> (Type, Type) {
+    if manner.is_empty() {
+        return (name_type.fitted_to(width, name).own_line(), manner_type);
+    }
+    let avail = (width - gap).max(0.0);
+    let total = name_type.width_of(name) + manner_type.width_of(manner);
+    let scale = if total > avail && total > 0.0 {
+        avail / total
+    } else {
+        1.0
+    };
+    (
+        name_type.scaled(scale).own_line(),
+        manner_type.scaled(scale).own_line(),
+    )
+}
+
 /// One line with its speaker above it. What was said while the hand was played is `dimmed`.
 fn said_on_the_sheet(lines: &mut Parent, said: &Read, dimmed: bool) {
     let block = Node {
@@ -248,12 +262,18 @@ fn said_on_the_sheet(lines: &mut Parent, said: &Read, dimmed: bool) {
                 column_gap: px(16),
                 ..default()
             };
+            let (who, manner) = fit_header(
+                (set(34.0, 800, ink(GOLD)), &said.by),
+                (set(28.0, 600, GREY_LILAC), &said.manner),
+                WORDS.1 - 8.0,
+                16.0,
+            );
             block
                 .spawn((heading, Pickable::IGNORE))
                 .with_children(|row| {
-                    crate::paint::placed(row, set(34.0, 800, ink(GOLD)), &*said.by);
+                    crate::paint::placed(row, who, &*said.by);
                     if !said.manner.is_empty() {
-                        crate::paint::placed(row, set(28.0, 600, GREY_LILAC), &*said.manner);
+                        crate::paint::placed(row, manner, &*said.manner);
                     }
                 });
             let words = set(42.0, 600, ink(WHITE)).line(56.0);
@@ -316,12 +336,19 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
                 column_gap: px(16),
                 ..at(22.0, 10.0, wraps, 50.0)
             };
+            let (who, manner) = fit_header(
+                (set(34.0, 800, deep), &line.name),
+                (set(28.0, 700, art::FOLDED), &line.manner),
+                wraps - 8.0,
+                16.0,
+            );
             white
                 .spawn((heading, Pickable::IGNORE))
                 .with_children(|row| {
-                    crate::paint::placed(row, set(34.0, 800, deep), &*line.name);
-                    let manner = set(28.0, 700, art::FOLDED);
-                    crate::paint::placed(row, manner, &*line.manner);
+                    crate::paint::placed(row, who, &*line.name);
+                    if !line.manner.is_empty() {
+                        crate::paint::placed(row, manner, &*line.manner);
+                    }
                 });
             let shows = (22.0, 58.0, wraps, tall);
             let bar = (22.0 + wraps + 12.0, 62.0, 12.0, tall - 8.0);

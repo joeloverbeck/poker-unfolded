@@ -60,23 +60,24 @@ impl Type {
         }
     }
 
+    /// Scales the font size and letter spacing by `factor`, keeping weight and colour.
+    pub const fn scaled(self, factor: f32) -> Self {
+        Self {
+            size: self.size * factor,
+            spacing: self.spacing * factor,
+            ..self
+        }
+    }
+
+    /// How wide one line of `words` is in the shipped typeface.
+    pub fn width_of(self, words: &str) -> f32 {
+        with_face(self, |face| face.width(words))
+    }
+
     /// Sets this type as large as it can be, up to its own size, so that one line of `words` is no
     /// wider than `width` in the shipped typeface.
     pub fn fitted_to(self, width: f32, words: &str) -> Self {
-        let typeface = FontRef::new(art::TYPEFACE).expect("the built-in typeface");
-        let location = typeface
-            .axes()
-            .location([(Tag::new(b"wght"), f32::from(self.weight))]);
-        let metrics = typeface.glyph_metrics(Size::new(self.size), &location);
-        let charmap = typeface.charmap();
-        let mut count = 0usize;
-        let mut glyphs = 0.0_f32;
-        for letter in words.chars() {
-            count += 1;
-            let glyph = charmap.map(letter).unwrap_or_default();
-            glyphs += metrics.advance_width(glyph).unwrap_or(0.0);
-        }
-        let gaps = self.spacing * count.saturating_sub(1) as f32;
+        let (glyphs, gaps) = with_face(self, |face| face.measure(words));
         if glyphs + gaps <= width || glyphs == 0.0 {
             return self;
         }
@@ -84,6 +85,35 @@ impl Type {
             size: self.size * ((width - gaps).max(0.0) / glyphs),
             ..self
         }
+    }
+
+    /// Sets this type as large as it can be, up to its own size, so that no single
+    /// whitespace-separated word of `words` is wider than `width` in the shipped typeface.
+    pub fn fitted_words_to(self, width: f32, words: &str) -> Self {
+        let scale = with_face(self, |face| {
+            let mut scale = 1.0_f32;
+            for word in words.split_whitespace() {
+                let (glyphs, gaps) = face.measure(word);
+                if glyphs + gaps > width && glyphs > 0.0 {
+                    scale = scale.min((width - gaps).max(0.0) / glyphs);
+                }
+            }
+            scale
+        });
+        Self {
+            size: self.size * scale,
+            ..self
+        }
+    }
+
+    /// Largest scale in `0.0..=1.0` (for [`Self::scaled`]) at which greedy word-wrapping of
+    /// `words` fits in at most two lines of `width` in the shipped typeface.
+    pub fn two_line_scale(self, width: f32, words: &str) -> f32 {
+        with_face(self, |face| {
+            two_line_fit(width, words, |first, second| {
+                (face.width(first), face.width(second))
+            })
+        })
     }
 
     /// Smaller where one line of these words would be wider than `width`. A letter counts for half
@@ -121,6 +151,66 @@ impl Type {
     }
 }
 
+/// Built-in typeface metrics at one size, weight and letter-spacing.
+struct Typeface<'a> {
+    metrics: skrifa::metrics::GlyphMetrics<'a>,
+    charmap: skrifa::charmap::Charmap<'a>,
+    spacing: f32,
+}
+
+fn with_face<T>(type_: Type, run: impl FnOnce(&Typeface) -> T) -> T {
+    let typeface = FontRef::new(art::TYPEFACE).expect("the built-in typeface");
+    let location = typeface
+        .axes()
+        .location([(Tag::new(b"wght"), f32::from(type_.weight))]);
+    let face = Typeface {
+        metrics: typeface.glyph_metrics(Size::new(type_.size), &location),
+        charmap: typeface.charmap(),
+        spacing: type_.spacing,
+    };
+    run(&face)
+}
+
+impl Typeface<'_> {
+    fn measure(&self, words: &str) -> (f32, f32) {
+        let mut count = 0usize;
+        let mut glyphs = 0.0_f32;
+        for letter in words.chars() {
+            count += 1;
+            let glyph = self.charmap.map(letter).unwrap_or_default();
+            glyphs += self.metrics.advance_width(glyph).unwrap_or(0.0);
+        }
+        let gaps = self.spacing * count.saturating_sub(1) as f32;
+        (glyphs, gaps)
+    }
+
+    fn width(&self, words: &str) -> f32 {
+        let (glyphs, gaps) = self.measure(words);
+        glyphs + gaps
+    }
+}
+
+/// Largest scale in `0.0..=1.0` at which greedy word-wrapping fits in at most two lines of `width`.
+fn two_line_fit(width: f32, words: &str, measure_pair: impl Fn(&str, &str) -> (f32, f32)) -> f32 {
+    if width <= 0.0 {
+        return 0.0;
+    }
+    let (single, _) = measure_pair(words, "");
+    if single <= width || single == 0.0 {
+        return 1.0;
+    }
+    let mut widest = single;
+    for (at, _) in words.match_indices(' ') {
+        let first = words[..at].trim_end_matches(' ');
+        let second = words[at + 1..].trim_start_matches(' ');
+        if !first.is_empty() && !second.is_empty() {
+            let (w1, w2) = measure_pair(first, second);
+            widest = widest.min(w1.max(w2));
+        }
+    }
+    if widest <= width { 1.0 } else { width / widest }
+}
+
 /// A box at a place.
 pub fn at(x: f32, y: f32, width: f32, height: f32) -> Node {
     Node {
@@ -154,6 +244,21 @@ pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<St
     ));
 }
 
+/// One line of words fitted to `width` and vertically centred in `full`'s line height.
+pub fn fitted_words(
+    parent: &mut Parent,
+    x: f32,
+    y: f32,
+    width: f32,
+    full: Type,
+    text: impl Into<String>,
+) {
+    let text = text.into();
+    let fitted = full.fitted_to(width, &text).own_line();
+    let top = y + 0.5 * (full.line - fitted.line);
+    words(parent, x, top, fitted, text);
+}
+
 /// Words that wrap within `width`. What stands between asterisks is a number of chips, in
 /// `gold`.
 pub fn paragraph<'a>(
@@ -173,6 +278,51 @@ pub fn paragraph<'a>(
         }
     });
     paragraph
+}
+
+/// How wide one line of a `*gold*`-marked paragraph is in the shipped typeface.
+pub fn paragraph_width(set: Type, gold: Type, words: &str) -> f32 {
+    with_face(set, |plain| {
+        with_face(gold, |accent| {
+            paragraph_width_from(plain, accent, words, false)
+        })
+    })
+}
+
+fn paragraph_width_from(
+    plain: &Typeface,
+    accent: &Typeface,
+    words: &str,
+    starts_gold: bool,
+) -> f32 {
+    words
+        .split('*')
+        .enumerate()
+        .map(|(index, part)| {
+            let is_gold = (index % 2 == 1) ^ starts_gold;
+            if is_gold {
+                accent.width(part)
+            } else {
+                plain.width(part)
+            }
+        })
+        .sum()
+}
+
+/// Largest scale in `0.0..=1.0` (for [`Type::scaled`]) at which greedy word-wrapping of a
+/// `*gold*`-marked paragraph fits in at most two lines of `width` in the shipped typeface.
+pub fn two_line_paragraph_scale(set: Type, gold: Type, width: f32, words: &str) -> f32 {
+    with_face(set, |plain| {
+        with_face(gold, |accent| {
+            two_line_fit(width, words, |first, second| {
+                let in_gold = first.bytes().filter(|&b| b == b'*').count() % 2 == 1;
+                (
+                    paragraph_width_from(plain, accent, first, false),
+                    paragraph_width_from(plain, accent, second, in_gold),
+                )
+            })
+        })
+    })
 }
 
 /// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
@@ -279,6 +429,10 @@ pub fn large(
         true => vec![glow(28.0, art::CORAL)],
         false => Vec::new(),
     };
+    let inner = match node.width {
+        Val::Px(width) => Some((width - 8.0 - 56.0).max(0.0)),
+        _ => None,
+    };
     let column = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -293,7 +447,32 @@ pub fn large(
         .insert(press)
         .with_children(|button| {
             placed(button, set(52.0, 900, look.title).line(62.0), title);
-            placed(button, set(28.0, 700, look.note).line(40.0), note);
+            let full_note = set(28.0, 700, look.note).line(40.0);
+            match inner {
+                Some(width) => {
+                    let target = (width - 12.0).max(0.0);
+                    let one_line = full_note.fitted_to(target, note);
+                    if one_line.size >= 20.0 {
+                        let fitted = if one_line.size < full_note.size {
+                            one_line.own_line()
+                        } else {
+                            one_line
+                        };
+                        placed(button, fitted, note);
+                    } else {
+                        // Two lines keep very long waiting lists readable inside the button.
+                        let base = set(24.0, 700, look.note);
+                        let scale = base.two_line_scale(target, note);
+                        let two = base.scaled(scale).line(29.0 * scale);
+                        let box_ = Node {
+                            width: percent(100),
+                            ..default()
+                        };
+                        text(button, box_, two, note);
+                    }
+                }
+                None => placed(button, full_note, note),
+            }
         });
 }
 

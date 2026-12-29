@@ -17,8 +17,8 @@ use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{
-    CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, placed, set, shape,
-    text, words,
+    CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, paragraph_width,
+    placed, set, shape, text, two_line_paragraph_scale, words,
 };
 use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
@@ -48,13 +48,24 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
         _ => (situation(table), WHITE),
     };
-    let bold = set(32.0, 700, ink);
-    let gold = set(32.0, 900, GOLD);
-    let place = Node {
-        height: Val::Auto,
-        ..at(2068.0, 1448.0, 980.0, 0.0)
+    let full = set(32.0, 700, ink);
+    let full_gold = set(32.0, 900, GOLD);
+    let measured = paragraph_width(full, full_gold, &line);
+    let scale = if measured > 950.0 {
+        950.0 / measured
+    } else {
+        1.0
     };
-    paragraph(parent, place, bold, gold, &line);
+    let bold = full.scaled(scale).own_line();
+    let gold = full_gold.scaled(scale).own_line();
+    let top = 1448.0 + 0.5 * (full.line - bold.line);
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: px(2068.0),
+        top: px(top),
+        ..default()
+    };
+    paragraph(parent, place, bold, gold, &line).insert(TextLayout::no_wrap());
 
     match (table.next(), table.choices(), view.decision) {
         (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
@@ -720,12 +731,17 @@ fn closed() -> Look {
 
 /// At most two lines under the buttons.
 fn under(parent: &mut Parent, text: &str) {
+    let full = set(25.0, 600, LILAC).line(32.0);
+    let full_gold = set(25.0, 900, GOLD);
+    // Fit to 930 px inside the 950 px wrapping box so greedy wrapping never adds a third line.
+    let scale = two_line_paragraph_scale(full, full_gold, 930.0, text);
+    let set_ = full.scaled(scale).line(32.0 * scale);
+    let gold = full_gold.scaled(scale);
     let place = Node {
         height: Val::Auto,
         ..at(2068.0, 1652.0, 950.0, 0.0)
     };
-    let set_ = set(25.0, 600, LILAC).line(32.0);
-    paragraph(parent, place, set_, set(25.0, 900, GOLD), text);
+    paragraph(parent, place, set_, gold, text);
 }
 
 fn button(
