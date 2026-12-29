@@ -1,5 +1,5 @@
 //! Pause, the still's pill at the top right. While the table is paused nothing moves on: no
-//! public event, no action, no sentence and no reply. What the owner has set, typed and is
+//! public event, no action, no balloon and no reply. What the owner has set, typed and is
 //! reading waits as it was, and Resume brings it back. The sheet between two hands has the same
 //! pill, which holds a deal that waits as well.
 

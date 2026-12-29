@@ -202,8 +202,15 @@ pub fn waits(table: &Table, talk: &Talk) -> bool {
 /// refuses their action by itself, but the staged hand knows nothing of what is said at it.
 pub fn read_first(table: &Table, talk: &Talk) -> Option<String> {
     table.choices()?;
-    let line = on_show(table, talk)?;
-    Some(say::read_first(&line.name))
+    if table.looking_back().is_some() {
+        return None;
+    }
+    let name = if let Some(said) = table.unread() {
+        table.names().remove(&said.by)?
+    } else {
+        say::name(table.view(), talk.waiting?.speech.speaker)
+    };
+    Some(say::read_first(&name))
 }
 
 /// The owner says something. `began_at` is the line that was on show when they began to write, and
@@ -286,6 +293,133 @@ const SMALL: BalloonType = BalloonType {
 const BALLOON_WEIGHT: u16 = 800;
 const BALLOON_LINES: usize = 3;
 
+/// Diameter of each balloon-count dot, shared with layout tests.
+pub(crate) const DOT_SIZE: f32 = 20.0;
+
+/// A breakable piece of quoted balloon text, with any breakable whitespace before it.
+struct Unit<'a> {
+    before: &'a str,
+    text: &'a str,
+}
+
+fn is_breakable_space(c: char) -> bool {
+    matches!(c, ' ' | '\u{2008}'..='\u{200a}')
+}
+
+/// Splits `text` into breakable units: at ASCII or breakable Unicode spaces (U+2008..=U+200A),
+/// after compound hyphens (alphanumeric-alphabetic, as in `unfolded_lettering::pieces`), and after
+/// em-dashes, en-dashes or slashes when followed by a non-closing character.
+fn units(text: &str) -> Vec<Unit<'_>> {
+    let mut out = Vec::new();
+    let mut index = 0;
+    let bytes = text.len();
+    while index < bytes {
+        let space_start = index;
+        while let Some(c) = text[index..].chars().next() {
+            if is_breakable_space(c) {
+                index += c.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let before = &text[space_start..index];
+        let run_start = index;
+        while let Some(c) = text[index..].chars().next() {
+            if is_breakable_space(c) {
+                break;
+            }
+            index += c.len_utf8();
+        }
+        if run_start == index {
+            break;
+        }
+        let run = &text[run_start..index];
+        let mut part_start = 0;
+        let mut previous: Option<char> = None;
+        let mut chars = run.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            let next = chars.peek().map(|&(_, next)| next);
+            let compound_hyphen = c == '-'
+                && previous.is_some_and(char::is_alphanumeric)
+                && next.is_some_and(char::is_alphabetic);
+            let dash_or_slash = matches!(c, '\u{2014}' | '\u{2013}' | '/')
+                && next.is_some_and(|n| {
+                    !matches!(
+                        n,
+                        '\u{201d}'
+                            | '"'
+                            | '\''
+                            | '\u{2019}'
+                            | '.'
+                            | ','
+                            | '!'
+                            | '?'
+                            | ')'
+                            | ']'
+                            | ';'
+                    )
+                });
+            if compound_hyphen || dash_or_slash {
+                let end = at + c.len_utf8();
+                out.push(Unit {
+                    before: if part_start == 0 { before } else { "" },
+                    text: &run[part_start..end],
+                });
+                part_start = end;
+            }
+            previous = Some(c);
+        }
+        if part_start < run.len() {
+            out.push(Unit {
+                before: if part_start == 0 { before } else { "" },
+                text: &run[part_start..],
+            });
+        }
+    }
+    out
+}
+
+fn join_units(units: &[Unit<'_>]) -> String {
+    let mut line = String::new();
+    for (index, unit) in units.iter().enumerate() {
+        if index > 0 {
+            line.push_str(unit.before);
+        }
+        line.push_str(unit.text);
+    }
+    line
+}
+
+/// Breaks a single unbroken unit that still exceeds `width` along non-combining character
+/// boundaries so nothing spills horizontally past the balloon.
+fn wrap_overwide(
+    setting: &unfolded_lettering::Setting<'_>,
+    width: f32,
+    text: &str,
+    out: &mut Vec<String>,
+) {
+    let boundaries: Vec<usize> = text
+        .char_indices()
+        .filter(|&(at, c)| at == 0 || !(0x0300..=0x036f).contains(&(c as u32)))
+        .map(|(at, _)| at)
+        .chain(std::iter::once(text.len()))
+        .collect();
+    let mut start = 0usize;
+    while start + 1 < boundaries.len() {
+        let mut end = start + 1;
+        while end + 1 < boundaries.len() {
+            let candidate = &text[boundaries[start]..boundaries[end + 1]];
+            if setting.shaped_width(candidate, 0.0) <= width {
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        out.push(text[boundaries[start]..boundaries[end]].to_owned());
+        start = end;
+    }
+}
+
 impl BalloonType {
     fn lettering(self) -> unfolded_lettering::Setting<'static> {
         unfolded_lettering::Setting {
@@ -295,26 +429,53 @@ impl BalloonType {
         }
     }
 
-    /// Breaks `words` (with quotation marks included) into lines no wider than `self.wraps`.
+    /// Breaks `words` (with quotation marks included) into lines within `self.wraps` at spaces,
+    /// compound hyphens, dashes, or slashes, falling back to character boundaries for a single
+    /// unbroken token wider than `self.wraps`.
     fn lines(self, words: &str) -> Vec<String> {
         let setting = self.lettering();
         let quoted = format!("\u{201c}{words}\u{201d}");
-        unfolded_lettering::broken(
-            &quoted,
+        let units = units(&quoted);
+        let spans = unfolded_lettering::filled(
+            units.len(),
             |_| self.wraps,
-            |line| setting.shaped_width(line, 0.0),
-        )
+            |range| setting.shaped_width(&join_units(&units[range]), 0.0),
+        );
+        let mut out = Vec::with_capacity(spans.len());
+        for span in spans {
+            let line = join_units(&units[span]);
+            if setting.shaped_width(&line, 0.0) <= self.wraps {
+                out.push(line);
+            } else {
+                wrap_overwide(&setting, self.wraps, &line, &mut out);
+            }
+        }
+        out
     }
 
-    /// Breaks `words` if every line fits within `self.wraps` and there are at most three lines.
+    /// Breaks `words` if every word-level line fits within `self.wraps` without mid-word breaks
+    /// and there are at most three lines.
     fn fits(self, words: &str) -> Option<Vec<String>> {
         let setting = self.lettering();
-        let lines = self.lines(words);
-        let fits = lines.len() <= BALLOON_LINES
-            && lines
-                .iter()
-                .all(|line| setting.shaped_width(line, 0.0) <= self.wraps);
-        fits.then_some(lines)
+        let quoted = format!("\u{201c}{words}\u{201d}");
+        let units = units(&quoted);
+        let spans = unfolded_lettering::filled(
+            units.len(),
+            |_| self.wraps,
+            |range| setting.shaped_width(&join_units(&units[range]), 0.0),
+        );
+        if spans.len() > BALLOON_LINES {
+            return None;
+        }
+        let mut lines = Vec::with_capacity(spans.len());
+        for span in spans {
+            let line = join_units(&units[span]);
+            if setting.shaped_width(&line, 0.0) > self.wraps {
+                return None;
+            }
+            lines.push(line);
+        }
+        Some(lines)
     }
 
     fn paint(self) -> Type {
@@ -475,7 +636,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
 
             // Room to the left of Next (which stands at left + 384): 320 px keeps a 14 px gap.
             // Short manners sit on one line beside Next; longer ones wrap onto two inside the
-            // balloon's white body, nudging the sentence count up to make room.
+            // balloon's white body, nudging the balloon count up to make room.
             let small = set(26.0, 700, GREY_LILAC);
             let one_line = small.fitted_to(320.0, &line.manner).own_line();
             let two_lines = !line.manner.is_empty() && one_line.size < 22.0;
@@ -516,8 +677,8 @@ fn counted(balloon: &mut Parent, x: f32, y: f32, set: Type, (index, count): (usi
             true => CORAL,
             false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
         };
-        let node = at(x + 30.0 * dot as f32, y + 8.0, 20.0, 20.0);
-        balloon.spawn(shape(node, 10.0, colour, 0.0, colour));
+        let node = at(x + 30.0 * dot as f32, y + 8.0, DOT_SIZE, DOT_SIZE);
+        balloon.spawn(shape(node, DOT_SIZE / 2.0, colour, 0.0, colour));
     }
     let after_dots = if dots > 0 {
         30.0 * dots as f32 + 6.0
@@ -986,8 +1147,8 @@ mod tests {
         assert!(lines.len() <= BALLOON_LINES, "{lines:?}");
 
         // Single unbroken word wider than LARGE.wraps (470) but fitting SMALL.wraps (530) drops to
-        // small type even though it has only 15 characters.
-        let one_wide_word = format!("{}.", "W".repeat(14));
+        // small type even though it has only 13 characters.
+        let one_wide_word = format!("{}.", "W".repeat(12));
         assert!(one_wide_word.chars().count() <= 60);
         let (style, lines) = set_balloon(&one_wide_word);
         assert_eq!(style.size, SMALL.size, "{lines:?}");

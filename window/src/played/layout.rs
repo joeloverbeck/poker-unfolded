@@ -633,6 +633,7 @@ impl Played {
     #[cfg(test)]
     pub fn balloon_dots(&mut self) -> usize {
         let balloon = self.area_of("balloon");
+        let dot = crate::talk::DOT_SIZE;
         let world = self.app.world_mut();
         let mut nodes = world.query::<(&Node, &BackgroundColor, Laid)>();
         nodes
@@ -642,9 +643,9 @@ impl Played {
                     return false;
                 }
                 let box_area = area(computed, place);
-                node.border_radius == BorderRadius::all(px(10))
-                    && (box_area.width() - 20.0).abs() < 1.0
-                    && (box_area.height() - 20.0).abs() < 1.0
+                node.border_radius == BorderRadius::all(px(dot / 2.0))
+                    && (box_area.width() - dot).abs() < 1.0
+                    && (box_area.height() - dot).abs() < 1.0
                     && balloon.contains(box_area.center())
             })
             .count()

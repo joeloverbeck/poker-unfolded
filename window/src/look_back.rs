@@ -4,7 +4,7 @@
 //! the history step to earlier and later ones. Everything on show is the game's view of that
 //! moment, Help too, so nothing learnt since is told. Nothing goes on while the owner looks
 //! back, and nothing pressed is placed. "Back to now" shows the live moment as it was left: the
-//! decision, what was typed and the sentence that waits.
+//! decision, what was typed and the balloon that waits.
 
 use crate::art::{self, NEAR_EDGE, WHITE};
 use crate::paint::{Parent, at, centred, glass, placed, set};
