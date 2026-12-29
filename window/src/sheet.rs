@@ -178,13 +178,18 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, beside: Beside, side: &Si
             Side::Empty | Side::CouldBeat { .. } => Vec::new(),
             Side::NextCard(_) | Side::BoardCouldGive(_) => Vec::new(),
         };
-        let set = set(30.0, 600, WHITE).line(which.line());
+        let full = set(30.0, 600, WHITE).line(which.line());
         for (index, said) in sentences.iter().enumerate() {
             let apart = Node {
                 margin: UiRect::top(px(if index > 0 { 20 } else { 0 })),
                 ..whole()
             };
-            paragraph(column, apart, set, NUMBER, said);
+            // Only shrinks when a single unbroken token (such as 24 W's) exceeds the column.
+            let line_set = said.split_whitespace().fold(full, |type_, word| {
+                type_.fitted_to(width - 8.0, &word.replace('*', ""))
+            });
+            let number = NUMBER.scaled(line_set.size / full.size);
+            paragraph(column, apart, line_set, number, said);
         }
     });
 }
@@ -208,8 +213,10 @@ fn shown(column: &mut Parent, art: &Art, table: &Table) {
             ..whole()
         };
         column.spawn((row, Pickable::IGNORE)).with_children(|row| {
-            let name_set = set(30.0, 900, WHITE).fitted_name(180.0, &name);
-            words(row, 0.0, 18.0, name_set, name);
+            let full = set(30.0, 900, WHITE);
+            let name_set = full.fitted_to(178.0, &name).own_line();
+            let top = 18.0 + 0.5 * (full.line - name_set.line);
+            words(row, 0.0, top, name_set, name);
             let named = say::ranks(&five.cards);
             words(row, 0.0, 60.0, set(26.0, 700, LILAC), named);
             let making = say::making(&five);

@@ -154,6 +154,13 @@ fn first_dealt(deal: StagedDeal, members: Answers) -> Played {
     at_the_table(table, deal, members)
 }
 
+/// The same, with these three rival names at seats B, C and D.
+fn first_dealt_with(rivals: [&str; 3], deal: StagedDeal, members: Answers) -> Played {
+    let names = ["You", rivals[0], rivals[1], rivals[2]].map(str::to_owned);
+    let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::D);
+    at_the_table(table, deal, members)
+}
+
 /// Two cards for each member from the owner on, and the board.
 fn cards(each: [&str; 4], board: &str) -> StagedDeal {
     let card = |card: &str| card.parse().expect("a card");
@@ -603,4 +610,236 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
     }
     hand.next();
     assert_eq!(hand.scrolled("settled"), read);
+}
+
+/// Issue #167: the action-area status line stays on one line above Fold/Call/Raise (preserving
+/// gold chip numbers) for Petronella and 24-letter names, and `under()` stays inside the window
+/// even with three 24-letter names in a multi-pot all-in.
+#[test]
+fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
+    use crate::art::GOLD;
+    use poker_unfolded::StagedMember;
+    use running_evening::LONGEST_NAME;
+
+    let check_status = |hand: &mut Played, expected: &str, gold_numbers: &[&str]| {
+        let line = hand
+            .place_of(expected)
+            .unwrap_or_else(|| panic!("missing status {expected:?} in {:#?}", hand.words()));
+        let fold = hand.area_of("fold, not now");
+        assert!(
+            line.max.y < fold.min.y,
+            "{expected:?} ({line:?}) reaches Fold ({fold:?})"
+        );
+        assert!(line.max.x <= 3022.0, "{expected:?} ({line:?}) too wide");
+        assert!(line.height() < 50.0, "{expected:?} wrapped ({line:?})");
+        let spans = hand.span_colours_of(expected);
+        for number in gold_numbers {
+            assert!(
+                spans
+                    .iter()
+                    .any(|(text, ink)| text == number && *ink == GOLD),
+                "missing gold {number:?} in {spans:?}"
+            );
+        }
+        assert_eq!(hand.unreadable(), Vec::<String>::new(), "{expected:?}");
+    };
+
+    // Case 1: Petronella on the small blind facing Caldra, Hedvig, or Casimir's big blind.
+    for big_blind in ["Caldra", "Hedvig", "Casimir"] {
+        let names = ["You", "Petronella", big_blind, "Lucian"].map(str::to_owned);
+        let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
+        let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(slowly, |_| None));
+        hand.watch();
+        hand.act(Action::Call);
+        let expected = format!(
+            "Petronella decides. {big_blind}\u{2019}s big blind asks for 2. Petronella has 1 in."
+        );
+        while !hand.says(&expected) {
+            hand.until_due();
+        }
+        check_status(&mut hand, &expected, &["2", "1"]);
+    }
+
+    // Case 2: 24-letter wide/all-caps names on preflop small-blind, flop decision, and dozed_off.
+    let wide = [
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "BARTHOLOMEW FEATHERSTONE",
+        "Wolframmwintersteinbrook",
+    ];
+    for name in wide {
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+    }
+    {
+        let names = ["You", wide[0], wide[1], wide[2]].map(str::to_owned);
+        let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
+        let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(slowly, |_| None));
+        hand.watch();
+        hand.act(Action::Call);
+        let preflop = format!(
+            "{} decides. {}\u{2019}s big blind asks for 2. {} has 1 in.",
+            wide[0], wide[1], wide[0]
+        );
+        while !hand.says(&preflop) {
+            hand.until_due();
+        }
+        check_status(&mut hand, &preflop, &["2", "1"]);
+
+        // Flop decision with 24-letter name.
+        let flop = format!("{} decides. Nobody has bet in this round.", wide[0]);
+        while !hand.says(&flop) {
+            hand.until_due();
+        }
+        check_status(&mut hand, &flop, &[]);
+    }
+
+    // Dozed off with 24-letter name.
+    {
+        let mut hand = first_dealt_with(wide, staged_hand::cards(), Answers::of(never, |_| None));
+        while hand.position() < 2 {
+            hand.until_due();
+        }
+        hand.later(120 * SECOND);
+        let dozed = format!(
+            "{} has dozed off. The answer stays with {}.",
+            wide[1], wide[1]
+        );
+        check_status(&mut hand, &dozed, &[]);
+    }
+
+    // Case 3: `under()` with three 24-letter names able to add in an all-in call, AND a multi-pot
+    // all-in with three pots + unmatched return.
+    let member = |name: &str, stack| StagedMember {
+        name: name.to_owned(),
+        stack,
+    };
+    {
+        // Button at You (50); D raises to 80 (120 left), so all three rivals can still add.
+        let mut table = staged_hand::table();
+        table.button = Seat::A;
+        table.members.insert(Seat::A, member("You", 50));
+        table.members.insert(Seat::B, member(wide[0], 200));
+        table.members.insert(Seat::C, member(wide[1], 200));
+        table.members.insert(Seat::D, member(wide[2], 200));
+        let raises_80 = |question: &Question, _: u32| {
+            vec![(SECOND, reply(question, |_| Action::Raise { to: 80 }))]
+        };
+        let mut hand = at_the_table(
+            table,
+            staged_hand::cards(),
+            Answers::of(raises_80, |_| None),
+        );
+        hand.watch();
+        let expected_under = format!(
+            "This call is all-in. You could win a pot of 103. {} and {} can still add to that.",
+            wide[0], wide[1]
+        );
+        let under = hand
+            .place_of(&expected_under)
+            .unwrap_or_else(|| panic!("missing under {expected_under:?} in {:#?}", hand.words()));
+        assert!(
+            under.max.y < 1728.0,
+            "{expected_under:?} leaves window: {under:?}"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
+    {
+        // Button at C: SB D (200), BB A (60). B (20) all-in, C (40) all-in, D (200) raises all-in
+        // to 200 -> A decides facing main pot, side pot 1, side pot 2 AND unmatched return to D!
+        let mut table = staged_hand::table();
+        table.button = Seat::C;
+        table.members.insert(Seat::A, member("You", 60));
+        table.members.insert(Seat::B, member(wide[2], 20));
+        table.members.insert(Seat::C, member(wide[1], 40));
+        table.members.insert(Seat::D, member(wide[0], 200));
+        let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
+        hand.watch();
+        let expected_under = format!(
+            "This call is all-in. You could win the main pot of 80, side pot 1 of 60 and side pot \
+             2 of 40. Nobody can add to that. 140 go back to {} at once, unmatched.",
+            wide[0]
+        );
+        let under = hand.place_of(&expected_under).unwrap_or_else(|| {
+            panic!(
+                "missing multi-pot under {expected_under:?} in {:#?}",
+                hand.words()
+            )
+        });
+        assert!(
+            under.max.y < 1728.0,
+            "{expected_under:?} leaves window: {under:?}"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
+}
+
+/// Issue #167: the pot's `unmatched` line stays clear of `SO FAR` for Petronella (including
+/// 3-digit amounts) and 24-letter wide/all-caps names, while shorter club names stay at 24.
+#[test]
+fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
+    use running_evening::LONGEST_NAME;
+
+    // Petronella raises all-in to 200 against a big blind of 2 -> "198 of it Petronella’s, unmatched".
+    {
+        let mut hand = first_dealt_with(
+            ["Caldra", "Petronella", "Lucian"],
+            staged_hand::cards(),
+            Answers::of(all_in, |_| None),
+        );
+        // C (Petronella) decides first preflop and goes all-in to 200.
+        let expected = "198 of it Petronella\u{2019}s, unmatched";
+        while !hand.says(expected) {
+            hand.until_due();
+        }
+        let line = hand.place_of(expected).expect("Petronella unmatched line");
+        let so_far = hand.area_of("so far");
+        assert!(
+            line.max.x < so_far.min.x,
+            "{expected:?} ({line:?}) reaches SO FAR ({so_far:?})"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
+
+    // Caldra posting the big blind leaves "1 of it Caldra’s, unmatched" at full size 24.
+    {
+        let mut hand = first_dealt_with(
+            ["Caldra", "Petronella", "Lucian"],
+            staged_hand::cards(),
+            Answers::of(slowly, |_| None),
+        );
+        let expected = "1 of it Caldra\u{2019}s, unmatched";
+        while !hand.says(expected) {
+            hand.until_due();
+        }
+        assert_eq!(hand.size_of(expected), 24.0);
+        let line = hand.place_of(expected).expect("Caldra unmatched line");
+        let so_far = hand.area_of("so far");
+        assert!(line.max.x < so_far.min.x);
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
+
+    // 24-letter wide, all-caps, and mixed-case names with 3-digit unmatched amounts.
+    let wide = [
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "BARTHOLOMEW FEATHERSTONE",
+        "Wolframmwintersteinbrook",
+    ];
+    for name in wide {
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+        let mut hand = first_dealt_with(
+            ["Caldra", name, "Lucian"],
+            staged_hand::cards(),
+            Answers::of(all_in, |_| None),
+        );
+        let expected = format!("198 of it {name}\u{2019}s, unmatched");
+        while !hand.says(&expected) {
+            hand.until_due();
+        }
+        let line = hand.place_of(&expected).expect("24-letter unmatched line");
+        let so_far = hand.area_of("so far");
+        assert!(
+            line.max.x < so_far.min.x,
+            "{expected:?} ({line:?}) reaches SO FAR ({so_far:?})"
+        );
+        assert_eq!(hand.unreadable(), Vec::<String>::new());
+    }
 }

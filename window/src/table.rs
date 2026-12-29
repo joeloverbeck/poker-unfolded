@@ -198,8 +198,10 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     let Vec2 { x, y } = place.plate;
     let fill = art::over(art::RAIL, NAVY, 0.94);
     parent.spawn(shape(at(x, y, 460.0, 84.0), 42.0, fill, 3.0, GREY_LILAC));
-    let name = set(48.0, 800, GREY_LILAC).fitted_name(388.0, &member.name);
-    words(parent, x + 36.0, y + 8.0, name, member.name.clone());
+    let large = set(48.0, 800, GREY_LILAC);
+    let name = large.fitted_to(384.0, &member.name).own_line();
+    let top = y + 8.0 + 0.5 * (large.line - name.line);
+    words(parent, x + 36.0, top, name, member.name.clone());
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -537,7 +539,10 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     number(parent, 2242.0, 1220.0 + lower, size, total);
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
-        words(parent, 2060.0, 1404.0, small, unmatched);
+        // Keep a 12 px gap before the SO FAR panel at x = 2420.
+        let fitted = small.fitted_to(348.0, &unmatched).own_line();
+        let top = 1404.0 + 0.5 * (small.line - fitted.line);
+        words(parent, 2060.0, top, fitted, unmatched);
     }
 }
 

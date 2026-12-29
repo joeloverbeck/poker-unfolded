@@ -124,12 +124,18 @@ fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     }
 }
 
-/// Where a text's box and its laid-out lines reach, including lines that spill out of a fixed box.
+/// Where a text's box and its laid-out glyphs reach, including ink that spills out of a fixed box
+/// (without counting trailing spaces on wrapped lines).
 fn text_area(node: &ComputedNode, info: &TextLayoutInfo, place: &UiGlobalTransform) -> Rect {
     let box_area = area(node, place);
     let (transform_scale, angle, _) = place.to_scale_angle_translation();
     let turned = Vec2::from_angle(angle).abs();
-    let drawn = info.size * transform_scale;
+    let ink_x = info
+        .glyphs
+        .iter()
+        .map(|glyph| glyph.position.x + 0.5 * glyph.atlas_info.rect.width())
+        .fold(0.0_f32, f32::max);
+    let drawn = Vec2::new(ink_x, info.size.y) * transform_scale;
     let drawn = Vec2::new(drawn.dot(turned), drawn.dot(turned.yx())) * node.inverse_scale_factor();
     Rect {
         min: box_area.min,
@@ -277,7 +283,13 @@ impl Played {
     /// Every line of words in a part of the window, from its top down, and where each lies.
     fn texts_under(&mut self, part: Entity) -> Vec<(Entity, Rect, String)> {
         let world = self.app.world_mut();
-        let texts = world.query::<(Entity, &Text, &ComputedNode, &UiGlobalTransform)>();
+        let texts = world.query::<(
+            Entity,
+            &Text,
+            &TextLayoutInfo,
+            &ComputedNode,
+            &UiGlobalTransform,
+        )>();
         let parents = world.query::<&ChildOf>();
         let world = &*world;
         let lies_in = |text: Entity| {
@@ -286,7 +298,7 @@ impl Played {
         };
         let lines = texts.iter_manual(world);
         let lines = lines.filter(|(text, ..)| lies_in(*text));
-        let lines = lines.map(|(text, _, node, place)| (text, area(node, place)));
+        let lines = lines.map(|(text, _, info, node, place)| (text, text_area(node, info, place)));
         let (texts, places): (Vec<_>, Vec<_>) = lines.unzip();
         let words = self.read_whole(texts.clone());
         let lines = texts.into_iter().zip(places).zip(words);
@@ -444,6 +456,37 @@ impl Played {
         let (_, ink, parent) = text.expect("the words");
         let fill = world.get::<BackgroundColor>(parent.0).map(|it| it.0);
         (ink.0, fill)
+    }
+
+    /// Each span's text and colour inside the visible full-size text matching `words`.
+    pub fn span_colours_of(&mut self, words: &str) -> Vec<(String, Color)> {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(Entity, &Text, Laid)>();
+        let candidates: Vec<Entity> = texts
+            .iter(world)
+            .filter(|(_, _, (_, place, seen))| seen.get() && is_full_size(place))
+            .map(|(entity, ..)| entity)
+            .collect();
+        let whole = self.read_whole(candidates.clone());
+        let entity = candidates
+            .into_iter()
+            .zip(whole)
+            .find(|(_, text)| text == words)
+            .map(|(entity, _)| entity)
+            .unwrap_or_else(|| panic!("no text {words:?}"));
+        let world = self.app.world_mut();
+        let children: Vec<Entity> = world
+            .get::<Children>(entity)
+            .map(|children| children.iter().collect())
+            .unwrap_or_default();
+        children
+            .into_iter()
+            .filter_map(|child| {
+                let span = world.get::<TextSpan>(child)?;
+                let colour = world.get::<TextColor>(child)?;
+                Some((span.0.clone(), colour.0))
+            })
+            .collect()
     }
 
     /// How wide this text is, wherever it stands, from the smallest on.
@@ -626,6 +669,14 @@ impl Played {
         places.pop().map(|(place, _)| place)
     }
 
+    /// Every place where this whole text lies at full size.
+    pub fn all_places_of(&mut self, words: &str) -> Vec<Rect> {
+        self.places_of(&[words])
+            .into_iter()
+            .map(|(place, _)| place)
+            .collect()
+    }
+
     /// Where the chip lies on the plate beside this name, in the still's pixels.
     pub fn chip_beside(&mut self, name: &str) -> Rect {
         let places = self.places_of(&[name]);
@@ -659,12 +710,17 @@ impl Played {
 
     fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
-        let mut texts = world.query::<(&Text, &TextLayoutInfo, Laid)>();
-        let texts = texts.iter(world).filter(|(text, _, (_, place, seen))| {
-            seen.get() && is_full_size(place) && words.contains(&text.0.as_str())
-        });
-        texts
-            .map(|(text, info, (node, place, _))| (text_area(node, info, place), text.0.clone()))
+        let mut texts = world.query::<(Entity, &Text, &TextLayoutInfo, Laid)>();
+        let (entities, areas): (Vec<_>, Vec<_>) = texts
+            .iter(world)
+            .filter(|(_, _, _, (_, place, seen))| seen.get() && is_full_size(place))
+            .map(|(entity, _, info, (node, place, _))| (entity, text_area(node, info, place)))
+            .unzip();
+        let whole = self.read_whole(entities);
+        areas
+            .into_iter()
+            .zip(whole)
+            .filter(|(_, text)| words.contains(&text.as_str()))
             .collect()
     }
 

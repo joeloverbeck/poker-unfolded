@@ -60,9 +60,17 @@ impl Type {
         }
     }
 
-    /// Sets this type as large as it can be, up to its own size, so that one line of `words` is no
-    /// wider than `width` in the shipped typeface.
-    pub fn fitted_to(self, width: f32, words: &str) -> Self {
+    /// Scales the font size by `factor`, keeping the weight, colour and spacing.
+    pub const fn scaled(self, factor: f32) -> Self {
+        Self {
+            size: self.size * factor,
+            ..self
+        }
+    }
+
+    /// How wide one line of `words` is in the shipped typeface: glyph advances and letter-spacing
+    /// gaps separately.
+    fn measure(self, words: &str) -> (f32, f32) {
         let typeface = FontRef::new(art::TYPEFACE).expect("the built-in typeface");
         let location = typeface
             .axes()
@@ -77,6 +85,19 @@ impl Type {
             glyphs += metrics.advance_width(glyph).unwrap_or(0.0);
         }
         let gaps = self.spacing * count.saturating_sub(1) as f32;
+        (glyphs, gaps)
+    }
+
+    /// How wide one line of `words` is in the shipped typeface.
+    pub fn width_of(self, words: &str) -> f32 {
+        let (glyphs, gaps) = self.measure(words);
+        glyphs + gaps
+    }
+
+    /// Sets this type as large as it can be, up to its own size, so that one line of `words` is no
+    /// wider than `width` in the shipped typeface.
+    pub fn fitted_to(self, width: f32, words: &str) -> Self {
+        let (glyphs, gaps) = self.measure(words);
         if glyphs + gaps <= width || glyphs == 0.0 {
             return self;
         }
@@ -84,6 +105,24 @@ impl Type {
             size: self.size * ((width - gaps).max(0.0) / glyphs),
             ..self
         }
+    }
+
+    /// Largest scale `<= 1.0` at which greedy word-wrapping of `words` fits in at most two lines of
+    /// `width` in the shipped typeface.
+    pub fn two_line_scale(self, width: f32, words: &str) -> f32 {
+        let single = self.width_of(words);
+        if single <= width || single == 0.0 {
+            return 1.0;
+        }
+        let mut widest = single;
+        for (at, _) in words.match_indices(' ') {
+            let first = words[..at].trim_end();
+            let second = words[at + 1..].trim_start();
+            if !first.is_empty() && !second.is_empty() {
+                widest = widest.min(self.width_of(first).max(self.width_of(second)));
+            }
+        }
+        if widest <= width { 1.0 } else { width / widest }
     }
 
     /// Smaller where one line of these words would be wider than `width`. A letter counts for half
@@ -173,6 +212,47 @@ pub fn paragraph<'a>(
         }
     });
     paragraph
+}
+
+/// How wide one line of a `*gold*`-marked paragraph is in the shipped typeface.
+pub fn paragraph_width(set: Type, gold: Type, words: &str) -> f32 {
+    paragraph_width_from(set, gold, words, false)
+}
+
+fn paragraph_width_from(set: Type, gold: Type, words: &str, starts_gold: bool) -> f32 {
+    words
+        .split('*')
+        .enumerate()
+        .map(|(index, part)| {
+            let is_gold = (index % 2 == 1) ^ starts_gold;
+            if is_gold {
+                gold.width_of(part)
+            } else {
+                set.width_of(part)
+            }
+        })
+        .sum()
+}
+
+/// Largest scale `<= 1.0` at which greedy word-wrapping of a `*gold*`-marked paragraph fits in at
+/// most two lines of `width` in the shipped typeface.
+pub fn two_line_paragraph_scale(set: Type, gold: Type, width: f32, words: &str) -> f32 {
+    let single = paragraph_width(set, gold, words);
+    if single <= width || single == 0.0 {
+        return 1.0;
+    }
+    let mut widest = single;
+    for (at, _) in words.match_indices(' ') {
+        let first = words[..at].trim_end();
+        let second = words[at + 1..].trim_start();
+        if !first.is_empty() && !second.is_empty() {
+            let in_gold = first.bytes().filter(|&b| b == b'*').count() % 2 == 1;
+            let w1 = paragraph_width_from(set, gold, first, false);
+            let w2 = paragraph_width_from(set, gold, second, in_gold);
+            widest = widest.min(w1.max(w2));
+        }
+    }
+    if widest <= width { 1.0 } else { width / widest }
 }
 
 /// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
@@ -279,6 +359,10 @@ pub fn large(
         true => vec![glow(28.0, art::CORAL)],
         false => Vec::new(),
     };
+    let inner = match node.width {
+        Val::Px(width) => Some((width - 8.0 - 56.0).max(0.0)),
+        _ => None,
+    };
     let column = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -292,8 +376,38 @@ pub fn large(
         ))
         .insert(press)
         .with_children(|button| {
-            placed(button, set(52.0, 900, look.title).line(62.0), title);
-            placed(button, set(28.0, 700, look.note).line(40.0), note);
+            let full_title = set(52.0, 900, look.title).line(62.0);
+            let title_set = match inner {
+                Some(width) => full_title.fitted_to((width - 4.0).max(0.0), title),
+                None => full_title,
+            };
+            placed(button, title_set, title);
+            let full_note = set(28.0, 700, look.note).line(40.0);
+            match inner {
+                Some(width) => {
+                    let target = (width - 12.0).max(0.0);
+                    let one_line = full_note.fitted_to(target, note);
+                    if one_line.size >= 20.0 {
+                        let fitted = if one_line.size < full_note.size {
+                            one_line.own_line()
+                        } else {
+                            one_line
+                        };
+                        placed(button, fitted, note);
+                    } else {
+                        // Two lines keep very long waiting lists readable inside the button.
+                        let base = set(24.0, 700, look.note);
+                        let scale = base.two_line_scale(target, note);
+                        let two = base.scaled(scale).line(29.0 * scale);
+                        let box_ = Node {
+                            width: percent(100),
+                            ..default()
+                        };
+                        text(button, box_, two, note);
+                    }
+                }
+                None => placed(button, full_note, note),
+            }
         });
 }
 

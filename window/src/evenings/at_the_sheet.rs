@@ -712,3 +712,176 @@ fn a_press_to_take_a_deal_back_can_come_too_late() {
     assert_eq!(hand.words(), words);
     assert_eq!(hand.hand(), 2);
 }
+
+/// Issue #167: the `Deal` / `Hand N is next` button note stays inside its button even when waiting
+/// on three 24-letter mixed-case, all-caps, or widest-glyph names.
+#[test]
+fn deal_button_note_stays_inside_its_button_with_long_names() {
+    use running_evening::LONGEST_NAME;
+
+    let sets = [
+        [
+            "Wolframmwintersteinbrook",
+            "Margaret Mountwarrington",
+            "Bartholomew Featherstone",
+        ],
+        [
+            "WWWWWWWWWWWWWWWWWWWWWWWW",
+            "BARTHOLOMEW FEATHERSTONE",
+            "Wolframmwintersteinbrook",
+        ],
+    ];
+    let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
+    for names in sets {
+        for name in names {
+            assert_eq!(name.chars().count(), LONGEST_NAME);
+        }
+        let mut hand = first_dealt_with(names, deal.clone(), Answers::of(buys_in_slowly, |_| None));
+        hand.play_to_the_end(most);
+        hand.presses(Press::ToTheSheet { after: 1 });
+
+        let before = format!(
+            "starts once {}, {} and {} have decided",
+            names[0], names[1], names[2]
+        );
+        let note = hand
+            .place_of(&before)
+            .unwrap_or_else(|| panic!("missing Deal note {before:?} in {:#?}", hand.words()));
+        let button = hand.area_of("deal");
+        assert!(
+            note.min.x >= button.min.x + 28.0 && note.max.x <= button.max.x - 28.0,
+            "{before:?} ({note:?}) leaves Deal interior ({button:?})"
+        );
+        assert!(
+            note.min.y >= button.min.y + 4.0 && note.max.y <= button.max.y - 4.0,
+            "{before:?} ({note:?}) leaves Deal vertically ({button:?})"
+        );
+
+        hand.presses(Press::Deal { after: 1 });
+        let after = format!(
+            "waits for {}, {} and {}. Press to take it back.",
+            names[0], names[1], names[2]
+        );
+        let note = hand
+            .place_of(&after)
+            .unwrap_or_else(|| panic!("missing take-back note {after:?} in {:#?}", hand.words()));
+        let button = hand.area_of("take back");
+        assert!(
+            note.min.x >= button.min.x + 28.0 && note.max.x <= button.max.x - 28.0,
+            "{after:?} ({note:?}) leaves take-back interior ({button:?})"
+        );
+        assert!(
+            note.min.y >= button.min.y + 4.0 && note.max.y <= button.max.y - 4.0,
+            "{after:?} ({note:?}) leaves take-back vertically ({button:?})"
+        );
+    }
+}
+
+/// Issue #167: on the sheet between hands, member names stay clear of the chips column (for
+/// 3-digit and 4-digit stacks), and `Wake` / `Waking …` buttons stay inside their pills for
+/// Petronella and 24-letter wide/all-caps names.
+#[test]
+fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
+    use poker_unfolded::StagedMember;
+    use running_evening::LONGEST_NAME;
+
+    let seat_b_dozes = |question: &Question| {
+        let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
+        (question.seat == Seat::B && speaks && question.session == 1).then_some(SECOND)
+    };
+
+    // Case 1: Live cast with Petronella at full 48 px in her row, and Wake / Waking pills clear.
+    {
+        let members = Answers::of(slowly, |_| None).who_doze(seat_b_dozes, |_, _| None);
+        let mut hand = first_dealt_with(
+            ["Petronella", "Hedvig", "Caldra"],
+            staged_hand::cards(),
+            members,
+        );
+        hand.plays_up_to_the_sheet(calls);
+        while !hand.says("DOZED OFF") {
+            hand.until_due();
+        }
+        assert!(hand.sizes_of("Petronella").contains(&48.0));
+        let name = hand.place_of("Petronella").expect("Petronella row name");
+        let chips = hand.place_of("206").expect("Petronella chips");
+        assert!(name.max.x < chips.min.x, "{name:?} meets {chips:?}");
+        let wake_box = hand.area_of("wake");
+        let wake_text = hand.place_of("Wake Petronella").expect("Wake Petronella");
+        assert!(
+            wake_text.min.x >= wake_box.min.x + 3.0 && wake_text.max.x <= wake_box.max.x - 3.0,
+            "{wake_text:?} leaves {wake_box:?}"
+        );
+        assert_eq!(hand.unreadable(), NOTHING_WRONG);
+        hand.clicks(Press::Wake(Seat::B), 1);
+        let waking_box = hand.area_of("waking");
+        let waking_text = hand
+            .place_of("Waking Petronella\u{2026}")
+            .expect("Waking Petronella");
+        assert!(
+            waking_text.min.x >= waking_box.min.x + 3.0
+                && waking_text.max.x <= waking_box.max.x - 3.0,
+            "{waking_text:?} leaves {waking_box:?}"
+        );
+        assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    }
+
+    // Case 2: 24-letter wide, all-caps, and mixed-case names with 4-digit stack (1006) + Wake/Waking.
+    let wide = [
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "BARTHOLOMEW FEATHERSTONE",
+        "Wolframmwintersteinbrook",
+    ];
+    for name in wide {
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+    }
+    let member = |name: &str, stack| StagedMember {
+        name: name.to_owned(),
+        stack,
+    };
+    let mut table = staged_hand::table();
+    table.button = Seat::D;
+    table.members.insert(Seat::A, member("You", 1000));
+    table.members.insert(Seat::B, member(wide[0], 1000));
+    table.members.insert(Seat::C, member(wide[1], 1000));
+    table.members.insert(Seat::D, member(wide[2], 1000));
+    let members = Answers::of(slowly, |_| None).who_doze(seat_b_dozes, |_, _| None);
+    let mut hand = at_the_table(table, staged_hand::cards(), members);
+    hand.plays_up_to_the_sheet(calls);
+    while !hand.says("DOZED OFF") {
+        hand.until_due();
+    }
+    // B wins 8 (stack 1006); C and D have 998. Every row name stays strictly left of its chips.
+    let chips_b = hand.place_of("1006").expect("B's 4-digit stack");
+    let name_b = hand.place_of(wide[0]).expect("B's row name");
+    assert!(
+        name_b.max.x < chips_b.min.x,
+        "{} ({name_b:?}) runs into 4-digit stack ({chips_b:?})",
+        wide[0]
+    );
+    for name in [wide[1], wide[2]] {
+        let label = hand.place_of(name).expect("rival row name");
+        assert!(
+            label.max.x < chips_b.min.x,
+            "{name} ({label:?}) runs into chips column ({chips_b:?})"
+        );
+    }
+    let wake_label = format!("Wake {}", wide[0]);
+    let wake_box = hand.area_of("wake");
+    let wake_text = hand.place_of(&wake_label).expect("Wake wide name");
+    assert!(
+        wake_text.min.x >= wake_box.min.x + 3.0 && wake_text.max.x <= wake_box.max.x - 3.0,
+        "{wake_label:?} ({wake_text:?}) leaves {wake_box:?}"
+    );
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+
+    hand.clicks(Press::Wake(Seat::B), 1);
+    let waking_label = format!("Waking {}\u{2026}", wide[0]);
+    let waking_box = hand.area_of("waking");
+    let waking_text = hand.place_of(&waking_label).expect("Waking wide name");
+    assert!(
+        waking_text.min.x >= waking_box.min.x + 3.0 && waking_text.max.x <= waking_box.max.x - 3.0,
+        "{waking_label:?} ({waking_text:?}) leaves {waking_box:?}"
+    );
+    assert_eq!(hand.unreadable(), NOTHING_WRONG);
+}
