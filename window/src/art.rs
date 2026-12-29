@@ -75,7 +75,7 @@ pub fn suit_colour(suit: Suit) -> Color {
 
 /// The family name that the shipped typeface carries.
 pub const FACE: &str = "Nunito";
-const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
+pub(crate) const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
 
 #[derive(Resource)]
 #[cfg_attr(test, derive(Default))]

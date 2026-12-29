@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
-use bevy::text::EditableText;
+use bevy::text::{EditableText, TextLayoutInfo};
 use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
@@ -124,6 +124,19 @@ fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     }
 }
 
+/// Where a text's box and its laid-out lines reach, including lines that spill out of a fixed box.
+fn text_area(node: &ComputedNode, info: &TextLayoutInfo, place: &UiGlobalTransform) -> Rect {
+    let box_area = area(node, place);
+    let (transform_scale, angle, _) = place.to_scale_angle_translation();
+    let turned = Vec2::from_angle(angle).abs();
+    let drawn = info.size * transform_scale;
+    let drawn = Vec2::new(drawn.dot(turned), drawn.dot(turned.yx())) * node.inverse_scale_factor();
+    Rect {
+        min: box_area.min,
+        max: box_area.max.max(box_area.min + drawn),
+    }
+}
+
 impl Played {
     /// Every line of words on show that does not scroll, and every box that words are written in,
     /// with the backs of the cards, which have none. What the small picture of the table says is
@@ -132,7 +145,14 @@ impl Played {
         let world = self.app.world_mut();
         let back = world.resource::<Art>().card_back.clone();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
-        let mut texts = world.query::<(&Text, &TextFont, Laid, &ChildOf, &ComputedStackIndex)>();
+        let mut texts = world.query::<(
+            &Text,
+            &TextFont,
+            &TextLayoutInfo,
+            Laid,
+            &ChildOf,
+            &ComputedStackIndex,
+        )>();
         let mut boxes = world.query::<(Laid, &BackgroundColor, &ComputedStackIndex)>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
@@ -155,7 +175,7 @@ impl Played {
             !is_full_size(place) || covered_up_to.is_some_and(|cover| order.0 < cover)
         };
         let mut lines = Vec::new();
-        for (text, font, laid, parent, order) in texts.iter(world) {
+        for (text, font, info, laid, parent, order) in texts.iter(world) {
             let (node, place, seen) = laid;
             if left_out(place, order) {
                 continue;
@@ -166,7 +186,7 @@ impl Played {
             let inside = boxes.get(world, parent.0).ok();
             let inside = inside.filter(|(_, colour, _)| colour.0.alpha() > 0.5);
             // The letters leave some of a line's height empty, above and below.
-            let mut letters = area(laid);
+            let mut letters = text_area(node, info, place);
             let empty = match font.font_size {
                 FontSize::Px(size) => 0.18 * size,
                 _ => 0.0,
@@ -397,13 +417,23 @@ impl Played {
 
     /// The size of the type in which a text ends with these words.
     pub fn size_of(&mut self, words: &str) -> f32 {
+        *self.sizes_of(words).first().expect("the words")
+    }
+
+    /// The sizes of the type in which every text ending with these words is set, smallest first.
+    pub fn sizes_of(&mut self, words: &str) -> Vec<f32> {
         let world = self.app.world_mut();
         let mut texts = world.query::<(&Text, &TextFont)>();
-        let text = texts.iter(world).find(|(text, _)| text.0.ends_with(words));
-        match text.expect("the words").1.font_size {
-            FontSize::Px(size) => size,
-            other => panic!("no size in pixels: {other:?}"),
-        }
+        let mut sizes: Vec<f32> = texts
+            .iter(world)
+            .filter(|(text, _)| text.0.ends_with(words))
+            .map(|(_, font)| match font.font_size {
+                FontSize::Px(size) => size,
+                other => panic!("no size in pixels: {other:?}"),
+            })
+            .collect();
+        sizes.sort_by(f32::total_cmp);
+        sizes
     }
 
     /// The colour of this whole text, and of the box that it stands in.
@@ -596,6 +626,30 @@ impl Played {
         places.pop().map(|(place, _)| place)
     }
 
+    /// Where the chip lies on the plate beside this name, in the still's pixels.
+    pub fn chip_beside(&mut self, name: &str) -> Rect {
+        let places = self.places_of(&[name]);
+        assert_eq!(places.len(), 1, "expected one {name:?} on show: {places:?}");
+        let label = places[0].0;
+        let world = self.app.world_mut();
+        let chip = world.resource::<Art>().chips.cream.clone();
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let mut found = images
+            .iter(world)
+            .filter(|(image, (_, place, seen))| {
+                image.image == chip && seen.get() && is_full_size(place)
+            })
+            .map(|(_, (node, place, _))| area(node, place))
+            .filter(|chip| {
+                (chip.center().y - label.center().y).abs() < 42.0
+                    && chip.min.x > label.min.x
+                    && chip.min.x - label.min.x < 460.0
+            });
+        let chip = found.next().expect("a chip beside the name");
+        assert!(found.next().is_none(), "more than one chip beside {name}");
+        chip
+    }
+
     /// Those of these texts that are on show, as often as they are, from the left to the right.
     pub fn left_to_right(&mut self, words: &[&str]) -> Vec<String> {
         let mut places = self.places_of(words);
@@ -605,12 +659,12 @@ impl Played {
 
     fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
-        let mut texts = world.query::<(&Text, Laid)>();
-        let texts = texts
-            .iter(world)
-            .filter(|(text, (_, _, seen))| seen.get() && words.contains(&text.0.as_str()));
+        let mut texts = world.query::<(&Text, &TextLayoutInfo, Laid)>();
+        let texts = texts.iter(world).filter(|(text, _, (_, place, seen))| {
+            seen.get() && is_full_size(place) && words.contains(&text.0.as_str())
+        });
         texts
-            .map(|(text, (node, place, _))| (area(node, place), text.0.clone()))
+            .map(|(text, info, (node, place, _))| (text_area(node, info, place), text.0.clone()))
             .collect()
     }
 
