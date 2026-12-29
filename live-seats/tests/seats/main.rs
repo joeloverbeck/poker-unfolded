@@ -7,4 +7,5 @@ mod secrets;
 mod stand_ins;
 mod support;
 mod trouble;
+mod wanted;
 mod words;

@@ -14,6 +14,8 @@
 //! Poker's own program does it.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,7 +34,8 @@ use running_evening::{
 };
 use serde_json::json;
 use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stuck, Table};
-use unfolded_client_launch::{Launcher, Machine};
+use unfolded_client_launch::{Launcher, Machine, admission_path, started};
+use unfolded_client_terminals::{Terminals, Window};
 
 /// Where the club's data is, from the owner's home.
 const DATA: &str = ".local/share/poker-unfolded";
@@ -42,6 +45,10 @@ const SAID: &str = "Good evening, Lucian.";
 
 /// The two members whom this client plays here. The first can say something, and the second decides.
 const PLAYED: [(Seat, &str); 2] = [(Seat::B, "Lucian"), (Seat::C, "Hedvig")];
+
+/// A third member whose place is taken back before their client launches, to check that an unwanted
+/// start sends the fake model no request.
+const TAKEN_BACK: (Seat, &str) = (Seat::D, "Casimir");
 
 /// The cards of the diagnostic deal in `docs/rules/worked-answers.md`.
 const DEALT: [(Seat, [&str; 2]); 4] = [
@@ -136,6 +143,11 @@ struct Tonight {
     running: Option<JoinHandle<()>>,
     /// Whether the second session has been brought back.
     returned: bool,
+    /// The stand-in owner's environment for launching an unwanted start against the same fake
+    /// model.
+    env: Vec<(String, String)>,
+    /// Whether an unwanted continued start has been checked while `second-again` is open.
+    checked_continued: bool,
 }
 
 impl Tonight {
@@ -151,8 +163,12 @@ impl Tonight {
             brief: format!("{name} plays patiently, and likes to talk about the weather."),
             faces: Expression::EVERYBODYS.to_vec(),
         };
-        let members = PLAYED.map(|(seat, name)| (seat, member(name)));
-        let seats = LiveSeats::new(rooms, members.into(), Arc::new(handed.clone()));
+        let mut members: BTreeMap<Seat, Member> =
+            PLAYED.map(|(seat, name)| (seat, member(name))).into();
+        if part == Part::Sitting {
+            members.insert(TAKEN_BACK.0, member(TAKEN_BACK.1));
+        }
+        let seats = LiveSeats::new(rooms, members, Arc::new(handed.clone()));
         let heard = Heard {
             seats,
             news: Vec::new(),
@@ -181,25 +197,126 @@ impl Tonight {
             closing,
             running: Some(running),
             returned: false,
+            env: owner.env(),
+            checked_continued: false,
         };
         for (seat, name) in PLAYED {
-            tonight.heard().seats.call(seat, Duration::ZERO);
-            tonight.hears(seat, "is here", |news| *news == News::Here)?;
-            let asks = match seat {
-                Seat::C => {
-                    let decision = hand().view(seat).and_then(|view| view.decision);
-                    Asks::Decide(decision.expect("Hedvig decides first").moment)
-                }
-                _ => Asks::Speak,
-            };
-            let number = seat as u32;
-            tonight.asks(&question(number, seat, asks));
-            let window = format!("{}-1", name.to_lowercase());
-            tonight.waits(&format!("no session for {name}"), || {
-                tonight.handed.0.lock().unwrap().contains_key(&window)
-            })?;
+            tonight.prepare_seat(seat, name)?;
+        }
+        if part == Part::Sitting {
+            tonight.prepare_seat(TAKEN_BACK.0, TAKEN_BACK.1)?;
+            tonight.heard().seats.goes_home(TAKEN_BACK.0);
         }
         Ok(tonight)
+    }
+
+    fn prepare_seat(&self, seat: Seat, name: &str) -> Result<(), Stuck> {
+        self.heard().seats.call(seat, Duration::ZERO);
+        self.hears(seat, "is here", |news| *news == News::Here)?;
+        let asks = match seat {
+            Seat::C => {
+                let decision = hand().view(seat).and_then(|view| view.decision);
+                Asks::Decide(decision.expect("Hedvig decides first").moment)
+            }
+            _ => Asks::Speak,
+        };
+        let number = seat as u32;
+        self.asks(&question(number, seat, asks));
+        let window = format!("{}-1", name.to_lowercase());
+        self.waits(&format!("no session for {name}"), || {
+            self.handed.0.lock().unwrap().contains_key(&window)
+        })
+    }
+
+    /// Runs `live_seats::launch` inside the check's own environment and fake-model setup for a
+    /// session whose place was already taken back, and checks that it prepares the session, exits
+    /// without recording a started client, and leaves no owner news. Because this runs while an
+    /// active seat of `Part::Sitting` is open, any client launch or request to the fake model also
+    /// fails `unfolded-client-check`'s own client-count and turn-count checks without touching any
+    /// private files of the check harness.
+    fn check_unwanted(
+        &self,
+        tag: &str,
+        seat: Seat,
+        window: &str,
+        start: Start,
+    ) -> Result<(), Stuck> {
+        let launch = self
+            .handed
+            .0
+            .lock()
+            .unwrap()
+            .get(window)
+            .cloned()
+            .ok_or_else(|| format!("{tag}: no launch for {window}"))?;
+        let started_before = started(&launch.folder)
+            .map_err(|why| format!("{tag}: cannot read started record: {why:?}"))?;
+        let _ = fs::remove_file(admission_path(&launch.folder));
+
+        let program = std::env::current_exe().expect("this program");
+        let mut command: Vec<OsString> = vec!["env".into(), "-i".into()];
+        for (key, value) in &self.env {
+            command.push(format!("{key}={value}").into());
+        }
+        command.extend(launch.command(&program, start));
+
+        let terminals = Terminals::of(&launch.terminals);
+        struct EndTerminals(Terminals);
+        impl Drop for EndTerminals {
+            fn drop(&mut self) {
+                self.0.end();
+            }
+        }
+        let _end = EndTerminals(terminals.clone());
+        let _arriving = terminals
+            .open(&Window {
+                seat: &launch.window,
+                client: launch.client(),
+                start,
+                folder: &launch.folder,
+                launcher: &command,
+                marker: MARKER,
+            })
+            .map_err(|error| format!("{tag}: no window: {error}"))?;
+
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while terminals.is_open(&launch.window) {
+            if Instant::now() >= deadline {
+                let _ = terminals.close(std::slice::from_ref(&launch.window));
+                return Err(format!("{tag}: unwanted start did not exit in time"));
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+
+        if !admission_path(&launch.folder).exists() {
+            return Err(format!(
+                "{tag}: launcher did not prepare the session before asking wanted"
+            ));
+        }
+        let started_after = started(&launch.folder)
+            .map_err(|why| format!("{tag}: cannot read started record after: {why:?}"))?;
+        if started_after != started_before {
+            return Err(format!(
+                "{tag}: unwanted launch changed the seat's started record"
+            ));
+        }
+        if self.heard().news.iter().any(|(of, _)| *of == seat) {
+            return Err(format!("{tag}: unwanted start produced news for the owner"));
+        }
+        Ok(())
+    }
+
+    /// Runs the unwanted continued-start check once, while `second-again` is open so any stray
+    /// client launch or fake-model request is caught by `unfolded-client-check`.
+    fn check_unwanted_continued(&mut self, seat: Seat) -> Option<String> {
+        if self.part != Part::Sitting || !self.returned || seat != Seat::C || self.checked_continued
+        {
+            return None;
+        }
+        self.checked_continued = true;
+        self.heard().seats.goes_home(Seat::B);
+        self.check_unwanted("unwanted-continued", Seat::B, "lucian-1", Start::Continued)
+            .err()
     }
 
     fn heard(&self) -> MutexGuard<'_, Heard> {
@@ -283,6 +400,7 @@ impl Table for Tonight {
     /// The first member's answer has been taken, and then the owner says something.
     fn release(&mut self) -> Result<String, Stuck> {
         self.waits("no answer from Lucian", || !self.heard().answers.is_empty())?;
+        self.check_unwanted("unwanted-fresh", TAKEN_BACK.0, "casimir-1", Start::Fresh)?;
         let mut next = question(11, Seat::B, Asks::Speak);
         next.said.push(Said {
             number: 1,
@@ -311,7 +429,11 @@ impl Table for Tonight {
     fn judge(&mut self, seat: usize, moment: Moment) -> Vec<String> {
         let (seat, name) = self.played()[seat];
         let right = match moment {
-            Moment::Looked(told) => return self.judge_what_was_told(seat, told),
+            Moment::Looked(told) => {
+                let mut problems = self.judge_what_was_told(seat, told);
+                problems.extend(self.check_unwanted_continued(seat));
+                return problems;
+            }
             // The decision is still open, and nobody has answered in their place.
             Moment::Stopped(_) => {
                 let heard = self.heard();
