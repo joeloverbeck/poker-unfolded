@@ -153,6 +153,9 @@ fn each_is_told_of_the_two_others_from_their_own_side() {
                 assert_eq!(told.matches(happened).count(), 1, "{name}, {}", matter.name);
                 assert_eq!(told.matches(theirs).count(), 1, "{name}, {}", matter.name);
                 assert!(!told.contains(others_own), "{name}, {}", matter.name);
+                let settled = past(name, of).expect("a past").settled();
+                let once = settled.is_none_or(|it| told.matches(it).count() == 1);
+                assert!(once, "{name}: what is settled with {of}");
             }
             for matter in draw.iter().filter(|it| !it.between.contains(&name)) {
                 assert!(!told.contains(matter.happened()), "{name}, {}", matter.name);
@@ -212,7 +215,7 @@ fn a_sample_comes_only_with_its_matter_and_its_company() {
 
 /// The samples for the situations cover all 14 but for the "known gap until the ticket for the pasts:
 /// on an evening when the bill rests, Lucian or Casimir can lack a sample for one of the 14
-/// situations."
+/// situations." For Casimir it is three, because three of his samples retell the bill.
 #[test]
 fn every_situation_has_a_sample_unless_the_bill_rests() {
     for draw in every_draw() {

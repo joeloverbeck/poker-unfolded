@@ -39,9 +39,9 @@ pub struct Member {
     pub faces: Vec<Expression>,
 }
 
-/// What the member of this name is told of the others of these names, who sit down with them. It is
-/// asked for with the first question that a session gets, so never before the owner has sat down.
-pub type Company = Arc<dyn Fn(&str, &[&str]) -> String + Send + Sync>;
+/// What the member at this seat is told of the members at these other seats. It is asked for with the
+/// first question that a session gets, so never before the owner has sat down.
+pub type Company = Arc<dyn Fn(Seat, &[Seat]) -> String + Send + Sync>;
 
 /// The members of an evening, played by the official clients.
 pub struct LiveSeats {
@@ -190,16 +190,15 @@ impl LiveSeats {
     }
 
     /// What the member is told who gets this question of the others whose introductions come with it.
-    /// The owner is nobody of whom a member's brief tells, whatever name they have.
+    /// The owner is nobody of whom a member's brief tells.
     fn company(&self, question: &Question) -> Option<String> {
-        let name = |seat: &Seat| Some(self.members.get(seat)?.member.name.as_str());
-        let others = question.introductions.keys();
-        let others = others.filter(|seat| **seat != question.seat);
-        let others: Vec<&str> = others.filter_map(name).collect();
+        let others = question.introductions.keys().copied();
+        let others = others.filter(|it| *it != question.seat && self.members.contains_key(it));
+        let others: Vec<Seat> = others.collect();
         if others.is_empty() {
             return None;
         }
-        let words = (self.company)(name(&question.seat)?, &others);
+        let words = (self.company)(question.seat, &others);
         (!words.trim().is_empty()).then_some(words)
     }
 

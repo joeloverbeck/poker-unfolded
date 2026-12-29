@@ -1,7 +1,8 @@
 //! What two members have been through together. A past belongs to a pair and is written once for
 //! both, in `pasts/`, so that the two can never be told different things of what happened.
 //!
-//! A file there has a part for each open matter: its name as a heading, what happened and both know,
+//! A file there can begin with what is long settled between the two, which both are always told. Then
+//! it has a part for each open matter: its name as a heading, what happened and both know,
 //! and then for each of the two, after `**To ` and their name, what it is to them. Only that one is
 //! told of it.
 
@@ -47,12 +48,22 @@ static PASTS: [Past; 3] = [
 
 /// The past of these two, whichever of them is named first.
 pub fn past(one: &str, other: &str) -> Option<&'static Past> {
-    PASTS
-        .iter()
-        .find(|it| one != other && it.between.contains(&one) && it.between.contains(&other))
+    PASTS.iter().find(|it| are_these(it.between, one, other))
+}
+
+/// Whether the pair are these two, whichever of them is named first.
+fn are_these(pair: [&str; 2], one: &str, other: &str) -> bool {
+    one != other && pair.contains(&one) && pair.contains(&other)
 }
 
 impl Past {
+    /// What is long settled between the two, if there is such a thing. Both know it.
+    pub fn settled(&self) -> Option<&'static str> {
+        let (before, _) = self.file.split_once("\n## ").expect("a matter");
+        let (_, settled) = before.split_once('\n')?;
+        Some(settled.trim()).filter(|it| !it.is_empty())
+    }
+
     /// The open matters of the two, in the order in which they are written.
     pub fn matters(&self) -> Vec<Matter> {
         let parts = self.file.split("\n## ").skip(1);
@@ -75,7 +86,7 @@ impl Past {
 
 impl Matter {
     pub fn is_between(&self, one: &str, other: &str) -> bool {
-        one != other && self.between.contains(&one) && self.between.contains(&other)
+        are_these(self.between, one, other)
     }
 
     /// What happened, which both know.

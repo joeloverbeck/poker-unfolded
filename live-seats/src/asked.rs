@@ -1,8 +1,10 @@
 //! What a member's session reads: the seat brief that opens it, each question, and why an answer did
 //! not count.
 //!
-//! Everything here is made from a [`Question`], which holds only what its member may know, and from
-//! the member's own brief. So whatever a member may not know is left out before a word is written.
+//! Everything here is made from a [`Question`], which holds only what its member may know, from the
+//! member's own brief, and from what the member is told of whoever sits there tonight
+//! ([`Company`](crate::Company)). Whoever brings the members answers for the last two. So whatever a
+//! member may not know is left out before a word is written.
 //! None of these words is out of Help: they give the facts and the choices, and no advice.
 
 use std::collections::BTreeMap;
@@ -49,8 +51,8 @@ pub fn seat_brief(name: &str, brief: &str) -> String {
          - What you know of the other members who are here tonight comes with your first question. It \
          is the rest of your brief, and counts as much as what stands below.\n\n\
          # What you never do at this table\n\n\
-         - You never describe the face, breathing or mood of anybody else, and never say what they \
-         think or feel. You know only what they wrote in their introduction, what they say, what they \
+         - You never describe what anybody else looks like now, their face, breathing or mood, and \
+         never say what they think or feel. You know only what they wrote in their introduction, what they say, what they \
          do, and what you are told of them.\n\
          - You never speak or act for anybody else, and never decide for anybody else what they do.\n\
          - You coach nobody. You give no advice on a hand, and do not say how one should have been \

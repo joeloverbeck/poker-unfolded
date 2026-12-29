@@ -1,5 +1,7 @@
 # Lucian and Hedvig
 
+Lucian once fell down the club's stairs, and Hedvig splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks, and two customers said that the letters had improved. Later she paid him for a letter with a jar of hand ointment, and he swears by it.
+
 ## The griffon
 
 Lucian once wrote to the licensing office for Hedvig, and a griffon got another year. He had never seen the griffon. His letter said that it was lonely, and nobody had told him so.

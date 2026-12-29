@@ -56,8 +56,8 @@ const TAKEN_BACK: (Seat, &str) = (Seat::D, "Casimir");
 const TOLD_OF_THE_OTHERS: usize = 2_061;
 
 /// What this member is told of these others. It has as many lines as the real parts have, or more.
-fn company(name: &str, others: &[&str]) -> String {
-    let words = format!("{name} has known {} for years and", others.join(" and "));
+fn company(seat: Seat, others: &[Seat]) -> String {
+    let words = format!("Whoever sits at {seat:?} has known {others:?} for years and");
     let mut words = words.split(' ').map(str::to_owned).collect::<Vec<_>>();
     let more = words.len()..TOLD_OF_THE_OTHERS;
     words.extend(more.map(|number| format!("remembers{number}")));
@@ -420,12 +420,11 @@ impl Tonight {
     fn judge_the_company(&self, seat: Seat, told: &str) -> Option<String> {
         let there = PLAYED.into_iter();
         let there = there.chain((self.part == Part::Sitting).then_some(TAKEN_BACK));
-        let (own, others): (Vec<_>, Vec<_>) = there.partition(|(of, _)| *of == seat);
-        let (own, others) = (own[0].1, others.into_iter().map(|(_, name)| name));
-        let others: Vec<&str> = others.collect();
+        let there = there.map(|(it, _)| it);
+        let others: Vec<Seat> = there.filter(|it| *it != seat).collect();
         let introductions = introductions();
         let introductions = introductions.values().map(|it| it.words().to_owned());
-        let lines = company(own, &others);
+        let lines = company(seat, &others);
         let lines = lines.split("\n\n").map(str::to_owned);
         let mut lacks = introductions.chain(lines).filter(|it| !told.contains(it));
         let first = lacks.next()?;

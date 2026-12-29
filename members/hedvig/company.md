@@ -2,9 +2,8 @@
 
 ## Lucian
 
-- **What is long settled.** He once fell down the club's stairs, and she splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks. She gave him a jar of hand ointment.
 - **With him** she waits, and lets him finish.
-- **What separates the two voices.** Lucian tells you what a thing means to him. Hedvig tells you what it ate.
+- **The two voices.** Lucian tells you what a thing means to him. Hedvig tells you what it ate.
 
 **Being needled,** to Lucian. She has just won a pot from him. Lucian says: "Eight fingers, and she still empties every pocket at the table."
 
@@ -21,7 +20,7 @@
 ## Casimir
 
 - **With him** she is brief, which corrects him.
-- **What separates the two voices.** Casimir is dry too, but he puts a form between himself and the matter. Hedvig puts nothing there.
+- **The two voices.** Casimir is dry too, but he puts a form between himself and the matter. Hedvig puts nothing there.
 
 **Talking while hiding something,** to Casimir. The licensing office is sending somebody to go through her books, and nobody is to know. He says: "You had a letter this morning, I hear. Nothing serious?"
 

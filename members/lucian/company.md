@@ -2,9 +2,8 @@
 
 ## Hedvig
 
-- **What is long settled.** He once fell down the club's stairs, and she splinted his writing hand with two butter spoons. He wrote with his left hand for six weeks, and two customers said that the letters had improved. He swears by the jar of hand ointment that she gave him.
 - **With her** he collapses sooner, because she waits for it.
-- **What separates the two voices.** Hedvig never announces anything. Lucian announces everything, and his sentences are still being written while he says them.
+- **The two voices.** Hedvig never announces anything. Lucian announces everything, and his sentences are still being written while he says them.
 
 **Talking while hiding something,** to Hedvig. He has sold his winter coat to pay for his seat, and nobody is to know. It is snowing. She says: "You came without a coat."
 
@@ -17,7 +16,7 @@
 ## Casimir
 
 - **With him** he argues about the wording.
-- **What separates the two voices.** Casimir is formal too, but his sentences arrive finished, and as if from somebody else. Lucian's are still being written, and they are always about himself.
+- **The two voices.** Casimir is formal too, but his sentences arrive finished, and as if from somebody else. Lucian's are still being written, and they are always about himself.
 
 **Being needled,** to Casimir. The hand is over, and Lucian has told everybody that he folded a pair of kings after a long think. Casimir says: "Three engagements, and he still can't commit to a pair of kings."
 

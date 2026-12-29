@@ -8,6 +8,7 @@ mod matters;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -112,19 +113,19 @@ fn opens(folder: Folder, called: String) -> ExitCode {
         Ok(program) => program,
         Err(why) => return refuses(&why),
     };
-    let matters = match Seed::fresh() {
-        Ok(seed) => seed,
+    let chance = match Seed::fresh() {
+        Ok(seed) => seed.number(),
         Err(why) => return refuses(&why.to_string()),
     };
     let clients = Official::new(folder.path(), program, called);
-    match run_evening(tonight(folder, Arc::new(clients), matters)) {
+    match run_evening(tonight(folder, Arc::new(clients), chance)) {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
 }
 
-/// An evening whose members are played by these clients. The seed draws what stands open between them.
-fn tonight(folder: Folder, clients: Arc<dyn Clients>, matters: Seed) -> Tonight {
+/// An evening whose members are played by these clients. `chance` draws what stands open between them.
+fn tonight(folder: Folder, clients: Arc<dyn Clients>, chance: u64) -> Tonight {
     let rooms = Rooms {
         data: folder.path().to_owned(),
         evening: evening_record::now()
@@ -139,8 +140,9 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, matters: Seed) -> Tonight 
         played_by: played_by(client).to_owned(),
         portraits: Some(portraits(it)),
     });
-    let matters = Arc::new(Matters::new(folder.clone(), matters));
-    let company = company(Arc::clone(&matters));
+    let matters = Arc::new(Matters::new(folder.clone(), chance));
+    let there = seated.map(|((seat, _), it)| (seat, it));
+    let company = company(there.into(), Arc::clone(&matters));
     Tonight {
         members: expected,
         seats: Box::new(LiveSeats::new(rooms, members.into(), company, clients)),
@@ -152,23 +154,17 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, matters: Seed) -> Tonight 
         leaves: LEAVES.to_owned(),
         folder: Some(folder),
         practice: Arc::new(StagedHand::start),
-        sits_down: Box::new(move || {
-            matters.tonight();
-        }),
+        sits_down: Box::new(move || matters.draw()),
     }
 }
 
-/// What each member is told of whoever sits there with them.
-fn company(matters: Arc<Matters>) -> Company {
-    let called = |name: &str| {
-        let mut members = AT_THE_FIRST_TABLE.iter();
-        members
-            .find(|it| it.name == name)
-            .expect("a member of tonight")
-    };
-    Arc::new(move |name, others| {
-        let others: Vec<&Character> = others.iter().map(|it| called(it)).collect();
-        called(name).company(&others, matters.tonight())
+/// What each of these members is told of whoever sits there with them.
+fn company(there: BTreeMap<Seat, &'static Character>, matters: Arc<Matters>) -> Company {
+    Arc::new(move |seat, others| {
+        let others = others.iter().filter_map(|it| there.get(it).copied());
+        let others: Vec<&Character> = others.collect();
+        let member = there.get(&seat);
+        member.map_or_else(String::new, |it| it.company(&others, matters.tonight()))
     })
 }
 

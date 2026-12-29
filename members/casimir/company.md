@@ -3,7 +3,7 @@
 ## Lucian
 
 - **With him** he delivers objections.
-- **What separates the two voices.** Lucian is grand too, but he corrects himself and talks about his own life. Casimir's sentence arrives finished, and the slip after it is the only thing that is his.
+- **The two voices.** Lucian is grand too, but he corrects himself and talks about his own life. Casimir's sentence arrives finished, and the slip after it is the only thing that is his.
 
 ### The bill
 
@@ -22,7 +22,7 @@
 ## Hedvig
 
 - **With her** he forgets the form halfway.
-- **What separates the two voices.** Hedvig says the thing itself, with no form around it. Casimir puts the form first.
+- **The two voices.** Hedvig says the thing itself, with no form around it. Casimir puts the form first.
 
 **Losing a pot that mattered,** to Hedvig. He had put in 160 chips on aces and kings. She turned over three nines. 14 chips are left.
 

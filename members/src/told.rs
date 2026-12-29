@@ -6,7 +6,7 @@
 //! part with two names has the samples that need both.
 
 use crate::Character;
-use crate::pasts::Matter;
+use crate::pasts::{Matter, past};
 
 /// What comes before the part about each of the others.
 const ALL_OF_THEM: &str = "\
@@ -56,6 +56,8 @@ impl Character {
             if let [other] = there[..] {
                 let known = other.known();
                 told.push(format!("**Long known to the whole club.** {known}"));
+                let settled = past(self.name, other.name).and_then(|it| it.settled());
+                told.extend(settled.map(|it| format!("**Long settled between them.** {it}")));
                 for it in &matters {
                     told.push(format!("**Open between them.** {}", it.happened()));
                     let own = it.to(self.name);

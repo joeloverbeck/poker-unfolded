@@ -86,7 +86,7 @@ fn the_clubs_rules_say_once_what_a_member_never_does() {
         .split_once("# Your brief")
         .expect("the rules stand before the brief");
     for never in [
-        "describe the face, breathing or mood",
+        "describe what anybody else looks like now, their face, breathing or mood",
         "say what they think or feel",
         "what they wrote in their introduction, what they say, what they do",
         "speak or act for",

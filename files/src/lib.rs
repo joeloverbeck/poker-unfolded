@@ -163,18 +163,18 @@ impl Folder {
         self.replace(&self.introduction_file(), &text)
     }
 
-    pub fn last_evening_file(&self) -> PathBuf {
+    pub fn last_evening_note_file(&self) -> PathBuf {
         self.0.join("last-evening.txt")
     }
 
     /// The note on the owner's last evening, or nothing if there is none.
-    pub fn last_evening(&self) -> Result<Option<String>, Trouble> {
-        read(&self.last_evening_file())
+    pub fn last_evening_note(&self) -> Result<Option<String>, Trouble> {
+        read(&self.last_evening_note_file())
     }
 
     /// Keeps this note in place of the one before.
-    pub fn keep_last_evening(&self, note: &str) -> Result<(), Trouble> {
-        self.replace(&self.last_evening_file(), note)
+    pub fn keep_last_evening_note(&self, note: &str) -> Result<(), Trouble> {
+        self.replace(&self.last_evening_note_file(), note)
     }
 
     fn replace(&self, file: &Path, text: &str) -> Result<(), Trouble> {

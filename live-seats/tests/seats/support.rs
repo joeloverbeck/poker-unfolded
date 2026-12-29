@@ -70,8 +70,14 @@ fn an_evening(plays: Plays, evening: &str, data: Arc<tempfile::TempDir>) -> Tabl
     ];
     let (rings, rung) = mpsc::channel();
     let clients = StandIns::new(plays, rings.clone());
-    let company =
-        |name: &str, others: &[&str]| format!("{name} knows of {}.", others.join(" and "));
+    let names = members
+        .each_ref()
+        .map(|(seat, it)| (*seat, it.name.clone()));
+    let names = BTreeMap::from(names);
+    let company = move |seat: Seat, others: &[Seat]| {
+        let others: Vec<&str> = others.iter().map(|it| names[it].as_str()).collect();
+        format!("{} knows of {}.", names[&seat], others.join(" and "))
+    };
     let clients_of_theirs = Arc::new(clients.clone());
     let mut seats = LiveSeats::new(rooms, members.into(), Arc::new(company), clients_of_theirs);
     let rings = Mutex::new(rings);
