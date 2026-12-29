@@ -547,30 +547,31 @@ fn one_of_them(
         });
 }
 
-/// A name as it stands under a face. One that is too long for a line has two smaller ones, divided
-/// where the longer of the two is shortest.
+/// A name as it stands under a face, on one line while that leaves it large enough to read. A longer
+/// one has two, divided at the space that leaves the longer of them shortest, or in the middle of the
+/// name where no space makes both fit.
 fn caption(name: &str) -> (Type, String) {
-    let large = set(30.0, 800, WHITE);
-    if large.fitted_name(CAPTION, name).size == large.size {
-        return (large, name.to_owned());
-    }
-    let long = |words: &str| words.chars().count();
-    let halves = name.match_indices(' ').map(|(at, _)| name.split_at(at));
-    let halves = halves.map(|(first, second)| [first, second.trim_start()]);
-    let halves = halves.min_by_key(|[first, second]| long(first).max(long(second)));
-    let Some([first, second]) = halves else {
-        return (large.fitted_name(CAPTION, name), name.to_owned());
-    };
-    let longer = if long(first) < long(second) {
-        second
-    } else {
-        first
-    };
     let small = set(20.0, 800, WHITE).line(21.0);
-    (
-        small.fitted_name(CAPTION, longer),
-        format!("{first}\n{second}"),
-    )
+    let fits = |line: &str| small.fitted_name(CAPTION, line).size == small.size;
+    if fits(name) {
+        let one_line = set(30.0, 800, WHITE).fitted_name(CAPTION, name);
+        return (one_line, name.to_owned());
+    }
+    let long = |line: &str| line.chars().count();
+    let halves = name.match_indices(' ').map(|(at, _)| name.split_at(at));
+    let halves = halves.map(|(first, second)| (first, second.trim_start()));
+    let halves = halves.filter(|(first, second)| fits(first) && fits(second));
+    let halves = halves.min_by_key(|(first, second)| long(first).max(long(second)));
+    let two_lines = halves.map_or_else(
+        || {
+            let middle = long(name) / 2;
+            let first: String = name.chars().take(middle).collect();
+            let second: String = name.chars().skip(middle).collect();
+            format!("{first}-\n{second}")
+        },
+        |(first, second)| format!("{first}\n{second}"),
+    );
+    (small, two_lines)
 }
 
 /// The way to have this member come tonight, and what becomes of whoever would have.
@@ -590,13 +591,23 @@ fn ask_instead(parent: &mut Parent, (seat, member): (Seat, usize), asked: &str, 
     // Two long names are set smaller, and the button's own words are always the larger.
     let title = set(40.0, 900, NAVY).fitted_name(560.0, &ask);
     let takes = title.size * ask.chars().count() as f32 / 1.76;
-    let note = set(30.0, 700, FOLDED).fitted(width - 104.0 - takes, &other);
+    let room = width - 104.0 - takes;
+    let note = set(30.0, 700, FOLDED).fitted(room, &other);
     parent
         .spawn(shape(button, 24.0, WHITE, 0.0, Color::NONE))
         .insert(pressed("ask tonight", Press::AskInstead(seat, member)))
         .with_children(|button| {
             placed(button, title, ask);
-            placed(button, note, other);
+            if note.size >= 20.0 {
+                placed(button, note, other);
+            } else {
+                let two_lines = Node {
+                    max_width: px(room),
+                    ..default()
+                };
+                let note = set(28.0, 700, FOLDED).line(34.0);
+                text(button, two_lines, note, &other);
+            }
         });
 }
 

@@ -263,10 +263,14 @@ fn a_seventh_face_is_reached_by_scrolling() {
         "Edda",
         "Fitch",
         "Margaret\nMountwarrington",
-        LONG[1],
+        "Wolframmwint-\nersteinbrook",
         "Gerlinde",
     ];
     assert_eq!(hall.under_the_faces(), under);
+    // However long it is, nobody has to look for a name with a glass.
+    for name in under {
+        assert!(hall.size_of(name) >= 20.0, "{name}");
+    }
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.chooses("not tonight");
 
@@ -343,6 +347,8 @@ fn the_longest_names_fit_on_the_page_and_the_button() {
         "Ask Margaret Mountwarrington tonight",
         "Wolframmwintersteinbrook comes another evening",
     ]);
+    let sizes = ["Mountwarrington tonight", " comes another evening"].map(|it| hall.size_of(it));
+    assert!(sizes.iter().all(|it| *it >= 20.0), "{sizes:?}");
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     let widest = hall.widths_of(LONG[0]);
     assert!(widest.iter().all(|it| *it < 694.0), "{widest:?}");
