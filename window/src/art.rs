@@ -8,7 +8,6 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use poker_unfolded::{Category, Seat, Suit};
-use running_evening::Face;
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
@@ -91,8 +90,9 @@ pub struct Art {
     bram_at_ease: Handle<Image>,
     calla: Handle<Image>,
     dorn: Handle<Image>,
-    /// The pictures that members brought along, from the first time that each was worn.
-    brought: BTreeMap<(Seat, Face), Handle<Image>>,
+    /// The pictures that members brought along, from the first time that each was worn: whose seat
+    /// it is, and where the picture lies in the program. Several can take one seat.
+    brought: BTreeMap<(Seat, usize), Handle<Image>>,
     pub card_back: Handle<Image>,
     pub button: Handle<Image>,
     /// The still's speech balloon, with its tail to the lower right.
@@ -176,19 +176,18 @@ impl Art {
         app.insert_resource(art);
     }
 
-    /// Reads this PNG as the picture of somebody's face, unless that has been done.
-    pub fn unpack(&mut self, images: &mut Assets<Image>, whose: (Seat, Face), png: &[u8]) {
-        let name = || format!("{whose:?}");
-        let read = || picture(images, png, &name());
-        self.brought.entry(whose).or_insert_with(read);
+    /// Reads this PNG, which somebody of this seat brought along, unless that has been done.
+    pub fn unpack(&mut self, images: &mut Assets<Image>, seat: Seat, png: &'static [u8]) {
+        let read = || picture(images, png, &format!("of a face at {seat:?}"));
+        self.brought.entry(lies(seat, png)).or_insert_with(read);
     }
 
-    /// The picture that whoever sits here brought along for this face, once it is unpacked.
-    pub fn worn(&self, seat: Seat, face: Face) -> Option<Handle<Image>> {
-        self.brought.get(&(seat, face)).cloned()
+    /// The same picture, once it is unpacked.
+    pub fn worn(&self, seat: Seat, png: &'static [u8]) -> Option<Handle<Image>> {
+        self.brought.get(&lies(seat, png)).cloned()
     }
 
-    /// All the pictures of somebody that are unpacked.
+    /// All the pictures of whoever takes this seat that are unpacked.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
         let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
@@ -250,6 +249,10 @@ impl Art {
         };
         pattern.clone()
     }
+}
+
+fn lies(seat: Seat, png: &'static [u8]) -> (Seat, usize) {
+    (seat, png.as_ptr().addr())
 }
 
 fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {

@@ -161,7 +161,7 @@ fn a_member_has_only_their_own_faces() {
     let hers = Expression::EVERYBODYS
         .into_iter()
         .chain([Examining, FlatStare]);
-    let hall = the_hall().with_expressions([(Seat::C, hers.collect())].into());
+    let hall = the_hall().with_expressions([((Seat::C, 0), hers.collect())].into());
     let mut evening = sit_down(hall);
     let mut seats = Scripted::new(1.0, calls);
     let mut now = seconds(0.0);

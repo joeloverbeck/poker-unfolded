@@ -1,28 +1,33 @@
 //! The club's hall, direction M of `art/rounds/02-evening`: a sheet with the owner and the three
-//! members, one page of it open, and the door to the table. What the owner writes stands in the two
-//! fields of [`writing`](crate::writing), over the boxes that are drawn here.
+//! members who come tonight, one page of it open, and the door to the table. What the owner writes
+//! stands in the two fields of [`writing`](crate::writing), over the boxes that are drawn here.
 //!
-//! The board draws the introduction without a line for the name, and nobody who is unable to come.
+//! The page of a seat is direction AA of `art/rounds/04-lineup`. It shows everybody who takes the
+//! seat, and the owner can ask another of them to come.
+//!
+//! The boards draw the introduction without a line for the name, and nobody who is unable to come.
 //! The line stands above the introduction, in the look of the other fields. Why somebody is unable
-//! to come stands at the foot of their page.
+//! to come stands at the foot of their page, where the others of that seat have the way to ask them.
 
 use bevy::prelude::*;
 use poker_unfolded::Seat;
 use poker_words as say;
-use running_evening::{Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
+use running_evening::{
+    Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction, Who,
+};
 
 use crate::art::{
     self, Art, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, LILAC, MINT, NAVY, WHITE,
 };
 use crate::named::Control;
 use crate::paint::{
-    CORAL_BUTTON, Look, Parent, STILL, at, centred, large, picture, placed, set, shadow, shape,
-    text, words,
+    CORAL_BUTTON, Look, Parent, STILL, Type, at, centred, large, picture, placed, set, shadow,
+    shape, text, words,
 };
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
 use crate::scrolling::{self, LongText, whole};
-use crate::tonight::{Door, Expected, InTheHall, Page};
+use crate::tonight::{Door, InTheHall, Page};
 use crate::writing;
 
 /// The sheet, and the page that is open in it.
@@ -154,22 +159,24 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         words(row, 190.0, 94.0, set(32.0, 700, ink), "your introduction");
     });
     for (index, (seat, member, arrival)) in hall.members().enumerate() {
-        row(parent, index + 1, Page::Of(seat), hall.page, |row, _| {
+        let page = Page::Of(seat, hall.tonight(seat));
+        row(parent, index + 1, page, hall.page, |row, _| {
             tile(row, PLUM, |tile| {
                 let place = at(-42.0, -28.0, 234.0, 281.0);
-                face(tile, portraits::portrait(table, art, seat), place, &arrival);
+                // They are dimmed while they are not here.
+                let here = !matches!(arrival, Arrival::OnTheWay | Arrival::UnableToCome(_));
+                let shows = if here { 1.0 } else { 0.55 };
+                face(tile, portraits::portrait(table, art, seat), place, shows);
             });
             let name = member.introduction.name();
             let set = set(50.0, 900, WHITE).fitted_name(330.0, name);
             words(row, 190.0, 22.0, set, name);
             state(row, 190.0, 96.0, &arrival);
         });
-        if hall.page == Page::Of(seat) {
-            page_of(parent, art, table, (seat, member), &arrival);
-        }
     }
-    if hall.page == Page::Yours {
-        your_page(parent, hall);
+    match hall.page {
+        Page::Yours => your_page(parent, hall),
+        Page::Of(seat, open) => page_of(parent, art, table, hall, (seat, open)),
     }
     let heading = set(28.0, 900, MINT);
     words(parent, 152.0, 1140.0, heading, "WHAT LEAVES THIS COMPUTER");
@@ -178,7 +185,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
     let bar = (704.0, 1184.0, 12.0, 9.0 * line);
     scrolling::column(parent, table, LongText::Leaves, shows, bar, |column| {
         let set = set(30.0, 600, WHITE).line(line);
-        text(column, whole(), set, &hall.leaves);
+        text(column, whole(), set, &hall.notice.leaves);
     });
 }
 
@@ -191,7 +198,7 @@ fn open_page(parent: &mut Parent, page: Page) {
             top_left: default(),
             ..round
         },
-        Page::Of(_) => round,
+        Page::Of(..) => round,
     };
     let node = Node {
         border: UiRect::all(px(4)),
@@ -206,7 +213,8 @@ fn open_page(parent: &mut Parent, page: Page) {
     ));
 }
 
-/// The row that opens a page. The open one runs into its page without a line between them.
+/// The row that opens a page. It runs into the page of its seat without a line between them, whoever
+/// of that seat it is open at.
 fn row(
     parent: &mut Parent,
     index: usize,
@@ -216,7 +224,7 @@ fn row(
 ) {
     let (x, y, width, height) = ROWS;
     let y = y + ROW_TO_ROW * index as f32;
-    let open = page == opened;
+    let open = page.seat() == opened.seat();
     let round = BorderRadius::all(px(26));
     let (node, colour) = match open {
         true => {
@@ -244,9 +252,9 @@ fn row(
     };
     let name = match page {
         Page::Yours => "your page",
-        Page::Of(Seat::B) => "first page",
-        Page::Of(Seat::C) => "second page",
-        Page::Of(_) => "third page",
+        Page::Of(Seat::B, _) => "first page",
+        Page::Of(Seat::C, _) => "second page",
+        Page::Of(..) => "third page",
     };
     parent
         .spawn((node, BackgroundColor(colour), BorderColor::all(GOLD)))
@@ -270,16 +278,14 @@ fn tile(row: &mut Parent, colour: Color, fill: impl FnOnce(&mut Parent)) {
         .with_children(fill);
 }
 
-/// A member's face, dimmed while they are not here.
-fn face(parent: &mut Parent, portrait: Option<Handle<Image>>, place: Node, arrival: &Arrival) {
+/// A member's face, of which so much shows, 1 being the whole of it.
+fn face(parent: &mut Parent, portrait: Option<Handle<Image>>, place: Node, shows: f32) {
     let Some(portrait) = portrait else {
         return;
     };
-    let here = !matches!(arrival, Arrival::OnTheWay | Arrival::UnableToCome(_));
-    let dimmed = WHITE.with_alpha(if here { 1.0 } else { 0.55 });
     parent.spawn((
         place,
-        ImageNode::new(portrait).with_color(dimmed),
+        ImageNode::new(portrait).with_color(WHITE.with_alpha(shows)),
         Pickable::IGNORE,
     ));
 }
@@ -365,64 +371,241 @@ fn against(parent: &mut Parent, y: f32, characters: usize, most: usize) {
         .with_children(|line| placed(line, set, say::length(characters, most)));
 }
 
-// ---- A member's page ----
+// ---- A seat's page ----
 
-fn page_of(
-    parent: &mut Parent,
-    art: &Art,
-    table: &Table,
-    (seat, member): (Seat, &Expected),
-    arrival: &Arrival,
-) {
+/// Where the row of faces, the line under it and the button begin, and how wide they are.
+const WIDE: (f32, f32) = (784.0, 1068.0);
+
+/// The faces: their width and height, and the way from one to the next, which is also how far a notch
+/// of the wheel moves the row.
+const FACE: f32 = 144.0;
+const FACE_TO_FACE: f32 = LongText::Faces.line();
+/// So many fit. A longer row scrolls.
+const FACES: usize = 6;
+/// How wide the words under a face may be.
+const CAPTION: f32 = 172.0;
+
+/// The names of the faces, for a test.
+const NAMED: [&str; 7] = [
+    "first face",
+    "second face",
+    "third face",
+    "fourth face",
+    "fifth face",
+    "sixth face",
+    "seventh face",
+];
+
+/// Where the row of faces, scrolled to `place`, comes to for this one to show whole, counted from 0.
+/// It stays where it is if that one does already.
+pub fn in_sight(face: usize, place: f32) -> f32 {
+    let left = face as f32 * FACE_TO_FACE;
+    place.max(left + FACE - WIDE.1).min(left)
+}
+
+/// The page of a seat, direction AA of `art/rounds/04-lineup`: everybody who takes it, and below them
+/// the one whose page is open.
+fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (seat, open): Who) {
+    let (x, width) = WIDE;
+    let place = say::place(seat).to_uppercase();
+    words(parent, x, 334.0, set(28.0, 900, MINT), place);
+    faces(parent, art, table, hall, (seat, open));
+
+    let there = hall.everybody(seat);
+    let (member, comes) = (&there[open], hall.tonight(seat));
     let portrait = Node {
         overflow: Overflow::clip(),
-        ..at(784.0, 362.0, 420.0, 400.0)
+        ..at(x, 642.0, 330.0, 314.0)
     };
     parent
         .spawn(shape(portrait, 28.0, PLUM, 0.0, Color::NONE))
         .insert(Control("portrait"))
         .with_children(|frame| {
-            let place = at(-78.0, -44.0, 576.0, 691.0);
-            face(frame, portraits::portrait(table, art, seat), place, arrival);
+            let place = at(-61.0, -30.0, 453.0, 543.0);
+            face(frame, portraits::at_ease(art, seat, member), place, 1.0);
         });
-    let (x, wide) = (1252.0, 598.0);
-    words(parent, x, 368.0, set(28.0, 900, GOLD), "INTRODUCTION");
+    let (right, wide) = (1158.0, x + width - 1158.0);
+    words(parent, right, 648.0, set(28.0, 900, GOLD), "INTRODUCTION");
     let name = member.introduction.name();
-    let large = set(104.0, 900, WHITE);
+    let large = set(92.0, 900, WHITE);
     // Its baseline stays where it is when it is set smaller. The letters lie in the middle of the
     // line's height, and reach up from the baseline by two thirds of their size more than down.
     let fitted = large.fitted_name(wide, name);
     let lower = (large.size - fitted.size) / 3.0;
-    words(parent, x - 4.0, 396.0 + lower, fitted, name);
-    state(parent, x, 554.0, arrival);
+    words(parent, right - 4.0, 678.0 + lower, fitted, name);
     let facts = Node {
         height: Val::Auto,
-        ..at(x, 640.0, wide, 0.0)
+        ..at(right, 824.0, wide, 0.0)
     };
     let mint = set(34.0, 700, MINT).line(50.0);
-    let facts_text = format!("{}\n{}", say::sits(seat), member.played_by);
-    text(parent, facts, mint, &facts_text);
+    let sits = say::sits(seat, open == comes);
+    text(
+        parent,
+        facts,
+        mint,
+        &format!("{sits}\n{}", member.played_by),
+    );
 
-    let line = LongText::Introduction.line();
-    let mut lines = 12.0;
-    if let Arrival::UnableToCome(absence) = arrival {
-        lines = 7.0;
-        cannot_come(parent, table, seat, name, absence);
-    }
-    let (x, width) = ON_THE_PAGE;
-    let shows = (x, 800.0, width - 36.0, lines * line);
-    let bar = (x + width - 12.0, 804.0, 12.0, lines * line - 8.0);
+    // What stands at the foot of the page takes some of the introduction's lines.
+    let lines = if open != comes {
+        ask_button(parent, (seat, open), name, there[comes].introduction.name());
+        7.0
+    } else if let Arrival::UnableToCome(absence) = hall.arrival(seat) {
+        cannot_come(parent, table, seat, name, &absence);
+        4.0
+    } else {
+        9.0
+    };
     let which = LongText::Introduction;
+    let (x, width) = ON_THE_PAGE;
+    let shows = (x, 990.0, width - 36.0, lines * which.line());
+    let bar = (x + width - 12.0, 994.0, 12.0, lines * which.line() - 8.0);
     scrolling::column(parent, table, which, shows, bar, |column| {
-        let set = set(42.0, 600, WHITE).line(line);
+        let set = set(40.0, 600, WHITE).line(which.line());
         text(column, whole(), set, member.introduction.words());
     });
+}
+
+/// Everybody who takes a seat, in their order, over a thin line. A row that is too long for its place
+/// has its scrollbar there.
+fn faces(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (seat, open): Who) {
+    let there = hall.everybody(seat);
+    let row = |row: &mut Parent| {
+        for (index, member) in there.iter().enumerate() {
+            let picture = portraits::at_ease(art, seat, member);
+            let name = member.introduction.name();
+            let states = (index == open, index == hall.tonight(seat));
+            face_in_the_row(row, (seat, index), picture, name, states);
+        }
+    };
+    let (x, width) = WIDE;
+    let (y, height) = (380.0, 224.0);
+    if there.len() > FACES {
+        let bar = (x, 609.0, width, 12.0);
+        let shows = (x, y, width, height);
+        scrolling::column(parent, table, LongText::Faces, shows, bar, row);
+        return;
+    }
+    let place = Node {
+        flex_direction: FlexDirection::Row,
+        ..at(x, y, width, height)
+    };
+    parent.spawn((place, Pickable::IGNORE)).with_children(row);
+    let line = art::over(DEEP_NAVY, WHITE, 0.2);
+    parent.spawn((
+        at(x, 614.0, width, 3.0),
+        BackgroundColor(line),
+        Pickable::IGNORE,
+    ));
+}
+
+/// One of them, who opens their page: their face, in a white frame while it is `open`, their name and
+/// whether they come `tonight`.
+fn face_in_the_row(
+    row: &mut Parent,
+    (seat, index): Who,
+    portrait: Option<Handle<Image>>,
+    name: &str,
+    (open, tonight): (bool, bool),
+) {
+    let gap = if index == 0 { 0.0 } else { FACE_TO_FACE - FACE };
+    let whole = Node {
+        width: px(FACE),
+        height: px(224.0),
+        margin: UiRect::left(px(gap)),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let named = NAMED.get(index).copied().unwrap_or("a later face");
+    row.spawn(whole)
+        .insert(pressed(named, Press::Open(Page::Of(seat, index))))
+        .with_children(|one| {
+            let tile = Node {
+                overflow: Overflow::clip(),
+                ..at(0.0, 0.0, FACE, FACE)
+            };
+            // Places inside the frame count from its inner corner.
+            let line = if open { 6.0 } else { 0.0 };
+            one.spawn(shape(tile, 20.0, PLUM, line, WHITE))
+                .with_children(|tile| {
+                    let place = at(-40.0 - line, -27.0 - line, 225.0, 270.0);
+                    face(tile, portrait, place, 1.0);
+                });
+            let (type_, name) = caption(name);
+            words(one, 2.0, 150.0, type_, name);
+            if tonight {
+                words(one, 2.0, 186.0, set(28.0, 900, GOLD), "tonight");
+            }
+        });
+}
+
+/// A name as it stands under a face, on one line while that leaves it large enough to read. A longer
+/// one has two, divided at the space that leaves the longer of them shortest, or in the middle of the
+/// name where no space makes both fit.
+fn caption(name: &str) -> (Type, String) {
+    let small = set(20.0, 800, WHITE).line(21.0);
+    let fits = |line: &str| small.fitted_name(CAPTION, line).size == small.size;
+    if fits(name) {
+        let one_line = set(30.0, 800, WHITE).fitted_name(CAPTION, name);
+        return (one_line, name.to_owned());
+    }
+    let long = |line: &str| line.chars().count();
+    let halves = name.match_indices(' ').map(|(at, _)| name.split_at(at));
+    let halves = halves.map(|(first, second)| (first, second.trim_start()));
+    let halves = halves.filter(|(first, second)| fits(first) && fits(second));
+    let halves = halves.min_by_key(|(first, second)| long(first).max(long(second)));
+    let two_lines = halves.map_or_else(
+        || {
+            let middle = long(name) / 2;
+            let first: String = name.chars().take(middle).collect();
+            let second: String = name.chars().skip(middle).collect();
+            format!("{first}-\n{second}")
+        },
+        |(first, second)| format!("{first}\n{second}"),
+    );
+    (small, two_lines)
+}
+
+/// The way to have this member come tonight, and what becomes of whoever would have.
+fn ask_button(parent: &mut Parent, (seat, member): Who, asked: &str, instead_of: &str) {
+    let (x, width) = WIDE;
+    let button = Node {
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        padding: UiRect {
+            left: px(34),
+            right: px(46),
+            ..default()
+        },
+        ..at(x, 1424.0, width, 96.0)
+    };
+    let (ask, other) = (say::ask_tonight(asked), say::another_evening(instead_of));
+    // Two long names are set smaller, and the button's own words are always the larger.
+    let title = set(40.0, 900, NAVY).fitted_name(560.0, &ask);
+    let room = width - 104.0 - title.width_of_name(&ask);
+    let note = set(30.0, 700, FOLDED).fitted(room, &other);
+    parent
+        .spawn(shape(button, 24.0, WHITE, 0.0, Color::NONE))
+        .insert(pressed("ask tonight", Press::AskInstead(seat, member)))
+        .with_children(|button| {
+            placed(button, title, ask);
+            if note.size >= 20.0 {
+                placed(button, note, other);
+            } else {
+                let two_lines = Node {
+                    max_width: px(room),
+                    ..default()
+                };
+                let note = set(28.0, 700, FOLDED).line(34.0);
+                text(button, two_lines, note, &other);
+            }
+        });
 }
 
 /// Why a member is unable to come and what the owner can do, with the way to call them again.
 fn cannot_come(parent: &mut Parent, table: &Table, seat: Seat, name: &str, absence: &Absence) {
     let (x, width) = ON_THE_PAGE;
-    let foot = at(x - 12.0, 1236.0, width + 24.0, 280.0);
+    let foot = at(x - 12.0, 1240.0, width + 24.0, 280.0);
     parent
         .spawn(shape(foot, 28.0, NAVY, 3.0, CORAL))
         .with_children(|foot| {

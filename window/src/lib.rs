@@ -1,5 +1,6 @@
 //! The illustrated table of `art/rounds/01-table`, direction G, as a native window, with the club's
-//! hall of `art/rounds/02-evening`, direction M, before it.
+//! hall of `art/rounds/02-evening`, direction M, before it. The page of a seat in the hall is
+//! direction AA of `art/rounds/04-lineup`.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
@@ -13,7 +14,7 @@
 //! far, at the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
-//! shows. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
+//! shows, and the row of faces that can. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
 //! out. [`rows`] has the places in the order of hands, and [`climb`] what rises there to the owner's next
 //! hand and what tears it open for a rival's. [`outlined`] draws such outlines.
 //!
@@ -92,7 +93,7 @@ pub use portraits::Portraits;
 use staged_hand::StagedHand;
 use talk::Talk;
 use tonight::Page;
-pub use tonight::{Expected, Tonight};
+pub use tonight::{Expected, Lineup, Notice, Tonight};
 
 const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 
@@ -351,12 +352,13 @@ fn pressed(
             }
             PointerAction::Press(PointerButton::Primary) => {
                 // One made on an earlier sentence is no press on the Next that is there now, and
-                // one made on another page none on what this page alone has.
+                // one made on another page none on what this page alone has at its foot.
                 let mut pressed = under(pointer);
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
                     Press::Wake(_) => !pressing.just_called(*it, now),
+                    Press::AskInstead(..) => !turned,
                     _ => true,
                 });
                 pressing.down.insert(*pointer, pressed);

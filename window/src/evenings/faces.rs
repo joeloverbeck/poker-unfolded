@@ -44,6 +44,44 @@ fn pictures() -> Portraits {
     }
 }
 
+/// The pictures of somebody, and the sizes of two of them.
+pub struct Brought {
+    pub portraits: Portraits,
+    pub sizes: Sizes,
+}
+
+pub struct Sizes {
+    pub at_ease: UVec2,
+    pub sly: UVec2,
+}
+
+/// The pictures of two people who can take one seat.
+pub fn pictures_of_two() -> [Brought; 2] {
+    let others = Portraits {
+        at_ease: from_the_boards!("01-table/elements/b-chip-blue"),
+        others: [(
+            Expression::Sly,
+            &from_the_boards!("02-evening/elements/asleep")[..],
+        )]
+        .into(),
+        ..pictures()
+    };
+    let (at_ease, sly) = (EXAMINING, DOZED_OFF);
+    [
+        Brought {
+            portraits: pictures(),
+            sizes: Sizes {
+                at_ease: AT_EASE,
+                sly: SLY,
+            },
+        },
+        Brought {
+            portraits: others,
+            sizes: Sizes { at_ease, sly },
+        },
+    ]
+}
+
 /// The worked cards, where C brings pictures along and the others do not.
 fn calla_brings_pictures(sends: Sends, says: Says) -> Played {
     let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
@@ -127,8 +165,9 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// In the hall the row and the page have the face at ease, and the practice hand keeps its own. At
-/// the table C greets the owner with a face that nobody has who brings no picture of it.
+/// In the hall the list, the row of faces and the page have the face at ease, and the practice hand
+/// keeps its own. At the table C greets the owner with a face that nobody has who brings no picture
+/// of it.
 #[test]
 fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     fn greets(question: &Question) -> Option<Line> {
@@ -141,12 +180,12 @@ fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     }
     let place = a_folder();
     let (mut tonight, _) = tonight(place.path(), at_once, greets);
-    tonight.members[1].portraits = Some(pictures());
+    tonight.members[1][0].portraits = Some(pictures());
     let mut table = Played::in_the_hall(tonight);
     assert_eq!(table.wears(Seat::C), [AT_EASE]);
     assert!(table.shows_in_the_hall(Seat::C).is_empty());
-    table.presses(Press::Open(Page::Of(Seat::C)));
-    assert_eq!(table.wears(Seat::C), [AT_EASE, AT_EASE]);
+    table.presses(Press::Open(Page::Of(Seat::C, 0)));
+    assert_eq!(table.wears(Seat::C), [AT_EASE; 3]);
 
     table.presses(Press::PracticeHand);
     assert!(table.wears(Seat::C).is_empty());
@@ -311,32 +350,37 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
     }
 }
 
-/// Issue #148: the hall and the sheet between hands keep their own portrait places and sizes
-/// unchanged.
+/// Issue #148: the list in the hall and the sheet between hands keep their own portrait places and
+/// sizes unchanged. The page of a seat has those of direction AA, `art/rounds/04-lineup`.
 #[test]
 fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(tonight);
     let expected_page = Rect::from_corners(
-        Vec2::new(784.0 - 78.0, 362.0 - 44.0),
-        Vec2::new(784.0 - 78.0 + 576.0, 362.0 - 44.0 + 691.0),
+        Vec2::new(784.0 - 61.0, 642.0 - 30.0),
+        Vec2::new(784.0 - 61.0 + 453.0, 642.0 - 30.0 + 543.0),
+    );
+    let expected_face = Rect::from_corners(
+        Vec2::new(784.0 - 40.0, 380.0 - 27.0),
+        Vec2::new(784.0 - 40.0 + 225.0, 380.0 - 27.0 + 270.0),
     );
     for (row_index, page, seat) in [
-        (1, Page::Of(Seat::B), Seat::B),
-        (2, Page::Of(Seat::C), Seat::C),
-        (3, Page::Of(Seat::D), Seat::D),
+        (1, Page::Of(Seat::B, 0), Seat::B),
+        (2, Page::Of(Seat::C, 0), Seat::C),
+        (3, Page::Of(Seat::D, 0), Seat::D),
     ] {
         hall.presses(Press::Open(page));
         let areas = hall.portrait_areas(seat);
-        assert_eq!(areas.len(), 2, "hall row and page for {seat:?}: {areas:?}");
+        assert_eq!(areas.len(), 3, "in the hall for {seat:?}: {areas:?}");
         let row_top = 314.0 + 200.0 * row_index as f32;
         let expected_row = Rect::from_corners(
             Vec2::new(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0),
             Vec2::new(152.0 + 16.0 - 42.0 + 234.0, row_top + 16.0 - 28.0 + 281.0),
         );
-        assert_eq!(areas[0], expected_row, "hall row {seat:?}");
-        assert_eq!(areas[1], expected_page, "hall page {seat:?}");
+        assert_eq!(areas[0], expected_face, "hall face {seat:?}");
+        assert_eq!(areas[1], expected_row, "hall row {seat:?}");
+        assert_eq!(areas[2], expected_page, "hall page {seat:?}");
     }
 
     let mut hand = known(slowly);

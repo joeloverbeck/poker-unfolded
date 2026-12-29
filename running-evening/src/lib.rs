@@ -52,7 +52,7 @@ pub use noted::{CameBack, Concealed, Noted, Seen};
 pub use open::State;
 pub use seats::{
     Afterwards, Answer, Asks, Bell, Happened, News, Question, Recalls, Refused, Reply, Seats, Sent,
-    TurnedAway, Wake,
+    TurnedAway, Wake, Who,
 };
 pub use standing::{Doing, Ending, Standing};
 pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};

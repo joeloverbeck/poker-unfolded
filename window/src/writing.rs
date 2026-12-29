@@ -22,7 +22,7 @@ use bevy::prelude::*;
 use bevy::sprite::update_text2d_layout;
 use bevy::text::{EditableText, FontCx, LayoutCx, TextCursorStyle, TextEdit};
 use bevy::ui::UiSystems;
-use bevy::ui_widgets::TextInput;
+use bevy::ui_widgets::{ControlOrientation, TextInput};
 use bevy::window::RequestRedraw;
 
 use crate::art::{self, CORAL, LILAC, NAVY, WHITE};
@@ -97,7 +97,8 @@ pub fn fields(parent: &mut Parent) {
             let bar = (x + width - 32.0, y + 24.0, 12.0, LINES * TYPED.line - 8.0);
             let colours = [art::over(NAVY, WHITE, 0.12), LILAC];
             let name = Control("your introduction scrollbar");
-            scrolling::bar(page, column, bar, 64.0, colours, name);
+            let down = (column, ControlOrientation::Vertical);
+            scrolling::bar(page, down, bar, 64.0, colours, name);
         });
 }
 

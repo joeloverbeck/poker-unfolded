@@ -2,7 +2,6 @@
 //! still, 3072 by 1728, which the window scales to its own size.
 
 use bevy::input::mouse::MouseScrollUnit;
-use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use poker_unfolded::Card;
@@ -36,6 +35,9 @@ pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
     }
 }
 
+/// How much smaller a line in one of the two heaviest weights has to be set than another.
+const HEAVY: f32 = 0.88;
+
 impl Type {
     pub const fn spaced(self, spacing: f32) -> Self {
         Self { spacing, ..self }
@@ -57,7 +59,12 @@ impl Type {
 
     /// The same for a name in one of the two heaviest weights, whose letters are wider than that.
     pub fn fitted_name(self, width: f32, name: &str) -> Self {
-        self.fitted(0.88 * width, name)
+        self.fitted(HEAVY * width, name)
+    }
+
+    /// How wide [`Self::fitted_name`] takes a line of these words to be.
+    pub fn width_of_name(self, name: &str) -> f32 {
+        0.5 * self.size * name.chars().count() as f32 / HEAVY
     }
 
     pub fn font(self) -> impl Bundle {
@@ -395,20 +402,20 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
 
 // ---- Scrolling ----
 
-/// How far a panel that scrolls holds more than it shows, in the still's pixels.
-pub fn hidden(node: &ComputedNode) -> f32 {
-    (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor()
+/// How far a panel that scrolls holds more than it shows, to the right and down, in the still's
+/// pixels.
+pub fn hidden(node: &ComputedNode) -> Vec2 {
+    (node.content_size() - node.size()).max(Vec2::ZERO) * node.inverse_scale_factor()
 }
 
-/// Where a panel scrolled to `from` comes to after a turn of the wheel, whose notch moves it by
-/// one `line`. It stays within what the panel holds.
-pub fn scrolled(from: f32, node: &ComputedNode, turned: &PointerScroll, line: f32) -> f32 {
-    let line = match turned.unit {
+/// Where a panel scrolled to `from` comes to after the wheel was `turned` by so many of its units.
+/// A notch moves it by one `line`. It stays within what the panel has `hidden`.
+pub fn scrolled(from: f32, hidden: f32, unit: MouseScrollUnit, turned: f32, line: f32) -> f32 {
+    let line = match unit {
         MouseScrollUnit::Line => line,
         MouseScrollUnit::Pixel => 1.0,
     };
-    let hidden = hidden(node);
-    (from.min(hidden) - turned.y * line).clamp(0.0, hidden)
+    (from.min(hidden) - turned * line).clamp(0.0, hidden)
 }
 
 // ---- Chips ----

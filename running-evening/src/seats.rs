@@ -178,6 +178,10 @@ pub struct Sent {
     pub words: String,
 }
 
+/// A member by the seat that they take, and their place, counted from 0, among everybody who takes
+/// it.
+pub type Who = (Seat, usize);
+
 /// What makes time pass at once. See [`Seats::rings`].
 pub type Bell = Arc<dyn Fn() + Send + Sync>;
 
@@ -186,9 +190,12 @@ pub type Bell = Arc<dyn Fn() + Send + Sync>;
 /// Every time is counted from the same start as the one that
 /// [`RunningEvening::pass`](crate::RunningEvening::pass) is given.
 pub trait Seats {
-    /// This member is called to the club. It is one attempt to bring them, and nothing is heard of
-    /// an earlier one any more.
-    fn call(&mut self, seat: Seat, now: Duration);
+    /// A member is called to the club: the one at this place, counted from 0, among everybody who
+    /// takes this seat. It is one attempt to bring them. What was under way for this seat before
+    /// ends, and nothing is heard of it any more, whoever it was for.
+    ///
+    /// Everything else that is said of this seat is about the member who was called last.
+    fn call(&mut self, seat: Seat, member: usize, now: Duration);
 
     /// This member has dozed off and is to be woken so. It is one attempt, and nothing is heard of an
     /// earlier one any more.

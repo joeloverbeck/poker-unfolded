@@ -31,7 +31,7 @@ use poker_unfolded::{Card, Evening, Seat, StagedDeal, StagedTable};
 use poker_words::mark;
 use running_evening::{
     Answer, Asks, Expression, Introduction, LONGEST_INTRODUCTION, News, Question, Said, Seats, To,
-    TurnedAway, Wake,
+    TurnedAway, Wake, Who,
 };
 use serde_json::json;
 use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stuck, Table};
@@ -196,7 +196,12 @@ impl Tonight {
             members.insert(TAKEN_BACK.0, member(TAKEN_BACK.1));
         }
         let clients = Arc::new(handed.clone());
-        let seats = LiveSeats::new(rooms, members, Arc::new(company), clients);
+        let members = members.into_iter().map(|(seat, it)| (seat, vec![it]));
+        let company = |(seat, _): Who, others: &[Who]| {
+            let others: Vec<Seat> = others.iter().map(|(seat, _)| *seat).collect();
+            company(seat, &others)
+        };
+        let seats = LiveSeats::new(rooms, members.collect(), Arc::new(company), clients);
         let heard = Heard {
             seats,
             news: Vec::new(),
@@ -239,7 +244,7 @@ impl Tonight {
     }
 
     fn prepare_seat(&self, seat: Seat, name: &str) -> Result<(), Stuck> {
-        self.heard().seats.call(seat, Duration::ZERO);
+        self.heard().seats.call(seat, 0, Duration::ZERO);
         self.hears(seat, "is here", |news| *news == News::Here)?;
         let asks = match seat {
             Seat::C => {

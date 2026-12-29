@@ -1,10 +1,11 @@
 //! Members of an evening who arrive and answer as a test tells them.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Seat, View};
 use running_evening::{
-    Afterwards, Answer, Asks, Line, News, Question, Refused, Reply, Seats, TurnedAway, Wake,
+    Afterwards, Answer, Asks, Line, News, Question, Refused, Reply, Seats, TurnedAway, Wake, Who,
 };
 
 /// The answers that a member sends, and how long each takes, once they are asked or the game has
@@ -17,8 +18,8 @@ pub type Means = fn(&View) -> Option<Afterwards>;
 /// The line that comes with an answer.
 pub type Says = fn(&Question) -> Option<Line>;
 
-/// How a member comes to the club at this call, counted from 1, and how long that takes. Without an
-/// answer they never do.
+/// How a member comes to the club at this call to their seat, counted from 1, and how long that takes.
+/// Without an answer they never do.
 pub type Comes = fn(Seat, u32) -> Option<(Duration, Result<(), TurnedAway>)>;
 
 /// Whether the session of whoever is asked this ends, and after how long. What it would have
@@ -37,6 +38,9 @@ pub const ALL_THAT_LEAVES: &str = "Claude plays Bram and Dorn, and GPT plays Cal
     only if a showdown reveals them. Help and what you type but don’t send never do. Claude Code \
     also tells Claude the email address of your Anthropic account.";
 
+/// Who was called, in their order.
+pub type Called = Arc<Mutex<Vec<Who>>>;
+
 pub struct Answers {
     sends: Sends,
     means: Means,
@@ -44,7 +48,7 @@ pub struct Answers {
     comes: Comes,
     ends: Ends,
     wakes: Wakes,
-    called: Vec<Seat>,
+    called: Called,
     news: Vec<(Duration, Seat, News)>,
     /// The questions that are open, and how often each has been refused.
     asked: Vec<(Question, u32)>,
@@ -60,11 +64,16 @@ impl Answers {
             comes: |_, _| Some((Duration::ZERO, Ok(()))),
             ends: |_| None,
             wakes: |_, _| Some((Duration::ZERO, Ok(()))),
-            called: Vec::new(),
+            called: Called::default(),
             news: Vec::new(),
             asked: Vec::new(),
             coming: Vec::new(),
         }
+    }
+
+    /// Whoever will have been called by the time that a test looks.
+    pub fn called(&self) -> Called {
+        Arc::clone(&self.called)
     }
 
     /// The same members, who also talk.
@@ -126,9 +135,11 @@ fn heard(how: Result<(), TurnedAway>) -> News {
 }
 
 impl Seats for Answers {
-    fn call(&mut self, seat: Seat, now: Duration) {
-        self.called.push(seat);
-        let calls = self.called.iter().filter(|it| **it == seat).count();
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        self.stop_waking(seat);
+        let mut called = self.called.lock().unwrap();
+        called.push((seat, member));
+        let calls = called.iter().filter(|(of, _)| *of == seat).count();
         if let Some((takes, how)) = (self.comes)(seat, calls as u32) {
             self.news.push((now + takes, seat, heard(how)));
         }

@@ -20,8 +20,8 @@ use live_seats::{
 use poker_files::Folder;
 use poker_members::{AT_THE_FIRST_TABLE, Character};
 use poker_unfolded::{Seat, Seed};
-use poker_window::{Expected, Label, Portraits, Tonight, run_evening};
-use running_evening::{Expression, Introduction};
+use poker_window::{Expected, Label, Lineup, Notice, Portraits, Tonight, run_evening};
+use running_evening::{Expression, Introduction, Who};
 use staged_hand::StagedHand;
 
 use crate::matters::Matters;
@@ -40,23 +40,43 @@ Do both of these once for each client before your first evening:
 
 F11 changes between the full screen and a window with a title bar.";
 
-/// Where each of the members sits, and the client that plays them all evening.
+/// The seats clockwise from the owner's left, and the client that plays whoever takes each of them.
 const PLAYED: [(Seat, Client); 3] = [
     (Seat::B, Client::ClaudeCode),
     (Seat::C, Client::Codex),
     (Seat::D, Client::ClaudeCode),
 ];
 
-/// All that leaves this computer. `live-seats/tests/clients.rs` keeps what a model was really told,
-/// and this was compared with it on 29 December 2026 for the two pinned versions.
+/// All that leaves this computer, after the sentence on who plays whom. `live-seats/tests/clients.rs`
+/// keeps what a model was really told, and this was compared with it on 29 December 2026 for the two
+/// pinned versions.
 const LEAVES: &str = "\
-    Claude plays Lucian and Casimir, and GPT plays Hedvig. When you sit down, Anthropic and OpenAI \
+    When you sit down, Anthropic and OpenAI \
     both get your name and your introduction. Then each gets what is said and played at the table, \
     the cards and the character of the members that it plays, and what these know of the other \
     members. Your cards go out only if a showdown reveals them. Help and what you type but \
     don\u{2019}t send never do. Claude Code also tells Claude the email address of your Anthropic \
     account. Both programs tell their model the date, some facts about this computer such as its \
     system or time zone, and the folder they run in, whose path has your user name here.";
+
+/// Everybody who takes a seat, by that seat and their place among those who take it.
+type Cast = BTreeMap<Who, &'static Character>;
+
+/// Seats everybody of the club, given clockwise from the owner's left. The first of each seat comes
+/// tonight, until the owner asks somebody else.
+fn cast(club: [&[&'static Character]; 3]) -> Cast {
+    let seats = PLAYED.iter().zip(club);
+    let everybody = seats.flat_map(|((seat, _), there)| {
+        let there = there.iter().enumerate();
+        there.map(|(place, it)| ((*seat, place), *it))
+    });
+    everybody.collect()
+}
+
+/// Whoever comes in this lineup, clockwise from the owner's left.
+fn who_comes(cast: &Cast, lineup: Lineup) -> [&'static Character; 3] {
+    [0, 1, 2].map(|at| cast[&(PLAYED[at].0, lineup[at])])
+}
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args();
@@ -118,52 +138,79 @@ fn opens(folder: Folder, called: String) -> ExitCode {
         Err(why) => return refuses(&why.to_string()),
     };
     let clients = Official::new(folder.path(), program, called);
-    match run_evening(tonight(folder, Arc::new(clients), chance)) {
+    let [left, across, right] = &AT_THE_FIRST_TABLE;
+    let club = cast([&[left], &[across], &[right]]);
+    match run_evening(tonight(folder, Arc::new(clients), club, chance)) {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
 }
 
-/// An evening whose members are played by these clients. `chance` draws what stands open between them.
-fn tonight(folder: Folder, clients: Arc<dyn Clients>, chance: u64) -> Tonight {
+/// An evening with members of this cast, played by these clients. `chance` draws what stands open
+/// between those who come.
+fn tonight(folder: Folder, clients: Arc<dyn Clients>, cast: Cast, chance: u64) -> Tonight {
     let rooms = Rooms {
         data: folder.path().to_owned(),
         evening: evening_record::now()
             .strftime("%Y-%m-%d-%H%M%S")
             .to_string(),
     };
-    let seated = [0, 1, 2].map(|at| (PLAYED[at], &AT_THE_FIRST_TABLE[at]));
-    let members = seated.map(|((seat, client), it)| (seat, member(it, client)));
-    let expected = seated.map(|((_, client), it)| Expected {
-        introduction: Introduction::new(it.name, it.introduction.trim())
-            .expect("the members\u{2019} own tests hold it to the limits"),
-        played_by: played_by(client).to_owned(),
-        portraits: Some(portraits(it)),
+    let there = |seat: Seat| {
+        let there = cast.range((seat, 0)..=(seat, usize::MAX));
+        there.map(|(_, it)| *it)
+    };
+    let members = PLAYED.map(|(seat, client)| {
+        let members = there(seat).map(|it| member(it, client));
+        (seat, members.collect())
+    });
+    let expected = PLAYED.map(|(seat, client)| {
+        let expected = there(seat).map(|it| Expected {
+            introduction: Introduction::new(it.name, it.introduction.trim())
+                .expect("the members\u{2019} own tests hold it to the limits"),
+            played_by: played_by(client).to_owned(),
+            portraits: Some(portraits(it)),
+        });
+        expected.collect()
     });
     let matters = Arc::new(Matters::new(folder.clone(), chance));
-    let there = seated.map(|((seat, _), it)| (seat, it));
-    let company = company(there.into(), Arc::clone(&matters));
+    let company = company(cast.clone(), Arc::clone(&matters));
+    let comes = cast.clone();
     Tonight {
         members: expected,
         seats: Box::new(LiveSeats::new(rooms, members.into(), company, clients)),
         seeds: Box::new(|| Seed::fresh().ok()),
-        label: Label {
-            pill: "Live members",
-            line: "Claude plays Lucian and Casimir, and GPT plays Hedvig",
-        },
-        leaves: LEAVES.to_owned(),
+        notice: Box::new(move |lineup| notice(who_comes(&cast, lineup))),
         folder: Some(folder),
         practice: Arc::new(StagedHand::start),
-        sits_down: Box::new(move || matters.draw()),
+        sits_down: Box::new(move |lineup| matters.draw(&who_comes(&comes, lineup))),
     }
 }
 
-/// What each of these members is told of whoever sits there with them.
-fn company(there: BTreeMap<Seat, &'static Character>, matters: Arc<Matters>) -> Company {
-    Arc::new(move |seat, others| {
-        let others = others.iter().filter_map(|it| there.get(it).copied());
+/// What the window says of an evening with these three, who are played as [`PLAYED`] tells.
+fn notice(there: [&Character; 3]) -> Notice {
+    let played_by = |client: Client| {
+        let theirs = PLAYED.iter().zip(there);
+        let theirs = theirs.filter(|((_, by), _)| *by == client);
+        let names: Vec<&str> = theirs.map(|(_, it)| it.name).collect();
+        names.join(" and ")
+    };
+    let (claude, gpt) = (played_by(Client::ClaudeCode), played_by(Client::Codex));
+    let who_plays = format!("Claude plays {claude}, and GPT plays {gpt}");
+    Notice {
+        leaves: format!("{who_plays}. {LEAVES}"),
+        label: Label {
+            pill: "Live members",
+            line: who_plays.into(),
+        },
+    }
+}
+
+/// What each member of this cast is told of whoever sits there with them.
+fn company(cast: Cast, matters: Arc<Matters>) -> Company {
+    Arc::new(move |who, others| {
+        let others = others.iter().filter_map(|it| cast.get(it).copied());
         let others: Vec<&Character> = others.collect();
-        let member = there.get(&seat);
+        let member = cast.get(&who);
         member.map_or_else(String::new, |it| it.company(&others, matters.tonight()))
     })
 }

@@ -106,7 +106,10 @@ fn the_whole_evening_in_one_run() {
     };
     let wakings = [News::TurnedAway(not_awake.clone()), News::Here];
     seats.wakings = wakings.map(|news| Some((2.0, news))).into();
-    let mut hall = Hall::open(JON, [LUCIAN, HEDVIG, CASIMIR].map(introduces));
+    let mut hall = Hall::open(
+        JON,
+        [LUCIAN, HEDVIG, CASIMIR].map(|seat| vec![introduces(seat)]),
+    );
     hall.pass(seconds(0.0), &mut seats);
     assert!(seats.asked.is_empty(), "nobody is asked before I sit down");
     // The first seed puts the button at D.

@@ -5,6 +5,7 @@
 //! comes back. After a hand they go from the table to the sheet and back as they like, while the
 //! members see to their chips. The next hand brings them to the table.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +22,7 @@ use running_evening::{
 };
 use staged_hand::{Next, StagedHand, YOU};
 
+use crate::hall;
 use crate::named::Control;
 use crate::portraits::Portraits;
 use crate::recording::Recording;
@@ -44,15 +46,14 @@ pub struct Underway {
 }
 
 /// What the top of the window says the play is, so that nobody takes it for something else.
-#[derive(Clone, Copy)]
 pub struct Label {
     pub pill: &'static str,
-    pub line: &'static str,
+    pub line: Cow<'static, str>,
 }
 
 const STAGED: Label = Label {
     pill: "Staged hand",
-    line: "the cards and the others\u{2019} answers are prepared",
+    line: Cow::Borrowed("the cards and the others\u{2019} answers are prepared"),
 };
 
 /// What is played at the table.
@@ -146,8 +147,10 @@ pub struct Reading {
     /// one of its sentences at the table. Any others are at their top.
     whole_line: (Shown, f32),
     one_sentence: (Shown, f32),
-    /// How far a member's introduction is scrolled, and what leaves this computer.
+    /// How far a member's introduction is scrolled, the row of faces above it, and what leaves this
+    /// computer.
     introduction: f32,
+    faces: f32,
     leaves: f32,
     /// The same for why somebody is unable to come, and at each member's place for why they could
     /// not be woken.
@@ -168,10 +171,24 @@ impl Reading {
         whole_line: (Shown::NOTHING, 0.0),
         one_sentence: (Shown::NOTHING, 0.0),
         introduction: 0.0,
+        faces: 0.0,
         leaves: 0.0,
         absence: 0.0,
         not_woken: [0.0; 4],
     };
+
+    /// Another page of the hall is open, and begins at its top. The row of faces stays where it is
+    /// while the owner reads about those of one seat, as long as the open one is in sight there.
+    fn turns(&mut self, from: Page, to: Page) {
+        self.introduction = 0.0;
+        self.absence = 0.0;
+        if from.seat() != to.seat() {
+            self.faces = 0.0;
+        }
+        if let Page::Of(_, open) = to {
+            self.faces = hall::in_sight(open, self.faces);
+        }
+    }
 
     pub fn place(&self, column: LongText) -> f32 {
         match column {
@@ -181,6 +198,7 @@ impl Reading {
             LongText::Talk => self.talk,
             LongText::TalkOnTheSheet => self.talk_on_the_sheet,
             LongText::Introduction => self.introduction,
+            LongText::Faces => self.faces,
             LongText::Leaves => self.leaves,
             LongText::Absence => self.absence,
             LongText::NotWoken(seat) => self.not_woken[seat as usize],
@@ -202,6 +220,7 @@ impl Reading {
             LongText::Talk => &mut self.talk,
             LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
             LongText::Introduction => &mut self.introduction,
+            LongText::Faces => &mut self.faces,
             LongText::Leaves => &mut self.leaves,
             LongText::Absence => &mut self.absence,
             LongText::NotWoken(seat) => &mut self.not_woken[seat as usize],
@@ -245,6 +264,8 @@ pub enum Press {
     // In the hall.
     /// Opens a page of the sheet.
     Open(Page),
+    /// Asks the member at this place among everybody who takes this seat to come tonight.
+    AskInstead(Seat, usize),
     /// Calls a member once more who is unable to come. The table has it too, while they arrive.
     CallAgain(Seat),
     /// Tries to wake a member who has dozed off, once.
@@ -510,10 +531,10 @@ impl Table {
         matches!(self.play, Play::Evening(_))
     }
 
-    pub fn label(&self) -> Label {
+    pub fn label(&self) -> &Label {
         match &self.play {
-            Play::Staged { .. } => STAGED,
-            Play::Evening(it) => it.label,
+            Play::Staged { .. } => &STAGED,
+            Play::Evening(it) => &it.label,
         }
     }
 
@@ -921,10 +942,10 @@ impl Table {
         if let Some(hall) = self.hall_mut() {
             match press {
                 Press::Open(page) if page != hall.page => {
-                    hall.page = page;
-                    self.reading.introduction = 0.0;
-                    self.reading.absence = 0.0;
+                    let before = std::mem::replace(&mut hall.page, page);
+                    self.reading.turns(before, page);
                 }
+                Press::AskInstead(seat, member) => hall.ask_instead(seat, member),
                 Press::CallAgain(seat) => hall.call_again(seat),
                 Press::SitDown => self.sit_down(),
                 Press::PracticeHand if self.goes(WayOut::Practice) => {
@@ -1078,6 +1099,7 @@ impl Table {
             // A press that comes late, or before a line has been read, finds nothing to do.
             Press::ReadFirst
             | Press::Open(_)
+            | Press::AskInstead(..)
             | Press::SitDown
             | Press::PracticeHand
             | Press::NotTonight
@@ -1127,6 +1149,9 @@ impl Table {
             stands,
             ..Table::with(deal.clone())
         };
+        if let Some(page) = self.hall().map(|it| it.page) {
+            self.reading.turns(Page::Yours, page);
+        }
     }
 
     /// Goes from the hall to the table with what the owner has written of themselves. Nothing is

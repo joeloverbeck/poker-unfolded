@@ -32,7 +32,10 @@ pub fn introduction(seat: Seat) -> Introduction {
 
 /// The hall with three members who are expected.
 pub fn the_hall() -> Hall {
-    Hall::open(YOU, [Seat::B, Seat::C, Seat::D].map(introduction))
+    Hall::open(
+        YOU,
+        [Seat::B, Seat::C, Seat::D].map(|seat| vec![introduction(seat)]),
+    )
 }
 
 pub fn deck(number: u64) -> Seed {
@@ -120,7 +123,8 @@ pub struct Scripted {
     pub coming: Vec<(Duration, Answer)>,
     /// How they come to the club. Whoever is not in it arrives at once.
     pub arrives: BTreeMap<Seat, Arrives>,
-    pub called: Vec<Seat>,
+    /// Who was called, by their seat and their place among everybody who sits there.
+    pub called: Vec<(Seat, usize)>,
     /// What there is to hear of the members, and when. A test can add its own.
     pub news: Vec<(Duration, Seat, News)>,
     /// The sessions that no longer answer what they are asked.
@@ -178,9 +182,10 @@ impl Scripted {
 }
 
 impl Seats for Scripted {
-    fn call(&mut self, seat: Seat, now: Duration) {
-        let before = self.called.contains(&seat);
-        self.called.push(seat);
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        let before = self.called.iter().any(|(called, _)| *called == seat);
+        self.called.push((seat, member));
+        self.news.retain(|(_, of, _)| *of != seat);
         let arrives = self.arrives.get(&seat).unwrap_or(&Arrives::AtOnce);
         let news = match arrives.clone() {
             Arrives::AtOnce => (now, seat, News::Here),

@@ -8,7 +8,7 @@
 use std::sync::OnceLock;
 
 use poker_files::Folder;
-use poker_members::{AT_THE_FIRST_TABLE, Matter, Past, past};
+use poker_members::{Character, Matter, Past, past};
 use unfolded_random::SeededRandom;
 
 pub struct Matters {
@@ -28,14 +28,15 @@ impl Matters {
         }
     }
 
-    /// The owner has sat down: one matter is drawn for each pair, and noted for the next evening.
-    pub fn draw(&self) {
+    /// The owner has sat down with these: one matter is drawn for each pair of them, and noted for
+    /// the next evening.
+    pub fn draw(&self, there: &[&'static Character]) {
         self.tonight.get_or_init(|| {
             // A note that is missing or damaged says nothing of any pair.
             let last = self.folder.last_evening_note().ok().flatten();
             let last = last.unwrap_or_default();
             let mut chance = SeededRandom::new(self.chance);
-            let drawn = pairs().map(|past| {
+            let drawn = pairs(there).map(|past| {
                 let of_old = last
                     .lines()
                     .find_map(|it| it.strip_prefix(&named(past.between)));
@@ -58,11 +59,11 @@ impl Matters {
     }
 }
 
-/// Every two members of tonight, with their past.
-fn pairs() -> impl Iterator<Item = &'static Past> {
-    let members = AT_THE_FIRST_TABLE.iter().enumerate();
+/// Every two of these members, with their past.
+fn pairs(there: &[&'static Character]) -> impl Iterator<Item = &'static Past> {
+    let members = there.iter().enumerate();
     members.flat_map(|(at, one)| {
-        let others = AT_THE_FIRST_TABLE[at + 1..].iter();
+        let others = there[at + 1..].iter();
         others.filter_map(|other| past(one.name, other.name))
     })
 }

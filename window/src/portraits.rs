@@ -13,7 +13,7 @@ use running_evening::{Expression, Face};
 use crate::art::Art;
 use crate::play::Table;
 use crate::talk::Talk;
-use crate::tonight::MEMBERS;
+use crate::tonight::{Expected, MEMBERS, Page};
 
 /// One member's pictures, each of them a PNG.
 pub struct Portraits {
@@ -50,12 +50,21 @@ fn on_show(table: &Table, seat: Seat) -> Option<(Face, Option<&Portraits>)> {
     }
 }
 
-/// The picture of whoever is at this place on show. An empty place has none.
+/// The picture of whoever is at this place on show. An empty place has none. In the hall it is
+/// whoever comes tonight.
 pub fn portrait(table: &Table, art: &Art, seat: Seat) -> Option<Handle<Image>> {
     match on_show(table, seat)? {
-        (face, Some(_)) => art.worn(seat, face),
+        (face, Some(theirs)) => art.worn(seat, theirs.of(face)),
         (_, None) if table.hall().is_some() => art.stand_in_for_the_hall(seat),
         (_, None) => art.stand_in(seat),
+    }
+}
+
+/// The picture of this member on the page of their seat in the hall, whether they come or not.
+pub fn at_ease(art: &Art, seat: Seat, member: &Expected) -> Option<Handle<Image>> {
+    match &member.portraits {
+        Some(theirs) => art.worn(seat, theirs.at_ease),
+        None => art.stand_in_for_the_hall(seat),
     }
 }
 
@@ -72,7 +81,15 @@ pub fn unpack(
     }
     for seat in MEMBERS {
         if let Some((face, Some(portraits))) = on_show(&table, seat) {
-            art.unpack(&mut images, (seat, face), portraits.of(face));
+            art.unpack(&mut images, seat, portraits.of(face));
+        }
+    }
+    // Everybody who takes a seat stands on its page.
+    if let Some(hall) = table.hall()
+        && let Page::Of(seat, _) = hall.page
+    {
+        for theirs in hall.everybody(seat).iter().flat_map(|it| &it.portraits) {
+            art.unpack(&mut images, seat, theirs.at_ease);
         }
     }
 }

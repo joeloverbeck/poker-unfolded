@@ -164,7 +164,7 @@ fn come<T>(coming: &mut Vec<T>, now: Duration, at: impl Fn(&T) -> Duration) -> V
 }
 
 impl Seats for ScriptedMembers {
-    fn call(&mut self, seat: Seat, now: Duration) {
+    fn call(&mut self, seat: Seat, _: usize, now: Duration) {
         let called = self.called.entry(seat).or_default();
         *called += 1;
         self.news.retain(|(_, of, _)| *of != seat);
