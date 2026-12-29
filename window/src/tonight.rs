@@ -52,8 +52,7 @@ pub struct Notice {
 
 /// What a program that opens in the hall brings along for the evening.
 pub struct Tonight {
-    /// Everybody who takes each seat, at least one for each, clockwise from the owner's left. The
-    /// first of each comes tonight, until the owner asks somebody else.
+    /// Everybody who takes each seat, at least one for each, clockwise from the owner's left.
     pub members: [Vec<Expected>; 3],
     /// Whoever plays them.
     pub seats: Box<dyn Seats + Send + Sync>,
@@ -65,12 +64,18 @@ pub struct Tonight {
     pub folder: Option<Folder>,
     /// Deals the practice hand.
     pub practice: Deal,
+    /// Draws who comes tonight, until the owner asks somebody else. It is asked once, when this window
+    /// takes the turn for an evening and before anybody is called.
+    pub draws: Draws,
     /// Told once the owner has sat down, with whom, before any member is asked anything.
     pub sits_down: SitsDown,
 }
 
 /// Gives the notice of an evening with a lineup.
 pub type Notices = Box<dyn Fn(Lineup) -> Notice + Send + Sync>;
+
+/// Draws a lineup for an evening.
+pub type Draws = Box<dyn Fn() -> Lineup + Send + Sync>;
 
 /// Hears once with whom the owner has sat down.
 pub type SitsDown = Box<dyn FnOnce(Lineup) + Send + Sync>;
@@ -139,6 +144,7 @@ pub struct InTheHall {
     seats: Box<dyn Seats + Send + Sync>,
     seeds: Seeds,
     folder: Option<Folder>,
+    draws: Draws,
     sits_down: SitsDown,
     /// Everybody who takes each seat.
     members: BTreeMap<Seat, Vec<Expected>>,
@@ -168,12 +174,14 @@ impl InTheHall {
             notice: notices,
             folder,
             practice,
+            draws,
             sits_down,
         } = tonight;
         let mut hall = InTheHall {
             seats,
             seeds,
             folder,
+            draws,
             sits_down,
             members: MEMBERS.into_iter().zip(members).collect(),
             notice: notices([0; 3]),
@@ -192,7 +200,7 @@ impl InTheHall {
     }
 
     /// Takes the turn for an evening, unless this window has it. It reads what the owner wrote here
-    /// before, and has the members called. Says whether the door is now another.
+    /// before, and has the members called whom the club draws. Says whether the door is now another.
     pub fn look_again(&mut self) -> bool {
         if self.open.is_some() {
             return false;
@@ -215,8 +223,13 @@ impl InTheHall {
                         Some(((*seat, place), portraits.expressions()))
                     })
                 });
-                let hall = Hall::open(YOU, introductions).with_expressions(own.collect());
+                let mut hall = Hall::open(YOU, introductions).with_expressions(own.collect());
+                // Nobody has been called yet, so only those who come ever are.
+                for (seat, drawn) in MEMBERS.into_iter().zip((self.draws)()) {
+                    hall.ask_instead(seat, drawn);
+                }
                 self.open = Some((hall, on));
+                self.notice = (self.notices)(self.lineup());
                 self.read_what_was_kept();
                 Door::Open
             }

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use poker_members::{AT_THE_FIRST_TABLE, Character, Matter, TO_COME, past};
+use poker_members::{CLUB, Character, Matter, past};
 use running_evening::Introduction;
 
 /// The most that a session may be given to read about its character: as many words as the longest
@@ -39,8 +39,9 @@ const FOR_WHOEVER_WRITES: &str = "\n## For whoever writes ";
 /// The four lineups: Lucian or Petronella, Hedvig, and Casimir or Caldra. Those who share a seat
 /// never meet.
 fn lineups() -> [[&'static Character; 3]; 4] {
-    let [lucian, hedvig, casimir] = &AT_THE_FIRST_TABLE;
-    let [petronella, caldra] = &TO_COME;
+    let [[lucian, petronella], [hedvig], [casimir, caldra]] = CLUB else {
+        panic!("five members, and two of them at each side");
+    };
     [
         [lucian, hedvig, casimir],
         [lucian, hedvig, caldra],
@@ -61,9 +62,9 @@ fn pairs() -> BTreeSet<[&'static str; 2]> {
     of_two.collect()
 }
 
-/// Everybody who belongs to the club, whether they come yet or not.
+/// Everybody who belongs to the club.
 fn the_whole_club() -> impl Iterator<Item = &'static Character> {
-    AT_THE_FIRST_TABLE.iter().chain(&TO_COME)
+    CLUB.into_iter().flatten()
 }
 
 /// One of this member's files, as it was written.
@@ -231,9 +232,9 @@ fn the_own_part_fits_whoever_else_comes() {
 /// whoever writes it, and goes to no session."
 #[test]
 fn what_sets_two_of_one_seat_apart_goes_to_no_session() {
-    let seats = [("Petronella", "Lucian"), ("Caldra", "Casimir")];
-    for (member, (name, shares_with)) in TO_COME.iter().zip(seats) {
-        assert_eq!(member.name, name);
+    for (name, shares_with) in [("Petronella", "Lucian"), ("Caldra", "Casimir")] {
+        let member = the_whole_club().find(|it| it.name == name);
+        let member = member.expect("a member");
         let file = file_of(member, "brief.md");
         let (_, apart) = file.split_once(FOR_WHOEVER_WRITES).expect("the part");
         assert!(apart.contains(shares_with), "{name}");

@@ -7,10 +7,10 @@ Everybody here is an original adult from a fantasy world of their own.
 | **Lucian** | Writes love letters for hire, and is engaged to three of the people who received them. | [Brief](lucian/brief.md), [introduction](lucian/introduction.txt) |
 | **Hedvig** | Physician to licensed monsters, with eight fingers left. Nothing alarms her. | [Brief](hedvig/brief.md), [introduction](hedvig/introduction.txt) |
 | **Casimir** | A duellist's second from a canal city, who has never yet let a duel happen. | [Brief](casimir/brief.md), [introduction](casimir/introduction.txt) |
-| **Petronella** | A siege mage licensed for one spell a year. This year's met the wrong hill. | [Brief](petronella/brief.md), [introduction](petronella/introduction.txt). Comes with a later evening |
-| **Caldra** | A dragon who was voted out as empress, and is buying her empire back piece by piece. | [Brief](caldra/brief.md), [introduction](caldra/introduction.txt). Comes with a later evening |
+| **Petronella** | A siege mage licensed for one spell a year. This year's met the wrong hill. | [Brief](petronella/brief.md), [introduction](petronella/introduction.txt) |
+| **Caldra** | A dragon who was voted out as empress, and is buying her empire back piece by piece. | [Brief](caldra/brief.md), [introduction](caldra/introduction.txt) |
 
-Lucian and Petronella share the seat at your left, and Casimir and Caldra the one at your right. So those who are easiest to confuse never meet.
+Lucian and Petronella share the seat at your left, and Casimir and Caldra the one at your right. So those who are easiest to confuse never meet. Hedvig sits across from you. That makes four lineups, and the [club draws](../README.md#the-note-on-your-last-evening) one for each evening.
 
 **Spoilers.** Each brief has one part that is folded shut under the word "Spoiler". It is what the member keeps from the table. If you will sit at the table with them, leave it closed and meet it there. In a brief's source and in a pull request's list of changes, nothing is folded.
 
@@ -24,6 +24,6 @@ Lucian and Petronella share the seat at your left, and Casimir and Caldra the on
 
 With the first question after you sit down, a member is told of whoever is there: the sentence that the club knows of them, what is settled between the two, tonight's matter from this member's side, and the part about them in `company.md`. Nobody is told what a matter is to the other one. Whatever is drawn, the two parts together have at most 2,061 words, which is as long as the longest brief was on 28 December 2026. What a member never does at the table stands in the club's rules, in `live-seats/`.
 
-The [portraits](../art/portraits/README.md) lie with the rest of the art, and `src/lib.rs` says which picture belongs to which face. [People at The Side Pot](../docs/foundation/people.md) says what a brief has to hold.
+The [portraits](../art/portraits/README.md) lie with the rest of the art. `src/lib.rs` says which picture belongs to which face, and has the one list of who sits where. Another member needs an entry there, these files with a past in `pasts/` for each member they can meet, and 17 portraits. [People at The Side Pot](../docs/foundation/people.md) says what a brief has to hold.
 
 **Where the voices come from.** On 26 December 2026 the owner chose the voices of Lucian, Hedvig and Casimir from three performed takes each, and picked every speech sample in `brief.md` and `company.md` from the lines that were performed. On 29 December they did the same for Petronella and Caldra. Petronella's voice joins two of her takes, and Caldra's is one take with the eye of another. The same day they picked the samples that everybody needs for whoever comes, shorter ones for Casimir, and two that replace older ones of Lucian and Hedvig. A new sample needs the owner's pick too.

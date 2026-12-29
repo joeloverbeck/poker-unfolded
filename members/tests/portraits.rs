@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use poker_members::{AT_THE_FIRST_TABLE, Character, TO_COME};
+use poker_members::{CLUB, Character};
 use running_evening::Expression::{self, *};
 
 /// "At ease, amused, laughing, smug, sly, surprised, worried, annoyed, furious, sad, flustered,
@@ -12,9 +12,9 @@ use running_evening::Expression::{self, *};
 fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     let club = [
         ("Lucian", [MortallyWounded, StruckByInspiration]),
+        ("Petronella", [TakingAim, FarAway]),
         ("Hedvig", [Examining, FlatStare]),
         ("Casimir", [SalesmansRegret, LittleBow]),
-        ("Petronella", [TakingAim, FarAway]),
         ("Caldra", [Coveting, Outbid]),
     ];
     assert_eq!(everybody().count(), club.len());
@@ -55,5 +55,5 @@ fn drawing(png: &[u8]) -> Vec<u8> {
 }
 
 fn everybody() -> impl Iterator<Item = &'static Character> {
-    AT_THE_FIRST_TABLE.iter().chain(&TO_COME)
+    CLUB.into_iter().flatten()
 }
