@@ -292,13 +292,11 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         stroke,
         line,
     ));
-    words(
-        parent,
-        x + 36.0,
-        y + 8.0,
-        set(48.0, 800, WHITE),
-        member.name.clone(),
-    );
+    let large = set(48.0, 800, WHITE);
+    let fitted = large.fitted_name(216.0, &member.name);
+    let name = set(fitted.size, 800, WHITE);
+    let top = y + 8.0 + 0.5 * (large.line - name.line);
+    words(parent, x + 36.0, top, name, member.name.clone());
     let chip = art.chips.cream.clone();
     picture(parent, at(x + 264.0, y + 22.0, 60.0, 45.0), chip);
     let stack = member.stack.to_string();

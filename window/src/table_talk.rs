@@ -53,11 +53,19 @@ fn all_read(table: &Table, talk: &Talk) -> Vec<Read> {
 }
 
 /// Why the owner's words were not said, or else who looks for something to say.
-fn beside_the_heading(parent: &mut Parent, table: &Table, talk: &Talk, x: f32, y: f32, size: f32) {
+fn beside_the_heading(
+    parent: &mut Parent,
+    table: &Table,
+    talk: &Talk,
+    (x, y, width): (f32, f32, f32),
+    size: f32,
+) {
     if let Some(not_said) = &talk.not_said {
-        words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
+        let style = set(size, 700, CORAL_WORDS).fitted(width, &not_said.why);
+        words(parent, x, y, style, &*not_said.why);
     } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
-        words(parent, x, y, set(size, 600, GREY_LILAC), thinking);
+        let style = set(size, 600, GREY_LILAC).fitted(width, &thinking);
+        words(parent, x, y, style, thinking);
     }
 }
 
@@ -82,7 +90,7 @@ pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
                 paragraph(panel, node, waits, waits, text);
                 return;
             }
-            beside_the_heading(panel, table, talk, 214.0, 13.0, 20.0);
+            beside_the_heading(panel, table, talk, (214.0, 13.0, 378.0), 20.0);
             let read = all_read(table, talk);
             if read.is_empty() {
                 let quiet = match talk::waits(table, talk) {
@@ -172,7 +180,13 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     };
     let (left, width) = RIGHT;
     words(sheet, left, top, set(30.0, 900, MINT), "TABLE TALK");
-    beside_the_heading(sheet, table, talk, left + 220.0, top + 1.0, 28.0);
+    beside_the_heading(
+        sheet,
+        table,
+        talk,
+        (left + 220.0, top + 1.0, width - 220.0),
+        28.0,
+    );
     let edge = art::over(NAVY, WHITE, 0.2);
     let panel = at(left, top + 41.0, width, bottom - top - 41.0);
     sheet.spawn(shape(panel, 30.0, DEEP_NAVY, 3.0, edge));

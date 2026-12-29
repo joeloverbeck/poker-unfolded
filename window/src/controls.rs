@@ -88,8 +88,8 @@ fn arriving(parent: &mut Parent, table: &Table) {
         Some((stops_for, _)) => stops_for,
         None => say::before_the_first_hand(&names),
     };
-    let bold = set(32.0, 700, WHITE);
-    text(parent, at(2068.0, 1448.0, 980.0, 48.0), bold, &line);
+    let bold = set(32.0, 700, WHITE).fitted(920.0, &line);
+    words(parent, 2068.0, 1448.0, bold, line);
     let mut whys = Vec::new();
     let mut absent = Vec::new();
     for (seat, name, arrival) in &members {
