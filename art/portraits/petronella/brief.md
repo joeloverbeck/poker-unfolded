@@ -96,6 +96,26 @@ IMAGE 3, THINKING: the tip of her stretched forefinger taps her cheek beside the
 IMAGE 4, DOZED OFF: fast asleep where she sits. The head moves: it has sunk far forward and to the left of the picture, so that the top of her head can be seen. Eyes closed in two downward curves, face slack, mouth hanging open. The goggles still sit on her forehead. No hand.
 ```
 
+### Replacements
+
+Asked for on 29 December 2026. Gemini kept the head still in two pictures of group D, so "far away" looked like "at ease" on the sheet, and "dozed off" looked like somebody speaking. This chat gives two ideas for each. One of each is kept.
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman. Each is a transparent PNG in portrait format 4:5.
+
+In all four pictures HER HEAD HAS MOVED, clearly and far. Draw the head anew in its new position each time. Its outline must not match the attached picture. Her shoulders and coat stay where they are.
+
+Keep as in the attached picture: her face, age, build, skin tone, freckles, copper-red hair blown to the left in big pointed locks, brass goggles with dark lenses on her forehead, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, and how large her head is. The goggles are never cut off, and nothing covers them. Her freckles can be seen. Every lock ends inside the picture. No hands. Nothing reaches into the right quarter of the picture. Every colour is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, FAR AWAY, FACE TO THE SKY: her head is tipped far back, so that her face is lifted to the sky at the upper right and the underside of her jaw and her whole throat can be seen. She gazes up dreamily with half-closed eyes, eyebrows raised, and a small lost smile on her closed lips. Her locks stream out long and level to the left, as if in a wind that nobody else can feel.
+
+IMAGE 2, FAR AWAY, IN PROFILE: she has turned her head to the right until it is seen exactly from the side, in full profile, with only one eye, and with her forehead, nose, lips and chin drawn as one clear outline against the empty background. The goggles are seen from the side too. She gazes at something on the horizon far beyond the picture. Her eye is wide open and still, her lips are a little parted. Her locks stream out long and level to the left.
+
+IMAGE 3, DOZED OFF, ON HER CHEST: fast asleep where she sits. Her head has sunk all the way forward, and her chin lies on her collar. We look down on the top of her hair and on the goggles, and her face below them is foreshortened. Eyes closed in two downward curves, face slack, mouth hanging a little open.
+
+IMAGE 4, DOZED OFF, ON HER SHOULDER: fast asleep where she sits. Her head has fallen sideways to the left of the picture and lies on her own shoulder, so that the line of her eyes and the goggles slopes steeply. Eyes closed in two downward curves, face slack, mouth hanging wide open, a thin thread of drool at its lower corner.
+```
+
 ## 3. What to download
 
 One picture for each face, at full size. Where you can't decide between two, download the second once the four are filed. It stays in Downloads.
