@@ -51,7 +51,7 @@ These come from the target in [the art procedure](../../README.md), which was ac
 
 G as drawn is the accepted direction for the table. Dependent work carries these over:
 
-- **The view.** You sit at a round table and look across it. Bram is at your left, Calla across and Dorn at your right. The side members are near, large and turned toward the table. The member across is farther and smaller.
+- **The view.** You sit at a round table and look across it. Bram is at your left, Calla across and Dorn at your right. The side members are near, large and turned toward the table. The member across is farther and smaller. On 29 December 2026 the owner made the side members smaller in [round 4](../04-lineup/README.md#what-the-selection-settles).
 - **Each member's place.** A name plate with the stack, a mark for all-in or folded, private cards face down and the commitment in chips with its number, all on the felt in front of that member. The button lies beside the member who has it.
 - **The middle.** The board with its empty places, and the pot beside it with where it came from.
 - **A spoken line.** A balloon in the wall beside the speaker, named for the speaker, showing one sentence at a time with a count of the sentences and "Next".
