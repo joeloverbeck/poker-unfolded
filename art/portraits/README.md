@@ -1,12 +1,14 @@
 # Portraits of the members
 
-Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96). They follow the [portrait procedure](../README.md#portraits-and-sources). Rounds [1](../rounds/01-table/README.md#what-the-selection-settles) and [2](../rounds/02-evening/README.md#what-the-selection-settles) settled where a face stands and how large it is, so this is no new visual direction.
+Lucian, Hedvig and Casimir have 17 faces each, for [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96). They follow the [portrait procedure](../README.md#portraits-and-sources). Rounds [1](../rounds/01-table/README.md#what-the-selection-settles) and [2](../rounds/02-evening/README.md#what-the-selection-settles) settled where a face stands and how large it is, so this is no new visual direction. Petronella and Caldra have their face at ease, chosen in [round 4](../rounds/04-lineup/README.md#the-two-new-faces). Their other 16 are still to come.
 
 | Member | Seat | Turned | Image brief | State |
 | --- | --- | --- | --- | --- |
 | **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
 | **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are finished. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
 | **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 are finished. On 27 December 2026 the owner looked at them at seat size and kept them all. |
+| **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | The face at ease is finished. The owner chose it on 29 December 2026. |
+| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | The face at ease is finished. The owner chose it on 29 December 2026. |
 
 **Hedvig comes first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the other two. What her pictures teach goes into the other two briefs before their images are ordered.
 
@@ -29,7 +31,7 @@ Every finished portrait is 1200 × 1440 pixels with a clear background, as the s
 | Where it shows | Size on a screen of 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
 | Hedvig's seat | 720 × 864 | All but the lowest sixth, which the table hides. Her balloon covers the left quarter while she speaks. |
-| The seats at the sides | 1040 × 1248 | The table hides everything below the chin, and more of it toward the middle of the screen |
+| The seats at the sides | 1040 × 1248, and 850 × 1020 once [round 4](../rounds/04-lineup/README.md#what-the-selection-settles) is built | The table hides everything below the chin, and more of it toward the middle of the screen |
 | A member's page in the hall | 576 × 691 behind an opening of 420 × 400 | Head and shoulders |
 | A row in the hall | 234 × 281 behind an opening of 150 × 150 | The head |
 | A row on the sheet between hands | 160 × 192 behind an opening of 116 × 116 | The head |
@@ -71,4 +73,4 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 
 ## The files
 
-Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", `noise` 24 and `colorDetail` 75, by colour. On Casimir's darker skin and hair that setting lost the light in his eyes and the edges of his moustache, so his are traced with the palette `fullTone`, `noise` 8 and `colorDetail` 100.
+Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", `noise` 24 and `colorDetail` 75, by colour. On Casimir's darker skin and hair that setting lost the light in his eyes and the edges of his moustache, so his are traced with the palette `fullTone`, `noise` 8 and `colorDetail` 100. That setting broke the thin lines on Caldra's horns into dashes. Hers and Petronella's are traced from the picture at 2400 × 2880, with the preset "Auto Color", the palette `fullTone`, `noise` 12 and `colorDetail` 90. The soft blush on their cheeks was made flat first, because it traced as a ragged patch. Petronella's freckles stayed.
