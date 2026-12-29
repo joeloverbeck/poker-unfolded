@@ -27,6 +27,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 # Bevy's own winit. Whether Space is still held when the window gets the keyboard back is told
 # only by winit's synthetic key events, which Bevy passes on in winit's own types.
 winit = { version = "=0.30.13", default-features = false }
+# Reads the shipped typeface's glyph metrics and coverage, as Bevy's own text layout does.
+skrifa = { version = "=0.44.0", default-features = false }
 
 # What wakes the window from its sleep when a member's answer comes. The features take none of the
 # family's rendering.
@@ -37,7 +39,5 @@ unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop",
 undrawn = []
 
 [dev-dependencies]
-# Reads which letters the typeface has, as Bevy's own text layout does.
-skrifa = { version = "=0.44.0", default-features = false }
 # A folder of its own for what the club keeps in each test.
 tempfile = "3"

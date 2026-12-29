@@ -491,11 +491,33 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     );
 }
 
+/// Sits down at the table with these three rivals.
+fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
+    let (mut evening, _) = tonight(place, comes, |_| None);
+    for (seat, name) in names.into_iter().enumerate() {
+        evening.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
+    }
+    let mut table = Played::in_the_hall(evening);
+    table.writes("your name", "Robin");
+    table.chooses("sit down");
+    table
+}
+
+/// Plays on from sitting down until the owner's decision on the flop, where all three rivals sit
+/// with chips on their plates.
+fn play_to_the_flop(table: &mut Played) {
+    while table.table().is_arriving()
+        || table.table().view().board.is_empty()
+        || table.table().choices().is_none()
+    {
+        table.goes_on(calls);
+    }
+}
+
 /// Issue #164: a rival's name on their plate stays clear of their chips, as large as it can be.
 #[test]
 fn long_names_stay_clear_of_the_chips_on_their_plates() {
     let place = a_folder();
-    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
     let names = [
         "Petronella",
         "Wolframmwintersteinbrook",
@@ -503,20 +525,46 @@ fn long_names_stay_clear_of_the_chips_on_their_plates() {
     ];
     assert_eq!(names[1].chars().count(), LONGEST_NAME);
     assert_eq!(names[2].chars().count(), LONGEST_NAME);
-    for (seat, name) in names.into_iter().enumerate() {
-        tonight.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
-    }
-    let mut table = Played::in_the_hall(tonight);
-    table.writes("your name", "Robin");
-    table.chooses("sit down");
-    while table.table().is_arriving()
-        || table.table().view().board.is_empty()
-        || table.table().choices().is_none()
-    {
-        table.goes_on(calls);
-    }
+    let mut table = seated_with(place.path(), at_once, names);
+    play_to_the_flop(&mut table);
     assert!(table.says("Hand 1"));
     for name in names {
+        let label = table.place_of(name).expect("the name on the plate");
+        let chip = table.chip_beside(name);
+        let size = table.size_of(name);
+        let gap = chip.min.x - label.max.x;
+        assert!(
+            label.max.x < chip.min.x,
+            "{name} ({}..{}, size {size}) reaches its chip at {}",
+            label.min.x,
+            label.max.x,
+            chip.min.x
+        );
+        // Fits as large as it can be, keeping a modest gap before the chip rather than over-shrinking.
+        assert!(
+            gap <= 18.0,
+            "{name} left {gap} px before its chip (size {size})"
+        );
+    }
+    let petronella = table.size_of("Petronella");
+    assert!(
+        (43.0..48.0).contains(&petronella),
+        "Petronella size {petronella}"
+    );
+    assert_eq!(table.unreadable(), NOTHING_WRONG);
+
+    // Wide mixed-case, all-caps, and widest-glyph 24-letter names also stay clear of their chips.
+    let wide = [
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "Gwendolyn Montgomery-Wow",
+        "Humphrey",
+    ];
+    assert_eq!(wide[0].chars().count(), LONGEST_NAME);
+    assert_eq!(wide[1].chars().count(), LONGEST_NAME);
+    let place = a_folder();
+    let mut table = seated_with(place.path(), at_once, wide);
+    play_to_the_flop(&mut table);
+    for name in wide {
         let label = table.place_of(name).expect("the name on the plate");
         let chip = table.chip_beside(name);
         let size = table.size_of(name);
@@ -528,105 +576,120 @@ fn long_names_stay_clear_of_the_chips_on_their_plates() {
             chip.min.x
         );
     }
-    assert!(table.size_of("Petronella") >= 36.0);
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
-    // Shorter names stay at their full size of 48.
-    let place = a_folder();
-    let (mut other, _) = self::tonight(place.path(), at_once, |_| None);
-    let short = ["Lucian", "Hedvig", "Casimir"];
-    for (seat, name) in short.into_iter().enumerate() {
-        other.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
+    // Shorter club names and narrow longer names stay at their full size of 48, while an all-caps
+    // 24-letter name shrinks to clear its chip.
+    for group in [
+        ["Lucian", "Hedvig", "Casimir"],
+        ["Caldra", "BARTHOLOMEW FEATHERSTONE", "Lillianna"],
+    ] {
+        let place = a_folder();
+        let mut table = seated_with(place.path(), at_once, group);
+        play_to_the_flop(&mut table);
+        for name in group {
+            let label = table.place_of(name).expect("the name on the plate");
+            let chip = table.chip_beside(name);
+            assert!(label.max.x < chip.min.x, "{name}");
+            if name.chars().count() < LONGEST_NAME {
+                assert_eq!(table.size_of(name), 48.0, "{name}");
+            }
+        }
+        assert_eq!(table.unreadable(), NOTHING_WRONG);
     }
-    let mut table = Played::in_the_hall(other);
-    table.writes("your name", "Robin");
-    table.chooses("sit down");
-    while table.table().is_arriving()
-        || table.table().view().board.is_empty()
-        || table.table().choices().is_none()
-    {
-        table.goes_on(calls);
-    }
-    for name in short {
-        let label = table.place_of(name).expect("the name on the plate");
-        let chip = table.chip_beside(name);
-        assert_eq!(table.size_of(name), 48.0, "{name}");
-        assert!(label.max.x < chip.min.x, "{name}");
-    }
-    assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
 /// Issue #164: "The first hand waits for …" stays in its place with three names of 24 letters,
 /// without lying on the line below it.
 #[test]
 fn waiting_for_three_longest_names_stays_in_its_place() {
-    let names = [
-        "Wolframmwintersteinbrook",
-        "Margaret Mountwarrington",
-        "Bartholomew Featherstone",
+    let sets = [
+        [
+            "Wolframmwintersteinbrook",
+            "Margaret Mountwarrington",
+            "Bartholomew Featherstone",
+        ],
+        [
+            "WOLFRAMMWINTERSTEINBROOK",
+            "MARGARET MOUNTWARRINGTON",
+            "BARTHOLOMEW FEATHERSTONE",
+        ],
+        [
+            "WWWWWWWWWWWWWWWWWWWWWWWW",
+            "MMMMMMMMMMMMMMMMMMMMMMMM",
+            "BARTHOLOMEW FEATHERSTONE",
+        ],
     ];
-    for name in names {
-        assert_eq!(name.chars().count(), LONGEST_NAME, "{name}");
-    }
-    let waits = format!(
-        "The first hand waits for {}, {} and {}.",
-        names[0], names[1], names[2]
-    );
-    for comes in [at_once as Comes, nobody_at_first as Comes] {
-        let place = a_folder();
-        let (mut tonight, _) = self::tonight(place.path(), comes, |_| None);
-        for (seat, name) in names.into_iter().enumerate() {
-            tonight.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
+    for names in sets {
+        for name in names {
+            assert_eq!(name.chars().count(), LONGEST_NAME, "{name}");
         }
-        let mut table = Played::in_the_hall(tonight);
-        table.writes("your name", "Robin");
-        table.chooses("sit down");
-        let line = table.place_of(&waits).expect("the waiting line");
-        let below = match table.place_of(poker_words::WHILE_THEY_COME) {
-            Some(meanwhile) => meanwhile,
-            None => table.area_of("settled"),
-        };
-        assert!(
-            line.max.y < below.min.y,
-            "{line:?} lies on what stands below it ({below:?})"
+        let waits = format!(
+            "The first hand waits for {}, {} and {}.",
+            names[0], names[1], names[2]
         );
-        assert!(line.max.x <= 3048.0, "{line:?} leaves its place");
-        assert_eq!(table.unreadable(), NOTHING_WRONG);
+        for comes in [at_once as Comes, nobody_at_first as Comes] {
+            let place = a_folder();
+            let mut table = seated_with(place.path(), comes, names);
+            let line = table.place_of(&waits).expect("the waiting line");
+            let below = match table.place_of(poker_words::WHILE_THEY_COME) {
+                Some(meanwhile) => meanwhile,
+                None => table.area_of("settled"),
+            };
+            assert!(
+                line.max.y < below.min.y,
+                "{line:?} lies on what stands below it ({below:?})"
+            );
+            assert!(line.max.x <= 3022.0, "{line:?} leaves its place");
+            assert_eq!(table.unreadable(), NOTHING_WRONG);
+        }
     }
 
-    // Two names of 24 letters stay on one line in the same place, and shorter names keep size 32.
+    // Two names of 24 letters stay on one line in the same place, and the_talk in arriving stays
+    // in place for the widest 24-letter name too.
     fn two_late(seat: Seat, _: u32) -> Come {
         let takes = if seat == Seat::B { 0 } else { 30 };
         Some((takes * SECOND, Ok(())))
     }
     let place = a_folder();
-    let (mut two, _) = self::tonight(place.path(), two_late, |_| None);
-    for (seat, name) in ["Petronella", names[0], names[1]].into_iter().enumerate() {
-        two.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
-    }
-    let mut table = Played::in_the_hall(two);
-    table.writes("your name", "Robin");
-    table.chooses("sit down");
-    let waits_two = format!("The first hand waits for {} and {}.", names[0], names[1]);
-    while !table.says(&waits_two) {
+    let mut table = seated_with(
+        place.path(),
+        two_late,
+        [
+            "WWWWWWWWWWWWWWWWWWWWWWWW",
+            "WOLFRAMMWINTERSTEINBROOK",
+            "MARGARET MOUNTWARRINGTON",
+        ],
+    );
+    while table.table().looks_for_words().is_none() {
         table.until_due();
     }
-    let line = table.place_of(&waits_two).expect("waiting for two");
+    let thinking = "WWWWWWWWWWWWWWWWWWWWWWWW is thinking of something to say\u{2026}";
+    let arriving_line = table
+        .lines_on(Rect::new(2068.0, 1440.0, 3072.0, 1500.0))
+        .into_iter()
+        .find(|(_, words)| words == thinking)
+        .expect("thinking line in arriving")
+        .0;
+    assert!(arriving_line.max.x <= 3022.0, "{arriving_line:?}");
+    assert_eq!(table.unreadable(), NOTHING_WRONG);
+
+    let waits_two =
+        "The first hand waits for WOLFRAMMWINTERSTEINBROOK and MARGARET MOUNTWARRINGTON.";
+    while !table.says(waits_two) {
+        table.until_due();
+    }
+    let line = table.place_of(waits_two).expect("waiting for two");
     let below = table
         .place_of(poker_words::WHILE_THEY_COME)
         .expect("meanwhile");
     assert!(line.max.y < below.min.y, "{line:?} lies on {below:?}");
-    assert!(line.max.x <= 3048.0, "{line:?} leaves its place");
+    assert!(line.max.x <= 3022.0, "{line:?} leaves its place");
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
+    // Shorter club names keep size 32.
     let place = a_folder();
-    let (mut cast, _) = self::tonight(place.path(), at_once, |_| None);
-    for (seat, name) in ["Petronella", "Hedvig", "Caldra"].into_iter().enumerate() {
-        cast.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
-    }
-    let mut table = Played::in_the_hall(cast);
-    table.writes("your name", "Robin");
-    table.chooses("sit down");
+    let mut table = seated_with(place.path(), at_once, ["Petronella", "Hedvig", "Caldra"]);
     assert_eq!(
         table.size_of("The first hand waits for Petronella, Hedvig and Caldra."),
         32.0
@@ -634,39 +697,95 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
-/// Issue #164: "… is thinking of something to say…" stays inside the Table Talk panel even with a
-/// name of 24 letters.
+/// Issue #164: "… is thinking of something to say…" and "… is thinking of an answer…" stay inside
+/// the Table Talk panel even with the widest 24-letter names, while shorter club names stay at 20.
 #[test]
 fn thinking_beside_table_talk_stays_in_the_panel_with_longest_name() {
+    let beside_panel = |table: &mut Played, expected: &str| {
+        let heading = table.place_of("TABLE TALK").expect("TABLE TALK heading");
+        let (area, _) = table
+            .lines_on(Rect::new(1400.0, 1516.0, 2020.0, 1560.0))
+            .into_iter()
+            .find(|(_, words)| words == expected)
+            .unwrap_or_else(|| panic!("no {expected:?} beside TABLE TALK"));
+        assert!(area.min.x > heading.max.x, "{area:?} meets {heading:?}");
+        assert!(area.max.x < 2018.0, "{area:?} leaves Table Talk");
+        assert_eq!(table.unreadable(), NOTHING_WRONG);
+    };
+
+    // Seat B (widest 24 W's) and Seat C (all-caps 24 letters, tighter tag below its plate) each
+    // think of something to say on arrival, and then Seat B thinks of an answer to the owner.
     let place = a_folder();
     let names = [
-        "Wolframmwintersteinbrook",
-        "Margaret Mountwarrington",
-        "Bartholomew Featherstone",
+        "WWWWWWWWWWWWWWWWWWWWWWWW",
+        "WOLFRAMMWINTERSTEINBROOK",
+        "MARGARET MOUNTWARRINGTON",
     ];
-    let (mut tonight, _) = self::tonight(place.path(), at_once, |_| None);
-    for (seat, name) in names.into_iter().enumerate() {
-        tonight.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
-    }
-    let mut table = Played::in_the_hall(tonight);
-    table.writes("your name", "Robin");
-    table.chooses("sit down");
-    while table.table().looks_for_words().is_none() {
+    let mut table = seated_with(place.path(), at_once, names);
+    let mut saw_b = false;
+    let mut saw_c = false;
+    while !(saw_b && saw_c) {
+        if let Some((seat, line)) = table.table().looks_for_words() {
+            if seat == Seat::B && !saw_b {
+                assert_eq!(
+                    line,
+                    format!("{} is thinking of something to say\u{2026}", names[0])
+                );
+                beside_panel(&mut table, &line);
+                saw_b = true;
+            } else if seat == Seat::C && !saw_c {
+                assert_eq!(
+                    line,
+                    format!("{} is thinking of something to say\u{2026}", names[1])
+                );
+                beside_panel(&mut table, &line);
+                saw_c = true;
+            }
+        }
         table.until_due();
     }
-    let thinking = format!("{} is thinking of something to say\u{2026}", names[0]);
-    assert!(table.says(&thinking), "{:?}", table.words());
-    let heading = table.place_of("TABLE TALK").expect("TABLE TALK heading");
-    // Beside TABLE TALK (in the same panel band as the heading), it stays clear of the heading and
-    // inside the Table Talk panel (1400..2020).
-    let beside = table
-        .lines_on(Rect::new(1400.0, 1516.0, 2020.0, 1560.0))
-        .into_iter()
-        .find(|(_, words)| words == &thinking);
-    let (area, _) = beside.expect("the line beside TABLE TALK");
-    assert!(area.min.x > heading.max.x, "{area:?} meets {heading:?}");
-    assert!(area.max.x < 2018.0, "{area:?} leaves Table Talk");
-    assert_eq!(table.unreadable(), NOTHING_WRONG);
+
+    // Ask Seat B a question so "… is thinking of an answer…" shows beside TABLE TALK.
+    table.writes("reply", &format!("Evening, {}.", names[0]));
+    table.enter();
+    table.next();
+    let answering = format!("{} is thinking of an answer\u{2026}", names[0]);
+    while table
+        .table()
+        .looks_for_words()
+        .as_ref()
+        .map(|(_, line)| line.as_str())
+        != Some(&answering)
+    {
+        table.until_due();
+    }
+    beside_panel(&mut table, &answering);
+
+    // Shorter club names stay at full size 20 beside TABLE TALK.
+    for short in [
+        ["Lucian", "Hedvig", "Casimir"],
+        ["Caldra", "Hedvig", "Casimir"],
+    ] {
+        let place = a_folder();
+        let mut table = seated_with(place.path(), at_once, short);
+        let mut checked = 0usize;
+        while checked < 3 {
+            if let Some((seat, line)) = table.table().looks_for_words() {
+                let idx = match seat {
+                    Seat::B => 0,
+                    Seat::C => 1,
+                    Seat::D => 2,
+                    Seat::A => unreachable!(),
+                };
+                if idx == checked {
+                    beside_panel(&mut table, &line);
+                    assert_eq!(table.sizes_of(&line), [20.0, 32.0], "{line}");
+                    checked += 1;
+                }
+            }
+            table.until_due();
+        }
+    }
 }
 
 // ---- What the owner writes ----

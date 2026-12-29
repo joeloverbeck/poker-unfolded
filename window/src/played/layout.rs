@@ -126,10 +126,15 @@ fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
 
 /// Where a text's box and its laid-out lines reach, including lines that spill out of a fixed box.
 fn text_area(node: &ComputedNode, info: &TextLayoutInfo, place: &UiGlobalTransform) -> Rect {
-    let mut box_area = area(node, place);
-    let drawn = info.size * node.inverse_scale_factor();
-    box_area.max = box_area.max.max(box_area.min + drawn);
-    box_area
+    let box_area = area(node, place);
+    let (transform_scale, angle, _) = place.to_scale_angle_translation();
+    let turned = Vec2::from_angle(angle).abs();
+    let drawn = info.size * transform_scale;
+    let drawn = Vec2::new(drawn.dot(turned), drawn.dot(turned.yx())) * node.inverse_scale_factor();
+    Rect {
+        min: box_area.min,
+        max: box_area.max.max(box_area.min + drawn),
+    }
 }
 
 impl Played {
@@ -412,13 +417,23 @@ impl Played {
 
     /// The size of the type in which a text ends with these words.
     pub fn size_of(&mut self, words: &str) -> f32 {
+        *self.sizes_of(words).first().expect("the words")
+    }
+
+    /// The sizes of the type in which every text ending with these words is set, smallest first.
+    pub fn sizes_of(&mut self, words: &str) -> Vec<f32> {
         let world = self.app.world_mut();
         let mut texts = world.query::<(&Text, &TextFont)>();
-        let text = texts.iter(world).find(|(text, _)| text.0.ends_with(words));
-        match text.expect("the words").1.font_size {
-            FontSize::Px(size) => size,
-            other => panic!("no size in pixels: {other:?}"),
-        }
+        let mut sizes: Vec<f32> = texts
+            .iter(world)
+            .filter(|(text, _)| text.0.ends_with(words))
+            .map(|(_, font)| match font.font_size {
+                FontSize::Px(size) => size,
+                other => panic!("no size in pixels: {other:?}"),
+            })
+            .collect();
+        sizes.sort_by(f32::total_cmp);
+        sizes
     }
 
     /// The colour of this whole text, and of the box that it stands in.
@@ -613,7 +628,9 @@ impl Played {
 
     /// Where the chip lies on the plate beside this name, in the still's pixels.
     pub fn chip_beside(&mut self, name: &str) -> Rect {
-        let label = self.place_of(name).expect("the name on the plate");
+        let places = self.places_of(&[name]);
+        assert_eq!(places.len(), 1, "expected one {name:?} on show: {places:?}");
+        let label = places[0].0;
         let world = self.app.world_mut();
         let chip = world.resource::<Art>().chips.cream.clone();
         let mut images = world.query::<(&ImageNode, Laid)>();
@@ -624,8 +641,7 @@ impl Played {
             })
             .map(|(_, (node, place, _))| area(node, place))
             .filter(|chip| {
-                chip.center().y >= label.min.y
-                    && chip.center().y <= label.max.y
+                (chip.center().y - label.center().y).abs() < 42.0
                     && chip.min.x > label.min.x
                     && chip.min.x - label.min.x < 460.0
             });
@@ -644,9 +660,9 @@ impl Played {
     fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
         let mut texts = world.query::<(&Text, &TextLayoutInfo, Laid)>();
-        let texts = texts
-            .iter(world)
-            .filter(|(text, _, (_, _, seen))| seen.get() && words.contains(&text.0.as_str()));
+        let texts = texts.iter(world).filter(|(text, _, (_, place, seen))| {
+            seen.get() && is_full_size(place) && words.contains(&text.0.as_str())
+        });
         texts
             .map(|(text, info, (node, place, _))| (text_area(node, info, place), text.0.clone()))
             .collect()

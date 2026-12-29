@@ -292,9 +292,11 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         stroke,
         line,
     ));
+    // Keep the name clear of the chip at x + 264, with the same 12 px gap that separates the chip
+    // from the stack. A shrunk name takes its own line height, centred in the full line's band, so
+    // its box stays clear of any tag below the plate.
     let large = set(48.0, 800, WHITE);
-    let fitted = large.fitted_name(216.0, &member.name);
-    let name = set(fitted.size, 800, WHITE);
+    let name = large.fitted_to(216.0, &member.name).own_line();
     let top = y + 8.0 + 0.5 * (large.line - name.line);
     words(parent, x + 36.0, top, name, member.name.clone());
     let chip = art.chips.cream.clone();

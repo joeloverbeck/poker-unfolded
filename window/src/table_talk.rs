@@ -61,11 +61,12 @@ fn beside_the_heading(
     size: f32,
 ) {
     if let Some(not_said) = &talk.not_said {
-        let style = set(size, 700, CORAL_WORDS).fitted(width, &not_said.why);
-        words(parent, x, y, style, &*not_said.why);
+        words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
     } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
-        let style = set(size, 600, GREY_LILAC).fitted(width, &thinking);
-        words(parent, x, y, style, thinking);
+        let full = set(size, 600, GREY_LILAC);
+        let set_ = full.fitted_to(width, &thinking).own_line();
+        let top = y + 0.5 * (full.line - set_.line);
+        words(parent, x, top, set_, thinking);
     }
 }
 

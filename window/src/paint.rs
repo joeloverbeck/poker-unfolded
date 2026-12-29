@@ -5,6 +5,8 @@ use bevy::input::mouse::MouseScrollUnit;
 use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use poker_unfolded::Card;
+use skrifa::instance::Size;
+use skrifa::{FontRef, MetadataProvider, Tag};
 
 use crate::art::{self, Art, DEEP_NAVY};
 use crate::named::Covers;
@@ -24,6 +26,9 @@ pub struct Type {
     pub line: f32,
 }
 
+/// Default line height relative to font size.
+const LINE: f32 = 1.364;
+
 /// Nunito in one of the still's weights: 900 is Black, 800 ExtraBold, 700 Bold, 600 SemiBold.
 pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
     Type {
@@ -31,7 +36,7 @@ pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
         weight,
         colour,
         spacing: 0.0,
-        line: size * 1.364,
+        line: size * LINE,
     }
 }
 
@@ -45,6 +50,40 @@ impl Type {
 
     pub const fn line(self, line: f32) -> Self {
         Self { line, ..self }
+    }
+
+    /// The default line height of this type's size, after fitting has made it smaller.
+    pub const fn own_line(self) -> Self {
+        Self {
+            line: self.size * LINE,
+            ..self
+        }
+    }
+
+    /// Sets this type as large as it can be, up to its own size, so that one line of `words` is no
+    /// wider than `width` in the shipped typeface.
+    pub fn fitted_to(self, width: f32, words: &str) -> Self {
+        let typeface = FontRef::new(art::TYPEFACE).expect("the built-in typeface");
+        let location = typeface
+            .axes()
+            .location([(Tag::new(b"wght"), f32::from(self.weight))]);
+        let metrics = typeface.glyph_metrics(Size::new(self.size), &location);
+        let charmap = typeface.charmap();
+        let mut count = 0usize;
+        let mut glyphs = 0.0_f32;
+        for letter in words.chars() {
+            count += 1;
+            let glyph = charmap.map(letter).unwrap_or_default();
+            glyphs += metrics.advance_width(glyph).unwrap_or(0.0);
+        }
+        let gaps = self.spacing * count.saturating_sub(1) as f32;
+        if glyphs + gaps <= width || glyphs == 0.0 {
+            return self;
+        }
+        Self {
+            size: self.size * ((width - gaps).max(0.0) / glyphs),
+            ..self
+        }
     }
 
     /// Smaller where one line of these words would be wider than `width`. A letter counts for half

@@ -88,8 +88,11 @@ fn arriving(parent: &mut Parent, table: &Table) {
         Some((stops_for, _)) => stops_for,
         None => say::before_the_first_hand(&names),
     };
-    let bold = set(32.0, 700, WHITE).fitted(920.0, &line);
-    words(parent, 2068.0, 1448.0, bold, line);
+    // Keep the line within the 950 px column above what follows so long names stay on one line.
+    let full = set(32.0, 700, WHITE);
+    let bold = full.fitted_to(950.0, &line).own_line();
+    let top = 1448.0 + 0.5 * (full.line - bold.line);
+    words(parent, 2068.0, top, bold, line);
     let mut whys = Vec::new();
     let mut absent = Vec::new();
     for (seat, name, arrival) in &members {
@@ -139,7 +142,7 @@ fn arriving(parent: &mut Parent, table: &Table) {
         parent
             .spawn(shape(node, 30.0, WHITE, 4.0, NAVY))
             .insert(pressed("call again", Press::CallAgain(seat)))
-            .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted(260.0, &title), title));
+            .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted_to(260.0, &title), title));
     }
 }
 
