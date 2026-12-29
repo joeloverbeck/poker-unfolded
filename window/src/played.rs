@@ -325,6 +325,25 @@ impl Played {
         panic!("the window asks for frame after frame");
     }
 
+    /// Resizes the window to this logical size and display scale, and lays everything out again.
+    #[cfg(test)]
+    pub fn resize(&mut self, width: f32, height: f32, scale_factor: f32) {
+        let world = self.app.world_mut();
+        let mut window = world.get_mut::<Window>(self.window).expect("the window");
+        window
+            .resolution
+            .set_scale_factor_override(Some(scale_factor));
+        window.resolution.set(width, height);
+        world.write_message(bevy::window::WindowResized {
+            window: self.window,
+            width,
+            height,
+        });
+        // One frame lets `fit` update `UiScale`; the next lays out UI at that scale.
+        self.frame();
+        self.next();
+    }
+
     /// Clicks the control that does `press` so many `times` in one frame, as a hand does that
     /// presses again in one place.
     pub fn clicks(&mut self, press: Press, times: usize) {

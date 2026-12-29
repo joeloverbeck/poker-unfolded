@@ -4,7 +4,7 @@
 //! Here it is the picture that counts. These pictures are taken from the boards and show no faces,
 //! but each has a size of its own.
 
-use bevy::prelude::UVec2;
+use bevy::prelude::{Rect, UVec2, Vec2};
 use running_evening::{Asks, Expression, Line, To};
 
 use super::in_the_hall::{a_folder, at_once, tonight};
@@ -162,4 +162,185 @@ fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     assert!(table.says("Have you come far?"));
     assert_eq!(table.wears(Seat::C), [EXAMINING]);
     assert_eq!(table.stand_ins(Seat::C), 0);
+}
+
+/// Direction W (`art/rounds/04-lineup/README.md#what-the-selection-settles`) on a 3072 × 1728
+/// screen: left at (−70, 140) with 850 × 1020, across at (1176, 30) with 720 × 864, and right
+/// at (2292, 140) with 850 × 1020.
+const SELECTED_PLACES: [(Seat, Rect); 3] = [
+    (
+        Seat::B,
+        Rect {
+            min: Vec2::new(-70.0, 140.0),
+            max: Vec2::new(-70.0 + 850.0, 140.0 + 1020.0),
+        },
+    ),
+    (
+        Seat::C,
+        Rect {
+            min: Vec2::new(1176.0, 30.0),
+            max: Vec2::new(1176.0 + 720.0, 30.0 + 864.0),
+        },
+    ),
+    (
+        Seat::D,
+        Rect {
+            min: Vec2::new(2292.0, 140.0),
+            max: Vec2::new(2292.0 + 850.0, 140.0 + 1020.0),
+        },
+    ),
+];
+
+/// Asserts that `actual` matches `expected` within `tolerance` pixels on every edge.
+fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &str) {
+    let delta = (actual.min - expected.min)
+        .abs()
+        .max((actual.max - expected.max).abs());
+    assert!(
+        delta.x <= tolerance && delta.y <= tolerance,
+        "{context}: expected {expected:?} (within {tolerance}), got {actual:?}"
+    );
+}
+
+/// Checks the three table portraits in physical pixels against direction W's coordinates scaled to
+/// the wall's laid-out rectangle. At 3072 × 1728 (scale 1) every coordinate is exact; at other
+/// window sizes Taffy rounds layout boxes to whole physical pixels (at most 1 px per edge).
+fn assert_table_portraits(hand: &mut Played, tolerance: f32, context: &str) {
+    let wall = hand.wall_area();
+    let scale = wall.width() / crate::paint::STILL.x;
+    assert!(
+        (wall.height() / crate::paint::STILL.y - scale).abs() < 1e-3,
+        "{context}: wall keeps 16:9 proportions: {wall:?}"
+    );
+    for (seat, expected) in SELECTED_PLACES {
+        let areas = hand.portrait_areas(seat);
+        assert_eq!(areas.len(), 1, "{context} {seat:?}: {areas:?}");
+        let expected_physical = Rect {
+            min: wall.min + expected.min * scale,
+            max: wall.min + expected.max * scale,
+        };
+        assert_rect_within(
+            areas[0],
+            expected_physical,
+            tolerance,
+            &format!("{context} {seat:?}"),
+        );
+    }
+}
+
+/// Issue #148: the three portraits stand at direction W's places in the practice hand, in an
+/// evening with stand-ins (scripted members), and in an evening whose members bring pictures.
+#[test]
+fn the_three_portraits_stand_at_direction_w_places() {
+    let mut practice = Played::dealt();
+    assert_table_portraits(&mut practice, 0.0, "practice hand");
+
+    let mut scripted = Played::evening(shuffled(0, slowly));
+    assert_table_portraits(&mut scripted, 0.0, "evening with stand-ins");
+
+    let mut brought = Played::evening(Underway {
+        portraits: [
+            (Seat::B, pictures()),
+            (Seat::C, pictures()),
+            (Seat::D, pictures()),
+        ]
+        .into(),
+        ..shuffled(0, slowly)
+    });
+    assert_table_portraits(&mut brought, 0.0, "evening with portraits");
+}
+
+/// Issue #148: the three portraits keep direction W's proportions at every size, shape and display
+/// scale the window supports.
+#[test]
+fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes() {
+    let mut practice = Played::dealt();
+    for (width, height, scale_factor) in [
+        (3072.0, 1728.0, 1.0),
+        (1920.0, 1080.0, 1.0),
+        (1280.0, 720.0, 1.0),
+        (2560.0, 1080.0, 1.0),
+        (3440.0, 1440.0, 1.0),
+        (1600.0, 1200.0, 1.0),
+        (1024.0, 1024.0, 1.0),
+        (900.0, 1600.0, 1.0),
+        (1920.0, 1080.0, 2.0),
+        (1280.0, 800.0, 1.5),
+    ] {
+        practice.resize(width, height, scale_factor);
+        let fits = (width / crate::paint::STILL.x).min(height / crate::paint::STILL.y);
+        let expected_size = crate::paint::STILL * fits * scale_factor;
+        let expected_origin = (Vec2::new(width, height) * scale_factor - expected_size) / 2.0;
+        let expected_wall = Rect::from_corners(expected_origin, expected_origin + expected_size);
+        let label = format!("{width}x{height}@{scale_factor}");
+        assert_rect_within(
+            practice.wall_area(),
+            expected_wall,
+            1.0,
+            &format!("wall {label}"),
+        );
+        assert_table_portraits(&mut practice, 1.0, &label);
+    }
+}
+
+/// Issue #148: speech balloons stay in their round-1 places beside all three seats, leaving the
+/// side portraits with less horizontal overlap than before.
+#[test]
+fn balloons_stay_in_place_beside_the_three_portraits() {
+    let mut hand = Played::bet_on_the_flop();
+    for (seat, expected_balloon) in [
+        (Seat::B, Rect::new(590.0, 230.0, 1230.0, 670.0)),
+        (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0)),
+        (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0)),
+    ] {
+        hand.clicks(Press::Continue, 1);
+        assert_rect_within(
+            hand.area_of("balloon"),
+            expected_balloon,
+            0.0,
+            &format!("balloon for {seat:?}"),
+        );
+        assert_table_portraits(&mut hand, 0.0, &format!("{seat:?} speaking"));
+        assert_eq!(hand.unreadable(), Vec::<String>::new(), "{seat:?}");
+        hand.read_everything();
+    }
+}
+
+/// Issue #148: the hall and the sheet between hands keep their own portrait sizes unchanged.
+#[test]
+fn the_hall_and_the_sheet_keep_their_portrait_sizes() {
+    let place = a_folder();
+    let (tonight, _) = tonight(place.path(), at_once, |_| None);
+    let mut hall = Played::in_the_hall(tonight);
+    for (page, seat) in [
+        (Page::Of(Seat::B), Seat::B),
+        (Page::Of(Seat::C), Seat::C),
+        (Page::Of(Seat::D), Seat::D),
+    ] {
+        hall.presses(Press::Open(page));
+        let areas = hall.portrait_areas(seat);
+        assert_eq!(areas.len(), 2, "hall row and page for {seat:?}: {areas:?}");
+        assert_eq!(
+            areas[0].size(),
+            Vec2::new(234.0, 281.0),
+            "hall row {seat:?}"
+        );
+        assert_eq!(
+            areas[1].size(),
+            Vec2::new(576.0, 691.0),
+            "hall page {seat:?}"
+        );
+    }
+
+    let mut hand = known(slowly);
+    hand.plays_up_to_the_sheet(calls);
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        let areas = hand.portrait_areas(seat);
+        assert_eq!(areas.len(), 1, "sheet row for {seat:?}: {areas:?}");
+        assert_eq!(
+            areas[0].size(),
+            Vec2::new(160.0, 192.0),
+            "sheet row {seat:?}"
+        );
+    }
 }

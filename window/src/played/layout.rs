@@ -93,6 +93,15 @@ struct LaidBox {
     order: u32,
 }
 
+/// Where a node lies in physical pixels, taking any `UiTransform` scale into account.
+fn physical_area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let (scale, angle, translation) = place.to_scale_angle_translation();
+    let turned = Vec2::from_angle(angle).abs();
+    let size = node.size() * scale;
+    let size = Vec2::new(size.dot(turned), size.dot(turned.yx()));
+    Rect::from_center_size(translation, size)
+}
+
 /// Where a node lies on the table, whatever the scale of the display.
 /// The room that a box takes, which is more than its size where it is turned.
 fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
@@ -464,6 +473,44 @@ impl Played {
         let mut images = world.query::<&ImageNode>();
         let images = images.iter(world).map(|it| Some(&it.image));
         images.filter(|it| *it == face.as_ref()).count()
+    }
+
+    /// Where the room's wall lies in physical pixels, excluding any miniature picture of the table.
+    #[cfg(test)]
+    pub fn wall_area(&mut self) -> Rect {
+        let world = self.app.world_mut();
+        let wall = world.resource::<Art>().wall.clone();
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let mut found = images
+            .iter(world)
+            .filter_map(|(image, (node, place, seen))| {
+                let full_size = place.to_scale_angle_translation().0.x >= 0.9;
+                (image.image == wall && seen.get() && full_size).then(|| physical_area(node, place))
+            });
+        let area = found.next().expect("the wall is on show");
+        assert!(found.next().is_none(), "more than one full-size wall");
+        area
+    }
+
+    /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
+    #[cfg(test)]
+    pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
+        let world = self.app.world_mut();
+        let art = world.resource::<Art>();
+        let mut handles = art.unpacked(seat);
+        handles.extend(art.stand_in(seat));
+        handles.extend(art.stand_in_for_the_hall(seat));
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let mut areas: Vec<Rect> = images
+            .iter(world)
+            .filter_map(|(image, (node, place, seen))| {
+                let full_size = place.to_scale_angle_translation().0.x >= 0.9;
+                let matches = handles.contains(&image.image);
+                (matches && seen.get() && full_size).then(|| physical_area(node, place))
+            })
+            .collect();
+        areas.sort_by(|one, other| one.width().total_cmp(&other.width()));
+        areas
     }
 
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.
