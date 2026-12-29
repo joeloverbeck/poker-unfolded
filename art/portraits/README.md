@@ -31,7 +31,7 @@ Every finished portrait is 1200 × 1440 pixels with a clear background, as the s
 | Where it shows | Size on a screen of 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
 | Hedvig's seat | 720 × 864 | All but the lowest sixth, which the table hides. Her balloon covers the left quarter while she speaks. |
-| The seats at the sides | 1040 × 1248, and 850 × 1020 once [round 4](../rounds/04-lineup/README.md#what-the-selection-settles) is built | The table hides everything below the chin, and more of it toward the middle of the screen |
+| The seats at the sides | 850 × 1020 | The table hides everything below the chin, and more of it toward the middle of the screen |
 | A member's page in the hall | 576 × 691 behind an opening of 420 × 400 | Head and shoulders |
 | A row in the hall | 234 × 281 behind an opening of 150 × 150 | The head |
 | A row on the sheet between hands | 160 × 192 behind an opening of 116 × 116 | The head |
