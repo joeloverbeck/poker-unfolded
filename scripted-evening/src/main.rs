@@ -8,7 +8,7 @@ use std::time::Duration;
 use bevy::app::AppExit;
 use poker_files::Folder;
 use poker_unfolded::{NoFreshSeed, Seat, Seed};
-use poker_window::{Expected, Label, Tonight, no_options, run_evening};
+use poker_window::{Account, Expected, Label, Tonight, no_options, run_evening};
 use running_evening::Introduction;
 use scripted_members::{Arrives, Dozes, ScriptedMembers};
 use staged_hand::StagedHand;
@@ -118,10 +118,12 @@ fn ways(mut arguments: impl Iterator<Item = String>) -> (Ways, Vec<String>) {
 
 /// Every seed is drawn when it is needed, so no two evenings are the same.
 fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
-    let members = INTRODUCTIONS.map(|(name, words)| Expected {
-        introduction: Introduction::new(name, words).expect("it is within the limits"),
-        played_by: "Played by a script.".to_owned(),
-        portraits: None,
+    let members = INTRODUCTIONS.map(|(name, words)| {
+        vec![Expected {
+            introduction: Introduction::new(name, words).expect("it is within the limits"),
+            played_by: "Played by a script.".to_owned(),
+            portraits: None,
+        }]
     });
     let members_by_script = ScriptedMembers::new(Seed::fresh()?.number());
     let members_by_script = members_by_script.arriving(ways.arrives).dozing(ways.dozes);
@@ -129,14 +131,17 @@ fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
         members,
         seats: Box::new(members_by_script),
         seeds: Box::new(|| Seed::fresh().ok()),
-        label: Label {
-            pill: "Scripted members",
-            line: "Bram, Calla and Dorn play and talk by a script",
-        },
-        leaves: LEAVES.to_owned(),
+        // Each seat has one member, so there is one lineup.
+        account: Box::new(|_| Account {
+            leaves: LEAVES.to_owned(),
+            label: Label {
+                pill: "Scripted members",
+                line: "Bram, Calla and Dorn play and talk by a script".into(),
+            },
+        }),
         folder: Folder::of_the_owner(),
         practice: Arc::new(StagedHand::start),
         // Nothing is noted of an evening with scripted members.
-        sits_down: Box::new(|| ()),
+        sits_down: Box::new(|_| ()),
     })
 }

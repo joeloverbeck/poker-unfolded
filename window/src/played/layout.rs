@@ -12,7 +12,7 @@ use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
 
 use super::Played;
-use crate::art::{Art, GOLD};
+use crate::art::{Art, GOLD, WHITE};
 use crate::named::{Control, Covers};
 use crate::outlined::Outline;
 use crate::paint::{self, STILL};
@@ -99,6 +99,11 @@ fn is_full_size(place: &UiGlobalTransform) -> bool {
     place.to_scale_angle_translation().0.x >= 0.9
 }
 
+/// Whether what a node holds can be scrolled into view, down or to the right.
+fn that_scrolls(node: &Node) -> bool {
+    [node.overflow.x, node.overflow.y].contains(&OverflowAxis::Scroll)
+}
+
 /// Where a node lies in physical pixels, taking any `UiTransform` scale into account.
 fn physical_area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     let (scale, angle, translation) = place.to_scale_angle_translation();
@@ -138,7 +143,7 @@ impl Played {
         let scrolls = |mut it: Entity| {
             while let Ok((node, parent)) = panels.get_manual(world, it) {
                 match parent {
-                    _ if node.overflow.y == OverflowAxis::Scroll => return true,
+                    _ if that_scrolls(node) => return true,
                     Some(parent) => it = parent.0,
                     None => return false,
                 }
@@ -242,10 +247,9 @@ impl Played {
     pub fn texts_in(&mut self, column: &str) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
         let mut columns = world.query::<(Entity, &Control, &Node)>();
-        let that_scrolls = columns.iter(world).find(|(_, control, node)| {
-            control.0 == column && node.overflow.y == OverflowAxis::Scroll
-        });
-        let column = that_scrolls.expect("a column that scrolls").0;
+        let mut columns = columns.iter(world);
+        let found = columns.find(|(_, control, node)| control.0 == column && that_scrolls(node));
+        let column = found.expect("a column that scrolls").0;
         let texts = self.texts_under(column).into_iter();
         texts.map(|(_, area, words)| (area, words)).collect()
     }
@@ -451,6 +455,22 @@ impl Played {
         gold.map(|(card, ..)| card).collect()
     }
 
+    /// The faces on the page of a seat that stand in a white frame.
+    pub fn framed(&mut self) -> Vec<&'static str> {
+        let world = self.app.world_mut();
+        let faces = world.query::<(&Control, &Children)>();
+        let tiles = world.query::<(&Node, &BorderColor)>();
+        let world = &*world;
+        let in_a_frame = |tile: Entity| {
+            let tile = tiles.get_manual(world, tile);
+            tile.is_ok_and(|(node, edge)| node.border.left == px(6) && edge.left == WHITE)
+        };
+        let faces = faces.iter_manual(world);
+        let faces = faces.filter(|(control, _)| control.0.ends_with(" face"));
+        let framed = faces.filter(|(_, tile)| in_a_frame(tile[0]));
+        framed.map(|(control, _)| control.0).collect()
+    }
+
     /// How many dealer buttons lie on the table.
     pub fn buttons(&mut self) -> usize {
         let world = self.app.world_mut();
@@ -554,16 +574,17 @@ impl Played {
         (text.viewport.offset.y * node.inverse_scale_factor()).round()
     }
 
-    /// How far a column on show is scrolled. Bevy gives every box a scroll place, which stays zero
+    /// How far a column on show is scrolled, down or to the right. Bevy gives every box a scroll place, which stays zero
     /// where nothing scrolls, so the name of a panel around the column is refused.
     pub fn scrolled(&mut self, column: &str) -> f32 {
         let world = self.app.world_mut();
         let mut columns = world.query::<(&Control, &Node, &ScrollPosition)>();
         let mut that_scroll = columns
             .iter(world)
-            .filter(|(_, node, _)| node.overflow.y == OverflowAxis::Scroll);
+            .filter(|(_, node, _)| that_scrolls(node));
         let place = that_scroll.find(|(it, ..)| it.0 == column);
-        place.unwrap_or_else(|| panic!("no {column:?} scrolls")).2.y
+        let place = place.unwrap_or_else(|| panic!("no {column:?} scrolls")).2;
+        place.x.max(place.y)
     }
 }
 

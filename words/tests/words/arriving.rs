@@ -93,15 +93,32 @@ fn the_first_hand_waits_for_whoever_is_not_there() {
     assert_eq!(words::BEFORE_THE_FIRST_HAND, nothing_dealt);
 }
 
+/// Issue #153: 'The seat reads "Sits at your left tonight." for whoever comes and "Would sit at your
+/// left." for the others', and the page of a seat begins with its place.
 #[test]
 fn a_seat_is_told_from_the_owners_side() {
-    let sits = [Seat::B, Seat::C, Seat::D].map(words::sits);
-    let left_to_right = [
-        "Sits at your left.",
-        "Sits across from you.",
-        "Sits at your right.",
+    let seats = [Seat::B, Seat::C, Seat::D];
+    let places = ["at your left", "across from you", "at your right"];
+    assert_eq!(seats.map(words::place), places);
+    let comes = [
+        "Sits at your left tonight.",
+        "Sits across from you tonight.",
+        "Sits at your right tonight.",
     ];
-    assert_eq!(sits, left_to_right);
+    assert_eq!(seats.map(|seat| words::sits(seat, true)), comes);
+    let does_not = [
+        "Would sit at your left.",
+        "Would sit across from you.",
+        "Would sit at your right.",
+    ];
+    assert_eq!(seats.map(|seat| words::sits(seat, false)), does_not);
+}
+
+#[test]
+fn asking_somebody_names_them_and_whoever_stays_away() {
+    assert_eq!(words::ask_tonight("Calla"), "Ask Calla tonight");
+    let instead = words::another_evening("Bram");
+    assert_eq!(instead, "Bram comes another evening");
 }
 
 /// Issue #94: "Without a name they can't sit down, and the page says so."

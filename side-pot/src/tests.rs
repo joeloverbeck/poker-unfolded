@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use live_seats::Launch;
 use poker_files::Folder;
-use poker_members::{Matter, past};
+use poker_members::{Matter, TO_COME, past};
 use poker_unfolded::Seat;
 use poker_window::undrawn::Undrawn;
 use running_evening::{Answer, Bell, News, Question, Refused, Seats, Sent, TurnedAway, Wake};
@@ -57,9 +57,9 @@ struct Watched {
 }
 
 impl Seats for Watched {
-    fn call(&mut self, seat: Seat, now: Duration) {
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
         self.awaited.lock().unwrap().news.insert(seat);
-        self.seats.call(seat, now);
+        self.seats.call(seat, member, now);
     }
 
     fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
@@ -140,12 +140,23 @@ fn opens(refused: &[(&'static str, TurnedAway)]) -> Owner {
 
 /// The same in a club where there may have been evenings before. `chance` says how the matters fall.
 fn opens_in(place: &Arc<TempDir>, chance: u64, refused: &[(&'static str, TurnedAway)]) -> Owner {
+    let [lucian, hedvig, casimir] = &AT_THE_FIRST_TABLE;
+    opens_with([&[lucian], &[hedvig], &[casimir]], place, chance, refused)
+}
+
+/// The same with these who take each seat, clockwise from the owner's left.
+fn opens_with(
+    club: [&[&'static Character]; 3],
+    place: &Arc<TempDir>,
+    chance: u64,
+    refused: &[(&'static str, TurnedAway)],
+) -> Owner {
     let (rings, rung) = mpsc::channel();
     let clients = StandIns::new(calls, rings.clone());
     clients.seen.lock().unwrap().refused = refused.iter().cloned().collect();
     let awaited: Arc<Mutex<Awaited>> = Arc::default();
     let folder = Folder::at(place.path());
-    let mut tonight = tonight(folder, Arc::new(clients.clone()), chance);
+    let mut tonight = tonight(folder, Arc::new(clients.clone()), cast(club), chance);
     tonight.seats = Box::new(Watched {
         seats: tonight.seats,
         awaited: Arc::clone(&awaited),
@@ -238,14 +249,15 @@ impl Owner {
         matters.into_iter().filter(told).collect()
     }
 
-    /// The one matter that each pair has tonight, once all three have been told.
+    /// The one matter that each pair has tonight, once Lucian, Hedvig and Casimir have been told.
     fn matters(&self) -> Vec<Matter> {
-        let pairs = [
-            ("Lucian", "Hedvig"),
-            ("Lucian", "Casimir"),
-            ("Hedvig", "Casimir"),
-        ];
-        let of = pairs.map(|(one, other)| self.matters_of(one, other));
+        self.matters_among(["Lucian", "Hedvig", "Casimir"])
+    }
+
+    /// The same for the three who sit there, clockwise from the owner's left.
+    fn matters_among(&self, [left, across, right]: [&str; 3]) -> Vec<Matter> {
+        let of = [(left, across), (left, right), (across, right)]
+            .map(|(one, other)| self.matters_of(one, other));
         assert!(
             of.iter().all(|it| it.len() == 1),
             "one for each pair: {of:?}"
@@ -276,9 +288,19 @@ fn each_page_says_who_sits_where_and_who_plays_them() {
     let claude = "Played by Claude Opus 5.6, in Claude Code.";
     let gpt = "Played by GPT-6.2 Sol, in Codex.";
     for (page, name, place, played_by) in [
-        ("first page", "Lucian", "Sits at your left.", claude),
-        ("second page", "Hedvig", "Sits across from you.", gpt),
-        ("third page", "Casimir", "Sits at your right.", claude),
+        ("first page", "Lucian", "Sits at your left tonight.", claude),
+        (
+            "second page",
+            "Hedvig",
+            "Sits across from you tonight.",
+            gpt,
+        ),
+        (
+            "third page",
+            "Casimir",
+            "Sits at your right tonight.",
+            claude,
+        ),
     ] {
         owner.window.click(page);
         owner.says_each(&[
@@ -474,14 +496,15 @@ fn every_matter_but_the_last_can_come() {
     let club = a_club();
     let folder = Folder::at(club.path());
     let matters_of = |of: [&str; 2]| past(of[0], of[1]).expect("a past").matters();
+    let there = AT_THE_FIRST_TABLE.each_ref();
     let mut first = Matters::new(folder.clone(), 1);
-    first.draw();
+    first.draw(&there);
     // Who had which matter last, and which came next.
     let mut came: BTreeSet<(&str, &str)> = BTreeSet::new();
     for chance in 2..=80 {
         let next = Matters::new(folder.clone(), chance);
         assert!(next.tonight().is_empty(), "nothing is drawn yet");
-        next.draw();
+        next.draw(&there);
         let both = first.tonight().iter().zip(next.tonight());
         came.extend(both.map(|(last, now)| (last.name, now.name)));
         first = next;
@@ -581,17 +604,23 @@ fn whoever_cannot_come_is_called_again_from_their_page() {
 fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
     let mut owner = opens(&[]);
     owner.sits_down();
+    is_woken_with_a_fresh_session(&mut owner, &AT_THE_FIRST_TABLE[2]);
+}
+
+/// The client of this member ends for good in the middle of a hand, and the owner wakes them twice.
+fn is_woken_with_a_fresh_session(owner: &mut Owner, member: &Character) {
     owner.plays_until(|owner| owner.window.offered().contains(&"check"));
-    let gone = "casimir-1".to_owned();
+    let gone = window_of(member);
+    let afresh = gone.replace("-1", "-2");
     owner.clients.seen.lock().unwrap().gone.insert(gone.clone());
     owner.clients.crash(&gone);
     owner.plays_until(|owner| owner.window.offered().contains(&"wake"));
     owner.window.click("wake");
     owner.plays_until(|owner| owner.says("It would not start again."));
     owner.window.click("wake");
-    owner.plays_until(|owner| !owner.clients.told("casimir-2").is_empty());
+    owner.plays_until(|owner| !owner.clients.told(&afresh).is_empty());
     let started = owner.started();
-    let fresh = started.iter().find(|it| it.window == "casimir-2");
+    let fresh = started.iter().find(|it| it.window == afresh);
     // "A fresh session gets the same company and the same matters with its first question."
     let company = |window: &str| {
         let told = owner.clients.told(window);
@@ -602,8 +631,8 @@ fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
             .trim()
             .to_owned()
     };
-    assert!(company("casimir-1") == company("casimir-2"));
-    let brief = AT_THE_FIRST_TABLE[2].brief();
+    assert!(company(&gone) == company(&afresh));
+    let brief = member.brief();
     assert!(
         fresh
             .expect("a fresh client")
@@ -611,4 +640,114 @@ fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
             .contains(brief.trim())
     );
     owner.plays_until(|owner| owner.says("Hand 2"));
+}
+
+// ---- Somebody else for a seat ----
+
+/// Issue #153: Petronella also takes the seat at the left, and Caldra the one at the right. Nobody
+/// brings them to the owner's own program yet.
+fn opens_with_five(place: &Arc<TempDir>) -> Owner {
+    let [lucian, hedvig, casimir] = &AT_THE_FIRST_TABLE;
+    let [petronella, caldra] = &TO_COME;
+    let club: [&[&Character]; 3] = [&[lucian, petronella], &[hedvig], &[casimir, caldra]];
+    opens_with(club, place, 1, &[])
+}
+
+/// "Asking back and forth faster than a client starts leaves one client for the seat, that of the
+/// member who was asked last." "The other two stay as they are. Their clients aren't started again."
+/// "Nothing goes to a model before the owner sits down, however often the lineup changes."
+#[test]
+fn asking_back_and_forth_leaves_the_client_of_whoever_was_asked_last() {
+    let mut owner = opens_with_five(&a_club());
+    owner.window.click("first page");
+    // Petronella, Lucian, Petronella, without waiting for any of them.
+    for face in ["second face", "first face", "second face"] {
+        owner.window.click(face);
+        owner.window.click("ask tonight");
+    }
+    owner.waits_until_it_says("Everybody is here");
+    // Whoever was replaced may only now hear that their client is not wanted.
+    let open = |owner: &Owner| {
+        let seen = owner.clients.seen.lock().unwrap();
+        let started = seen.started.iter().map(|it| it.window.clone());
+        let open = started.filter(|it| !seen.closed.contains(it));
+        open.collect::<Vec<_>>()
+    };
+    while open(&owner).len() > 2 {
+        owner.rung.recv_timeout(NEVER).expect("the clients close");
+        owner.window.later(Duration::ZERO);
+    }
+    // Codex starts when the owner sits down.
+    assert_eq!(open(&owner), ["casimir-1", "petronella-2"]);
+    let started = owner.started();
+    let casimirs = started.iter().filter(|it| it.window.starts_with("casimir"));
+    assert_eq!(casimirs.count(), 1);
+    owner.says_each(&["Everybody is here", "Sits at your left tonight."]);
+    assert!(owner.clients.seen.lock().unwrap().told.is_empty());
+
+    owner.sits_down();
+    owner.plays_until(|owner| owner.says("Hand 2"));
+    let seen = owner.clients.seen.lock().unwrap();
+    let told: BTreeSet<&str> = seen.told.iter().map(|(of, _)| of.as_str()).collect();
+    assert_eq!(
+        told,
+        BTreeSet::from(["casimir-1", "hedvig-1", "petronella-2"])
+    );
+}
+
+/// "The heading of the list, the names under 'Sit down', what leaves this computer and the label at the
+/// table are made from the lineup on show." "Whoever sits there is told of the company that really
+/// came. Their portrait, faces, name and client are right at the table, on the sheet, after waking and
+/// in the record."
+#[test]
+fn whoever_was_asked_plays_the_evening_with_the_company_that_really_came() {
+    let club = a_club();
+    let mut owner = opens_with_five(&club);
+    owner.waits_until_it_says("Everybody is here");
+    owner.says_each(&["Claude plays Lucian and Casimir, and GPT plays Hedvig. When you sit down"]);
+    for page in ["first page", "third page"] {
+        owner.window.click(page);
+        owner.window.click("second face");
+        owner.window.click("ask tonight");
+    }
+    let who_plays = "Claude plays Petronella and Caldra, and GPT plays Hedvig";
+    owner.says_each(&[&format!("{who_plays}. When you sit down")]);
+    owner.sits_down();
+    owner.plays_until(|owner| owner.says("Hand 2"));
+    owner.says_each(&[who_plays, "Petronella", "Hedvig", "Caldra"]);
+
+    let there = [&TO_COME[0], &AT_THE_FIRST_TABLE[1], &TO_COME[1]];
+    let away = [AT_THE_FIRST_TABLE[0].name, AT_THE_FIRST_TABLE[2].name];
+    for (member, (_, client)) in there.iter().zip(PLAYED) {
+        let (name, window) = (member.name, window_of(member));
+        let started = owner.started();
+        let launch = started.iter().find(|it| it.window == window);
+        let launch = launch.expect("their own client");
+        assert_eq!(launch.client(), client);
+        assert!(
+            launch.instructions.contains(member.brief().trim()),
+            "{name}"
+        );
+        let told = owner.clients.told(&window);
+        assert!(there.iter().all(|it| told[0].contains(it.name)), "{name}");
+        let hears = |words: &str| told.iter().any(|it| it.contains(words));
+        assert!(!away.iter().any(|it| hears(it)), "{name}");
+    }
+    let names = there.map(|it| it.name);
+    let lines = owner.matters_among(names).into_iter().map(|it| {
+        let [one, other] = it.between;
+        format!("{one} and {other}: {}\n", it.name)
+    });
+    assert_eq!(owner.note(), Some(lines.collect()));
+
+    is_woken_with_a_fresh_session(&mut owner, there[0]);
+    let [to_read, _] = owner.record();
+    for played in [
+        "Seat B: Petronella. Played by Claude Opus 5.6, in Claude Code.\n",
+        "Seat C: Hedvig. Played by GPT-6.2 Sol, in Codex.\n",
+        "Seat D: Caldra. Played by Claude Opus 5.6, in Claude Code.\n",
+    ] {
+        assert!(to_read.contains(played), "{played}");
+    }
+    assert!(!away.iter().any(|it| to_read.contains(it)));
 }

@@ -132,7 +132,7 @@ fn title(parent: &mut Parent, table: &Table) {
     parent
         .spawn(glass(pill, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
         .with_children(|pill| placed(pill, set(27.0, 700, WHITE), label.pill));
-    words(parent, 66.0, 140.0, set(24.0, 600, LILAC), label.line);
+    words(parent, 66.0, 140.0, set(24.0, 600, LILAC), &*label.line);
 }
 
 /// The dealer button beside whoever has it. The still draws it at Dorn's place alone. The others
@@ -739,10 +739,11 @@ pub fn scroll(
     let Ok((mut position, node)) = histories.get_mut(turned.entity) else {
         return;
     };
-    position.y = paint::scrolled(position.y, node, &turned, 33.0);
+    let hidden = paint::hidden(node).y;
+    position.y = paint::scrolled(position.y, hidden, turned.unit, turned.y, 33.0);
     // It is on show already, so nothing has to be drawn again. Whoever reads the last entry goes on
     // reading the last one when play adds more.
-    let at_the_end = position.y >= paint::hidden(node);
+    let at_the_end = position.y >= hidden;
     let place = if at_the_end { THE_END } else { position.y };
     table.bypass_change_detection().reading.history = place;
 }

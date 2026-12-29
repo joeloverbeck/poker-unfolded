@@ -92,7 +92,7 @@ pub use portraits::Portraits;
 use staged_hand::StagedHand;
 use talk::Talk;
 use tonight::Page;
-pub use tonight::{Expected, Tonight};
+pub use tonight::{Account, Expected, Lineup, Tonight};
 
 const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 
@@ -351,12 +351,13 @@ fn pressed(
             }
             PointerAction::Press(PointerButton::Primary) => {
                 // One made on an earlier sentence is no press on the Next that is there now, and
-                // one made on another page none on what this page alone has.
+                // one made on another page none on what this page alone has at its foot.
                 let mut pressed = under(pointer);
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
                     Press::Wake(_) => !pressing.just_called(*it, now),
+                    Press::AskInstead(..) => !turned,
                     _ => true,
                 });
                 pressing.down.insert(*pointer, pressed);

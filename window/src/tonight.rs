@@ -29,39 +29,68 @@ pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
 /// Gives the seed that shuffles the next hand, or nothing if it could not get one.
 pub type Seeds = Box<dyn FnMut() -> Option<Seed> + Send + Sync>;
 
-/// A member who is expected tonight, and who plays them, as a sentence.
+/// Which member comes to each seat, clockwise from the owner's left: their place, counted from 0,
+/// among everybody who takes it.
+pub type Lineup = [usize; 3];
+
+/// A member who can be expected tonight.
 pub struct Expected {
     pub introduction: Introduction,
+    /// Who plays them, as a sentence.
     pub played_by: String,
     /// The pictures of their faces. Without any, a drawn face stands in for all of them.
     pub portraits: Option<Portraits>,
 }
 
+/// What the window says of an evening with one lineup.
+pub struct Account {
+    /// All that leaves this computer, and for whom. It stands in sight on every page.
+    pub leaves: String,
+    /// What stands at the table.
+    pub label: Label,
+}
+
 /// What a program that opens in the hall brings along for the evening.
 pub struct Tonight {
-    /// Clockwise from the owner's left.
-    pub members: [Expected; 3],
+    /// Everybody who takes each seat, at least one for each, clockwise from the owner's left. The
+    /// first of each comes tonight, until the owner asks somebody else.
+    pub members: [Vec<Expected>; 3],
     /// Whoever plays them.
     pub seats: Box<dyn Seats + Send + Sync>,
     pub seeds: Seeds,
-    pub label: Label,
-    /// All that leaves this computer, and for whom. It stands in sight on every page.
-    pub leaves: String,
+    /// Gives the account of an evening with this lineup.
+    pub account: Accounts,
     /// Where the owner's introduction and the record of each evening are kept. Without one no
     /// evening can begin.
     pub folder: Option<Folder>,
     /// Deals the practice hand.
     pub practice: Deal,
-    /// Told once the owner has sat down, before any member is asked anything.
-    pub sits_down: Box<dyn FnOnce() + Send + Sync>,
+    /// Told once the owner has sat down, with whom, before any member is asked anything.
+    pub sits_down: SitsDown,
 }
 
-/// Whose page of the sheet is open.
+/// Gives the account of an evening with a lineup.
+pub type Accounts = Box<dyn Fn(Lineup) -> Account + Send + Sync>;
+
+/// Hears once with whom the owner has sat down.
+pub type SitsDown = Box<dyn FnOnce(Lineup) + Send + Sync>;
+
+/// Which page of the sheet is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Yours,
-    /// A member's.
-    Of(Seat),
+    /// A seat's, at the member with this place among everybody who takes it.
+    Of(Seat, usize),
+}
+
+impl Page {
+    /// Whose place at the table it is about, if it is not the owner's own.
+    pub fn seat(self) -> Option<Seat> {
+        match self {
+            Page::Yours => None,
+            Page::Of(seat, _) => Some(seat),
+        }
+    }
 }
 
 /// How the owner leaves the hall.
@@ -109,11 +138,13 @@ enum Wrong {
 pub struct InTheHall {
     seats: Box<dyn Seats + Send + Sync>,
     seeds: Seeds,
-    label: Label,
     folder: Option<Folder>,
-    sits_down: Box<dyn FnOnce() + Send + Sync>,
-    members: BTreeMap<Seat, Expected>,
-    pub leaves: String,
+    sits_down: SitsDown,
+    /// Everybody who takes each seat.
+    members: BTreeMap<Seat, Vec<Expected>>,
+    accounts: Accounts,
+    /// The account of an evening with the lineup on show.
+    pub account: Account,
     /// The members on their way, and the turn for the evening, while the door is open.
     open: Option<(Hall, EveningOn)>,
     door: Door,
@@ -134,8 +165,7 @@ impl InTheHall {
             members,
             seats,
             seeds,
-            label,
-            leaves,
+            account: accounts,
             folder,
             practice,
             sits_down,
@@ -143,11 +173,11 @@ impl InTheHall {
         let mut hall = InTheHall {
             seats,
             seeds,
-            label,
             folder,
             sits_down,
             members: MEMBERS.into_iter().zip(members).collect(),
-            leaves,
+            account: accounts([0; 3]),
+            accounts,
             open: None,
             door: Door::AlreadyOn,
             page: Page::Yours,
@@ -175,10 +205,15 @@ impl InTheHall {
         };
         let door = match turn {
             Ok(on) => {
-                let introductions = MEMBERS.map(|seat| self.members[&seat].introduction.clone());
-                let own = self.members.iter().filter_map(|(seat, member)| {
-                    let portraits = member.portraits.as_ref()?;
-                    Some((*seat, portraits.expressions()))
+                let introductions = MEMBERS.map(|seat| {
+                    let there = self.members[&seat].iter();
+                    there.map(|it| it.introduction.clone()).collect()
+                });
+                let own = self.members.iter().flat_map(|(seat, there)| {
+                    there.iter().enumerate().filter_map(|(place, member)| {
+                        let portraits = member.portraits.as_ref()?;
+                        Some(((*seat, place), portraits.expressions()))
+                    })
                 });
                 let hall = Hall::open(YOU, introductions).with_expressions(own.collect());
                 self.open = Some((hall, on));
@@ -234,18 +269,46 @@ impl InTheHall {
         hall.due(&*self.seats)
     }
 
-    /// Each member with how far they have come, clockwise from the owner's left.
-    pub fn members(&self) -> impl Iterator<Item = (Seat, &Expected, Arrival)> {
-        let hall = self.open.as_ref().map(|(hall, _)| hall);
-        self.members.iter().map(move |(&seat, member)| {
-            let arrival = hall.map_or(Arrival::OnTheWay, |hall| hall.arrival(seat));
-            (seat, member, arrival)
-        })
+    /// Everybody who takes this seat, in their order.
+    pub fn everybody(&self, seat: Seat) -> &[Expected] {
+        self.members.get(&seat).map_or(&[], Vec::as_slice)
     }
 
-    /// The pictures that this member brings along.
+    /// Who comes tonight, by their place among everybody who takes this seat.
+    pub fn tonight(&self, seat: Seat) -> usize {
+        let hall = self.open.as_ref();
+        hall.map_or(0, |(hall, _)| hall.tonight(seat))
+    }
+
+    fn lineup(&self) -> Lineup {
+        MEMBERS.map(|seat| self.tonight(seat))
+    }
+
+    /// Each member who comes tonight with how far they have come, clockwise from the owner's left.
+    pub fn members(&self) -> impl Iterator<Item = (Seat, &Expected, Arrival)> {
+        let members = self.members.iter();
+        members.map(|(&seat, there)| (seat, &there[self.tonight(seat)], self.arrival(seat)))
+    }
+
+    /// How far whoever comes to this seat tonight has come.
+    pub fn arrival(&self, seat: Seat) -> Arrival {
+        let hall = self.open.as_ref();
+        hall.map_or(Arrival::OnTheWay, |(hall, _)| hall.arrival(seat))
+    }
+
+    /// The pictures that whoever comes to this seat tonight brings along.
     pub fn portraits(&self, seat: Seat) -> Option<&Portraits> {
-        self.members.get(&seat)?.portraits.as_ref()
+        let there = self.everybody(seat);
+        there.get(self.tonight(seat))?.portraits.as_ref()
+    }
+
+    /// The owner asks this member to come tonight instead of whoever would have.
+    pub fn ask_instead(&mut self, seat: Seat, member: usize) {
+        if let Some((hall, _)) = &mut self.open
+            && hall.ask_instead(seat, member)
+        {
+            self.account = (self.accounts)(self.lineup());
+        }
     }
 
     pub fn call_again(&mut self, seat: Seat) {
@@ -334,19 +397,23 @@ impl InTheHall {
     /// The owner sits down with what they have written, if they can.
     pub fn sit_down(self, [button, deck]: [Seed; 2]) -> Option<(Underway, EveningOn)> {
         let yours = self.introduction().ok()?;
+        let lineup = self.lineup();
         let (hall, on) = self.open?;
-        let played_by = self.members.iter();
+        let members = self.members.into_iter().zip(lineup);
+        let members = members.map(|((seat, mut there), comes)| (seat, there.swap_remove(comes)));
+        let members: BTreeMap<Seat, Expected> = members.collect();
+        let played_by = members.iter();
         let played_by = played_by.map(|(&seat, member)| (seat, member.played_by.clone()));
         let played_by = played_by.collect();
         let record = self.folder.map(|it| Recording::begins(it, played_by));
-        let members = self.members.into_iter();
-        let brought = members.map(|(seat, member)| (seat, member.portraits));
-        (self.sits_down)();
+        let brought = members.into_iter();
+        let brought = brought.map(|(seat, member)| (seat, member.portraits));
+        (self.sits_down)(lineup);
         let underway = Underway {
             evening: hall.sit_down(yours, button, deck),
             seats: self.seats,
             seeds: self.seeds,
-            label: self.label,
+            label: self.account.label,
             portraits: brought.filter_map(|(seat, it)| Some((seat, it?))).collect(),
             record,
         };

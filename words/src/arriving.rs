@@ -100,13 +100,31 @@ pub const BEFORE_THE_FIRST_HAND: &str =
     "No hand has been dealt yet. Everybody takes home the chips that they came with.";
 
 /// Where a member sits, seen from the owner's place.
-pub fn sits(seat: Seat) -> &'static str {
+pub fn place(seat: Seat) -> &'static str {
     match seat {
-        Seat::A => "Sits here.",
-        Seat::B => "Sits at your left.",
-        Seat::C => "Sits across from you.",
-        Seat::D => "Sits at your right.",
+        Seat::A => "here",
+        Seat::B => "at your left",
+        Seat::C => "across from you",
+        Seat::D => "at your right",
     }
+}
+
+/// The same as a sentence about a member of that seat, who comes tonight or does not.
+pub fn sits(seat: Seat, tonight: bool) -> String {
+    match tonight {
+        true => format!("Sits {} tonight.", place(seat)),
+        false => format!("Would sit {}.", place(seat)),
+    }
+}
+
+/// Asks a member to come tonight who was not coming.
+pub fn ask_tonight(name: &str) -> String {
+    format!("Ask {name} tonight")
+}
+
+/// What becomes of the member who would have come to that seat.
+pub fn another_evening(name: &str) -> String {
+    format!("{name} comes another evening")
 }
 
 /// How long something is, against the most it may be.

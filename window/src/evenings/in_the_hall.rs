@@ -20,7 +20,7 @@ use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
 use crate::hall;
 use crate::play::Table;
-use crate::tonight::{Expected, Page, Tonight};
+use crate::tonight::{Account, Expected, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -67,8 +67,8 @@ struct Noting {
 type Asked = Arc<Mutex<Vec<(Seat, Asks, Vec<Introduction>)>>>;
 
 impl Seats for Noting {
-    fn call(&mut self, seat: Seat, now: Duration) {
-        self.members.call(seat, now);
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        self.members.call(seat, member, now);
     }
 
     fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
@@ -136,35 +136,41 @@ fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Toni
     tonight_of(place, members.who_come(comes))
 }
 
-/// An evening with these members.
-pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
-    let asked = Asked::default();
-    let expected = |name: &str, words: &str| Expected {
+/// A member who plays by a test and brings no pictures along.
+pub fn expected(name: &str, words: &str) -> Expected {
+    Expected {
         introduction: Introduction::new(name, words).unwrap(),
         played_by: "Played by a test.".to_owned(),
         portraits: None,
-    };
+    }
+}
+
+/// An evening with these members.
+pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
+    let asked = Asked::default();
     let long = "I carry letters.\n".repeat(30);
     let mut numbers = 1..;
     let tonight = Tonight {
         members: [
-            expected("Bram", long.trim()),
-            expected("Calla", "Calla. I say little."),
-            expected("Dorn", "Dorn. I came for the olives."),
+            vec![expected("Bram", long.trim())],
+            vec![expected("Calla", "Calla. I say little.")],
+            vec![expected("Dorn", "Dorn. I came for the olives.")],
         ],
         seats: Box::new(Noting {
             members,
             asked: Arc::clone(&asked),
         }),
         seeds: Box::new(move || numbers.next().map(Seed::recorded)),
-        label: Label {
-            pill: "Test evening",
-            line: "the members answer as a test tells them",
-        },
-        leaves: ALL_THAT_LEAVES.to_owned(),
+        account: Box::new(|_| Account {
+            leaves: ALL_THAT_LEAVES.to_owned(),
+            label: Label {
+                pill: "Test evening",
+                line: "the members answer as a test tells them".into(),
+            },
+        }),
         folder: Some(Folder::at(place)),
         practice: Arc::new(StagedHand::start),
-        sits_down: Box::new(|| ()),
+        sits_down: Box::new(|_| ()),
     };
     (tonight, asked)
 }
@@ -174,7 +180,7 @@ fn hall(place: &Path, comes: Comes) -> Played {
 }
 
 impl Played {
-    fn says_each(&mut self, all: &[&str]) {
+    pub fn says_each(&mut self, all: &[&str]) {
         for one in all {
             assert!(self.says(one), "no {one:?} in {:#?}", self.words());
         }
@@ -244,9 +250,15 @@ fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
     let place = a_folder();
     let mut hall = hall(place.path(), dorn_late);
     for (page, tells) in [
-        ("first page", ["Bram", "Sits at your left.", "HERE"]),
-        ("second page", ["Calla", "Sits across from you.", "HERE"]),
-        ("third page", ["Dorn", "Sits at your right.", "ON THE WAY"]),
+        ("first page", ["Bram", "Sits at your left tonight.", "HERE"]),
+        (
+            "second page",
+            ["Calla", "Sits across from you tonight.", "HERE"],
+        ),
+        (
+            "third page",
+            ["Dorn", "Sits at your right tonight.", "ON THE WAY"],
+        ),
     ] {
         hall.chooses(page);
         hall.says_each(&tells);
@@ -261,10 +273,14 @@ fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
         assert!(!hall.says("YOUR NAME"));
         assert_eq!(hall.unreadable(), NOTHING_WRONG, "{page}");
     }
+    // "Only the list tells who is here yet", and Dorn is dimmed nowhere else.
+    let mut shows = hall.shows_in_the_hall(Seat::D);
+    shows.sort_by(f32::total_cmp);
+    assert_eq!(shows, [0.55, 1.0, 1.0]);
     assert!(!hall.on_show("introduction scrollbar"), "Dorn's is short");
     hall.chooses("first page");
     assert!(hall.on_show("introduction scrollbar"));
-    assert_eq!(hall.size_of("I carry letters."), 42.0);
+    assert_eq!(hall.size_of("I carry letters."), 40.0);
     hall.turn_the_wheel("introduction", 2.0);
     let read = hall.scrolled("introduction");
     assert!(read > 0.0);
@@ -343,12 +359,13 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
     let late = "Dorn can’t come. Two minutes have passed without a sign of them. Call again, and \
                 they get two more.";
     let dorns = [
+        "AT YOUR RIGHT",
         "Bram",
-        "CAN’T COME",
         "CAN’T COME",
         "Call again",
         "Calla",
         ALL_THAT_LEAVES,
+        "Dorn",
         "Dorn",
         "Dorn",
         late,
@@ -360,7 +377,7 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "Practice hand",
         "R",
         "Sit down",
-        "Sits at your right.\nPlayed by a test.",
+        "Sits at your right tonight.\nPlayed by a test.",
         "TONIGHT",
         "The Side Pot",
         "Two are here, one can’t come",
@@ -368,6 +385,7 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "You",
         "laid out in advance, nothing is sent",
         "the first hand waits for Dorn",
+        "tonight",
         "your introduction",
     ];
     assert_eq!(hall.words(), dorns);
@@ -452,7 +470,7 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     let (mut tonight, _) = tonight(place.path(), dorn_late, |_| None);
     let name = "Margaret Mountwarrington";
     assert_eq!(name.chars().count(), LONGEST_NAME);
-    tonight.members[1].introduction = Introduction::new(name, "Tall.").unwrap();
+    tonight.members[1][0].introduction = Introduction::new(name, "Tall.").unwrap();
     let mut hall = Played::in_the_hall(tonight);
     hall.writes("your name", "Robin");
     hall.chooses("second page");
@@ -460,7 +478,7 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
         panic!("the name stands on the row and on the page");
     };
     assert!(
-        row < 330.0 && page < 598.0,
+        row < 330.0 && page < 694.0,
         "{row} on the row, {page} on the page"
     );
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
@@ -726,7 +744,7 @@ fn the_program_hears_once_that_the_owner_has_sat_down_and_of_no_other_door() {
         let heard = Arc::new(Mutex::new(0));
         let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
         let notes = Arc::clone(&heard);
-        tonight.sits_down = Box::new(move || *notes.lock().unwrap() += 1);
+        tonight.sits_down = Box::new(move |_| *notes.lock().unwrap() += 1);
         let mut hall = Played::in_the_hall(tonight);
         // Without a name nobody sits down.
         hall.chooses("sit down");
@@ -849,8 +867,8 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
     assert_eq!(hall.colours_of("HERE").1, Some(hall::HERE));
     assert_eq!(
         hall.shows_in_the_hall(Seat::D),
-        [1.0, 1.0],
-        "in the row and on the page"
+        [1.0, 1.0, 1.0],
+        "in the list, in the row and on the page"
     );
 }
 
@@ -915,7 +933,7 @@ fn a_press_made_for_another_page_calls_nobody() {
     hall.click("second page");
     hall.click_at(button);
     hall.next();
-    assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C));
+    assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C, 0));
     assert!(hall.on_show("call again"), "Calla was not called");
     hall.later(crate::JUST_NOW);
     hall.click_at(button);
@@ -1127,7 +1145,7 @@ fn practice_leads_back_to_the_hall_and_asks_nobody_anything() {
     assert_eq!(hall.table().due(), None);
     hall.chooses("back to the hall");
     assert!(hall.says("Everybody is here"));
-    assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C));
+    assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C, 0));
     hall.chooses("your page");
     assert_eq!(hall.typed_in("your name"), "Robin");
     // Each time it begins afresh.
