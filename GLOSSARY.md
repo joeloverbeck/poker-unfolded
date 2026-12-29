@@ -81,7 +81,7 @@ An authored **line** or short **exchange** showing how a character might speak i
 _Avoid_: Voice sample, example dialogue, script
 
 **Character brief**:
-The lasting authored account of one character: who they are, their life away from the club, their way of playing, their **voice direction** and their **speech samples**.
+The lasting authored account of one character: who they are, their life away from the club, their way of playing, their **voice direction** and their **speech samples**. The character's own part is the same in every **lineup**. What concerns another character is given only when both sit at the table.
 _Avoid_: Persona, profile
 
 **Client**:
@@ -89,7 +89,7 @@ The Claude Code or Codex program playing a character's **seat**. The **member** 
 _Avoid_: Player, bot
 
 **Seat brief**:
-What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the **introductions** and what that **member** could know by then.
+What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the **introductions**, tonight's **open matters** and what that **member** could know by then.
 _Avoid_: Prompt, persona prompt
 
 ### A hand

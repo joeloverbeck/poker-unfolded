@@ -225,14 +225,15 @@ impl Desk {
 
     // ---- Questions ----
 
-    pub fn ask(&mut self, question: &Question) {
+    /// A question has opened. `company` is what its member is told of the others with it.
+    pub fn ask(&mut self, question: &Question, company: Option<String>) {
         let view = &question.view;
         for (&seat, member) in view.members.iter().chain(&view.departed) {
             self.names.insert(seat, member.name.clone());
         }
         let session = (question.seat, question.session);
         if let Some(place) = self.places.get_mut(&session) {
-            place.untold.add(question);
+            place.untold.add(question, company);
             place.refused = 0;
             // Nobody who sleeps is asked anything but to come back. So whatever this asks, they are not
             // on their way any more: they may have answered before they were told to come.

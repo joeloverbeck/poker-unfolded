@@ -1,5 +1,5 @@
-# The members of The Side Pot, as a program brings them to the club: so far the portraits of
-# Lucian, Hedvig and Casimir. Nothing here draws, and neither the game nor the window needs it.
+# The members of The Side Pot, as a program brings them to the club: their portraits, their briefs
+# and what stands between them. Nothing here draws, and neither the game nor the window needs it.
 [package]
 name = "poker-members"
 version = "0.1.0"

@@ -1,5 +1,7 @@
 //! Issue #99: the owner's evening in the window, which nothing draws, with stand-ins for the clients.
-//! The stand-ins call the table as the real clients' tool servers do.
+//! The stand-ins call the table as the real clients' tool servers do. Issue #149: each session is told
+//! of tonight's company, and a note remembers the matters. No test shows a part of a brief when it
+//! fails, because the owner has chosen not to read the spoilers.
 
 #[path = "../../live-seats/tests/seats/stand_ins.rs"]
 #[allow(dead_code)]
@@ -12,6 +14,7 @@ use std::time::Duration;
 
 use live_seats::Launch;
 use poker_files::Folder;
+use poker_members::{Matter, past};
 use poker_unfolded::Seat;
 use poker_window::undrawn::Undrawn;
 use running_evening::{Answer, Bell, News, Question, Refused, Seats, Sent, TurnedAway, Wake};
@@ -23,6 +26,11 @@ use super::*;
 /// Longer than anything of these tests takes. It is only waited for when a test fails.
 const NEVER: Duration = Duration::from_secs(10);
 
+/// The window of the first session that plays this member.
+fn window_of(member: &Character) -> String {
+    format!("{}-1", member.name.to_lowercase())
+}
+
 // ---- The owner at their window ----
 
 struct Owner {
@@ -30,7 +38,7 @@ struct Owner {
     clients: StandIns,
     rung: mpsc::Receiver<()>,
     awaited: Arc<Mutex<Awaited>>,
-    place: TempDir,
+    place: Arc<TempDir>,
 }
 
 /// What will be heard of the stand-ins without any time passing at the table.
@@ -120,14 +128,24 @@ impl Seats for Watched {
     }
 }
 
+/// Where the club keeps its files, with nothing in it yet.
+fn a_club() -> Arc<TempDir> {
+    Arc::new(tempfile::tempdir().expect("a folder"))
+}
+
 /// Opens the owner's program in its hall. `refused` are the clients that may not play, and why.
 fn opens(refused: &[(&'static str, TurnedAway)]) -> Owner {
-    let place = tempfile::tempdir().expect("a folder");
+    opens_in(&a_club(), 1, refused)
+}
+
+/// The same in a club where there may have been evenings before. `chance` says how the matters fall.
+fn opens_in(place: &Arc<TempDir>, chance: u64, refused: &[(&'static str, TurnedAway)]) -> Owner {
     let (rings, rung) = mpsc::channel();
     let clients = StandIns::new(calls, rings.clone());
     clients.seen.lock().unwrap().refused = refused.iter().cloned().collect();
     let awaited: Arc<Mutex<Awaited>> = Arc::default();
-    let mut tonight = tonight(Folder::at(place.path()), Arc::new(clients.clone()));
+    let folder = Folder::at(place.path());
+    let mut tonight = tonight(folder, Arc::new(clients.clone()), chance);
     tonight.seats = Box::new(Watched {
         seats: tonight.seats,
         awaited: Arc::clone(&awaited),
@@ -145,7 +163,7 @@ fn opens(refused: &[(&'static str, TurnedAway)]) -> Owner {
         clients,
         rung,
         awaited,
-        place,
+        place: Arc::clone(place),
     }
 }
 
@@ -208,6 +226,38 @@ impl Owner {
         self.clients.seen.lock().unwrap().started.clone()
     }
 
+    /// The matters of these two that either of them was told of.
+    fn matters_of(&self, one: &str, other: &str) -> Vec<Matter> {
+        let matters = past(one, other).expect("a past").matters();
+        let told = |it: &Matter| {
+            let seen = self.clients.seen.lock().unwrap();
+            seen.told
+                .iter()
+                .any(|(_, words)| words.contains(it.happened()))
+        };
+        matters.into_iter().filter(told).collect()
+    }
+
+    /// The one matter that each pair has tonight, once all three have been told.
+    fn matters(&self) -> Vec<Matter> {
+        let pairs = [
+            ("Lucian", "Hedvig"),
+            ("Lucian", "Casimir"),
+            ("Hedvig", "Casimir"),
+        ];
+        let of = pairs.map(|(one, other)| self.matters_of(one, other));
+        assert!(
+            of.iter().all(|it| it.len() == 1),
+            "one for each pair: {of:?}"
+        );
+        of.concat()
+    }
+
+    /// What the note on the last evening holds.
+    fn note(&self) -> Option<String> {
+        fs::read_to_string(Folder::at(self.place.path()).last_evening_note_file()).ok()
+    }
+
     /// The two files of the evening's record: the one to read, and the full one.
     fn record(&self) -> [String; 2] {
         let mut evenings = fs::read_dir(self.place.path().join("evenings")).expect("a record");
@@ -255,7 +305,7 @@ fn the_owner_plays_an_evening_with_the_three() {
     let started = owner.started();
     assert_eq!(started.len(), 3, "a member keeps their client all evening");
     for (member, (_, client)) in AT_THE_FIRST_TABLE.iter().zip(PLAYED) {
-        let window = format!("{}-1", member.name.to_lowercase());
+        let window = window_of(member);
         let launch = started.iter().find(|it| it.window == window);
         let launch = launch.expect("their own client");
         assert_eq!(launch.client(), client);
@@ -287,6 +337,220 @@ fn the_owner_plays_an_evening_with_the_three() {
     }
     let sent = "You are Hedvig, a member of The Side Pot";
     assert!(full.contains(sent) && !to_read.contains(sent));
+    // "The full record of an evening holds what each session was sent, the second part included. The
+    // record to read holds none of it."
+    for matter in owner.matters() {
+        for of in matter.between {
+            for words in [matter.happened(), matter.to(of)] {
+                assert!(full.contains(words), "{matter:?}");
+                assert!(!to_read.contains(words), "{matter:?}");
+            }
+        }
+    }
+}
+
+/// The evening of an owner who has seen a hand to its end, so that everybody has been asked something.
+fn after_a_hand() -> Owner {
+    let mut owner = opens(&[]);
+    owner.waits_until_it_says("Everybody is here");
+    owner.sits_down();
+    owner.plays_until(|owner| owner.says("Hand 2"));
+    owner
+}
+
+/// "Nothing of the second part is sent before the owner sits down." And "the own part names no other
+/// member".
+#[test]
+fn whoever_waits_in_the_hall_has_heard_of_nobody_else() {
+    let mut owner = opens(&[]);
+    owner.waits_until_it_says("Everybody is here");
+    let started = owner.started();
+    assert_eq!(started.len(), 2);
+    for launch in &started {
+        for member in &AT_THE_FIRST_TABLE {
+            let theirs = launch.window == window_of(member);
+            let named = launch.instructions.contains(member.name);
+            assert_eq!(named, theirs, "{} of {}", launch.window, member.name);
+        }
+    }
+    assert!(owner.clients.seen.lock().unwrap().told.is_empty());
+}
+
+/// "With its first question, right after the introductions, a session gets its part about each other
+/// member", and with no later one. Spec #147, story 54: the two of a pair hear the same of what
+/// happened, and nobody "is told what a matter is to the other one".
+#[test]
+fn both_of_a_pair_are_told_the_same_matter_and_nobody_else_is() {
+    let owner = after_a_hand();
+    let matters = owner.matters();
+    for member in &AT_THE_FIRST_TABLE {
+        let name = member.name;
+        let told = owner.clients.told(&window_of(member));
+        let (first, later) = told.split_first().expect("a question");
+        let at = |words: &str| {
+            let found = first.find(words);
+            found.unwrap_or_else(|| panic!("{name} lacks it"))
+        };
+        let introduced = AT_THE_FIRST_TABLE.iter().map(|it| at(it.name)).max();
+        assert!(introduced < Some(at("THE REST OF YOUR BRIEF")), "{name}");
+        for matter in &matters {
+            let hears = |words: &str| first.contains(words);
+            let theirs = matter.between.contains(&name);
+            assert_eq!(hears(matter.happened()), theirs, "{name}: {matter:?}");
+            for of in matter.between {
+                assert_eq!(hears(matter.to(of)), of == name, "{name}: {matter:?}");
+            }
+            let again = later.iter().any(|it| it.contains(matter.happened()));
+            assert!(!again, "{name} is told once: {matter:?}");
+        }
+    }
+}
+
+/// Nobody is told "what another member keeps from the table" or "which client plays whom".
+#[test]
+fn nobody_hears_what_another_keeps_or_who_plays_whom() {
+    let owner = after_a_hand();
+    for member in &AT_THE_FIRST_TABLE {
+        let name = member.name;
+        let told = owner.clients.told(&window_of(member));
+        let hears = |words: &str| told.iter().any(|it| it.contains(words));
+        for client in ["Claude", "Codex", "GPT", "Anthropic", "OpenAI"] {
+            assert!(!hears(client), "{name}: {client}");
+        }
+        for other in AT_THE_FIRST_TABLE.iter().filter(|it| it.name != name) {
+            let brief = other.brief();
+            let (_, kept) = brief
+                .split_once("## What you keep to yourself")
+                .expect("it");
+            let (kept, _) = kept.split_once("\n## ").expect("another part");
+            let kept = kept.split("\n\n").map(str::trim);
+            for kept in kept.filter(|it| !it.is_empty()) {
+                assert!(!hears(kept), "{name} hears what {} keeps", other.name);
+            }
+        }
+    }
+}
+
+// ---- The note on the last evening ----
+
+/// "One matter is drawn for each pair [...]. It is never the one that this pair had when they last sat
+/// together". The note holds tonight's as soon as the owner sits down, and nothing else.
+#[test]
+fn two_who_meet_again_have_another_matter() {
+    let club = a_club();
+    let mut before: Vec<&str> = Vec::new();
+    let mut bill_rests = false;
+    for chance in 1..=4 {
+        let mut owner = opens_in(&club, chance, &[]);
+        let note = owner.note();
+        owner.waits_until_it_says("Everybody is here");
+        assert_eq!(owner.note(), note, "looking in changes nothing");
+        owner.sits_down();
+        let kept = owner.note().expect("a note");
+        owner.plays_until(|owner| {
+            let told = |it: &Character| owner.clients.told(&window_of(it)).is_empty();
+            !AT_THE_FIRST_TABLE.iter().any(told)
+        });
+        let matters = owner.matters();
+        let lines = matters.iter().map(|it| {
+            let [one, other] = it.between;
+            format!("{one} and {other}: {}\n", it.name)
+        });
+        assert_eq!(kept, lines.collect::<String>());
+        let names: Vec<&str> = matters.iter().map(|it| it.name).collect();
+        for (last, now) in before.iter().zip(&names) {
+            assert_ne!(last, now, "evening {chance}");
+        }
+        bill_rests |= !names.contains(&"The bill");
+        before = names;
+    }
+    assert!(bill_rests);
+}
+
+/// "One matter is drawn for each pair, by the source of chance that the deck uses. It is never the
+/// one that this pair had when they last sat together".
+#[test]
+fn every_matter_but_the_last_can_come() {
+    let club = a_club();
+    let folder = Folder::at(club.path());
+    let matters_of = |of: [&str; 2]| past(of[0], of[1]).expect("a past").matters();
+    let mut first = Matters::new(folder.clone(), 1);
+    first.draw();
+    // Who had which matter last, and which came next.
+    let mut came: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for chance in 2..=80 {
+        let next = Matters::new(folder.clone(), chance);
+        assert!(next.tonight().is_empty(), "nothing is drawn yet");
+        next.draw();
+        let both = first.tonight().iter().zip(next.tonight());
+        came.extend(both.map(|(last, now)| (last.name, now.name)));
+        first = next;
+    }
+    for matter in first.tonight() {
+        let all = matters_of(matter.between);
+        for (last, now) in all
+            .iter()
+            .flat_map(|it| all.iter().map(move |now| (it, now)))
+        {
+            let can = came.contains(&(last.name, now.name));
+            assert_eq!(can, last.name != now.name, "{now:?} after {last:?}");
+        }
+    }
+}
+
+/// "'Not tonight', closing the window in the hall, the practice hand [...] leave it as it is." The
+/// window's own tests have the title bar.
+#[test]
+fn whoever_does_not_sit_down_leaves_the_note_as_it_is() {
+    for there in [None, Some("Lucian and Hedvig: The griffon\n")] {
+        for door in ["not tonight", "practice hand"] {
+            let club = a_club();
+            if let Some(note) = there {
+                Folder::at(club.path())
+                    .keep_last_evening_note(note)
+                    .unwrap();
+            }
+            let mut owner = opens_in(&club, 1, &[]);
+            owner.waits_until_it_says("Everybody is here");
+            owner.window.fill("your name", "Robin");
+            owner.window.click(door);
+            assert_eq!(owner.note().as_deref(), there, "{door}");
+        }
+    }
+}
+
+/// "If it is missing, cut short, holds something else or can't be kept, the evening goes on and the
+/// hall doesn't mention it."
+#[test]
+fn a_damaged_note_keeps_nobody_from_playing() {
+    let whole = "Lucian and Hedvig: The griffon\nLucian and Casimir: The bill\n";
+    let something_else = [0xff, 0xfe, 0x00];
+    let mut hall = None;
+    for (what, bytes) in [
+        ("missing", None),
+        ("cut short", Some(&whole.as_bytes()[..45])),
+        ("something else", Some(&something_else[..])),
+        ("empty", Some(&[][..])),
+        ("a folder", None),
+    ] {
+        let club = a_club();
+        let file = Folder::at(club.path()).last_evening_note_file();
+        if let Some(bytes) = bytes {
+            fs::write(&file, bytes).unwrap();
+        }
+        if what == "a folder" {
+            fs::create_dir(&file).unwrap();
+        }
+        let mut owner = opens_in(&club, 3, &[]);
+        owner.waits_until_it_says("Everybody is here");
+        let words = owner.window.words();
+        assert_eq!(*hall.get_or_insert(words.clone()), words, "{what}");
+        owner.sits_down();
+        owner.plays_until(|owner| owner.says("Hand 1"));
+        owner.plays_until(|owner| !owner.clients.told("lucian-1").is_empty());
+        assert_eq!(owner.matters_of("Lucian", "Casimir").len(), 1, "{what}");
+        assert_eq!(owner.note().is_some(), what != "a folder", "{what}");
+    }
 }
 
 /// "Why somebody can't come is said in plain words with what to do about it [...]. 'Call again'
@@ -328,6 +592,17 @@ fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
     owner.plays_until(|owner| !owner.clients.told("casimir-2").is_empty());
     let started = owner.started();
     let fresh = started.iter().find(|it| it.window == "casimir-2");
+    // "A fresh session gets the same company and the same matters with its first question."
+    let company = |window: &str| {
+        let told = owner.clients.told(window);
+        let (_, company) = told[0].split_once("THE REST OF YOUR BRIEF").expect("it");
+        let (company, _) = company.split_once("\nTHE TABLE").expect("the table");
+        let of_the_evening = company.find("\nYou have been playing here tonight");
+        company[..of_the_evening.unwrap_or(company.len())]
+            .trim()
+            .to_owned()
+    };
+    assert!(company("casimir-1") == company("casimir-2"));
     let brief = AT_THE_FIRST_TABLE[2].brief();
     assert!(
         fresh

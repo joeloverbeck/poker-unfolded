@@ -30,7 +30,8 @@ use poker_files::Folder;
 use poker_unfolded::{Card, Evening, Seat, StagedDeal, StagedTable};
 use poker_words::mark;
 use running_evening::{
-    Answer, Asks, Expression, News, Question, Said, Seats, To, TurnedAway, Wake,
+    Answer, Asks, Expression, Introduction, LONGEST_INTRODUCTION, News, Question, Said, Seats, To,
+    TurnedAway, Wake,
 };
 use serde_json::json;
 use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stuck, Table};
@@ -49,6 +50,32 @@ const PLAYED: [(Seat, &str); 2] = [(Seat::B, "Lucian"), (Seat::C, "Hedvig")];
 /// A third member whose place is taken back before their client launches, to check that an unwanted
 /// start sends the fake model no request.
 const TAKEN_BACK: (Seat, &str) = (Seat::D, "Casimir");
+
+/// How many words the sessions here are told of the others with their first question: as many as a
+/// session may be given of its character in all, so more than any real one gets with a question.
+const TOLD_OF_THE_OTHERS: usize = 2_061;
+
+/// What this member is told of these others. It has as many lines as the real parts have, or more.
+fn company(seat: Seat, others: &[Seat]) -> String {
+    let words = format!("Whoever sits at {seat:?} has known {others:?} for years and");
+    let mut words = words.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    let more = words.len()..TOLD_OF_THE_OTHERS;
+    words.extend(more.map(|number| format!("remembers{number}")));
+    let lines = words.chunks(30).map(|line| line.join(" "));
+    lines.collect::<Vec<_>>().join("\n\n")
+}
+
+/// The four of the table, each with the longest introduction that there can be.
+fn introductions() -> BTreeMap<Seat, Introduction> {
+    let seats = [Seat::A, Seat::B, Seat::C, Seat::D].into_iter();
+    let introduced = seats.zip(["Ada", "Lucian", "Hedvig", "Casimir"]);
+    let introduced = introduced.map(|(seat, name)| {
+        let words = format!("{name} says good evening. ").repeat(30);
+        let words: String = words.chars().take(LONGEST_INTRODUCTION).collect();
+        (seat, Introduction::new(name, words.trim()).expect("words"))
+    });
+    introduced.collect()
+}
 
 /// The cards of the diagnostic deal in `docs/rules/worked-answers.md`.
 const DEALT: [(Seat, [&str; 2]); 4] = [
@@ -168,7 +195,8 @@ impl Tonight {
         if part == Part::Sitting {
             members.insert(TAKEN_BACK.0, member(TAKEN_BACK.1));
         }
-        let seats = LiveSeats::new(rooms, members, Arc::new(handed.clone()));
+        let clients = Arc::new(handed.clone());
+        let seats = LiveSeats::new(rooms, members, Arc::new(company), clients);
         let heard = Heard {
             seats,
             news: Vec::new(),
@@ -221,7 +249,10 @@ impl Tonight {
             _ => Asks::Speak,
         };
         let number = seat as u32;
-        self.asks(&question(number, seat, asks));
+        self.asks(&Question {
+            introductions: introductions(),
+            ..question(number, seat, asks)
+        });
         let window = format!("{}-1", name.to_lowercase());
         self.waits(&format!("no session for {name}"), || {
             self.handed.0.lock().unwrap().contains_key(&window)
@@ -378,7 +409,29 @@ impl Tonight {
         if !told.contains(asked) {
             problems.push(format!("{seat:?} was not told {asked:?}: {told}"));
         }
+        // The first question reaches the model whole, however long it is.
+        if !(self.returned && seat == Seat::C) {
+            problems.extend(self.judge_the_company(seat, told));
+        }
         problems
+    }
+
+    /// Whether this member was told all that comes with a first question.
+    fn judge_the_company(&self, seat: Seat, told: &str) -> Option<String> {
+        let there = PLAYED.into_iter();
+        let there = there.chain((self.part == Part::Sitting).then_some(TAKEN_BACK));
+        let there = there.map(|(it, _)| it);
+        let others: Vec<Seat> = there.filter(|it| *it != seat).collect();
+        let introductions = introductions();
+        let introductions = introductions.values().map(|it| it.words().to_owned());
+        let lines = company(seat, &others);
+        let lines = lines.split("\n\n").map(str::to_owned);
+        let mut lacks = introductions.chain(lines).filter(|it| !told.contains(it));
+        let first = lacks.next()?;
+        let more = lacks.count();
+        Some(format!(
+            "{seat:?} was not told {first:?} and {more} lines more"
+        ))
     }
 }
 

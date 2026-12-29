@@ -32,6 +32,7 @@ fn every_shared_package_and_the_patch_name_one_full_commit() {
         "files/Cargo.toml",
         "live-seats/Cargo.toml",
         "scripted-members/Cargo.toml",
+        "side-pot/Cargo.toml",
         "window/Cargo.toml",
     ];
     assert_eq!(named, expected.map(Path::new), "the manifests that name it");

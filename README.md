@@ -44,7 +44,7 @@ Use your Claude subscription and your ChatGPT plan. Anything that bills by use i
 
 **If somebody cannot come,** their page says why and what to do: the client is missing, is another version, has not passed its check, is not signed in, has no confirmation about charges, or never connected to the table. **Call again** makes one more attempt. Both clients can update themselves. Then the page says that Poker has to be checked with the new version first. That is the work of a development session, which also moves the pin, and afterwards you confirm again.
 
-**If somebody dozes off,** press **Wake** beside them. The first press has their own session go on, in a client that is started again if it has ended. If that was not enough, the next press starts a fresh session with the same person's brief, their cards and what they could know. An answer from the session before no longer counts.
+**If somebody dozes off,** press **Wake** beside them. The first press has their own session go on, in a client that is started again if it has ended. If that was not enough, the next press starts a fresh session with the same person's brief, the same company and matters, their cards and what they could know. An answer from the session before no longer counts.
 
 **A usage limit** looks like dozing off too. The member answers no more, and an attempt to wake them says that their client is running but nothing comes from it. See at claude.ai or chatgpt.com, under Settings and Usage, what is left. If it is nothing, wait for the time that this page names, and wake them then or end the evening. The hand stays where it is. If something is left, press **Wake** once more for a fresh session. It can also be that your sign-in no longer holds. Then sign in again with the command above, also where the club still has a sign-in. Poker cannot tell these apart, because it reads nothing off a client's own window that could show a member's cards. It never goes on at a price and never gives the seat to another client.
 
@@ -54,8 +54,9 @@ Use your Claude subscription and your ChatGPT plan. Anything that bills by use i
 
 - `clients/` holds the homes of the two clients with your sign-ins and their transcripts.
 - `sessions/` has a folder for each evening, with one for each session in it and a file with what the session was told first.
+- `last-evening.txt` is a small [note](#the-note-on-your-last-evening).
 
-Both spoil the evening: they hold the members' cards, and their whole briefs with what they keep from you.
+The first two spoil the evening: they hold the members' cards, and their briefs with what they keep from you.
 
 The two Claude Code seats share one signed-in home, `clients/claude`. The transcripts of Lucian's and of Casimir's sessions both lie there, and only the list of tools that a session is given keeps it from reading the other's. The owner has accepted this. Hedvig has a Codex home of her own for each evening, which her fresh sessions share.
 
@@ -65,7 +66,7 @@ The clients run in windows of a tmux server of Poker's own, which show the membe
 rm -rf -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/{clients,sessions}
 ```
 
-`side-pot/` says who plays whom and brings the [members](members/README.md) to the window. `live-seats/` puts a question into words, hands it to a session through the one tool server that the session has, and reads the answer. It starts, wakes and closes the clients with the family's shared packages. It holds no rule of poker and no character, and everything but `side-pot/` builds without it. A question holds what happened and what was said since that member was last asked, their own cards, the table, and what they may answer, with what each choice costs. What the member may not know is left out before a question is put into words. `cargo doc --open --package live-seats` describes it.
+`side-pot/` says who plays whom, brings the [members](members/README.md) to the window and draws what stands open between them. Each session starts with the club's rules and its own member's part. What that member knows of the others comes with the first question, once you have sat down. `live-seats/` puts a question into words, hands it to a session through the one tool server that the session has, and reads the answer. It starts, wakes and closes the clients with the family's shared packages. It holds no rule of poker and no character, and everything but `side-pot/` builds without it. A question holds what happened and what was said since that member was last asked, their own cards, the table, and what they may answer, with what each choice costs. What the member may not know is left out before a question is put into words. `cargo doc --open --package live-seats` describes it.
 
 ## The game
 
@@ -145,12 +146,22 @@ To remove both introductions, close the hall and run this:
 rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/introduction.txt{,.previous}
 ```
 
+#### The note on your last evening
+
+Each two members have several matters that stand open between them, and the club draws one for an [evening in live company](#an-evening-in-live-company). So that it is another one the next time, the program writes the names of tonight's matters into `last-evening.txt` when you sit down, beside your introduction. The file has a line for each two members at the table, and nothing that was said, dealt or won. Only you can read it. It is replaced as a whole, with the one before beside it as `last-evening.txt.previous` and an empty `last-evening.txt.lock`. **Not tonight**, closing the window in the hall, the practice hand and an evening with scripted members leave it as it is. If it is missing or damaged, or cannot be written, you play all the same, and the club draws among all the matters.
+
+To have the club forget it, close the program and run this:
+
+```sh
+rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/last-evening.txt{,.previous}
+```
+
 #### The record of an evening
 
 Every evening leaves a private record on this computer. It lies in the same folder `poker-unfolded`, under `evenings`, in a folder of its own that is named for the date and time you sat down, such as `evenings/2026-12-27-2130`. Only you can read it. It holds two text files:
 
 - **`evening.txt`** is the one to read. It has the date, who sat where and who played them, the introductions, and each hand as the table saw it. It has every line with who said it, to whom and with which face, each top-up, each buy-in and who went home. It says how long each member took to answer, who dozed off and how they came back. The totals stand at the end. A card that was not turned up for everybody is not in it, and that goes for yours too.
-- **`evening-with-every-card.txt`** spoils the evening. It is the same account with every private card, the seeds of the decks, each question as it was put to a member, and every answer, also the refused ones with the reason. After an evening in live company it holds every word that was sent to each session, so also the whole briefs, with what the members keep from you. Its lines that begin with `=` hold the seeds and everything the game has taken, in order, so the same evening can be played again from them.
+- **`evening-with-every-card.txt`** spoils the evening. It is the same account with every private card, the seeds of the decks, each question as it was put to a member, and every answer, also the refused ones with the reason. After an evening in live company it holds every word that was sent to each session, so also the briefs, with what the members keep from you and what stands open between them. Its lines that begin with `=` hold the seeds and everything the game has taken, in order, so the same evening can be played again from them.
 
 Both files are written as things happen. If the program is killed, everything up to then is there, and both end by saying that the evening broke off. A hand that you cut short is shown as far as it went, and marked as counting for nobody.
 

@@ -164,6 +164,7 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
         leaves: ALL_THAT_LEAVES.to_owned(),
         folder: Some(Folder::at(place)),
         practice: Arc::new(StagedHand::start),
+        sits_down: Box::new(|| ()),
     };
     (tonight, asked)
 }
@@ -708,6 +709,35 @@ fn what_was_written_is_kept_at_every_door_and_offered_the_next_time() {
         );
         assert_eq!(hall.has_the_keyboard(), None, "nothing is missing");
         assert!(hall.says("5 of 24 characters") && hall.says("22 of 600 characters"));
+    }
+}
+
+/// Issue #149: what the club notes of an evening is noted "when the owner sits down". "Not tonight",
+/// closing the window in the hall and the practice hand leave it as it is.
+#[test]
+fn the_program_hears_once_that_the_owner_has_sat_down_and_of_no_other_door() {
+    for (door, hears) in [
+        ("sit down", 1),
+        ("practice hand", 0),
+        ("not tonight", 0),
+        ("the title bar", 0),
+    ] {
+        let place = a_folder();
+        let heard = Arc::new(Mutex::new(0));
+        let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+        let notes = Arc::clone(&heard);
+        tonight.sits_down = Box::new(move || *notes.lock().unwrap() += 1);
+        let mut hall = Played::in_the_hall(tonight);
+        // Without a name nobody sits down.
+        hall.chooses("sit down");
+        assert_eq!(*heard.lock().unwrap(), 0);
+        hall.writes("your name", "Robin");
+        match door {
+            "the title bar" => hall.asks_to_close(),
+            _ => hall.chooses(door),
+        }
+        hall.later(SECOND);
+        assert_eq!(*heard.lock().unwrap(), hears, "{door}");
     }
 }
 

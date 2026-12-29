@@ -21,6 +21,31 @@ fn somewhere() -> (TempDir, Folder) {
     (place, folder)
 }
 
+/// Issue #149: "one small private file beside their introduction is replaced as a whole."
+#[test]
+fn the_note_on_the_last_evening_is_replaced_as_a_whole_beside_the_introduction() {
+    let (_place, folder) = somewhere();
+    assert_eq!(folder.last_evening_note(), Ok(None));
+    folder.keep(&draft("Robin", "Tall.")).unwrap();
+    for note in ["One and another: a long matter\n", "Short.\n", "Short.\n"] {
+        assert_eq!(folder.keep_last_evening_note(note), Ok(()));
+        assert_eq!(folder.last_evening_note(), Ok(Some(note.to_owned())));
+    }
+    let file = folder.last_evening_note_file();
+    assert_eq!(file.parent(), folder.introduction_file().parent());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "Short.\n");
+    assert_eq!(folder.introduction(), Ok(Some(draft("Robin", "Tall."))));
+    // Something that is no text is no note, and the next one takes its place.
+    fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
+    assert_eq!(folder.last_evening_note(), Err(Trouble::SomethingElse));
+    assert_eq!(folder.keep_last_evening_note("Again.\n"), Ok(()));
+    assert_eq!(folder.last_evening_note(), Ok(Some("Again.\n".to_owned())));
+    fs::remove_file(&file).unwrap();
+    fs::create_dir(&file).unwrap();
+    assert!(folder.last_evening_note().is_err());
+    assert!(folder.keep_last_evening_note("Once more.\n").is_err());
+}
+
 #[test]
 fn nothing_is_there_before_the_owner_keeps_something() {
     let (place, folder) = somewhere();

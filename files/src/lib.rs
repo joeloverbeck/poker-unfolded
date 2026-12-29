@@ -1,10 +1,11 @@
 //! What the owner's evenings keep on this computer, in one private folder outside every checkout:
-//! how the owner introduces themselves, a folder for each evening, and a lock that says that an
-//! evening is on.
+//! how the owner introduces themselves, a note on their last evening, a folder for each evening, and
+//! a lock that says that an evening is on.
 //!
 //! The introduction is a plain text file, with the club name on its first line and the words after
-//! it. It is replaced as a whole, through the family's shared replacement, which keeps the one
-//! before and a lock file beside it. Nothing else is ever read.
+//! it. The note is another, and whoever keeps it knows what stands in it. Each is replaced as a
+//! whole, through the family's shared replacement, which keeps the one before and a lock file beside
+//! it. Nothing else is ever read.
 //!
 //! What lies in the folder of an evening only grows: see [`Growing`].
 //!
@@ -24,7 +25,7 @@ use unfolded_record_replacement::{self as record, Replacement};
 
 pub use growing::Growing;
 
-/// Far more than the longest introduction, in bytes. No file above this size is one.
+/// Far more than the longest introduction or note, in bytes. No file above this size is one.
 const LIMIT: u64 = 64 * 1024;
 
 /// What the owner has written of how they introduce themselves, finished or not.
@@ -144,13 +145,9 @@ impl Folder {
 
     /// What the owner wrote here before, or nothing if they have not.
     pub fn introduction(&self) -> Result<Option<Draft>, Trouble> {
-        let bytes = match record::read(&self.introduction_file(), LIMIT) {
-            Err(record::Error::Io(error)) if error.kind() == ErrorKind::NotFound => {
-                return Ok(None);
-            }
-            read => read?,
+        let Some(text) = read(&self.introduction_file())? else {
+            return Ok(None);
         };
-        let text = String::from_utf8(bytes).map_err(|_| Trouble::SomethingElse)?;
         let (name, words) = text.split_once('\n').unwrap_or((&text, ""));
         Ok(Some(Draft {
             name: name.to_owned(),
@@ -162,17 +159,34 @@ impl Folder {
     /// is.
     pub fn keep(&self, draft: &Draft) -> Result<(), Trouble> {
         debug_assert!(!draft.name.contains('\n'), "a name is one line");
-        self.make()?;
         let text = format!("{}\n{}", draft.name, draft.words);
+        self.replace(&self.introduction_file(), &text)
+    }
+
+    pub fn last_evening_note_file(&self) -> PathBuf {
+        self.0.join("last-evening.txt")
+    }
+
+    /// The note on the owner's last evening, or nothing if there is none.
+    pub fn last_evening_note(&self) -> Result<Option<String>, Trouble> {
+        read(&self.last_evening_note_file())
+    }
+
+    /// Keeps this note in place of the one before.
+    pub fn keep_last_evening_note(&self, note: &str) -> Result<(), Trouble> {
+        self.replace(&self.last_evening_note_file(), note)
+    }
+
+    fn replace(&self, file: &Path, text: &str) -> Result<(), Trouble> {
+        self.make()?;
         let admit = |before: Option<&[u8]>| {
             Ok(match before == Some(text.as_bytes()) {
                 true => Replacement::Unchanged,
                 false => Replacement::Replace,
             })
         };
-        let file = self.introduction_file();
         // The one before the last goes, whatever is in it.
-        record::replace::<Trouble>(&file, text.as_bytes(), LIMIT, admit, |_| Ok(()))?;
+        record::replace::<Trouble>(file, text.as_bytes(), LIMIT, admit, |_| Ok(()))?;
         Ok(())
     }
 
@@ -213,6 +227,16 @@ impl Folder {
     fn make(&self) -> Result<(), Trouble> {
         only_the_owners(&self.0)
     }
+}
+
+/// The text of this file, or nothing if there is none.
+fn read(file: &Path) -> Result<Option<String>, Trouble> {
+    let bytes = match record::read(file, LIMIT) {
+        Err(record::Error::Io(error)) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        read => read?,
+    };
+    let text = String::from_utf8(bytes).map_err(|_| Trouble::SomethingElse)?;
+    Ok(Some(text))
 }
 
 #[cfg(unix)]

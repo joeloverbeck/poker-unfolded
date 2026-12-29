@@ -73,6 +73,42 @@ fn the_seat_brief_opens_a_session() {
     }
 }
 
+/// Issue #149: "The list of what a member never does stands once, in the club's rules. Each of its
+/// statements is still there." They are those of the briefs that the owner accepted.
+#[test]
+fn the_clubs_rules_say_once_what_a_member_never_does() {
+    let mut table = table(calls);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let seen = table.clients.seen.lock().unwrap();
+    let (rules, _) = seen.started[0]
+        .instructions
+        .split_once("# Your brief")
+        .expect("the rules stand before the brief");
+    for never in [
+        "describe what anybody else looks like now, their face, breathing or mood",
+        "say what they think or feel",
+        "what they wrote in their introduction, what they say, what they do",
+        "speak or act for",
+        "decide for anybody else what they do",
+        "coach nobody",
+        "no advice on a hand",
+        "how one should have been played",
+        "no arrangement with anybody, for or against somebody",
+        "no shared chips, no hint about cards, no agreement on who should win",
+        "Nobody is meant to win",
+        "You play for yourself, and the cards decide",
+        "gives a hand away",
+        "No word, silence, length, joke or face belongs to strong cards or to weak ones",
+        "any of it with either",
+        "ordinary present-day English",
+        "No spelled-out accent, no imitated dialect, no old-fashioned words",
+        "nothing borrowed, and no catchphrase",
+    ] {
+        assert_eq!(rules.matches(never).count(), 1, "{never:?} in {rules}");
+    }
+}
+
 /// What a member says is heard at the table as they mean it, and is told to the others.
 #[test]
 fn a_member_is_heard_and_hears_the_others() {

@@ -43,7 +43,8 @@ fn live_table(
         data: data.path().to_owned(),
         evening: evening.to_owned(),
     };
-    let mut seats = LiveSeats::new(rooms, members(), clients);
+    let nothing = Arc::new(|_: Seat, _: &[Seat]| String::new());
+    let mut seats = LiveSeats::new(rooms, members(), nothing, clients);
     let bell_rings = Mutex::new(rings);
     seats.rings(Arc::new(move || {
         let _ = bell_rings.lock().unwrap().send(());
