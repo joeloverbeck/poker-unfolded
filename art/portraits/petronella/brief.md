@@ -1,6 +1,6 @@
 # Petronella: the images
 
-For the owner, to paste into Gemini with **Nano Banana 3**. What holds for everybody stands in [the portraits' own page](../README.md).
+For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/petronella/introduction.txt) and the manner from her [character brief](../../../members/petronella/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 She sits at the left and looks across the table. The table hides everything below her collar. Her hair is blown away from the table, toward the edge of the screen, so the side where her balloon stands stays clear.
 
@@ -66,6 +66,8 @@ IMAGE 4, FURIOUS: glaring toward the right of the picture from under eyebrows dr
 
 ### Group C
 
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with no lines in it" when asking for it again.
+
 ```text
 The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
 
@@ -98,7 +100,7 @@ IMAGE 4, DOZED OFF: fast asleep where she sits. The head moves: it has sunk far 
 
 ### Replacements
 
-Asked for on 29 December 2026. Gemini kept the head still in two pictures of group D, so "far away" looked like "at ease" on the sheet, and "dozed off" looked like somebody speaking. This chat gives two ideas for each. One of each is kept.
+Asked for on 29 December 2026. Gemini kept the head still in two pictures of group D, so "far away" looked like "at ease" on the sheet, and "dozed off" looked like somebody speaking. This chat gives two ideas for each. The owner chose the face to the sky and the head on her shoulder.
 
 ```text
 The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman. Each is a transparent PNG in portrait format 4:5.

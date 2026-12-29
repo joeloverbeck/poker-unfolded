@@ -64,14 +64,17 @@ pub struct Character {
 }
 
 macro_rules! character {
-    ($name:literal, $member:literal, $($own:ident $file:literal),+) => {
+    (
+        $name:literal, $member:literal,
+        $first:ident $first_file:literal, $second:ident $second_file:literal
+    ) => {
         Character {
             name: $name,
             introduction: include_str!(concat!("../", $member, "/introduction.txt")),
             known: include_str!(concat!("../", $member, "/known.txt")),
             brief: include_str!(concat!("../", $member, "/brief.md")),
             company: include_str!(concat!("../", $member, "/company.md")),
-            portraits: portraits!($member, $($own $file),+),
+            portraits: portraits!($member, $first $first_file, $second $second_file),
         }
     };
 }
