@@ -8,6 +8,8 @@ The game succeeds when the owner can follow a hand as it changes, understand the
 
 The owner plays one member. Three independently played opponents sit down with them by default. Draw from a pool of original adult characters from different European-style fantasy worlds, in the spirit of ensemble anime and manga. They have lives, jobs, loyalties and spectacularly bad weeks away from the table. Their paths cross at **The Side Pot**, the private club at the heart of Poker Unfolded.
 
+The club was founded for adventurers, who stopped coming over the years. Everybody else in the story kept it going, such as the physician to the monsters, the duellist's second and the dragon. They play upstairs in an old town house, always at night, by the light of lamps and a stove. The card room was once grand and is now cosy, with the kitchen next door and a mended chair to suit each body. Pale patches on the wallpaper show where the hunting trophies hung. They were taken down out of courtesy.
+
 Offer a mixed lineup, a way to invite favorites back and a way to get fresh company. A regular remains the same person even after missing several evenings or changing the client behind their seat. There is room for jokes between two opponents that have nothing to do with the human. Someone who sits quietly still belongs at the table.
 
 Play [no-limit Texas Hold’em](play.md) for fictional chips at steady blinds. A session can last a few hands or a whole evening. Leave between hands, pause during play and come back. No rising tournament clock, forced elimination, real-money stakes, deposits, cash-out for value or other human players. Other poker variants are outside the founding scope.

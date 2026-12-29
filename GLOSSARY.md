@@ -228,6 +228,12 @@ _Avoid_: Out, winning card
 A possible next card on the **board** that turns a **member**’s lead into a tie or a loss, or a tie into a loss, against the same possible **holding**. After it, what that holding makes is a **threat**. The same card can also be an **improvement**. **Help** tells only of dangers that would let a rival win who does not beat the member now, and never of a lead that would become a tie.
 _Avoid_: Bad card, losing card
 
+### The look
+
+**Style plate**:
+An accepted picture that shows how one kind of thing at the club is drawn, such as a room or a card. New pictures of that kind are made from it and judged beside it.
+_Avoid_: Reference picture, sample, plate
+
 ### Checking the rules
 
 **Staged hand**:
