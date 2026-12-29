@@ -8,7 +8,7 @@ All five members have 17 faces each: Lucian, Hedvig and Casimir for [issue #96](
 | **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are finished. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
 | **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 are finished. On 27 December 2026 the owner looked at them at seat size and kept them all. |
 | **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | All 17 are finished. On 29 December 2026 the owner looked at them at seat size and chose far away and dozed off from two new versions each. They had the blush of the flustered face drawn again, accepted it, and kept the other 14. |
-| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | All 17 are finished. On 29 December 2026 the owner looked at them at seat size and kept them all, before Petronella's were ordered. |
+| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | All 17 are finished. On 29 December 2026 the owner looked at them at seat size and kept them all, before Petronella's were ordered. Later that day they had the blush of the flustered face drawn again, to fade like Petronella's, and accepted it. |
 
 **Hedvig came first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the others. What one member's pictures teach goes into the next brief before its images are ordered.
 
@@ -42,7 +42,7 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 
 ## The same in every picture
 
-- **Drawing.** Modern anime with flat colours: one base tone and one shadow tone for each colour, and closed outlines of even width in a very dark plum. No gradients, textures, glow or lettering. One picture departs from this: [Petronella's flustered face](#what-petronellas-pictures-taught). VectorCraft traces such a picture cleanly. In a trial on 26 December 2026, a flat stand-in with a clear background came out of its Image Trace with every shape closed and nothing left to cut away.
+- **Drawing.** Modern anime with flat colours: one base tone and one shadow tone for each colour, and closed outlines of even width in a very dark plum. No gradients, textures, glow or lettering. Two pictures depart from this: the [flustered faces of Petronella and Caldra](#what-petronellas-pictures-taught). VectorCraft traces such a picture cleanly. In a trial on 26 December 2026, a flat stand-in with a clear background came out of its Image Trace with every shape closed and nothing left to cut away.
 - **Light.** Soft and warm, from the upper left of the picture. The shadow tone lies on the right.
 - **Eyeline.** At you, or for the two at the sides across the table. A brief names the faces that look elsewhere.
 - **Identity.** One picture, the face at ease, is chosen first. Every other face is made from it.
@@ -84,7 +84,7 @@ The pictures from Gemini stay outside the repository. The tracings, as VectorCra
 ## What Petronella's pictures taught
 
 - **When a head doesn't move, ask for the movement alone.** Beside "keep her place in the frame", Gemini held hers still for far away and dozed off, so the first looked like at ease and the second like somebody speaking. A request that opened with "her head has moved, clearly and far" brought it in all four pictures.
-- **A blush has to fade.** One flat patch over both cheeks and the nose looked like a sticking plaster, the owner said. Hers now follows Gemini's own blush in six fine steps. At `colorDetail` 75 the tracer merged them into two, and 93 keeps them.
+- **A blush has to fade.** One flat patch over both cheeks and the nose looked like a sticking plaster, the owner said. Hers now follows Gemini's own blush in six fine steps. At `colorDetail` 75 the tracer merged them into two, and 93 keeps them. Caldra's blush, two flat bands with hatching, was then drawn again the same way, without the hatching.
 - **Clean the picture that is attached.** Gemini repeats a soft blush in every face that it makes from one. Hers was taken out of the face at ease first.
 
 ## The files
@@ -95,7 +95,7 @@ Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 wit
 | --- | --- |
 | Lucian, Hedvig | `noise` 24, `colorDetail` 75 |
 | Casimir | palette `fullTone`, `noise` 8, `colorDetail` 100. On his darker skin and hair the first setting lost the light in his eyes and the edges of his moustache |
-| Caldra | palette `fullTone`, `noise` 24, `colorDetail` 75, from the picture at 2400 × 2880. Casimir's setting broke the thin lines on her horns into dashes |
+| Caldra | palette `fullTone`, `noise` 24, `colorDetail` 75, from the picture at 2400 × 2880. Casimir's setting broke the thin lines on her horns into dashes. The flustered face has `colorDetail` 93 |
 | Petronella | palette `fullTone`, `noise` 12, so that her freckles stay, and `colorDetail` 75, from the picture at 2400 × 2880. The flustered face has `colorDetail` 93 |
 
-Before the tracing, the pictures of Caldra and Petronella had their skin made one light tone, their soft blushes and shadows made flat, and a faint texture smoothed away. Otherwise these traced as ragged patches. Petronella's flustered face alone keeps a blush in steps.
+Before the tracing, the pictures of Caldra and Petronella had their skin made one light tone, their soft blushes and shadows made flat, and a faint texture smoothed away. Otherwise these traced as ragged patches. Only the two flustered faces keep a blush in steps.
