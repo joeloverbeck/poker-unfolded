@@ -52,6 +52,8 @@ pub struct Tonight {
     pub folder: Option<Folder>,
     /// Deals the practice hand.
     pub practice: Deal,
+    /// Told once the owner has sat down, before any member is asked anything.
+    pub sits_down: Box<dyn FnOnce() + Send + Sync>,
 }
 
 /// Whose page of the sheet is open.
@@ -109,6 +111,7 @@ pub struct InTheHall {
     seeds: Seeds,
     label: Label,
     folder: Option<Folder>,
+    sits_down: Box<dyn FnOnce() + Send + Sync>,
     members: BTreeMap<Seat, Expected>,
     pub leaves: String,
     /// The members on their way, and the turn for the evening, while the door is open.
@@ -135,12 +138,14 @@ impl InTheHall {
             leaves,
             folder,
             practice,
+            sits_down,
         } = tonight;
         let mut hall = InTheHall {
             seats,
             seeds,
             label,
             folder,
+            sits_down,
             members: MEMBERS.into_iter().zip(members).collect(),
             leaves,
             open: None,
@@ -336,6 +341,7 @@ impl InTheHall {
         let record = self.folder.map(|it| Recording::begins(it, played_by));
         let members = self.members.into_iter();
         let brought = members.map(|(seat, member)| (seat, member.portraits));
+        (self.sits_down)();
         let underway = Underway {
             evening: hall.sit_down(yours, button, deck),
             seats: self.seats,

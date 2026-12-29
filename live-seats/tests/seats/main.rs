@@ -2,6 +2,7 @@
 //! these tests can start. They call the table over its real socket, as a session's tool server does,
 //! and the tests move the clock.
 
+mod company;
 mod evening;
 mod secrets;
 mod stand_ins;

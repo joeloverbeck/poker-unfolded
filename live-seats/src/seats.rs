@@ -33,11 +33,15 @@ const TO_COME: Duration = Duration::from_secs(110);
 pub struct Member {
     pub name: String,
     pub client: Client,
-    /// Everything that whoever plays them has to know of them.
+    /// Everything that whoever plays them has to know of them, whoever else comes.
     pub brief: String,
     /// The faces that they can put on.
     pub faces: Vec<Expression>,
 }
+
+/// What the member of this name is told of the others of these names, who sit down with them. It is
+/// asked for with the first question that a session gets, so never before the owner has sat down.
+pub type Company = Arc<dyn Fn(&str, &[&str]) -> String + Send + Sync>;
 
 /// The members of an evening, played by the official clients.
 pub struct LiveSeats {
@@ -45,6 +49,7 @@ pub struct LiveSeats {
     clients: Arc<dyn Clients>,
     rooms: Rooms,
     members: BTreeMap<Seat, Played>,
+    company: Company,
     news: Vec<(Seat, News)>,
     /// What came of the work on the clients.
     done: Mutex<mpsc::Receiver<Done>>,
@@ -137,7 +142,12 @@ enum Came {
 
 impl LiveSeats {
     /// Seats for these members. Nothing is opened, checked or started before the first is called.
-    pub fn new(rooms: Rooms, members: BTreeMap<Seat, Member>, clients: Arc<dyn Clients>) -> Self {
+    pub fn new(
+        rooms: Rooms,
+        members: BTreeMap<Seat, Member>,
+        company: Company,
+        clients: Arc<dyn Clients>,
+    ) -> Self {
         let (tells, done) = mpsc::channel();
         let members = members.into_iter().map(|(seat, member)| {
             let played = Played {
@@ -153,6 +163,7 @@ impl LiveSeats {
             clients,
             rooms,
             members: members.collect(),
+            company,
             news: Vec::new(),
             done: Mutex::new(done),
             tells,
@@ -176,6 +187,20 @@ impl LiveSeats {
 
     fn played(&mut self, seat: Seat) -> &mut Played {
         self.members.get_mut(&seat).expect("a member of tonight")
+    }
+
+    /// What the member is told who gets this question of the others whose introductions come with it.
+    /// The owner is nobody of whom a member's brief tells, whatever name they have.
+    fn company(&self, question: &Question) -> Option<String> {
+        let name = |seat: &Seat| Some(self.members.get(seat)?.member.name.as_str());
+        let others = question.introductions.keys();
+        let others = others.filter(|seat| **seat != question.seat);
+        let others: Vec<&str> = others.filter_map(name).collect();
+        if others.is_empty() {
+            return None;
+        }
+        let words = (self.company)(name(&question.seat)?, &others);
+        (!words.trim().is_empty()).then_some(words)
     }
 
     // ---- Attempts ----
@@ -465,7 +490,8 @@ impl Seats for LiveSeats {
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
-        self.desk.ask(question);
+        let company = self.company(question);
+        self.desk.ask(question, company);
         // Whoever was called begins with the first question that they get, and not before.
         if let Some(attempt) = &mut self.played(question.seat).attempt
             && attempt.stage == Stage::Ready

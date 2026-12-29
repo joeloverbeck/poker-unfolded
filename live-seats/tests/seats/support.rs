@@ -70,7 +70,10 @@ fn an_evening(plays: Plays, evening: &str, data: Arc<tempfile::TempDir>) -> Tabl
     ];
     let (rings, rung) = mpsc::channel();
     let clients = StandIns::new(plays, rings.clone());
-    let mut seats = LiveSeats::new(rooms, members.into(), Arc::new(clients.clone()));
+    let company =
+        |name: &str, others: &[&str]| format!("{name} knows of {}.", others.join(" and "));
+    let clients_of_theirs = Arc::new(clients.clone());
+    let mut seats = LiveSeats::new(rooms, members.into(), Arc::new(company), clients_of_theirs);
     let rings = Mutex::new(rings);
     seats.rings(Arc::new(move || {
         let _ = rings.lock().unwrap().send(());
@@ -209,6 +212,25 @@ impl Table {
         while evening.dozing(seat) != Some(Dozing::SessionEnded) {
             self.wait();
             evening.pass(self.now, self);
+        }
+    }
+
+    /// A question to this member about a table where nothing has been dealt.
+    pub fn a_question(&self, seat: Seat, asks: Asks) -> Question {
+        let evening = Evening::live(names(), Seat::A, Seed::recorded(1), Seed::recorded(2));
+        Question {
+            number: 1,
+            seat,
+            session: 1,
+            asks,
+            view: evening.view(seat).expect("they sit there"),
+            since: Vec::new(),
+            said: Vec::new(),
+            awaited: BTreeSet::new(),
+            going_home: BTreeSet::new(),
+            introductions: BTreeMap::new(),
+            recalls: None,
+            may_be_from: None,
         }
     }
 

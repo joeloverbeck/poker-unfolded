@@ -2,8 +2,15 @@
 //!
 //! The owner chose every portrait. `art/portraits/` holds them with their editable sources, and
 //! says how they were made.
+//!
+//! `told` puts together what a member's session is told, and `pasts` has what stands between two.
+
+mod pasts;
+mod told;
 
 use running_evening::Expression::{self, *};
+
+pub use pasts::{Matter, Past, past};
 
 /// One member's portraits, a PNG for each of their 17 faces.
 pub struct Portraits {
@@ -68,28 +75,10 @@ pub struct Character {
     pub name: &'static str,
     /// What everybody at the table reads of them.
     pub introduction: &'static str,
+    known: &'static str,
     brief: &'static str,
+    company: &'static str,
     pub portraits: Portraits,
-}
-
-impl Character {
-    /// All of the member's brief, for whoever plays them and nobody else.
-    ///
-    /// The file folds one part shut, with a word to whoever will sit at the table with the member.
-    /// The one who plays them is not meant by that, so here it is open and has a plain heading.
-    pub fn brief(&self) -> String {
-        let folded = self.brief.split_once("<details>").and_then(|(before, it)| {
-            let (_, part) = it.split_once("</summary>")?;
-            let (part, after) = part.split_once("</details>")?;
-            Some((before, part.trim(), after))
-        });
-        match folded {
-            Some((before, part, after)) => {
-                format!("{before}## What you keep to yourself\n\n{part}{after}")
-            }
-            None => self.brief.to_owned(),
-        }
-    }
 }
 
 macro_rules! character {
@@ -97,7 +86,9 @@ macro_rules! character {
         Character {
             name: $name,
             introduction: include_str!(concat!("../", $member, "/introduction.txt")),
+            known: include_str!(concat!("../", $member, "/known.txt")),
             brief: include_str!(concat!("../", $member, "/brief.md")),
+            company: include_str!(concat!("../", $member, "/company.md")),
             portraits: $portraits,
         }
     };
