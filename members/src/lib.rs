@@ -79,25 +79,30 @@ macro_rules! character {
     };
 }
 
-/// Clockwise from the owner's left, as they sit on the owner's first evening in live company.
-pub static AT_THE_FIRST_TABLE: [Character; 3] = [
-    character!(
-        "Lucian",
-        "lucian",
-        MortallyWounded "mortally-wounded",
-        StruckByInspiration "struck-by-inspiration"
-    ),
-    character!("Hedvig", "hedvig", Examining "examining", FlatStare "flat-stare"),
-    character!(
-        "Casimir",
-        "casimir",
-        SalesmansRegret "salesmans-regret",
-        LittleBow "little-bow"
-    ),
-];
+/// Everybody of the club by the seat that they keep for good, clockwise from the owner's left. Those
+/// who share a seat never meet, and stand here in the order of their faces in the hall.
+pub type Club = [&'static [Character]; 3];
 
-/// They belong to the club, and come with a later evening.
-pub static TO_COME: [Character; 2] = [
-    character!("Petronella", "petronella", TakingAim "taking-aim", FarAway "far-away"),
-    character!("Caldra", "caldra", Coveting "coveting", Outbid "outbid"),
+/// Who sits where. The hall, the draw and the seats need nothing but an entry here to know of
+/// somebody who joins the club. What that member brings is listed in `README.md`.
+pub static CLUB: Club = [
+    &[
+        character!(
+            "Lucian",
+            "lucian",
+            MortallyWounded "mortally-wounded",
+            StruckByInspiration "struck-by-inspiration"
+        ),
+        character!("Petronella", "petronella", TakingAim "taking-aim", FarAway "far-away"),
+    ],
+    &[character!("Hedvig", "hedvig", Examining "examining", FlatStare "flat-stare")],
+    &[
+        character!(
+            "Casimir",
+            "casimir",
+            SalesmansRegret "salesmans-regret",
+            LittleBow "little-bow"
+        ),
+        character!("Caldra", "caldra", Coveting "coveting", Outbid "outbid"),
+    ],
 ];

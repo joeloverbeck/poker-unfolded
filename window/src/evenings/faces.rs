@@ -323,12 +323,14 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 
 /// Issue #148: speech balloons stay in their round-1 places and point toward each speaker,
 /// leaving the side portraits with less horizontal overlap than before.
+///
+/// Issue #154: the one at the owner's left stands 12 further right, clear of Petronella's hair.
 #[test]
 fn balloons_stay_in_place_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
     let mut hand = Played::bet_on_the_flop();
     for (seat, expected_balloon, points_left) in [
-        (Seat::B, Rect::new(590.0, 230.0, 1230.0, 670.0), true),
+        (Seat::B, Rect::new(602.0, 230.0, 1242.0, 670.0), true),
         (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0), false),
         (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0), false),
     ] {

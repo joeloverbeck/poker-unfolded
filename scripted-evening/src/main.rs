@@ -141,6 +141,7 @@ fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
         }),
         folder: Folder::of_the_owner(),
         practice: Arc::new(StagedHand::start),
+        draws: Box::new(|| [0; 3]),
         // Nothing is noted of an evening with scripted members.
         sits_down: Box::new(|_| ()),
     })

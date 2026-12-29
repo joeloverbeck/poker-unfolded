@@ -116,6 +116,62 @@ fn a_seats_page_shows_everybody_who_takes_it() {
     assert!(!hall.on_show("ask tonight"));
 }
 
+/// Issue #154: "When the owner opens it, the club has drawn who comes tonight." Whoever that is has the
+/// list, the notice and the first call, and the faces keep their order.
+#[test]
+fn the_hall_opens_with_whoever_the_club_has_drawn() {
+    let place = a_folder();
+    let (mut tonight, called) = three_at_the_left(place.path(), at_once, |_| None);
+    tonight.draws = Box::new(|| [2, 0, 0]);
+    let mut hall = Played::in_the_hall(tonight);
+    let drawn = [(Seat::B, 2), (Seat::C, 0), (Seat::D, 0)];
+    assert_eq!(*called.lock().unwrap(), drawn, "nobody else is called");
+    assert_eq!(hall.list(), ["Fitch", "Calla", "Dorn"]);
+    hall.says_each(&["Everybody is here", "Who comes is known by [2, 0, 0]."]);
+    hall.chooses("first page");
+    assert_eq!(hall.page(), Page::Of(Seat::B, 2));
+    assert_eq!(hall.framed(), ["third face"]);
+    assert_eq!(hall.under_the_faces(), ["Bram", "Edda", "Fitch", "tonight"]);
+    hall.says_each(&[FITCH, "Sits at your left tonight."]);
+    // "The owner can arrange" another, and whoever was drawn can be asked back.
+    hall.chooses("first face");
+    hall.says_each(&["Ask Bram tonight", "Fitch comes another evening"]);
+    hall.chooses("ask tonight");
+    assert_eq!(hall.list(), ["Bram", "Calla", "Dorn"]);
+    assert_eq!(called.lock().unwrap()[3..], [(Seat::B, 0)]);
+}
+
+/// The evening that is on in another window becomes the last one. So this window has the club draw
+/// once it has the turn, and not before.
+#[test]
+fn a_second_window_has_the_club_draw_when_its_turn_comes() {
+    let place = a_folder();
+    let (first, _) = three_at_the_left(place.path(), at_once, |_| None);
+    let first = Played::in_the_hall(first);
+    let (mut second, called) = three_at_the_left(place.path(), at_once, |_| None);
+    let drawn = Arc::new(Mutex::new(0));
+    let draws = Arc::clone(&drawn);
+    second.draws = Box::new(move || {
+        *draws.lock().unwrap() += 1;
+        [1, 0, 0]
+    });
+    let mut second = Played::in_the_hall(second);
+    second.gets_the_keyboard_back();
+    assert_eq!(
+        (*drawn.lock().unwrap(), called.lock().unwrap().len()),
+        (0, 0)
+    );
+    drop(first);
+    second.gets_the_keyboard_back();
+    assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
+    // A click straight after such a change would not count.
+    second.later(crate::JUST_NOW);
+    second.chooses("practice hand");
+    second.chooses("back to the hall");
+    assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
+    assert_eq!(*drawn.lock().unwrap(), 1, "once for the evening");
+}
+
 /// "The press moves 'tonight', puts the new member on the list as on the way, leaves their page open
 /// and takes the button away. The one who was replaced can be asked back in the same way." "The other
 /// two stay as they are."

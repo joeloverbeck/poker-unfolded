@@ -170,6 +170,7 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
         }),
         folder: Some(Folder::at(place)),
         practice: Arc::new(StagedHand::start),
+        draws: Box::new(|| [0; 3]),
         sits_down: Box::new(|_| ()),
     };
     (tonight, asked)

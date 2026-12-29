@@ -1,6 +1,6 @@
-# The Side Pot as the owner plays it: an evening against Lucian, Hedvig and Casimir, whom the official
-# clients play. It brings the members to the window, and knows who plays whom. It names no package of
-# the scripted members, so no way leads from here to one.
+# The Side Pot as the owner plays it: an evening with members of the club, whom the official clients
+# play. It draws who comes, brings the members to the window, and knows who plays whom. It names no
+# package of the scripted members, so no way leads from here to one.
 [package]
 name = "side-pot"
 version = "0.1.0"
@@ -22,7 +22,7 @@ running-evening = { path = "../running-evening" }
 live-seats = { path = "../live-seats" }
 # The practice hand.
 staged-hand = { path = "../staged-hand" }
-# The family's shuffle, which also draws what stands open between two members tonight.
+# The family's source of chance, which also draws who comes and what stands open between two of them.
 unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
 # Only for the way a program with a Bevy window ends.
 bevy = { version = "=0.20.1", default-features = false }

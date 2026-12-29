@@ -1,14 +1,14 @@
-//! The Side Pot, from the club's hall on. Lucian sits at the owner's left, Hedvig across from them
-//! and Casimir at their right, each played by an official client of their own.
+//! The Side Pot, from the club's hall on. The club draws who comes tonight, one member for each seat,
+//! and the owner can ask somebody else until they sit down. An official client of their own plays
+//! each of the three.
 //!
 //! The owner starts it without anything after its name. Two commands beside that sign the club in and
 //! confirm that no charges are allowed. The clients start this program too, as `launch` and `seat`.
 
-mod matters;
+mod draw;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -18,21 +18,22 @@ use live_seats::{
     Client, Clients, Company, Launch, LiveSeats, Member, Official, Rooms, Step, played_by,
 };
 use poker_files::Folder;
-use poker_members::{AT_THE_FIRST_TABLE, Character};
+use poker_members::{CLUB, Character, Club};
 use poker_unfolded::{Seat, Seed};
-use poker_window::{Expected, Label, Lineup, Notice, Portraits, Tonight, run_evening};
+use poker_window::{Expected, Label, Notice, Portraits, Tonight, run_evening};
 use running_evening::{Expression, Introduction, Who};
 use staged_hand::StagedHand;
 
-use crate::matters::Matters;
+use crate::draw::{Draw, who_comes};
 
 const USAGE: &str = "\
 usage: the-side-pot
        the-side-pot sign-in claude|codex
        the-side-pot confirm-no-charges claude|codex
 
-Opens an evening at The Side Pot with Lucian, Hedvig and Casimir. Claude Code plays Lucian and
-Casimir, and Codex plays Hedvig, on your own subscriptions.
+Opens an evening at The Side Pot. The club has drawn three of its members, one for each seat, and
+you can ask others to come instead until you sit down. Claude Code plays whoever sits beside you, and
+Codex whoever sits across from you, on your own subscriptions.
 
 Do both of these once for each client before your first evening:
   sign-in             signs the club in with your subscription
@@ -58,25 +59,6 @@ const LEAVES: &str = "\
     don\u{2019}t send never do. Claude Code also tells Claude the email address of your Anthropic \
     account. Both programs tell their model the date, some facts about this computer such as its \
     system or time zone, and the folder they run in, whose path has your user name here.";
-
-/// Everybody who takes a seat, by that seat and their place among those who take it.
-type Cast = BTreeMap<Who, &'static Character>;
-
-/// Seats everybody of the club, given clockwise from the owner's left. The first of each seat comes
-/// tonight, until the owner asks somebody else.
-fn cast(club: [&[&'static Character]; 3]) -> Cast {
-    let seats = PLAYED.iter().zip(club);
-    let everybody = seats.flat_map(|((seat, _), there)| {
-        let there = there.iter().enumerate();
-        there.map(|(place, it)| ((*seat, place), *it))
-    });
-    everybody.collect()
-}
-
-/// Whoever comes in this lineup, clockwise from the owner's left.
-fn who_comes(cast: &Cast, lineup: Lineup) -> [&'static Character; 3] {
-    [0, 1, 2].map(|at| cast[&(PLAYED[at].0, lineup[at])])
-}
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args();
@@ -138,33 +120,28 @@ fn opens(folder: Folder, called: String) -> ExitCode {
         Err(why) => return refuses(&why.to_string()),
     };
     let clients = Official::new(folder.path(), program, called);
-    let [left, across, right] = &AT_THE_FIRST_TABLE;
-    let club = cast([&[left], &[across], &[right]]);
-    match run_evening(tonight(folder, Arc::new(clients), club, chance)) {
+    match run_evening(tonight(folder, Arc::new(clients), CLUB, chance)) {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
 }
 
-/// An evening with members of this cast, played by these clients. `chance` draws what stands open
-/// between those who come.
-fn tonight(folder: Folder, clients: Arc<dyn Clients>, cast: Cast, chance: u64) -> Tonight {
+/// An evening with members of this club, played by these clients. `chance` draws who comes, and what
+/// stands open between them.
+fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -> Tonight {
     let rooms = Rooms {
         data: folder.path().to_owned(),
         evening: evening_record::now()
             .strftime("%Y-%m-%d-%H%M%S")
             .to_string(),
     };
-    let there = |seat: Seat| {
-        let there = cast.range((seat, 0)..=(seat, usize::MAX));
-        there.map(|(_, it)| *it)
-    };
-    let members = PLAYED.map(|(seat, client)| {
-        let members = there(seat).map(|it| member(it, client));
+    let by_seat = [0, 1, 2].map(|at| (PLAYED[at], club[at]));
+    let members = by_seat.map(|((seat, client), there)| {
+        let members = there.iter().map(|it| member(it, client));
         (seat, members.collect())
     });
-    let expected = PLAYED.map(|(seat, client)| {
-        let expected = there(seat).map(|it| Expected {
+    let expected = by_seat.map(|((_, client), there)| {
+        let expected = there.iter().map(|it| Expected {
             introduction: Introduction::new(it.name, it.introduction.trim())
                 .expect("the members\u{2019} own tests hold it to the limits"),
             played_by: played_by(client).to_owned(),
@@ -172,17 +149,18 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, cast: Cast, chance: u64) -
         });
         expected.collect()
     });
-    let matters = Arc::new(Matters::new(folder.clone(), chance));
-    let company = company(cast.clone(), Arc::clone(&matters));
-    let comes = cast.clone();
+    let draw = Arc::new(Draw::new(folder.clone(), club, chance));
+    let company = company(club, Arc::clone(&draw));
+    let draws = Arc::clone(&draw);
     Tonight {
         members: expected,
         seats: Box::new(LiveSeats::new(rooms, members.into(), company, clients)),
         seeds: Box::new(|| Seed::fresh().ok()),
-        notice: Box::new(move |lineup| notice(who_comes(&cast, lineup))),
+        notice: Box::new(move |lineup| notice(who_comes(club, lineup))),
         folder: Some(folder),
         practice: Arc::new(StagedHand::start),
-        sits_down: Box::new(move |lineup| matters.draw(&who_comes(&comes, lineup))),
+        draws: Box::new(move || draws.draws_lineup()),
+        sits_down: Box::new(move |lineup| draw.sits_down(lineup)),
     }
 }
 
@@ -205,13 +183,15 @@ fn notice(there: [&Character; 3]) -> Notice {
     }
 }
 
-/// What each member of this cast is told of whoever sits there with them.
-fn company(cast: Cast, matters: Arc<Matters>) -> Company {
+/// What each member of this club is told of whoever sits there with them.
+fn company(club: Club, draw: Arc<Draw>) -> Company {
+    let of = move |(seat, place): Who| {
+        let at = PLAYED.iter().position(|(it, _)| *it == seat)?;
+        club[at].get(place)
+    };
     Arc::new(move |who, others| {
-        let others = others.iter().filter_map(|it| cast.get(it).copied());
-        let others: Vec<&Character> = others.collect();
-        let member = cast.get(&who);
-        member.map_or_else(String::new, |it| it.company(&others, matters.tonight()))
+        let others: Vec<&Character> = others.iter().filter_map(|it| of(*it)).collect();
+        of(who).map_or_else(String::new, |it| it.company(&others, draw.matters()))
     })
 }
 

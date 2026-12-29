@@ -262,10 +262,11 @@ pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<ReplyOnItsWay>
 
 /// Where a speaker's balloon stands: the top left corner of the picture, and whether its tail
 /// points left. The still draws Dorn's alone; the others are placed beside their faces in the
-/// same way, clear of every face's eyes and of every control.
+/// same way, clear of every face's eyes and of every control. The one at the left is clear of
+/// Petronella's hair, too.
 fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     match seat {
-        Seat::B => (590.0, 250.0, true),
+        Seat::B => (602.0, 250.0, true),
         Seat::C => (730.0, 190.0, false),
         _ => (1800.0, 236.0, false),
     }
