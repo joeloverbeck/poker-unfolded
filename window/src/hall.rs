@@ -12,7 +12,9 @@
 use bevy::prelude::*;
 use poker_unfolded::Seat;
 use poker_words as say;
-use running_evening::{Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
+use running_evening::{
+    Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction, Who,
+};
 
 use crate::art::{
     self, Art, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, LILAC, MINT, NAVY, WHITE,
@@ -183,7 +185,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
     let bar = (704.0, 1184.0, 12.0, 9.0 * line);
     scrolling::column(parent, table, LongText::Leaves, shows, bar, |column| {
         let set = set(30.0, 600, WHITE).line(line);
-        text(column, whole(), set, &hall.account.leaves);
+        text(column, whole(), set, &hall.notice.leaves);
     });
 }
 
@@ -394,20 +396,16 @@ const NAMED: [&str; 7] = [
     "seventh face",
 ];
 
-/// How far the row of faces has to be scrolled for this one to show, counted from 0.
-pub fn in_sight(face: usize) -> f32 {
-    (face as f32 * FACE_TO_FACE + FACE - WIDE.1).max(0.0)
+/// Where the row of faces, scrolled to `place`, comes to for this one to show whole, counted from 0.
+/// It stays where it is if that one does already.
+pub fn in_sight(face: usize, place: f32) -> f32 {
+    let left = face as f32 * FACE_TO_FACE;
+    place.max(left + FACE - WIDE.1).min(left)
 }
 
 /// The page of a seat, direction AA of `art/rounds/04-lineup`: everybody who takes it, and below them
 /// the one whose page is open.
-fn page_of(
-    parent: &mut Parent,
-    art: &Art,
-    table: &Table,
-    hall: &InTheHall,
-    (seat, open): (Seat, usize),
-) {
+fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (seat, open): Who) {
     let (x, width) = WIDE;
     let place = say::place(seat).to_uppercase();
     words(parent, x, 334.0, set(28.0, 900, MINT), place);
@@ -450,7 +448,7 @@ fn page_of(
 
     // What stands at the foot of the page takes some of the introduction's lines.
     let lines = if open != comes {
-        ask_instead(parent, (seat, open), name, there[comes].introduction.name());
+        ask_button(parent, (seat, open), name, there[comes].introduction.name());
         7.0
     } else if let Arrival::UnableToCome(absence) = hall.arrival(seat) {
         cannot_come(parent, table, seat, name, &absence);
@@ -470,20 +468,14 @@ fn page_of(
 
 /// Everybody who takes a seat, in their order, over a thin line. A row that is too long for its place
 /// has its scrollbar there.
-fn faces(
-    parent: &mut Parent,
-    art: &Art,
-    table: &Table,
-    hall: &InTheHall,
-    (seat, open): (Seat, usize),
-) {
+fn faces(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (seat, open): Who) {
     let there = hall.everybody(seat);
     let row = |row: &mut Parent| {
         for (index, member) in there.iter().enumerate() {
             let picture = portraits::at_ease(art, seat, member);
             let name = member.introduction.name();
             let states = (index == open, index == hall.tonight(seat));
-            one_of_them(row, (seat, index), picture, name, states);
+            face_in_the_row(row, (seat, index), picture, name, states);
         }
     };
     let (x, width) = WIDE;
@@ -509,9 +501,9 @@ fn faces(
 
 /// One of them, who opens their page: their face, in a white frame while it is `open`, their name and
 /// whether they come `tonight`.
-fn one_of_them(
+fn face_in_the_row(
     row: &mut Parent,
-    (seat, index): (Seat, usize),
+    (seat, index): Who,
     portrait: Option<Handle<Image>>,
     name: &str,
     (open, tonight): (bool, bool),
@@ -575,7 +567,7 @@ fn caption(name: &str) -> (Type, String) {
 }
 
 /// The way to have this member come tonight, and what becomes of whoever would have.
-fn ask_instead(parent: &mut Parent, (seat, member): (Seat, usize), asked: &str, instead_of: &str) {
+fn ask_button(parent: &mut Parent, (seat, member): Who, asked: &str, instead_of: &str) {
     let (x, width) = WIDE;
     let button = Node {
         align_items: AlignItems::Center,
@@ -590,8 +582,7 @@ fn ask_instead(parent: &mut Parent, (seat, member): (Seat, usize), asked: &str, 
     let (ask, other) = (say::ask_tonight(asked), say::another_evening(instead_of));
     // Two long names are set smaller, and the button's own words are always the larger.
     let title = set(40.0, 900, NAVY).fitted_name(560.0, &ask);
-    let takes = title.size * ask.chars().count() as f32 / 1.76;
-    let room = width - 104.0 - takes;
+    let room = width - 104.0 - title.width_of_name(&ask);
     let note = set(30.0, 700, FOLDED).fitted(room, &other);
     parent
         .spawn(shape(button, 24.0, WHITE, 0.0, Color::NONE))

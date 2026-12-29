@@ -43,7 +43,7 @@ pub struct Expected {
 }
 
 /// What the window says of an evening with one lineup.
-pub struct Account {
+pub struct Notice {
     /// All that leaves this computer, and for whom. It stands in sight on every page.
     pub leaves: String,
     /// What stands at the table.
@@ -58,8 +58,8 @@ pub struct Tonight {
     /// Whoever plays them.
     pub seats: Box<dyn Seats + Send + Sync>,
     pub seeds: Seeds,
-    /// Gives the account of an evening with this lineup.
-    pub account: Accounts,
+    /// Gives the notice of an evening with this lineup.
+    pub notice: Notices,
     /// Where the owner's introduction and the record of each evening are kept. Without one no
     /// evening can begin.
     pub folder: Option<Folder>,
@@ -69,8 +69,8 @@ pub struct Tonight {
     pub sits_down: SitsDown,
 }
 
-/// Gives the account of an evening with a lineup.
-pub type Accounts = Box<dyn Fn(Lineup) -> Account + Send + Sync>;
+/// Gives the notice of an evening with a lineup.
+pub type Notices = Box<dyn Fn(Lineup) -> Notice + Send + Sync>;
 
 /// Hears once with whom the owner has sat down.
 pub type SitsDown = Box<dyn FnOnce(Lineup) + Send + Sync>;
@@ -142,9 +142,9 @@ pub struct InTheHall {
     sits_down: SitsDown,
     /// Everybody who takes each seat.
     members: BTreeMap<Seat, Vec<Expected>>,
-    accounts: Accounts,
-    /// The account of an evening with the lineup on show.
-    pub account: Account,
+    notices: Notices,
+    /// The notice of an evening with the lineup on show.
+    pub notice: Notice,
     /// The members on their way, and the turn for the evening, while the door is open.
     open: Option<(Hall, EveningOn)>,
     door: Door,
@@ -165,7 +165,7 @@ impl InTheHall {
             members,
             seats,
             seeds,
-            account: accounts,
+            notice: notices,
             folder,
             practice,
             sits_down,
@@ -176,8 +176,8 @@ impl InTheHall {
             folder,
             sits_down,
             members: MEMBERS.into_iter().zip(members).collect(),
-            account: accounts([0; 3]),
-            accounts,
+            notice: notices([0; 3]),
+            notices,
             open: None,
             door: Door::AlreadyOn,
             page: Page::Yours,
@@ -307,7 +307,7 @@ impl InTheHall {
         if let Some((hall, _)) = &mut self.open
             && hall.ask_instead(seat, member)
         {
-            self.account = (self.accounts)(self.lineup());
+            self.notice = (self.notices)(self.lineup());
         }
     }
 
@@ -413,7 +413,7 @@ impl InTheHall {
             evening: hall.sit_down(yours, button, deck),
             seats: self.seats,
             seeds: self.seeds,
-            label: self.account.label,
+            label: self.notice.label,
             portraits: brought.filter_map(|(seat, it)| Some((seat, it?))).collect(),
             record,
         };

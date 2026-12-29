@@ -15,13 +15,13 @@ use std::sync::Arc;
 
 use bevy::app::AppExit;
 use live_seats::{
-    Client, Clients, Company, Launch, LiveSeats, Member, Official, Rooms, Step, Who, played_by,
+    Client, Clients, Company, Launch, LiveSeats, Member, Official, Rooms, Step, played_by,
 };
 use poker_files::Folder;
 use poker_members::{AT_THE_FIRST_TABLE, Character};
 use poker_unfolded::{Seat, Seed};
-use poker_window::{Account, Expected, Label, Lineup, Portraits, Tonight, run_evening};
-use running_evening::{Expression, Introduction};
+use poker_window::{Expected, Label, Lineup, Notice, Portraits, Tonight, run_evening};
+use running_evening::{Expression, Introduction, Who};
 use staged_hand::StagedHand;
 
 use crate::matters::Matters;
@@ -179,7 +179,7 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, cast: Cast, chance: u64) -
         members: expected,
         seats: Box::new(LiveSeats::new(rooms, members.into(), company, clients)),
         seeds: Box::new(|| Seed::fresh().ok()),
-        account: Box::new(move |lineup| account(who_comes(&cast, lineup))),
+        notice: Box::new(move |lineup| notice(who_comes(&cast, lineup))),
         folder: Some(folder),
         practice: Arc::new(StagedHand::start),
         sits_down: Box::new(move |lineup| matters.draw(&who_comes(&comes, lineup))),
@@ -187,10 +187,16 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, cast: Cast, chance: u64) -
 }
 
 /// What the window says of an evening with these three, who are played as [`PLAYED`] tells.
-fn account([left, across, right]: [&Character; 3]) -> Account {
-    let [left, across, right] = [left.name, across.name, right.name];
-    let who_plays = format!("Claude plays {left} and {right}, and GPT plays {across}");
-    Account {
+fn notice(there: [&Character; 3]) -> Notice {
+    let played_by = |client: Client| {
+        let theirs = PLAYED.iter().zip(there);
+        let theirs = theirs.filter(|((_, by), _)| *by == client);
+        let names: Vec<&str> = theirs.map(|(_, it)| it.name).collect();
+        names.join(" and ")
+    };
+    let (claude, gpt) = (played_by(Client::ClaudeCode), played_by(Client::Codex));
+    let who_plays = format!("Claude plays {claude}, and GPT plays {gpt}");
+    Notice {
         leaves: format!("{who_plays}. {LEAVES}"),
         label: Label {
             pill: "Live members",

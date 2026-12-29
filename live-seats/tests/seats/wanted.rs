@@ -9,10 +9,10 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use live_seats::{
-    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, Who, why,
+    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, why,
 };
 use poker_unfolded::{Evening, Seat, Seed};
-use running_evening::{Asks, Expression, News, Question, Seats, TurnedAway, Wake};
+use running_evening::{Asks, Expression, News, Question, Seats, TurnedAway, Wake, Who};
 
 use crate::support::names;
 

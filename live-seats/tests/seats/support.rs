@@ -4,11 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use live_seats::{Client, LiveSeats, Member, Rooms, Who};
+use live_seats::{Client, LiveSeats, Member, Rooms};
 use poker_unfolded::{Action, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
 use running_evening::{
     Answer, Asks, Dozing, Expression, Hall, Introduction, News, Question, Refused, RunningEvening,
-    Seats, Sent, WaitsFor, Wake,
+    Seats, Sent, WaitsFor, Wake, Who,
 };
 
 use crate::stand_ins::{Plays, StandIns, calls};

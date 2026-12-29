@@ -574,8 +574,9 @@ impl Played {
         (text.viewport.offset.y * node.inverse_scale_factor()).round()
     }
 
-    /// How far a column on show is scrolled, down or to the right. Bevy gives every box a scroll place, which stays zero
-    /// where nothing scrolls, so the name of a panel around the column is refused.
+    /// How far a column on show is scrolled, down or to the right. Bevy gives every box a scroll
+    /// place, which stays zero where nothing scrolls, so the name of a panel around the column is
+    /// refused.
     pub fn scrolled(&mut self, column: &str) -> f32 {
         let world = self.app.world_mut();
         let mut columns = world.query::<(&Control, &Node, &ScrollPosition)>();

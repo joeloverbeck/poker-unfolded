@@ -178,14 +178,15 @@ impl Reading {
     };
 
     /// Another page of the hall is open, and begins at its top. The row of faces stays where it is
-    /// for as long as the owner reads about those of one seat.
+    /// while the owner reads about those of one seat, as long as the open one is in sight there.
     fn turns(&mut self, from: Page, to: Page) {
         self.introduction = 0.0;
         self.absence = 0.0;
-        if let Page::Of(_, open) = to
-            && from.seat() != to.seat()
-        {
-            self.faces = hall::in_sight(open);
+        if from.seat() != to.seat() {
+            self.faces = 0.0;
+        }
+        if let Page::Of(_, open) = to {
+            self.faces = hall::in_sight(open, self.faces);
         }
     }
 
@@ -1148,8 +1149,8 @@ impl Table {
             stands,
             ..Table::with(deal.clone())
         };
-        if let Some(Page::Of(_, open)) = self.hall().map(|it| it.page) {
-            self.reading.faces = hall::in_sight(open);
+        if let Some(page) = self.hall().map(|it| it.page) {
+            self.reading.turns(Page::Yours, page);
         }
     }
 

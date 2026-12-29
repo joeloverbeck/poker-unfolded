@@ -20,7 +20,7 @@ use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
 use crate::hall;
 use crate::play::Table;
-use crate::tonight::{Account, Expected, Page, Tonight};
+use crate::tonight::{Expected, Notice, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -161,7 +161,7 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
             asked: Arc::clone(&asked),
         }),
         seeds: Box::new(move || numbers.next().map(Seed::recorded)),
-        account: Box::new(|_| Account {
+        notice: Box::new(|_| Notice {
             leaves: ALL_THAT_LEAVES.to_owned(),
             label: Label {
                 pill: "Test evening",

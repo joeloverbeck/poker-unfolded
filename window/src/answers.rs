@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Seat, View};
 use running_evening::{
-    Afterwards, Answer, Asks, Line, News, Question, Refused, Reply, Seats, TurnedAway, Wake,
+    Afterwards, Answer, Asks, Line, News, Question, Refused, Reply, Seats, TurnedAway, Wake, Who,
 };
 
 /// The answers that a member sends, and how long each takes, once they are asked or the game has
@@ -38,8 +38,8 @@ pub const ALL_THAT_LEAVES: &str = "Claude plays Bram and Dorn, and GPT plays Cal
     only if a showdown reveals them. Help and what you type but don’t send never do. Claude Code \
     also tells Claude the email address of your Anthropic account.";
 
-/// Who was called, in their order, each by their seat and their place among everybody who takes it.
-pub type Called = Arc<Mutex<Vec<(Seat, usize)>>>;
+/// Who was called, in their order.
+pub type Called = Arc<Mutex<Vec<Who>>>;
 
 pub struct Answers {
     sends: Sends,

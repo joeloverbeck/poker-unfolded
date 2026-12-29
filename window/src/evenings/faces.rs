@@ -165,8 +165,9 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// In the hall the list, the row of faces and the page have the face at ease, and the practice hand keeps its own. At
-/// the table C greets the owner with a face that nobody has who brings no picture of it.
+/// In the hall the list, the row of faces and the page have the face at ease, and the practice hand
+/// keeps its own. At the table C greets the owner with a face that nobody has who brings no picture
+/// of it.
 #[test]
 fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     fn greets(question: &Question) -> Option<Line> {

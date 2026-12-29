@@ -12,7 +12,7 @@ use super::in_the_hall::{a_folder, at_once, expected, tonight_of};
 use super::*;
 use crate::answers::{Called, Comes, Says};
 use crate::art::GOLD;
-use crate::tonight::{Account, Page, Tonight};
+use crate::tonight::{Notice, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -28,7 +28,7 @@ fn three_at_the_left(place: &Path, comes: Comes, says: Says) -> (Tonight, Called
     let called = members.called();
     let (mut tonight, _) = tonight_of(place, members);
     tonight.members[0].extend([expected("Edda", EDDA), expected("Fitch", FITCH)]);
-    tonight.account = Box::new(|lineup| Account {
+    tonight.notice = Box::new(|lineup| Notice {
         leaves: format!("Who comes is known by {lineup:?}."),
         label: Label {
             pill: "Test evening",
@@ -303,6 +303,15 @@ fn a_seventh_face_is_reached_by_scrolling() {
     let places = [hall.scrolled("faces"), hall.scrolled("introduction")];
     assert_eq!(places, [end, read]);
 
+    // The list opens the page of whoever comes, and their face is in sight then, though the row was
+    // scrolled away from it.
+    hall.chooses("first page");
+    assert_eq!(hall.page(), Page::Of(Seat::B, 0));
+    let first = hall.area_of("first face");
+    assert!(first.min.x >= 784.0 && first.max.x <= 1852.0, "{first:?}");
+    hall.turn_the_wheel("faces", 1.0);
+    hall.chooses("seventh face");
+
     // The last can come like any other, and is in sight when their page is opened from the list.
     hall.chooses("ask tonight");
     assert_eq!(called.lock().unwrap().last(), Some(&(Seat::B, 6)));
@@ -408,6 +417,20 @@ fn whoever_was_asked_sits_at_the_table_with_their_own_name_and_face() {
     assert_eq!(table.wears(Seat::B), [sizes[1].sly]);
     table.says_each(&["Edda", "Calla", "Dorn"]);
     assert!(!table.says("Bram"));
+    // Play stops until each of her lines has been read.
+    while !table.table().hand_is_over() {
+        match table.on_show("balloon") {
+            true => table.read(),
+            false => table.goes_on(calls),
+        }
+    }
+    // On the sheet her row and the picture of the table each have one.
+    table.plays_up_to_the_sheet(calls);
+    let worn = table.wears(Seat::B);
+    let hers = [sizes[1].at_ease, sizes[1].sly];
+    assert_eq!(worn.len(), 2, "{worn:?}");
+    assert!(worn.iter().all(|it| hers.contains(it)), "{worn:?}");
+    assert!(table.says("Edda") && !table.says("Bram"));
     let evenings = std::fs::read_dir(place.path().join("evenings")).expect("a record");
     let evening = evenings.flatten().next().expect("an evening").path();
     let record = std::fs::read_to_string(evening.join("evening.txt")).expect("to read");

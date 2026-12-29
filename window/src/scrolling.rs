@@ -74,21 +74,11 @@ impl LongText {
         }
     }
 
-    /// Whether it scrolls to the right, and not down.
-    const fn sideways(self) -> bool {
-        matches!(self, LongText::Faces)
-    }
-
-    /// The part of a place or a size that lies the way it scrolls.
-    fn along(self, of: Vec2) -> f32 {
-        if self.sideways() { of.x } else { of.y }
-    }
-
-    fn along_mut(self, of: &mut Vec2) -> &mut f32 {
-        if self.sideways() {
-            &mut of.x
-        } else {
-            &mut of.y
+    /// Which way it scrolls.
+    const fn way(self) -> ControlOrientation {
+        match self {
+            LongText::Faces => ControlOrientation::Horizontal,
+            _ => ControlOrientation::Vertical,
         }
     }
 
@@ -146,6 +136,21 @@ pub struct Column {
     laid: Option<f32>,
 }
 
+/// The part of a place or a size that lies this way.
+fn along(way: ControlOrientation, of: Vec2) -> f32 {
+    match way {
+        ControlOrientation::Horizontal => of.x,
+        ControlOrientation::Vertical => of.y,
+    }
+}
+
+fn along_mut(way: ControlOrientation, of: &mut Vec2) -> &mut f32 {
+    match way {
+        ControlOrientation::Horizontal => &mut of.x,
+        ControlOrientation::Vertical => &mut of.y,
+    }
+}
+
 /// The scrollbar beside a column.
 #[derive(Component)]
 pub struct Bar {
@@ -172,17 +177,10 @@ pub fn column(
     bar: Area,
     fill: impl FnOnce(&mut Parent),
 ) {
-    let (flex_direction, overflow, way) = match which.sideways() {
-        true => (
-            FlexDirection::Row,
-            Overflow::scroll_x(),
-            ControlOrientation::Horizontal,
-        ),
-        false => (
-            FlexDirection::Column,
-            Overflow::scroll_y(),
-            ControlOrientation::Vertical,
-        ),
+    let way = which.way();
+    let (flex_direction, overflow) = match way {
+        ControlOrientation::Horizontal => (FlexDirection::Row, Overflow::scroll_x()),
+        ControlOrientation::Vertical => (FlexDirection::Column, Overflow::scroll_y()),
     };
     let shows = Node {
         flex_direction,
@@ -190,7 +188,7 @@ pub fn column(
         ..at(x, y, width, height)
     };
     let mut place = Vec2::ZERO;
-    *which.along_mut(&mut place) = table.reading.place(which);
+    *along_mut(which.way(), &mut place) = table.reading.place(which);
     let [name, bar_name] = which.names();
     let column = parent
         .spawn((
@@ -271,15 +269,15 @@ fn keep_the_place(
 ) {
     for (mut place, node, column) in &mut columns {
         let which = column.which;
-        let (now, kept) = (which.along(place.0), table.reading.place(which));
+        let (now, kept) = (along(which.way(), place.0), table.reading.place(which));
         match column.laid {
             // Moved since it was laid out: the owner scrolled it.
             Some(laid) if laid != now => {
                 let reading = &mut table.bypass_change_detection().reading;
-                let at_the_end = which.grows() && now >= which.along(paint::hidden(node));
+                let at_the_end = which.grows() && now >= along(which.way(), paint::hidden(node));
                 *reading.place_mut(which) = if at_the_end { THE_END } else { now };
             }
-            _ if now != kept => *which.along_mut(&mut place.0) = kept,
+            _ if now != kept => *along_mut(which.way(), &mut place.0) = kept,
             _ => {}
         }
     }
@@ -296,12 +294,12 @@ fn laid_out(
     for (mut place, node, mut column) in &mut columns {
         let which = column.which;
         let kept = table.reading.place(which);
-        let hidden = which.along(paint::hidden(node));
+        let hidden = along(which.way(), paint::hidden(node));
         if which.grows() && kept > hidden {
             // It is laid out at its end, and the scrollbar takes hold of it there.
-            *which.along_mut(&mut place.0) = hidden;
+            *along_mut(which.way(), &mut place.0) = hidden;
         }
-        let now = which.along(place.0);
+        let now = along(which.way(), place.0);
         column.laid = Some(now);
         if now != kept && kept <= hidden {
             redraw.write(RequestRedraw);
@@ -318,13 +316,13 @@ fn scroll(
         return;
     };
     let which = column.which;
-    let by = match which.sideways() {
+    let by = match which.way() {
         // A wheel that only turns up and down moves it too.
-        true if turned.x != 0.0 => turned.x,
+        ControlOrientation::Horizontal if turned.x != 0.0 => turned.x,
         _ => turned.y,
     };
-    let hidden = which.along(paint::hidden(node));
-    let place = which.along_mut(&mut position.0);
+    let hidden = along(which.way(), paint::hidden(node));
+    let place = along_mut(which.way(), &mut position.0);
     *place = paint::scrolled(*place, hidden, turned.unit, by, which.line());
 }
 
@@ -336,13 +334,9 @@ pub fn show_the_scrollbar(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     for (mut seen, bar) in &mut bars {
-        let more = columns.get(bar.column).is_ok_and(|node| {
-            let more = node.content_size() - node.size();
-            match bar.way {
-                ControlOrientation::Horizontal => more.x > 1.0,
-                ControlOrientation::Vertical => more.y > 1.0,
-            }
-        });
+        let more = columns
+            .get(bar.column)
+            .is_ok_and(|node| along(bar.way, node.content_size() - node.size()) > 1.0);
         let wanted = match more {
             true => Visibility::Inherited,
             false => Visibility::Hidden,

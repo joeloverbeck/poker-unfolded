@@ -8,7 +8,7 @@ use std::time::Duration;
 use bevy::app::AppExit;
 use poker_files::Folder;
 use poker_unfolded::{NoFreshSeed, Seat, Seed};
-use poker_window::{Account, Expected, Label, Tonight, no_options, run_evening};
+use poker_window::{Expected, Label, Notice, Tonight, no_options, run_evening};
 use running_evening::Introduction;
 use scripted_members::{Arrives, Dozes, ScriptedMembers};
 use staged_hand::StagedHand;
@@ -132,7 +132,7 @@ fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
         seats: Box::new(members_by_script),
         seeds: Box::new(|| Seed::fresh().ok()),
         // Each seat has one member, so there is one lineup.
-        account: Box::new(|_| Account {
+        notice: Box::new(|_| Notice {
             leaves: LEAVES.to_owned(),
             label: Label {
                 pill: "Scripted members",

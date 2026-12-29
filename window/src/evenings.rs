@@ -1,7 +1,8 @@
 //! Evenings of shuffled hands in the window's own app, laid out and never drawn. What happens
-//! before the first hand is in `in_the_hall`, whom the owner asks to come in `another_member`, what happens between the hands in `at_the_sheet`,
-//! what is said in `talking`, what Help shows in `in_help`, which pictures of the members are on
-//! show in `faces`, who dozes off and is woken in `waking`, and the private record in `recording`.
+//! before the first hand is in `in_the_hall`, whom the owner asks to come in `another_member`, what
+//! happens between the hands in `at_the_sheet`, what is said in `talking`, what Help shows in
+//! `in_help`, which pictures of the members are on show in `faces`, who dozes off and is woken in
+//! `waking`, and the private record in `recording`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

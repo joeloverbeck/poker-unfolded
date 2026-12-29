@@ -178,6 +178,10 @@ pub struct Sent {
     pub words: String,
 }
 
+/// A member by the seat that they take, and their place, counted from 0, among everybody who takes
+/// it.
+pub type Who = (Seat, usize);
+
 /// What makes time pass at once. See [`Seats::rings`].
 pub type Bell = Arc<dyn Fn() + Send + Sync>;
 

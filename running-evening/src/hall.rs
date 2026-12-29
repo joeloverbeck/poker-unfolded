@@ -9,7 +9,7 @@ use poker_unfolded::{Evening, Seat, Seed};
 use crate::evening::RunningEvening;
 use crate::introduction::Introduction;
 use crate::open::{Open, PATIENCE, State};
-use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway};
+use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway, Who};
 use crate::talk::Expression;
 use crate::waking::Dozing;
 
@@ -45,7 +45,7 @@ pub struct Hall {
     /// Everybody who takes each seat, as they introduce themselves.
     members: BTreeMap<Seat, Vec<Introduction>>,
     /// Which expressions a member chooses among, where they are not those that everybody has.
-    expressions: BTreeMap<(Seat, usize), BTreeSet<Expression>>,
+    expressions: BTreeMap<Who, BTreeSet<Expression>>,
     arrivals: Arrivals,
 }
 
@@ -73,10 +73,7 @@ impl Hall {
     /// These members, each named by their seat and their place among everybody who takes it, choose
     /// among these expressions for their lines. Whoever is not named has
     /// [`Expression::EVERYBODYS`].
-    pub fn with_expressions(
-        self,
-        expressions: BTreeMap<(Seat, usize), BTreeSet<Expression>>,
-    ) -> Self {
+    pub fn with_expressions(self, expressions: BTreeMap<Who, BTreeSet<Expression>>) -> Self {
         Hall {
             expressions,
             ..self

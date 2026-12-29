@@ -13,7 +13,7 @@ use std::time::Duration;
 use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::{
-    Answer, Bell, Expression, News, Question, Refused, Seats, Sent, TurnedAway, Wake,
+    Answer, Bell, Expression, News, Question, Refused, Seats, Sent, TurnedAway, Wake, Who,
 };
 use unfolded_client_launch::{Client, Start};
 
@@ -38,10 +38,6 @@ pub struct Member {
     /// The faces that they can put on.
     pub faces: Vec<Expression>,
 }
-
-/// A member by the seat that they take, and their place, counted from 0, among everybody who takes
-/// it.
-pub type Who = (Seat, usize);
 
 /// What this member is told of these others. It is asked for with the first question that a session
 /// gets, so never before the owner has sat down.

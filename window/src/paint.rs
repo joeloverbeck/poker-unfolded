@@ -35,6 +35,9 @@ pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
     }
 }
 
+/// How much smaller a line in one of the two heaviest weights has to be set than another.
+const HEAVY: f32 = 0.88;
+
 impl Type {
     pub const fn spaced(self, spacing: f32) -> Self {
         Self { spacing, ..self }
@@ -56,7 +59,12 @@ impl Type {
 
     /// The same for a name in one of the two heaviest weights, whose letters are wider than that.
     pub fn fitted_name(self, width: f32, name: &str) -> Self {
-        self.fitted(0.88 * width, name)
+        self.fitted(HEAVY * width, name)
+    }
+
+    /// How wide [`Self::fitted_name`] takes a line of these words to be.
+    pub fn width_of_name(self, name: &str) -> f32 {
+        0.5 * self.size * name.chars().count() as f32 / HEAVY
     }
 
     pub fn font(self) -> impl Bundle {
