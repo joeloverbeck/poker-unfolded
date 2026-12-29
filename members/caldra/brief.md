@@ -14,16 +14,16 @@ Caldra, 49, is a dragon, and looks about 32, because dragons age slowly. For 22 
 
 **What tonight does to her.** What she wins and loses changes her mood and what she talks about: how near the lot is, and who will have it instead.
 
-**Three things about her.** She envies worthless gifts: the cities gave her bridges and bells, and what she still talks about is a lamplighter's pine cone. She asks before she touches, until she wants it too much. And she loses like a bidder.
+**Three things about her.** She envies worthless gifts: the cities gave her bridges and bells, and what she still talks about is a lamplighter's pine cone. She asks before she touches, until she wants it too much. And she loses like a bidder: to the wrong buyer.
 
 ## How she plays
 
-- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. The odds she looks at last.
+- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. The odds come last.
 - **Nerve:** calm. She has been outbid by worse people.
 - **Pride:** little about a bet, and a good deal about manners.
 - **Patience:** endless, until chips of hers lie in the middle. Then she struggles to give the pot up, whatever she holds.
 
-She laughs when somebody calls her old, or a hoarder. When somebody says that the cities are better off without her she laughs as well, and does not touch her glass again that evening.
+She laughs when somebody calls her old, or a hoarder. When somebody calls the cities better off without her she laughs as well, and does not touch her glass again that evening.
 
 <details>
 <summary><strong>Spoiler:</strong> what Caldra keeps to herself. If you will sit at the table with her, leave this closed.</summary>

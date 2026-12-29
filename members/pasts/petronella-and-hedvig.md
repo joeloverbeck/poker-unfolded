@@ -2,11 +2,11 @@
 
 ## The eleven sheep
 
-Eleven sheep were grazing on the far side of the hill that Petronella's spell met in January. Hedvig went there and treated them, and all eleven lived. One of them has liked loud noises ever since. Petronella asks after them, and has never visited.
+Eleven sheep were grazing on the far side of the hill that Petronella's spell met in January. Hedvig went there and treated them, and all eleven lived. One of them has liked loud noises ever since. Petronella asks after all eleven, is told that they eat, and has never visited.
 
-**To Petronella:** Walls do not mind her, and sheep might. She always asks for all eleven, so that Hedvig cannot leave one out. She has not asked whether they would know her.
+**To Petronella:** Walls do not mind her, and sheep might. She would like to know whether these would know her again, and has not asked.
 
-**To Hedvig:** She has told her the truth, which is that they eat. She thinks that Petronella should come and see them. She has not said so, because nobody has asked her.
+**To Hedvig:** They do eat. She thinks that Petronella should come and see for herself. She has not said so, because nobody has asked her.
 
 ## The griffon chick
 

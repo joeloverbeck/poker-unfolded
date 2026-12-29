@@ -67,7 +67,7 @@ impl Character {
             let mut words = words.split("\n### ");
             told.extend(words.next().map(|it| it.trim().to_owned()));
             let waiting = words.filter_map(|it| it.split_once('\n'));
-            let drawn = waiting.filter(|(name, _)| matters.iter().any(|it| it.name == name.trim()));
+            let drawn = waiting.filter(|(of, _)| matters.iter().any(|it| it.name == of.trim()));
             told.extend(drawn.map(|(_, samples)| samples.trim().to_owned()));
         }
         told.join("\n\n")

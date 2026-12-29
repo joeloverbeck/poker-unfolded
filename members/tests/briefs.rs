@@ -49,21 +49,6 @@ fn lineups() -> [[&'static Character; 3]; 4] {
     ]
 }
 
-/// The members of a lineup, each with the two others.
-fn each_of(lineup: [&'static Character; 3]) -> [(&'static Character, [&'static Character; 2]); 3] {
-    let [left, across, right] = lineup;
-    [
-        (left, [across, right]),
-        (across, [left, right]),
-        (right, [left, across]),
-    ]
-}
-
-/// The members of a lineup by name, for a test that fails.
-fn names(lineup: [&Character; 3]) -> String {
-    lineup.map(|it| it.name).join(", ")
-}
-
 /// Every two members who can meet, each once.
 fn pairs() -> BTreeSet<[&'static str; 2]> {
     let of_two = lineups().into_iter().flat_map(|[left, across, right]| {
@@ -105,10 +90,48 @@ fn every_draw([left, across, right]: [&Character; 3]) -> Vec<[Matter; 3]> {
     draws
 }
 
-/// Every lineup with every draw.
-fn every_evening() -> impl Iterator<Item = ([&'static Character; 3], [Matter; 3])> {
-    let each = lineups().into_iter();
-    each.flat_map(|lineup| every_draw(lineup).into_iter().map(move |it| (lineup, it)))
+/// What one member's session is told on one evening.
+struct Session {
+    member: &'static Character,
+    others: [&'static Character; 2],
+    draw: [Matter; 3],
+}
+
+impl Session {
+    /// The part about tonight's company.
+    fn company(&self) -> String {
+        self.member.company(&self.others, &self.draw)
+    }
+
+    /// Both parts of the brief.
+    fn told(&self) -> String {
+        self.member.brief() + &self.company()
+    }
+
+    /// Whose it is and beside whom, for a test that fails.
+    fn who(&self) -> String {
+        let [one, other] = self.others.map(|it| it.name);
+        format!("{} beside {one} and {other}", self.member.name)
+    }
+}
+
+/// The three sessions of every lineup with every draw.
+fn every_session() -> impl Iterator<Item = Session> {
+    lineups().into_iter().flat_map(|lineup| {
+        let [left, across, right] = lineup;
+        let each = [
+            (left, [across, right]),
+            (across, [left, right]),
+            (right, [left, across]),
+        ];
+        every_draw(lineup).into_iter().flat_map(move |draw| {
+            each.map(|(member, others)| Session {
+                member,
+                others,
+                draw,
+            })
+        })
+    })
 }
 
 /// A speech sample, as a session is told of it.
@@ -214,52 +237,42 @@ fn what_sets_two_of_one_seat_apart_goes_to_no_session() {
         let file = file_of(member, "brief.md");
         let (_, apart) = file.split_once(FOR_WHOEVER_WRITES).expect("the part");
         assert!(apart.contains(shares_with), "{name}");
-        for (lineup, draw) in every_evening() {
-            for (_, others) in each_of(lineup).iter().filter(|(it, _)| it.name == name) {
-                let told = member.brief() + &member.company(others, &draw);
-                for line in apart.lines().skip(1).filter(|it| !it.is_empty()) {
-                    assert!(!told.contains(line), "{name} is told it");
-                }
-                assert!(!told.contains("whoever writes"), "{name}");
+        for session in every_session().filter(|it| it.member.name == name) {
+            let told = session.told();
+            for line in apart.lines().skip(1).filter(|it| !it.is_empty()) {
+                assert!(!told.contains(line), "{name} is told it");
             }
+            assert!(!told.contains("whoever writes"), "{name}");
         }
     }
 }
 
 /// Issue #151: "In every lineup, whichever matters are drawn, each member has a sample for all 14
-/// situations, and none that speaks to or about somebody absent."
+/// situations, and none that speaks to or about somebody absent." A test can only see names.
 #[test]
 fn every_situation_has_a_sample_in_every_lineup() {
-    for (lineup, draw) in every_evening() {
-        let tonight = names(lineup);
-        for (member, others) in each_of(lineup) {
-            let name = member.name;
-            let told = member.brief() + &member.company(&others, &draw);
-            let samples = samples(&told);
-            let written = told.matches("\n> ").count();
-            assert_eq!(samples.len(), written, "{name}: a line without its moment");
-            for situation in SITUATIONS {
-                let has = samples.iter().any(|it| it.situation.starts_with(situation));
-                assert!(has, "{name} among {tonight} lacks: {situation}");
-            }
-            for it in &samples {
-                let known = [
-                    "the fourth member",
-                    "the table",
-                    "nobody in particular",
-                    others[0].name,
-                    others[1].name,
-                ];
-                let (listener, situation) = (it.listener, it.situation);
-                assert!(
-                    known.contains(&listener),
-                    "{name}: {situation}, to {listener}"
-                );
-            }
-            for absent in the_whole_club().filter(|it| lineup.iter().all(|of| of.name != it.name)) {
-                let named = told.contains(absent.name);
-                assert!(!named, "{name} is told of {}", absent.name);
-            }
+    for session in every_session() {
+        let (who, told) = (session.who(), session.told());
+        let samples = samples(&told);
+        let written = told.matches("\n> ").count();
+        assert_eq!(samples.len(), written, "{who}: a line without its moment");
+        for situation in SITUATIONS {
+            let has = samples.iter().any(|it| it.situation.starts_with(situation));
+            assert!(has, "{who} lacks: {situation}");
+        }
+        let [one, other] = session.others.map(|it| it.name);
+        let anybody = ["the fourth member", "the table", "nobody in particular"];
+        for it in &samples {
+            let there = anybody.contains(&it.listener) || [one, other].contains(&it.listener);
+            assert!(there, "{who}: {}, to {}", it.situation, it.listener);
+        }
+        let there = [session.member.name, one, other];
+        for absent in the_whole_club().filter(|it| !there.contains(&it.name)) {
+            assert!(
+                !told.contains(absent.name),
+                "{who}, told of {}",
+                absent.name
+            );
         }
     }
 }
@@ -268,21 +281,13 @@ fn every_situation_has_a_sample_in_every_lineup() {
 /// see how they begin. The rest was read.
 #[test]
 fn no_two_samples_to_one_listener_begin_alike() {
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let told = member.brief() + &member.company(&others, &draw);
-            let mut begun = BTreeMap::new();
-            for it in samples(&told) {
-                let words = it.line.split_whitespace().take(2).collect::<Vec<_>>();
-                let first = begun.insert((it.listener.to_owned(), words), it.situation.to_owned());
-                assert!(
-                    first.is_none(),
-                    "{}, to {}: {} and {}",
-                    member.name,
-                    it.listener,
-                    first.unwrap_or_default(),
-                    it.situation
-                );
+    for session in every_session() {
+        let (who, told) = (session.who(), session.told());
+        let mut begun = BTreeMap::new();
+        for it in samples(&told) {
+            let words: Vec<&str> = it.line.split_whitespace().take(2).collect();
+            if let Some(first) = begun.insert((it.listener, words), it.situation) {
+                panic!("{who}, to {}: {first} and {}", it.listener, it.situation);
             }
         }
     }
@@ -291,16 +296,14 @@ fn no_two_samples_to_one_listener_begin_alike() {
 /// Issue #150: "Only Petronella has exclamation marks."
 #[test]
 fn only_petronella_exclaims() {
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let told = member.brief() + &member.company(&others, &draw);
-            let exclaims = samples(&told).iter().any(|it| it.line.contains('!'));
-            assert_eq!(exclaims, member.name == "Petronella", "{}", member.name);
-        }
+    for session in every_session() {
+        let (name, told) = (session.member.name, session.told());
+        let exclaims = samples(&told).iter().any(|it| it.line.contains('!'));
+        assert_eq!(exclaims, name == "Petronella", "{name}");
     }
 }
 
-/// "An introduction for each, at most 600 characters, in letters that the window's typeface has,
+/// Issue #150: "An introduction for each, at most 600 characters, in letters that the window's typeface has,
 /// naming no other member." So each fits every lineup.
 #[test]
 fn every_introduction_can_be_shared_in_every_lineup() {
@@ -319,39 +322,36 @@ fn every_introduction_can_be_shared_in_every_lineup() {
 /// plays whom".
 #[test]
 fn each_is_told_of_the_two_others_from_their_own_side() {
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let name = member.name;
-            let told = member.company(&others, &draw);
-            for other in others {
-                let of = other.name;
-                assert!(told.contains(&format!("\n## {of}\n")), "{name}, of {of}");
-                assert!(
-                    told.contains(other.known()),
-                    "{name}: what the club knows of {of}"
-                );
-                assert!(!told.contains(other.introduction.trim()), "{name}, of {of}");
-                for kept in paragraphs(&secret(other)) {
-                    assert!(!told.contains(kept), "{name} is told what {of} keeps");
-                }
-                let mut between = draw.iter().filter(|it| it.is_between(name, of));
-                let (matter, none) = (between.next().expect("one"), between.next());
-                assert!(none.is_none());
-                let [happened, theirs, others_own] =
-                    [matter.happened(), matter.to(name), matter.to(of)];
-                assert_eq!(told.matches(happened).count(), 1, "{name}, {}", matter.name);
-                assert_eq!(told.matches(theirs).count(), 1, "{name}, {}", matter.name);
-                assert!(!told.contains(others_own), "{name}, {}", matter.name);
-                let settled = past(name, of).expect("a past").settled();
-                let once = settled.is_none_or(|it| told.matches(it).count() == 1);
-                assert!(once, "{name}: what is settled with {of}");
+    for session in every_session() {
+        let (name, draw, told) = (session.member.name, session.draw, session.company());
+        for other in session.others {
+            let of = other.name;
+            assert!(told.contains(&format!("\n## {of}\n")), "{name}, of {of}");
+            assert!(
+                told.contains(other.known()),
+                "{name}: what the club knows of {of}"
+            );
+            assert!(!told.contains(other.introduction.trim()), "{name}, of {of}");
+            for kept in paragraphs(&secret(other)) {
+                assert!(!told.contains(kept), "{name} is told what {of} keeps");
             }
-            for matter in draw.iter().filter(|it| !it.between.contains(&name)) {
-                assert!(!told.contains(matter.happened()), "{name}, {}", matter.name);
-            }
-            for client in ["Claude", "Codex", "GPT", "Anthropic", "OpenAI"] {
-                assert!(!told.contains(client), "{name}: {client}");
-            }
+            let mut between = draw.iter().filter(|it| it.is_between(name, of));
+            let (matter, none) = (between.next().expect("one"), between.next());
+            assert!(none.is_none());
+            let [happened, theirs, others_own] =
+                [matter.happened(), matter.to(name), matter.to(of)];
+            assert_eq!(told.matches(happened).count(), 1, "{name}, {}", matter.name);
+            assert_eq!(told.matches(theirs).count(), 1, "{name}, {}", matter.name);
+            assert!(!told.contains(others_own), "{name}, {}", matter.name);
+            let settled = past(name, of).expect("a past").settled();
+            let once = settled.is_none_or(|it| told.matches(it).count() == 1);
+            assert!(once, "{name}: what is settled with {of}");
+        }
+        for matter in draw.iter().filter(|it| !it.between.contains(&name)) {
+            assert!(!told.contains(matter.happened()), "{name}, {}", matter.name);
+        }
+        for client in ["Claude", "Codex", "GPT", "Anthropic", "OpenAI"] {
+            assert!(!told.contains(client), "{name}: {client}");
         }
     }
 }
@@ -368,14 +368,11 @@ fn what_the_club_knows_is_one_old_sentence() {
             "{name}"
         );
     }
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let name = member.name;
-            let told = member.company(&others, &draw);
-            assert!(told.contains("nobody tells one as news"), "{name}");
-            let old = told.matches("Long known to the whole club.").count();
-            assert_eq!(old, 2, "{name}");
-        }
+    for session in every_session() {
+        let (name, told) = (session.member.name, session.company());
+        assert!(told.contains("nobody tells one as news"), "{name}");
+        let old = told.matches("Long known to the whole club.").count();
+        assert_eq!(old, 2, "{name}");
     }
 }
 
@@ -383,25 +380,30 @@ fn what_the_club_knows_is_one_old_sentence() {
 /// member hears nothing of a third.
 #[test]
 fn a_sample_comes_only_with_its_matter_and_its_company() {
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let name = member.name;
-            let told = member.company(&others, &draw);
-            // Whatever leans on the bill has one of these.
-            let bill = ["eleven pages", "twelve chips", "your other pages"];
-            let leans = bill.iter().any(|it| told.contains(it));
-            let theirs = |it: &Matter| it.name == "The bill" && it.between.contains(&name);
-            assert_eq!(leans, draw.iter().any(theirs), "{name}");
-            // As if only one of the two had come.
-            for (there, absent) in [(others[0], others[1]), (others[1], others[0])] {
-                let told = member.company(&[there], &draw);
-                assert!(told.contains(there.name));
-                assert!(
-                    !told.contains(absent.name),
-                    "{name} without {}",
-                    absent.name
-                );
+    for session in every_session() {
+        let (name, draw, told) = (session.member.name, session.draw, session.company());
+        for other in session.others {
+            // What stands below the name of a matter comes when that one is drawn, and only then.
+            let part = part_about(name, other.name);
+            for waiting in part.split("\n### ").skip(1) {
+                let (matter, below) = waiting.split_once('\n').expect("samples below it");
+                let mut between = draw.iter().filter(|it| it.is_between(name, other.name));
+                let drawn = between.any(|it| it.name == matter);
+                assert_eq!(told.contains(below.trim()), drawn, "{name}: {matter}");
             }
+        }
+        // Whatever leans on the bill has one of these, wherever it stands.
+        let leans = ["eleven pages", "twelve chips"];
+        let leans = leans.iter().any(|it| told.contains(it));
+        let theirs = |it: &Matter| it.name == "The bill" && it.between.contains(&name);
+        assert_eq!(leans, draw.iter().any(theirs), "{name}");
+        // As if only one of the two had come.
+        let [one, other] = session.others;
+        for (there, absent) in [(one, other), (other, one)] {
+            let told = session.member.company(&[there], &draw);
+            assert!(told.contains(there.name));
+            let named = told.contains(absent.name);
+            assert!(!named, "{name} without {}", absent.name);
         }
     }
 }
@@ -410,16 +412,14 @@ fn a_sample_comes_only_with_its_matter_and_its_company() {
 /// rules and the introductions don't count.
 #[test]
 fn no_session_is_given_more_to_read_than_the_longest_brief_had() {
-    let mut most: BTreeMap<(&str, String), usize> = BTreeMap::new();
-    for (lineup, draw) in every_evening() {
-        for (member, others) in each_of(lineup) {
-            let words = |of: String| of.split_whitespace().count();
-            let all = words(member.brief()) + words(member.company(&others, &draw));
-            let so_far = most.entry((member.name, names(lineup))).or_default();
-            *so_far = all.max(*so_far);
+    let mut over = BTreeMap::new();
+    for session in every_session() {
+        let words = session.told().split_whitespace().count();
+        if words > MOST_WORDS {
+            let most = over.entry(session.who()).or_insert(words);
+            *most = words.max(*most);
         }
     }
-    let over: Vec<_> = most.iter().filter(|(_, it)| **it > MOST_WORDS).collect();
     assert!(over.is_empty(), "{over:?}");
 }
 
@@ -433,13 +433,13 @@ fn each_pair_has_two_or_three_matters() {
         let past = past(one, other).unwrap_or_else(|| panic!("{pair} have no past"));
         let matters = past.matters();
         assert!((2..=3).contains(&matters.len()), "{pair}");
-        let names: BTreeSet<_> = matters.iter().map(|it| it.name).collect();
+        let called: BTreeSet<_> = matters.iter().map(|it| it.name).collect();
         assert_eq!(
-            names.len(),
+            called.len(),
             matters.len(),
             "{pair}: each has a name of its own"
         );
-        let bill = names.contains("The bill");
+        let bill = called.contains("The bill");
         assert_eq!(bill, pair == "Lucian and Casimir", "{pair}");
         for third in the_whole_club().filter(|it| ![one, other].contains(&it.name)) {
             for matter in &matters {
@@ -453,7 +453,7 @@ fn each_pair_has_two_or_three_matters() {
         for (member, about) in [(one, other), (other, one)] {
             let waits_for = part_about(member, about);
             for matter in waits_for.lines().filter_map(|it| it.strip_prefix("### ")) {
-                assert!(names.contains(matter), "{pair}: {matter}");
+                assert!(called.contains(matter), "{pair}: {matter}");
             }
         }
     }
@@ -475,9 +475,10 @@ fn each_of_a_pair_knows_how_to_talk_with_the_other() {
 
 /// The part about one other member in the file of this one.
 fn part_about(member: &str, other: &str) -> String {
-    let member = the_whole_club().find(|it| it.name == member);
-    let file = file_of(member.expect("a member"), "company.md");
+    let whose = the_whole_club().find(|it| it.name == member);
+    let file = file_of(whose.expect("a member"), "company.md");
     let mut parts = file.split("\n## ");
     let part = parts.find(|it| it.starts_with(&format!("{other}\n")));
-    part.unwrap_or_default().to_owned()
+    let part = part.unwrap_or_else(|| panic!("{member} has no part about {other}"));
+    part.to_owned()
 }

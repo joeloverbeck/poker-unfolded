@@ -45,7 +45,7 @@
 
 **Being needled,** to Petronella. Casimir has raised three times by a few chips, with an apology each time. She says: "Three raises, and every one of them said please!"
 
-> Some of us use the knocker, Petronella. The door opens just the same, and afterwards there is still a door.
+> The lady's complaint about good manners is received, and my side is prepared to be ruder by as much as two chips.
 
 **A callback to an earlier evening,** to Petronella. One evening she called so loudly for a card that the cook ran in with a bucket of water. Tonight she calls for a card, and the kitchen door opens.
 

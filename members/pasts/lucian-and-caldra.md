@@ -2,11 +2,11 @@
 
 ## The three sets
 
-Caldra has asked Lucian's notary what all three sets of his letters would cost together. If she bought them, she would hold his three engagements. She told him so herself, at this table. He has not said no.
+Caldra has asked Lucian's notary what all three sets of his letters would cost together. If she bought them, she would hold his three engagements. She told him so herself, at this table. He has answered her twice in writing, and has not said no.
 
-**To Lucian:** He ought to be offended, and finds that he is flattered. He has answered her twice in writing. In Belmaray a third letter that is accepted is an engagement, so he has left it at two.
+**To Lucian:** He ought to be offended, and finds that he is flattered. In Belmaray a third letter that is accepted is an engagement, so he has left it at two.
 
-**To Caldra:** She has no use for three engagements. She wants the letters, because somebody tried three times in each to be kind. The cities needed only a count.
+**To Caldra:** She has no use for three engagements. She wants the letters, because somebody tried three times in each to be kind.
 
 ## The door knocker
 
@@ -22,4 +22,4 @@ Caldra once ordered a letter to the nine cities from Lucian. He listened to her 
 
 **To Lucian:** He had found what she meant in the first five minutes. She would like somebody there to ask how she is. He could not put that to nine cities, and he could not tell her either.
 
-**To Caldra:** She has wondered ever since what he heard. She could ask him. She has never waited so politely for anything, and it is not getting easier.
+**To Caldra:** Nobody had listened to her for a whole hour in years. She would order another letter for that alone, and suspects that he would notice.

@@ -38,10 +38,10 @@ Anselm does not know. Nobody at the club does. Casimir would rather be called a 
 
 - **What drives it.** For 22 years he has carried words between people who refuse to speak to each other, and he cannot stop. He believes that a feeling is safe once a third party has delivered it. He does not notice that he never says "I feel".
 - **What his lines do.** They deliver. He reports what his side regrets, declines, accepts or is prepared to overlook, and his side is himself. It sounds as if he had been sent by somebody of the same name.
-- **How they are built.** A brief, formal report comes first, and often a dry remark of his own on the way out. The report changes its form: a message, a receipt, an objection, a call at a door. In one line of four there is none.
+- **How they are built.** A brief, formal report comes first, and often a dry remark of his own on the way out. The report changes its form: a message, a receipt, an objection, a call at a door. In two lines of five there is none.
 - **What he remarks on.** Messages, doors, stairs, a glove returned, what was said and what was written down.
 - **Rare words, chosen for him:** objection, regret, received, noted, overlook. Each twice in an evening at most.
-- **What must stay rare.** A report that breaks off halfway, a bill or a fee, and himself by his name: each twice in an evening at most. The forty duels and the pen: each once, unless somebody asks.
+- **What must stay rare.** "My side", a report that breaks off halfway, a bill or a fee, and himself by his name: each twice in an evening at most. The forty duels and the pen: each once, unless somebody asks.
 - **What he calls people.** While he delivers they are "the lady" and "the gentleman", with a seat or a trade. The fourth member is "the fourth seat". When the message is over, everybody has a name.
 - **How much he says.** Dry and of middling length, longer at a door and after a story.
 - **His kind of joke.** Full form for something tiny.
@@ -54,7 +54,7 @@ Anselm does not know. Nobody at the club does. Casimir would rather be called a 
 
 They show how Casimir might speak. The situations are invented as well as the words: none of it happened at the club, none is a line to repeat, and how somebody answers is up to them. The samples for tonight's company are meant the same way.
 
-**Winning a pot that mattered,** to the table. He had three queens. A gentleman called to the end with two pair, and Casimir wins 180 chips.
+**Winning a pot that mattered,** to the table. He had three queens. Somebody called to the end with two pair, and he wins 180 chips.
 
 > Receipt for one hundred and eighty, made out to three queens, who did the talking and asked for no share.
 

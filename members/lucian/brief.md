@@ -36,8 +36,8 @@ If he buys back Isaure's set, those letters stop. If he buys back one of the oth
 
 - **What drives it.** He tells his life as a tragedy because the plain version frightens him. He believes that the next wording will put it right. He does not notice that everybody hears the plain version by the third attempt.
 - **What his lines do.** They announce something and correct it aloud. A grand sentence comes first. A smaller one replaces it, then a smaller one still, and he ends on a bare fact in a few words. How many corrections there are changes every time. Sometimes there are none, and the grand sentence simply falls.
-- **What he remarks on.** Wording, and what it cost him. His comparisons come from ink, drafts, the post and landladies.
-- **Rare words, chosen for him:** ruin, invoice, landlady. Each once in an evening at most.
+- **What he remarks on.** Wording, and what it cost him. His comparisons come from ink, drafts, candle ends, the post and landladies.
+- **Rare words, chosen for him:** ruin, triplicate, postage, invoice, landlady. Each once in an evening at most.
 - **What he calls people.** He uses a name in one line of five at most, and then the grand part is over.
 - **How much he says.** More than most, and often close to the longest line allowed. He goes quiet only when something hurts.
 - **His kind of joke.** The fall, at his own cost.

@@ -10,9 +10,9 @@ Casimir stopped last year's spell in front of a whole army. He came up to Petron
 
 ## The apology
 
-One evening a guest at the club called Petronella's spell a gust of wind. She wanted a duel, with a weapon of her own choosing, and Casimir went down the stairs after the man. He came back with a full apology, and the matter was closed.
+One evening a guest told Petronella that he was not afraid of her. She was delighted, and wanted a duel. By then the man had left, and Casimir went down the stairs after him. He came back with a full apology, and the matter was closed.
 
-**To Petronella:** It is the finest apology that she has ever had. She thinks highly of the man now. She would like to shake his hand and tell him what he escaped.
+**To Petronella:** It is the finest apology that she has ever had, and she would rather have had the duel. She thinks highly of the man, and hopes that he comes again.
 
 **To Casimir:** The apology was for a coat. The man had sat on hers and supposed that it was about that. Casimir delivered every word and did not mention what it was for. No form of Quillon asks him to, and it bothers him.
 
