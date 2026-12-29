@@ -169,7 +169,7 @@ fn company(there: BTreeMap<Seat, &'static Character>, matters: Arc<Matters>) -> 
 }
 
 fn member(it: &Character, client: Client) -> Member {
-    let others = pictures(it).others.iter().map(|(face, _)| *face);
+    let others = it.portraits.others.iter().map(|(face, _)| *face);
     Member {
         name: it.name.to_owned(),
         client,
@@ -178,14 +178,8 @@ fn member(it: &Character, client: Client) -> Member {
     }
 }
 
-/// The portraits of somebody who comes.
-fn pictures(it: &Character) -> &poker_members::Portraits {
-    let portraits = it.portraits.as_ref();
-    portraits.expect("nobody comes before all their faces are drawn")
-}
-
 fn portraits(of: &Character) -> Portraits {
-    let theirs = pictures(of);
+    let theirs = &of.portraits;
     Portraits {
         at_ease: theirs.at_ease,
         thinking: theirs.thinking,

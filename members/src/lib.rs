@@ -52,24 +52,6 @@ macro_rules! portraits {
     };
 }
 
-pub const LUCIAN: Portraits = portraits!(
-    "lucian",
-    MortallyWounded "mortally-wounded",
-    StruckByInspiration "struck-by-inspiration"
-);
-
-pub const HEDVIG: Portraits = portraits!(
-    "hedvig",
-    Examining "examining",
-    FlatStare "flat-stare"
-);
-
-pub const CASIMIR: Portraits = portraits!(
-    "casimir",
-    SalesmansRegret "salesmans-regret",
-    LittleBow "little-bow"
-);
-
 /// A member as somebody has to know them to seat them at the table.
 pub struct Character {
     pub name: &'static str,
@@ -78,32 +60,44 @@ pub struct Character {
     known: &'static str,
     brief: &'static str,
     company: &'static str,
-    /// `None` until all 17 are drawn.
-    pub portraits: Option<Portraits>,
+    pub portraits: Portraits,
 }
 
 macro_rules! character {
-    ($name:literal, $member:literal, $portraits:expr) => {
+    (
+        $name:literal, $member:literal,
+        $first:ident $first_file:literal, $second:ident $second_file:literal
+    ) => {
         Character {
             name: $name,
             introduction: include_str!(concat!("../", $member, "/introduction.txt")),
             known: include_str!(concat!("../", $member, "/known.txt")),
             brief: include_str!(concat!("../", $member, "/brief.md")),
             company: include_str!(concat!("../", $member, "/company.md")),
-            portraits: $portraits,
+            portraits: portraits!($member, $first $first_file, $second $second_file),
         }
     };
 }
 
 /// Clockwise from the owner's left, as they sit on the owner's first evening in live company.
 pub static AT_THE_FIRST_TABLE: [Character; 3] = [
-    character!("Lucian", "lucian", Some(LUCIAN)),
-    character!("Hedvig", "hedvig", Some(HEDVIG)),
-    character!("Casimir", "casimir", Some(CASIMIR)),
+    character!(
+        "Lucian",
+        "lucian",
+        MortallyWounded "mortally-wounded",
+        StruckByInspiration "struck-by-inspiration"
+    ),
+    character!("Hedvig", "hedvig", Examining "examining", FlatStare "flat-stare"),
+    character!(
+        "Casimir",
+        "casimir",
+        SalesmansRegret "salesmans-regret",
+        LittleBow "little-bow"
+    ),
 ];
 
 /// They belong to the club, and come with a later evening.
 pub static TO_COME: [Character; 2] = [
-    character!("Petronella", "petronella", None),
-    character!("Caldra", "caldra", None),
+    character!("Petronella", "petronella", TakingAim "taking-aim", FarAway "far-away"),
+    character!("Caldra", "caldra", Coveting "coveting", Outbid "outbid"),
 ];

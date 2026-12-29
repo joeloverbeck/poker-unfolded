@@ -68,7 +68,8 @@ fn a_line_has_a_face_and_a_listener() {
 /// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,
 /// annoyed, furious, sad, flustered, bored and sincere", and "Casimir has a salesman's regret and a
 /// little bow. Hedvig has an examining look and a flat stare. Lucian can be mortally wounded or
-/// struck by inspiration."
+/// struck by inspiration." Issue #152: "Petronella has taking aim and far away. Caldra has coveting
+/// and outbid."
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -91,6 +92,10 @@ fn every_face_has_its_own_word() {
         (Expression::FlatStare, "a flat stare"),
         (Expression::MortallyWounded, "mortally wounded"),
         (Expression::StruckByInspiration, "struck by inspiration"),
+        (Expression::TakingAim, "taking aim"),
+        (Expression::FarAway, "far away"),
+        (Expression::Coveting, "coveting"),
+        (Expression::Outbid, "outbid"),
     ];
     for (face, word) in faces {
         assert_eq!(manner(Seat::B, To::Table, Some(face)), word);

@@ -74,6 +74,10 @@ pub enum Expression {
     FlatStare,
     SalesmansRegret,
     LittleBow,
+    TakingAim,
+    FarAway,
+    Coveting,
+    Outbid,
 }
 
 impl Expression {

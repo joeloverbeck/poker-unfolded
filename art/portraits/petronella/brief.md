@@ -1,6 +1,6 @@
 # Petronella: the images
 
-For the owner, to paste into Gemini with **Nano Banana 3**. What holds for everybody stands in [the portraits' own page](../README.md).
+For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/petronella/introduction.txt) and the manner from her [character brief](../../../members/petronella/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 She sits at the left and looks across the table. The table hides everything below her collar. Her hair is blown away from the table, toward the edge of the screen, so the side where her balloon stands stays clear.
 
@@ -27,3 +27,111 @@ LIGHT: soft and warm, from the upper left. The shadow tone falls on the right si
 **Choose one.** It decides who she is in all 17, so ask again for as long as none is right. Check six things: she is clearly a grown woman, she is turned to the right, all of her hair blows to the left and ends inside the picture, the goggles sit on her forehead and leave the eyebrows free, her mouth does not smile, and there is empty space above her hair and to the right of her head.
 
 Download it at full size as `petronella-at-ease.png`.
+
+## 2. The other sixteen, four at a time
+
+Each group is a chat of its own, with `petronella-at-ease.png` attached. [`scripts/next-picture`](../../README.md#ordering-pictures) hands over one group at a time and names the four pictures. If one picture fails, ask in the same chat for that one again.
+
+### Group A
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: her face, age, build, skin tone, freckles, grey-green eyes, thick eyebrows, copper-red hair, brass goggles with dark lenses, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, the size of her head and her place in the frame. She stays turned toward the right side of the picture. Change only the expression, the hair and the hand where they are named below, and the head only where it says that the head moves. She is a military siege mage and takes herself completely seriously, which is what makes her funny. The expressions are bold, theatrical and easy to read when the picture is very small. The goggles sit on her forehead in every picture, with both lenses whole, and leave both eyebrows free. Nothing covers them. Her freckles can be seen in every picture, also through a blush. All of her hair is blown to the left in big pointed locks, as in the attached picture, and every lock ends inside the picture. Any hand is her right hand, small and bare, with a red sleeve that ends in a black edge at the wrist. It comes up from below at the left, stays at the height of her face, in front of her hair, and has five fingers. Nothing of her head or hand reaches into the right quarter of the picture or comes near its left edge. Every colour, also a blush or a shadow, is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, AMUSED: a broad, open grin with the whole row of upper teeth showing and the teeth closed together. Cheeks pushed up high. Eyes open, narrowed with pleasure, looking toward the right of the picture. No hand.
+
+IMAGE 2, LAUGHING: a loud barracks laugh. The head moves: it is thrown back a little, so that the chin points forward and up. Eyes squeezed shut in two upward curves, mouth wide open with the upper teeth and the tongue showing, one tear of laughter at the corner of an eye. The blown locks bounce up. No hand.
+
+IMAGE 3, SMUG: chin lifted. Eyes closed, eyebrows raised high, a small tucked-in smile at one corner of the closed mouth. Her fist is raised beside her jaw with the thumb stretched out, and the thumb points proudly at herself.
+
+IMAGE 4, SLY: her face stays turned to the right, but her eyes have slid all the way to the left and look at the viewer out of their corners. Lids half lowered, one eyebrow raised high, one corner of the closed mouth pulled up. No hand.
+```
+
+### Group B
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: her face, age, build, skin tone, freckles, grey-green eyes, thick eyebrows, copper-red hair, brass goggles with dark lenses, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, the size of her head and her place in the frame. She stays turned toward the right side of the picture. Change only the expression, the hair and the hand where they are named below, and the head only where it says that the head moves. She is a military siege mage and takes herself completely seriously, which is what makes her funny. The expressions are bold, theatrical and easy to read when the picture is very small. The goggles sit on her forehead in every picture, with both lenses whole, and leave both eyebrows free. Nothing covers them. Her freckles can be seen in every picture, also through a blush. All of her hair is blown to the left in big pointed locks, as in the attached picture, and every lock ends inside the picture. Any hand is her right hand, small and bare, with a red sleeve that ends in a black edge at the wrist. It comes up from below at the left, stays at the height of her face, in front of her hair, and has five fingers. Nothing of her head or hand reaches into the right quarter of the picture or comes near its left edge. Every colour, also a blush or a shadow, is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, SURPRISED: eyebrows very high, eyes wide and round with small irises and white showing all round them, mouth a small open O. Every blown lock stands out stiff and straight like a spike, as on a startled cat. No hand.
+
+IMAGE 2, WORRIED: she bites the nail of her thumb, with the upper teeth showing on it and the other fingers closed. The inner ends of her eyebrows are drawn up, and her eyes look down and to the left of the picture. One large drop of sweat on her temple.
+
+IMAGE 3, ANNOYED: her eyes are rolled up to the ceiling, with much white showing below them. One eyebrow is pulled down hard and the other raised. Her closed mouth is pushed far over to one side of her face, and that cheek is puffed out. No hand.
+
+IMAGE 4, FURIOUS: glaring toward the right of the picture from under eyebrows drawn down into a sharp V. Small irises, bared clenched teeth. The whole upper half of her face lies in the shadow tone. Both lenses of the goggles are filled with flat white reflected light. The blown locks bristle and spread out behind her in more and sharper points, as if the gust had struck a second time. No hand.
+```
+
+### Group C
+
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with no lines in it" when asking for it again.
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: her face, age, build, skin tone, freckles, grey-green eyes, thick eyebrows, copper-red hair, brass goggles with dark lenses, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, the size of her head and her place in the frame. She stays turned toward the right side of the picture. Change only the expression, the hair and the hand where they are named below, and the head only where it says that the head moves. She is a military siege mage and takes herself completely seriously, which is what makes her funny. The expressions are bold, theatrical and easy to read when the picture is very small. The goggles sit on her forehead in every picture, with both lenses whole, and leave both eyebrows free. Nothing covers them. Her freckles can be seen in every picture, also through a blush. All of her hair is blown to the left in big pointed locks, as in the attached picture, and every lock ends inside the picture. Any hand is her right hand, small and bare, with a red sleeve that ends in a black edge at the wrist. It comes up from below at the left, stays at the height of her face, in front of her hair, and has five fingers. Nothing of her head or hand reaches into the right quarter of the picture or comes near its left edge. Every colour, also a blush or a shadow, is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, SAD: the head moves: it is bowed. The inner ends of her eyebrows are drawn far up, her heavy eyelids are lowered, one large tear runs down over her freckles, and the corners of her mouth are turned far down. The blown locks have lost their force and droop at the left. No hand.
+
+IMAGE 2, FLUSTERED: a strong red blush lies right across her cheeks and nose, as one flat patch with no lines in it. Eyes wide, looking away to the left of the picture, eyebrows high and uneven, mouth open in a wavy line, two small drops of sweat beside her face. The goggles have slipped and sit crooked on her forehead, one lens clearly higher than the other. No hand.
+
+IMAGE 3, BORED: the head moves: it is tilted far to the left of the picture, and her cheek rests heavily on her right fist, which pushes the cheek up. Eyelids half down, eyes looking at nothing, mouth a flat line.
+
+IMAGE 4, SINCERE: in this picture alone she has turned her whole face to the viewer. It is seen straight from the front, with both lenses of the goggles alike. All the swagger is gone. Eyes wide open and warm, looking straight at the viewer, soft raised eyebrows, lips just parted as if about to speak. No hand.
+```
+
+### Group D
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
+
+Keep exactly as in the attached picture: her face, age, build, skin tone, freckles, grey-green eyes, thick eyebrows, copper-red hair, brass goggles with dark lenses, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, the size of her head and her place in the frame. She stays turned toward the right side of the picture. Change only the expression, the hair and the hand where they are named below, and the head only where it says that the head moves. She is a military siege mage and takes herself completely seriously, which is what makes her funny. The expressions are bold, theatrical and easy to read when the picture is very small. The goggles sit on her forehead in every picture, with both lenses whole, and leave both eyebrows free. Nothing covers them. Her freckles can be seen in every picture, also through a blush. All of her hair is blown to the left in big pointed locks, as in the attached picture, and every lock ends inside the picture. Any hand is her right hand, small and bare, with a red sleeve that ends in a black edge at the wrist. It comes up from below at the left, stays at the height of her face, in front of her hair, and has five fingers. Nothing of her head or hand reaches into the right quarter of the picture or comes near its left edge. Every colour, also a blush or a shadow, is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, TAKING AIM: she measures the distance to a target far off to the right of the picture. The eye nearer to the right edge is squeezed shut. The other is wide open and sharp and looks to the right. Her fist is raised beside that open eye with the thumb straight up, like a gunner's, and hides nothing of her face. Eyebrows low, and the tip of her tongue sticks out at the corner of her closed mouth.
+
+IMAGE 2, FAR AWAY: her body is here and her thoughts are not. The head moves: it is lifted, and she looks high over everybody's heads toward the upper right corner of the picture. Eyes open, still and dreamy, with large irises and no highlight in them. Eyebrows relaxed, lips a little parted. Her locks stream out long and level to the left, as if in a wind that nobody else can feel. No hand.
+
+IMAGE 3, THINKING: the tip of her stretched forefinger taps her cheek beside the mouth, and the other fingers are closed. Her eyes look up to the upper left corner of the picture. One eyebrow is raised and the other lowered, and her closed lips are pushed forward.
+
+IMAGE 4, DOZED OFF: fast asleep where she sits. The head moves: it has sunk far forward and to the left of the picture, so that the top of her head can be seen. Eyes closed in two downward curves, face slack, mouth hanging open. The goggles still sit on her forehead. No hand.
+```
+
+### Replacements
+
+Asked for on 29 December 2026. Gemini kept the head still in two pictures of group D, so "far away" looked like "at ease" on the sheet, and "dozed off" looked like somebody speaking. This chat gives two ideas for each. The owner chose the face to the sky and the head on her shoulder.
+
+```text
+The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman. Each is a transparent PNG in portrait format 4:5.
+
+In all four pictures HER HEAD HAS MOVED, clearly and far. Draw the head anew in its new position each time. Its outline must not match the attached picture. Her shoulders and coat stay where they are.
+
+Keep as in the attached picture: her face, age, build, skin tone, freckles, copper-red hair blown to the left in big pointed locks, brass goggles with dark lenses on her forehead, red officer's coat with the high black-edged collar and the brass buttons, drawing style, outlines, flat two-tone colours, light from the upper left, and how large her head is. The goggles are never cut off, and nothing covers them. Her freckles can be seen. Every lock ends inside the picture. No hands. Nothing reaches into the right quarter of the picture. Every colour is one flat patch with a clear edge. No text, no symbols, no background.
+
+IMAGE 1, FAR AWAY, FACE TO THE SKY: her head is tipped far back, so that her face is lifted to the sky at the upper right and the underside of her jaw and her whole throat can be seen. She gazes up dreamily with half-closed eyes, eyebrows raised, and a small lost smile on her closed lips. Her locks stream out long and level to the left, as if in a wind that nobody else can feel.
+
+IMAGE 2, FAR AWAY, IN PROFILE: she has turned her head to the right until it is seen exactly from the side, in full profile, with only one eye, and with her forehead, nose, lips and chin drawn as one clear outline against the empty background. The goggles are seen from the side too. She gazes at something on the horizon far beyond the picture. Her eye is wide open and still, her lips are a little parted. Her locks stream out long and level to the left.
+
+IMAGE 3, DOZED OFF, ON HER CHEST: fast asleep where she sits. Her head has sunk all the way forward, and her chin lies on her collar. We look down on the top of her hair and on the goggles, and her face below them is foreshortened. Eyes closed in two downward curves, face slack, mouth hanging a little open.
+
+IMAGE 4, DOZED OFF, ON HER SHOULDER: fast asleep where she sits. Her head has fallen sideways to the left of the picture and lies on her own shoulder, so that the line of her eyes and the goggles slopes steeply. Eyes closed in two downward curves, face slack, mouth hanging wide open, a thin thread of drool at its lower corner.
+```
+
+## 3. What to download
+
+One picture for each face, at full size. Where you can't decide between two, download the second once the four are filed. It stays in Downloads.
+
+Before you download a picture, ask Gemini for it again if:
+
+- she has become somebody else, or looks younger than a grown woman of 24,
+- a lens of the goggles is cut off, hidden or missing, or the goggles cover an eyebrow,
+- the freckles are gone,
+- her hair blows to the right, hangs straight down or is cut off at the left,
+- the coat has another colour or another collar,
+- she looks to the left with her whole face, or straight ahead in any picture but the sincere one,
+- the hand has too many or too few fingers, or lies so low that it is below her chin,
+- she is much larger, smaller or further to one side than at ease. A little can be corrected.
+- the background isn't clear.
+
+A drawing that is off in a detail is fine. Details can be put right in VectorCraft.

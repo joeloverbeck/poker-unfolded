@@ -49,6 +49,10 @@ pub fn face(expression: Expression) -> &'static str {
         Expression::FlatStare => "a flat stare",
         Expression::SalesmansRegret => "a salesman\u{2019}s regret",
         Expression::LittleBow => "a little bow",
+        Expression::TakingAim => "taking aim",
+        Expression::FarAway => "far away",
+        Expression::Coveting => "coveting",
+        Expression::Outbid => "outbid",
     }
 }
 
