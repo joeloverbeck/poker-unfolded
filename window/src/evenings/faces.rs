@@ -202,12 +202,15 @@ fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &st
     );
 }
 
-/// Checks the three table portraits in physical pixels against direction W's coordinates scaled to
-/// the wall's laid-out rectangle. At 3072 × 1728 (scale 1) every coordinate is exact; at other
-/// window sizes Taffy rounds layout boxes to whole physical pixels (at most 1 px per edge).
-fn assert_table_portraits(hand: &mut Played, tolerance: f32, context: &str) {
+/// Checks the room wall against `expected_wall` and the three table portraits in physical pixels
+/// against direction W's coordinates scaled to that wall. At 3072 × 1728 (scale 1) every
+/// coordinate is exact; at other window sizes Taffy rounds layout boxes to whole physical pixels
+/// (at most 1 px per edge).
+fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32, context: &str) {
     let wall = hand.wall_area();
+    assert_rect_within(wall, expected_wall, tolerance, &format!("wall {context}"));
     let scale = wall.width() / crate::paint::STILL.x;
+    assert!(scale > 0.0, "{context}: wall has no size: {wall:?}");
     assert!(
         (wall.height() / crate::paint::STILL.y - scale).abs() < 1e-3,
         "{context}: wall keeps 16:9 proportions: {wall:?}"
@@ -232,11 +235,13 @@ fn assert_table_portraits(hand: &mut Played, tolerance: f32, context: &str) {
 /// evening with stand-ins (scripted members), and in an evening whose members bring pictures.
 #[test]
 fn the_three_portraits_stand_at_direction_w_places() {
+    let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
+
     let mut practice = Played::dealt();
-    assert_table_portraits(&mut practice, 0.0, "practice hand");
+    assert_table_portraits(&mut practice, full_still, 0.0, "practice hand");
 
     let mut scripted = Played::evening(shuffled(0, slowly));
-    assert_table_portraits(&mut scripted, 0.0, "evening with stand-ins");
+    assert_table_portraits(&mut scripted, full_still, 0.0, "evening with stand-ins");
 
     let mut brought = Played::evening(Underway {
         portraits: [
@@ -247,7 +252,7 @@ fn the_three_portraits_stand_at_direction_w_places() {
         .into(),
         ..shuffled(0, slowly)
     });
-    assert_table_portraits(&mut brought, 0.0, "evening with portraits");
+    assert_table_portraits(&mut brought, full_still, 0.0, "evening with portraits");
 }
 
 /// Issue #148: the three portraits keep direction W's proportions at every size, shape and display
@@ -273,25 +278,20 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
         let expected_origin = (Vec2::new(width, height) * scale_factor - expected_size) / 2.0;
         let expected_wall = Rect::from_corners(expected_origin, expected_origin + expected_size);
         let label = format!("{width}x{height}@{scale_factor}");
-        assert_rect_within(
-            practice.wall_area(),
-            expected_wall,
-            1.0,
-            &format!("wall {label}"),
-        );
-        assert_table_portraits(&mut practice, 1.0, &label);
+        assert_table_portraits(&mut practice, expected_wall, 1.0, &label);
     }
 }
 
-/// Issue #148: speech balloons stay in their round-1 places beside all three seats, leaving the
-/// side portraits with less horizontal overlap than before.
+/// Issue #148: speech balloons stay in their round-1 places and point toward each speaker,
+/// leaving the side portraits with less horizontal overlap than before.
 #[test]
 fn balloons_stay_in_place_beside_the_three_portraits() {
+    let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
     let mut hand = Played::bet_on_the_flop();
-    for (seat, expected_balloon) in [
-        (Seat::B, Rect::new(590.0, 230.0, 1230.0, 670.0)),
-        (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0)),
-        (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0)),
+    for (seat, expected_balloon, points_left) in [
+        (Seat::B, Rect::new(590.0, 230.0, 1230.0, 670.0), true),
+        (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0), false),
+        (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0), false),
     ] {
         hand.clicks(Press::Continue, 1);
         assert_rect_within(
@@ -300,47 +300,55 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
             0.0,
             &format!("balloon for {seat:?}"),
         );
-        assert_table_portraits(&mut hand, 0.0, &format!("{seat:?} speaking"));
+        assert_eq!(
+            hand.balloon_points_left(),
+            points_left,
+            "balloon tail direction for {seat:?}"
+        );
+        assert_table_portraits(&mut hand, full_still, 0.0, &format!("{seat:?} speaking"));
         assert_eq!(hand.unreadable(), Vec::<String>::new(), "{seat:?}");
         hand.read_everything();
     }
 }
 
-/// Issue #148: the hall and the sheet between hands keep their own portrait sizes unchanged.
+/// Issue #148: the hall and the sheet between hands keep their own portrait places and sizes
+/// unchanged.
 #[test]
-fn the_hall_and_the_sheet_keep_their_portrait_sizes() {
+fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(tonight);
-    for (page, seat) in [
-        (Page::Of(Seat::B), Seat::B),
-        (Page::Of(Seat::C), Seat::C),
-        (Page::Of(Seat::D), Seat::D),
+    let expected_page = Rect::from_corners(
+        Vec2::new(784.0 - 78.0, 362.0 - 44.0),
+        Vec2::new(784.0 - 78.0 + 576.0, 362.0 - 44.0 + 691.0),
+    );
+    for (row_index, page, seat) in [
+        (1, Page::Of(Seat::B), Seat::B),
+        (2, Page::Of(Seat::C), Seat::C),
+        (3, Page::Of(Seat::D), Seat::D),
     ] {
         hall.presses(Press::Open(page));
         let areas = hall.portrait_areas(seat);
         assert_eq!(areas.len(), 2, "hall row and page for {seat:?}: {areas:?}");
-        assert_eq!(
-            areas[0].size(),
-            Vec2::new(234.0, 281.0),
-            "hall row {seat:?}"
+        let row_top = 314.0 + 200.0 * row_index as f32;
+        let expected_row = Rect::from_corners(
+            Vec2::new(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0),
+            Vec2::new(152.0 + 16.0 - 42.0 + 234.0, row_top + 16.0 - 28.0 + 281.0),
         );
-        assert_eq!(
-            areas[1].size(),
-            Vec2::new(576.0, 691.0),
-            "hall page {seat:?}"
-        );
+        assert_eq!(areas[0], expected_row, "hall row {seat:?}");
+        assert_eq!(areas[1], expected_page, "hall page {seat:?}");
     }
 
     let mut hand = known(slowly);
     hand.plays_up_to_the_sheet(calls);
-    for seat in [Seat::B, Seat::C, Seat::D] {
+    for (row_index, seat) in [(1, Seat::B), (2, Seat::C), (3, Seat::D)] {
         let areas = hand.portrait_areas(seat);
         assert_eq!(areas.len(), 1, "sheet row for {seat:?}: {areas:?}");
-        assert_eq!(
-            areas[0].size(),
-            Vec2::new(160.0, 192.0),
-            "sheet row {seat:?}"
+        let row_top = 1077.0 + 152.0 * row_index as f32;
+        let expected_row = Rect::from_corners(
+            Vec2::new(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0),
+            Vec2::new(64.0 + 14.0 - 22.0 + 160.0, row_top + 12.0 - 19.0 + 192.0),
         );
+        assert_eq!(areas[0], expected_row, "sheet row {seat:?}");
     }
 }

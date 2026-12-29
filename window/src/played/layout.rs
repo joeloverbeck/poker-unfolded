@@ -93,6 +93,12 @@ struct LaidBox {
     order: u32,
 }
 
+/// Whether a node is drawn at full `UiTransform` scale, rather than inside the sheet's miniature
+/// picture of the table.
+fn is_full_size(place: &UiGlobalTransform) -> bool {
+    place.to_scale_angle_translation().0.x >= 0.9
+}
+
 /// Where a node lies in physical pixels, taking any `UiTransform` scale into account.
 fn physical_area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     let (scale, angle, translation) = place.to_scale_angle_translation();
@@ -106,10 +112,11 @@ fn physical_area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
 /// The room that a box takes, which is more than its size where it is turned.
 fn area(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
     let scale = node.inverse_scale_factor();
-    let turned = Vec2::from_angle(place.to_scale_angle_translation().1).abs();
-    let size = node.size();
-    let size = Vec2::new(size.dot(turned), size.dot(turned.yx()));
-    Rect::from_center_size(place.translation * scale, size * scale)
+    let physical = physical_area(node, place);
+    Rect {
+        min: physical.min * scale,
+        max: physical.max * scale,
+    }
 }
 
 impl Played {
@@ -140,8 +147,7 @@ impl Played {
         };
         // It is small in the picture on the sheet.
         let left_out = |place: &UiGlobalTransform, order: &ComputedStackIndex| {
-            let small = place.to_scale_angle_translation().0.x < 0.9;
-            small || covered_up_to.is_some_and(|cover| order.0 < cover)
+            !is_full_size(place) || covered_up_to.is_some_and(|cover| order.0 < cover)
         };
         let mut lines = Vec::new();
         for (text, font, laid, parent, order) in texts.iter(world) {
@@ -475,42 +481,55 @@ impl Played {
         images.filter(|it| *it == face.as_ref()).count()
     }
 
+    /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest
+    /// first.
+    #[cfg(test)]
+    fn full_size_image_areas(&mut self, handles: &[Handle<Image>]) -> Vec<Rect> {
+        let world = self.app.world_mut();
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let mut areas: Vec<Rect> = images
+            .iter(world)
+            .filter(|(image, (_, place, seen))| {
+                handles.contains(&image.image) && seen.get() && is_full_size(place)
+            })
+            .map(|(_, (node, place, _))| physical_area(node, place))
+            .collect();
+        areas.sort_by(|one, other| one.width().total_cmp(&other.width()));
+        areas
+    }
+
     /// Where the room's wall lies in physical pixels, excluding any miniature picture of the table.
     #[cfg(test)]
     pub fn wall_area(&mut self) -> Rect {
-        let world = self.app.world_mut();
-        let wall = world.resource::<Art>().wall.clone();
-        let mut images = world.query::<(&ImageNode, Laid)>();
-        let mut found = images
-            .iter(world)
-            .filter_map(|(image, (node, place, seen))| {
-                let full_size = place.to_scale_angle_translation().0.x >= 0.9;
-                (image.image == wall && seen.get() && full_size).then(|| physical_area(node, place))
-            });
-        let area = found.next().expect("the wall is on show");
-        assert!(found.next().is_none(), "more than one full-size wall");
-        area
+        let wall = self.app.world().resource::<Art>().wall.clone();
+        let areas = self.full_size_image_areas(&[wall]);
+        assert_eq!(areas.len(), 1, "expected one full-size wall: {areas:?}");
+        areas[0]
     }
 
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
     #[cfg(test)]
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
-        let world = self.app.world_mut();
-        let art = world.resource::<Art>();
+        let art = self.app.world().resource::<Art>();
         let mut handles = art.unpacked(seat);
         handles.extend(art.stand_in(seat));
         handles.extend(art.stand_in_for_the_hall(seat));
-        let mut images = world.query::<(&ImageNode, Laid)>();
-        let mut areas: Vec<Rect> = images
+        self.full_size_image_areas(&handles)
+    }
+
+    /// Whether the speech balloon on show has its tail pointing left (`flip_x`).
+    #[cfg(test)]
+    pub fn balloon_points_left(&mut self) -> bool {
+        let world = self.app.world_mut();
+        let balloon = world.resource::<Art>().balloon.clone();
+        let mut images = world.query::<(&ImageNode, &InheritedVisibility)>();
+        let mut found = images
             .iter(world)
-            .filter_map(|(image, (node, place, seen))| {
-                let full_size = place.to_scale_angle_translation().0.x >= 0.9;
-                let matches = handles.contains(&image.image);
-                (matches && seen.get() && full_size).then(|| physical_area(node, place))
-            })
-            .collect();
-        areas.sort_by(|one, other| one.width().total_cmp(&other.width()));
-        areas
+            .filter(|(image, seen)| image.image == balloon && seen.get())
+            .map(|(image, _)| image.flip_x);
+        let points_left = found.next().expect("a speech balloon is on show");
+        assert!(found.next().is_none(), "more than one speech balloon");
+        points_left
     }
 
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.
