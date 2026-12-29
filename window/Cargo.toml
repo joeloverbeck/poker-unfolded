@@ -30,7 +30,7 @@ winit = { version = "=0.30.13", default-features = false }
 
 # What wakes the window from its sleep when a member's answer comes. The features take none of the
 # family's rendering.
-unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "0e8f2f5ef7f50e96767612e41eab8e53bf0ef69b", default-features = false, features = ["waker"] }
+unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671", default-features = false, features = ["waker"] }
 
 [features]
 # The window without a display, for the tests of a program that brings its own members to it.
