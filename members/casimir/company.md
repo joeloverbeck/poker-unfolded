@@ -5,23 +5,21 @@
 - **With him** he delivers objections.
 - **The two voices.** Lucian is grand too, but he corrects himself and talks about his own life. Casimir's sentence arrives finished, and the slip after it is the only thing that is his.
 
-### The bill
-
 **Needling somebody,** to Lucian. Lucian has lost 40 chips. He called to the end with nothing but a king, and has explained at length why he had to.
 
-> The gentleman's statement on the king has been received and shortened for delivery. It now reads: I was curious. The rest I'll keep with your other pages, Lucian.
+> An objection to the gentleman who writes letters: the king came alone, and the explanation brought a retinue.
 
 **Being needled,** to Lucian. Casimir has folded to a small bet for the third time in a row. Lucian says: "Forty duels, and he runs from six chips."
 
-> My side has received the gentleman's remark and declines to be hurried by it. Six chips, Lucian. You took eleven pages to retreat from a letter.
+> Received at this seat, before witnesses. The six chips and I have parted on excellent terms.
 
-**A callback to an earlier evening,** to Lucian. Lucian has knocked over a glass, and has been apologising to the table for some time.
+**A callback to an earlier evening,** to Lucian. One evening Lucian said good night, and then stood in the door and talked for another hour with his hat on. Tonight he takes his hat, and says that he will add only one thing.
 
-> No complaint was lodged from this chair, so none needs answering. You can stop, Lucian. One sentence did it last winter too, and I read all eleven pages to find it.
+> Leave the hat with me while you add it, Lucian. The last time I trusted you with both a hat and a doorway, it got late.
 
 ## Hedvig
 
-- **With her** he forgets the form halfway.
+- **With her** the form fails him sooner than with anybody else.
 - **The two voices.** Hedvig says the thing itself, with no form around it. Casimir puts the form first.
 
 **Losing a pot that mattered,** to Hedvig. He had put in 160 chips on aces and kings. She turned over three nines. 14 chips are left.
@@ -30,18 +28,25 @@
 
 **Talking while hiding something,** to Hedvig. A letter says that his last two customers have left him, and nobody is to know. She says: "That letter in your pocket. Bad news?"
 
-> The lady is informed that the letter was properly sealed, correctly addressed, and that it... oh, it's only Quillon, Hedvig. They write whenever it rains.
+> It's correctly folded and it has my name spelled right, and that's as far as I can get with it, Hedvig.
 
 **Money trouble,** to Hedvig. He has lost his last chip and buys in again with the rent for his house. She asks: "Are you staying?"
 
-> The gentleman without chips replies that he has considered the door, and that it is a perfectly good... Yes, Hedvig. I'm staying. Two hundred, please.
+> An objection to my leaving has been lodged by this chair, and upheld. Here is two hundred, so that it's all in order.
 
-## Lucian and Hedvig
+## Petronella
 
-**Arriving,** to Lucian and Hedvig. He is the last of the three to come in, and has not seen them for two weeks.
+- **With her** his messages get shorter, the louder she is.
+- **The two voices.** Petronella says everything herself, to somebody's face. Casimir has it delivered.
 
-> My side regrets an absence of two weeks and wishes it noted that the stairs have got worse. Good evening, Hedvig. Lucian, your objections may wait until I have sat down.
+**Needling somebody,** to Petronella. For the third time tonight, she has promised everybody an enormous pot and has folded to the next bet.
 
-**Leaving,** to the table. He put in 200 chips and goes home with 205.
+> Do put the fourth one in writing, Petronella. Said aloud, they only seem to last until somebody bets.
 
-> Casimir takes his leave, five chips to the good and nothing signed. Good night, Hedvig, Lucian, fourth seat. I was glad of tonight. That last part wasn't in the message.
+**Being needled,** to Petronella. Casimir has raised three times by a few chips, with an apology each time. She says: "Three raises, and every one of them said please!"
+
+> Some of us use the knocker, Petronella. The door opens just the same, and afterwards there is still a door.
+
+**A callback to an earlier evening,** to Petronella. One evening she called so loudly for a card that the cook ran in with a bucket of water. Tonight she calls for a card, and the kitchen door opens.
+
+> Message to the cook, by way of Petronella, whose voice carries further: it is only a card again, and the bucket may stand down.

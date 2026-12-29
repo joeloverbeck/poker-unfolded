@@ -40,10 +40,16 @@ macro_rules! past {
     };
 }
 
-static PASTS: [Past; 3] = [
+/// Those who share a seat never meet, and so they have none.
+static PASTS: [Past; 8] = [
     past!("Lucian", "Hedvig", "lucian-and-hedvig"),
     past!("Lucian", "Casimir", "lucian-and-casimir"),
+    past!("Lucian", "Caldra", "lucian-and-caldra"),
+    past!("Petronella", "Hedvig", "petronella-and-hedvig"),
+    past!("Petronella", "Casimir", "petronella-and-casimir"),
+    past!("Petronella", "Caldra", "petronella-and-caldra"),
     past!("Hedvig", "Casimir", "hedvig-and-casimir"),
+    past!("Hedvig", "Caldra", "hedvig-and-caldra"),
 ];
 
 /// The past of these two, whichever of them is named first.

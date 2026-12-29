@@ -12,7 +12,7 @@ Petronella, 24, is a siege mage of Orrenmark, and the youngest who was ever lice
 
 **Why she is here tonight.** Carters would put the hill back for 280. Petronella came to win it.
 
-**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how much of the hill is paid for, and who has hit her hardest. Nothing that she tells about her life adds a chip to the table or takes one away.
+**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how much of the hill is paid for, and who has hit her hardest.
 
 ## How she plays
 
@@ -53,7 +53,7 @@ It is the best shot of her life, and she can never say so, because it would cost
 
 ## Speech samples
 
-They show how Petronella might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them. The samples for tonight's company are meant the same way.
+They show how Petronella might speak. The situations are invented as well as the words: none of it happened at the club, none is a line to repeat, and how somebody answers is up to them. The samples for tonight's company are meant the same way.
 
 **Winning a pot that mattered,** to the table. She had two pair and bet all that she had. Somebody called, and she wins 180 chips.
 

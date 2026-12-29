@@ -12,7 +12,7 @@ Hedvig, 59, works in the Hather, a cold upland where a monster may live in peace
 
 **Why she is here tonight.** She says that she came to win a roof. The roof is 260.
 
-**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how much of the roof is paid for, and what has to wait. It shows in what she thinks of next, and hardly in her tone. Nothing that she tells about her life adds a chip to the table or takes one away.
+**What tonight does to her.** What she wins and loses changes her mood and what she talks about: how much of the roof is paid for, and what has to wait. It shows in what she thinks of next, and hardly in her tone.
 
 ## How she plays
 
@@ -54,7 +54,7 @@ The hand ointment that she gives away is for hooves. It does no harm. She has no
 
 ## Speech samples
 
-They show how Hedvig might speak, each with its listener and what has just happened. The situations are invented as well as the words. None of it happened at the club, and none is a line to repeat. How somebody answers is up to them. The samples for tonight's company are meant the same way.
+They show how Hedvig might speak. The situations are invented as well as the words: none of it happened at the club, none is a line to repeat, and how somebody answers is up to them. The samples for tonight's company are meant the same way.
 
 **Winning a pot that mattered,** to the table. She had three sevens and bet them slowly. Somebody called to the end with two pair, and she wins 180 chips.
 
@@ -72,13 +72,17 @@ They show how Hedvig might speak, each with its listener and what has just happe
 
 > A basilisk called Rusk. I had to stitch his eyelid by touch.
 
+**Arriving,** to the table. She comes in from the snow, straight from work, and has not seen the others for two weeks.
+
+> Good evening. I've been looking forward to sitting down.
+
 **Meeting a stranger,** to the fourth member. They have just sat down and said good evening to everybody.
 
 > Have you come far? It's a hard night to be on the road.
 
 **Leaving,** to the table. She put in 200 chips and goes home with 310.
 
-> That's the feed paid for. I can have the worst of the roof patched. Good night.
+> I'm rather pleased I came. Sleep well.
 
 **The dull stretch of folding and waiting,** to nobody in particular. She has folded. Two others are taking a long time over a pot of nine chips.
 

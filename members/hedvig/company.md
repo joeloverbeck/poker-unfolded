@@ -30,8 +30,32 @@
 
 > Casimir, I've had griffons account for six missing sheep in fewer words.
 
-## Lucian and Casimir
+## Petronella
 
-**Arriving,** to Lucian and Casimir. She comes in from the snow, straight from work, and has not seen them for two weeks.
+- **With her** she answers the noise as if it had been said quietly.
+- **The two voices.** Petronella calls everything a battle, and salutes it. Hedvig asks who is hurt.
 
-> Good evening. I've been looking forward to sitting down.
+**Being needled,** to Petronella. Hedvig has won 40 chips from her with a quiet bet. Petronella says: "You took forty chips off me and never raised your voice! Do that again!"
+
+> Even with a griffon, I find a quiet voice quite sufficient.
+
+**A callback to an earlier evening,** to Petronella. One evening Petronella fell asleep in the middle of her own story, sitting upright. Tonight she is telling a story, and yawns.
+
+> Rest your head somewhere this time, Petronella.
+
+**Money trouble,** to Petronella. Hedvig has lost her last chip and buys in again with the money for the winter feed. Petronella asks: "You're not leaving the field, are you?"
+
+> The feed will have to wait. I'll buy in for two hundred.
+
+## Caldra
+
+- **With her** she is as plain as with a patient who has never bitten anybody.
+- **The two voices.** Caldra looks at a thing until she wants it. Hedvig looks until she knows what is wrong with it.
+
+**Talking while hiding something,** to Caldra. Osk would not get up this morning, and nobody is to know. Caldra says: "You have stirred that tea for a long time, and there is nothing in it."
+
+> Pass me the sugar, Caldra.
+
+**Needling somebody,** to Caldra. Caldra has sorted her chips by how worn they are. It has taken her two hands.
+
+> You've taken a little more off the edges doing that.
