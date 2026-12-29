@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use poker_members::{AT_THE_FIRST_TABLE, Character, Matter, past};
+use poker_members::{AT_THE_FIRST_TABLE, Character, Matter, TO_COME, past};
+use running_evening::Introduction;
 
 /// The most that a session may be given to read about its character: as many words as the longest
 /// brief had before there were two parts.
@@ -31,6 +32,9 @@ const SITUATIONS: [&str; 14] = [
     "The shortest line that is still",
 ];
 
+/// The heading of the part that is only for whoever writes a member.
+const FOR_WHOEVER_WRITES: &str = "\n## For whoever writes ";
+
 /// Everybody at the first table, each with the two others.
 fn everybody() -> [(&'static Character, [&'static Character; 2]); 3] {
     let [lucian, hedvig, casimir] = &AT_THE_FIRST_TABLE;
@@ -39,6 +43,24 @@ fn everybody() -> [(&'static Character, [&'static Character; 2]); 3] {
         (hedvig, [lucian, casimir]),
         (casimir, [lucian, hedvig]),
     ]
+}
+
+/// Everybody who belongs to the club, whether they come yet or not.
+fn the_whole_club() -> impl Iterator<Item = &'static Character> {
+    AT_THE_FIRST_TABLE.iter().chain(&TO_COME)
+}
+
+/// The file with this member's own part, as it was written.
+fn file_of(member: &Character) -> String {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(member.name.to_lowercase());
+    fs::read_to_string(folder.join("brief.md")).expect("the brief")
+}
+
+/// What a member who is still to come can be told in every lineup: her own part, and the part about
+/// Hedvig, who is always there.
+fn told_in_every_lineup(member: &Character) -> String {
+    let [_, hedvig, _] = &AT_THE_FIRST_TABLE;
+    member.brief() + &member.company(&[hedvig], &[])
 }
 
 /// Every way in which the matters of the three pairs can fall.
@@ -74,10 +96,10 @@ fn paragraphs(words: &str) -> impl Iterator<Item = &str> {
 /// The fold of the file is gone, with the words in it for the member's company, and nothing else is.
 #[test]
 fn whoever_plays_a_member_gets_their_own_part_open() {
-    for member in &AT_THE_FIRST_TABLE {
+    for member in the_whole_club() {
         let (name, brief) = (member.name, member.brief());
-        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(name.to_lowercase());
-        let file = fs::read_to_string(file.join("brief.md")).expect("the brief");
+        let file = file_of(member);
+        let (file, _) = file.split_once(FOR_WHOEVER_WRITES).unwrap_or((&file, ""));
         let mut of_the_fold = false;
         for line in file.lines() {
             of_the_fold |= line.starts_with("<summary>");
@@ -105,9 +127,9 @@ fn whoever_plays_a_member_gets_their_own_part_open() {
 /// club's rules stand elsewhere, once.
 #[test]
 fn the_own_part_fits_whoever_else_comes() {
-    for (member, others) in everybody() {
+    for member in the_whole_club() {
         let (name, brief) = (member.name, member.brief());
-        for other in others {
+        for other in the_whole_club().filter(|it| it.name != name) {
             let named = brief.contains(other.name);
             assert!(!named, "{name}\u{2019}s own part names {}", other.name);
         }
@@ -120,6 +142,80 @@ fn the_own_part_fits_whoever_else_comes() {
                 !brief.contains(rule),
                 "{name}\u{2019}s own part has a rule of the club"
             );
+        }
+    }
+}
+
+/// Issue #150: "What sets each apart from the member who shares her seat stands in her brief for
+/// whoever writes it, and goes to no session."
+#[test]
+fn what_sets_two_of_one_seat_apart_goes_to_no_session() {
+    let seats = [("Petronella", "Lucian"), ("Caldra", "Casimir")];
+    for (member, (name, shares_with)) in TO_COME.iter().zip(seats) {
+        assert_eq!(member.name, name);
+        let file = file_of(member);
+        let (_, apart) = file.split_once(FOR_WHOEVER_WRITES).expect("the part");
+        assert!(apart.contains(shares_with), "{name}");
+        let told = told_in_every_lineup(member);
+        for line in apart.lines().skip(1).filter(|it| !it.is_empty()) {
+            assert!(!told.contains(line), "{name} is told it");
+        }
+        assert!(!told.contains("whoever writes"), "{name}");
+    }
+}
+
+/// Issue #150: "Samples for all 14 situations, each with its listener. They are said to the owner,
+/// to the table, to nobody in particular or to Hedvig, so that they hold in every lineup."
+#[test]
+fn the_two_to_come_have_every_situation_in_every_lineup() {
+    let listeners = [
+        "to the fourth member.",
+        "to the table.",
+        "to nobody in particular.",
+        "to Hedvig.",
+    ];
+    for member in &TO_COME {
+        let (name, told) = (member.name, told_in_every_lineup(member));
+        for situation in SITUATIONS {
+            let mut samples = told.split("\n**").filter(|it| it.starts_with(situation));
+            let sample = samples.next();
+            let sample = sample.unwrap_or_else(|| panic!("{name} lacks: {situation}"));
+            assert!(samples.next().is_none(), "{name} has two: {situation}");
+            let (_, said) = sample.split_once(",** ").expect("a listener");
+            let known = listeners.iter().any(|it| said.starts_with(it));
+            assert!(known, "{name}, to somebody else: {situation}");
+            assert_eq!(sample.matches("\n> ").count(), 1, "{name}: {situation}");
+        }
+        let words = told.split_whitespace().count();
+        assert!(words <= MOST_WORDS, "{name}: {words}");
+    }
+}
+
+/// Issue #150: "Only Petronella has exclamation marks."
+#[test]
+fn only_petronella_exclaims() {
+    let draws = every_draw();
+    for member in the_whole_club() {
+        let others: Vec<&Character> = AT_THE_FIRST_TABLE.iter().collect();
+        let mut told = member.brief();
+        for draw in &draws {
+            told += &member.company(&others, draw);
+        }
+        let mut lines = told.lines().filter(|it| it.starts_with("> "));
+        let exclaims = lines.any(|it| it.contains('!'));
+        assert_eq!(exclaims, member.name == "Petronella", "{}", member.name);
+    }
+}
+
+/// Issue #150: "An introduction for each, at most 600 characters, in letters that the window's
+/// typeface has, naming no other member."
+#[test]
+fn the_introductions_of_the_two_to_come_can_be_shared() {
+    for member in &TO_COME {
+        let (name, words) = (member.name, member.introduction.trim());
+        assert!(Introduction::new(name, words).is_ok(), "{name}");
+        for other in the_whole_club().filter(|it| it.name != name) {
+            assert!(!words.contains(other.name), "{name} names {}", other.name);
         }
     }
 }
@@ -171,14 +267,17 @@ fn each_is_told_of_the_two_others_from_their_own_side() {
 /// old that everybody has heard."
 #[test]
 fn what_the_club_knows_is_one_old_sentence() {
-    let draw = every_draw().remove(0);
-    for (member, others) in everybody() {
+    for member in the_whole_club() {
         let (name, known) = (member.name, member.known());
         assert!(known.contains(name) && known.ends_with('.'), "{name}");
         assert!(
             !known.contains(['\n', '!', '?']) && !known.contains(". "),
             "{name}"
         );
+    }
+    let draw = every_draw().remove(0);
+    for (member, others) in everybody() {
+        let name = member.name;
         let told = member.company(&others, &draw);
         assert!(told.contains("nobody tells one as news"), "{name}");
         let old = told.matches("Long known to the whole club.").count();

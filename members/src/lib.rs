@@ -78,11 +78,12 @@ pub struct Character {
     known: &'static str,
     brief: &'static str,
     company: &'static str,
-    pub portraits: Portraits,
+    /// `None` until all 17 are drawn.
+    pub portraits: Option<Portraits>,
 }
 
 macro_rules! character {
-    ($name:literal, $member:literal, $portraits:ident) => {
+    ($name:literal, $member:literal, $portraits:expr) => {
         Character {
             name: $name,
             introduction: include_str!(concat!("../", $member, "/introduction.txt")),
@@ -96,7 +97,13 @@ macro_rules! character {
 
 /// Clockwise from the owner's left, as they sit on the owner's first evening in live company.
 pub static AT_THE_FIRST_TABLE: [Character; 3] = [
-    character!("Lucian", "lucian", LUCIAN),
-    character!("Hedvig", "hedvig", HEDVIG),
-    character!("Casimir", "casimir", CASIMIR),
+    character!("Lucian", "lucian", Some(LUCIAN)),
+    character!("Hedvig", "hedvig", Some(HEDVIG)),
+    character!("Casimir", "casimir", Some(CASIMIR)),
+];
+
+/// They belong to the club, and come with a later evening.
+pub static TO_COME: [Character; 2] = [
+    character!("Petronella", "petronella", None),
+    character!("Caldra", "caldra", None),
 ];

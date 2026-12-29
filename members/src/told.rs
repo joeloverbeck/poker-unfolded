@@ -8,6 +8,9 @@
 use crate::Character;
 use crate::pasts::{Matter, past};
 
+/// The heading of the last part of a brief, which is for whoever writes the member and for no session.
+const FOR_WHOEVER_WRITES: &str = "\n## For whoever writes ";
+
 /// What comes before the part about each of the others.
 const ALL_OF_THEM: &str = "\
     You have known these members for years. Their troubles are old stories to you, as yours is to \
@@ -19,9 +22,11 @@ impl Character {
     ///
     /// The file folds what they keep to themselves shut, with a word to whoever will sit at the table
     /// with the member. The one who plays them is not meant by that, so here it is open and has a
-    /// plain heading.
+    /// plain heading. What only concerns whoever writes them is left out.
     pub fn brief(&self) -> String {
-        let folded = self.brief.split_once("<details>").and_then(|(before, it)| {
+        let written = self.brief.split_once(FOR_WHOEVER_WRITES);
+        let brief = written.map_or(self.brief, |(theirs, _)| theirs);
+        let folded = brief.split_once("<details>").and_then(|(before, it)| {
             let (_, part) = it.split_once("</summary>")?;
             let (part, after) = part.split_once("</details>")?;
             Some((before, part.trim(), after))
@@ -30,7 +35,7 @@ impl Character {
             Some((before, part, after)) => {
                 format!("{before}## What you keep to yourself\n\n{part}{after}")
             }
-            None => self.brief.to_owned(),
+            None => brief.to_owned(),
         }
     }
 
