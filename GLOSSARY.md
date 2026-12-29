@@ -7,12 +7,24 @@ Members play no-limit Texas Hold’em for fictional chips. Their results follow 
 ### The club
 
 **Member**:
-The person playing at the club, whether the human or a recurring character. The same person can return to a different **seat**.
+The person playing at the club, whether the human or a recurring character. A recurring character always takes the same **seat**, the one that their portraits are drawn for.
 _Avoid_: Account, client
 
 **Seat**:
 One of the four positions at the table, in clockwise order. A seat can stand empty after a **member** leaves.
 _Avoid_: Player, slot
+
+**Lineup**:
+The three characters who sit down with the owner for one **evening**, one at each other **seat**. The club draws it, never the same one twice in a row, and the owner can change it before sitting down. A seat that somebody leaves stays empty for the rest of the evening.
+_Avoid_: Trio, roster, party
+
+**Shared past**:
+What two recurring characters have been through together. It belongs to that pair, and each of them knows it from their own side. It comes to the table only when both sit there.
+_Avoid_: Backstory, lore
+
+**Open matter**:
+Something in a **shared past** that the two have not settled. A pair has several, and one of them is drawn for an **evening**.
+_Avoid_: Plot, running joke
 
 **Evening**:
 One visit to the club by the human **member**, from sitting down to leaving. **Buy-ins** and results are totalled per evening.

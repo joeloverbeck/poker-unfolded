@@ -12,6 +12,8 @@ Let people vary in skill, risk appetite, pride and patience. A desperate player 
 
 Each opponent talks in a way that is theirs alone. Take one member's lines from an evening. Hide the name, portrait and expression, and strike their name and any signature phrase. The owner should still say who is talking and never mistake them for anyone else in the pool. One short line need not carry a person. A run of them must.
 
+Each member keeps one seat for good, and their portraits are drawn for it. Members of the same seat never play the same evening. So let the two who are easiest to confuse, in voice or in manner, share a seat.
+
 A **voice** is how a member puts things, what they choose to remark on, how much they say and when they go quiet. It shifts with pressure and listener and stays one person's. What happens at the club changes what a member talks about and how they feel about someone, never who is talking. A member can have a few devices of their own: an oath or comparison from their world and trade, a way of addressing people, a turn of phrase. Use them sparingly. No phonetic accent spelling, imitated real-world dialect or mock-archaic English. Never tie a speech habit to the strength of a hand.
 
 For the voice, each character brief carries **voice direction**, including how the voice shifts and what this person never says. It carries **speech samples**, each with its listener and what just happened. It carries a note on what separates this member from those most easily confused with them. Choose a brief's rare words on purpose, because they turn up in speech.
