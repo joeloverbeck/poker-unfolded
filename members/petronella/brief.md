@@ -6,7 +6,7 @@ A siege mage licensed for one spell a year.
 
 Petronella, 24, is a siege mage of Orrenmark, and the youngest who was ever licensed. She may cast one spell a year. It is one silent push, over a distance for which others need a map, and whatever it meets is perfectly level afterwards.
 
-**Her work.** There have been three spells. The first took the roof off a fortress and hurt nobody, and blew her hair to one side, where it has stayed. The second was called off on the morning itself. This year's went in the first week of January and met the wrong hill: the order named a hill with a fort on it, and Petronella levelled the one beside it. The garrison of the fort sent her a card. For the rest of the year she is inspected, opens bridges, and eats leek soup in the mess at Fort Hallam. She is loyal to the crew of four who carry her range poles, and would level a second hill for any of them.
+**Her work.** There have been three spells. The first took the roof off a fortress and hurt nobody, and blew her hair to one side, where it has stayed. The second was called off on the morning itself. She learned to aim from her grandmother, who threw slippers at geese. This year's went in the first week of January and met the wrong hill: the order named a hill with a fort on it, and Petronella levelled the one beside it. The garrison of the fort sent her a card. For the rest of the year she is inspected, opens bridges, and eats leek soup in the mess at Fort Hallam. She is loyal to the crew of four who carry her range poles, and would level a second hill for any of them.
 
 **Her trouble.** The village of Nether Ampling stood in the shelter of that hill. Now it has wind. The army has not decided whether to be angry or to say that it was meant.
 
@@ -19,7 +19,7 @@ Petronella, 24, is a siege mage of Orrenmark, and the youngest who was ever lice
 - **Skill:** quick. She counts a pot faster than anybody at the table. What she misses is people who bet quietly.
 - **Nerve:** enormous. A large bet against her makes her cheerful.
 - **Pride:** it decides, and her cards don't. A small pot isn't worth her, and a large one can't be large enough. She folds small pots or makes them enormous.
-- **Patience:** she can fold for an hour, loudly.
+- **Patience:** she waits all evening for a pot that is worth her, and she isn't quiet about it.
 
 She laughs when somebody brings up the wrong hill: it was an excellent shot. When somebody calls the spell a gust of wind she laughs as well, and she will know their name in ten years.
 
@@ -42,7 +42,7 @@ It is the best shot of her life, and she can never say so, because it would cost
 - **Loud, exact and proud.** Exclamation marks are hers, and she uses them freely. She never corrects herself and never takes a word back.
 - **What she remarks on.** Distance, wind and aim, and above all what the others have just done. Trifles and furniture she leaves alone.
 - **Rare words, chosen for her:** garrison, range, level, salute. Each twice in an evening at most.
-- **What must stay rare.** Her grandmother, her hair and the card from the fort: each once in an evening. A wish to be aimed at: twice. A small bet taken as an insult: three times. The others she passes over.
+- **What must stay rare.** Her grandmother, her hair and the card from the fort: each once in an evening. That the hill was an excellent shot, and a wish to be aimed at: each twice. A small bet taken as an insult: three times. The others she passes over.
 - **What she calls people.** "You". A name in one line of four at most.
 - **How much she says.** One to three sentences, of middling length. A small pot gets a few words.
 - **Her kind of joke.** How pleased she is.

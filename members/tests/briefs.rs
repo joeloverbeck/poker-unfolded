@@ -50,10 +50,10 @@ fn the_whole_club() -> impl Iterator<Item = &'static Character> {
     AT_THE_FIRST_TABLE.iter().chain(&TO_COME)
 }
 
-/// The file with this member's own part, as it was written.
-fn file_of(member: &Character) -> String {
+/// One of this member's files, as it was written.
+fn file_of(member: &Character, name: &str) -> String {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(member.name.to_lowercase());
-    fs::read_to_string(folder.join("brief.md")).expect("the brief")
+    fs::read_to_string(folder.join(name)).expect("one of their files")
 }
 
 /// What a member who is still to come can be told in every lineup: her own part, and the part about
@@ -93,12 +93,13 @@ fn paragraphs(words: &str) -> impl Iterator<Item = &str> {
     paragraphs.filter(|it| !it.is_empty() && !it.starts_with('#'))
 }
 
-/// The fold of the file is gone, with the words in it for the member's company, and nothing else is.
+/// The fold of the file is gone, with the words in it for the member's company, and so is the part for
+/// whoever writes the member. Nothing else is.
 #[test]
 fn whoever_plays_a_member_gets_their_own_part_open() {
     for member in the_whole_club() {
         let (name, brief) = (member.name, member.brief());
-        let file = file_of(member);
+        let file = file_of(member, "brief.md");
         let (file, _) = file.split_once(FOR_WHOEVER_WRITES).unwrap_or((&file, ""));
         let mut of_the_fold = false;
         for line in file.lines() {
@@ -153,7 +154,7 @@ fn what_sets_two_of_one_seat_apart_goes_to_no_session() {
     let seats = [("Petronella", "Lucian"), ("Caldra", "Casimir")];
     for (member, (name, shares_with)) in TO_COME.iter().zip(seats) {
         assert_eq!(member.name, name);
-        let file = file_of(member);
+        let file = file_of(member, "brief.md");
         let (_, apart) = file.split_once(FOR_WHOEVER_WRITES).expect("the part");
         assert!(apart.contains(shares_with), "{name}");
         let told = told_in_every_lineup(member);
@@ -165,7 +166,8 @@ fn what_sets_two_of_one_seat_apart_goes_to_no_session() {
 }
 
 /// Issue #150: "Samples for all 14 situations, each with its listener. They are said to the owner,
-/// to the table, to nobody in particular or to Hedvig, so that they hold in every lineup."
+/// to the table, to nobody in particular or to Hedvig, so that they hold in every lineup." What they
+/// are told stays within the most that a session may be given.
 #[test]
 fn the_two_to_come_have_every_situation_in_every_lineup() {
     let listeners = [
@@ -381,8 +383,7 @@ fn each_pair_has_two_or_three_matters() {
                     assert!(is_theirs || !names_them, "{pair}: {}", matter.name);
                 }
             }
-            let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(member.name.to_lowercase());
-            let file = fs::read_to_string(file.join("company.md")).expect("the company");
+            let file = file_of(member, "company.md");
             let part = file
                 .split("\n## ")
                 .find(|it| it.starts_with(&format!("{}\n", other.name)));

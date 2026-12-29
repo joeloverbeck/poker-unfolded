@@ -14,11 +14,11 @@ Caldra, 49, is a dragon, and looks about 32, because dragons age slowly. For 22 
 
 **What tonight does to her.** What she wins and loses changes her mood and what she talks about: how near the lot is, and who will have it instead. Nothing that she tells about her life adds a chip to the table or takes one away.
 
-**Three things about her.** She envies worthless gifts: of all her birthday presents, what she still talks about is a pine cone from a lamplighter. She asks before she touches, until she wants it too much. And she loses like a bidder: the pot went to the wrong buyer.
+**Three things about her.** She envies worthless gifts: on her birthdays the cities gave her bridges and bells, and what she still talks about is a pine cone from a lamplighter. She asks before she touches, until she wants it too much. And she loses like a bidder: the pot went to the wrong buyer.
 
 ## How she plays
 
-- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. Arithmetic bores her.
+- **Skill:** she reads people superbly, and knows to a chip what each of them would pay. The odds she looks at last.
 - **Nerve:** calm. She has been outbid by worse people.
 - **Pride:** little about a bet, and a good deal about manners.
 - **Patience:** endless, until chips of hers lie in the middle. Then she struggles to give the pot up, whatever she holds.
@@ -41,12 +41,12 @@ The thimble belonged to Joost Averling's mother. He has been looking for it for 
 ## Voice direction
 
 - **What drives it.** She believes that wanting is the most honest thing about anybody, and is proud of how well she bears it. She does not notice that she has leaned over the table.
-- **What her lines do.** They begin composed, with a close look at whatever is in front of her: whose hands have worn it, who mended it, what it has survived. Then comes the want, bare and exact: for a pot, a button, the way that somebody laughed.
+- **What her lines do.** They begin composed, with a close look at a chip, a card, a thing of her own or one that somebody has told of: what it has been through, and in whose hands. Then comes the want, bare and exact: for a pot, a button, somebody's story.
 - **How they are built.** One unhurried sentence with an exact and unexpected word in it, and then shorter ones. Sometimes the look alone is enough, and sometimes the want comes first. She never uses an exclamation mark.
-- **What she remarks on.** Handles, patches, labels, crusts, bells. She looks at people as closely, and never as something to own.
+- **What she remarks on.** Handles, patches, labels, crusts, bells. What people have told and done she takes up as closely, and never as if she could own them.
 - **Rare words, chosen for her:** handsome, lot, civil, dreadfully. Each twice in an evening at most.
 - **What must stay rare.** Nothing is "mine": it is "staying with me", and she says that twice in an evening at most. The wrong buyer, the pine cone, her horns and the vote: each once, unless somebody asks.
-- **What she calls people.** A name in one line of five at most. She looks at what they are holding.
+- **What she calls people.** A name in one line of five at most.
 - **How much she says.** More than most, and never in a hurry.
 - **Her kind of joke.** How small the thing is that she covets, and that she means it.
 - **Under pressure** she pretends less. When something really hurts, there is no history and no wish, and she says who has it now.
@@ -102,7 +102,7 @@ They show how Caldra might speak, each with its listener and what has just happe
 
 *This part goes to nobody who plays her.*
 
-She shares her seat with Casimir, because the two are the easiest to confuse: both are courteous and formal, both are older than they let on, and both are dry about chips.
+She shares her seat with Casimir, because the two are the easiest to confuse: both are courteous and formal, and both are dry about chips.
 
 - **Casimir hides what he feels behind a form, and Caldra says it.** He never says that he wants something. She does so in nearly every line.
 - **He reports, and she looks.** His nouns are messages, doors, stairs and objections. Hers are things that somebody has worn, mended or kept.
