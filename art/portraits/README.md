@@ -47,6 +47,8 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 
 ## How a set is made
 
+Each chat below is [a request for `scripts/next-picture`](../README.md#ordering-pictures).
+
 1. The owner asks Gemini for the face at ease and chooses one picture.
 2. From that picture the owner asks for the other 16, four at a time, and chooses one of each.
 3. Each chosen picture is traced and refined in VectorCraft and checked in FigCraft at the sizes above.

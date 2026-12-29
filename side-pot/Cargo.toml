@@ -23,7 +23,7 @@ live-seats = { path = "../live-seats" }
 # The practice hand.
 staged-hand = { path = "../staged-hand" }
 # The family's shuffle, which also draws what stands open between two members tonight.
-unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "0e8f2f5ef7f50e96767612e41eab8e53bf0ef69b" }
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
 # Only for the way a program with a Bevy window ends.
 bevy = { version = "=0.20.1", default-features = false }
 # Its clock names the folder of an evening's sessions, as it names the record's.

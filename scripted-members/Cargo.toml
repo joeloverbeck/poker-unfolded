@@ -13,4 +13,4 @@ publish = false
 poker-unfolded = { path = ".." }
 running-evening = { path = "../running-evening" }
 # For how long each answer takes, and so that the same cards are not always played the same way.
-unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "0e8f2f5ef7f50e96767612e41eab8e53bf0ef69b" }
+unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
