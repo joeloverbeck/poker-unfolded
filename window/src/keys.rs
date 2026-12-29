@@ -104,9 +104,9 @@ pub fn add(app: &mut App) {
     app.init_resource::<ReplyOnItsWay>();
     // Space or Enter can come with the click before it, and counts for what was there before that
     // click. So both are looked at before the click moves the keyboard or brings up another
-    // sentence. Space is also looked at before Bevy hands the frame's keys to the field that has
+    // balloon. Space is also looked at before Bevy hands the frame's keys to the field that has
     // the keyboard. An Escape among them takes the keyboard from it, and a Space before that would
-    // be typed there and also read a sentence.
+    // be typed there and also read a balloon.
     let space = space.before(InputFocusSystems::Dispatch);
     app.add_systems(PreUpdate, space.before(crate::pressed));
     app.configure_sets(
@@ -255,7 +255,7 @@ fn send(
 }
 
 /// Reads the waiting line on a fresh press of Space. A press counts for the
-/// sentence that was on show when it came, as one on Next does. A slow frame can hold two presses,
+/// balloon that was on show when it came, as one on Next does. A slow frame can hold two presses,
 /// and the second then reads nothing.
 fn space(
     mut keys: MessageReader<Keyed>,

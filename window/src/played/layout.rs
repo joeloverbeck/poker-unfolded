@@ -78,6 +78,17 @@ pub struct LaidCard {
     pub leans: i32,
 }
 
+/// What Bevy laid out for the text inside the balloon's scrolling `"line"` column.
+#[cfg(test)]
+#[derive(Debug)]
+pub struct LaidLine {
+    pub size: f32,
+    pub lines: usize,
+    pub area: Rect,
+    pub column: Rect,
+    pub text: String,
+}
+
 /// Words on show, and what they lie in or on.
 struct Line {
     words: String,
@@ -616,6 +627,76 @@ impl Played {
         let points_left = found.next().expect("a speech balloon is on show");
         assert!(found.next().is_none(), "more than one speech balloon");
         points_left
+    }
+
+    /// How many balloon-count dots are drawn inside the speech balloon on show.
+    #[cfg(test)]
+    pub fn balloon_dots(&mut self) -> usize {
+        let balloon = self.area_of("balloon");
+        let dot = crate::talk::DOT_SIZE;
+        let world = self.app.world_mut();
+        let mut nodes = world.query::<(&Node, &BackgroundColor, Laid)>();
+        nodes
+            .iter(world)
+            .filter(|(node, fill, (computed, place, seen))| {
+                if !seen.get() || !is_full_size(place) || fill.0.alpha() <= 0.5 {
+                    return false;
+                }
+                let box_area = area(computed, place);
+                node.border_radius == BorderRadius::all(px(dot / 2.0))
+                    && (box_area.width() - dot).abs() < 1.0
+                    && (box_area.height() - dot).abs() < 1.0
+                    && balloon.contains(box_area.center())
+            })
+            .count()
+    }
+
+    /// The font size, rendered line count, text bounds, column bounds, and text laid out inside
+    /// the `"line"` scrolling column on show.
+    #[cfg(test)]
+    pub fn line_layout(&mut self) -> LaidLine {
+        let world = self.app.world_mut();
+        let mut columns = world.query::<(Entity, &Control, &Node, Laid)>();
+        let (column_entity, column) = columns
+            .iter(world)
+            .find(|(_, control, node, (_, place, seen))| {
+                control.0 == "line" && that_scrolls(node) && seen.get() && is_full_size(place)
+            })
+            .map(|(entity, _, _, (computed, place, _))| (entity, area(computed, place)))
+            .expect("the scrolling line column");
+        let mut texts = world.query::<(
+            &Text,
+            &TextFont,
+            &TextLayoutInfo,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &ChildOf,
+        )>();
+        let mut found = texts
+            .iter(world)
+            .filter(|(.., parent)| parent.0 == column_entity)
+            .map(|(text, font, info, node, place, _)| {
+                let size = match font.font_size {
+                    FontSize::Px(px) => px,
+                    other => panic!("no size in pixels: {other:?}"),
+                };
+                let lines = info
+                    .glyphs
+                    .iter()
+                    .map(|glyph| glyph.line_index)
+                    .max()
+                    .map_or(0, |last| last as usize + 1);
+                LaidLine {
+                    size,
+                    lines,
+                    area: text_area(node, info, place),
+                    column,
+                    text: text.0.clone(),
+                }
+            });
+        let laid = found.next().expect("text inside the line column");
+        assert!(found.next().is_none(), "more than one text in line column");
+        laid
     }
 
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.

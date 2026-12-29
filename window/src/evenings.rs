@@ -259,7 +259,10 @@ impl Played {
     }
 
     fn says(&mut self, words: &str) -> bool {
-        self.words().iter().any(|line| line.contains(words))
+        self.words().iter().any(|line| {
+            line.contains(words)
+                || (!words.contains('\n') && line.replace('\n', " ").contains(words))
+        })
     }
 
     /// How often this whole line stands on show.

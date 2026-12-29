@@ -7,10 +7,10 @@
 //! after keys for one more, which draws what came of them.
 //!
 //! Enter and Space are the exception, for the click can take the keyboard from a field and bring up
-//! another sentence. While a field has the keyboard, Enter goes with the click before it, and sends
-//! the reply that was typed. While none has, Space does, and reads the sentence that was on show.
+//! another balloon. While a field has the keyboard, Enter goes with the click before it, and sends
+//! the reply that was typed. While none has, Space does, and reads the balloon that was on show.
 //!
-//! What waits still counts for the sentence that was on show when it came.
+//! What waits still counts for the balloon that was on show when it came.
 
 use std::collections::VecDeque;
 
@@ -60,9 +60,9 @@ impl Arrival {
 /// What has come and waits for its frame, in the order it came.
 #[derive(Resource, Default)]
 pub struct Arrivals {
-    /// Each with the sentence that was on show when it came.
+    /// Each with the balloon that was on show when it came.
     waiting: VecDeque<(Arrival, Shown)>,
-    /// The sentence on show for what comes now.
+    /// The balloon on show for what comes now.
     on_show: Shown,
     /// Something was typed in the last frame, and what came of it is not drawn yet.
     typed: bool,
@@ -222,7 +222,7 @@ impl Arrivals {
         self.waiting.push_back((Arrival::Keyed(key), self.on_show));
     }
 
-    /// This frame's share, and the sentence that was on show when its presses came. A field has the
+    /// This frame's share, and the balloon that was on show when its presses came. A field has the
     /// keyboard as the frame begins if `typing`.
     fn share(&mut self, typing: bool) -> (Vec<Arrival>, Shown) {
         let mut given = Given {
@@ -250,7 +250,7 @@ struct Given {
     typing: bool,
     /// What was typed in the last frame is not drawn yet.
     undrawn: bool,
-    /// The sentence that was on show when the presses came.
+    /// The balloon that was on show when the presses came.
     on_show: Option<Shown>,
     /// A button of the mouse went down or up.
     click: bool,

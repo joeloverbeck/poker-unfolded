@@ -102,7 +102,8 @@ fn every_face_has_its_own_word() {
     }
 }
 
-/// `art/rounds/01-table`: a balloon shows "one sentence at a time with a count of the sentences".
+/// `art/rounds/01-table`, "Short sentences share a balloon": a line is divided into sentences first,
+/// before the window joins short ones into balloons.
 #[test]
 fn a_line_is_parted_into_its_sentences() {
     let lines: [&[&str]; 9] = [

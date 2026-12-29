@@ -116,16 +116,39 @@ fn the_picture_of_a_face_stands_with_its_line() {
     while !hand.on_show("balloon") {
         hand.until_due();
     }
-    // Through both sentences, and not a moment longer.
+    // "Quiet tonight. And cold." fits in one balloon, so Calla wears SLY until that balloon is
+    // read, and returns to AT_EASE at once.
     assert_eq!(hand.wears(Seat::C), [SLY]);
     hand.read();
     assert_eq!(
         (hand.on_show("balloon"), hand.wears(Seat::C)),
+        (false, vec![AT_EASE])
+    );
+
+    // Through a two-balloon line she keeps SLY across both balloons, and not a moment longer.
+    let two_balloons: Says = |question| {
+        let first = question.view.moment.position == 2;
+        (question.seat == Seat::C && first).then(|| Line {
+            to: To::Table,
+            words: "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                    A small boat, perhaps. Deal again."
+                .to_owned(),
+            expression: Expression::Sly,
+        })
+    };
+    let mut multi = calla_brings_pictures(slowly, two_balloons);
+    while !multi.on_show("balloon") {
+        multi.until_due();
+    }
+    assert_eq!(multi.wears(Seat::C), [SLY]);
+    multi.read();
+    assert_eq!(
+        (multi.on_show("balloon"), multi.wears(Seat::C)),
         (true, vec![SLY])
     );
-    hand.read();
+    multi.read();
     assert_eq!(
-        (hand.on_show("balloon"), hand.wears(Seat::C)),
+        (multi.on_show("balloon"), multi.wears(Seat::C)),
         (false, vec![AT_EASE])
     );
 

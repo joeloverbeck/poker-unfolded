@@ -322,7 +322,7 @@ const JUST_NOW: Duration = Duration::from_millis(400);
 ///
 /// A control counts as the same while it does the same, and not as the same entity: the table
 /// is drawn anew after every change, so a control can be replaced while the button is held down
-/// on it, as when Space reads a sentence. Bevy's own click knows controls by entity, and would
+/// on it, as when Space reads a balloon. Bevy's own click knows controls by entity, and would
 /// lose that one. A frame is given one click at most, and no move after it, so the pointer is where
 /// the button went down or up.
 fn pressed(
@@ -351,7 +351,7 @@ fn pressed(
                 pressing.down.remove(pointer);
             }
             PointerAction::Press(PointerButton::Primary) => {
-                // One made on an earlier sentence is no press on the Next that is there now, and
+                // One made on an earlier balloon is no press on the Next that is there now, and
                 // one made on another page none on what this page alone has at its foot.
                 let mut pressed = under(pointer);
                 pressed.retain(|it| match it {
