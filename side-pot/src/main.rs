@@ -159,7 +159,7 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -
         notice: Box::new(move |lineup| notice(who_comes(club, lineup))),
         folder: Some(folder),
         practice: Arc::new(StagedHand::start),
-        draws: Box::new(move || draws.lineup()),
+        draws: Box::new(move || draws.draws_lineup()),
         sits_down: Box::new(move |lineup| draw.sits_down(lineup)),
     }
 }

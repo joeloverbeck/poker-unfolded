@@ -23,14 +23,21 @@ fn the_first_end_to_end_check() {
     // "I open the club, and there is no note."
     assert_eq!(how_many_come(&club, the_three), 0);
     let mut owner = opens(Opening {
-        late: BTreeSet::from([Seat::D]),
+        late: BTreeSet::from([Seat::B, Seat::C, Seat::D]),
         ..an_evening(&club, chance_of(&club, drawn))
     });
     assert_eq!(owner.on_the_list(), drawn);
+    owner.says_each(&["Everybody is on the way"]);
     owner.window.fill("your name", "Robin");
 
     // "Two are here. I open the left seat's page and press the other face."
+    owner.comes(Seat::B);
+    owner.comes(Seat::C);
     owner.waits_until_it_says("Two are here, one is on the way");
+    // Each client starts by itself, and nothing is heard of Caldra's yet.
+    while owner.started().len() < 2 {
+        owner.rung.recv_timeout(NEVER).expect("both clients start");
+    }
     let started = owner.started();
     owner.window.click("first page");
     owner.says_each(&["Sits at your left tonight."]);
@@ -40,9 +47,14 @@ fn the_first_end_to_end_check() {
         "Two are here, one is on the way",
         "Petronella comes another evening",
     ]);
-    assert_eq!(owner.started(), started, "the clients stay as they are");
+    // Without the clients themselves, which would show the briefs.
+    assert!(owner.started() == started, "the clients stay as they are");
+    owner.window.click("your page");
+    assert_eq!(owner.on_the_list(), drawn);
+    owner.window.click("first page");
+    owner.window.click("first face");
     owner.comes(Seat::D);
-    owner.says_each(&["Everybody is here"]);
+    owner.waits_until_it_says("Everybody is here");
 
     // "I press 'Ask Lucian tonight' while Petronella is already here."
     let before = owner.started();
@@ -121,6 +133,7 @@ fn the_first_end_to_end_check() {
     owner.window.click("leave");
     owner.plays_until(|owner| owner.says("everyone\u{2019}s totals"));
     let [to_read, _] = owner.record();
+    assert!(to_read.contains("Seat B: Lucian. Played by Claude Opus 5.6, in Claude Code.\n"));
     assert!(!to_read.contains("Petronella"));
     drop(owner);
 
@@ -150,10 +163,9 @@ fn the_first_end_to_end_check() {
 }
 
 /// How often these come to this club, over a hundred numbers.
-fn how_many_come(club: &TempDir, names: Names) -> usize {
-    let folder = Folder::at(club.path());
-    let drawn = (1..=100).map(|chance| Draw::new(folder.clone(), CLUB, chance).lineup());
-    drawn.filter(|it| *it == places(names)).count()
+fn how_many_come(club: &TempDir, names: Names) -> u32 {
+    let which = LINEUPS.iter().position(|it| *it == names);
+    how_often(club, 100)[which.expect("one of the four")]
 }
 
 fn windows(started: &[Launch]) -> BTreeSet<&str> {

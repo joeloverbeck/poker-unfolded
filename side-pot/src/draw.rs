@@ -49,7 +49,7 @@ impl Draw {
     }
 
     /// Who comes tonight: any lineup but the one that the owner last sat down with.
-    pub fn lineup(&self) -> Lineup {
+    pub fn draws_lineup(&self) -> Lineup {
         let last = self.note().lineup;
         self.one_of(&lineups(self.club), |it| Some(*it) != last)
     }
@@ -66,12 +66,12 @@ impl Draw {
             });
             let drawn: Vec<Matter> = drawn.collect();
             // Whoever stays away tonight keeps what they had last.
-            let noted = pairs(&everybody(self.club)).into_iter();
-            let noted = noted.filter_map(|past| {
+            let everybodys = pairs(&everybody(self.club)).into_iter();
+            let lines = everybodys.filter_map(|past| {
                 let it = of(&drawn, past).or(of(&last, past))?;
                 Some(named(past) + it.name + "\n")
             });
-            let note = noted.collect::<String>() + &sat_down(self.club, lineup) + "\n";
+            let note = lines.collect::<String>() + &last_line(self.club, lineup) + "\n";
             // Without a note the evening goes on all the same.
             let _ = self.folder.keep_last_evening_note(&note);
             drawn
@@ -121,14 +121,14 @@ impl Draw {
             _ if !text.ends_with('\n') => None,
             [line] => {
                 let mut all = lineups(self.club).into_iter();
-                all.find(|it| sat_down(self.club, *it) == line)
+                all.find(|it| last_line(self.club, *it) == line)
             }
             // The notes that did not say who came had these three pairs. Any other has lost its end.
             [] => {
-                let at_first = pairs(&who_comes(self.club, AT_FIRST));
-                let at_first = at_first.iter().map(|past| past.between);
-                let noted = noted.iter().map(|(past, _)| past.between);
-                noted.eq(at_first).then_some(AT_FIRST)
+                let theirs = pairs(&who_comes(self.club, AT_FIRST)).into_iter();
+                let theirs = theirs.map(|past| past.between);
+                let there = noted.iter().map(|(past, _)| past.between);
+                there.eq(theirs).then_some(AT_FIRST)
             }
             _ => None,
         };
@@ -182,8 +182,8 @@ fn named(past: &Past) -> String {
     format!("{one} and {other}: ")
 }
 
-/// The last line of the note.
-fn sat_down(club: Club, lineup: Lineup) -> String {
+/// The last line of the note: with whom the owner sat down last.
+fn last_line(club: Club, lineup: Lineup) -> String {
     let [left, across, right] = who_comes(club, lineup).map(|it| it.name);
     format!("Last evening: {left}, {across} and {right}")
 }

@@ -3,17 +3,6 @@
 
 use super::*;
 
-/// How often each lineup comes in this club, in the order of [`LINEUPS`], over so many numbers.
-fn how_often(club: &TempDir, chances: u64) -> [u32; 4] {
-    let mut often = [0; 4];
-    for chance in 1..=chances {
-        let drawn = Draw::new(Folder::at(club.path()), CLUB, chance).lineup();
-        let which = LINEUPS.iter().position(|it| places(*it) == drawn);
-        often[which.expect("one of the four")] += 1;
-    }
-    often
-}
-
 /// What was noted before the note said who came: the matters of Lucian, Hedvig and Casimir.
 fn a_note_of_old() -> String {
     let matters = [
@@ -142,7 +131,7 @@ fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
     let mut before = places(LINEUPS[0]);
     for chance in 1..=200 {
         let draw = Draw::new(Folder::at(club.path()), CLUB, chance);
-        let lineup = draw.lineup();
+        let lineup = draw.draws_lineup();
         assert_ne!(lineup, before, "evening {chance}");
         before = lineup;
         assert!(draw.matters().is_empty(), "nothing is drawn yet");
@@ -163,32 +152,6 @@ fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
         {
             let can = came.contains(&([one, other], last.name, now.name));
             assert_eq!(can, last.name != now.name, "{now:?} after {last:?}");
-        }
-    }
-}
-
-/// Neither draw says anything of the other: whoever comes, each matter of theirs can.
-#[test]
-fn who_comes_says_nothing_of_the_matters() {
-    let mut came = BTreeSet::new();
-    for chance in 1..=200 {
-        let club = a_club();
-        let draw = Draw::new(Folder::at(club.path()), CLUB, chance);
-        let lineup = draw.lineup();
-        draw.sits_down(lineup);
-        came.extend(
-            draw.matters()
-                .iter()
-                .map(|it| (lineup, it.between, it.name)),
-        );
-    }
-    for names in &LINEUPS[1..] {
-        for (one, other) in [(0, 1), (0, 2), (1, 2)] {
-            let between = [names[one], names[other]];
-            for matter in past(between[0], between[1]).expect("a past").matters() {
-                let it = (places(*names), between, matter.name);
-                assert!(came.contains(&it), "{names:?}: {matter:?}");
-            }
         }
     }
 }

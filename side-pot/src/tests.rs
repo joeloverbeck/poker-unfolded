@@ -58,6 +58,17 @@ fn everybody() -> impl Iterator<Item = &'static Character> {
     CLUB.into_iter().flatten()
 }
 
+/// How often each lineup comes in this club, in the order of [`LINEUPS`], over so many numbers.
+fn how_often(club: &TempDir, chances: u64) -> [u32; 4] {
+    let mut often = [0; 4];
+    for chance in 1..=chances {
+        let drawn = Draw::new(Folder::at(club.path()), CLUB, chance).draws_lineup();
+        let which = LINEUPS.iter().position(|it| places(*it) == drawn);
+        often[which.expect("one of the four")] += 1;
+    }
+    often
+}
+
 fn member_called(name: &str) -> &'static Character {
     everybody().find(|it| it.name == name).expect("a member")
 }
@@ -205,7 +216,7 @@ fn an_evening(club: &Arc<TempDir>, chance: u64) -> Opening<'_> {
 fn chance_of(club: &TempDir, names: Names) -> u64 {
     let draws = |chance: &u64| {
         let draw = Draw::new(Folder::at(club.path()), CLUB, *chance);
-        draw.lineup() == places(names)
+        draw.draws_lineup() == places(names)
     };
     (1..200).find(draws).expect("it can come")
 }

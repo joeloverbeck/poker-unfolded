@@ -83,8 +83,8 @@ macro_rules! character {
 /// who share a seat never meet, and stand here in the order of their faces in the hall.
 pub type Club = [&'static [Character]; 3];
 
-/// Who sits where. Whoever joins the club has an entry here, a folder of their own and a past with
-/// each member they can meet. The hall, the draw and the seats need nothing else.
+/// Who sits where. The hall, the draw and the seats need nothing but an entry here to know of
+/// somebody who joins the club. What that member brings is listed in `README.md`.
 pub static CLUB: Club = [
     &[
         character!(
