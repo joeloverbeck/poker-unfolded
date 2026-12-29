@@ -54,12 +54,42 @@ G as drawn is the accepted direction for the table. Dependent work carries these
 - **The view.** You sit at a round table and look across it. Bram is at your left, Calla across and Dorn at your right. The side members are near, large and turned toward the table. The member across is farther and smaller. On 29 December 2026 the owner made the side members smaller in [round 4](../04-lineup/README.md#what-the-selection-settles).
 - **Each member's place.** A name plate with the stack, a mark for all-in or folded, private cards face down and the commitment in chips with its number, all on the felt in front of that member. The button lies beside the member who has it.
 - **The middle.** The board with its empty places, and the pot beside it with where it came from.
-- **A spoken line.** A balloon in the wall beside the speaker, named for the speaker, showing one sentence at a time with a count of the sentences and "Next".
+- **A spoken line.** A balloon in the wall beside the speaker, named for the speaker, showing one sentence at a time with a count of the sentences and "Next". On 29 December 2026 the owner let [short sentences share a balloon](#short-sentences-share-a-balloon), and the count is now of balloons.
 - **Your side.** Along the near edge from the left: your stack and "Your decision", your private cards, your hand by name with its best five and "Help", your commitment, the talk with a place to reply, and the choices with their costs and the reason a choice is closed.
 - **Help.** A sheet that opens over the table and closes. It has your hand, what could change, your choices in sentences with every number in gold, and the order of hands with a pattern and a definition for each, your hand marked. On 28 December 2026 the owner selected another sheet in [round 3](../03-help/README.md), which replaces this one.
 - **The look.** Nunito, navy plates, coral for acting, gold for what is yours or counts, four suit colours, chips seen from the side, a honey rail, teal felt and a plum room with night windows.
 
 It settles nothing in [what the studies do not show](#what-the-studies-do-not-show).
+
+## Short sentences share a balloon
+
+On 29 December 2026 the owner asked for this change to the balloon. With one sentence at a time, "So. I've lost." took two clicks, and the first showed a single word. The owner compared three limits on the same line and chose **B**.
+
+![The same line under each limit](balloon-limits.png)
+
+| | Clicks for the line on the sheet | What it gains and costs |
+|---|---|---|
+| Before: one sentence at a time | 5 | A click can show two or three words. |
+| A. Three lines of the large type (declined) | 3 | Keeps the large type for most balloons, and saves the least. |
+| **B. Three lines of the small type (selected)** | 2 | Saves more and leaves air in the balloon. More balloons use the small type. |
+| C. As much as the balloon holds, four lines of the small type (declined) | 1 | Saves the most. Most balloons are full and in the small type, and a short opening runs into the long sentence after it. |
+
+The line on the sheet was invented for it.
+
+What the choice settles:
+
+- **Joining.** A balloon begins with the next sentence of the line and takes in those after it, in their order, for as long as all of it fits in three lines of the small type.
+- **A long sentence** is never cut in two. One that is too long to join stands alone and scrolls if the balloon can't hold it.
+- **The size of the type.** Large where the words fit in three lines of it, and small otherwise. Each balloon is judged by itself, so the size can change within a line.
+- **No exceptions.** A short last sentence joins like any other.
+- **The count.** The dots and "2 of 3 · waiting" count balloons. Under a line that fits in one balloon stands only "waiting", which the sheet does not show.
+
+Two examples from the owner:
+
+- "So. I've lost." is one balloon, "I would have wished something better for such an evening, but it seems luck isn't with me." is the next and "Tomorrow then." is the last.
+- "Ha ha! I knew I had it. You were bluffing!" is one balloon.
+
+Everything else about the balloon stays as drawn, and so does the whole line on the sheet between hands. The owner also decided that the comparison stays in the repository with the declined A and C on it. Nothing may be built from those two.
 
 ## The third look: G, H and I
 
@@ -250,6 +280,7 @@ The editors were vectorcraft-cli 0.25.3 and figcraft-cli 0.20.0, driven through 
 | [table.figcraft](table.figcraft) | FigCraft | The nine boards as frames "A · Lamplight", "B · Across the table", "C · The house page", "D · Close company", "E · Lamplight, seated", "F · Round the table", "G · Round the table, cleared", "H · The near arc" and "I · Chips on the felt" |
 | `a-lamplight.png` to `i-chips-on-the-felt.png` | FigCraft | Each frame exported at scale 1, 3072 × 1728 |
 | `d-close-company-help.png`, `g-round-cleared-help.png`, `h-near-arc-help.png` | FigCraft | Frames D, G and H with their layers "help veil" and "help sheet" shown. The file is saved with them hidden. |
+| [balloon-limits.figcraft](balloon-limits.figcraft) | FigCraft 0.21.0 | The comparison of 29 December 2026, exported as `balloon-limits.png` at 4060 × 2060. Its balloons are copies of the one on the table selected in [round 4](../04-lineup/README.md) |
 | [elements/portraits.vectorcraft](elements/portraits.vectorcraft) | VectorCraft | The three stand-in portraits, exported as `elements/portrait-*.png` at 1200 × 1440 |
 | [elements/portraits-turned.vectorcraft](elements/portraits-turned.vectorcraft) | VectorCraft | Bram and Dorn turned toward the table, exported as `elements/portrait-bram-turned.png` and `elements/portrait-dorn-turned.png` at 1200 × 1440. G, H and I use them. |
 | [elements/hands.vectorcraft](elements/hands.vectorcraft) | VectorCraft | The nine patterns of the order of hands, exported as `elements/hand-*.png`. D to H use them. |
