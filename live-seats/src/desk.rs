@@ -42,6 +42,8 @@ pub enum Request {
     Answer { identity: String, arguments: Value },
     /// The client of the session with this key runs for as long as this call is open.
     Runs { key: String },
+    /// Whether this session still has its place, asked before its client is started.
+    Wanted { key: String },
 }
 
 /// What the table answers.
@@ -51,6 +53,8 @@ pub enum Told {
     Joined {
         identity: String,
     },
+    /// The session still has its place, so its client may start.
+    Wanted,
     /// These words are for the session.
     Told {
         words: String,
@@ -371,6 +375,13 @@ impl Desk {
                 Some((_, place)) => place.runs = Some(reply),
                 None => reply.send(replaced().line()),
             },
+            Request::Wanted { key } => {
+                let told = match self.with_key(&key) {
+                    Some(_) => Told::Wanted,
+                    None => replaced(),
+                };
+                reply.send(told.line());
+            }
             Request::Wait { identity } => {
                 if let Some(session) = self.hold(&identity, reply) {
                     self.waits_now(session);
