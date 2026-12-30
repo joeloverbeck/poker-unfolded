@@ -17,7 +17,7 @@ pub use deal::{cards, table};
 use responses::prepared;
 
 /// The seat that the test plays.
-pub const YOU: Seat = Seat::A;
+const YOU: Seat = Seat::A;
 
 /// The staged hand once, from the opening stacks.
 pub struct StagedHand {
@@ -94,19 +94,6 @@ impl StagedHand {
     pub fn preview(&self, decision: Moment, action: Action) -> Result<Preview, Refusal> {
         self.up_to_date()?;
         self.evening.preview(yours(decision, action))
-    }
-
-    /// What A knew at `moment`, if it is the moment on show or an earlier one of this hand.
-    /// Nothing later is told, even where the game has already reached it.
-    pub fn view_then(&self, moment: Moment) -> Option<View> {
-        self.shown_by_now(moment)
-            .then(|| self.evening.view_at(YOU, moment))
-            .flatten()
-    }
-
-    fn shown_by_now(&self, moment: Moment) -> bool {
-        let shown = self.view.moment;
-        moment.hand == shown.hand && moment.position <= shown.position
     }
 
     /// A's action for the decision they were shown. The game accepts it once, for the

@@ -225,8 +225,8 @@ fn a_preview_costs_what_the_raise_costs_and_moves_no_chip() {
     assert_eq!(hand.submit(decision, raise), Ok(cost(1, 49, 50, 150)));
 }
 
-/// The names belong to the seats that the chosen table gives them: Bram on the owner's left,
-/// Calla across and Dorn on the right, clockwise.
+/// The names belong to the seats that the chosen table gives them: Bram at A's left, Calla
+/// across and Dorn at the right, clockwise.
 #[test]
 fn bram_calla_and_dorn_sit_clockwise_from_you() {
     let hand = StagedHand::start();

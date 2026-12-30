@@ -1,7 +1,8 @@
 # The staged hand of docs/rules/first-hand.md as test data: its cards and stacks, and the prepared
-# responses of Bram, Calla and Dorn that lead to its worked numbers. No program uses it. The tests of
-# the window and of the sentences in words/ do. It uses the game as any client does, and nothing in
-# the game or in running-evening/ depends on it.
+# responses of Bram, Calla and Dorn that lead to its worked numbers. No program uses it. Its own tests
+# check the rules against the hand and need those responses. The tests of window/ and words/ use only
+# the cards, the table and a hand that has just started. It uses the game as any client does, and
+# nothing in the game or in running-evening/ depends on it.
 [package]
 name = "staged-hand"
 version = "0.1.0"
