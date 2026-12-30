@@ -7,11 +7,12 @@ use poker_words::{self as say, Side};
 use crate::art::{
     self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PLATE, WHITE,
 };
+use crate::cards::{self, edge};
 use crate::climb::Climb;
 use crate::named::{Control, Covers};
 use crate::paint::{
-    self, Parent, STILL, Type, at, centred, covering, edge, fitted_words, paragraph, picture,
-    placed, set, shadow, shape, words,
+    Parent, STILL, Type, at, centred, covering, fitted_words, paragraph, placed, set, shadow,
+    shape, words,
 };
 use crate::panels::Beside;
 use crate::plates;
@@ -87,16 +88,16 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table) {
         (None, None) => (Vec::new(), 0),
     };
     // They stand over the middle of the order of hands, however many they are.
-    let (width, apart) = (paint::IN_HELP.width, 149.0);
+    let (width, apart) = (cards::IN_HELP.width, 149.0);
     let all = apart * cards.len() as f32 - (apart - width);
     for (index, card) in cards.into_iter().enumerate() {
         let x = 0.5 * (STILL.x - all) + apart * index as f32;
         let edge = if index < making {
             edge(7.0, GOLD)
         } else {
-            edge(3.0, GREY_LILAC)
+            cards::PLAIN
         };
-        paint::card(parent, art, x, 260.0, &paint::IN_HELP, card, edge);
+        cards::card(parent, art, x, 260.0, &cards::IN_HELP, card, edge);
         let source = say::source(help, card);
         let ink = if source == "yours" { GOLD } else { MINT };
         parent
@@ -219,10 +220,10 @@ fn shown(column: &mut Parent, art: &Art, table: &Table) {
                 let edge = if index < making {
                     edge(6.0, GOLD)
                 } else {
-                    edge(3.0, GREY_LILAC)
+                    cards::PLAIN
                 };
                 let x = 190.0 + 86.0 * index as f32;
-                paint::card(row, art, x, 8.0, &paint::SMALL, card, edge);
+                cards::card(row, art, x, 8.0, &cards::SMALL, card, edge);
             }
         });
     }
@@ -255,8 +256,7 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
         } else {
             parent.spawn(shape(plate, rows::ROUND, PLATE, 0.0, PLATE));
         }
-        let pattern = at(1192.0, y + 23.0, 196.0, 53.0);
-        picture(parent, pattern, art.pattern(category));
+        cards::pattern(parent, art, category, 1192.0, y + 23.0);
         let (name, definition) = say::category(category);
         words(parent, 1406.0, y + 6.0, set(36.0, 900, WHITE), name);
         let defined = set(22.0, 600, LILAC);

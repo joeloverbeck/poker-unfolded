@@ -248,3 +248,55 @@ fn the_longest_names_and_the_largest_amounts_fit() {
         hand.is_clear("who won 28886 chips");
     }
 }
+
+/// Round 5 gives the bards, knights, rangers and mages different heights so they
+/// can stand beside the corner mark. Even with the gold edge the feet line up.
+#[test]
+fn the_twelve_adventurers_stand_on_their_cards() {
+    use bevy::prelude::Color;
+    for (suit, ink, heights) in [
+        ("♥", [0xde, 0x44, 0x25], [0.872, 0.899, 0.917]),
+        ("♠", [0x17, 0x19, 0x24], [0.908, 0.890, 0.890]),
+        ("♣", [0x1a, 0x6e, 0x3d], [0.792, 0.836, 0.854]),
+        ("♦", [0x24, 0x70, 0xc4], [0.908, 0.854, 0.818]),
+    ] {
+        let own = format!("K{suit} Q{suit}");
+        let board = format!("J{suit} 9♣ T♣ 5♦ 7♥");
+        let mut hand = dealt(cards([&own, "2♠ 3♠", "2♥ 3♥", "2♦ 3♦"], &board), slowly);
+        while hand.table().view().board.is_empty() {
+            hand.goes_on(calls);
+        }
+        let [red, green, blue] = ink;
+        let ranks = [("K", "yours 1"), ("Q", "yours 2"), ("J", "board 1")];
+        for ((rank, place), height) in ranks.into_iter().zip(heights) {
+            assert_eq!(hand.colours_of(rank).0, Color::srgb_u8(red, green, blue));
+            let card = hand.card(place);
+            let pictures = hand.pictures_on(card);
+            // From smallest to largest, the suit, the adventurer and the map.
+            let [suit_mark, figure, paper] = pictures[..] else {
+                panic!("{rank}{suit} shows {pictures:?}");
+            };
+            assert_eq!(paper, card);
+            assert!(suit_mark.width() < 0.25 * card.width());
+            assert!((figure.height() - height * card.height()).abs() <= 1.0);
+            assert!((card.max.x - figure.max.x - 0.031 * card.width()).abs() <= 1.0);
+            assert!((card.max.y - figure.max.y - 0.035 * card.height()).abs() <= 1.0);
+        }
+    }
+}
+
+/// Measured on selected-table.jpg. The backs taper away from us, one pair
+/// beside each seat. Only the two face-up cards at that seat stand upright.
+#[test]
+fn the_six_covered_cards_lie_on_the_felt() {
+    let mut hand = known(slowly);
+    hand.watch();
+    let button = hand.dealer_button();
+    for (x, y) in [(385.0, 1249.0), (1295.0, 1184.0), (2425.0, 1195.0)] {
+        for left in [x, x + 140.0] {
+            let place = Rect::new(left, y, left + 130.0, y + 85.0);
+            assert_eq!(hand.pictures_on(place), [place]);
+            assert!(distance(place, button) > 0.0);
+        }
+    }
+}

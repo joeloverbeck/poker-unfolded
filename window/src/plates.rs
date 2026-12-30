@@ -1,20 +1,21 @@
 //! The comic panels on the two sides of Help: a kind of hand on each that a rival or the owner could hold,
 //! now or after a card to come, with the cards that make it, its name and the reason. The look is that of
-//! alternative T of `art/rounds/03-help`. What stands on a panel comes from `words/`, but for whose hand
-//! it is in the corner, "any" on a card that counts for its suit, and "+" and "or" between cards. The
-//! sizes of all that are made here. `panels` works out where each panel stands and points, and
+//! alternative T of `art/rounds/03-help`, with the cards of round 5. What stands on a panel comes
+//! from `words/`, but for whose hand it is in the corner, "any" on a card that counts for its suit,
+//! and "+" and "or" between cards. `cards` draws each card at the scale that fits the panel.
+//! `panels` works out where each panel stands and points, and
 //! `outlined` draws it.
 
 use std::iter::zip;
 
 use bevy::prelude::*;
 use poker_unfolded::{OrderOfHands, Suit, Unseen};
-use poker_words::{self as say, Example, ForARival, PAIRS_AS_CARDS, Plate, Row, ToCome};
+use poker_words::{Example, ForARival, PAIRS_AS_CARDS, Plate, Row, ToCome};
 
 use crate::art::{
-    self, Art, CORAL, GOLD, GREY_LILAC, NAVY, PLATE, RIVALS, RIVALS_EDGE, TO_COME, TO_COME_EDGE,
-    WHITE, YOURS, YOURS_EDGE,
+    Art, CORAL, GOLD, GREY_LILAC, NAVY, PLATE, RIVALS, RIVALS_EDGE, WHITE, YOURS, YOURS_EDGE,
 };
+use crate::cards::{Form, PlacedCard};
 use crate::named::Control;
 use crate::outlined::{self, Paint, Rays};
 use crate::paint::{Parent, Type, at, centred, covering, placed, set, shape};
@@ -399,56 +400,11 @@ fn plain(parent: &mut Parent, beside: Beside, said: &str) {
         });
 }
 
-/// What the tests call a panel of each kind, the torn piece, a plain plate, and each form of a card.
+/// What the tests call a panel of each kind, the torn piece and a plain plate.
 pub const RIVALS_HAND: &str = "a rival's hand";
 pub const YOUR_HAND: &str = "a hand of yours";
 pub const PLAIN_PLATE: &str = "plain plate";
 pub const BUT: &str = "but on a plate";
-pub const CARD: &str = "card on a plate";
-pub const NEXT_CARD: &str = "card to come on a plate";
-pub const TILE: &str = "tile on a plate";
-pub const LARGE_TILE: &str = "large tile on a plate";
-pub const PAIR_TILE: &str = "tile of a pair on a plate";
-pub const STRUCK: &str = "a suit that does not count";
-
-// ---- Cards that nobody has seen ----
-
-/// How a card that nobody has seen is drawn.
-#[derive(Clone, Copy)]
-enum Form {
-    /// Like the other cards on the table.
-    Card,
-    /// The same for one that is still to come.
-    ToCome,
-    /// A tile that stands beside a card or among other rows.
-    Tile,
-    /// A tile of a row that has the panel to itself.
-    LargeTile,
-    /// A tile of a pair of tiles.
-    PairTile,
-}
-
-impl Form {
-    const fn size(self) -> Vec2 {
-        match self {
-            Form::Card | Form::ToCome => Vec2::new(98.0, 140.0),
-            Form::Tile => Vec2::splat(65.0),
-            Form::LargeTile => Vec2::splat(78.0),
-            Form::PairTile => Vec2::splat(70.0),
-        }
-    }
-
-    const fn name(self) -> &'static str {
-        match self {
-            Form::Card => CARD,
-            Form::ToCome => NEXT_CARD,
-            Form::Tile => TILE,
-            Form::LargeTile => LARGE_TILE,
-            Form::PairTile => PAIR_TILE,
-        }
-    }
-}
-
 /// Between a card and what stands beside it, upright and where the card leans, and between two tiles.
 const CARDS_APART: f32 = 12.0;
 const LEANING_APART: f32 = 18.0;
@@ -471,28 +427,6 @@ const CAPTION: Type = set(28.0, 700, WHITE);
 const CAPTION_WIDTH: f32 = 140.0;
 const PLUS: Type = set(60.0, 900, WHITE);
 const OR: Type = set(36.0, 700, WHITE);
-
-/// A card or a tile in its place, at its full size.
-struct PlacedCard {
-    shows: Unseen,
-    /// The suits that do not count, of a card of any suit.
-    struck: Vec<Suit>,
-    form: Form,
-    at: Vec2,
-    /// How much of its right and of its foot lies under another.
-    covered: Vec2,
-    /// Whether it has room around it to lean.
-    is_free: bool,
-}
-
-impl PlacedCard {
-    fn leaning(self) -> PlacedCard {
-        PlacedCard {
-            is_free: true,
-            ..self
-        }
-    }
-}
 
 /// The cards of one panel: those to come, and beside them the holdings, row under row. Everything in it
 /// is placed at its full size, counted from the middle of its top, and gets smaller by one scale when
@@ -840,110 +774,4 @@ fn pairs(pairs: &[[Unseen; 2]], form: Form, in_a_line: usize) -> Vec<PlacedCard>
         ]
     });
     cards.collect()
-}
-
-impl PlacedCard {
-    /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
-    /// what no other card covers.
-    fn draw(&self, picture: &mut Parent, art: &Art, place: Node, scale: f32, leans: f32) {
-        let wide = scale * self.form.size().x;
-        let covered = scale * self.covered;
-        let place = Node {
-            flex_direction: FlexDirection::Column,
-            padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
-            ..centred(place)
-        };
-        let is_card = matches!(self.form, Form::Card | Form::ToCome);
-        let (paper, edge) = match self.form {
-            Form::ToCome => (TO_COME, TO_COME_EDGE),
-            _ => (WHITE, CORAL),
-        };
-        let face = shape(place, 0.16 * wide, paper, 0.055 * wide, edge);
-        picture
-            .spawn((
-                face,
-                UiTransform::from_rotation(Rot2::degrees(leans)),
-                Control(self.form.name()),
-            ))
-            .with_children(|face| match (self.shows, is_card) {
-                (Unseen::Rank(rank), true) => {
-                    mark(face, 0.54 * wide, NAVY, say::rank_mark(rank));
-                    four_suits(face, art, 0.31 * wide, &self.struck);
-                }
-                (Unseen::Rank(rank), false) => {
-                    mark(face, 0.64 * wide, NAVY, say::rank_mark(rank));
-                }
-                (Unseen::Card(card), _) => {
-                    let (rank, below) = if is_card { (0.54, 0.52) } else { (0.46, 0.36) };
-                    let ink = art::suit_colour(card.suit);
-                    mark(face, rank * wide, ink, say::rank_mark(card.rank));
-                    pip(face, art, below * wide, card.suit);
-                }
-                (Unseen::Suit(suit), _) => {
-                    let (any, below) = if is_card { (0.36, 0.62) } else { (0.34, 0.44) };
-                    mark(face, any * wide, NAVY, "any");
-                    pip(face, art, below * wide, suit);
-                }
-            });
-    }
-}
-
-fn mark(face: &mut Parent, size: f32, ink: Color, mark: &str) {
-    placed(face, set(size, 900, ink).line(size), mark);
-}
-
-fn pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
-    let picture = ImageNode::new(art.pip(suit));
-    face.spawn((picture, square(size), Pickable::IGNORE));
-}
-
-/// A suit that does not count: pale, with a stroke across it.
-fn struck_pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
-    let pale = ImageNode {
-        color: WHITE.with_alpha(0.3),
-        ..ImageNode::new(art.pip(suit))
-    };
-    let (long, wide) = (1.15 * size, 0.13 * size);
-    let stroke = at(0.5 * (size - long), 0.5 * (size - wide), long, wide);
-    face.spawn((pale, square(size), Pickable::IGNORE))
-        .with_children(|pip| {
-            pip.spawn((
-                stroke,
-                UiTransform::from_rotation(Rot2::degrees(-45.0)),
-                BackgroundColor(NAVY),
-                Pickable::IGNORE,
-                Control(STRUCK),
-            ));
-        });
-}
-
-fn square(size: f32) -> Node {
-    Node {
-        width: px(size),
-        height: px(size),
-        flex_shrink: 0.0,
-        ..default()
-    }
-}
-
-/// Four small suits: a card of its rank in any of them but those that are struck.
-fn four_suits(face: &mut Parent, art: &Art, size: f32, struck: &[Suit]) {
-    let place = Node {
-        width: px(2.12 * size),
-        height: px(2.06 * size),
-        flex_wrap: FlexWrap::Wrap,
-        justify_content: JustifyContent::SpaceBetween,
-        align_content: AlignContent::SpaceBetween,
-        flex_shrink: 0.0,
-        ..default()
-    };
-    face.spawn((place, Pickable::IGNORE))
-        .with_children(|suits| {
-            for suit in [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades] {
-                match struck.contains(&suit) {
-                    true => struck_pip(suits, art, size, suit),
-                    false => pip(suits, art, size, suit),
-                }
-            }
-        });
 }

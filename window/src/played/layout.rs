@@ -9,16 +9,15 @@ use bevy::prelude::*;
 use bevy::text::{EditableText, TextLayoutInfo};
 use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
-use poker_unfolded::{Seat, Suit};
+use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD, WHITE};
+use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
 use crate::named::{Control, Covers};
 use crate::outlined::Outline;
-use crate::paint::{self, STILL};
-use crate::plates::{
-    BUT, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE, YOUR_HAND,
-};
+use crate::paint::STILL;
+use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -169,7 +168,6 @@ impl Played {
     /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<LaidBox>) {
         let world = self.app.world_mut();
-        let back = world.resource::<Art>().card_back.clone();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
         let mut texts = world.query::<(
             &Text,
@@ -224,9 +222,10 @@ impl Played {
                 }),
             });
         }
-        let backs = images.iter(world);
-        let backs =
-            backs.filter(|(image, laid, order)| image.image == back && !left_out(laid.1, order));
+        let art = world.resource::<Art>();
+        let backs = images.iter(world).filter(|(image, laid, order)| {
+            art.is_card_back(&image.image) && !left_out(laid.1, order)
+        });
         let backs = backs.map(|(_, laid, order)| LaidBox {
             area: area(laid),
             order: order.0,
@@ -571,9 +570,9 @@ impl Played {
     pub fn card(&self, name: &str) -> Rect {
         let (_, x, y) = CARDS.into_iter().find(|it| it.0 == name).expect("a card");
         let face = match name.split_once(' ').expect("a number").0 {
-            "board" => paint::ON_THE_BOARD,
-            "yours" => paint::YOURS,
-            _ => paint::SHOWN,
+            "board" => cards::ON_THE_BOARD,
+            "yours" => cards::YOURS,
+            _ => cards::SHOWN,
         };
         Rect::new(x, y, x + face.width, y + face.height)
     }
@@ -647,18 +646,15 @@ impl Played {
     pub fn pictures_in(&mut self, place: Rect) -> usize {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
-        let room = [
-            &art.room,
-            &art.hall,
-            &art.table,
-            &art.button,
-            &art.card_back,
-        ];
+        let room = [&art.room, &art.hall, &art.table, &art.button];
         let chips = &art.chips;
         let chips = [&chips.coral, &chips.gold, &chips.cream, &chips.blue];
-        let suits = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
-        let around = room.into_iter().chain(chips).cloned();
-        let around: Vec<_> = around.chain(suits.map(|suit| art.pip(suit))).collect();
+        let around: Vec<_> = room
+            .into_iter()
+            .chain(chips)
+            .chain(art.card_pictures())
+            .cloned()
+            .collect();
         let mut images = world.query::<(&ImageNode, Laid, Option<&CalculatedClip>)>();
         let there = images.iter(world).filter(|(image, laid, clip)| {
             let (node, at, seen) = laid;
@@ -1032,12 +1028,29 @@ impl Played {
         let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
         let cards = shapes.iter(world).filter_map(|(node, place, edge)| {
             let area = area(node, place);
-            let size = Vec2::new(paint::IN_HELP.width, paint::IN_HELP.height);
+            let size = Vec2::new(cards::IN_HELP.width, cards::IN_HELP.height);
             let is_one = area.size().distance(size) < 1.0;
             is_one.then_some((area.min.x, edge.top == GOLD))
         });
         let mut cards: Vec<_> = cards.collect();
         cards.sort_by(|one, other| one.0.total_cmp(&other.0));
         cards.into_iter().map(|(_, gold)| gold).collect()
+    }
+}
+
+#[cfg(test)]
+impl Played {
+    /// Pictures on the card at this place, in order of increasing height.
+    pub fn pictures_on(&mut self, card: Rect) -> Vec<Rect> {
+        let world = self.app.world_mut();
+        let mut images = world.query_filtered::<Laid, With<ImageNode>>();
+        let mut shown: Vec<_> = images
+            .iter(world)
+            .filter(|(_, _, seen)| seen.get())
+            .map(|(node, place, _)| area(node, place))
+            .filter(|picture| card.contains(picture.center()))
+            .collect();
+        shown.sort_by(|a, b| a.height().total_cmp(&b.height()));
+        shown
     }
 }

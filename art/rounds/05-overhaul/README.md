@@ -97,6 +97,8 @@ All in the 3072 × 1728 of the boards, as left, top, width. The order from back 
 
 Two portraits are wider than the others of their member, because an arm reached past the edge: Petronella's "worried" at the right, and Hedvig's "examining" at the left. They keep the height and scale of the others. Petronella's keeps its left edge, and Hedvig's begins 181 pixels further to the left. The 85 chosen portraits moved to [art/portraits](../../portraits/README.md) as WebP files in issue #180 so they aren't kept twice.
 
+The [left](elements/cards/back-left.png) and [right](elements/cards/back-right.png) backs on the felt are two views of the [chosen back](elements/cards/back.png). Each is 390 × 255 and stands at 130 × 85 on the table. Clockwise from the upper left, the four corners of the original go to (4, 8), (338, 0), (389, 244), (0, 254) on the left and (51, 0), (385, 8), (389, 254), (0, 244) on the right.
+
 A figure on a picture card stands 3.5% of the card's height above its lower edge and 3.1% of its width from its right edge. It is as large as fits beside the rank and the suit:
 
 | Height of the figure, of the card's | King | Queen | Jack |

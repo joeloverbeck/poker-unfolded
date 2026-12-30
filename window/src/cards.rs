@@ -1,0 +1,541 @@
+//! All the cards in the window. The table and Help decide what is shown, where it
+//! lies, and which cards count.
+
+use std::collections::BTreeMap;
+
+use bevy::prelude::*;
+use bevy::text::{FontWeight, LineHeight};
+use poker_unfolded::{Card, Category, Rank, Suit, Unseen};
+use poker_words as say;
+
+use crate::art::{self, Art, CORAL, NAVY, Pattern, TO_COME_EDGE, WHITE};
+use crate::named::Control;
+use crate::paint::{Parent, at, centred, glow, picture, placed, set, shadow, shape};
+use crate::play::Table;
+
+macro_rules! painting {
+    ($name:literal) => {
+        include_bytes!(concat!(
+            "../../art/rounds/05-overhaul/elements/cards/",
+            $name,
+            ".png"
+        ))
+    };
+}
+
+/// The deck comes out at the first deal or when Help needs its suits.
+/// Only the owner's cards and the board can ever need an adventurer,
+/// including when Help or Look back is open.
+pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
+    if !table.is_changed() || table.hall().is_some() || (table.is_arriving() && !table.help_open) {
+        return;
+    }
+    let deck = art.deck.get_or_insert_with(|| Deck::new(&mut images));
+    let view = table.view();
+    for &card in view.private_cards.iter().flatten().chain(&view.board) {
+        if let Some((bytes, height)) = adventurer(card) {
+            deck.figures.entry(card).or_insert_with(|| {
+                let (image, size) = art::picture_with_size(&mut images, bytes, "adventurer");
+                Figure {
+                    image,
+                    height,
+                    aspect: size.x as f32 / size.y as f32,
+                }
+            });
+        }
+    }
+}
+
+struct Figure {
+    image: Handle<Image>,
+    height: f32,
+    aspect: f32,
+}
+
+// The height of each adventurer as a fraction of the card's, from round 5, "Places".
+fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
+    use Rank::{Jack, King, Queen};
+    use Suit::{Clubs, Diamonds, Hearts, Spades};
+    macro_rules! figure {
+        ($name:literal, $height:literal) => {
+            (painting!($name).as_slice(), $height)
+        };
+    }
+    Some(match (card.suit, card.rank) {
+        (Hearts, King) => figure!("king-of-hearts", 0.872),
+        (Hearts, Queen) => figure!("queen-of-hearts", 0.899),
+        (Hearts, Jack) => figure!("jack-of-hearts", 0.917),
+        (Spades, King) => figure!("king-of-spades", 0.908),
+        (Spades, Queen) => figure!("queen-of-spades", 0.890),
+        (Spades, Jack) => figure!("jack-of-spades", 0.890),
+        (Clubs, King) => figure!("king-of-clubs", 0.792),
+        (Clubs, Queen) => figure!("queen-of-clubs", 0.836),
+        (Clubs, Jack) => figure!("jack-of-clubs", 0.854),
+        (Diamonds, King) => figure!("king-of-diamonds", 0.908),
+        (Diamonds, Queen) => figure!("queen-of-diamonds", 0.854),
+        (Diamonds, Jack) => figure!("jack-of-diamonds", 0.818),
+        _ => return None,
+    })
+}
+
+pub struct Deck {
+    front: Handle<Image>,
+    backs: [Handle<Image>; 2],
+    pips: BTreeMap<Suit, Handle<Image>>,
+    figures: BTreeMap<Card, Figure>,
+}
+
+impl Deck {
+    fn new(images: &mut Assets<Image>) -> Self {
+        macro_rules! part {
+            ($name:literal) => {
+                art::picture(images, painting!($name), $name)
+            };
+        }
+        Self {
+            front: part!("front"),
+            backs: [part!("back-left"), part!("back-right")],
+            pips: BTreeMap::from([
+                (Suit::Clubs, part!("club")),
+                (Suit::Diamonds, part!("diamond")),
+                (Suit::Hearts, part!("heart")),
+                (Suit::Spades, part!("spade")),
+            ]),
+            figures: BTreeMap::new(),
+        }
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+        self.pips
+            .values()
+            .chain([&self.front])
+            .chain(&self.backs)
+            .chain(self.figures.values().map(|figure| &figure.image))
+    }
+}
+
+impl Art {
+    fn deck(&self) -> &Deck {
+        self.deck
+            .as_ref()
+            .expect("the deck is out before a card is drawn")
+    }
+
+    fn pip(&self, suit: Suit) -> Handle<Image> {
+        self.deck().pips[&suit].clone()
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn is_card_back(&self, image: &Handle<Image>) -> bool {
+        self.deck
+            .as_ref()
+            .is_some_and(|deck| deck.backs.contains(image))
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn card_pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+        self.deck.iter().flat_map(Deck::pictures)
+    }
+}
+
+fn ink(suit: Suit) -> Color {
+    match suit {
+        Suit::Clubs => Color::srgb_u8(0x1a, 0x6e, 0x3d),
+        Suit::Diamonds => Color::srgb_u8(0x24, 0x70, 0xc4),
+        Suit::Hearts => Color::srgb_u8(0xde, 0x44, 0x25),
+        Suit::Spades => Color::srgb_u8(0x17, 0x19, 0x24),
+    }
+}
+
+/// The two projections of back.png, made once for the fixed view. There is
+/// deliberately no card argument. These are the same pictures at every seat.
+pub fn covered(parent: &mut Parent, art: &Art, Vec2 { x, y }: Vec2) {
+    for (back, left) in art.deck().backs.iter().zip([x, x + 140.0]) {
+        let place = at(left, y, 130.0, 85.0);
+        parent.spawn((
+            Node {
+                border_radius: BorderRadius::all(px(5)),
+                ..place
+            },
+            ImageNode::new(back.clone()),
+            BoxShadow(vec![shadow(5.0, 8.0, Color::BLACK.with_alpha(0.5))]),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+/// Face-up cards on the table and on the sheet. The cards on Help's panels
+/// have less space, sometimes only part of a square (see PlacedCard).
+pub struct Face {
+    pub width: f32,
+    pub height: f32,
+    pub radius: f32,
+    illustrated: bool,
+    drop: f32,
+}
+
+pub const ON_THE_BOARD: Face = Face {
+    width: 193.0,
+    height: 270.0,
+    radius: 16.0,
+    illustrated: true,
+    drop: 12.0,
+};
+
+pub const YOURS: Face = Face {
+    width: 240.0,
+    height: 336.0,
+    radius: 19.0,
+    illustrated: true,
+    drop: 14.0,
+};
+
+pub const IN_HELP: Face = Face {
+    width: 135.0,
+    height: 189.0,
+    radius: 11.0,
+    illustrated: true,
+    drop: 0.0,
+};
+
+pub const BESIDE_YOURS: Face = Face {
+    width: 84.0,
+    height: 118.0,
+    radius: 8.0,
+    illustrated: false,
+    drop: 0.0,
+};
+
+pub const SMALL: Face = Face {
+    width: 76.0,
+    height: 106.0,
+    radius: 7.0,
+    ..BESIDE_YOURS
+};
+
+pub const SHOWN: Face = Face {
+    width: 107.0,
+    height: 150.0,
+    radius: 9.0,
+    ..BESIDE_YOURS
+};
+
+/// The line around a card, and whether it glows.
+#[derive(Clone, Copy)]
+pub struct Edge {
+    pub width: f32,
+    pub colour: Color,
+    pub glow: f32,
+}
+
+pub const PLAIN: Edge = edge(0.0, Color::NONE);
+
+pub const fn edge(width: f32, colour: Color) -> Edge {
+    Edge {
+        width,
+        colour,
+        glow: 0.0,
+    }
+}
+
+/// The map fills even the part of a pair that the next card will cover.
+fn paper(art: &Art, place: Node, radius: f32, edge: Edge) -> impl Bundle {
+    let map = ImageNode {
+        image_mode: NodeImageMode::Stretch,
+        visual_box: bevy::ui::VisualBox::PaddingBox,
+        ..ImageNode::new(art.deck().front.clone())
+    };
+    (
+        shape(
+            place,
+            radius,
+            Color::srgb_u8(0xf4, 0xe7, 0xce),
+            edge.width,
+            edge.colour,
+        ),
+        map,
+    )
+}
+
+fn rank_mark(art: &Art, size: f32, ink: Color, rank: Rank) -> impl Bundle {
+    (
+        Text::new(say::rank_mark(rank)),
+        TextLayout::no_wrap(),
+        TextFont::from_font_size(size)
+            .with_font(art.sansita.clone())
+            .with_font_weight(FontWeight::EXTRA_BOLD),
+        TextColor(ink),
+        LineHeight::Px(size),
+        Pickable::IGNORE,
+    )
+}
+
+pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: Card, edge: Edge) {
+    let mut shadows = Vec::new();
+    if edge.glow > 0.0 {
+        shadows.push(glow(edge.glow, edge.colour));
+    }
+    if face.drop > 0.0 {
+        shadows.push(shadow(8.0, face.drop, Color::BLACK.with_alpha(0.47)));
+    }
+    let (w, h) = (face.width, face.height);
+    let figure = art.deck().figures.get(&card).filter(|_| face.illustrated);
+    let place = at(x, y, w, h);
+    // Let the gold run mostly outside the map, clear of the figures' hands and feet.
+    let inset = (edge.width * 0.4).min(w * 0.02);
+    // The five beside the hand have only eight pixels between neighbours.
+    let outside = Outline::new(px((edge.width - inset).min(0.035 * w)), px(0), edge.colour);
+    // The positions on the boards are relative to the outside of the card.
+    let inside = |x, y, width, height| at(x - inset, y - inset, width, height);
+    parent
+        .spawn((
+            paper(
+                art,
+                place,
+                face.radius,
+                Edge {
+                    width: inset,
+                    ..edge
+                },
+            ),
+            outside,
+            BoxShadow(shadows),
+        ))
+        .with_children(|front| {
+            let (top, size) = match (face.illustrated, figure.is_some()) {
+                (_, true) => (-0.015, 0.44),
+                (true, _) => (-0.018, 0.55),
+                _ => (-0.005, 0.64),
+            };
+            let left = if card.rank == Rank::Jack { 0.11 } else { 0.075 };
+            front.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(left * w - inset),
+                    top: px(top * h - inset),
+                    ..default()
+                },
+                rank_mark(art, size * w, ink(card.suit), card.rank),
+            ));
+            let mut suit = |left: f32, top: f32, width: f32| {
+                let pip = inside(left * w, top * h, width * w, width * w);
+                picture(front, pip, art.pip(card.suit));
+            };
+            if let Some(figure) = figure {
+                // A queen's tail and a jack's hook hang lower than the king.
+                let top = if card.rank == Rank::King { 0.30 } else { 0.365 };
+                suit(0.09, top, 0.20);
+                let height = figure.height * h;
+                let width = height * figure.aspect;
+                let place = inside(0.969 * w - width, 0.965 * h - height, width, height);
+                picture(front, place, figure.image.clone());
+            } else if face.illustrated {
+                suit(0.098, 0.44, 0.254);
+                let (size, top) = match card.suit {
+                    Suit::Clubs | Suit::Hearts => (0.56, 0.45),
+                    Suit::Spades | Suit::Diamonds => (0.50, 0.55),
+                };
+                suit(0.94 - size, top, size);
+            } else {
+                suit(0.415, 0.52, 0.50);
+            }
+        });
+}
+
+/// In the order of hands, the two patterns for a flush show the same painted
+/// diamond as the deck. A straight flush climbs from left to right.
+pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, y: f32) {
+    let step = match art.pattern(category) {
+        Pattern::Picture(image) => return picture(parent, at(x, y, 196.0, 53.0), image),
+        Pattern::Diamonds => 0.0,
+        Pattern::RisingDiamonds => 4.0,
+    };
+    for i in 0..5 {
+        let top = y + 8.0 + step * (2 - i) as f32;
+        let tile = centred(at(x + 2.0 + 38.0 * i as f32, top, 34.0, 37.0));
+        parent
+            .spawn(paper(art, tile, 3.0, edge(2.0, NAVY)))
+            .with_children(|tile| pip(tile, art, 25.0, Suit::Diamonds));
+    }
+}
+
+pub const CARD: &str = "card on a plate";
+pub const NEXT_CARD: &str = "card to come on a plate";
+pub const TILE: &str = "tile on a plate";
+pub const LARGE_TILE: &str = "large tile on a plate";
+pub const PAIR_TILE: &str = "tile of a pair on a plate";
+pub const STRUCK: &str = "a suit that does not count";
+
+// ---- Cards that nobody has seen ----
+
+/// How a card that nobody has seen is drawn.
+#[derive(Clone, Copy)]
+pub enum Form {
+    /// Like the other cards on the table.
+    Card,
+    /// The same for one that is still to come.
+    ToCome,
+    /// A tile that stands beside a card or among other rows.
+    Tile,
+    /// A tile of a row that has the panel to itself.
+    LargeTile,
+    /// A tile of a pair of tiles.
+    PairTile,
+}
+
+impl Form {
+    pub const fn size(self) -> Vec2 {
+        match self {
+            Form::Card | Form::ToCome => Vec2::new(98.0, 140.0),
+            Form::Tile => Vec2::splat(65.0),
+            Form::LargeTile => Vec2::splat(78.0),
+            Form::PairTile => Vec2::splat(70.0),
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Form::Card => CARD,
+            Form::ToCome => NEXT_CARD,
+            Form::Tile => TILE,
+            Form::LargeTile => LARGE_TILE,
+            Form::PairTile => PAIR_TILE,
+        }
+    }
+}
+
+/// A card or a tile in its place, at its full size.
+pub struct PlacedCard {
+    pub shows: Unseen,
+    /// The suits that do not count, of a card of any suit.
+    pub struck: Vec<Suit>,
+    pub form: Form,
+    pub at: Vec2,
+    /// How much of its right and of its foot lies under another.
+    pub covered: Vec2,
+    /// Whether it has room around it to lean.
+    pub is_free: bool,
+}
+
+impl PlacedCard {
+    pub fn leaning(self) -> PlacedCard {
+        PlacedCard {
+            is_free: true,
+            ..self
+        }
+    }
+
+    /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
+    /// what no other card covers.
+    pub fn draw(&self, picture: &mut Parent, art: &Art, place: Node, scale: f32, leans: f32) {
+        let wide = scale * self.form.size().x;
+        let covered = scale * self.covered;
+        // The second card covers the first card's right border too.
+        let border = 0.055 * wide;
+        let right = (covered.x - border).max(0.0);
+        let place = Node {
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::right(px(right)).with_bottom(px(covered.y)),
+            // Sansita's Q and J descend below the other ranks.
+            row_gap: px(0.08 * wide),
+            ..centred(place)
+        };
+        let is_card = matches!(self.form, Form::Card | Form::ToCome);
+        let line = match self.form {
+            Form::ToCome => TO_COME_EDGE,
+            _ => CORAL,
+        };
+        let face = paper(art, place, 0.11 * wide, edge(border, line));
+        // Even a ten and its suit must fit in the uncovered part of a pair.
+        let marks = (wide - covered.y).min(wide - 0.5 * covered.x);
+        picture
+            .spawn((
+                face,
+                UiTransform::from_rotation(Rot2::degrees(leans)),
+                Control(self.form.name()),
+            ))
+            .with_children(|face| match (self.shows, is_card) {
+                (Unseen::Rank(rank), true) => {
+                    face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));
+                    four_suits(face, art, 0.31 * marks, &self.struck);
+                }
+                (Unseen::Rank(rank), false) => {
+                    face.spawn(rank_mark(art, 0.64 * marks, NAVY, rank));
+                }
+                (Unseen::Card(card), _) => {
+                    let (rank_scale, suit_scale) =
+                        if is_card { (0.54, 0.52) } else { (0.44, 0.35) };
+                    face.spawn(rank_mark(
+                        art,
+                        rank_scale * marks,
+                        ink(card.suit),
+                        card.rank,
+                    ));
+                    pip(face, art, suit_scale * marks, card.suit);
+                }
+                (Unseen::Suit(suit), _) => {
+                    let (any_scale, suit_scale) = if is_card { (0.36, 0.62) } else { (0.34, 0.44) };
+                    let size = any_scale * marks;
+                    placed(face, set(size, 900, NAVY).line(size), "any");
+                    pip(face, art, suit_scale * marks, suit);
+                }
+            });
+    }
+}
+
+fn pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
+    let picture = ImageNode::new(art.pip(suit));
+    face.spawn((picture, square(size), Pickable::IGNORE));
+}
+
+/// A suit that does not count: pale, with a stroke across it.
+fn struck_pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {
+    let pale = ImageNode {
+        color: WHITE.with_alpha(0.3),
+        ..ImageNode::new(art.pip(suit))
+    };
+    let (long, wide) = (1.15 * size, 0.13 * size);
+    let stroke = at(0.5 * (size - long), 0.5 * (size - wide), long, wide);
+    face.spawn((pale, square(size), Pickable::IGNORE))
+        .with_children(|pip| {
+            pip.spawn((
+                stroke,
+                UiTransform::from_rotation(Rot2::degrees(-45.0)),
+                BackgroundColor(NAVY),
+                Pickable::IGNORE,
+                Control(STRUCK),
+            ));
+        });
+}
+
+fn square(size: f32) -> Node {
+    Node {
+        width: px(size),
+        height: px(size),
+        flex_shrink: 0.0,
+        ..default()
+    }
+}
+
+/// Four small suits: a card of its rank in any of them but those that are struck.
+fn four_suits(face: &mut Parent, art: &Art, size: f32, struck: &[Suit]) {
+    let place = Node {
+        width: px(2.12 * size),
+        height: px(2.06 * size),
+        flex_wrap: FlexWrap::Wrap,
+        justify_content: JustifyContent::SpaceBetween,
+        align_content: AlignContent::SpaceBetween,
+        flex_shrink: 0.0,
+        ..default()
+    };
+    face.spawn((place, Pickable::IGNORE))
+        .with_children(|suits| {
+            for suit in [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades] {
+                match struck.contains(&suit) {
+                    true => struck_pip(suits, art, size, suit),
+                    false => pip(suits, art, size, suit),
+                }
+            }
+        });
+}
