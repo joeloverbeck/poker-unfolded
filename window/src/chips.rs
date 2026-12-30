@@ -39,8 +39,10 @@ fn size(amount: Chips) -> usize {
     }
 }
 
-/// The smaller pile beside the pot on the selected table.
-const BESIDE_POT: usize = 1;
+/// Only the first pile grows. The small one beside it is painting 2 on the selected table.
+fn pot_piles(amount: Chips) -> Option<[usize; 2]> {
+    (amount > 0).then(|| [size(amount), 1])
+}
 
 #[derive(Default)]
 pub struct Piles([Option<Pile>; 6]);
@@ -105,10 +107,10 @@ pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets
     if let Some(back) = going_back(view) {
         art.piles.unpack(&mut images, size(back.amount));
     }
-    let pot = view.pot.total();
-    if pot > 0 {
-        art.piles.unpack(&mut images, size(pot));
-        art.piles.unpack(&mut images, BESIDE_POT);
+    if let Some(piles) = pot_piles(view.pot.total()) {
+        for index in piles {
+            art.piles.unpack(&mut images, index);
+        }
     }
 }
 
@@ -125,9 +127,8 @@ pub fn pile(parent: &mut Parent, art: &Art, place: (f32, f32), amount: Chips) {
 }
 
 pub fn pot(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: Chips) {
-    if amount > 0 {
-        art.piles.draw(parent, (x, y), 112.0, size(amount));
-        art.piles
-            .draw(parent, (x + 112.0, y + 12.0), 112.0, BESIDE_POT);
+    if let Some([main, small]) = pot_piles(amount) {
+        art.piles.draw(parent, (x, y), 112.0, main);
+        art.piles.draw(parent, (x + 112.0, y + 12.0), 112.0, small);
     }
 }
