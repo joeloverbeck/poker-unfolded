@@ -1,7 +1,6 @@
-//! The chosen look: the painted room and table of `art/rounds/05-overhaul`, the cards, the chips and
-//! the balloon of `art/rounds/01-table`, direction G, and the hall of `art/rounds/02-evening`,
-//! direction M. The pictures, the typeface and the colours are all built into the program, so that
-//! it opens from any folder.
+//! The painted landing, room and table of `art/rounds/05-overhaul`, and the cards, chips and balloon
+//! of `art/rounds/01-table`, direction G. The pictures, typefaces and colours are all built into the
+//! program, so that it opens from any folder.
 
 use std::collections::BTreeMap;
 
@@ -78,17 +77,18 @@ pub fn suit_colour(suit: Suit) -> Color {
     }
 }
 
-/// The family name that the shipped typeface carries.
+/// The family used for reading and writing.
 pub const FACE: &str = "Nunito";
 pub(crate) const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
 
 #[derive(Resource)]
 #[cfg_attr(test, derive(Default))]
 pub struct Art {
-    /// Kept so that the typeface stays loaded.
+    /// Kept so that Nunito stays loaded for text that names the family.
     _face: Handle<Font>,
+    pub sansita: Handle<Font>,
     pub room: Handle<Image>,
-    /// The club's hall, with the table behind a lit door.
+    /// The landing outside the card room.
     pub hall: Handle<Image>,
     /// The edge and the felt of the table once more, clear above the edge, so that they cover the
     /// lower edge of the portraits.
@@ -138,12 +138,19 @@ impl Art {
     pub fn add(app: &mut App) {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
         let face = fonts.add(Font::from_bytes(TYPEFACE.to_vec()));
+        let sansita = include_bytes!("../../art/fonts/Sansita-ExtraBold.ttf");
+        let sansita = fonts.add(Font::from_bytes(sansita.to_vec()));
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let images = &mut *images;
         let art = Art {
             _face: face,
+            sansita,
             room: element!(images, "05-overhaul", "room"),
-            hall: element!(images, "02-evening", "hall"),
+            hall: picture(
+                images,
+                include_bytes!("../../art/rounds/05-overhaul/elements/landing.jpg"),
+                "landing",
+            ),
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             card_back: element!(images, "b-card-back"),
@@ -250,6 +257,8 @@ fn picture_with_size(
 ) -> (Handle<Image>, UVec2) {
     let kind = if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         ImageType::Extension("webp")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        ImageType::Extension("jpg")
     } else {
         ImageType::Extension("png")
     };

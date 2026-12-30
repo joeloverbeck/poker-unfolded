@@ -21,7 +21,7 @@ poker-words = { path = "../words" }
 # the family's patch for it. The window is flat, so Bevy's 3D rendering stays out.
 bevy = { version = "=0.20.1", default-features = false, features = [
   "std", "bevy_asset", "bevy_log", "ui_bevy_render", "bevy_ui_widgets", "bevy_picking",
-  "ui_picking", "bevy_winit", "x11", "png", "webp",
+  "ui_picking", "bevy_winit", "x11", "png", "webp", "jpeg",
 ] }
 # Bevy's own winit. Whether Space is still held when the window gets the keyboard back is told
 # only by winit's synthetic key events, which Bevy passes on in winit's own types.

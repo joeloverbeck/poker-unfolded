@@ -1,6 +1,6 @@
 # Typefaces of the design studies
 
-These files let FigCraft redraw the boards of [round 1](../rounds/01-table/README.md). FigCraft loads each one with `text.loadFont`. Nothing here is installed on the machine. The [window](../../README.md#the-window) has `Nunito-wght.ttf`, the typeface of the chosen direction G, built into its program, and reads none of the others.
+FigCraft loads the typefaces of [round 1](../rounds/01-table/README.md) with `text.loadFont`. The [window](../../README.md#the-window) has two typefaces built in. It uses Nunito for reading and writing and Sansita ExtraBold for the club's name on the [landing](../rounds/05-overhaul/selected-hall.jpg). Neither needs to be installed.
 
 Every file is an unmodified copy under the SIL Open Font License 1.1, which permits redistribution with its licence text. `SHA256SUMS` lists each file's digest. Check them from this folder with `sha256sum --check --quiet SHA256SUMS`.
 
@@ -9,6 +9,7 @@ Every file is an unmodified copy under the SIL Open Font License 1.1, which perm
 | Alegreya | `Alegreya-wght.ttf`, `Alegreya-Italic-wght.ttf` | `Alegreya-OFL.txt` | Campaign Unfolded's `art/fonts`, where they are `Alegreya[wght].ttf` and `Alegreya-Italic[wght].ttf` | Alternatives A and E |
 | Alegreya Sans | `AlegreyaSans-Regular.ttf`, `AlegreyaSans-Medium.ttf`, `AlegreyaSans-Bold.ttf` | `AlegreyaSans-OFL.txt` | Campaign Unfolded's `art/fonts` | Alternatives A and E |
 | Nunito | `Nunito-wght.ttf` | `Nunito-OFL.txt` | Google Fonts repository `google/fonts`, `ofl/nunito/`, commit `ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9`, where the files are `Nunito[wght].ttf` and `OFL.txt`. Fetched on 2026-12-20. | Alternatives B, D, F, G, H and I |
+| Sansita | `Sansita-ExtraBold.ttf` | `Sansita-OFL.txt` | [Google Fonts at the same revision](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/sansita), `Sansita-ExtraBold.ttf` and `OFL.txt`. Fetched on 2026-12-30. | Round 5 |
 | Kreon | `Kreon-wght.ttf` | `Kreon-OFL.txt` | Campaign Unfolded's `art/fonts` | Alternative C |
 | Atkinson Hyperlegible Next | `AtkinsonHyperlegibleNext-wght.ttf` | `AtkinsonHyperlegibleNext-OFL.txt` | Campaign Unfolded's `art/fonts` | Alternative C |
 

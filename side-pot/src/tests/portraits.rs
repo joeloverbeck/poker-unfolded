@@ -213,8 +213,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             let expected_count = if seat == Seat::C { 3 } else { 4 };
             assert_eq!(areas.len(), expected_count, "hall areas {seat:?}");
             let row_top = 314.0 + 200.0 * row as f32;
-            let expected_row = painted_rect(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
-            let expected_page = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
+            let expected_row = painted_rect(95.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
+            let expected_page = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
             assert!(
                 areas.iter().any(|&a| rect_within(a, expected_row, 1.0)),
                 "hall row {seat:?}: {areas:?} vs {expected_row:?}"

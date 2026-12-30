@@ -284,7 +284,7 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     // C is the only one who brings pictures along, and every picture counts here, not only those.
     let pictures_in =
         |table: &mut Played, places: [Rect; 3]| places.map(|it| table.pictures_in(it));
-    let in_the_list = [1, 2, 3].map(|row| square(168.0, 330.0 + 200.0 * row as f32, 150.0));
+    let in_the_list = [1, 2, 3].map(|row| square(111.0, 330.0 + 200.0 * row as f32, 150.0));
     assert_eq!(pictures_in(&mut table, in_the_list), [0, 1, 0], "list");
     for (seat, there, sits) in [
         (Seat::B, 0, "Sits at your left tonight."),
@@ -293,8 +293,8 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     ] {
         table.presses(Press::Open(Page::Of(seat, 0)));
         assert!(table.on_show("portrait") && table.says(sits), "{seat:?}");
-        let on_the_page = Rect::new(784.0, 642.0, 1114.0, 956.0);
-        let in_its_row = square(784.0, 380.0, 144.0);
+        let on_the_page = Rect::new(727.0, 642.0, 1057.0, 956.0);
+        let in_its_row = square(727.0, 380.0, 144.0);
         let there_are = [on_the_page, in_its_row].map(|it| table.pictures_in(it));
         assert_eq!(there_are, [there; 2], "page of {seat:?}");
     }
@@ -542,8 +542,8 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(with_faces(tonight));
-    let expected_page = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
-    let expected_face = painted_rect(784.0 - 40.0, 380.0 - 27.0, 225.0);
+    let expected_page = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
+    let expected_face = painted_rect(727.0 - 40.0, 380.0 - 27.0, 225.0);
     for (row_index, page, seat) in [
         (1, Page::Of(Seat::B, 0), Seat::B),
         (2, Page::Of(Seat::C, 0), Seat::C),
@@ -553,7 +553,7 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         let areas = hall.portrait_areas(seat);
         assert_eq!(areas.len(), 3, "in the hall for {seat:?}: {areas:?}");
         let row_top = 314.0 + 200.0 * row_index as f32;
-        let expected_row = painted_rect(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
+        let expected_row = painted_rect(95.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
         assert_rect_within(areas[0], expected_face, 1.0, &format!("hall face {seat:?}"));
         assert_rect_within(areas[1], expected_row, 1.0, &format!("hall row {seat:?}"));
         assert_rect_within(areas[2], expected_page, 1.0, &format!("hall page {seat:?}"));
@@ -750,9 +750,9 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     let mut hall = Played::in_the_hall(tonight);
     hall.presses(Press::Open(Page::Of(Seat::B, 0)));
     let b_areas = hall.portrait_areas(Seat::B);
-    let b_face_base = painted_rect(784.0 - 40.0, 380.0 - 27.0, 225.0);
-    let b_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 200.0 + 16.0 - 28.0, 234.0);
-    let b_page_base = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
+    let b_face_base = painted_rect(727.0 - 40.0, 380.0 - 27.0, 225.0);
+    let b_row_base = painted_rect(95.0 + 16.0 - 42.0, 314.0 + 200.0 + 16.0 - 28.0, 234.0);
+    let b_page_base = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
     assert_rect_within(
         b_areas[0],
         widen(b_face_base, 225.0, 1349.0, Reach::Right),
@@ -774,7 +774,7 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
 
     hall.presses(Press::Open(Page::Of(Seat::C, 0)));
     let c_areas = hall.portrait_areas(Seat::C);
-    let c_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 400.0 + 16.0 - 28.0, 234.0);
+    let c_row_base = painted_rect(95.0 + 16.0 - 42.0, 314.0 + 400.0 + 16.0 - 28.0, 234.0);
     assert_rect_within(
         c_areas[0],
         widen(b_face_base, 225.0, 1502.0, Reach::Left),

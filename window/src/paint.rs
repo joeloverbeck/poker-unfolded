@@ -450,6 +450,7 @@ pub const CORAL_BUTTON: Look = Look {
 pub fn large(
     parent: &mut Parent,
     node: Node,
+    inset: f32,
     look: &Look,
     title: &str,
     note: &str,
@@ -460,7 +461,7 @@ pub fn large(
         false => Vec::new(),
     };
     let inner = match node.width {
-        Val::Px(width) => Some((width - 8.0 - 56.0).max(0.0)),
+        Val::Px(width) => Some((width - 8.0 - 2.0 * inset).max(0.0)),
         _ => None,
     };
     let (full_title, full_note) = (
@@ -478,7 +479,7 @@ pub fn large(
     let column = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
-        padding: UiRect::horizontal(px(28)),
+        padding: UiRect::horizontal(px(inset)),
         ..node
     };
     parent

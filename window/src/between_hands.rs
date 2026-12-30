@@ -586,5 +586,13 @@ const WHITE_BUTTON: Look = Look {
 
 fn button(parent: &mut Parent, y: f32, look: &Look, title: &str, note: &str, press: impl Bundle) {
     let (x, width) = RIGHT;
-    large(parent, at(x, y, width, BUTTON), look, title, note, press);
+    large(
+        parent,
+        at(x, y, width, BUTTON),
+        28.0,
+        look,
+        title,
+        note,
+        press,
+    );
 }

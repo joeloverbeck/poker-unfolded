@@ -1,6 +1,6 @@
-//! The club's hall, direction M of `art/rounds/02-evening`: a sheet with the owner and the three
-//! members who come tonight, one page of it open, and the door to the table. What the owner writes
-//! stands in the two fields of [`writing`](crate::writing), over the boxes that are drawn here.
+//! The landing of `art/rounds/05-overhaul`. The sheet of direction M of `art/rounds/02-evening`
+//! stands to the left of the door. What the owner writes stands in the two fields of
+//! [`writing`](crate::writing), over the boxes that are drawn here.
 //!
 //! The page of a seat is direction AA of `art/rounds/04-lineup`. It shows everybody who takes the
 //! seat, and the owner can ask another of them to come.
@@ -10,6 +10,7 @@
 //! to come stands at the foot of their page, where the others of that seat have the way to ask them.
 
 use bevy::prelude::*;
+use bevy::text::FontWeight;
 use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::{
@@ -31,17 +32,20 @@ use crate::tonight::{Door, InTheHall, Page};
 use crate::writing;
 
 /// The sheet, and the page that is open in it.
-const SHEET: (f32, f32, f32, f32) = (96.0, 124.0, 1860.0, 1480.0);
-const PAGE: (f32, f32, f32, f32) = (736.0, 314.0, 1164.0, 1234.0);
+const SHEET: (f32, f32, f32, f32) = (38.0, 123.0, 1862.0, 1482.0);
+const PAGE: (f32, f32, f32, f32) = (SHEET.0 + 641.0, 314.0, 1164.0, 1234.0);
 
 /// The rows: their left edge, the top of the first, their width and height, and the way from one to
 /// the next. The one whose page is open reaches into that page.
-const ROWS: (f32, f32, f32, f32) = (152.0, 314.0, 540.0, 182.0);
+const ROWS: (f32, f32, f32, f32) = (SHEET.0 + 57.0, PAGE.1, 540.0, 182.0);
 const ROW_TO_ROW: f32 = 200.0;
 const OPEN_ROW: f32 = 588.0;
 
 /// What stands on a page: its left edge and its width. A scrollbar takes the last of it.
-const ON_THE_PAGE: (f32, f32) = (788.0, 1062.0);
+const ON_THE_PAGE: (f32, f32) = (PAGE.0 + 52.0, 1062.0);
+
+/// The two fields outlive the sheet's redraws, but move with the owner's page.
+pub const FIELD_LEFT: f32 = PAGE.0 + 40.0;
 
 /// What is said by the way.
 pub const QUIET: Color = Color::srgb_u8(0xa7, 0x9f, 0xc4);
@@ -51,14 +55,29 @@ pub const HERE: Color = Color::srgb_u8(0x17, 0x99, 0x5a);
 const PLUM: Color = Color::srgb_u8(0x6b, 0x3f, 0x5c);
 
 pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
-    picture(parent, at(0.0, 0.0, STILL.x, STILL.y), art.hall.clone());
-    let sign = centred(at(2300.0, 26.0, 480.0, 104.0));
+    let landing = STILL * 1.04;
+    picture(parent, at(0.0, 0.0, landing.x, landing.y), art.hall.clone());
+    let sign = centred(at(1904.0, 92.0, 630.0, 200.0));
     parent
-        .spawn(shape(sign, 32.0, NAVY, 5.0, GOLD))
-        .with_children(|sign| placed(sign, set(56.0, 900, WHITE), "The Side Pot"));
-    let pill = centred(at(2822.0, 44.0, 227.0, 69.0));
+        .spawn((sign, Pickable::IGNORE))
+        .with_children(|sign| {
+            sign.spawn((
+                Text::new("The Side Pot"),
+                TextLayout::no_wrap(),
+                TextFont::from_font_size(96.0)
+                    .with_font(art.sansita.clone())
+                    .with_font_weight(FontWeight::EXTRA_BOLD),
+                TextColor(Color::srgb_u8(0xff, 0xe4, 0xa8)),
+                TextShadow {
+                    offset: Vec2::new(0.0, 4.0),
+                    color: Color::srgb_u8(0x2d, 0x16, 0x11),
+                },
+                Pickable::IGNORE,
+            ));
+        });
+    let pill = centred(at(2812.0, 40.0, 232.0, 70.0));
     parent
-        .spawn(shape(pill, 34.5, NAVY, 3.0, WHITE))
+        .spawn(shape(pill, 35.0, NAVY, 3.0, WHITE))
         .insert(pressed("not tonight", Press::NotTonight))
         .with_children(|pill| placed(pill, set(30.0, 800, WHITE), "Not tonight"));
     let cannot_tell;
@@ -101,8 +120,8 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
         }
     };
     let press = pressed("sit down", Press::SitDown);
-    let node = at(2220.0, 1376.0, 640.0, 146.0);
-    large(parent, node, &look, "Sit down", &note, press);
+    let node = at(1980.0, 1516.0, 660.0, 152.0);
+    large(parent, node, 54.0, &look, "Sit down", &note, press);
 }
 
 // ---- The sheet ----
@@ -111,10 +130,11 @@ fn paper(parent: &mut Parent, height: f32, title: &str) {
     let (x, y, width, _) = SHEET;
     parent.spawn((
         shape(at(x, y, width, height), 40.0, NAVY, 3.0, WHITE),
+        Control("hall sheet"),
         BoxShadow(vec![shadow(20.0, 35.0, Color::BLACK.with_alpha(0.5))]),
     ));
-    words(parent, 152.0, 160.0, set(30.0, 900, GOLD), "TONIGHT");
-    words(parent, 150.0, 198.0, set(66.0, 900, WHITE), title);
+    words(parent, ROWS.0, 160.0, set(30.0, 900, GOLD), "TONIGHT");
+    words(parent, ROWS.0 - 2.0, 198.0, set(66.0, 900, WHITE), title);
 }
 
 /// The sheet of a window in which no evening can begin.
@@ -122,7 +142,7 @@ fn no_evening(parent: &mut Parent, title: &str, why: &str) {
     paper(parent, 460.0, title);
     let place = Node {
         height: Val::Auto,
-        ..at(152.0, 314.0, 1740.0, 0.0)
+        ..at(ROWS.0, ROWS.1, 1740.0, 0.0)
     };
     text(parent, place, set(42.0, 600, WHITE).line(60.0), why);
 }
@@ -167,10 +187,10 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         Page::Of(seat, open) => page_of(parent, art, table, hall, (seat, open)),
     }
     let heading = set(28.0, 900, MINT);
-    words(parent, 152.0, 1140.0, heading, "WHAT LEAVES THIS COMPUTER");
+    words(parent, ROWS.0, 1140.0, heading, "WHAT LEAVES THIS COMPUTER");
     let line = LongText::Leaves.line();
-    let shows = (152.0, 1184.0, 530.0, 9.0 * line);
-    let bar = (704.0, 1184.0, 12.0, 9.0 * line);
+    let shows = (ROWS.0, 1184.0, 530.0, 9.0 * line);
+    let bar = (ROWS.0 + ROWS.2 + 12.0, 1184.0, 12.0, 9.0 * line);
     scrolling::column(parent, table, LongText::Leaves, shows, bar, |column| {
         let set = set(30.0, 600, WHITE).line(line);
         text(column, whole(), set, &hall.notice.leaves);
@@ -367,7 +387,7 @@ fn against(parent: &mut Parent, y: f32, characters: usize, most: usize) {
 // ---- A seat's page ----
 
 /// Where the row of faces, the line under it and the button begin, and how wide they are.
-const WIDE: (f32, f32) = (784.0, 1068.0);
+const WIDE: (f32, f32) = (PAGE.0 + 48.0, 1068.0);
 
 /// The faces: their width and height, and the way from one to the next, which is also how far a notch
 /// of the wheel moves the row.
@@ -417,7 +437,8 @@ fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (sea
             let place = (-61.0, -30.0, 453.0);
             face(frame, portraits::at_ease(art, seat, member), place, 1.0);
         });
-    let (right, wide) = (1158.0, x + width - 1158.0);
+    let right = x + 374.0;
+    let wide = x + width - right;
     words(parent, right, 648.0, set(28.0, 900, GOLD), "INTRODUCTION");
     let name = member.introduction.name();
     let large = set(92.0, 900, WHITE);

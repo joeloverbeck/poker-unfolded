@@ -54,7 +54,7 @@ The first queen of spades looked like a photograph of a member pasted on a card.
 
 **Chips.** All plum and cream. A pile has one of six sizes, which shows roughly how much it is, and the exact number always stands beside it. On something as small as a chip the emblem is the pot without its plaque.
 
-**Lettering.** Sansita ExtraBold for ranks, the club's name, the names of hands and headings. Nunito for everything that is read, and for the buttons and name plates. Sansita is under the SIL Open Font License and is not in the repository yet.
+**Lettering.** Sansita ExtraBold for ranks, the club's name, the names of hands and headings. Nunito for everything that is read, and for the buttons and name plates. Both typefaces and their licences are in [art/fonts](../../fonts/README.md).
 
 **The screens' boards.** Painted wooden boards, dark blue with a cream line and worn edges. Coral is only for what you press. Gold is yours. Plum is a rival in Help. Words say the same as every colour. Labels such as "All-in" or "Thinking" sit on the upper edge of a name plate.
 
