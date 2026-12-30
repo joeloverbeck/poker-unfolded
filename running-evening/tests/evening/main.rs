@@ -12,6 +12,7 @@ mod hands;
 mod introductions;
 mod rhythm;
 mod secrets;
+mod so_far;
 mod support;
 mod talk;
 mod talk_after;

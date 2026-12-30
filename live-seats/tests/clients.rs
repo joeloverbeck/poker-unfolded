@@ -464,6 +464,7 @@ impl Table for Tonight {
         next.said.push(Said {
             number: 1,
             at: next.view.moment,
+            with_action: false,
             by: Seat::A,
             to: To::Table,
             words: SAID.to_owned(),

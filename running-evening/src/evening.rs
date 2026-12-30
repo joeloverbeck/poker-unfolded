@@ -13,6 +13,7 @@ use crate::open::{Open, State};
 use crate::seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
 };
+use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
 use crate::talk::{self, Expression, Face, Floor, Line, OwnerLine, Said, To, Unsayable};
 use crate::waking::{Became, Dozing, Sessions};
@@ -665,6 +666,25 @@ impl RunningEvening {
         }
     }
 
+    /// Everything that was done and said up to `moment`, in the order it happened, back to the
+    /// beginning of the evening. It tells nothing that has not been on show, and leaves out the
+    /// line that the owner has not read yet.
+    pub fn so_far(&self, moment: Moment) -> Vec<HandSoFar> {
+        let latest = moment.min(self.view.moment);
+        let hands = (1..=latest.hand).filter_map(|hand| {
+            let events = self.public.iter().filter(|it| it.hand == hand);
+            let until = latest.min(Moment {
+                hand,
+                position: events.count(),
+            });
+            let view = self.evening.view_at(self.you, until)?;
+            let lines = self.said.iter().filter(|it| it.at.hand == hand);
+            let lines = lines.filter(|it| it.at <= until && Some(it.number) != self.unread);
+            Some(HandSoFar::of(view, lines))
+        });
+        hands.collect()
+    }
+
     /// The line on show that the owner has not read yet.
     pub fn unread(&self) -> Option<&Said> {
         let number = self.unread?;
@@ -711,6 +731,7 @@ impl RunningEvening {
         self.is_said(Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
+            with_action: false,
             by: self.you,
             to,
             words: words.to_owned(),
@@ -1081,7 +1102,7 @@ impl RunningEvening {
             by,
             asks,
             answers,
-            with_event: _,
+            with_event,
             line,
         } = coming;
         if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
@@ -1104,6 +1125,7 @@ impl RunningEvening {
         self.is_said(Said {
             number,
             at: self.view.moment,
+            with_action: with_event,
             by,
             to: line.to,
             words: line.words,

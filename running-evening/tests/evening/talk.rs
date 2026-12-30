@@ -72,6 +72,38 @@ fn an_action_and_its_line_appear_together() {
     assert_eq!(evening.said(), [said]);
 }
 
+/// Issue #181: "Whether a line came with an action is known from the line itself, whoever said it, and
+/// is not guessed from the time." C speaks as they call. The owner then says something to C, who
+/// answers, and all of that is said while the same call is on show.
+#[test]
+fn a_line_knows_whether_it_came_with_an_action() {
+    let says: Says = |question| match (question.seat, question.asks) {
+        (Seat::C, Asks::Decide(_)) => Some(line(To::Table, "Quiet tonight.")),
+        (Seat::C, Asks::Speak) => Some(line(To::Table, "Too quiet.")),
+        _ => None,
+    };
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = says;
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    read_on(&mut evening);
+    evening.say("Is it, Calla?", None).expect("it may be said");
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    let said = evening.said().iter();
+    let said: Vec<_> = said
+        .map(|it| (it.by, &it.words[..], it.with_action))
+        .collect();
+    let expected = [
+        (Seat::C, "Quiet tonight.", true),
+        (Seat::A, "Is it, Calla?", false),
+        (Seat::C, "Too quiet.", false),
+    ];
+    assert_eq!(said, expected);
+    let moments = evening.said().iter().map(|it| it.at);
+    assert!(moments.into_iter().all(|it| it == evening.view().moment));
+}
+
 /// "Play stops at it. Until it is read, nobody is asked for anything and no line lies behind it.
 /// It never expires." D is next.
 #[test]

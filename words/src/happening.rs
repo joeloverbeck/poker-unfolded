@@ -2,7 +2,7 @@
 
 use poker_unfolded::{
     Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Chips, Choice, Cost, Event,
-    PotName, Seat, View, Wager,
+    PotName, Seat, View,
 };
 
 use super::{all_of, capital, does, listed, name, pot_name, round_name, who, whose, with_article};
@@ -88,15 +88,20 @@ fn acted(view: &View, seat: Seat, action: Action, cost: Cost) -> String {
     format!("{did}{all_in}.")
 }
 
-/// Which pot went to whom, and the one thing that decided it.
-fn won(view: &View, awarded: &AwardedPot) -> String {
+/// A pot that has been awarded and its chips, such as "The side pot, *136*,".
+fn its_pot(view: &View, awarded: &AwardedPot) -> String {
     let before = view.history.iter().filter_map(|event| match event {
         Event::PotAwarded(awarded) => Some(awarded.pot.name),
         _ => None,
     });
     let every = before.chain(view.pots.iter().map(|pot| pot.name));
     let pot = capital(&pot_name(awarded.pot.name, every));
-    let pot = format!("{pot}, *{}*,", awarded.pot.amount);
+    format!("{pot}, *{}*,", awarded.pot.amount)
+}
+
+/// Which pot went to whom, and the one thing that decided it.
+fn won(view: &View, awarded: &AwardedPot) -> String {
+    let pot = its_pot(view, awarded);
     match &awarded.awards[..] {
         [only] => {
             let to = who(view, only.seat);
@@ -123,35 +128,75 @@ fn won(view: &View, awarded: &AwardedPot) -> String {
     }
 }
 
-/// Whose decision it is and what it answers, or what the hand waits for instead.
+/// The last thing that was done, and then whose decision it is or what the hand waits for. At their
+/// own decision whoever reads it is told what they have in.
 pub fn situation(view: &View) -> String {
     let Some(decision) = view.decision else {
-        return between(view).to_owned();
+        return after_the_latest(view, between(view));
     };
     let seat = decision.seat;
-    if seat != view.seat {
-        let decides = does(view, seat, "decide");
-        let first = !view
-            .history
-            .iter()
-            .any(|event| matches!(event, Event::Acted { .. }));
-        // The game says whether the deciding member may check, against a target someone set.
-        let may_check = match &view.betting {
-            Some(Betting::Decisions(outstanding)) => outstanding.first().is_some_and(|it| {
-                it.seat == seat && matches!(it.choices.check, Choice::Offered(_))
-            }),
-            _ => false,
+    if seat == view.seat {
+        let own = match view.target_set_by {
+            Some(_) => format!("You have *{}* in.", view.members[&seat].commitment),
+            None => "Nobody has bet in this round.".to_owned(),
         };
-        let nothing_to_add = may_check && view.target_set_by.is_some();
-        return if first {
-            format!("{decides} first, being next after the big blind.")
-        } else if nothing_to_add {
-            format!("{decides}, with nothing to add.")
-        } else {
-            format!("{decides}. {}", to_match(view, seat))
-        };
+        return after_the_latest(view, &own);
     }
-    to_match(view, seat)
+    let decides = does(view, seat, "decide");
+    let first = !view
+        .history
+        .iter()
+        .any(|event| matches!(event, Event::Acted { .. }));
+    // The game says whether the deciding member may check, against a target someone set.
+    let may_check = match &view.betting {
+        Some(Betting::Decisions(outstanding)) => outstanding
+            .first()
+            .is_some_and(|it| it.seat == seat && matches!(it.choices.check, Choice::Offered(_))),
+        _ => false,
+    };
+    let decides = if first {
+        format!("{decides} first.")
+    } else if may_check && view.target_set_by.is_some() {
+        format!("{decides}, with nothing to add.")
+    } else {
+        format!("{decides}.")
+    };
+    after_the_latest(view, &decides)
+}
+
+/// This sentence after one that says the last thing that was done in the hand, while it is played.
+pub fn after_the_latest(view: &View, sentence: &str) -> String {
+    let latest = view.history.last().filter(|_| view.settlement.is_none());
+    match latest {
+        Some(event) => format!("{} {sentence}", in_short(view, event)),
+        None => sentence.to_owned(),
+    }
+}
+
+/// An event in as few words as tell what was done. The cards themselves lie on the table, and why a
+/// pot went where it did stands below.
+fn in_short(view: &View, event: &Event) -> String {
+    match event {
+        Event::BlindPosted {
+            seat,
+            blind: Blind::Big,
+            amount,
+        } => format!("{} the big blind, *{amount}*.", does(view, *seat, "post")),
+        Event::BoardDealt { round, .. } => format!("{} is dealt.", capital(round_name(*round))),
+        Event::Returned(back) => {
+            let goes = if back.amount == 1 { "goes" } else { "go" };
+            format!("*{}* {goes} back to {}.", back.amount, who(view, back.seat))
+        }
+        Event::Showdown { .. } => "The cards are shown.".to_owned(),
+        Event::PotAwarded(awarded) => {
+            let pot = its_pot(view, awarded);
+            match &awarded.awards[..] {
+                [only] => format!("{pot} goes to {}.", who(view, only.seat)),
+                _ => format!("{pot} is split."),
+            }
+        }
+        _ => happened(view, event),
+    }
 }
 
 /// What the hand waits for when it waits for nobody's decision.
@@ -187,26 +232,6 @@ pub fn betting_is_over(view: &View) -> bool {
         view.betting,
         Some(Betting::Over | Betting::Uncontested { .. })
     )
-}
-
-/// The action that set the target, and what the member at `seat` has in against it.
-fn to_match(view: &View, seat: Seat) -> String {
-    let has = does(view, seat, "have");
-    let own = view.members[&seat].commitment;
-    let Some(setter) = view.target_set_by else {
-        return "Nobody has bet in this round.".to_owned();
-    };
-    let target = view.target;
-    let set = match (setter.by, setter.all_in) {
-        (Wager::BigBlind, _) => format!(
-            "{} big blind asks for *{target}*.",
-            whose(view, setter.seat)
-        ),
-        (_, true) => format!("{} all-in to *{target}*.", does(view, setter.seat, "be")),
-        (Wager::Bet, false) => format!("{} *{target}*.", does(view, setter.seat, "bet")),
-        (Wager::Raise, false) => format!("{} to *{target}*.", does(view, setter.seat, "raise")),
-    };
-    format!("{} {has} *{own}* in.", capital(&set))
 }
 
 /// What the pot is made of, by when the chips came in.
