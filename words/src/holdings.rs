@@ -169,7 +169,7 @@ fn of_two(holding: &Holding) -> Option<[Unseen; 2]> {
 }
 
 /// The most pairs that are drawn as cards. More of them are tiles.
-pub const PAIRS_AS_CARDS: usize = 3;
+pub(super) const PAIRS_AS_CARDS: usize = 3;
 
 /// The fewest rows that show each of the holdings and nothing else: cards that do it alone, any two
 /// of several, a card with any one of several, and then the pairs. Where two alike do it and there is

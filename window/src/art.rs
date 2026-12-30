@@ -44,6 +44,8 @@ pub const SHEET: Color = Color::srgb_u8(0x1c, 0x22, 0x38);
 pub const RULE: Color = Color::srgb_u8(0x53, 0x56, 0x69);
 /// The middle of a painted row.
 pub const ROW: Color = Color::srgb_u8(0x2e, 0x44, 0x5c);
+/// The same of a row in Help that could beat the owner.
+pub const RED_ROW: Color = Color::srgb_u8(0xa3, 0x32, 0x38);
 /// What is selected on light paper.
 pub const SELECTED_ON_PAPER: Color = Color::srgb_u8(0xc4, 0xbe, 0xba);
 /// Small words on light paper.

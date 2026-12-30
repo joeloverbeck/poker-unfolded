@@ -1,10 +1,10 @@
-//! Issues #132 to #135: what stands where on the Help sheet at each moment of a hand, and that
+//! Issues #132 to #135 and #216: what stands where on the Help sheet at each moment of a hand, and that
 //! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
 use bevy::color::Color;
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::{Category, StagedMember};
-use poker_words::{self as say, Example, Plate, Side, ToCome};
+use poker_words::{self as say, Example, Plate, RowMark, Side, ToCome};
 
 use super::*;
 use crate::answers::calls;
@@ -40,7 +40,11 @@ const HEADINGS: [&str; 6] = [
 /// What a plate calls a card that is still to come.
 const TO_COME: &str = "card to come on a plate";
 
-/// Everything that a plate in the window says, from its top down.
+/// A card on a plate that lies on its face.
+const BACK: &str = "back of a card on a plate";
+
+/// Everything that a plate in the window says, from its top down. What stands over the ways of one is not
+/// among it.
 fn all_of(plate: &Plate) -> Vec<String> {
     let (whose, example) = match plate {
         Plate::Rival(example) => ("a rival", example),
@@ -171,6 +175,7 @@ impl Played {
     fn plates_hold_everything(&mut self) {
         self.panels_point_and_keep_apart();
         self.climbs_to_where_the_next_card_leads();
+        self.marks_every_row();
         let plates = self.plates();
         // The least and the most that a card can have been scaled by. Its edges lie on whole pixels, so
         // its width can be off by one.
@@ -193,6 +198,22 @@ impl Played {
             }
         }
         let said: Vec<_> = plates.iter().map(|plate| &plate.words).collect();
+        // A card on its face has no mark, and the sign between two alike lies over both.
+        for back in self.areas_of(BACK) {
+            let corners = [back.min, back.max];
+            let on = plates.iter().find(|plate| {
+                let holds = |corner| !plate.is_plain && inside(&plate.outline, corner).0;
+                corners.into_iter().all(holds)
+            });
+            let on = on.unwrap_or_else(|| panic!("{back:?} is on no plate: {said:?}"));
+            let others = on.cards.iter().map(|it| it.area);
+            let mut others = others.chain(on.lines.iter().copied());
+            let covers = others.find(|it| !back.intersect(*it).inflate(-0.5).is_empty());
+            assert_eq!(covers, None, "{back:?} of {:?}", on.words);
+            let side = SIDES.iter().position(|it| it.contains(back.center()));
+            let scale = [-1.0, 1.0].map(|off| (back.width() + off) / 98.0);
+            scales.push((side.expect("a side"), scale));
+        }
         for side in 0..SIDES.len() {
             let on_it = scales.iter().filter(|it| it.0 == side).map(|it| it.1);
             let [least, most] = on_it.fold([2.0_f32 / 3.0, 1.0_f32], |[least, most], scale| {
@@ -277,6 +298,79 @@ fn around(outline: &[Vec2]) -> Rect {
         corners().fold(Vec2::MAX, Vec2::min),
         corners().fold(Vec2::MIN, Vec2::max),
     )
+}
+
+/// The discs of round 7, and the veil over a row that nobody can have.
+const RED_DISC: &str = "disc of a hand that could beat you";
+const GREEN_DISC: &str = "disc of a hand that you would beat";
+const FAINT: &str = "veil over a row";
+
+impl Played {
+    /// Fails unless every row of the order of hands has the plate and the disc of what `words/` says of it.
+    /// Issue #216: a red plate and a disc with "!", a blue plate and one with a tick, or no plate and faint
+    /// lettering, and on the owner's own row the gold line, with the "!" too. "The discs lie above the
+    /// pointers." By round 7 a disc on a row has a radius of 25, with its middle 2 inside the left edge, and
+    /// one in the key 17, with its middle at 363.
+    #[track_caller]
+    fn marks_every_row(&mut self) {
+        let help = self.table().help();
+        let marks = say::row_marks(help, &say::sides(help));
+        let (order, own) = (
+            help.order_of_hands.strongest_first,
+            help.order_of_hands.current,
+        );
+        let pieces = self.pieces();
+        let discs = [RED_DISC, GREEN_DISC].map(|name| self.areas_of(name));
+        let faint = self.areas_of(FAINT);
+        for (place, category) in order.into_iter().enumerate() {
+            let row = row(place);
+            let mark = marks.as_ref().map(|it| it.rows[&category]);
+            let plate = match mark {
+                _ if own == Some(category) => Some(Piece::GoldRow),
+                Some(RowMark::CouldBeat) => Some(Piece::RedRow),
+                Some(RowMark::Impossible) => None,
+                _ => Some(Piece::Row),
+            };
+            let there = pieces.iter().find(|it| it.area == row);
+            assert_eq!(there.map(|it| it.piece), plate, "{category:?}: {marks:?}");
+            assert_eq!(faint.contains(&row), plate.is_none(), "{category:?}");
+            let middle = Vec2::new(1178.0, row.center().y);
+            let disc = Rect::from_center_half_size(middle, Vec2::splat(25.0));
+            // Its edges lie on whole pixels.
+            let is_there = |it: &Rect| {
+                let off = (it.min - disc.min).abs().max((it.max - disc.max).abs());
+                off.max_element() <= 1.0
+            };
+            let on_it = discs.each_ref().map(|discs| discs.iter().any(is_there));
+            let expected = [RowMark::CouldBeat, RowMark::CouldNotBeat].map(|it| mark == Some(it));
+            assert_eq!(on_it, expected, "{category:?}: {discs:?}");
+        }
+
+        assert_eq!(self.says("strongest first"), marks.is_none());
+        let Some(marks) = marks else {
+            assert_eq!(discs, [Vec::new(), Vec::new()]);
+            return;
+        };
+        let of = |wanted| marks.rows.values().filter(|it| **it == wanted).count();
+        let on_rows = [RowMark::CouldBeat, RowMark::CouldNotBeat].map(of);
+        // One of each is in the key.
+        assert_eq!(discs.each_ref().map(Vec::len), on_rows.map(|it| it + 1));
+        for (said, discs) in marks.key.into_iter().zip(&discs) {
+            let words = self.place_of(said).unwrap_or_else(|| panic!("no {said:?}"));
+            let explains = discs.iter().any(|it| {
+                let beside = words.min.x - it.max.x;
+                (it.center().y - 363.0).abs() < 1.0
+                    && (it.width() - 34.0).abs() <= 1.0
+                    && (0.0..15.0).contains(&beside)
+            });
+            assert!(explains, "{said:?} at {words:?}: {discs:?}");
+        }
+        let pointers = self.depths_of("pointer of a plate").into_iter().max();
+        let red = self.depths_of(RED_DISC);
+        // The first is in the key, which is drawn with the title.
+        let mut on_rows = red.into_iter().skip(1);
+        assert!(on_rows.all(|depth| Some(depth) > pointers), "{pointers:?}");
+    }
 }
 
 /// The lane of the climb on the boards. Its star is 49 wide on each side of 1856.
@@ -494,13 +588,20 @@ impl Played {
     }
 }
 
+/// The name of the hand on a plate, or all that a plain one says. Only names begin with a capital: whose the
+/// hand is, the words over a way and the reason do not.
+fn name_of(plate: &LaidPlate) -> String {
+    let mut words = plate.words.iter();
+    let name = words.find(|it| it.starts_with(char::is_uppercase));
+    name.expect("a name").clone()
+}
+
 /// How wide a card or a tile of this form is on a plate with room, in a still of the table.
 fn full_width(card: &LaidCard) -> f32 {
     match card.form {
         "card on a plate" | TO_COME => 98.0,
         "tile on a plate" => 65.0,
         "large tile on a plate" => 78.0,
-        "tile of a pair on a plate" => 70.0,
         other => panic!("{other}"),
     }
 }
@@ -658,9 +759,7 @@ fn before_the_flop_the_board_could_give_you_a_pair_or_a_flush() {
 fn both_sides_fill_with_what_beats_you_once_no_card_can_change_it() {
     let names = |hand: &mut Played| -> Vec<String> {
         let plates = hand.plates().into_iter();
-        plates
-            .map(|mut plate| plate.words.remove(usize::from(!plate.is_plain)))
-            .collect()
+        plates.map(|plate| name_of(&plate)).collect()
     };
     let mut hand = help_on("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 5);
     assert_eq!(hand.headings(), [BEATS_YOU; 2]);
@@ -768,15 +867,15 @@ fn plum_and_gold_end_at_one_line() {
 
 /// "No pointer is stretched." A rival's panel, the owner's and the "but" on that can all name one row. By the
 /// owner's decision of 28 December 2026 the "but" has no pointer there where three would not fit, as at the
-/// first row. On 8♥ 9♥ 7♥ the ten of hearts makes a straight flush of the owner's six, and the jack a higher
-/// one for a rival with the ten. The side begins level with that row, so for two that lean no more than 12
+/// first row. On 4♥ 5♥ 6♥ the seven of hearts makes the owner's straight flush of 2♥ 3♥ a higher one, and a
+/// rival with the eight has one that is higher still. The side begins level with that row, so for two that lean no more than 12
 /// they end 6.5 lower than at others. At four of a kind, the next row, three fit.
 #[test]
 fn a_but_has_no_pointer_where_three_would_be_stretched() {
     let (first, second) = (Category::StraightFlush, Category::FourOfAKind);
     let hands = [
-        ("6♥ T♦", "8♥ 9♥ 7♥ 2♣ 3♦", 3, first, vec![430.0, 472.0]),
-        ("A♥ 4♣", "4♥ 2♣ 3♥ 2♥ 9♠", 4, first, vec![430.0, 472.0]),
+        ("2♥ 3♥", "4♥ 5♥ 6♥ Q♠ 8♣", 3, first, vec![430.0, 472.0]),
+        ("7♥ 9♥", "T♥ J♥ 4♣ 8♥ 8♠", 4, first, vec![430.0, 472.0]),
         (
             "J♣ J♦",
             "K♠ K♦ 4♦ K♥ Q♣",
@@ -873,7 +972,7 @@ fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
     let looks = |own: &str, board: &str, cards: usize, name: &str| -> Vec<(String, bool)> {
         let mut hand = help_on(own, board, cards);
         let mut plates = hand.plates().into_iter();
-        let plate = plates.find(|plate| plate.words[1] == name);
+        let plate = plates.find(|plate| name_of(plate) == name);
         let on_it = plate.expect("the plate").cards.into_iter();
         on_it
             .map(|it| (it.mark, it.form == "card on a plate"))
@@ -884,6 +983,86 @@ fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
     assert_eq!(straight, [there("7", false), there("2", false)]);
     let queens = looks("A♣ K♦", "Q♠ Q♦ 8♥ 2♣ 3♣", 5, "At least three queens");
     assert_eq!(queens, [there("Q", true)]);
+}
+
+/// Issue #216: "Where one card is enough and two alike are too, the two ways stand side by side with or between
+/// them", and the pairs that all beat the owner are "two card backs joined by an equals sign, under any
+/// pair". On the first hand the lowest pair that does is a pair of tens, so its cards show their ranks.
+#[test]
+fn two_ways_to_one_hand_stand_side_by_side() {
+    let hands = [
+        (
+            ("8♦ 4♠", "8♣ Q♥ A♦ 9♣ 2♥"),
+            "a pair, 10s or higher",
+            vec!["A", "Q", "9", "10", "10"],
+            3,
+        ),
+        (
+            ("K♥ Q♦", "A♣ T♣ 6♣ 5♦ 3♠"),
+            "any pair",
+            vec!["A", "10", "6", "5", "3"],
+            5,
+        ),
+    ];
+    for ((own, board), says, marks, singles) in hands {
+        let mut hand = help_on(own, board, 5);
+        let plates = hand.plates();
+        let plate = plates
+            .iter()
+            .find(|it| it.words[..].contains(&says.to_owned()));
+        let plate = plate.unwrap_or_else(|| panic!("no {says:?}: {plates:#?}"));
+        for words in ["one of these", "or", "At least a pair"] {
+            assert!(plate.words.iter().any(|it| it == words), "{plate:#?}");
+        }
+        let on_it: Vec<&str> = plate.cards.iter().map(|it| &*it.mark).collect();
+        assert_eq!(on_it, marks);
+        let is_tile = |it: &&LaidCard| it.form == "tile on a plate";
+        assert_eq!(plate.cards.iter().filter(is_tile).count(), singles);
+
+        let whole = plate.cards.iter().filter(|it| !is_tile(it));
+        let mut two: Vec<Rect> = whole.map(|it| it.area).collect();
+        two.extend(hand.areas_of(BACK));
+        two.sort_by(|one, other| one.min.x.total_cmp(&other.min.x));
+        let [one, other] = two[..] else {
+            panic!("two cards: {two:?}");
+        };
+        assert_eq!(hand.how_many("sign between two cards alike"), 1);
+        let sign = hand.area_of("sign between two cards alike");
+        let between = 0.5 * (one.max.x + other.min.x);
+        assert!(
+            (sign.center().x - between).abs() <= 1.0,
+            "{sign:?}: {two:?}"
+        );
+        assert!(one.contains(sign.center() - Vec2::X * 20.0));
+        assert!(other.contains(sign.center() + Vec2::X * 20.0));
+        let mut lines = plate.lines.iter().zip(&plate.words);
+        let (or, _) = lines.find(|(_, words)| *words == "or").expect("the or");
+        let mut tiles = plate.cards.iter().filter(is_tile);
+        assert!(tiles.all(|it| it.area.max.x < or.min.x) && or.max.x < one.min.x);
+        hand.plates_hold_everything();
+    }
+}
+
+/// "More than three pairs are one tile each under a pair of these, and never stacks." Every pair of the five
+/// ranks on the board makes three of a kind.
+#[test]
+fn many_pairs_are_one_tile_each() {
+    let mut hand = help_on("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 5);
+    let plates = hand.plates();
+    let mut plates = plates.iter();
+    let three = plates.find(|it| name_of(it) == "Three of a kind");
+    let three = three.expect("the plate");
+    let marks: Vec<&str> = three.cards.iter().map(|it| &*it.mark).collect();
+    assert_eq!(marks, ["A", "K", "J", "6", "4"]);
+    assert!(
+        three
+            .cards
+            .iter()
+            .all(|it| it.form == "large tile on a plate")
+    );
+    assert!(three.words.iter().any(|it| it == "a pair of these"));
+    let row = three.cards.iter().map(|it| it.area.min.y);
+    assert!(row.clone().all(|top| Some(top) == row.clone().next()));
 }
 
 /// "Nothing leaves its plate", on the hands with the most lines, the most pairs, the longest line of
@@ -920,6 +1099,19 @@ fn the_fullest_plates_hold_everything() {
         ("4♦ 8♠", "K♠ 5♦ 7♦ 3♦ J♣"),
         ("8♣ T♥", "K♦ K♥ K♣ 8♠ 2♦"),
         ("Q♦ 8♦", "Q♠ 7♠ 7♦ 7♣ 2♥"),
+        // Issue #216, "Hands to check".
+        ("T♦ 4♦", "4♣ J♦ 7♠ J♣ Q♥"),
+        ("8♦ 4♠", "8♣ Q♥ A♦ 9♣ 2♥"),
+        ("K♥ Q♦", "A♣ T♣ 6♣ 5♦ 3♠"),
+        ("K♠ 6♠", "8♥ J♥ A♠ 2♦ 2♣"),
+        // Three ways, and the most single cards and pairs beside each other.
+        ("Q♦ T♠", "Q♣ 2♦ 6♦ 2♥ K♠"),
+        ("6♥ 5♠", "5♥ 3♣ Q♦ 4♦ 3♥"),
+        ("2♣ 3♥", "3♦ 3♣ J♠ 4♥ 4♠"),
+        ("7♥ 9♠", "T♠ T♥ Q♣ T♦ 9♥"),
+        ("8♠ T♠", "9♥ 9♣ 6♦ 2♠ 9♦"),
+        ("7♦ 4♦", "3♦ 2♠ 2♣ 5♥ 7♠"),
+        ("6♥ A♣", "5♥ 2♠ 6♠ 2♦ K♣"),
     ];
     for (own, board) in hands {
         up_against(own, board).looks_at_every_board(true);
@@ -951,7 +1143,8 @@ fn the_sheet_follows_the_hand() {
         hand.opens_help();
         let cards = hand.cards_in_help().len();
         moments.push((hand.headings(), cards, hand.says("your hand now")));
-        assert!(hand.says("strongest first") && hand.says("none of these: the highest cards"));
+        assert!(hand.says("none of these: the highest cards"));
+        hand.marks_every_row();
         assert_eq!(hand.unreadable(), NOTHING_WRONG);
         hand.presses(Press::CloseHelp);
         if hand.table().hand_is_over() {

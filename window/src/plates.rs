@@ -1,20 +1,21 @@
 //! The panels on the two sides of Help: a kind of hand on each that a rival or the owner could hold,
 //! now or after a card to come, with the cards that make it, its name and the reason. A rival's is a plum
 //! painted board and the owner's is gold. The arrangement is that of alternative T of
-//! `art/rounds/03-help`, and the look that of `art/rounds/05-overhaul`. What stands on a panel comes
-//! from `words/`, but for whose hand it is in the corner, "any" on a card that counts for its suit,
-//! and "+" and "or" between cards. `cards` draws each card at the scale that fits the panel.
-//! `panels` works out where each panel stands and points, and
-//! `outlined` draws it.
+//! `art/rounds/03-help`, and the look that of `art/rounds/05-overhaul`. Two ways to one hand stand side
+//! by side as in `art/rounds/07-warnings`. What stands on a panel comes from `words/`, but for whose hand
+//! it is in the corner, "any" on a card that counts for its suit, and "+", "or" and "=" between cards.
+//! `cards` draws each card at the scale that fits the panel, and `marks` the "=". `panels` works out where
+//! each panel stands and points, and `outlined` draws it.
 
 use std::iter::zip;
 
 use bevy::prelude::*;
 use poker_unfolded::{OrderOfHands, Suit, Unseen};
-use poker_words::{Example, ForARival, PAIRS_AS_CARDS, Plate, Row, ToCome};
+use poker_words::{Example, ForARival, Plate, Row, ToCome, Way};
 
 use crate::art::{Art, GOLD, PLUM, PLUM_EDGE, WHITE, YOURS, YOURS_EDGE};
 use crate::cards::{Form, PlacedCard};
+use crate::marks;
 use crate::named::Control;
 use crate::outlined::{self, Paint};
 use crate::paint::{self, Parent, Type, at, centred, covering, placed, set};
@@ -436,11 +437,13 @@ const PLUS_WIDTH: f32 = 66.0;
 const OR_WIDTH: f32 = 72.0;
 const TILES_APART: f32 = 9.0;
 /// How far the second card of a pair lies from the first, which it covers in part, and how far a pair
-/// is from the next. First for cards, then for tiles.
-const SECOND_CARD: Vec2 = Vec2::new(68.0, 0.0);
+/// is from the next.
+const SECOND_CARD: f32 = 68.0;
 const PAIRS_APART: f32 = 18.0;
-const SECOND_TILE: Vec2 = Vec2::new(12.0, 54.0);
-const TILE_PAIRS_APART: f32 = 13.0;
+/// Between two cards that a sign joins, and how far below their top it lies: on two faces beside their
+/// ranks, and on two backs in the middle.
+const JOINED_APART: f32 = 26.0;
+const BESIDE_THE_RANKS: f32 = 37.0;
 
 const ROWS_APART: f32 = 12.0;
 /// The most tiles that stand in one line where nothing is said of the lines.
@@ -448,6 +451,11 @@ const IN_A_LINE: usize = 6;
 
 const CAPTION: Type = set(28.0, 700, WHITE);
 const CAPTION_WIDTH: f32 = 140.0;
+/// The room of the words over a way, and between them and its cards.
+const OVER_A_WAY: f32 = 38.0;
+const BELOW_THE_WORDS: f32 = 9.0;
+/// The most single cards of a way that stand in one line. More of them take two.
+const OF_A_WAY_IN_A_LINE: usize = 3;
 const PLUS: Type = set(60.0, 900, WHITE);
 const OR: Type = set(36.0, 700, WHITE);
 
@@ -455,98 +463,106 @@ const OR: Type = set(36.0, 700, WHITE);
 /// is placed at its full size, counted from the middle of its top, and gets smaller by one scale when
 /// it is drawn.
 struct Picture {
-    full: Vec2,
-    cards: Vec<PlacedCard>,
-    /// What stands before a row or between two cards, and where.
-    captions: Vec<Caption>,
+    full: Group,
     scale: f32,
     /// The width that it may take on its panel.
     inside: f32,
 }
 
-/// Words in a picture. Those before a row begin at its left end, and those between two cards stand in
-/// the middle.
+/// Cards that stand together, with what stands among them.
+#[derive(Default)]
+struct Group {
+    size: Vec2,
+    cards: Vec<PlacedCard>,
+    /// What stands before a row, over a way or between two cards, and where.
+    captions: Vec<Caption>,
+    /// The middle of each sign that joins two cards alike.
+    joined_at: Vec<Vec2>,
+}
+
+/// Words in a picture. Those before a row begin at its left end, and all others stand in the middle.
 struct Caption {
-    says: &'static str,
+    says: String,
     set: Type,
     is_centred: bool,
     place: Rect,
+}
+
+impl Group {
+    /// Nothing but these cards, from the left end and the top on.
+    fn of(cards: Vec<PlacedCard>) -> Group {
+        let ends = cards.iter().map(|it| it.at + it.form.size());
+        Group {
+            size: ends.fold(Vec2::ZERO, Vec2::max),
+            cards,
+            ..default()
+        }
+    }
+
+    /// Takes in another, so far from its own corner. Its size stays.
+    fn add(&mut self, other: Group, from: Vec2) {
+        self.cards.extend(other.cards.into_iter().map(|mut card| {
+            card.at += from;
+            card
+        }));
+        let captions = other.captions.into_iter().map(|caption| Caption {
+            place: Rect::from_corners(caption.place.min + from, caption.place.max + from),
+            ..caption
+        });
+        self.captions.extend(captions);
+        let joined_at = other.joined_at.into_iter();
+        self.joined_at.extend(joined_at.map(|it| it + from));
+    }
+
+    /// Words in the middle of this place.
+    fn say(&mut self, says: &str, set: Type, place: Rect) {
+        self.captions.push(Caption {
+            says: says.to_owned(),
+            set,
+            is_centred: true,
+            place,
+        });
+    }
 }
 
 impl Picture {
     fn of(example: &Example, inside: f32, scale: f32) -> Picture {
         let alone = example.picture.len() == 1;
         let to_come = to_come(&example.to_come, !example.picture.is_empty());
-        let mut picture = Picture {
-            full: Vec2::ZERO,
-            cards: Vec::new(),
-            captions: Vec::new(),
-            scale,
-            inside,
-        };
+        let mut full = Group::default();
         for row in &example.picture {
-            let mut cards = cards_of(row, alone, inside / scale - to_come.width);
-            let caption = example.caption(row);
-            if caption.is_some() {
-                cards.iter_mut().for_each(|it| it.at.x += CAPTION_WIDTH);
-            }
-            let ends = cards.iter().map(|it| it.at + it.form.size());
-            let size = ends.fold(Vec2::ZERO, Vec2::max);
-            if picture.full.y > 0.0 {
-                picture.full.y += ROWS_APART;
-            }
-            let from = Vec2::new(-0.5 * size.x, picture.full.y);
-            cards.iter_mut().for_each(|it| it.at += from);
-            picture.cards.append(&mut cards);
-            if let Some(said) = caption {
-                let room = Vec2::new(CAPTION_WIDTH, size.y);
-                let place = Rect::from_corners(from, from + room);
-                picture.captions.push(Caption {
-                    says: said,
+            let mut group = group_of(row, alone, inside / scale - to_come.width);
+            if let Some(said) = example.caption(row) {
+                let room = Vec2::new(CAPTION_WIDTH, group.size.y);
+                let mut after_it = Group {
+                    size: group.size + Vec2::new(CAPTION_WIDTH, 0.0),
+                    ..default()
+                };
+                after_it.add(group, Vec2::new(CAPTION_WIDTH, 0.0));
+                after_it.captions.push(Caption {
+                    says: said.to_owned(),
                     set: CAPTION,
                     is_centred: false,
-                    place,
+                    place: Rect::from_corners(Vec2::ZERO, room),
                 });
+                group = after_it;
             }
-            picture.full = Vec2::new(picture.full.x.max(size.x), picture.full.y + size.y);
-        }
-        picture.after(to_come)
-    }
-
-    /// The same with the cards to come at its left, in the middle of its height.
-    fn after(mut self, to_come: CardsToCome) -> Picture {
-        if to_come.cards.is_empty() {
-            return self;
-        }
-        let high = Form::ToCome.size().y;
-        let full = Vec2::new(to_come.width + self.full.x, self.full.y.max(high));
-        let aside = Vec2::new(0.5 * to_come.width, 0.5 * (full.y - self.full.y));
-        self.cards.iter_mut().for_each(|it| it.at += aside);
-        for Caption { place, .. } in &mut self.captions {
-            *place = Rect::from_corners(place.min + aside, place.max + aside);
-        }
-        let from = Vec2::new(-0.5 * full.x, 0.5 * (full.y - high));
-        let mut cards = to_come.cards;
-        cards.iter_mut().for_each(|it| it.at += from);
-        cards.append(&mut self.cards);
-        for (said, set, left, width) in to_come.between {
-            let corner = from + Vec2::new(left, 0.0);
-            self.captions.push(Caption {
-                says: said,
-                set,
-                is_centred: true,
-                place: Rect::from_corners(corner, corner + Vec2::new(width, high)),
-            });
+            if full.size.y > 0.0 {
+                full.size.y += ROWS_APART;
+            }
+            let (size, top) = (group.size, full.size.y);
+            full.add(group, Vec2::new(-0.5 * size.x, top));
+            full.size = Vec2::new(full.size.x.max(size.x), top + size.y);
         }
         Picture {
-            full,
-            cards,
-            ..self
+            full: after(to_come, full),
+            scale,
+            inside,
         }
     }
 
     fn size(&self) -> Vec2 {
-        self.scale * self.full
+        self.scale * self.full.size
     }
 
     /// So far to the right of the middle.
@@ -567,7 +583,7 @@ impl Picture {
         panel
             .spawn((place, Pickable::IGNORE))
             .with_children(|picture| {
-                for caption in &self.captions {
+                for caption in &self.full.captions {
                     let place = place_of(caption.place.min, caption.place.size());
                     let place = match caption.is_centred {
                         true => centred(place),
@@ -585,16 +601,39 @@ impl Picture {
                     picture
                         .spawn((place, Pickable::IGNORE))
                         .with_children(|room| {
-                            placed(room, set(scale * size, weight, colour), caption.says);
+                            placed(room, set(scale * size, weight, colour), &caption.says);
                         });
                 }
-                for card in &self.cards {
+                for card in &self.full.cards {
                     let from = Vec2::new(middle, 0.0) + scale * card.at;
                     let place = Rect::from_corners(from, from + scale * card.form.size());
                     card.draw(picture, art, place, scale);
                 }
+                for at in &self.full.joined_at {
+                    marks::equals(picture, Vec2::new(middle, 0.0) + scale * *at, scale);
+                }
             });
     }
+}
+
+/// The rows of a picture with the cards to come at their left, in the middle of their height.
+fn after(to_come: CardsToCome, rows: Group) -> Group {
+    if to_come.cards.is_empty() {
+        return rows;
+    }
+    let high = Form::ToCome.size().y;
+    let size = Vec2::new(to_come.width + rows.size.x, rows.size.y.max(high));
+    let mut full = Group { size, ..default() };
+    let from = Vec2::new(-0.5 * size.x, 0.5 * (size.y - high));
+    full.add(Group::of(to_come.cards), from);
+    for (said, set, left, width) in to_come.between {
+        let corner = from + Vec2::new(left, 0.0);
+        let place = Rect::from_corners(corner, corner + Vec2::new(width, high));
+        full.say(said, set, place);
+    }
+    let aside = Vec2::new(0.5 * to_come.width, 0.5 * (size.y - rows.size.y));
+    full.add(rows, aside);
+    full
 }
 
 /// The cards to come from the left end of a picture, and how much of its width they take.
@@ -609,11 +648,11 @@ struct CardsToCome {
 fn to_come(cards: &ToCome, beside: bool) -> CardsToCome {
     let wide = Form::ToCome.size().x;
     let card = |shows: Unseen, struck: &[Suit], x: f32| PlacedCard {
-        shows,
+        shows: Some(shows),
         struck: struck.to_vec(),
         form: Form::ToCome,
         at: Vec2::new(x, 0.0),
-        covered: Vec2::ZERO,
+        covered: 0.0,
     };
     let (cards, mut between, mut width) = match cards {
         ToCome::Nothing => (Vec::new(), Vec::new(), 0.0),
@@ -642,33 +681,33 @@ fn to_come(cards: &ToCome, beside: bool) -> CardsToCome {
 }
 
 /// The cards and tiles of a row, from its left end. `alone` is whether the panel has no other, and
-/// `width` is what a line of pairs may take.
-fn cards_of(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
+/// `width` is what it may take.
+fn group_of(row: &Row, alone: bool, width: f32) -> Group {
     let tile = if alone { Form::LargeTile } else { Form::Tile };
-    match row {
+    let cards = match row {
+        Row::Ways(ways) => return side_by_side(ways, alone, width),
+        Row::Alike(card) => return joined(*card),
         // Two whole cards side by side are one holding, so cards that each do it alone are tiles unless
         // there is only one.
         Row::Ones(ones) => match &ones[..] {
             [one] if alone => beside(&[*one], Form::Card),
-            many if alone => tiles(many, tile),
+            many if alone => tiles(many, tile, IN_A_LINE),
             many => beside(many, tile),
         },
         Row::Pairs(all) => match &all[..] {
             [two] => beside(two, Form::Card),
-            few if few.len() <= PAIRS_AS_CARDS => pairs(few, Form::Card, few.len()),
-            many => {
-                let pair = Form::PairTile.size().x + SECOND_TILE.x + TILE_PAIRS_APART;
-                let in_a_line = ((width + TILE_PAIRS_APART) / pair).floor().max(1.0);
-                // Lines of one length, as far as they go.
-                let lines = many.len().div_ceil(in_a_line as usize);
-                pairs(many, Form::PairTile, many.len().div_ceil(lines))
-            }
+            few => pairs(few),
         },
+        Row::TwoOf(cards) => {
+            let one = tile.size().x + TILES_APART;
+            let in_a_line = ((width + TILES_APART) / one).floor().max(1.0);
+            tiles(cards, tile, (in_a_line as usize).min(IN_A_LINE))
+        }
         Row::AnyTwo(cards) => beside(cards, tile),
         Row::Beside(card, lines) => {
             let mut others = match &lines[..] {
                 // Nothing is said of the only line, so a long one can take two.
-                [only] if alone => tiles(only, Form::Tile),
+                [only] if alone => tiles(only, Form::Tile, IN_A_LINE),
                 _ => under(lines.iter().map(|line| beside(line, Form::Tile))),
             };
             let size = Form::Card.size();
@@ -676,15 +715,77 @@ fn cards_of(row: &Row, alone: bool, width: f32) -> Vec<PlacedCard> {
             let high = ends.fold(0.0, f32::max);
             let from = Vec2::new(size.x + CARDS_APART, (0.5 * (size.y - high)).max(0.0));
             others.iter_mut().for_each(|it| it.at += from);
-            let card = PlacedCard {
-                shows: *card,
-                struck: Vec::new(),
-                form: Form::Card,
-                at: Vec2::new(0.0, (0.5 * (high - size.y)).max(0.0)),
-                covered: Vec2::ZERO,
-            };
-            [vec![card], others].into_iter().flatten().collect()
+            let mut card = beside(&[*card], Form::Card);
+            card[0].at.y = (0.5 * (high - size.y)).max(0.0);
+            [card, others].concat()
         }
+    };
+    Group::of(cards)
+}
+
+/// Ways to one hand, each under its words, with "or" between them. Their cards stand around one middle.
+fn side_by_side(ways: &[Way], alone: bool, width: f32) -> Group {
+    let alone = alone && ways.len() == 1;
+    // Pairs that have a tile each take what the others leave.
+    let takes_the_rest = |way: &Way| matches!(way.shows, Row::TwoOf(_));
+    let of = |way: &Way, width| {
+        let cards = match &way.shows {
+            Row::Ones(ones) => Group::of(match &ones[..] {
+                [_] => beside(ones, Form::Card),
+                many if many.len() <= OF_A_WAY_IN_A_LINE => beside(many, Form::Tile),
+                many => tiles(many, Form::Tile, many.len().div_ceil(2)),
+            }),
+            shows => group_of(shows, alone, width),
+        };
+        let wide = cards.size.x.max(CAPTION.width_of(&way.says));
+        (wide, cards)
+    };
+    let others = ways.iter().filter(|way| !takes_the_rest(way));
+    let others: f32 = others.map(|way| of(way, width).0).sum();
+    let left = width - others - OR_WIDTH * (ways.len() - 1) as f32;
+    let ways = ways.iter().map(|way| (way, of(way, left)));
+    let ways: Vec<(&Way, (f32, Group))> = ways.collect();
+
+    let highest = ways.iter().map(|(_, (_, cards))| cards.size.y);
+    let high = highest.fold(0.0, f32::max);
+    let top = OVER_A_WAY + BELOW_THE_WORDS;
+    let mut all = Group {
+        size: Vec2::new(0.0, top + high),
+        ..default()
+    };
+    for (place, (way, (wide, cards))) in ways.into_iter().enumerate() {
+        if place > 0 {
+            let or = Rect::new(all.size.x, top, all.size.x + OR_WIDTH, top + high);
+            all.say("or", OR, or);
+            all.size.x += OR_WIDTH;
+        }
+        let from = all.size.x;
+        let over_it = Rect::new(from, 0.0, from + wide, OVER_A_WAY);
+        all.say(&way.says, CAPTION, over_it);
+        let aside = 0.5 * (Vec2::new(wide, high) - cards.size);
+        all.add(cards, Vec2::new(from, top) + aside);
+        all.size.x += wide;
+    }
+    all
+}
+
+/// Two cards alike with the sign between them. Without a card they are any two, and lie on their faces.
+fn joined(card: Option<Unseen>) -> Group {
+    let size = Form::Card.size();
+    let cards = [0.0, size.x + JOINED_APART].map(|x| PlacedCard {
+        shows: card,
+        struck: Vec::new(),
+        form: Form::Card,
+        at: Vec2::new(x, 0.0),
+        covered: 0.0,
+    });
+    let down = match card {
+        Some(_) => BESIDE_THE_RANKS,
+        None => 0.5 * size.y,
+    };
+    Group {
+        joined_at: vec![Vec2::new(size.x + 0.5 * JOINED_APART, down)],
+        ..Group::of(cards.into())
     }
 }
 
@@ -695,11 +796,11 @@ fn beside(cards: &[Unseen], form: Form) -> Vec<PlacedCard> {
         _ => TILES_APART,
     };
     let cards = cards.iter().enumerate().map(|(place, card)| PlacedCard {
-        shows: *card,
+        shows: Some(*card),
         struck: Vec::new(),
         form,
         at: Vec2::new((form.size().x + apart) * place as f32, 0.0),
-        covered: Vec2::ZERO,
+        covered: 0.0,
     });
     cards.collect()
 }
@@ -718,42 +819,28 @@ fn under(lines: impl Iterator<Item = Vec<PlacedCard>>) -> Vec<PlacedCard> {
     all
 }
 
-/// Tiles in one line, or in two where they are many.
-fn tiles(cards: &[Unseen], form: Form) -> Vec<PlacedCard> {
-    let lines = cards.len().div_ceil(IN_A_LINE);
+/// Tiles with no more than so many in a line. Lines are of one length, as far as they go.
+fn tiles(cards: &[Unseen], form: Form, in_a_line: usize) -> Vec<PlacedCard> {
+    let lines = cards.len().div_ceil(in_a_line);
     let lines = cards.chunks(cards.len().div_ceil(lines));
     under(lines.map(|line| beside(line, form)))
 }
 
-/// Pairs whose second card covers a part of the first, so many in a line.
-fn pairs(pairs: &[[Unseen; 2]], form: Form, in_a_line: usize) -> Vec<PlacedCard> {
-    let size = form.size();
-    // The second card lies to the right of the first, and the second tile below it.
-    let (second, apart, covered) = match form {
-        Form::Card => {
-            let covered = Vec2::new(size.x - SECOND_CARD.x, 0.0);
-            (SECOND_CARD, PAIRS_APART, covered)
-        }
-        _ => {
-            let covered = Vec2::new(0.0, size.y - SECOND_TILE.y);
-            (SECOND_TILE, TILE_PAIRS_APART, covered)
-        }
-    };
+/// Pairs of cards side by side. The second card of each covers a part of the first.
+fn pairs(pairs: &[[Unseen; 2]]) -> Vec<PlacedCard> {
+    let wide = Form::Card.size().x;
     let cards = pairs.iter().enumerate().flat_map(|(place, pair)| {
-        let (line, place) = (place / in_a_line, place % in_a_line);
-        let wide = size.x + second.x + apart;
-        let high = size.y + second.y + ROWS_APART;
-        let first = Vec2::new(wide * place as f32, high * line as f32);
-        let lies = |shows, at, covered| PlacedCard {
-            shows,
+        let first = (wide + SECOND_CARD + PAIRS_APART) * place as f32;
+        let lies = |shows, x, covered| PlacedCard {
+            shows: Some(shows),
             struck: Vec::new(),
-            form,
-            at,
+            form: Form::Card,
+            at: Vec2::new(x, 0.0),
             covered,
         };
         [
-            lies(pair[0], first, covered),
-            lies(pair[1], first + second, Vec2::ZERO),
+            lies(pair[0], first, wide - SECOND_CARD),
+            lies(pair[1], first + SECOND_CARD, 0.0),
         ]
     });
     cards.collect()

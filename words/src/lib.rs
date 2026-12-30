@@ -53,7 +53,7 @@ pub use happening::{
     after_the_latest, betting_is_over, closing_stacks, happened, pot_sources, pots, situation,
     this_hand, unmatched,
 };
-pub use holdings::{PAIRS_AS_CARDS, Row, Way};
+pub use holdings::{Row, Way};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use rows::{RowMark, RowMarks, row_marks};
 pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ranks};

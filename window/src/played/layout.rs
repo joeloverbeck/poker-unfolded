@@ -13,7 +13,7 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
-use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
+use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 use crate::named::{Control, Covers};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
@@ -377,9 +377,8 @@ impl Played {
         let laid = controls
             .into_iter()
             .map(|(it, control, node, place, _)| (it, control.0, area(node, place)));
-        let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, ..)| {
-            [CARD, NEXT_CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name)
-        });
+        let (cards, others): (Vec<_>, Vec<_>) =
+            laid.partition(|(_, name, ..)| [CARD, NEXT_CARD, TILE, LARGE_TILE].contains(name));
         let parents: Vec<(Entity, Entity)> = {
             let mut parents = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
             parents.iter(world).map(|(text, on)| (text, on.0)).collect()
@@ -485,6 +484,15 @@ impl Played {
         named.map(|(_, node, place)| area(node, place)).collect()
     }
 
+    /// Where everything of this name lies from the back to the front of the window.
+    #[cfg(test)]
+    pub fn depths_of(&mut self, name: &str) -> Vec<u32> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &ComputedStackIndex)>();
+        let named = controls.iter(world).filter(|(it, _)| it.0 == name);
+        named.map(|(_, depth)| depth.0).collect()
+    }
+
     /// The painted pieces on show, from the back to the front.
     #[cfg(test)]
     pub fn pieces(&mut self) -> Vec<LaidPiece> {
@@ -555,6 +563,8 @@ impl Played {
     /// rule and a scrollbar are smaller than a box for words.
     #[cfg(test)]
     pub fn unpainted(&mut self) -> Vec<Rect> {
+        use crate::marks;
+
         let cards = CARDS.map(|(name, ..)| self.card(name).inflate(2.0));
         let world = self.app.world_mut();
         type Coloured<'a> = (
@@ -570,7 +580,10 @@ impl Played {
             "round corners",
             TILE,
             LARGE_TILE,
-            PAIR_TILE,
+            marks::RED_DISC,
+            marks::GREEN_DISC,
+            marks::EQUALS,
+            marks::FAINT,
         ];
         boxes
             .iter(world)
