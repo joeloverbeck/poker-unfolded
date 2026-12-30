@@ -8,6 +8,9 @@
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
 //!
+//! What stands in the reply field is said by Enter there or by "Say", in the same way. Nothing else
+//! says it or takes it out. The field grows upwards with its words, so that none is out of sight.
+//!
 //! What Space is doing is read from [`Keyed`]. It has the press that winit makes up for a key that
 //! is already down when the window gets the keyboard back, which Bevy leaves out. Without it a
 //! held key's first repeat would look like a fresh press.
@@ -20,7 +23,8 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{FocusedInput, InputFocus, InputFocusSystems};
 use bevy::picking::PickingSystems;
 use bevy::prelude::*;
-use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle};
+use bevy::text::{EditableText, EditableTextSystems, LineBreak, TextCursorStyle};
+use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
 use running_evening::LONGEST_LINE;
@@ -33,11 +37,14 @@ use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::scrolling;
 use crate::so_far;
-use crate::talk::{NotSaid, Talk};
+use crate::talk::{Field, NotSaid, Talk};
 
-/// The reply field, and where it stands.
+/// The reply field, where it stands, and with how many rows.
 #[derive(Component)]
-pub struct Reply(Place);
+pub struct Reply {
+    place: Place,
+    rows: usize,
+}
 
 /// Where the owner can say something.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,9 +60,8 @@ enum Place {
 
 impl Place {
     fn at(table: &Table) -> Self {
-        let away = table.hall().is_some() || table.looking_back().is_some();
         match table.at_the_sheet() {
-            _ if away || table.has_ended() => Place::Nowhere,
+            _ if !table.takes_words() => Place::Nowhere,
             true => Place::Sheet,
             false => Place::Table,
         }
@@ -64,37 +70,42 @@ impl Place {
     /// Its left edge, top and width, and the type of what is typed there.
     fn looks(self) -> (f32, f32, f32, Type) {
         match self {
-            Place::Sheet => (1872.0, 1247.0, 1078.0, set(32.0, 600, WHITE).line(44.0)),
+            Place::Sheet => (1872.0, 1247.0, 1078.0, TYPED),
             Place::Table | Place::Nowhere => {
                 let (x, y, width, height) = so_far::FIELD;
-                let typed = set(32.0, 600, WHITE).line(44.0);
+                let typed = TYPED;
                 let top = y + (height - typed.line) / 2.0;
                 (x + 44.0, top, width - 88.0, typed)
             }
         }
     }
 
-    /// Its box, which has no size while it is nowhere.
-    fn node(self, shows: bool) -> Node {
+    /// Its box with so many rows, which has no size while it is nowhere. The lowest row stays where
+    /// it is.
+    fn node(self, shows: bool, rows: usize) -> Node {
         let (x, y, width, set) = self.looks();
+        let above = (rows - 1) as f32 * set.line;
         Node {
             display: match shows && self != Place::Nowhere {
                 true => Display::Flex,
                 false => Display::None,
             },
-            ..at(x, y, width, set.line)
+            ..at(x, y - above, width, above + set.line)
         }
     }
 }
+
+/// How what the owner writes is set.
+const TYPED: Type = set(32.0, 600, WHITE).line(Field::ROW);
 
 /// What the reply field says while it is empty.
 #[derive(Component)]
 pub struct Placeholder;
 
-/// Enter was pressed in the reply field, and what it holds is not handled yet: this frame still
-/// puts the last keys typed into it.
+/// Enter was pressed in the reply field, or "Say", and what it holds is not handled yet: this frame
+/// still puts the last keys typed into it.
 #[derive(Resource, Default)]
-struct ReplyOnItsWay(bool);
+pub struct ReplyOnItsWay(pub bool);
 
 /// What Space is doing.
 #[derive(Default)]
@@ -123,6 +134,7 @@ pub fn add(app: &mut App) {
         .after(EditableTextSystems)
         .after(scrolling::show_the_scrollbar);
     app.add_systems(PostUpdate, send.before(crate::typed));
+    app.add_systems(PostUpdate, count_the_rows.after(UiSystems::PostLayout));
 }
 
 /// The reply field and the words it shows while it is empty. They outlive every redrawing of the
@@ -131,7 +143,7 @@ pub fn reply_field(parent: &mut Parent) {
     let place = Place::Table;
     let (.., typed) = place.looks();
     parent.spawn((
-        place.node(true),
+        place.node(true, 1),
         Text::new("Say something to the table\u{2026}"),
         TextLayout::no_wrap(),
         quiet(typed).font(),
@@ -140,8 +152,8 @@ pub fn reply_field(parent: &mut Parent) {
     ));
     parent
         .spawn((
-            place.node(true),
-            Reply(place),
+            place.node(true, 1),
+            Reply { place, rows: 1 },
             Control("reply"),
             TextInput,
             // With this a press on the field gives it the keyboard. A press elsewhere takes it
@@ -159,6 +171,8 @@ pub fn reply_field(parent: &mut Parent) {
                 ..default()
             },
             typed.font(),
+            // A word that is wider than the field goes on in the next row.
+            TextLayout::linebreak(LineBreak::WordOrCharacter),
         ))
         .observe(enter);
 }
@@ -170,24 +184,26 @@ fn quiet(typed: Type) -> Type {
     }
 }
 
-/// Puts the field where the owner now is, with all that it holds.
+/// Puts the field where the owner now is, with all that it holds and as tall as that is.
 pub fn put_the_field(
     table: Res<Table>,
+    talk: Res<Talk>,
     field: Single<(Entity, &EditableText, &mut Node, &mut Reply), Without<Placeholder>>,
     placeholder: Single<(Entity, &mut Node), With<Placeholder>>,
     mut commands: Commands,
 ) {
     let place = Place::at(&table);
     let (field, text, mut node, mut reply) = field.into_inner();
-    if reply.0 == place {
+    let rows = talk.typed.rows;
+    if reply.place == place && reply.rows == rows {
         return;
     }
-    reply.0 = place;
-    *node = place.node(true);
+    *reply = Reply { place, rows };
+    *node = place.node(true, rows);
     let (.., typed) = place.looks();
     commands.entity(field).insert(typed.font());
     let (placeholder, mut node) = placeholder.into_inner();
-    *node = place.node(text.value().to_string().is_empty());
+    *node = place.node(text.value().to_string().is_empty(), 1);
     commands.entity(placeholder).insert(quiet(typed).font());
 }
 
@@ -206,7 +222,7 @@ pub struct Writing {
     began_at: u32,
 }
 
-/// Sends what the reply field holds, once its edits are in: only as words at the table. It also
+/// Says what the reply field holds, once its edits are in: only as words at the table. It also
 /// shows the field's placeholder while the field is empty.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,
@@ -234,7 +250,7 @@ fn send(
         on_its_way.0 = false;
         redraw.write(RequestRedraw);
         let words = writing.words.trim();
-        let sends = !table.frozen() && reply.0 != Place::Nowhere;
+        let sends = !table.frozen() && reply.place != Place::Nowhere;
         if sends && !field.is_composing() && !words.is_empty() {
             match table.say(words, Some(writing.began_at)) {
                 Ok(()) => {
@@ -253,9 +269,31 @@ fn send(
             }
         }
     }
-    let display = reply.0.node(writing.words.is_empty()).display;
+    let has_words = !writing.words.trim().is_empty();
+    if talk.typed.has_words != has_words {
+        talk.typed.has_words = has_words;
+        redraw.write(RequestRedraw);
+    }
+    let display = reply.place.node(writing.words.is_empty(), 1).display;
     if placeholder.display != display {
         placeholder.display = display;
+        redraw.write(RequestRedraw);
+    }
+}
+
+/// Counts the rows that the words in the field take, once they are laid out. Where that changes, the
+/// next frame makes the field as tall.
+fn count_the_rows(
+    field: Single<&EditableText, With<Reply>>,
+    mut talk: ResMut<Talk>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    let Some(layout) = field.editor().try_layout() else {
+        return;
+    };
+    let rows = layout.len().max(1);
+    if talk.typed.rows != rows {
+        talk.typed.rows = rows;
         redraw.write(RequestRedraw);
     }
 }

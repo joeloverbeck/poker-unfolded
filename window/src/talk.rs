@@ -34,6 +34,37 @@ pub struct Talk {
     /// The same when the presses of this frame were made. What came later has not been seen yet.
     seen: Shown,
     pub not_said: Option<NotSaid>,
+    /// The field in which the owner writes, with all that it holds while it is out of sight too.
+    pub typed: Field,
+}
+
+/// What the rest of the window has to know of the field in which the owner writes.
+#[derive(Clone, Copy)]
+pub struct Field {
+    /// Whether it holds anything but spaces.
+    pub has_words: bool,
+    /// How many rows its words take. An empty one has a single row.
+    pub rows: usize,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Field {
+            has_words: false,
+            rows: 1,
+        }
+    }
+}
+
+impl Field {
+    /// The way from one row to the next.
+    pub const ROW: f32 = 44.0;
+
+    /// How much taller it is than with a single row. Its lower edge stays, so that is how far it
+    /// reaches up.
+    pub fn grown(self) -> f32 {
+        (self.rows - 1) as f32 * Self::ROW
+    }
 }
 
 /// What the owner could not say.
@@ -50,6 +81,15 @@ pub struct NotSaid {
 impl Talk {
     pub fn drawn(&self) -> Shown {
         self.drawn
+    }
+
+    /// The field as it stands on show. What it holds while nothing can be said there waits out of
+    /// sight.
+    pub fn field(&self, table: &Table) -> Field {
+        match table.takes_words() {
+            true => self.typed,
+            false => Field::default(),
+        }
     }
 
     /// Notes the balloon that was on show when the presses of this frame were made.

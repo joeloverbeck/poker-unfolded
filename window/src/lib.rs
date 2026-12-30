@@ -320,7 +320,7 @@ fn pressed(
     mut pressing: ResMut<Pressing>,
     clock: Res<Clock>,
     mut table: ResMut<Table>,
-    talk: Res<Talk>,
+    (talk, mut on_its_way): (Res<Talk>, ResMut<keys::ReplyOnItsWay>),
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
@@ -361,6 +361,7 @@ fn pressed(
                         match press {
                             Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
+                            Press::Say => on_its_way.0 = true,
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
@@ -412,10 +413,10 @@ fn draw(
                 sheet::help_button(parent);
                 controls::controls(parent, &table, &talk);
                 // Over the glow of the buttons under it.
-                so_far::place_to_write(parent, &table);
+                so_far::place_to_write(parent, &table, talk.field(&table));
                 talk::balloon(parent, &art, &table);
                 look_back::panel(parent, &table);
-                so_far::at_the_table(parent, &table);
+                so_far::at_the_table(parent, &table, talk.field(&table));
                 look_back::pill(parent, &table);
                 pause::pill(parent, &table);
                 leave::pills(parent, &table);

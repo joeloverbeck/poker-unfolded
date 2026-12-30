@@ -53,7 +53,7 @@ impl Played {
     }
 
     /// Lets time pass until somebody has said something.
-    fn listen(&mut self) {
+    pub fn listen(&mut self) {
         while self.unread().is_none() {
             self.until_due();
         }

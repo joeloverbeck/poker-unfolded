@@ -336,6 +336,8 @@ pub enum Press {
     EndIt,
     /// Answers that it does not. Everything is as it was.
     Stay,
+    /// Says what stands in the field, as Enter there does, and places nothing.
+    Say,
     /// Goes on from what waits to be read, if it still stands on show and the table is in reach.
     /// [`Table::read`] does it.
     Next(Shown),
@@ -719,6 +721,12 @@ impl Table {
         Ok(())
     }
 
+    /// Whether the owner has a field for words at the moment on show: not in the hall, while they look
+    /// back, or once nobody is there to hear it.
+    pub fn takes_words(&self) -> bool {
+        self.evening().is_some() && self.looking_back.is_none() && !self.has_ended()
+    }
+
     /// The evening that is played, if one is.
     pub fn evening(&self) -> Option<&RunningEvening> {
         match &self.play {
@@ -985,6 +993,8 @@ impl Table {
             | Press::ToTheTable { .. }
             | Press::EndIt
             | Press::Stay
+            // The field for words and the balloon have a way of their own.
+            | Press::Say
             | Press::Next(_) => {}
         }
     }

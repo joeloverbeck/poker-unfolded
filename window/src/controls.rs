@@ -1,10 +1,15 @@
-//! The owner's action area: Fold, Check or Call, Bet or Raise, and the amount of a wager.
-//! Nothing here places a wager but a press of one of the three buttons.
+//! The owner's action area: Say, Fold, Check or Call, Bet or Raise, and the amount of a wager.
+//! Nothing here places a wager but a press of one of the last three buttons.
 //!
-//! The buttons stay where they are for the whole hand. At the owner's decision each one submits
+//! "Say" says what stands in the field for words, as Enter there does, and places nothing. It keeps
+//! its place for as long as the owner has that field, also before the first hand and once a hand is
+//! over. What else is told or offered in the row of the buttons stands beside it. The field grows
+//! upwards with its words. The line above it rises with it, and the buttons stay where they are.
+//!
+//! The other three stay where they are for the whole hand. At the owner's decision each one submits
 //! its action, a closed raise too. While someone else decides they show which action was placed,
 //! and a press on them still goes to the game, which refuses it. So a press that comes twice,
-//! late or out of turn is answered where the owner is looking. While a line waits to be read all
+//! late or out of turn is answered where the owner is looking. While a line waits to be read these
 //! three are closed, and whose line it is stands above them. The amount can still be set.
 //!
 //! All of it stands at the right of the strip of cards, where `art/rounds/05-overhaul` has it: from
@@ -18,20 +23,23 @@ use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
 
 use crate::art::{
-    self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
+    self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, PLUM,
+    WHITE,
 };
+use crate::named::Control;
 use crate::paint::{
     self, CORAL_BUTTON, Parent, Type, at, centred, fitted_words, glow, large, paragraph,
     paragraph_width, placed, set, shape, text, two_line_paragraph_scale,
 };
 use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
-use crate::talk::{self, Talk};
+use crate::so_far;
+use crate::talk::{self, Field, Talk};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
-pub const FIELD: (f32, f32, f32, f32) = (2622.0, 1650.0, 140.0, 58.0);
+pub const FIELD: (f32, f32, f32, f32) = (2622.0, UNDER, 140.0, 58.0);
 
 /// The left edge of everything here, and how wide it is.
 pub const AREA: (f32, f32) = (2204.0, 836.0);
@@ -39,11 +47,24 @@ pub const AREA: (f32, f32) = (2204.0, 836.0);
 /// Where the words here begin, and how wide they may be.
 const WORDS: (f32, f32) = (2212.0, 820.0);
 
-/// The left edge of the first button and of the amount row under it.
+/// The left edge of the first action and of the amount row under it.
 const FOLD: f32 = 2390.0;
+
+/// The left edge of "Say", which stands before the first of them, and its width.
+const SAY: (f32, f32) = (AREA.0, 176.0);
+
+/// The rest of that row: its left edge and its width. Whatever stands there in place of the other
+/// three leaves "Say" where it is.
+const BESIDE_SAY: (f32, f32) = (FOLD, AREA.0 + AREA.1 - FOLD);
+
+/// The same for words without a box.
+const WORDS_BESIDE_SAY: (f32, f32) = (BESIDE_SAY.0 + 14.0, BESIDE_SAY.1 - 14.0);
 
 /// The upper edge of the buttons, and how high they are.
 const BUTTONS: (f32, f32) = (1506.0, 132.0);
+
+/// Where what stands under the buttons begins.
+const UNDER: f32 = 1650.0;
 
 /// Where the action area ends, as the strip of cards does.
 pub const ENDS: f32 = 1714.0;
@@ -53,6 +74,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         return;
     }
     let view = table.view();
+    let field = talk.field(table);
     let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
     // Why something was not done or not said, until something else is done or said.
@@ -61,15 +83,20 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     let refused = table.refusal.as_ref().filter(|_| !line_waits);
     let refused = refused.or(not_said.map(|it| &it.why));
     match (refused, read_first) {
-        (Some(why), _) => last_done(parent, LINE, why, CORAL_WORDS),
-        (None, Some(why)) => last_done(parent, LINE, &say::after_the_latest(view, &why), WHITE),
-        (None, None) => last_done(
-            parent,
-            LINE,
-            &and_who_thinks(table, situation(table)),
-            WHITE,
-        ),
+        (Some(why), _) => over_the_field(parent, field, why, CORAL_WORDS),
+        (None, Some(why)) => {
+            over_the_field(parent, field, &say::after_the_latest(view, &why), WHITE);
+        }
+        (None, None) => {
+            over_the_field(
+                parent,
+                field,
+                &and_who_thinks(table, situation(table)),
+                WHITE,
+            );
+        }
     }
+    say_button(parent, field.has_words);
     if table.is_arriving() {
         arriving(parent, table);
         return;
@@ -94,6 +121,29 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
 
 /// The line above the field, beside the button "So far": its left end, its middle and its width.
 const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
+
+/// The line above the field, as far up as the field has grown. There it would lie on the cards of the
+/// member at the right, so it has a ground of its own then, which reaches down behind the field.
+fn over_the_field(parent: &mut Parent, field: Field, words: &str, ink: Color) {
+    let grown = field.grown();
+    if grown == 0.0 {
+        last_done(parent, LINE, words, ink);
+        return;
+    }
+    let (x, y, width, height) = so_far::FIELD;
+    let (left, top, edge) = (x - 14.0, LINE.1 - 40.0 - grown, 3.0);
+    let ground = at(left, top, width + 28.0, y + height - top);
+    let line = art::over(NAVY, WHITE, 0.2);
+    parent
+        .spawn(shape(ground, height / 2.0, NAVY, edge, line))
+        // Nothing that it covers can be pressed through it.
+        .insert((Control("over the field"), Pickable::default()))
+        .with_children(|ground| {
+            let (x, middle, width) = LINE;
+            let line = (x - left - edge, middle - grown - top - edge, width);
+            last_done(ground, line, words, ink);
+        });
+}
 
 /// A line that says what was done last: in one row, or in two where one would be small.
 pub fn last_done(
@@ -174,13 +224,13 @@ fn arriving(parent: &mut Parent, table: &Table) {
         let quiet = set(26.0, 600, LILAC).line(36.0);
         let place = Node {
             height: Val::Auto,
-            ..at(WORDS.0, BUTTONS.0, WORDS.1, 0.0)
+            ..at(WORDS_BESIDE_SAY.0, BUTTONS.0, WORDS_BESIDE_SAY.1, 0.0)
         };
         text(parent, place, quiet, waits_for);
         return;
     }
     let which = LongText::Settled;
-    let (shows, bar) = that_scrolls(column(BUTTONS.0, 102.0));
+    let (shows, bar) = that_scrolls(column(BUTTONS.0, 136.0));
     scrolling::column(parent, table, which, shows, bar, |column| {
         for why in &whys {
             text(
@@ -194,7 +244,7 @@ fn arriving(parent: &mut Parent, table: &Table) {
     for (seat, name) in absent {
         let place = MEMBERS.iter().position(|it| *it == seat).unwrap_or(0);
         let left = AREA.0 + 284.0 * place as f32;
-        let node = centred(at(left, 1622.0, 268.0, ENDS - 1622.0));
+        let node = centred(at(left, UNDER, 268.0, ENDS - UNDER));
         let title = format!("Call {name} again");
         parent
             .spawn(shape(node, 30.0, WHITE, 4.0, NAVY))
@@ -237,9 +287,9 @@ pub fn settling(view: &poker_unfolded::View) -> Vec<String> {
     settled
 }
 
-/// A column of words from `y` on, with its scrollbar.
+/// A column of words from `y` on beside "Say", with its scrollbar.
 const fn column(y: f32, height: f32) -> scrolling::Area {
-    (WORDS.0, y, AREA.0 + AREA.1 - WORDS.0, height)
+    (WORDS_BESIDE_SAY.0, y, WORDS_BESIDE_SAY.1, height)
 }
 
 /// Where the words of such a column show, and its scrollbar at the right end of it.
@@ -291,7 +341,7 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
         }
     };
     let press = pressed(name, Press::ToTheSheet { after });
-    let node = at(AREA.0, 1608.0, AREA.1, ENDS - 1608.0);
+    let node = at(BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
     large(parent, node, &CORAL_BUTTON, title, &note, press);
 }
 
@@ -337,7 +387,7 @@ fn watching(parent: &mut Parent, table: &Table) {
         }
         let place = Node {
             height: Val::Auto,
-            ..at(WORDS.0, BUTTONS.0, WORDS.1, 0.0)
+            ..at(WORDS_BESIDE_SAY.0, BUTTONS.0, WORDS_BESIDE_SAY.1, 0.0)
         };
         let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
         paragraph(parent, place, set_, gold, &text);
@@ -672,6 +722,25 @@ fn not_open(table: &Table) -> Action {
 
 // ---- The buttons ----
 
+/// "Say", which says what stands in the field and places nothing. It is closed while there is
+/// nothing to say.
+fn say_button(parent: &mut Parent, open: bool) {
+    let words = ("Say", "no action");
+    if !open {
+        button(parent, SAY, &closed(), words, Control("say, closed"));
+        return;
+    }
+    let look = Look {
+        fill: PLUM,
+        stroke: 4.0,
+        line: LILAC,
+        title: WHITE,
+        note: note(800, WHITE),
+        glows: false,
+    };
+    button(parent, SAY, &look, words, pressed("say", Press::Say));
+}
+
 /// Where one of the three buttons stands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ButtonPlace {
@@ -746,7 +815,7 @@ fn under(parent: &mut Parent, text: &str) {
     let gold = full_gold.scaled(scale);
     let place = Node {
         height: Val::Auto,
-        ..at(WORDS.0, 1650.0, WORDS.1, 0.0)
+        ..at(WORDS.0, UNDER, WORDS.1, 0.0)
     };
     paragraph(parent, place, set_, gold, text);
 }

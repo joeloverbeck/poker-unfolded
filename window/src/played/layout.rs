@@ -928,6 +928,17 @@ impl Played {
         (text.viewport.offset.y * node.inverse_scale_factor()).round()
     }
 
+    /// Where a field shows words, and how far those in it reach from there.
+    #[cfg(test)]
+    pub fn reach_in(&mut self, field: &str) -> [Rect; 2] {
+        let world = self.app.world_mut();
+        let mut fields =
+            world.query::<(&Control, &TextLayoutInfo, &ComputedNode, &UiGlobalTransform)>();
+        let mut fields = fields.iter(world);
+        let (_, info, node, place) = fields.find(|it| it.0.0 == field).expect("the field");
+        [area(node, place), text_area(node, info, place)]
+    }
+
     /// How far a column on show is scrolled, down or to the right. Bevy gives every box a scroll
     /// place, which stays zero where nothing scrolls, so the name of a panel around the column is
     /// refused.
