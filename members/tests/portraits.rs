@@ -1,6 +1,8 @@
-//! Issues #96, #152 and #180: each member has 17 painted faces as WebP images, 15 that they choose
-//! among and two that the window sets. Two portraits are wider than the 1200 × 1502 frame and state
-//! which side their extra width reaches to.
+//! Issues #96, #152, #180 and #213: each member has 17 painted faces as WebP images, 15 that they
+//! choose among and two that the window sets. Members at a side seat bring a second "sincere"
+//! picture looking toward the table (18 portraits each), while Hedvig across brings one (17),
+//! making 89 portraits in all. Two portraits are wider than the 1200 × 1502 frame and state which
+//! side their extra width reaches to.
 
 use std::collections::BTreeSet;
 
@@ -28,24 +30,40 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     }
 }
 
-/// "17 remain": every face is a valid WebP picture, and no picture stands for two faces or two
-/// members.
+/// 89 portraits in all: 18 for each of the four members at the sides (17 faces plus sincere toward
+/// the table) and 17 for Hedvig across. Every picture is a valid WebP, and no picture stands for
+/// two faces or two members.
 #[test]
 fn every_face_has_a_picture_of_its_own() {
+    for member in CLUB[0].iter().chain(CLUB[2]) {
+        assert!(
+            member.portraits.sincere_toward_table.is_some(),
+            "{} sits at a side seat and needs a sincere picture toward the table",
+            member.name
+        );
+    }
+    for member in CLUB[1] {
+        assert!(
+            member.portraits.sincere_toward_table.is_none(),
+            "{} sits across and needs only one sincere picture",
+            member.name
+        );
+    }
     let all = everybody().flat_map(|member| {
         let theirs = &member.portraits;
         let others = theirs.others.iter().map(|(_, picture)| *picture);
-        others.chain([theirs.at_ease, theirs.thinking, theirs.dozed_off])
+        others
+            .chain([theirs.at_ease, theirs.thinking, theirs.dozed_off])
+            .chain(theirs.sincere_toward_table)
     });
-    assert_eq!(
-        all.map(webp_image_data).collect::<BTreeSet<_>>().len(),
-        5 * 17
-    );
+    let images: Vec<_> = all.map(webp_image_data).collect();
+    assert_eq!(images.len(), 89);
+    assert_eq!(images.into_iter().collect::<BTreeSet<_>>().len(), 89);
 }
 
-/// Round 5 (`art/rounds/05-overhaul/README.md`) and issue #180: every portrait is 1502 px tall,
-/// 83 of them are 1200 × 1502, Petronella's worried is 1349 × 1502 keeping its left edge (reaching
-/// right), and Hedvig's examining is 1502 × 1502 reaching left.
+/// Round 5 (`art/rounds/05-overhaul/README.md`), issue #180 and issue #213: every portrait is
+/// 1502 px tall, 87 of them are 1200 × 1502, Petronella's worried is 1349 × 1502 keeping its left
+/// edge (reaching right), and Hedvig's examining is 1502 × 1502 reaching left.
 #[test]
 fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
     for member in everybody() {
@@ -59,6 +77,14 @@ fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
                 webp_size(portrait.bytes),
                 (1200, 1502),
                 "{} {label}",
+                member.name
+            );
+        }
+        if let Some(portrait) = theirs.sincere_toward_table {
+            assert_eq!(
+                webp_size(portrait.bytes),
+                (1200, 1502),
+                "{} sincere_toward_table",
                 member.name
             );
         }

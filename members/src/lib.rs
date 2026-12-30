@@ -38,13 +38,17 @@ impl Portrait {
     }
 }
 
-/// One member's portraits, a WebP picture for each of their 17 faces.
+/// One member's portraits: a WebP picture for each of their 17 faces, plus a second "sincere"
+/// picture looking toward the table for a member at a side seat (18 portraits in all).
 pub struct Portraits {
     pub at_ease: Portrait,
     pub thinking: Portrait,
     pub dozed_off: Portrait,
     /// The other expressions that they choose among for their lines.
     pub others: [(Expression, Portrait); 14],
+    /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
+    /// for the owner. Side seats bring this; the seat across needs none.
+    pub sincere_toward_table: Option<Portrait>,
 }
 
 impl Portraits {
@@ -78,7 +82,7 @@ impl Portraits {
 }
 
 macro_rules! portraits {
-    ($member:literal, $first:ident $first_file:literal, $second:ident $second_file:literal) => {
+    ($member:literal, $first:ident $first_file:literal, $second:ident $second_file:literal, $sincere_table:expr) => {
         Portraits {
             at_ease: portraits!(@ $member "at-ease"),
             thinking: portraits!(@ $member "thinking"),
@@ -99,6 +103,7 @@ macro_rules! portraits {
                 ($first, portraits!(@ $member $first_file)),
                 ($second, portraits!(@ $member $second_file)),
             ],
+            sincere_toward_table: $sincere_table,
         }
     };
     (@ $member:literal $face:literal) => {
@@ -121,8 +126,31 @@ pub struct Character {
 
 macro_rules! character {
     (
-        $name:literal, $member:literal,
+        side, $name:literal, $member:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
+        $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
+    ) => {
+        character!(
+            @build $name, $member, $first $first_file, $second $second_file,
+            Some(portraits!(@ $member "sincere-table"))
+            $(, reaches: [$($wide => $side),*])?
+        )
+    };
+    (
+        across, $name:literal, $member:literal,
+        $first:ident $first_file:literal, $second:ident $second_file:literal
+        $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
+    ) => {
+        character!(
+            @build $name, $member, $first $first_file, $second $second_file,
+            None
+            $(, reaches: [$($wide => $side),*])?
+        )
+    };
+    (
+        @build $name:literal, $member:literal,
+        $first:ident $first_file:literal, $second:ident $second_file:literal,
+        $sincere_table:expr
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
     ) => {
         Character {
@@ -131,7 +159,7 @@ macro_rules! character {
             known: include_str!(concat!("../", $member, "/known.txt")),
             brief: include_str!(concat!("../", $member, "/brief.md")),
             company: include_str!(concat!("../", $member, "/company.md")),
-            portraits: portraits!($member, $first $first_file, $second $second_file)
+            portraits: portraits!($member, $first $first_file, $second $second_file, $sincere_table)
                 $($(.with_reach($wide, Reach::$side))*)?,
         }
     };
@@ -146,12 +174,14 @@ pub type Club = [&'static [Character]; 3];
 pub static CLUB: Club = [
     &[
         character!(
+            side,
             "Lucian",
             "lucian",
             MortallyWounded "mortally-wounded",
             StruckByInspiration "struck-by-inspiration"
         ),
         character!(
+            side,
             "Petronella",
             "petronella",
             TakingAim "taking-aim",
@@ -160,6 +190,7 @@ pub static CLUB: Club = [
         ),
     ],
     &[character!(
+        across,
         "Hedvig",
         "hedvig",
         Examining "examining",
@@ -168,12 +199,19 @@ pub static CLUB: Club = [
     )],
     &[
         character!(
+            side,
             "Casimir",
             "casimir",
             SalesmansRegret "salesmans-regret",
             LittleBow "little-bow"
         ),
-        character!("Caldra", "caldra", Coveting "coveting", Outbid "outbid"),
+        character!(
+            side,
+            "Caldra",
+            "caldra",
+            Coveting "coveting",
+            Outbid "outbid"
+        ),
     ],
 ];
 
@@ -183,7 +221,7 @@ mod tests {
 
     #[test]
     fn with_reach_covers_all_seventeen_faces() {
-        let base = portraits!("hedvig", Examining "examining", FlatStare "flat-stare");
+        let base = portraits!("hedvig", Examining "examining", FlatStare "flat-stare", None);
         let reached = base
             .with_reach(Face::With(AtEase), Reach::Left)
             .with_reach(Face::Thinking, Reach::Left)

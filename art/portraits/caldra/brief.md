@@ -1,6 +1,6 @@
 # Caldra: the images
 
-> **Historical brief (flat-colour set):** Kept as Caldra's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Caldra's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere-toward-the-table prompt from issue #213. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/caldra/introduction.txt) and the manner from her [character brief](../../../members/caldra/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -70,7 +70,7 @@ IMAGE 4, FURIOUS: glaring toward the left of the picture from under eyebrows dra
 
 ### Group C
 
-The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#what-the-earlier-sets-taught-poses-framing-and-briefs). Leave out "as one flat patch with a clear edge" when asking for it again.
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#from-the-earlier-sets-poses-framing-and-briefs). Leave out "as one flat patch with a clear edge" when asking for it again.
 
 ```text
 The attached picture is Caldra. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
@@ -118,3 +118,29 @@ Before you download a picture, ask Gemini for it again if:
 - the background isn't clear.
 
 A drawing that is off in a detail is fine. Details can be put right in VectorCraft.
+
+## 4. Painted sincere toward the table (issue #213)
+
+Asked for on 30 December 2026 in the painted look of [round 5](../../rounds/05-overhaul/README.md), so Caldra looks toward the table when she says something sincere to another member or to everybody. Her facing-the-owner `caldra-sincere.webp` stays as in round 5.
+
+Attached: `caldra-at-ease` (first) and `caldra-worried` (second, for the hand and sleeve). The owner chose Image 1 (the face alone).
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the first attached picture, a woman with golden horns, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around her. It is one and the same painting each time. Her clothes, collar, cord, jewel, both horns, scales, earrings, long black hair and skin have the same colours, the same brightness, the same brush marks and the same light as in the first attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE FIRST ATTACHED PICTURE shows her calm. Use it for the way of painting, for everything that stays the same, and for the direction of the head.
+
+THE SECOND ATTACHED PICTURE shows the same person in another mood. Use it only for how her hand, nails and sleeve are painted. Take neither its expression nor its gesture. No strand of hair is wound round her fingers.
+
+WHERE SHE LOOKS: she is talking to a friend who sits further along the table, beyond the left edge of the picture. Her head stays turned toward the left side of the picture, exactly as far as in the first attached picture. Both eyes look toward the left edge, level, at the face of that friend. She never looks at the viewer, and her head is never seen straight from the front.
+
+THE EXPRESSION in all four images is SINCERE: for once she means every word and hides nothing. The eyes are wide open and warm, with a clear highlight in each. The eyebrows are raised softly, their inner ends a little higher. The lips are parted, as if about to say something that is hard to say. It is no smile, and it isn't sad either. It has to be told apart from the calm face at once, also when the picture is very small.
+
+Make four separate images, four versions of this one expression, in this order:
+IMAGE 1: the face alone. No hand.
+IMAGE 2: the same, only stronger: the eyebrows are higher and the eyes wider. No hand.
+IMAGE 3: the fingertips of her hand, at the right of the picture, rest lightly on her golden collar, right below her chin.
+IMAGE 4: her open hand, at the right of the picture, lies at the side of her throat, right below her jaw, as if her own words had surprised her.
+
+In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above her stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind her. No writing and no frame.
+```

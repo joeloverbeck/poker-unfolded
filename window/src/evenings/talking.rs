@@ -1735,6 +1735,7 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
             (Expression::SalesmansRegret, Portrait::new(SAMPLE)),
         ]
         .into(),
+        sincere_toward_table: None,
     };
 
     let check_balloon =

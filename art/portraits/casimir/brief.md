@@ -1,6 +1,6 @@
 # Casimir: the images
 
-> **Historical brief (flat-colour set):** Kept as Casimir's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Casimir's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere-toward-the-table prompt from issue #213. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from his [introduction](../../../members/casimir/introduction.txt) and the manner from his [character brief](../../../members/casimir/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -114,3 +114,29 @@ Send a picture back to Gemini if:
 - the background isn't clear.
 
 A drawing that is off in a detail is fine. Details can be put right in VectorCraft.
+
+## 4. Painted sincere toward the table (issue #213)
+
+Asked for on 30 December 2026 in the painted look of [round 5](../../rounds/05-overhaul/README.md), so Casimir looks toward the table when he says something sincere to another member or to everybody. His facing-the-owner `casimir-sincere.webp` stays as in round 5.
+
+Attached: `casimir-at-ease` (first) and `casimir-thinking` (second, for the hand, cuff and sleeve). The owner chose Image 4 (his open hand lying flat over the front of his collar).
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the first attached picture, a man with a moustache and a black coat, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around him. It is one and the same painting each time. His black coat, high cream collar, the pen in his breast pocket, his moustache, his hair with the grey temples, and his brown skin have the same colours, the same brightness, the same brush marks and the same light as in the first attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE FIRST ATTACHED PICTURE shows him calm. Use it for the way of painting, for everything that stays the same, and for the direction of the head.
+
+THE SECOND ATTACHED PICTURE shows the same person in another mood. Use it only for how his hand, cuff and sleeve are painted. Take neither its expression nor its gesture.
+
+WHERE HE LOOKS: he is talking to a friend who sits further along the table, beyond the left edge of the picture. His head stays turned toward the left side of the picture, exactly as far as in the first attached picture. Both eyes look toward the left edge, level, at the face of that friend. He never looks at the viewer, and his head is never seen straight from the front.
+
+THE EXPRESSION in all four images is SINCERE: for once he means every word and hides nothing. The eyes are wide open and warm, with a clear highlight in each. The eyebrows are raised softly, their inner ends a little higher. The lips are parted, as if about to say something that is hard to say. It is no smile, and it isn't sad either. It has to be told apart from the calm face at once, also when the picture is very small.
+
+Make four separate images, four versions of this one expression, in this order:
+IMAGE 1: the face alone. No hand.
+IMAGE 2: the same, only stronger: the eyebrows are higher and the eyes wider. No hand.
+IMAGE 3: with two fingers of the hand at the right of the picture he loosens his high cream collar, right below his chin, as if the words needed room.
+IMAGE 4: his open hand, at the right of the picture, lies flat over the front of his collar, right below his chin.
+
+In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above him stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind him. No writing and no frame.
+```

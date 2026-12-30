@@ -95,6 +95,11 @@ impl Undrawn {
         self.0.wears(seat)
     }
 
+    /// How many visible portraits of `seat` on show right now use this exact built-in picture.
+    pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
+        self.0.wears_picture(seat, bytes)
+    }
+
     /// Every visible full-size portrait of whoever sits here, in physical pixels, narrowest first.
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
         self.0.portrait_areas(seat)
