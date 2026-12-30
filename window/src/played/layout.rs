@@ -554,10 +554,26 @@ impl Played {
         framed.map(|(control, _)| control.0).collect()
     }
 
+    /// Where chips lie on the table, from left to right.
+    #[cfg(test)]
+    pub fn piles(&mut self) -> Vec<Rect> {
+        let art = self.app.world().resource::<Art>();
+        let pictures: Vec<_> = art.piles.pictures().cloned().collect();
+        let mut piles = self.image_areas(&pictures, true);
+        piles.sort_by(|one, other| one.min.x.total_cmp(&other.min.x));
+        piles
+    }
+
     /// Where the dealer button lies on the table.
     #[cfg(test)]
     pub fn dealer_button(&mut self) -> Rect {
-        let button = self.app.world().resource::<Art>().button.clone();
+        let button = self
+            .app
+            .world()
+            .resource::<Art>()
+            .button
+            .clone()
+            .expect("a button");
         let areas = self.image_areas(&[button], true);
         let [area] = areas[..] else {
             panic!("expected one dealer button: {areas:?}");
@@ -625,7 +641,10 @@ impl Played {
         let world = self.app.world_mut();
         let button = world.resource::<Art>().button.clone();
         let mut images = world.query::<&ImageNode>();
-        images.iter(world).filter(|it| it.image == button).count()
+        images
+            .iter(world)
+            .filter(|it| Some(&it.image) == button.as_ref())
+            .count()
     }
 
     /// The size of each picture on show that whoever sits here brought along.
@@ -646,12 +665,11 @@ impl Played {
     pub fn pictures_in(&mut self, place: Rect) -> usize {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
-        let room = [&art.room, &art.hall, &art.table, &art.button];
-        let chips = &art.chips;
-        let chips = [&chips.coral, &chips.gold, &chips.cream, &chips.blue];
+        let room = [&art.room, &art.hall, &art.table];
         let around: Vec<_> = room
             .into_iter()
-            .chain(chips)
+            .chain(&art.button)
+            .chain(art.piles.pictures())
             .chain(art.card_pictures())
             .cloned()
             .collect();

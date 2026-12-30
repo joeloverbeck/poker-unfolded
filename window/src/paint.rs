@@ -7,7 +7,7 @@ use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use skrifa::instance::Size;
 use skrifa::{FontRef, MetadataProvider, Tag};
 
-use crate::art::{self, Art, DEEP_NAVY};
+use crate::art::{self, DEEP_NAVY};
 use crate::named::Covers;
 
 pub const STILL: Vec2 = Vec2::new(3072.0, 1728.0);
@@ -553,67 +553,4 @@ pub fn scrolled(from: f32, hidden: f32, unit: MouseScrollUnit, turned: f32, line
         MouseScrollUnit::Pixel => 1.0,
     };
     (from.min(hidden) - turned * line).clamp(0.0, hidden)
-}
-
-// ---- Chips ----
-
-/// The most chips in one pile.
-const TALLEST: usize = 4;
-
-/// A pile of these chips from its lower edge up.
-fn pile(
-    parent: &mut Parent,
-    (x, y): (f32, f32),
-    width: f32,
-    chips: impl IntoIterator<Item = Handle<Image>>,
-) {
-    let height = 0.75 * width;
-    for (index, chip) in chips.into_iter().enumerate() {
-        // The picture is empty for a seventh of its height below the chip. Each chip stands a sixth
-        // of its width above the one under it.
-        let top = y - 0.86 * height - width / 6.0 * index as f32;
-        picture(parent, at(x, top, width, height), chip);
-    }
-}
-
-/// A pile of chips that stands for an amount, from its left end and its lower edge on. The
-/// number beside it is the amount. The pile only grows with it: the largest chips that fit
-/// the amount, four at most. It stays below the plate of whoever it lies before.
-pub fn chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
-    let chips = chips_for(art, amount).into_iter().take(TALLEST);
-    pile(parent, (x + 8.0, y), 88.0, chips);
-}
-
-/// The pot's chips, in one pile beside the number at their right. Once that has no more room it moves
-/// to the left, and the smallest chips stand in a pile of their own between it and the number.
-pub fn pot_chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
-    let mut chips = chips_for(art, amount);
-    let smallest = chips.split_off(chips.len().min(TALLEST));
-    // A little lower, but clear of the line under them that says where they came from.
-    let beside_the_number = (x + 112.0, y + 4.0);
-    if smallest.is_empty() {
-        pile(parent, beside_the_number, 104.0, chips);
-    } else {
-        pile(parent, (x, y), 104.0, chips);
-        let smallest = smallest.into_iter().take(TALLEST - 1);
-        pile(parent, beside_the_number, 104.0, smallest);
-    }
-}
-
-fn chips_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {
-    let chips = &art.chips;
-    let kinds = [
-        (50, &chips.blue),
-        (10, &chips.coral),
-        (5, &chips.gold),
-        (1, &chips.cream),
-    ];
-    let mut pile = Vec::new();
-    for (worth, chip) in kinds {
-        while amount >= worth && pile.len() < 2 * TALLEST {
-            pile.push(chip.clone());
-            amount -= worth;
-        }
-    }
-    pile
 }

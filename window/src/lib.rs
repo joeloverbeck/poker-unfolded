@@ -1,5 +1,5 @@
-//! The painted card room and cards of `art/rounds/05-overhaul` as a native window, with everything at
-//! the table in the places of that round. The chips and the boxes there still have the look of
+//! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
+//! the table in the places of that round. The boxes there still have the look of
 //! `art/rounds/01-table`, direction G. The hall opens on the painted landing of round 5 with the
 //! sheet of `art/rounds/02-evening`, direction M, and the seat pages of `art/rounds/04-lineup`, AA.
 //!
@@ -35,6 +35,7 @@ mod art;
 mod between_hands;
 mod by_itself;
 mod cards;
+mod chips;
 mod climb;
 mod controls;
 #[cfg(test)]
@@ -162,6 +163,7 @@ fn set_up(app: &mut App, table: Table) {
                 (
                     portraits::unpack,
                     cards::unpack,
+                    chips::unpack,
                     keys::put_the_field,
                     draw,
                     writing::put_the_fields,

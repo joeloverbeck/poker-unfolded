@@ -23,6 +23,7 @@ use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::cards::{self, edge};
+use crate::chips;
 use crate::named::Control;
 use crate::outlined;
 use crate::paint::{
@@ -90,6 +91,7 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     winners(parent, view);
     if dealt {
         pot(parent, art, view);
+        returned(parent, art, view);
     }
     you(parent, art, table, help, &won);
 }
@@ -152,7 +154,8 @@ fn button(parent: &mut Parent, art: &Art, seat: Seat) {
         Seat::D => (2340.0, 1194.0),
     };
     let size = 76.0;
-    picture(parent, at(x, y, size, size), art.button.clone());
+    let button = art.button.clone().expect("the button is out at the deal");
+    picture(parent, at(x, y, size, size), button);
     let node = centred(at(x, y, size, size));
     parent
         .spawn((node, Pickable::IGNORE))
@@ -240,12 +243,22 @@ fn plate(
     let large = set(48.0, 800, ink);
     let top = y + 0.5 * (height - large.line);
     let stack = stack.map(|stack| stack.to_string()).unwrap_or_default();
-    let gold = set(48.0, 900, GOLD);
+    // Even when all four stacks end up here, leave room for the name and the gap.
+    let gap = if stack.is_empty() { 0.0 } else { 20.0 };
+    let gold = set(48.0, 900, GOLD)
+        .fitted_to(0.6 * (room - gap), &stack)
+        .own_line();
     let taken = gold.width_of(&stack);
     if !stack.is_empty() {
-        words(parent, x + PLATE_ENDS + room - taken, top, gold, stack);
+        let stack_top = y + 0.5 * (height - gold.line);
+        words(
+            parent,
+            x + PLATE_ENDS + room - taken,
+            stack_top,
+            gold,
+            stack,
+        );
     }
-    let gap = if taken > 0.0 { 20.0 } else { 0.0 };
     fitted_words(parent, x + PLATE_ENDS, top, room - taken - gap, large, name);
 }
 
@@ -357,7 +370,7 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         None => (member.commitment, member.commitment.to_string()),
     };
     if before_them > 0 {
-        paint::chips(parent, art, (x, y), before_them);
+        chips::pile(parent, art, (x, y), before_them);
         // Up to the owner's chips, and up to the edge of the window.
         number(parent, (x + 120.0, y - 32.0), 152.0, 60.0, number_of);
     }
@@ -561,7 +574,7 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     }
     let (x, y) = POT;
     let total = view.pot.total();
-    paint::pot_chips(parent, art, POT, total);
+    chips::pot(parent, art, POT, total);
     // Up to the line of the action area.
     let (right_of_it, room) = (x + 240.0, STRIP_ENDS + 48.0 - (x + 240.0));
     number(parent, (right_of_it, y - 28.0), room, 74.0, total);
@@ -576,10 +589,36 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     words(parent, right_of_it, above - small.line, label, "POT");
 
     let under = [Some(say::pot_sources(view)), say::unmatched(view)];
+    let small = small.line(24.0);
     for (index, line) in under.into_iter().flatten().enumerate() {
-        let y = y + 7.0 + small.line * index as f32;
+        let y = y + 13.0 + small.line * index as f32;
         fitted_words(parent, x, y, right_of_it + room - x, small, line);
     }
+}
+
+/// An unmatched bet goes back on its own, clear of the bets that still stand
+/// and the dealer button across. Only awards have a plus sign.
+fn returned(parent: &mut Parent, art: &Art, view: &View) {
+    let Some(back) = chips::going_back(view) else {
+        return;
+    };
+    let to = if back.seat == YOU {
+        "you".to_owned()
+    } else {
+        say::name(view, back.seat)
+    };
+    let (x, y) = (858.0, 1242.0);
+    let beside = x + 120.0;
+    chips::pile(parent, art, (x, y), back.amount);
+    number(parent, (beside, y - 34.0), 206.0, 60.0, back.amount);
+    fitted_words(
+        parent,
+        beside,
+        y - 6.0,
+        206.0,
+        set(24.0, 600, MINT),
+        format!("back to {to}"),
+    );
 }
 
 fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
@@ -667,17 +706,24 @@ fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
     let mint = set(24.0, 600, MINT);
     let this_hand = say::this_hand(member.commitment, member.contribution);
     if let Some(chips) = won.chips.get(&YOU) {
-        paint::chips(parent, art, (x, y), *chips);
+        chips::pile(parent, art, (x, y), *chips);
         let chips = format!("+{chips}");
         let taken = set(60.0, 900, WHITE).width_of(&chips);
         number(parent, beside, room, 60.0, chips);
         if let Some(this_hand) = this_hand {
             // Under them it is said who won.
             let x = beside.0 + taken + 16.0;
-            words(parent, x, y - 50.0, mint, format!("yours: {this_hand}"));
+            fitted_words(
+                parent,
+                x,
+                y - 50.0,
+                room - taken - 16.0,
+                mint,
+                format!("yours: {this_hand}"),
+            );
         }
     } else if member.commitment > 0 {
-        paint::chips(parent, art, (x, y), member.commitment);
+        chips::pile(parent, art, (x, y), member.commitment);
         number(parent, beside, room, 60.0, member.commitment);
         let earlier = this_hand.map(|this_hand| format!(" \u{b7} {this_hand}"));
         let earlier = earlier.unwrap_or_default();
