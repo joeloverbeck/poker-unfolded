@@ -135,7 +135,7 @@ impl Played {
     // ---- What comes in the next frame ----
 
     /// The pointer moves to the middle of what `is` finds, unless it is there already.
-    fn point_at(&mut self, what: &str, is: impl Fn(&Control, Option<&Press>) -> bool) {
+    pub fn point_at(&mut self, what: &str, is: impl Fn(&Control, Option<&Press>) -> bool) {
         let world = self.app.world_mut();
         let mut controls = world.query::<(
             &Control,

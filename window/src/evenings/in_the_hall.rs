@@ -409,6 +409,7 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "Leave",
         "No cards yet",
         "Pause",
+        "Say",
         "Say something to the table…",
         "So far",
         "Taking a seat",
@@ -417,6 +418,7 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "The Side Pot",
         "The first hand waits for Bram, Calla and Dorn.",
         "You",
+        "no action",
         "the first hand is still to come",
         "the members answer as a test tells them",
     ];

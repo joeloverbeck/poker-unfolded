@@ -53,7 +53,7 @@ impl Played {
     }
 
     /// Asks for the next hand and lets time pass until it starts.
-    fn deals(&mut self) {
+    pub fn deals(&mut self) {
         let after = self.hand();
         self.presses(Press::Deal { after });
         while self.hand() == after {

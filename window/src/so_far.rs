@@ -1,9 +1,9 @@
 //! "So far": everything that was done and said this evening, in the order it happened, on one board.
 //!
 //! At the table a button opens it. It covers the member at the right while it is open, and nothing
-//! comes on show meanwhile. The place to say something stays where it is, over the buttons. Between
-//! two hands the same list stands on the sheet, with the line that waits to be read at its end and the
-//! place to answer it below.
+//! comes on show meanwhile. The place to say something stays over the buttons, and as it grows with
+//! what is written there, the board gives way to it. Between two hands the same list stands on the
+//! sheet, with the line that waits to be read at its end and the place to answer it below.
 //!
 //! Words stand below the action that they came with, and by themselves where they came with none. A
 //! line is in the list once the owner has read it. While they look back, the list ends with the
@@ -23,7 +23,7 @@ use crate::named::Control;
 use crate::paint::{self, Parent, Type, at, placed, set, shape, text, words};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, LongText, whole};
-use crate::talk::{self, Talk};
+use crate::talk::{self, ReplyField, Talk};
 
 // ---- The list ----
 
@@ -229,35 +229,51 @@ pub const FIELD: (f32, f32, f32, f32) = (AREA.0, 1412.0, AREA.1, 86.0);
 
 /// Where the owner writes at the table. While they look back what is said waits, so there is nothing
 /// to answer.
-pub fn place_to_write(parent: &mut Parent, table: &Table) {
+pub fn place_to_write(parent: &mut Parent, table: &Table, field: ReplyField) {
     if table.looking_back().is_some() {
         return;
     }
-    let (x, y, width, height) = FIELD;
     let line = art::over(art::mixed(NEAR_EDGE, NAVY, 0.9), WHITE, 0.2);
-    let field = at(x, y, width, height);
-    parent.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
+    box_of_the_field(parent, FIELD, field, line);
 }
 
-/// The button "So far", and the panel while it is open.
-pub fn at_the_table(parent: &mut Parent, table: &Table) {
+/// The box behind the field, which has this place while it holds a single row. It grows upwards, and
+/// says where it begins.
+fn box_of_the_field(
+    parent: &mut Parent,
+    (x, y, width, height): (f32, f32, f32, f32),
+    field: ReplyField,
+    line: Color,
+) -> f32 {
+    let top = y - field.grown();
+    let node = at(x, top, width, height + field.grown());
+    parent
+        .spawn(shape(node, height / 2.0, DEEP_NAVY, 3.0, line))
+        .insert(Control("field"));
+    top
+}
+
+/// The button "So far", and the panel while it is open. A field that has grown pushes both up.
+pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (name, press, title) = match table.so_far_open {
         true => ("close so far", Press::CloseSoFar, "Close"),
         false => ("open so far", Press::OpenSoFar, "So far"),
     };
     let (mut x, mut y, width, height) = BUTTON;
+    y -= field.grown();
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
     paint::pill(parent, NEAR_EDGE, (x, y, width, height), (WHITE, title))
         .insert(pressed(name, press));
     if table.so_far_open {
-        panel(parent, table);
+        panel(parent, table, field);
     }
 }
 
-fn panel(parent: &mut Parent, table: &Table) {
+fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (mut x, y, mut width, height) = PANEL;
+    let height = height - field.grown();
     // A line that the member at the right has said can still be read beside it. Nothing new comes on
     // show while it is open, so it keeps this width.
     if let Some(balloon) = talk::balloon_ends(table).filter(|it| *it > x) {
@@ -311,7 +327,7 @@ pub const RIGHT: (f32, f32) = (1813.0, 1194.0);
 /// Where the words in it begin, and how wide they are.
 const WORDS: (f32, f32) = (1853.0, 1090.0);
 
-/// The box behind the reply field on the sheet, where it can be used.
+/// The box behind the reply field on the sheet, with a single row.
 const FIELD_ON_THE_SHEET: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
 
 /// The same list between two hands, from the heading down to the field, with the line that waits at
@@ -338,11 +354,9 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows_from = top + 68.0;
     let mut shows_to = bottom - 24.0;
     if !over {
-        let (x, y, width, height) = FIELD_ON_THE_SHEET;
         let line = art::over(DEEP_NAVY, WHITE, 0.3);
-        let field = at(x, y, width, height);
-        sheet.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
-        shows_to = y - 20.0;
+        let field = talk.reply_field(table);
+        shows_to = box_of_the_field(sheet, FIELD_ON_THE_SHEET, field, line) - 20.0;
     }
     if let Some(line) = talk::on_show(table) {
         shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
@@ -390,7 +404,8 @@ fn fit_header(
 }
 
 /// The line that waits to be read, in a box that ends at `bottom`, whatever is scrolled above it.
-/// Next always stands in the same place. It says where the box begins.
+/// Next always stands at its lower edge, and so rises only with the field. It says where the box
+/// begins.
 fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) -> f32 {
     let (x, _, width, _) = FIELD_ON_THE_SHEET;
     let set_ = set(46.0, 800, NAVY).line(60.0);

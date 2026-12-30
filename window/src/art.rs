@@ -16,6 +16,8 @@ pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
 pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
 /// What acts.
 pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
+/// What only speaks.
+pub const PLUM: Color = Color::srgb_u8(0x4a, 0x2d, 0x57);
 /// The panel of a hand that a rival could hold, from its top left to its bottom right, and its edge.
 pub const RIVALS: [Color; 2] = [
     Color::srgb_u8(0x6e, 0x18, 0x36),
