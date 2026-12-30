@@ -1,6 +1,6 @@
 # Caldra: the images
 
-> **Historical brief (flat-colour set):** Kept as Caldra's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Caldra's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere-toward-the-table prompt from issue #213. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/caldra/introduction.txt) and the manner from her [character brief](../../../members/caldra/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 

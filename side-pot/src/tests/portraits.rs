@@ -420,17 +420,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
     }
 }
 
-/// On the sheet between hands, Petronella's "worried" and Hedvig's "examining" keep the standard
-/// head crop in their rows and their scaled wide boxes in the small picture of the table.
-#[test]
-fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
-    let petronella_wide_table = petronella_wide_table();
-    let hedvig_wide_table = hedvig_wide_table();
-
-    let mut owner = opens_for(["Petronella", "Hedvig", "Caldra"]);
-    owner.clients.play(wide_on_sheet);
-    owner.sits_down();
-    // Click "continue" as soon as it appears, before reading after-hand lines on the sheet.
+/// Advances play until the sheet between hands opens, clicking "continue" as soon as it appears.
+fn play_to_sheet(owner: &mut Owner) {
     for _ in 0..500 {
         if owner.window.on_show("sheet") {
             break;
@@ -443,6 +434,19 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
         }
     }
     assert!(owner.window.on_show("sheet"));
+}
+
+/// On the sheet between hands, Petronella's "worried" and Hedvig's "examining" keep the standard
+/// head crop in their rows and their scaled wide boxes in the small picture of the table.
+#[test]
+fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
+    let petronella_wide_table = petronella_wide_table();
+    let hedvig_wide_table = hedvig_wide_table();
+
+    let mut owner = opens_for(["Petronella", "Hedvig", "Caldra"]);
+    owner.clients.play(wide_on_sheet);
+    owner.sits_down();
+    play_to_sheet(&mut owner);
 
     let mut saw_sheet_b = false;
     let mut saw_sheet_c = false;
@@ -513,8 +517,14 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
     );
 }
 
-/// Returns `(at_ease, sincere_facing, sincere_toward_table)` WebP bytes for a club member.
-fn sincere_bytes(name: &str) -> (&'static [u8], &'static [u8], Option<&'static [u8]>) {
+/// A club member's built-in `at_ease` and sincere portrait bytes.
+struct SincerePictures {
+    at_ease: &'static [u8],
+    facing: &'static [u8],
+    toward_table: Option<&'static [u8]>,
+}
+
+fn sincere_pictures(name: &str) -> SincerePictures {
     let it = member_called(name);
     let facing = it
         .portraits
@@ -524,8 +534,41 @@ fn sincere_bytes(name: &str) -> (&'static [u8], &'static [u8], Option<&'static [
         .expect("sincere")
         .1
         .bytes;
-    let toward_table = it.portraits.sincere_toward_table.map(|p| p.bytes);
-    (it.portraits.at_ease.bytes, facing, toward_table)
+    SincerePictures {
+        at_ease: it.portraits.at_ease.bytes,
+        facing,
+        toward_table: it.portraits.sincere_toward_table.map(|p| p.bytes),
+    }
+}
+
+/// Checks that `seat` (`name`) wears the right sincere picture (`expected_count` times: 1 at the
+/// table, 2 on the sheet) and never the alternate sincere picture.
+fn assert_wears_sincere(
+    owner: &mut Owner,
+    seat: Seat,
+    name: &str,
+    expect_facing: bool,
+    expected_count: usize,
+    context: &str,
+) {
+    let pics = sincere_pictures(name);
+    let (wanted, unwanted) = match (expect_facing, pics.toward_table) {
+        (true, other) => (pics.facing, other),
+        (false, Some(toward_table)) => (toward_table, Some(pics.facing)),
+        (false, None) => panic!("{name} has no toward-table sincere picture"),
+    };
+    assert_eq!(
+        owner.window.wears_picture(seat, wanted),
+        expected_count,
+        "{context}"
+    );
+    if let Some(other) = unwanted {
+        assert_eq!(
+            owner.window.wears_picture(seat, other),
+            0,
+            "{context} should not show alternate"
+        );
+    }
 }
 
 /// Issue #213: whole-program test with stand-ins covering sincere lines to the owner, to another
@@ -702,48 +745,40 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                 let shown = owner.window.words().join(" ").replace('\n', " ");
                 for &(snippet, seat, expect_facing) in &expected_lines {
                     if shown.contains(snippet) {
-                        let (at_ease, facing, toward_table) = sincere_bytes(seat_name(seat));
-                        let (wanted, unwanted) = match (expect_facing, toward_table) {
-                            (true, other) => (facing, other),
-                            (false, Some(tbl)) => (tbl, Some(facing)),
-                            (false, None) => (facing, None),
-                        };
-                        assert_eq!(
-                            owner.window.wears_picture(seat, wanted),
+                        let speaker = seat_name(seat);
+                        assert_wears_sincere(
+                            &mut owner,
+                            seat,
+                            speaker,
+                            expect_facing,
                             1,
-                            "{names:?} {snippet}"
+                            &format!("{names:?} {snippet}"),
                         );
-                        if let Some(other) = unwanted {
-                            assert_eq!(
-                                owner.window.wears_picture(seat, other),
-                                0,
-                                "{names:?} {snippet} should not show alternate"
-                            );
-                        }
                         if snippet == "Oh, that was unkind." {
                             // Advance from balloon 1 to balloon 2 and verify the picture stays.
                             assert!(owner.says("1 of 2"), "{names:?} multi-balloon 1");
                             owner.window.click("next");
                             assert!(owner.says("2 of 2"), "{names:?} multi-balloon 2");
-                            assert_eq!(
-                                owner.window.wears_picture(seat, wanted),
+                            assert_wears_sincere(
+                                &mut owner,
+                                seat,
+                                speaker,
+                                expect_facing,
                                 1,
-                                "{names:?} multi-balloon 2 kept picture"
+                                &format!("{names:?} multi-balloon 2 kept picture"),
                             );
-                            if let Some(other) = unwanted {
-                                assert_eq!(owner.window.wears_picture(seat, other), 0);
-                            }
                             owner.window.click("next");
                             assert!(!owner.window.on_show("balloon"));
                             assert_eq!(
-                                owner.window.wears_picture(seat, at_ease),
+                                owner
+                                    .window
+                                    .wears_picture(seat, sincere_pictures(speaker).at_ease),
                                 1,
                                 "{names:?} returned to at ease after multi-balloon"
                             );
-                            verified.insert(snippet);
-                            continue;
                         }
                         verified.insert(snippet);
+                        break;
                     }
                 }
                 if owner.window.on_show("balloon") {
@@ -751,13 +786,12 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                 }
                 continue;
             }
-            if verified.len() == expected_lines.len() && owner.window.offered().contains(&"check")
-                || (verified.len() == expected_lines.len()
-                    && owner.window.offered().contains(&"call"))
+            let offered = owner.window.offered();
+            if verified.len() == expected_lines.len()
+                && (offered.contains(&"check") || offered.contains(&"call"))
             {
                 break;
             }
-            let offered = owner.window.offered();
             let goes_on = ["check", "call", "continue", "buy in", "deal"];
             match goes_on.iter().find(|it| offered.contains(it)) {
                 Some(control) => owner.window.click(control),
@@ -773,7 +807,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
         // Standalone lines at the owner's decision: left seat speaks sincerely to Robin, then to
         // Hedvig, then to everybody; right seat speaks sincerely to Robin and to Hedvig; across
         // speaks sincerely to everybody.
-        for (seat, prompt, to, words, expect_facing) in [
+        for (seat, owner_line, to, words, expect_facing) in [
             (
                 Seat::B,
                 format!("{left}, a word?"),
@@ -825,7 +859,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                     with_action: false,
                 }],
             );
-            owner.window.fill("reply", &prompt);
+            owner.window.fill("reply", &owner_line);
             owner.window.enter();
             while !owner.window.on_show("balloon") {
                 owner.waits();
@@ -835,22 +869,22 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                 shown.contains(words),
                 "{names:?} standalone {words}: {shown}"
             );
-            let (at_ease, facing, toward_table) = sincere_bytes(seat_name(seat));
-            let (wanted, unwanted) = match (expect_facing, toward_table) {
-                (true, other) => (facing, other),
-                (false, Some(tbl)) => (tbl, Some(facing)),
-                (false, None) => (facing, None),
-            };
-            assert_eq!(
-                owner.window.wears_picture(seat, wanted),
+            let speaker = seat_name(seat);
+            assert_wears_sincere(
+                &mut owner,
+                seat,
+                speaker,
+                expect_facing,
                 1,
-                "{names:?} standalone {words}"
+                &format!("{names:?} standalone {words}"),
             );
-            if let Some(other) = unwanted {
-                assert_eq!(owner.window.wears_picture(seat, other), 0);
-            }
             owner.window.click("next");
-            assert_eq!(owner.window.wears_picture(seat, at_ease), 1);
+            assert_eq!(
+                owner
+                    .window
+                    .wears_picture(seat, sincere_pictures(speaker).at_ease),
+                1
+            );
         }
 
         // Sheet between hands: left speaks sincerely to Robin (faces owner), right speaks
@@ -862,38 +896,26 @@ fn sincere_looks_at_whoever_the_words_are_for() {
             sheet.insert(Seat::C, "everybody");
             sheet.insert(Seat::D, across);
         }
-        for _ in 0..500 {
-            if owner.window.on_show("sheet") {
-                break;
-            }
-            let offered = owner.window.offered();
-            let goes_on = ["continue", "check", "call", "next", "buy in"];
-            match goes_on.iter().find(|it| offered.contains(it)) {
-                Some(control) => owner.window.click(control),
-                None => owner.waits(),
-            }
-        }
-        assert!(owner.window.on_show("sheet"));
+        play_to_sheet(&mut owner);
 
         let mut sheet_seen = BTreeSet::new();
         for _ in 0..40 {
             if owner.window.offered().contains(&"next") {
                 for (seat, expect_facing) in [(Seat::B, true), (Seat::C, true), (Seat::D, false)] {
-                    let (at_ease, facing, toward_table) = sincere_bytes(seat_name(seat));
-                    if owner.window.wears_picture(seat, at_ease) == 0 {
-                        let (wanted, unwanted) = match (expect_facing, toward_table) {
-                            (true, other) => (facing, other),
-                            (false, Some(tbl)) => (tbl, Some(facing)),
-                            (false, None) => (facing, None),
-                        };
-                        assert_eq!(
-                            owner.window.wears_picture(seat, wanted),
+                    let speaker = seat_name(seat);
+                    if owner
+                        .window
+                        .wears_picture(seat, sincere_pictures(speaker).at_ease)
+                        == 0
+                    {
+                        assert_wears_sincere(
+                            &mut owner,
+                            seat,
+                            speaker,
+                            expect_facing,
                             2,
-                            "sheet {names:?} {seat:?}"
+                            &format!("sheet {names:?} {seat:?}"),
                         );
-                        if let Some(other) = unwanted {
-                            assert_eq!(owner.window.wears_picture(seat, other), 0);
-                        }
                         sheet_seen.insert(seat);
                     }
                 }

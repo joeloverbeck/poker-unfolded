@@ -1,6 +1,6 @@
 # Lucian: the images
 
-> **Historical brief (flat-colour set):** Kept as Lucian's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Lucian's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere prompts from issue #213. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from his [introduction](../../../members/lucian/introduction.txt) and the manner from his [character brief](../../../members/lucian/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
