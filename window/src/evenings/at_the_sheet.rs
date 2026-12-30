@@ -2,20 +2,26 @@
 
 use running_evening::Asks;
 
+use super::faces::all_bring_pictures;
 use super::*;
-use crate::play::Table;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
+/// An evening with these cards, whose members bring pictures along.
+fn with_faces(deal: StagedDeal, members: Answers) -> Played {
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    Played::evening(all_bring_pictures(underway(table, deal, members)))
+}
+
 /// The worked cards. With calls all round Bram's three sixes win 8, 2 from each.
 fn known_who_mean(means: Means) -> Played {
-    first_dealt(staged_hand::cards(), Answers::of(slowly, means))
+    with_faces(staged_hand::cards(), Answers::of(slowly, means))
 }
 
 /// Everybody has kings and sixes. The owner's ace is the fifth card, and all four go all-in.
 fn you_win_all(at_zero: Sends, means: Means) -> Played {
     let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
-    let mut hand = first_dealt(deal, Answers::of(at_zero, means));
+    let mut hand = with_faces(deal, Answers::of(at_zero, means));
     hand.play_to_the_end(most);
     hand
 }
@@ -423,7 +429,7 @@ fn the_button_can_lie_at_an_empty_place() {
         (view.button, blinds),
         (Seat::B, (Some(Seat::C), Some(Seat::D)))
     );
-    assert_eq!((hand.stand_ins(Seat::B), hand.times("Bram")), (0, 0));
+    assert_eq!((hand.faces(Seat::B), hand.times("Bram")), (0, 0));
     assert_eq!(hand.buttons(), 1);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
@@ -444,9 +450,9 @@ fn whoever_has_left_leaves_an_empty_place() {
     );
     // Whoever is there has a face in both.
     let others = [Seat::B, Seat::C, Seat::D];
-    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [2, 0, 0]);
+    assert_eq!(others.map(|seat| hand.faces(seat)), [2, 0, 0]);
     hand.deals();
-    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [1, 0, 0]);
+    assert_eq!(others.map(|seat| hand.faces(seat)), [1, 0, 0]);
     // Key, "Button movement": "If C and D leave, B had the most recent big blind and takes the
     // button and small blind, A the big blind." B acts first preflop.
     let view = hand.table().live_view();
@@ -620,7 +626,7 @@ fn the_evening_ends_by_itself_when_the_others_have_gone() {
     let names = ["Bram", "Calla", "Dorn"].map(|name| hand.times(name));
     assert_eq!(names, [1, 1, 1]);
     let others = [Seat::B, Seat::C, Seat::D];
-    assert_eq!(others.map(|seat| hand.stand_ins(seat)), [0, 0, 0]);
+    assert_eq!(others.map(|seat| hand.faces(seat)), [0, 0, 0]);
     assert_eq!([hand.times("+600"), hand.times("\u{2212}200")], [1, 3]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
@@ -664,7 +670,7 @@ fn a_press_counts_only_at_its_own_sheet() {
             }
             match table.view().decision.filter(|_| table.choices().is_some()) {
                 Some(decision) => table.press(Press::Act {
-                    decision: table.asked(decision.moment),
+                    decision: decision.moment,
                     action: Action::Fold,
                 }),
                 None => {

@@ -5,9 +5,8 @@
 
 use bevy::prelude::*;
 use poker_unfolded::{Choice, Seat, View};
-use poker_words as say;
+use poker_words::{self as say, YOU};
 use running_evening::{Doing, Dozing, Ending, RunningEvening, Standing, State};
-use staged_hand::YOU;
 
 use crate::art::{self, Art, CORAL, CORAL_WORDS, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::{Control, Covers};

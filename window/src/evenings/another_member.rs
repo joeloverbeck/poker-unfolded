@@ -164,10 +164,7 @@ fn a_second_window_has_the_club_draw_when_its_turn_comes() {
     drop(first);
     second.gets_the_keyboard_back();
     assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
-    // A click straight after such a change would not count.
-    second.later(crate::JUST_NOW);
-    second.chooses("practice hand");
-    second.chooses("back to the hall");
+    second.gets_the_keyboard_back();
     assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
     assert_eq!(*drawn.lock().unwrap(), 1, "once for the evening");
 }
@@ -377,10 +374,6 @@ fn a_seventh_face_is_reached_by_scrolling() {
     let last = hall.area_of("seventh face");
     assert!(last.min.x >= 784.0 && last.max.x <= 1852.0, "{last:?}");
     assert_eq!(hall.scrolled("introduction"), 0.0);
-    hall.chooses("practice hand");
-    hall.chooses("back to the hall");
-    let last = hall.area_of("seventh face");
-    assert!(last.min.x >= 784.0 && last.max.x <= 1852.0, "{last:?}");
 }
 
 /// The row also moves by its scrollbar, and a wheel that turns the other way brings it back.

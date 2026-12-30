@@ -8,10 +8,9 @@
 //! three are closed, and whose line it is stands above them. The amount can still be set.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Event, Seat, Status};
-use poker_words as say;
+use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status};
+use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
-use staged_hand::{Next, YOU};
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
@@ -20,27 +19,27 @@ use crate::paint::{
     CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, paragraph_width,
     placed, set, shape, text, two_line_paragraph_scale, words,
 };
-use crate::play::{Asked, Placed, Press, Table, Wager, pressed};
+use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
-use crate::talk::{self, Talk};
+use crate::talk;
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
 pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
 
-pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
+pub fn controls(parent: &mut Parent, table: &Table) {
     if table.is_arriving() {
         arriving(parent, table);
         return;
     }
     let view = table.view();
     let looking_back = table.looking_back().is_some();
-    if table.runs_by_itself() && table.hand_is_over() && !looking_back {
+    if table.hand_is_over() && !looking_back {
         to_the_sheet(parent, table);
         return;
     }
-    let read_first = talk::read_first(table, talk);
+    let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
     let (line, ink) = match (read_first, &table.refusal) {
         (Some(why), _) => (why, WHITE),
@@ -67,14 +66,12 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     };
     paragraph(parent, place, bold, gold, &line).insert(TextLayout::no_wrap());
 
-    match (table.next(), table.choices(), view.decision) {
-        (Next::Stopped(stopped), ..) => stop(parent, &say::stopped(view, stopped)),
-        (Next::HandOver, ..) => watching(parent, table),
-        (_, Some(choices), Some(decision)) => {
+    match (table.choices(), view.decision) {
+        (Some(choices), Some(decision)) => {
             let to_decide = ToDecide {
                 table,
                 choices,
-                decision: table.asked(decision.moment),
+                decision: decision.moment,
                 line_waits,
             };
             to_decide.draw(parent);
@@ -157,13 +154,12 @@ fn arriving(parent: &mut Parent, table: &Table) {
     }
 }
 
-/// Whose decision it is, or what the hand waits for. Once it is over, where to go from here.
+/// Whose decision it is, or what the hand waits for.
 fn situation(table: &Table) -> String {
     let view = table.view();
     if table.looking_back().is_some() {
-        return say::situation(view, table.next());
+        return say::situation(view);
     }
-    let next = table.next();
     if let Some((stops_for, _)) = the_talk(table) {
         return stops_for;
     }
@@ -172,18 +168,7 @@ fn situation(table: &Table) -> String {
     {
         return say::dozed_off(view, seat, &dozing);
     }
-    match next {
-        _ if next != Next::HandOver => say::situation(view, next),
-        // It ended by itself, and the owner has a moment to see it.
-        _ if table.runs_by_itself() => "The hand is over.".to_owned(),
-        _ if table.leaving() => {
-            "The hand is over. You are leaving: Leave is at the top right.".to_owned()
-        }
-        _ if table.practises() => {
-            "The hand is over. Play again or go back to the hall, at the top right.".to_owned()
-        }
-        _ => "The hand is over. Play again or leave, at the top right.".to_owned(),
-    }
+    say::situation(view)
 }
 
 /// What has been settled up to now, in order: chips that went back, and each pot with why it went
@@ -220,7 +205,7 @@ fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): 
     });
 }
 
-/// The end of a hand in an evening, as `shared-hand-ends` of the second round has it: one large
+/// The end of a hand, as `shared-hand-ends` of the second round has it: one large
 /// button that goes on to the sheet. Why the pots went where they did stays above it. For an owner
 /// who has come back from the sheet the button goes back there.
 fn to_the_sheet(parent: &mut Parent, table: &Table) {
@@ -250,20 +235,15 @@ fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
     let so_far = settling(view);
     if !so_far.is_empty() {
-        // Each "Continue" of the staged hand waits until one pot has been read. In an
-        // evening the next comes by itself, so all of them stay.
-        let from = match table.runs_by_itself() {
-            true => 0,
-            false => so_far.len() - 1,
-        };
-        settled(parent, table, &so_far[from..], (1500.0, 208.0));
+        // The next pot comes by itself, so all of them stay.
+        settled(parent, table, &so_far, (1500.0, 208.0));
         return;
     }
     let own = &view.members[&YOU];
     let looking_back = table.looking_back().is_some();
     // An action shown as placed belongs to this betting round. A new round starts afresh.
     let last = table.placed().filter(|last| {
-        let since = view.history[last.decision.moment.position..].iter();
+        let since = view.history[last.decision.position..].iter();
         !since
             .into_iter()
             .any(|event| matches!(event, Event::BoardDealt { .. }))
@@ -291,10 +271,9 @@ fn watching(parent: &mut Parent, table: &Table) {
             ..at(x, 1504.0, 3030.0 - x, 0.0)
         };
         let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
-        let text = match (looking_back, table.runs_by_itself()) {
-            (true, _) => done,
-            (false, true) => format!("{done} {}", by_itself(table)),
-            (false, false) => format!("{done} Continue to watch it."),
+        let text = match looking_back {
+            true => done,
+            false => format!("{done} {}", by_itself(table)),
         };
         paragraph(parent, place, set_, gold, &text);
         return;
@@ -322,7 +301,6 @@ fn watching(parent: &mut Parent, table: &Table) {
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
-                let decision = table.asked(decision);
                 let press = pressed(place.not_now(), Press::Act { decision, action });
                 button(parent, place.place(), &closed(), (title, "not now"), press);
             }
@@ -336,15 +314,11 @@ fn watching(parent: &mut Parent, table: &Table) {
         Some(_) => "This is not your decision.",
         None => "Your choices open at your decision.",
     };
-    let then = match table.runs_by_itself() {
-        true => by_itself(table),
-        false => "Continue to see what happens next.".to_owned(),
-    };
-    under(parent, &format!("{why} {then}"));
+    under(parent, &format!("{why} {}", by_itself(table)));
 }
 
-/// In an evening nothing has to be pressed to see what the others do. It stops only for a member
-/// who has stopped answering.
+/// Nothing has to be pressed to see what the others do. Play stops only for a member who has stopped
+/// answering.
 fn by_itself(table: &Table) -> String {
     let waits_for = table.waits_for().map(|(seat, _)| seat);
     if let Some(seat) = waits_for
@@ -406,31 +380,12 @@ fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
     button(parent, (x, width), &look, (&title, &note), press);
 }
 
-fn stop(parent: &mut Parent, text: &str) {
-    let sign = Node {
-        padding: UiRect::all(px(20)),
-        ..at(2064.0, 1504.0, 952.0, 208.0)
-    };
-    parent
-        .spawn(shape(
-            sign,
-            30.0,
-            art::over(NEAR_EDGE, NAVY, 0.94),
-            4.0,
-            CORAL,
-        ))
-        .with_children(|sign| {
-            let (set_, gold) = (set(28.0, 600, WHITE).line(38.0), set(28.0, 900, GOLD));
-            paragraph(sign, Node::default(), set_, gold, text);
-        });
-}
-
 // ---- At the owner's decision ----
 
 struct ToDecide<'a> {
     table: &'a Table,
     choices: &'a Choices,
-    decision: Asked,
+    decision: Moment,
     /// Whether a line is to be read first.
     line_waits: bool,
 }

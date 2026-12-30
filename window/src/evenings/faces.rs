@@ -25,7 +25,8 @@ macro_rules! from_the_boards {
     };
 }
 
-fn pictures() -> Portraits {
+/// A picture for each face of somebody.
+pub fn pictures() -> Portraits {
     Portraits {
         at_ease: from_the_boards!("01-table/elements/a-button"),
         thinking: from_the_boards!("02-evening/elements/thinking"),
@@ -80,6 +81,15 @@ pub fn pictures_of_two() -> [Brought; 2] {
             sizes: Sizes { at_ease, sly },
         },
     ]
+}
+
+/// The same evening, to which all three members bring pictures along.
+pub fn all_bring_pictures(underway: Underway) -> Underway {
+    let brought = [Seat::B, Seat::C, Seat::D].map(|seat| (seat, pictures()));
+    Underway {
+        portraits: brought.into(),
+        ..underway
+    }
 }
 
 /// The worked cards, where C brings pictures along and the others do not.
@@ -159,9 +169,34 @@ fn the_picture_of_a_face_stands_with_its_line() {
     assert_eq!(hand.wears(Seat::C), [SLY, SLY]);
     hand.read();
     assert_eq!(hand.wears(Seat::C), [AT_EASE, AT_EASE]);
-    // Whoever brings none has the one that is drawn for their place.
-    assert_eq!((hand.stand_ins(Seat::B), hand.stand_ins(Seat::D)), (2, 2));
-    assert_eq!(hand.stand_ins(Seat::C), 0);
+}
+
+/// Issue #173: "A member without pictures of their own [...] gets a plain place without a face." Their
+/// name stands where it always does, in the hall, at the table and on the sheet.
+#[test]
+fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
+    let place = a_folder();
+    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+    tonight.members[1][0].portraits = Some(pictures());
+    let mut table = Played::in_the_hall(tonight);
+    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.faces(it));
+    assert_eq!(faces(&mut table), [0, 1, 0], "in the list");
+    table.presses(Press::Open(Page::Of(Seat::B, 0)));
+    assert!(table.on_show("portrait") && table.says("Sits at your left tonight."));
+    assert_eq!(faces(&mut table), [0, 1, 0], "on Bram\u{2019}s page");
+    table.presses(Press::Open(Page::Yours));
+    table.writes("your name", "Robin");
+    table.presses(Press::SitDown);
+    while table.table().choices().is_none() {
+        table.until_due();
+    }
+    assert_eq!(faces(&mut table), [0, 1, 0], "at the table");
+    assert_eq!(["Bram", "Calla", "Dorn"].map(|it| table.times(it)), [1; 3]);
+    assert_eq!(table.unreadable(), Vec::<String>::new());
+    table.plays_up_to_the_sheet(calls);
+    assert_eq!(faces(&mut table), [0, 2, 0], "in the row and the picture");
+    assert_eq!(["Bram", "Calla", "Dorn"].map(|it| table.times(it)), [2; 3]);
+    assert_eq!(table.unreadable(), Vec::<String>::new());
 }
 
 /// "And once they doze off", which nothing but the time brings about.
@@ -188,11 +223,10 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// In the hall the list, the row of faces and the page have the face at ease, and the practice hand
-/// keeps its own. At the table C greets the owner with a face that nobody has who brings no picture
-/// of it.
+/// In the hall the list, the row of faces and the page have the face at ease. At the table C greets
+/// the owner with a face that nobody has who brings no picture of it.
 #[test]
-fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
+fn pictures_go_from_the_hall_to_the_table() {
     fn greets(question: &Question) -> Option<Line> {
         let says = question.seat == Seat::C && question.asks == Asks::Speak;
         says.then(|| Line {
@@ -206,14 +240,8 @@ fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     tonight.members[1][0].portraits = Some(pictures());
     let mut table = Played::in_the_hall(tonight);
     assert_eq!(table.wears(Seat::C), [AT_EASE]);
-    assert!(table.shows_in_the_hall(Seat::C).is_empty());
     table.presses(Press::Open(Page::Of(Seat::C, 0)));
     assert_eq!(table.wears(Seat::C), [AT_EASE; 3]);
-
-    table.presses(Press::PracticeHand);
-    assert!(table.wears(Seat::C).is_empty());
-    assert_eq!(table.stand_ins(Seat::C), 1);
-    table.presses(Press::ToTheHall);
 
     table.presses(Press::Open(Page::Yours));
     table.writes("your name", "Robin");
@@ -223,7 +251,6 @@ fn pictures_go_from_the_hall_to_the_table_and_not_to_the_practice_hand() {
     }
     assert!(table.says("Have you come far?"));
     assert_eq!(table.wears(Seat::C), [EXAMINING]);
-    assert_eq!(table.stand_ins(Seat::C), 0);
 }
 
 /// Direction W (`art/rounds/04-lineup/README.md#what-the-selection-settles`) on a 3072 × 1728
@@ -293,35 +320,20 @@ fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32
     }
 }
 
-/// Issue #148: the three portraits stand at direction W's places in the practice hand, in an
-/// evening with stand-ins (scripted members), and in an evening whose members bring pictures.
+/// Issue #148: the three portraits stand at direction W's places.
 #[test]
 fn the_three_portraits_stand_at_direction_w_places() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
 
-    let mut practice = Played::dealt();
-    assert_table_portraits(&mut practice, full_still, 0.0, "practice hand");
-
-    let mut scripted = Played::evening(shuffled(0, slowly));
-    assert_table_portraits(&mut scripted, full_still, 0.0, "evening with stand-ins");
-
-    let mut brought = Played::evening(Underway {
-        portraits: [
-            (Seat::B, pictures()),
-            (Seat::C, pictures()),
-            (Seat::D, pictures()),
-        ]
-        .into(),
-        ..shuffled(0, slowly)
-    });
-    assert_table_portraits(&mut brought, full_still, 0.0, "evening with portraits");
+    let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
+    assert_table_portraits(&mut hand, full_still, 0.0, "on the selected still");
 }
 
 /// Issue #148: the three portraits keep direction W's proportions at every size, shape and display
 /// scale the window supports.
 #[test]
 fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes() {
-    let mut practice = Played::dealt();
+    let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
     for (width, height, scale_factor) in [
         (3072.0, 1728.0, 1.0),
         (1920.0, 1080.0, 1.0),
@@ -334,13 +346,13 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
         (1920.0, 1080.0, 2.0),
         (1280.0, 800.0, 1.5),
     ] {
-        practice.resize(width, height, scale_factor);
+        hand.resize(width, height, scale_factor);
         let fits = (width / crate::paint::STILL.x).min(height / crate::paint::STILL.y);
         let expected_size = crate::paint::STILL * fits * scale_factor;
         let expected_origin = (Vec2::new(width, height) * scale_factor - expected_size) / 2.0;
         let expected_wall = Rect::from_corners(expected_origin, expected_origin + expected_size);
         let label = format!("{width}x{height}@{scale_factor}");
-        assert_table_portraits(&mut practice, expected_wall, 1.0, &label);
+        assert_table_portraits(&mut hand, expected_wall, 1.0, &label);
     }
 }
 
@@ -351,13 +363,26 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 #[test]
 fn balloons_stay_in_place_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
-    let mut hand = Played::bet_on_the_flop();
+    let everybody_speaks: Says = |question| {
+        matches!(question.asks, Asks::Decide(_)).then(|| Line {
+            to: To::Table,
+            words: "I\u{2019}ll look.".to_owned(),
+            expression: Expression::Sly,
+        })
+    };
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(everybody_speaks);
+    let hand = underway(table, staged_hand::cards(), members);
+    let mut hand = Played::evening(all_bring_pictures(hand));
+    // C decides first, then D, and B after the owner's call.
     for (seat, expected_balloon, points_left) in [
-        (Seat::B, Rect::new(602.0, 230.0, 1242.0, 670.0), true),
         (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0), false),
         (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0), false),
+        (Seat::B, Rect::new(602.0, 230.0, 1242.0, 670.0), true),
     ] {
-        hand.clicks(Press::Continue, 1);
+        while !hand.on_show("balloon") {
+            hand.goes_on(calls);
+        }
         assert_rect_within(
             hand.area_of("balloon"),
             expected_balloon,
@@ -371,7 +396,7 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
         );
         assert_table_portraits(&mut hand, full_still, 0.0, &format!("{seat:?} speaking"));
         assert_eq!(hand.unreadable(), Vec::<String>::new(), "{seat:?}");
-        hand.read_everything();
+        hand.read();
     }
 }
 
@@ -380,7 +405,10 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
 #[test]
 fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
-    let (tonight, _) = tonight(place.path(), at_once, |_| None);
+    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+    for member in tonight.members.iter_mut().flatten() {
+        member.portraits = Some(pictures());
+    }
     let mut hall = Played::in_the_hall(tonight);
     let expected_page = Rect::from_corners(
         Vec2::new(784.0 - 61.0, 642.0 - 30.0),
@@ -408,7 +436,7 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         assert_eq!(areas[2], expected_page, "hall page {seat:?}");
     }
 
-    let mut hand = known(slowly);
+    let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
     hand.plays_up_to_the_sheet(calls);
     for (row_index, seat) in [(1, Seat::B), (2, Seat::C), (3, Seat::D)] {
         let areas = hand.portrait_areas(seat);

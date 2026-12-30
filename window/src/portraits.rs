@@ -1,8 +1,8 @@
 //! The members' portraits: which picture stands where somebody sits, at the table, on the sheet and
 //! in the hall.
 //!
-//! A program can bring along a picture for each face of a member. Where it brings none, a drawn
-//! face stands in, whatever they wear.
+//! A program can bring along a picture for each face of a member. Where it brings none, their place is
+//! plain and shows no face.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,31 +41,26 @@ impl Portraits {
     }
 }
 
-/// The face at this place on show, and the pictures that its member brought along, if they did. An
-/// empty place has none.
-fn on_show(table: &Table, seat: Seat) -> Option<(Face, Option<&Portraits>)> {
+/// What whoever is at this place on show wears there. An empty place has no picture, and neither has a
+/// member who brought none along. In the hall it is whoever comes tonight.
+fn on_show(table: &Table, seat: Seat) -> Option<&'static [u8]> {
     match table.hall() {
-        Some(hall) => Some((Face::AT_EASE, hall.portraits(seat))),
-        None => Some((table.face(seat)?, table.portraits(seat))),
+        Some(hall) => Some(hall.portraits(seat)?.at_ease),
+        None => {
+            let face = table.face(seat)?;
+            Some(table.portraits(seat)?.of(face))
+        }
     }
 }
 
-/// The picture of whoever is at this place on show. An empty place has none. In the hall it is
-/// whoever comes tonight.
+/// The picture at this place on show.
 pub fn portrait(table: &Table, art: &Art, seat: Seat) -> Option<Handle<Image>> {
-    match on_show(table, seat)? {
-        (face, Some(theirs)) => art.worn(seat, theirs.of(face)),
-        (_, None) if table.hall().is_some() => art.stand_in_for_the_hall(seat),
-        (_, None) => art.stand_in(seat),
-    }
+    art.worn(seat, on_show(table, seat)?)
 }
 
 /// The picture of this member on the page of their seat in the hall, whether they come or not.
 pub fn at_ease(art: &Art, seat: Seat, member: &Expected) -> Option<Handle<Image>> {
-    match &member.portraits {
-        Some(theirs) => art.worn(seat, theirs.at_ease),
-        None => art.stand_in_for_the_hall(seat),
-    }
+    art.worn(seat, member.portraits.as_ref()?.at_ease)
 }
 
 /// Unpacks each picture before the first time that it is drawn, which any change to the table or
@@ -80,8 +75,8 @@ pub fn unpack(
         return;
     }
     for seat in MEMBERS {
-        if let Some((face, Some(portraits))) = on_show(&table, seat) {
-            art.unpack(&mut images, seat, portraits.of(face));
+        if let Some(png) = on_show(&table, seat) {
+            art.unpack(&mut images, seat, png);
         }
     }
     // Everybody who takes a seat stands on its page.

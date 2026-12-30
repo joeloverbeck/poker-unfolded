@@ -2,7 +2,6 @@
 
 use poker_unfolded::{Action, BetweenHands, Refusal, Seat, SubmissionBetweenHands, View};
 use poker_words as words;
-use staged_hand::{Next, StagedHand};
 
 use super::support::{
     BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, expect, plain, play, seated,
@@ -14,9 +13,9 @@ fn worked() -> Vec<View> {
     views(&at_88_then(DEAL, &TO_THE_RIVER_BY_80))
 }
 
-/// What the hand waits for at this moment of a hand that goes on.
+/// What the hand waits for at this moment.
 fn waits(view: &View) -> String {
-    plain(&words::situation(view, Next::Continue))
+    plain(&words::situation(view))
 }
 
 /// The latest event at this moment, in the window's words.
@@ -90,10 +89,11 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
     expect(&waits(side), &["The next pot is awarded next"]);
     // Key, "If A folds instead": "forming one pot of 88".
     let folded = views(&at_88_then(DEAL, &[Action::Fold]));
-    let [.., shown, _awarded] = &folded[..] else {
+    let [.., shown, awarded] = &folded[..] else {
         panic!("the hand is over: {folded:#?}");
     };
     expect(&waits(shown), &["The pot is awarded next"]);
+    expect(&waits(awarded), &["The hand is over"]);
 }
 
 /// Key, "Turn order and amounts": the pot is 98 when the flop closes and 178 after A's bet of 80
@@ -149,30 +149,6 @@ fn a_top_up_says_who_buys_how_many_chips() {
         assert_eq!(evening.submit_between_hands(top_up), Ok(163));
         expect(&latest(&view_of(&evening)), &[said]);
     }
-}
-
-/// Key, "Turn order and amounts": before the flop C may "raise to 4–100". `house-rules.md`,
-/// "House action boundary": "Reject illegal, duplicate, stale and out-of-turn submissions
-/// without affecting the current decision."
-#[test]
-fn a_prepared_response_that_the_game_refuses_stops_play_and_says_why() {
-    let too_much = |_: &View| Some(Action::Raise { to: 500 });
-    let hand = StagedHand::with(staged_hand::table(), staged_hand::cards(), too_much);
-    let mut hand = hand.expect("the worked deal is legal");
-    while hand.next() == Next::Continue {
-        hand.go_on();
-    }
-    let Next::Stopped(why) = hand.next() else {
-        panic!("play stops: {:?}", hand.next());
-    };
-    let said = plain(&words::stopped(hand.view(), why));
-    expect(
-        &said,
-        &["prepared for Calla, to raise to 500, is not legal here"],
-    );
-    expect(&said, &["The most here is 100"]);
-    expect(&said, &["Play stops here", "The decision stays with Calla"]);
-    expect(&said, &["Nobody has acted for them", "no chips have moved"]);
 }
 
 /// Issue #99: a member at another seat is told the same events, and "you" is then that member.

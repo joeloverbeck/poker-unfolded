@@ -32,7 +32,7 @@ use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::scrolling;
-use crate::talk::{self, NotSaid, Talk};
+use crate::talk::{NotSaid, Talk};
 
 /// The reply field, and where it stands.
 #[derive(Component)]
@@ -202,9 +202,8 @@ pub struct Writing {
     began_at: u32,
 }
 
-/// Sends what the reply field holds, once its edits are in: only as text in Table Talk. Talk that
-/// came in the same frame has waited for it and is heard in the next, whether or not there was
-/// anything to send. It also shows the field's placeholder while the field is empty.
+/// Sends what the reply field holds, once its edits are in: only as text in Table Talk. It also
+/// shows the field's placeholder while the field is empty.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,
     mut table: ResMut<Table>,
@@ -233,7 +232,7 @@ fn send(
         let words = writing.words.trim();
         let sends = !table.frozen() && reply.0 != Place::Nowhere;
         if sends && !field.is_composing() && !words.is_empty() {
-            match talk::reply(&mut table, &mut talk, words, writing.began_at) {
+            match table.say(words, Some(writing.began_at)) {
                 Ok(()) => {
                     field.editor_mut().set_text("");
                     writing.words.clear();
@@ -261,7 +260,7 @@ fn space(
     mut keys: MessageReader<Keyed>,
     mut key: Local<SpaceKey>,
     mut table: ResMut<Table>,
-    mut talk: ResMut<Talk>,
+    talk: Res<Talk>,
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
     for_words: Query<(), (With<EditableText>, Without<Amount>)>,
@@ -289,10 +288,9 @@ fn space(
         let is_a_letter = focus.get().is_some_and(|it| for_words.contains(it));
         let composing = fields.iter().any(EditableText::is_composing);
         let in_reach = !table.frozen() && !is_a_letter && !composing;
-        let waits = in_reach && talk::waits(&table, &talk);
+        let waits = in_reach && table.unread().is_some();
         if fresh && !made_up && !composed && !modified && waits {
-            let seen = talk.seen();
-            talk::read(&mut table, &mut talk, seen);
+            table.read(talk.seen());
         }
     }
 }

@@ -1,12 +1,11 @@
-//! The window's own app for its tests: the staged hand, or an evening from its hall or its
-//! table on, whose clock the test sets. Bevy lays everything out, finds what is under the pointer
+//! The window's own app for its tests: an evening from its hall or its table on, whose clock the test
+//! sets. Bevy lays everything out, finds what is under the pointer
 //! and fills the fields as it does on a display, but nothing is drawn and no display is there. What
 //! the mouse and the keyboard send is written where Bevy hands on winit's events. Winit's own key
 //! events cannot be made here, so no test holds a key while the window gets the keyboard, or
 //! presses a modified Space.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
@@ -31,7 +30,6 @@ use bevy::winit::{RawWinitWindowEvent, WinitPlugin};
 use poker_unfolded::Action;
 #[cfg(feature = "undrawn")]
 use running_evening::Bell;
-use staged_hand::{Next, StagedHand};
 
 mod layout;
 
@@ -41,13 +39,7 @@ pub use layout::{LaidCard, LaidPlate};
 use crate::by_itself::Clock;
 use crate::named::Control;
 use crate::play::{Press, Table, Underway};
-use crate::talk::Talk;
 use crate::tonight::Tonight;
-
-// What each of them says first after the bet of 20.
-pub const BRAM: &str = "All of it, then.";
-pub const CALLA: &str = "I\u{2019}ll look.";
-pub const DORN: &str = "I threw away a six, and now the board shows me its twin.";
 
 /// More frames than the window ever asks for after one frame's input.
 const TOO_MANY: usize = 200;
@@ -62,19 +54,14 @@ pub struct Played {
 }
 
 impl Played {
-    /// The staged hand.
-    pub fn dealt() -> Self {
-        Self::at(Table::with(Arc::new(StagedHand::start)))
-    }
-
     /// An evening, whose clock stands still until [`Self::later`].
     pub fn evening(underway: Underway) -> Self {
-        Self::timed(Table::at(underway), Clock::at(Duration::ZERO))
+        Self::at(Table::at(underway))
     }
 
     /// The club's hall, on the same clock.
     pub fn in_the_hall(tonight: Tonight) -> Self {
-        Self::timed(Table::in_the_hall(tonight), Clock::at(Duration::ZERO))
+        Self::at(Table::in_the_hall(tonight))
     }
 
     /// Lets this much time pass at once, and then shows what the window shows.
@@ -100,10 +87,6 @@ impl Played {
     }
 
     fn at(table: Table) -> Self {
-        Self::timed(table, Clock::default())
-    }
-
-    fn timed(table: Table, clock: Clock) -> Self {
         let mut app = App::new();
         let nothing_drawn = RenderPlugin {
             render_creation: WgpuSettings {
@@ -126,7 +109,7 @@ impl Played {
         app.add_message::<RawWinitWindowEvent>();
         crate::set_up(&mut app, table);
         app.add_plugins(crate::orders::StatedOrders);
-        app.insert_resource(clock);
+        app.insert_resource(Clock::at(Duration::ZERO));
         // Bevy's own time goes on by the frame, so that nothing here is waited out.
         let frame = TimeUpdateStrategy::ManualDuration(Duration::from_millis(10));
         app.insert_resource(frame);
@@ -147,23 +130,6 @@ impl Played {
         hand.next();
         hand.next();
         hand
-    }
-
-    /// The flop, once A has bet 20 on it.
-    pub fn bet_on_the_flop() -> Self {
-        let mut hand = Played::dealt();
-        hand.reach_the_bet();
-        hand.act(Action::Bet { to: 20 });
-        hand
-    }
-
-    /// Goes on from the deal to the decision on the flop, where 2 is the least bet and stands in
-    /// the amount field.
-    pub fn reach_the_bet(&mut self) {
-        self.go_on();
-        self.act(Action::Call);
-        self.go_on();
-        assert_eq!(self.table().amount, "2");
     }
 
     // ---- What comes in the next frame ----
@@ -374,7 +340,7 @@ impl Played {
 
     /// Leaves `words` in a field and the keyboard with it.
     pub fn fill(&mut self, field: &str, words: &str) {
-        // Through the field's own edits, as in `afresh`.
+        // Through the field's own edits, in order with any key still on its way.
         let insert = TextEdit::Insert(words.into());
         self.edits(field, [TextEdit::SelectAll, TextEdit::Delete, insert]);
     }
@@ -418,20 +384,6 @@ impl Played {
         assert!(shown.is_none() || now != shown, "{shown:?} is still there");
     }
 
-    /// Reads whatever waits at the staged hand, as the owner does before they act.
-    pub fn read_everything(&mut self) {
-        while self.talk().waits() {
-            self.read();
-        }
-    }
-
-    /// Clicks Continue, one a frame, until A decides or the hand is over.
-    pub fn go_on(&mut self) {
-        while self.table().next() == Next::Continue {
-            self.clicks(Press::Continue, 1);
-        }
-    }
-
     /// The controls on show that a click does something to.
     pub fn offered(&mut self) -> Vec<&'static str> {
         type Clicked = Or<(With<Press>, With<EditableText>)>;
@@ -449,10 +401,6 @@ impl Played {
     // ---- What came of it ----
 
     pub fn table(&self) -> &Table {
-        self.app.world().resource()
-    }
-
-    pub fn talk(&self) -> &Talk {
         self.app.world().resource()
     }
 

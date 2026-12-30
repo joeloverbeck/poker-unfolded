@@ -22,7 +22,6 @@ use poker_members::{CLUB, Character, Club};
 use poker_unfolded::{Seat, Seed};
 use poker_window::{Expected, Label, Notice, Portraits, Tonight, run_evening};
 use running_evening::{Expression, Introduction, Who};
-use staged_hand::StagedHand;
 
 use crate::draw::{Draw, who_comes};
 
@@ -158,7 +157,6 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -
         seeds: Box::new(|| Seed::fresh().ok()),
         notice: Box::new(move |lineup| notice(who_comes(club, lineup))),
         folder: Some(folder),
-        practice: Arc::new(StagedHand::start),
         draws: Box::new(move || draws.draws_lineup()),
         sits_down: Box::new(move |lineup| draw.sits_down(lineup)),
     }

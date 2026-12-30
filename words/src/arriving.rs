@@ -192,8 +192,5 @@ pub const ALREADY_ON: [&str; 2] = [
 
 /// No evening can begin, because of this.
 pub fn cannot_tell_if_one_is_on(why: &str) -> String {
-    format!(
-        "It can\u{2019}t be told whether an evening is already on: {why}. The practice hand can be \
-         played all the same."
-    )
+    format!("It can\u{2019}t be told whether an evening is already on: {why}.")
 }

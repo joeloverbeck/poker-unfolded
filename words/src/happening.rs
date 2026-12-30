@@ -4,11 +4,8 @@ use poker_unfolded::{
     Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Chips, Choice, Cost, Event,
     PotName, Seat, View, Wager,
 };
-use staged_hand::{Next, Stopped, Why};
 
-use super::{
-    all_of, capital, does, judged, listed, name, pot_name, round_name, who, whose, with_article,
-};
+use super::{all_of, capital, does, listed, name, pot_name, round_name, who, whose, with_article};
 
 /// One entry of the public history.
 pub fn happened(view: &View, event: &Event) -> String {
@@ -127,9 +124,9 @@ fn won(view: &View, awarded: &AwardedPot) -> String {
 }
 
 /// Whose decision it is and what it answers, or what the hand waits for instead.
-pub fn situation(view: &View, next: Next) -> String {
+pub fn situation(view: &View) -> String {
     let Some(decision) = view.decision else {
-        return between(view, next).to_owned();
+        return between(view).to_owned();
     };
     let seat = decision.seat;
     if seat != view.seat {
@@ -158,10 +155,10 @@ pub fn situation(view: &View, next: Next) -> String {
 }
 
 /// What the hand waits for when it waits for nobody's decision.
-fn between(view: &View, next: Next) -> &'static str {
+fn between(view: &View) -> &'static str {
     let over = matches!(view.betting, Some(Betting::Over));
     match view.history.last() {
-        _ if next == Next::HandOver => "The hand is over.",
+        _ if view.settlement.is_some() => "The hand is over.",
         None => "The two blinds come first.",
         _ if view.big_blind.is_none() => "The big blind comes next.",
         Some(Event::PotAwarded(_)) => "The next pot is awarded next.",
@@ -210,29 +207,6 @@ fn to_match(view: &View, seat: Seat) -> String {
         (Wager::Raise, false) => format!("{} to *{target}*.", does(view, setter.seat, "raise")),
     };
     format!("{} {has} *{own}* in.", capital(&set))
-}
-
-/// Why play cannot go on, and what has not happened because of it.
-pub fn stopped(view: &View, stopped: Stopped) -> String {
-    let name = who(view, stopped.seat);
-    let why = match stopped.why {
-        Why::NoResponse => format!("No response is prepared for {name} at this decision."),
-        Why::Refused(action, refusal) => format!(
-            "The response prepared for {name}, to {}, is not legal here: {}",
-            match action {
-                Action::Check => "check".to_owned(),
-                Action::Call => "call".to_owned(),
-                Action::Bet { to } => format!("bet *{to}*"),
-                Action::Raise { to } => format!("raise to *{to}*"),
-                Action::Fold => "fold".to_owned(),
-            },
-            judged(view, stopped.seat, refusal)
-        ),
-    };
-    format!(
-        "Play stops here. {why} The decision stays with {name}. Nobody has acted for them, and \
-         no chips have moved."
-    )
 }
 
 /// What the pot is made of, by when the chips came in.

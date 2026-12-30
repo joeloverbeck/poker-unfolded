@@ -4,9 +4,8 @@
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
-//! poker. It plays either the staged hand, where the owner continues from one public event to the
-//! next, or an evening, whose events come on show by themselves. Before an evening comes
-//! the hall, where the owner introduces themselves while the members arrive.
+//! poker. It plays an evening, whose events come on show by themselves. Before it comes the hall,
+//! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall and [`writing`] for the two fields
 //! in it, [`table`] for the room, the members, the board and the public history, [`controls`] for
@@ -66,7 +65,6 @@ mod tonight;
 pub mod undrawn;
 mod writing;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::TerminalCtrlCHandlerPlugin;
@@ -83,14 +81,12 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 
-use arrivals::Arrivals;
 use art::{Art, GOLD};
 use by_itself::Clock;
 use paint::{STILL, at, set};
-pub use play::{Deal, Label};
+pub use play::Label;
 use play::{Press, Scene, Table};
 pub use portraits::Portraits;
-use staged_hand::StagedHand;
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Lineup, Notice, Tonight};
@@ -108,12 +104,6 @@ pub fn no_options(
         None => Ok(()),
         Some(_) => Err(format!("usage: {program}\n\n{opens}\n{KEYS}")),
     }
-}
-
-/// Opens the window on the staged hand, and plays it until the owner leaves or closes the window.
-/// Playing again deals it afresh.
-pub fn run() -> AppExit {
-    window(Table::with(Arc::new(StagedHand::start))).run()
 }
 
 /// Opens the window in the club's hall, before the owner sits down, and plays the evening hand
@@ -164,11 +154,9 @@ fn set_up(app: &mut App, table: Table) {
             (full_screen, fit).chain(),
             redrawn,
             (
-                afresh,
                 tonight::look_again,
                 leave::asked_to_close,
                 by_itself::go_on,
-                talk::hear,
                 (
                     portraits::unpack,
                     draw,
@@ -332,7 +320,7 @@ fn pressed(
     mut pressing: ResMut<Pressing>,
     clock: Res<Clock>,
     mut table: ResMut<Table>,
-    mut talk: ResMut<Talk>,
+    talk: Res<Talk>,
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
@@ -371,9 +359,7 @@ fn pressed(
                     if there.contains(&press) && !done.contains(&press) {
                         done.push(press);
                         match press {
-                            Press::Next(shown) if !table.frozen() => {
-                                talk::read(&mut table, &mut talk, shown);
-                            }
+                            Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
@@ -425,8 +411,8 @@ fn draw(
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
                 table_talk::panel(parent, &table, &talk);
-                controls::controls(parent, &table, &talk);
-                talk::balloon(parent, &art, &table, &talk);
+                controls::controls(parent, &table);
+                talk::balloon(parent, &art, &table);
                 look_back::pill(parent, &table);
                 pause::pill(parent, &table);
                 leave::pills(parent, &table);
@@ -455,34 +441,6 @@ fn draw(
     let there = !table.at_the_sheet() && table.hall().is_none();
     let open = there && table.looking_back().is_none() && table.wager().is_some();
     field.display = if open { Display::Flex } else { Display::None };
-}
-
-/// The fields of the table, and not the two in the hall.
-type AtTheTableOnly = Or<(With<Amount>, With<keys::Reply>)>;
-
-/// A fresh try at the hand starts with nothing said, typed or held over from the last one, nor
-/// any press that was made there and still waits. What the owner has written of themselves stays.
-fn afresh(
-    table: Res<Table>,
-    mut arrivals: ResMut<Arrivals>,
-    mut tries: Local<u32>,
-    mut talk: ResMut<Talk>,
-    mut fields: Query<&mut EditableText, AtTheTableOnly>,
-    mut focus: ResMut<bevy::input_focus::InputFocus>,
-) {
-    if table.tries == *tries {
-        return;
-    }
-    *tries = table.tries;
-    *talk = Talk::default();
-    arrivals.forget_presses();
-    // Through the field's own edits, in order with any key still on its way: text set
-    // directly would leave the caret past the end for a key that comes in the same frame.
-    for mut field in &mut fields {
-        field.queue_edit(TextEdit::SelectAll);
-        field.queue_edit(TextEdit::Delete);
-    }
-    focus.clear();
 }
 
 /// Closes the window once the owner leaves.

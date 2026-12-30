@@ -507,10 +507,10 @@ impl Played {
     /// How strongly each picture of this member in the hall shows, 1 being the whole of it.
     pub fn shows_in_the_hall(&mut self, seat: Seat) -> Vec<f32> {
         let world = self.app.world_mut();
-        let face = world.resource::<Art>().stand_in_for_the_hall(seat);
+        let theirs = world.resource::<Art>().unpacked(seat);
         let mut images = world.query::<&ImageNode>();
         let faces = images.iter(world);
-        let faces = faces.filter(|it| Some(&it.image) == face.as_ref());
+        let faces = faces.filter(|it| theirs.contains(&it.image));
         faces.map(|it| it.color.alpha()).collect()
     }
 
@@ -569,13 +569,9 @@ impl Played {
             .collect()
     }
 
-    /// How often the drawn face that stands in for whoever sits here is on show.
-    pub fn stand_ins(&mut self, seat: Seat) -> usize {
-        let world = self.app.world_mut();
-        let face = world.resource::<Art>().stand_in(seat);
-        let mut images = world.query::<&ImageNode>();
-        let images = images.iter(world).map(|it| Some(&it.image));
-        images.filter(|it| *it == face.as_ref()).count()
+    /// How many faces of whoever sits here are on show.
+    pub fn faces(&mut self, seat: Seat) -> usize {
+        self.wears(seat).len()
     }
 
     /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest
@@ -607,10 +603,7 @@ impl Played {
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
     #[cfg(test)]
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
-        let art = self.app.world().resource::<Art>();
-        let mut handles = art.unpacked(seat);
-        handles.extend(art.stand_in(seat));
-        handles.extend(art.stand_in_for_the_hall(seat));
+        let handles = self.app.world().resource::<Art>().unpacked(seat);
         self.full_size_image_areas(&handles)
     }
 

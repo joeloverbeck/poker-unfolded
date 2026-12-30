@@ -2,7 +2,6 @@
 //! leaves the computer.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::app::AppExit;
@@ -11,7 +10,6 @@ use poker_unfolded::{NoFreshSeed, Seat, Seed};
 use poker_window::{Expected, Label, Notice, Tonight, no_options, run_evening};
 use running_evening::Introduction;
 use scripted_members::{Arrives, Dozes, ScriptedMembers};
-use staged_hand::StagedHand;
 
 const USAGE: &str = "scripted-evening [--bram HOW] [--calla HOW] [--dorn HOW]";
 
@@ -140,7 +138,6 @@ fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
             },
         }),
         folder: Folder::of_the_owner(),
-        practice: Arc::new(StagedHand::start),
         draws: Box::new(|| [0; 3]),
         // Nothing is noted of an evening with scripted members.
         sits_down: Box::new(|_| ()),

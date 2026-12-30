@@ -20,8 +20,6 @@ poker-files = { path = "../files" }
 poker-members = { path = "../members" }
 running-evening = { path = "../running-evening" }
 live-seats = { path = "../live-seats" }
-# The practice hand.
-staged-hand = { path = "../staged-hand" }
 # The family's source of chance, which also draws who comes and what stands open between two of them.
 unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 # Only for the way a program with a Bevy window ends.

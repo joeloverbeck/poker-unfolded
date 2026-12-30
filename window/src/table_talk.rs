@@ -4,9 +4,8 @@
 
 use bevy::prelude::*;
 use poker_unfolded::Seat;
-use poker_words as say;
+use poker_words::{self as say, YOU};
 use running_evening::Said;
-use staged_hand::YOU;
 
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
@@ -28,17 +27,11 @@ struct Read {
 }
 
 /// All that has been said and read, oldest first.
-fn all_read(table: &Table, talk: &Talk) -> Vec<Read> {
+fn all_read(table: &Table) -> Vec<Read> {
     let names = table.names();
     let name_of = |seat: Seat| names.get(&seat).cloned().unwrap_or_default();
     let Some(evening) = table.evening() else {
-        let said = talk.said().map(|(seat, words)| Read {
-            by: name_of(seat),
-            manner: String::new(),
-            words: words.to_owned(),
-            after_the_hand: false,
-        });
-        return said.collect();
+        return Vec::new();
     };
     let unread = evening.unread().map(|line| line.number);
     let since = evening.said_after_the_hand().first().map(|it| it.number);
@@ -92,9 +85,9 @@ pub fn panel(parent: &mut Parent, table: &Table, talk: &Talk) {
                 return;
             }
             beside_the_heading(panel, table, talk, (214.0, 13.0, 378.0), 20.0);
-            let read = all_read(table, talk);
+            let read = all_read(table);
             if read.is_empty() {
-                let quiet = match talk::waits(table, talk) {
+                let quiet = match table.unread().is_some() {
                     true => "What you have read comes here.",
                     false => "Nobody has spoken yet.",
                 };
@@ -189,7 +182,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
         sheet.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
         shows_to = y - 20.0;
     }
-    if let Some(line) = talk::on_show(table, talk) {
+    if let Some(line) = talk::on_show(table) {
         shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
     } else if let Some((_, thinking)) = table.looks_for_words() {
         let set = set(32.0, 600, GREY_LILAC)
@@ -205,7 +198,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows = (x, shows_from, width, height);
     let bar = (2966.0, shows_from, 12.0, height);
     let which = LongText::TalkOnTheSheet;
-    let read = all_read(table, talk);
+    let read = all_read(table);
     let ended = table.view().settlement.is_some();
     scrolling::column(sheet, table, which, shows, bar, |lines| {
         let (before, since): (Vec<_>, Vec<_>) = read.iter().partition(|it| !it.after_the_hand);

@@ -2,25 +2,26 @@
 //! before the first hand is in `in_the_hall`, whom the owner asks to come in `another_member`, what
 //! happens between the hands in `at_the_sheet`, what is said in `talking`, what Help shows in
 //! `in_help`, which pictures of the members are on show in `faces`, who dozes off and is woken in
-//! `waking`, and the private record in `recording`.
+//! `waking`, the private record in `recording`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use bevy::input::ButtonState;
 use poker_unfolded::{
-    Action, Card, Choice, Evening, Event, Seat, Seed, StagedDeal, StagedTable, View,
+    Action, Card, Choice, Evening, Event, Moment, Seat, Seed, StagedDeal, StagedTable, View,
 };
 use running_evening::{Afterwards, Question, Reply, RunningEvening};
 
 use crate::answers::{Answers, Means, Sends, calls, most, reply};
-use crate::play::{Label, Press, Underway};
+use crate::play::{Label, Press, Table, Underway};
 use crate::played::Played;
 
 mod another_member;
 mod at_the_sheet;
 mod faces;
 mod in_help;
+mod in_one_frame;
 mod in_the_hall;
 mod recording;
 mod talking;
@@ -203,6 +204,19 @@ fn three_pots(members: Answers) -> Played {
     at_the_table(staged_hand::table(), staged_hand::cards(), members)
 }
 
+/// The worked cards at the owner's first decision, without a window. Three have called, and nobody has
+/// said anything.
+pub fn at_your_decision() -> (Table, Moment) {
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None);
+    let mut table = Table::at(underway(table, staged_hand::cards(), members));
+    while table.choices().is_none() {
+        table.pass(table.due().expect("the others go on by themselves"));
+    }
+    let decision = table.view().decision.expect("the owner decides");
+    (table, decision.moment)
+}
+
 fn slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(4 * SECOND, reply(question, calls))]
 }
@@ -324,8 +338,8 @@ fn an_evening_goes_on_while_the_owner_watches() {
     while hand.table().live_view().settlement.is_none() {
         hand.until_due();
     }
-    // It has just ended. The way on comes two seconds later, and is not that of the staged hand.
-    assert!(hand.says("The hand is over.") && !hand.says("Play again"));
+    // It has just ended. The way on comes two seconds later.
+    assert!(hand.says("The hand is over.") && !hand.says("Continue"));
 }
 
 /// Issue #86: "An event changes no scroll place, no open Help page and no typed text. The amount

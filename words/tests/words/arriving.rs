@@ -175,8 +175,8 @@ fn a_file_that_fails_is_told_with_what_to_do_then() {
     assert_eq!(kept, whole);
 }
 
-/// Issue #94: "A second window says that an evening is already on and offers only practice. When
-/// the first ends, however it ends, a new one can begin."
+/// Issue #94: "A second window says that an evening is already on [...]. When the first ends, however
+/// it ends, a new one can begin." Issue #173: it no longer says that something else can be played.
 #[test]
 fn a_window_without_an_evening_says_why() {
     let [title, why] = words::ALREADY_ON;
@@ -186,6 +186,6 @@ fn a_window_without_an_evening_says_why() {
     assert_eq!(why, whole);
     let unknown = words::cannot_tell_if_one_is_on("this computer does not allow it");
     let whole = "It can\u{2019}t be told whether an evening is already on: this computer does not \
-                 allow it. The practice hand can be played all the same.";
+                 allow it.";
     assert_eq!(unknown, whole);
 }
