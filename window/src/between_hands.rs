@@ -1,6 +1,6 @@
 //! The sheet between two hands, direction M of `art/rounds/02-evening`: the table drawn back into a
-//! picture, everyone's chips in rows under it, and at the right how the hand came out and the
-//! talk, which [`table_talk`](crate::table_talk) draws. Once the evening has ended, the same sheet
+//! picture, everyone's chips in rows under it, and at the right how the hand came out and
+//! everything done and said so far, which [`so_far`](crate::so_far) draws. Once the evening has ended, the same sheet
 //! has its totals.
 
 use bevy::prelude::*;
@@ -18,8 +18,8 @@ use crate::pause;
 use crate::play::{Press, Table, pressed};
 use crate::portraits::{self, Worn};
 use crate::scrolling::{self, LongText, whole};
+use crate::so_far::{self, RIGHT};
 use crate::table;
-use crate::table_talk::{self, RIGHT};
 use crate::talk::Talk;
 
 /// The frame around the table, how wide its line is, and how round its corners are.
@@ -75,7 +75,7 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                     go_on(sheet, table, evening);
                 }
             }
-            table_talk::on_the_sheet(sheet, table, talk);
+            so_far::on_the_sheet(sheet, table, talk);
         });
 }
 

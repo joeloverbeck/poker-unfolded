@@ -29,32 +29,40 @@ fn latest(view: &View) -> String {
 /// 2", B "may check", and "Checks and calls finish preflop". `house-rules.md`, "The button and
 /// deal": "deal one face-down card per member in clockwise order, then another in the same order",
 /// and "burn one concealed card, deal the three flop cards together".
+///
+/// Issue #181: "The line above the buttons says the last thing that was done and, when it isn't the
+/// owner's turn, who decides."
 #[test]
 fn up_to_the_flop_the_hand_says_what_it_waits_for_and_what_was_dealt() {
     let mut evening = table_of([200, 32, 100, 200], DEAL, BOARD);
     play(&mut evening, &TO_THE_FLOP);
     let views = views(&evening);
-    let [start, small, big, calla, _dorn, you, bram, flop] = &views[..] else {
+    let [start, small, big, calla, dorn, you, bram, flop] = &views[..] else {
         panic!("two blinds, four actions and the flop: {views:#?}");
     };
-    expect(&waits(start), &["The two blinds come first"]);
-    expect(&waits(small), &["The big blind comes next"]);
+    assert_eq!(waits(start), "The two blinds come first.");
+    assert_eq!(
+        waits(small),
+        "You post the small blind, 1. The big blind comes next."
+    );
     expect(
         &latest(big),
         &["two cards each, face down, one at a time clockwise from you"],
     );
-    expect(
-        &waits(big),
-        &["Calla decides first, being next after the big blind"],
+    assert_eq!(
+        waits(big),
+        "Bram posts the big blind, 2. Calla decides first."
     );
-    expect(
-        &waits(calla),
-        &["Dorn decides", "asks for 2", "Dorn has 0 in"],
+    assert_eq!(waits(calla), "Calla calls 2. Dorn decides.");
+    assert_eq!(waits(dorn), "Dorn calls 2. You have 1 in.");
+    assert_eq!(waits(you), "You call 1. Bram decides, with nothing to add.");
+    assert_eq!(
+        waits(bram),
+        "Bram checks. Betting in this round is over. The next cards come."
     );
-    expect(&waits(you), &["Bram decides, with nothing to add"]);
-    expect(
-        &waits(bram),
-        &["Betting in this round is over", "The next cards come"],
+    assert_eq!(
+        waits(flop),
+        "The flop is dealt. Nobody has bet in this round."
     );
     expect(
         &latest(flop),
@@ -71,29 +79,40 @@ fn up_to_the_flop_the_hand_says_what_it_waits_for_and_what_was_dealt() {
 #[test]
 fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
     let called = worked();
-    let [.., matched, returned, _river, shown, side, _main] = &called[..] else {
+    let [.., matched, returned, river, shown, side, main] = &called[..] else {
         panic!("the hand is over: {called:#?}");
     };
-    expect(
-        &waits(matched),
-        &["Nobody has a wager left", "The unmatched chips go back"],
+    assert_eq!(
+        waits(matched),
+        "Calla calls 68, all-in. Nobody has a wager left. The unmatched chips go back."
     );
-    expect(
-        &waits(returned),
-        &["Nobody has a wager left", "The rest of the board comes"],
+    assert_eq!(
+        waits(returned),
+        "12 go back to you. Nobody has a wager left. The rest of the board comes."
     );
-    expect(
-        &waits(shown),
-        &["The pots are awarded next, the side pot first"],
+    assert_eq!(
+        waits(river),
+        "The river is dealt. The board is complete. The cards are shown next."
     );
-    expect(&waits(side), &["The next pot is awarded next"]);
+    assert_eq!(
+        waits(shown),
+        "The cards are shown. The pots are awarded next, the side pot first."
+    );
+    assert_eq!(
+        waits(side),
+        "The side pot, 136, is split. The next pot is awarded next."
+    );
+    assert_eq!(waits(main), "The hand is over.");
     // Key, "If A folds instead": "forming one pot of 88".
     let folded = views(&at_88_then(DEAL, &[Action::Fold]));
     let [.., shown, awarded] = &folded[..] else {
         panic!("the hand is over: {folded:#?}");
     };
-    expect(&waits(shown), &["The pot is awarded next"]);
-    expect(&waits(awarded), &["The hand is over"]);
+    assert_eq!(
+        waits(shown),
+        "The cards are shown. The pot is awarded next."
+    );
+    assert_eq!(waits(awarded), "The hand is over.");
 }
 
 /// Key, "Turn order and amounts": the pot is 98 when the flop closes and 178 after A's bet of 80

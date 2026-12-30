@@ -8,9 +8,9 @@
 //! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall and [`writing`] for the two fields
-//! in it, [`table`] for the room, the members, the board and the public history, [`controls`] for
-//! the action area, [`talk`] for a line beside its speaker, [`table_talk`] for everything said so
-//! far, at the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
+//! in it, [`table`] for the room, the members and the board, [`controls`] for the action area,
+//! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
+//! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
 //! shows, and the row of faces that can. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
@@ -57,8 +57,8 @@ mod recording;
 mod rows;
 mod scrolling;
 mod sheet;
+mod so_far;
 mod table;
-mod table_talk;
 mod talk;
 mod tonight;
 #[cfg(feature = "undrawn")]
@@ -146,7 +146,6 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Clock>();
     app.init_resource::<Pressing>();
     app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
-    app.add_observer(table::scroll);
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
@@ -410,9 +409,11 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                table_talk::panel(parent, &table, &talk);
+                so_far::place_to_write(parent, &table, &talk);
                 controls::controls(parent, &table);
                 talk::balloon(parent, &art, &table);
+                look_back::panel(parent, &table);
+                so_far::at_the_table(parent, &table);
                 look_back::pill(parent, &table);
                 pause::pill(parent, &table);
                 leave::pills(parent, &table);

@@ -434,7 +434,8 @@ fn the_button_can_lie_at_an_empty_place() {
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
 
-/// Issue #87: "The place is empty in the picture, at the table, in Help and in the history."
+/// Issue #87: "The place is empty in the picture, at the table, in Help and in the history." "So far"
+/// names them only for the hand that they were there for.
 #[test]
 fn whoever_has_left_leaves_an_empty_place() {
     let mut hand = known_who_mean(|view| (view.seat != Seat::B).then_some(Afterwards::Leave));
@@ -472,6 +473,15 @@ fn whoever_has_left_leaves_an_empty_place() {
         if let Some((_, close)) = place {
             hand.presses(close);
         }
+    }
+    let so_far = hand.so_far();
+    let end = so_far.iter().rposition(|it| it == "Hand 1 ended");
+    let (hand_1, since) = so_far.split_at(end.expect("the end of the hand"));
+    for name in ["Calla", "Dorn"] {
+        assert!(hand_1.iter().any(|it| it.starts_with(name)));
+        let leaves = format!("{name} leaves.");
+        let named: Vec<&String> = since.iter().filter(|it| it.contains(name)).collect();
+        assert_eq!(named, [&leaves]);
     }
 }
 

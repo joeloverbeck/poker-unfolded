@@ -112,22 +112,25 @@ pub struct Table {
     /// The line that says why the last press placed nothing.
     pub refusal: Option<String>,
     pub help_open: bool,
+    /// "So far" is open at the table. Nothing new comes on show meanwhile, but the owner can speak
+    /// and act, which closes it.
+    pub so_far_open: bool,
     /// Where the owner is reading at the moment on show.
     pub reading: Reading,
     /// Nothing moves on while the table is paused, and what was set stays as it was.
     pub paused: bool,
 }
 
-/// Where the owner is reading: how far the public history and each column are scrolled down.
+/// Where the owner is reading: how far each column is scrolled down.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
-    pub history: f32,
+    /// Everything done and said so far, at the table and on the sheet.
+    so_far: f32,
+    so_far_on_the_sheet: f32,
     /// The sentence at the head of Help, and its two sides.
     help: [f32; 3],
     settled: f32,
     result: f32,
-    talk: f32,
-    talk_on_the_sheet: f32,
     /// The number of a spoken line, and which of its balloons is on show at the table. Any other
     /// line is at its first.
     balloon: (u32, usize),
@@ -147,14 +150,13 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// A moment shown afresh: the history at its end, and Help at its top.
+    /// A moment shown afresh: what was done and said at its end, and Help at its top.
     const AFRESH: Reading = Reading {
-        history: THE_END,
+        so_far: THE_END,
+        so_far_on_the_sheet: THE_END,
         help: [0.0; 3],
         settled: 0.0,
         result: 0.0,
-        talk: THE_END,
-        talk_on_the_sheet: THE_END,
         balloon: (0, 0),
         whole_line: (Shown::NOTHING, 0.0),
         one_balloon: (Shown::NOTHING, 0.0),
@@ -183,8 +185,8 @@ impl Reading {
             LongText::Help(part) => self.help[part as usize],
             LongText::Settled => self.settled,
             LongText::Result => self.result,
-            LongText::Talk => self.talk,
-            LongText::TalkOnTheSheet => self.talk_on_the_sheet,
+            LongText::SoFar => self.so_far,
+            LongText::SoFarOnTheSheet => self.so_far_on_the_sheet,
             LongText::Introduction => self.introduction,
             LongText::Faces => self.faces,
             LongText::Leaves => self.leaves,
@@ -205,8 +207,8 @@ impl Reading {
             LongText::Help(part) => &mut self.help[part as usize],
             LongText::Settled => &mut self.settled,
             LongText::Result => &mut self.result,
-            LongText::Talk => &mut self.talk,
-            LongText::TalkOnTheSheet => &mut self.talk_on_the_sheet,
+            LongText::SoFar => &mut self.so_far,
+            LongText::SoFarOnTheSheet => &mut self.so_far_on_the_sheet,
             LongText::Introduction => &mut self.introduction,
             LongText::Faces => &mut self.faces,
             LongText::Leaves => &mut self.leaves,
@@ -241,7 +243,7 @@ impl Shown {
     };
 }
 
-/// Past the end of any history or talk. The layout brings it back to the end, and keeps it there
+/// Past the end of everything done and said. The layout brings it back to the end, and keeps it there
 /// when that grows.
 pub const THE_END: f32 = 100_000.0;
 
@@ -277,6 +279,9 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
+    /// Opens and closes "So far" at the table.
+    OpenSoFar,
+    CloseSoFar,
     Pause,
     Resume,
     /// Shows the moment before the one on show, read-only: "Look back" from the live moment,
@@ -328,8 +333,8 @@ pub enum Press {
     EndIt,
     /// Answers that it does not. Everything is as it was.
     Stay,
-    /// Goes on from what waits to be read, if it still stands on show. Table Talk does it, while
-    /// the table is in reach.
+    /// Goes on from what waits to be read, if it still stands on show and the table is in reach.
+    /// [`Table::read`] does it.
     Next(Shown),
 }
 
@@ -384,6 +389,7 @@ impl Table {
             amount_set: false,
             refusal: None,
             help_open: false,
+            so_far_open: false,
             reading: Reading::AFRESH,
             paused: false,
         }
@@ -512,7 +518,8 @@ impl Table {
         let trouble = self.record_trouble().cloned();
         // What the owner has just done comes first.
         self.keep_the_record(now);
-        let frozen = self.frozen();
+        // Under "So far" the table is in reach, and yet nothing new comes on show.
+        let held = self.frozen() || self.so_far_open;
         let it = self.underway_mut();
         let unread = |evening: &RunningEvening| evening.unread().map(|line| line.number);
         let shows = |evening: &RunningEvening| {
@@ -530,7 +537,7 @@ impl Table {
             (evening.view().moment, waits_for, over, talk, members)
         };
         let (before, unread_before) = (shows(&it.evening), unread(&it.evening));
-        it.evening.hold(frozen);
+        it.evening.hold(held);
         it.evening.pass(now, &mut *it.seats);
         let after = shows(&it.evening);
         let another_line = unread(&it.evening) != unread_before;
@@ -547,8 +554,8 @@ impl Table {
             self.running_mut().on = None;
         }
         self.keep_the_record(now);
-        // What only the table shows is drawn once it is in reach again.
-        self.record_trouble() != trouble.as_ref() || after != before && !frozen
+        // What only the table shows is drawn once it is in reach again, or "So far" is closed.
+        self.record_trouble() != trouble.as_ref() || after != before && !held
     }
 
     // ---- The record ----
@@ -695,11 +702,14 @@ impl Table {
                 self.underway_mut().evening.read(shown.line);
             }
         }
+        self.so_far_open = false;
     }
 
     /// The owner says something. `read` is the line that was on show when they began to write.
     pub fn say(&mut self, words: &str, read: Option<u32>) -> Result<(), Unsayable> {
-        self.underway_mut().evening.say(words, read)
+        self.underway_mut().evening.say(words, read)?;
+        self.so_far_open = false;
+        Ok(())
     }
 
     /// The evening that is played, if one is.
@@ -896,6 +906,15 @@ impl Table {
                 self.reading.help = Reading::AFRESH.help;
             }
             Press::CloseHelp => self.help_open = false,
+            Press::OpenSoFar => {
+                self.so_far_open = true;
+                // It opens at the latest entry, also at the live moment that an owner who looks
+                // back returns to.
+                for reading in [Some(&mut self.reading), self.reading_now.as_mut()] {
+                    reading.into_iter().for_each(|it| it.so_far = THE_END);
+                }
+            }
+            Press::CloseSoFar => self.so_far_open = false,
             Press::Pause => self.paused = true,
             Press::Resume => self.paused = false,
             Press::Earlier => self.look_back(1),
@@ -916,17 +935,20 @@ impl Table {
             }
             Press::CallAgain(seat) => {
                 self.underway_mut().evening.call_again(seat);
+                self.so_far_open = false;
             }
             Press::Wake(seat) => {
                 self.underway_mut().evening.wake(seat);
+                self.so_far_open = false;
             }
             Press::Leave if self.has_ended() => self.left = true,
             Press::ToTheSheet { .. } => {
                 // "Back" leads to the sheet as the owner left it.
                 if !self.back_at_the_table() {
                     self.reading.result = 0.0;
-                    self.reading.talk_on_the_sheet = THE_END;
+                    self.reading.so_far_on_the_sheet = THE_END;
                 }
+                self.so_far_open = false;
                 self.stands = Stands::AtTheSheet;
             }
             Press::ToTheTable { .. } if self.at_the_sheet() => {
@@ -1032,16 +1054,15 @@ impl Table {
         self.asks_to_end = false;
         self.paused = false;
         self.help_open = false;
+        self.so_far_open = false;
         self.press(Press::BackToNow);
         self.stands = Stands::AtTheSheet;
     }
 
-    /// Another moment is on show: its Help, from its top, and the history at its end. The talk goes
-    /// on from hand to hand, so its place stays.
+    /// Another moment is on show: its Help, from its top, and what was done and said at its end.
     fn shown_afresh(&mut self) {
         self.help_of_the_moment();
         self.reading = Reading {
-            talk: self.reading.talk,
             whole_line: self.reading.whole_line,
             one_balloon: self.reading.one_balloon,
             ..Reading::AFRESH
@@ -1064,7 +1085,10 @@ impl Table {
     fn submit(&mut self, decision: Moment, action: Action) {
         let evening = &mut self.underway_mut().evening;
         match evening.submit(decision, action) {
-            Ok(_) => self.came_on_show(),
+            Ok(_) => {
+                self.so_far_open = false;
+                self.came_on_show();
+            }
             // Whose line it is stands above the buttons for as long as it waits.
             Err(NotPlaced::LineWaits) => {}
             Err(NotPlaced::ByTheGame(refusal)) => {
@@ -1086,7 +1110,7 @@ impl Table {
         }
     }
 
-    /// A new moment starts with the latest of the history and the least amount on show.
+    /// A new moment starts with the latest that was done and the least amount on show.
     fn new_moment(&mut self) {
         self.shown_afresh();
         self.refusal = None;
@@ -1131,7 +1155,7 @@ mod tests {
     }
 
     /// Spec #36, story 42: "review earlier moments read-only and return to the same decision and
-    /// reading position". Where the history and Help were scrolled waits at the live moment
+    /// reading position". Where "So far" and Help were scrolled waits at the live moment
     /// while the owner looks back.
     #[test]
     fn back_to_now_keeps_the_reading_position() {
@@ -1139,7 +1163,7 @@ mod tests {
         table.press(Press::OpenHelp);
         table.reading.help = [38.0, 120.0, 84.0];
         table.press(Press::CloseHelp);
-        table.reading.history = 66.0;
+        table.reading.so_far = 66.0;
         let reading = table.reading;
         table.press(Press::Earlier);
         assert_eq!(

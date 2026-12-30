@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex};
 use bevy::math::{Rect, Vec2};
 use poker_files::{Draft, Folder};
 use running_evening::{
-    Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, News, Refused, Seats, TurnedAway,
-    Wake,
+    Answer, Asks, Expression, Introduction, LONGEST_LINE, LONGEST_NAME, Line, News, Refused, Seats,
+    TurnedAway, Wake,
 };
 use tempfile::TempDir;
 
 use super::faces::with_faces;
+use super::talking::quoted;
 use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
@@ -407,12 +408,9 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "Help",
         "Leave",
         "No cards yet",
-        "Nobody has spoken yet.",
-        "Nothing has been dealt yet.",
         "Pause",
-        "SO FAR",
         "Say something to the table…",
-        "TABLE TALK",
+        "So far",
         "Taking a seat",
         "Taking a seat",
         "Test evening",
@@ -556,7 +554,7 @@ fn coming_plate_fits_wide_and_all_caps_names() {
 }
 
 /// Sits down at the table with these three rivals.
-fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
+pub fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
     let (mut evening, _) = tonight(place, comes, |_| None);
     for (seat, name) in names.into_iter().enumerate() {
         evening.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
@@ -761,19 +759,19 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
-/// Issue #164: "… is thinking of something to say…" and "… is thinking of an answer…" stay inside
-/// the Table Talk panel even with the widest 24-letter names, while shorter club names stay at 20.
+/// Issue #164: "… is thinking of something to say…" and "… is thinking of an answer…" stay above the
+/// field where one writes even with the widest 24-letter names, while shorter club names stay at 24.
 #[test]
-fn thinking_beside_table_talk_stays_in_the_panel_with_longest_name() {
-    let beside_panel = |table: &mut Played, expected: &str| {
-        let heading = table.place_of("TABLE TALK").expect("TABLE TALK heading");
+fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
+    let above_the_field = |table: &mut Played, expected: &str| {
+        let field = table.area_of("reply");
         let (area, _) = table
-            .lines_on(Rect::new(1400.0, 1516.0, 2020.0, 1560.0))
+            .lines_on(Rect::new(1400.0, 1590.0, 2020.0, 1644.0))
             .into_iter()
             .find(|(_, words)| words == expected)
-            .unwrap_or_else(|| panic!("no {expected:?} beside TABLE TALK"));
-        assert!(area.min.x > heading.max.x, "{area:?} meets {heading:?}");
-        assert!(area.max.x < 2018.0, "{area:?} leaves Table Talk");
+            .unwrap_or_else(|| panic!("no {expected:?} above the field"));
+        assert!(area.max.y < field.min.y, "{area:?} meets {field:?}");
+        assert!(area.max.x < 2000.0, "{area:?} is wider than the field");
         assert_eq!(table.unreadable(), NOTHING_WRONG);
     };
 
@@ -795,21 +793,21 @@ fn thinking_beside_table_talk_stays_in_the_panel_with_longest_name() {
                     line,
                     format!("{} is thinking of something to say\u{2026}", names[0])
                 );
-                beside_panel(&mut table, &line);
+                above_the_field(&mut table, &line);
                 saw_b = true;
             } else if seat == Seat::C && !saw_c {
                 assert_eq!(
                     line,
                     format!("{} is thinking of something to say\u{2026}", names[1])
                 );
-                beside_panel(&mut table, &line);
+                above_the_field(&mut table, &line);
                 saw_c = true;
             }
         }
         table.until_due();
     }
 
-    // Ask Seat B a question so "… is thinking of an answer…" shows beside TABLE TALK.
+    // Ask Seat B a question so "… is thinking of an answer…" shows above the field.
     table.writes("reply", &format!("Evening, {}.", names[0]));
     table.enter();
     table.next();
@@ -823,9 +821,28 @@ fn thinking_beside_table_talk_stays_in_the_panel_with_longest_name() {
     {
         table.until_due();
     }
-    beside_panel(&mut table, &answering);
+    above_the_field(&mut table, &answering);
+    table.clicks(Press::OpenSoFar, 1);
+    assert!(table.says("Before the first hand"));
+    let to_the_first = format!("You  to {}", names[0]);
+    let said = quoted(&format!("Evening, {}.", names[0]));
+    assert!(table.lines_in("so far").ends_with(&[to_the_first, said]));
+    table.so_far_can_be_read();
+    table.can_all_be_read();
 
-    // Shorter club names stay at full size 20 beside TABLE TALK.
+    // The longest line too, before the first hand.
+    let longest = "W".repeat(LONGEST_LINE);
+    table.fill("reply", &longest);
+    table.enter();
+    table.next();
+    table.clicks(Press::OpenSoFar, 1);
+    assert!(table.says("Before the first hand"));
+    let said = table.lines_in("so far");
+    assert_eq!(said.last(), Some(&quoted(&longest)));
+    table.so_far_can_be_read();
+    table.can_all_be_read();
+
+    // Shorter club names stay at full size 24 above the field.
     for short in [
         ["Lucian", "Hedvig", "Casimir"],
         ["Caldra", "Hedvig", "Casimir"],
@@ -842,8 +859,8 @@ fn thinking_beside_table_talk_stays_in_the_panel_with_longest_name() {
                     Seat::A => unreachable!(),
                 };
                 if idx == checked {
-                    beside_panel(&mut table, &line);
-                    assert_eq!(table.sizes_of(&line), [20.0, 32.0], "{line}");
+                    above_the_field(&mut table, &line);
+                    assert_eq!(table.sizes_of(&line), [24.0, 32.0], "{line}");
                     checked += 1;
                 }
             }
@@ -1348,7 +1365,9 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     table.writes("reply", "Evening, all");
     table.enter();
     table.next();
-    assert!(table.says("Evening, all") && !table.says("Robin"));
+    let said = ["You".to_owned(), quoted("Evening, all")];
+    assert_eq!(table.so_far(), said);
+    assert!(!table.says("Robin"));
     assert!(table.says("Whoever comes takes their seat by themselves"));
     while table.table().is_arriving() {
         assert!(!table.says("Hand 1"), "nothing is dealt before that");

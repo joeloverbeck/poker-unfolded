@@ -1,0 +1,452 @@
+//! "So far": everything that was done and said this evening, in the order it happened, on one board.
+//!
+//! At the table a button opens it. It covers the member at the right while it is open, and nothing
+//! comes on show meanwhile. The place to say something stays where it is, on the near edge. Between
+//! two hands the same list stands on the sheet, with the line that waits to be read at its end and the
+//! place to answer it below.
+//!
+//! Words stand below the action that they came with, and by themselves where they came with none. A
+//! line is in the list once the owner has read it. While they look back, the list ends with the
+//! moment on show.
+
+use bevy::prelude::*;
+use poker_unfolded::{Event, Seat};
+use poker_words::{self as say, YOU};
+use running_evening::{Entry, HandSoFar, Said};
+
+use crate::art::{
+    self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
+};
+use crate::named::Control;
+use crate::paint::{Parent, Type, at, centred, glass, placed, set, shape, text, words};
+use crate::play::{Press, Table, pressed};
+use crate::scrolling::{self, LongText, whole};
+use crate::talk::{self, Talk};
+
+// ---- The list ----
+
+/// How large the list is written, and how wide its lines may be.
+struct Written {
+    width: f32,
+    /// Who did or said something, and what was done.
+    name: Type,
+    done: Type,
+    /// The face that a line was said with, and whom it was said to.
+    manner: Type,
+    words: Type,
+    /// New shared cards, and that a hand ended.
+    between: Type,
+    /// What stands free below an entry.
+    apart: f32,
+}
+
+impl Written {
+    fn at_the_table() -> Self {
+        Written {
+            width: PANEL.2 - 2.0 * 28.0 - 20.0,
+            name: set(28.0, 800, GOLD).line(37.0),
+            done: set(28.0, 600, LILAC).line(37.0),
+            manner: set(24.0, 600, GREY_LILAC).line(37.0),
+            words: set(30.0, 600, WHITE).line(40.0),
+            between: set(25.0, 700, MINT).line(33.0),
+            apart: 14.0,
+        }
+    }
+
+    fn on_the_sheet() -> Self {
+        Written {
+            width: WORDS.1,
+            name: set(34.0, 800, GOLD).line(46.0),
+            done: set(34.0, 600, LILAC).line(46.0),
+            manner: set(28.0, 600, GREY_LILAC).line(46.0),
+            words: set(42.0, 600, WHITE).line(56.0),
+            between: set(30.0, 700, MINT).line(40.0),
+            apart: 22.0,
+        }
+    }
+}
+
+/// Everything up to the moment on show, hand by hand.
+fn so_far(table: &Table) -> Vec<HandSoFar> {
+    let evening = &table.underway().evening;
+    evening.so_far(table.view().moment)
+}
+
+fn is_empty(hands: &[HandSoFar]) -> bool {
+    hands.iter().all(|hand| hand.entries.is_empty())
+}
+
+/// Every entry of these hands, from the beginning of the evening on.
+fn list(column: &mut Parent, table: &Table, hands: &[HandSoFar], written: &Written) {
+    let names = table.names();
+    let name_of = |seat: Seat| names.get(&seat).cloned().unwrap_or_default();
+    let manner = |said: &Said| say::manner(said, YOU, name_of);
+    for HandSoFar { view, entries } in hands {
+        for entry in entries {
+            match entry {
+                Entry::Done { event, .. } if matches!(event, Event::BoardDealt { .. }) => {
+                    shared_cards(column, &say::happened(view, event), written);
+                }
+                Entry::Done { event, words } => {
+                    // The amounts are marked in it, and here the names stand out.
+                    let done = say::happened(view, event).replace('*', "");
+                    let who = done_by(event).map(name_of);
+                    let rest = who.as_ref().and_then(|name| done.strip_prefix(&**name));
+                    let (who, done) = match (&who, rest) {
+                        (Some(name), Some(rest)) => (&**name, rest),
+                        _ => ("", &*done),
+                    };
+                    let manner = words.as_ref().map(manner).unwrap_or_default();
+                    let words = words.as_ref().map(|it| &*it.words);
+                    one_entry(column, (who, done, &manner), words, written);
+                }
+                Entry::Said(said) => {
+                    let (who, manner) = (name_of(said.by), manner(said));
+                    one_entry(column, (&who, "", &manner), Some(&said.words), written);
+                }
+                Entry::Ended => the_hand_ended(column, view.moment.hand, written),
+            }
+        }
+    }
+}
+
+/// Whoever did this, if it was one member.
+fn done_by(event: &Event) -> Option<Seat> {
+    match event {
+        Event::BlindPosted { seat, .. }
+        | Event::Acted { seat, .. }
+        | Event::ToppedUp { seat, .. }
+        | Event::Rebought { seat, .. } => Some(*seat),
+        _ => None,
+    }
+}
+
+/// Who it was, what they did, and with which face and to whom they spoke, all in one line that
+/// wraps, and below it what they said.
+fn one_entry(
+    column: &mut Parent,
+    (who, done, manner): (&str, &str, &str),
+    said: Option<&str>,
+    written: &Written,
+) {
+    let block = Node {
+        flex_direction: FlexDirection::Column,
+        flex_shrink: 0.0,
+        margin: UiRect::bottom(px(written.apart)),
+        ..default()
+    };
+    let gap = if manner.is_empty() { "" } else { "  " };
+    let parts = [
+        (written.name, who),
+        (written.done, done),
+        (written.done, gap),
+        (written.manner, manner),
+    ];
+    column
+        .spawn((block, Pickable::IGNORE))
+        .with_children(|block| {
+            block
+                .spawn((
+                    whole(),
+                    Text::default(),
+                    written.done.font(),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|line| {
+                    for (set, part) in parts.into_iter().filter(|(_, part)| !part.is_empty()) {
+                        // A name wraps nowhere, so one that is too wide is written smaller.
+                        let set = set.fitted_words_to(written.width - 8.0, part);
+                        line.spawn((TextSpan::new(part), set.font()));
+                    }
+                });
+            if let Some(said) = said {
+                talk::quoted(block, written.words, said);
+            }
+        });
+}
+
+/// New shared cards, between two rules.
+fn shared_cards(column: &mut Parent, cards: &str, written: &Written) {
+    let row = Node {
+        flex_direction: FlexDirection::Column,
+        flex_shrink: 0.0,
+        padding: UiRect::vertical(px(8)),
+        border: UiRect::vertical(px(2)),
+        margin: UiRect::vertical(px(4)).with_bottom(px(written.apart + 4.0)),
+        ..default()
+    };
+    let rule = BorderColor::all(art::over(DEEP_NAVY, WHITE, 0.3));
+    column
+        .spawn((row, rule, Pickable::IGNORE))
+        .with_children(|row| text(row, whole(), written.between, cards));
+}
+
+/// What sets a hand apart from what is said and done after it.
+fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
+    let row = Node {
+        align_items: AlignItems::Center,
+        column_gap: px(20),
+        flex_shrink: 0.0,
+        margin: UiRect::vertical(px(4)).with_bottom(px(written.apart + 4.0)),
+        ..default()
+    };
+    let rule = |row: &mut Parent| {
+        let node = Node {
+            height: px(3),
+            flex_grow: 1.0,
+            ..default()
+        };
+        let grey = BackgroundColor(art::over(DEEP_NAVY, WHITE, 0.3));
+        row.spawn((node, grey, Pickable::IGNORE));
+    };
+    column.spawn((row, Pickable::IGNORE)).with_children(|row| {
+        rule(row);
+        placed(row, written.between, format!("Hand {hand} ended"));
+        rule(row);
+    });
+}
+
+/// Why the owner's words were not said, or else who looks for something to say.
+fn why_not_said(
+    parent: &mut Parent,
+    table: &Table,
+    talk: &Talk,
+    (x, y, width): (f32, f32, f32),
+    size: f32,
+) {
+    if let Some(not_said) = &talk.not_said {
+        words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
+    } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
+        let full = set(size, 600, GREY_LILAC);
+        let set_ = full.fitted_to(width, &thinking).own_line();
+        let top = y + 0.5 * (full.line - set_.line);
+        words(parent, x, top, set_, thinking);
+    }
+}
+
+// ---- At the table ----
+
+/// The panel at the table: over the member at the right, under the pills, and clear of the pot and
+/// of a balloon beside that member.
+const PANEL: (f32, f32, f32, f32) = (2448.0, 124.0, 592.0, 1220.0);
+
+/// The button that opens and closes it, below it and above the line that says what was done last.
+const BUTTON: (f32, f32, f32, f32) = (2826.0, 1364.0, 190.0, 64.0);
+
+/// Where the owner writes at the table, on the near edge, and the line above it. While they look back
+/// what is said waits, so there is nothing to answer.
+pub fn place_to_write(parent: &mut Parent, table: &Table, talk: &Talk) {
+    if table.looking_back().is_some() {
+        let waits = set(26.0, 600, GREY_LILAC).line(36.0);
+        let node = Node {
+            height: Val::Auto,
+            ..at(1424.0, 1604.0, 580.0, 0.0)
+        };
+        let why = "What is said waits until you are back at the live moment.";
+        text(parent, node, waits, why);
+        return;
+    }
+    why_not_said(parent, table, talk, (1442.0, 1602.0, 556.0), 24.0);
+    let field = at(1420.0, 1644.0, 580.0, 48.0);
+    let line = art::over(art::mixed(NEAR_EDGE, NAVY, 0.9), WHITE, 0.2);
+    parent.spawn(shape(field, 24.0, DEEP_NAVY, 2.0, line));
+}
+
+/// The button "So far", and the panel while it is open.
+pub fn at_the_table(parent: &mut Parent, table: &Table) {
+    let (name, press, title) = match table.so_far_open {
+        true => ("close so far", Press::CloseSoFar, "Close"),
+        false => ("open so far", Press::OpenSoFar, "So far"),
+    };
+    let (x, y, width, height) = BUTTON;
+    let node = centred(at(x, y, width, height));
+    parent
+        .spawn(glass(node, height / 2.0, (art::WALL, 0.8), (2.0, 0.4)))
+        .insert(pressed(name, press))
+        .with_children(|pill| placed(pill, set(27.0, 700, WHITE), title));
+    if table.so_far_open {
+        panel(parent, table);
+    }
+}
+
+fn panel(parent: &mut Parent, table: &Table) {
+    let (x, y, width, height) = PANEL;
+    let edge = art::over(NAVY, WHITE, 0.2);
+    parent
+        .spawn(shape(at(x, y, width, height), 30.0, DEEP_NAVY, 3.0, edge))
+        // Nothing that it covers can be pressed through it.
+        .insert((Control("so far panel"), Pickable::default()))
+        .with_children(|panel| {
+            let heading = set(24.0, 900, MINT).spaced(3.0);
+            words(panel, 25.0, 20.0, heading, "SO FAR");
+            let moment = table.view().moment;
+            let up_to = match table.looking_back() {
+                Some(_) => format!(
+                    "Hand {} \u{b7} up to moment {}",
+                    moment.hand, moment.position
+                ),
+                None if table.is_arriving() => "Before the first hand".to_owned(),
+                None if moment.hand == 1 => "Hand 1".to_owned(),
+                None => format!("Hand {} \u{b7} all evening above", moment.hand),
+            };
+            words(panel, 176.0, 20.0, set(24.0, 600, GREY_LILAC), up_to);
+
+            let hands = so_far(table);
+            let written = Written::at_the_table();
+            let shows = (25.0, 70.0, written.width, height - 70.0 - 24.0);
+            let bar = (width - 34.0, 70.0, 12.0, shows.3);
+            scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
+                if is_empty(&hands) {
+                    text(
+                        column,
+                        whole(),
+                        written.done,
+                        "Nothing has been done or said yet.",
+                    );
+                }
+                list(column, table, &hands, &written);
+            });
+        });
+}
+
+// ---- On the sheet ----
+
+/// The column at the right of direction M: its left edge and its width. The list fills it between
+/// the result and the two large buttons.
+pub const RIGHT: (f32, f32) = (1813.0, 1194.0);
+
+/// Where the words in it begin, and how wide they are.
+const WORDS: (f32, f32) = (1853.0, 1090.0);
+
+/// The box behind the reply field on the sheet, where it can be used.
+const FIELD: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
+
+/// The same list between two hands, from the heading down to the field, with the line that waits at
+/// its end. Once the evening is over it stands lower, without a field, and only if anything was done
+/// or said.
+pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
+    let hands = so_far(table);
+    let over = table.has_ended();
+    if over && is_empty(&hands) {
+        return;
+    }
+    let (top, bottom) = if over {
+        (560.0, 1500.0)
+    } else {
+        (236.0, 1331.0)
+    };
+    let (left, width) = RIGHT;
+    words(sheet, left, top, set(30.0, 900, MINT), "SO FAR");
+    why_not_said(
+        sheet,
+        table,
+        talk,
+        (left + 160.0, top + 1.0, width - 160.0),
+        28.0,
+    );
+    let edge = art::over(NAVY, WHITE, 0.2);
+    let panel = at(left, top + 41.0, width, bottom - top - 41.0);
+    sheet.spawn(shape(panel, 30.0, DEEP_NAVY, 3.0, edge));
+
+    let shows_from = top + 68.0;
+    let mut shows_to = bottom - 24.0;
+    if !over {
+        let (x, y, width, height) = FIELD;
+        let line = art::over(DEEP_NAVY, WHITE, 0.3);
+        let field = at(x, y, width, height);
+        sheet.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
+        shows_to = y - 20.0;
+    }
+    if let Some(line) = talk::on_show(table) {
+        shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
+    } else if let Some((_, thinking)) = table.looks_for_words() {
+        let set = set(32.0, 600, GREY_LILAC)
+            .fitted_to(WORDS.1 - 8.0, &thinking)
+            .own_line();
+        shows_to -= set.line;
+        words(sheet, WORDS.0, shows_to, set, thinking);
+        shows_to -= 12.0;
+    }
+
+    let (x, width) = WORDS;
+    let height = shows_to - shows_from;
+    let shows = (x, shows_from, width, height);
+    let bar = (2966.0, shows_from, 12.0, height);
+    let which = LongText::SoFarOnTheSheet;
+    scrolling::column(sheet, table, which, shows, bar, |column| {
+        list(column, table, &hands, &Written::on_the_sheet());
+    });
+}
+
+/// Scales a speaker name and its manner together so both stay on one row inside `width` with `gap`
+/// between them.
+fn fit_header(
+    (name_type, name): (Type, &str),
+    (manner_type, manner): (Type, &str),
+    width: f32,
+    gap: f32,
+) -> (Type, Type) {
+    if manner.is_empty() {
+        return (name_type.fitted_to(width, name).own_line(), manner_type);
+    }
+    let avail = (width - gap).max(0.0);
+    let total = name_type.width_of(name) + manner_type.width_of(manner);
+    let scale = if total > avail && total > 0.0 {
+        avail / total
+    } else {
+        1.0
+    };
+    (
+        name_type.scaled(scale).own_line(),
+        manner_type.scaled(scale).own_line(),
+    )
+}
+
+/// The line that waits to be read, in a box that ends at `bottom`, whatever is scrolled above it.
+/// Next always stands in the same place. It says where the box begins.
+fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) -> f32 {
+    let (x, _, width, _) = FIELD;
+    let set_ = set(46.0, 800, NAVY).line(60.0);
+    // Room for Next at the right, and for a scrollbar between the two.
+    let wraps = width - 24.0 - 12.0 - 40.0 - 212.0 - 30.0;
+    // A letter counts for half its size. Where that is too little, the words scroll.
+    let in_a_row = wraps / (set_.size / 2.0);
+    let rows = ((line.words.chars().count() + 2) as f32 / in_a_row).ceil();
+    let tall = rows.clamp(1.0, 4.0) * set_.line;
+    let height = tall + 88.0;
+    let top = bottom - height;
+    sheet
+        .spawn(shape(at(x, top, width, height), 26.0, WHITE, 5.0, CORAL))
+        .insert(Control("line on show"))
+        .with_children(|white| {
+            let deep = Color::srgb_u8(0xc4, 0x3f, 0x33);
+            let heading = Node {
+                align_items: AlignItems::Baseline,
+                column_gap: px(16),
+                ..at(22.0, 10.0, wraps, 50.0)
+            };
+            let (who, manner) = fit_header(
+                (set(34.0, 800, deep), &line.name),
+                (set(28.0, 700, art::FOLDED), &line.manner),
+                wraps - 8.0,
+                16.0,
+            );
+            white
+                .spawn((heading, Pickable::IGNORE))
+                .with_children(|row| {
+                    placed(row, who, &*line.name);
+                    if !line.manner.is_empty() {
+                        placed(row, manner, &*line.manner);
+                    }
+                });
+            let shows = (22.0, 58.0, wraps, tall);
+            let bar = (22.0 + wraps + 12.0, 62.0, 12.0, tall - 8.0);
+            let which = LongText::Line(line.shown);
+            scrolling::column(white, table, which, shows, bar, |column| {
+                talk::quoted(column, set_, &line.words);
+            });
+            let next_x = width - 10.0 - 212.0 - 18.0;
+            talk::next(white, next_x, height - 10.0 - 60.0 - 14.0, line.shown);
+        });
+    top
+}

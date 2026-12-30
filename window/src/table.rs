@@ -13,20 +13,18 @@
 
 use std::collections::BTreeMap;
 
-use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{BestFive, Card, Chips, Help, Member, Seat, Status, View};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
-use crate::look_back;
 use crate::named::Control;
 use crate::paint::{
     self, Parent, at, centred, edge, empty_place, fitted_words, glass, picture, placed, set, shape,
     text, words,
 };
-use crate::play::{Press, THE_END, Table, pressed};
+use crate::play::{Press, Table, pressed};
 use crate::portraits;
 use crate::scrolling::{self, LongText, whole};
 
@@ -60,7 +58,6 @@ fn is_seated(table: &Table, seat: Seat) -> bool {
 pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
     felt(parent, art, table);
     title(parent, table);
-    so_far(parent, table);
 }
 
 /// Everything that lies on the table, and whoever sits at it.
@@ -538,7 +535,7 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     }
     let total = view.pot.total();
     paint::pot_chips(parent, art, total);
-    // Four figures as large would reach the public history.
+    // Four figures as large would reach under the board "So far".
     let (size, lower) = if total < 1000 {
         (92.0, 0.0)
     } else {
@@ -547,7 +544,7 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     number(parent, 2242.0, 1220.0 + lower, size, total);
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
-        // Keep a 12 px gap before the SO FAR panel at x = 2420.
+        // It ends before the panel for looking back at x = 2420, and "So far".
         fitted_words(parent, 2060.0, 1404.0, 348.0, small, unmatched);
     }
 }
@@ -635,7 +632,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         }
         None => (say::hand_name(help), say::hand_line(help), made),
     };
-    // Up to the chips and Table Talk on the right.
+    // Up to the chips and the place to write on the right.
     let name_set = set(62.0, 900, WHITE).fitted(745.0, &name);
     let line_set = set(30.0, 600, MINT).fitted(745.0, &line);
     words(parent, 620.0, 1425.0, name_set, name);
@@ -664,88 +661,4 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         }
         None => {}
     }
-}
-
-/// The public history, apart from Table Talk. The still has no place for it. It takes the empty felt
-/// at the right, in the panel's look.
-fn so_far(parent: &mut Parent, table: &Table) {
-    let panel = Node {
-        overflow: Overflow::clip(),
-        ..at(2420.0, 1222.0, 596.0, 214.0)
-    };
-    parent
-        .spawn((
-            glass(panel, 24.0, (art::FELT, 0.9), (2.0, 0.2)),
-            Control("so far"),
-        ))
-        .with_children(|panel| {
-            let heading = set(20.0, 900, MINT).spaced(3.0);
-            let view = table.view();
-            let looking_back = table.looking_back().is_some();
-            if looking_back {
-                words(panel, 24.0, 22.0, heading, "LOOKING BACK");
-                let live = table.live_view().moment.position;
-                let at = format!("moment {} of {live}", view.moment.position);
-                words(panel, 236.0, 22.0, set(20.0, 600, GREY_LILAC), at);
-                look_back::steps(panel, view.moment.position, live);
-            } else {
-                words(panel, 24.0, 22.0, heading, "SO FAR");
-            }
-            if view.history.len() > 3 && !looking_back {
-                let hint = set(20.0, 600, GREY_LILAC);
-                words(panel, 130.0, 22.0, hint, "scroll for the start");
-            }
-            panel
-                .spawn((
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        overflow: Overflow::scroll_y(),
-                        ..at(24.0, 70.0, 548.0, 132.0)
-                    },
-                    ScrollPosition(Vec2::new(0.0, table.reading.history)),
-                    Pickable::default(),
-                    Control("history"),
-                    History,
-                ))
-                .with_children(|entries| {
-                    let last = view.history.len().saturating_sub(1);
-                    if table.is_arriving() {
-                        let set = set(24.0, 600, GREY_LILAC).line(33.0);
-                        placed(entries, set, "Nothing has been dealt yet.");
-                    }
-                    for (index, event) in view.history.iter().enumerate() {
-                        let ink = if index == last { WHITE } else { GREY_LILAC };
-                        let set = set(24.0, 600, ink).line(33.0);
-                        let node = Node {
-                            flex_shrink: 0.0,
-                            ..default()
-                        };
-                        let entry = say::happened(view, event);
-                        let gold = paint::set(24.0, 900, if index == last { GOLD } else { ink });
-                        paint::paragraph(entries, node, set, gold, &entry);
-                    }
-                });
-        });
-}
-
-/// The entries of the public history, which the owner can scroll.
-#[derive(Component)]
-pub struct History;
-
-/// Scrolls the public history. It changes nothing that is on show elsewhere.
-pub fn scroll(
-    turned: On<PointerScroll>,
-    mut histories: Query<(&mut ScrollPosition, &ComputedNode), With<History>>,
-    mut table: ResMut<Table>,
-) {
-    let Ok((mut position, node)) = histories.get_mut(turned.entity) else {
-        return;
-    };
-    let hidden = paint::hidden(node).y;
-    position.y = paint::scrolled(position.y, hidden, turned.unit, turned.y, 33.0);
-    // It is on show already, so nothing has to be drawn again. Whoever reads the last entry goes on
-    // reading the last one when play adds more.
-    let at_the_end = position.y >= hidden;
-    let place = if at_the_end { THE_END } else { position.y };
-    table.bypass_change_detection().reading.history = place;
 }

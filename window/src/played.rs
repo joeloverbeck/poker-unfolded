@@ -321,6 +321,13 @@ impl Played {
         self.next();
     }
 
+    /// Has the table do what this press does, without the pointer and what a click takes with it.
+    #[cfg(test)]
+    pub fn does(&mut self, press: Press) {
+        self.app.world_mut().resource_mut::<Table>().press(press);
+        self.next();
+    }
+
     // ---- What a player does ----
 
     /// Closes the window by its title bar.

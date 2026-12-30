@@ -13,6 +13,7 @@ use crate::open::{Open, State};
 use crate::seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
 };
+use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
 use crate::talk::{self, Expression, Face, Floor, Line, OwnerLine, Said, To, Unsayable};
 use crate::waking::{Became, Dozing, Sessions};
@@ -665,6 +666,43 @@ impl RunningEvening {
         }
     }
 
+    /// Everything that was done and said up to `moment`, in the order it happened, back to the
+    /// beginning of the evening. It tells nothing that has not been on show, and leaves out the
+    /// line that the owner has not read yet.
+    pub fn so_far(&self, moment: Moment) -> Vec<HandSoFar> {
+        // Once everybody has left, nothing waits any more to come on show.
+        let everybody_left = self.evening.is_over() && moment >= self.view.moment;
+        let latest = match everybody_left {
+            true => self.last_view().moment,
+            false => moment.min(self.view.moment),
+        };
+        let hands = (1..=latest.hand).filter_map(|hand| {
+            let events = self.public.iter().filter(|it| it.hand == hand);
+            let position = events.count();
+            let until = match hand == latest.hand {
+                true => latest,
+                false => Moment { hand, position },
+            };
+            let view = self.evening.view_at(self.you, until)?;
+            let lines = self.said.iter().filter(|it| it.at.hand == hand);
+            let lines = lines.filter(|it| it.at <= until && Some(it.number) != self.unread);
+            Some(HandSoFar::of(view, lines))
+        });
+        let mut hands: Vec<HandSoFar> = hands.collect();
+        if everybody_left && let Some(last) = hands.last_mut() {
+            last.everybody_leaves();
+        }
+        hands
+    }
+
+    /// The last that the owner can know from their seat, on show or not. They have no view of the
+    /// departure that ends the evening, because it is theirs too.
+    fn last_view(&self) -> View {
+        let next = |view: &View| self.evening.view_at(self.you, after(view.moment));
+        let views = std::iter::successors(Some(self.view.clone()), next);
+        views.last().expect("the view on show")
+    }
+
     /// The line on show that the owner has not read yet.
     pub fn unread(&self) -> Option<&Said> {
         let number = self.unread?;
@@ -711,6 +749,7 @@ impl RunningEvening {
         self.is_said(Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
+            with_action: false,
             by: self.you,
             to,
             words: words.to_owned(),
@@ -1081,7 +1120,7 @@ impl RunningEvening {
             by,
             asks,
             answers,
-            with_event: _,
+            with_event,
             line,
         } = coming;
         if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
@@ -1104,6 +1143,7 @@ impl RunningEvening {
         self.is_said(Said {
             number,
             at: self.view.moment,
+            with_action: with_event,
             by,
             to: line.to,
             words: line.words,

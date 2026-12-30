@@ -42,7 +42,7 @@ pub fn controls(parent: &mut Parent, table: &Table) {
     let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
     let (line, ink) = match (read_first, &table.refusal) {
-        (Some(why), _) => (why, WHITE),
+        (Some(why), _) => (say::after_the_latest(view, &why), WHITE),
         // A refusal belongs to the live moment, and waits there.
         (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
         _ => (situation(table), WHITE),
@@ -117,15 +117,17 @@ fn arriving(parent: &mut Parent, table: &Table) {
         }
     }
     if whys.is_empty() {
-        if members.is_empty() {
-            return; // Everybody sits here.
-        }
+        let waits_for = match waits_for_so_far(table) {
+            true => AFTER_SO_FAR,
+            false if members.is_empty() => return, // Everybody sits here.
+            false => say::WHILE_THEY_COME,
+        };
         let quiet = set(26.0, 600, LILAC).line(36.0);
         let place = Node {
             height: Val::Auto,
             ..at(2068.0, 1504.0, 950.0, 0.0)
         };
-        text(parent, place, quiet, say::WHILE_THEY_COME);
+        text(parent, place, quiet, waits_for);
         return;
     }
     let which = LongText::Settled;
@@ -154,19 +156,19 @@ fn arriving(parent: &mut Parent, table: &Table) {
     }
 }
 
-/// Whose decision it is, or what the hand waits for.
+/// The last thing that was done, and then whose decision it is or what play waits for.
 fn situation(table: &Table) -> String {
     let view = table.view();
     if table.looking_back().is_some() {
         return say::situation(view);
     }
     if let Some((stops_for, _)) = the_talk(table) {
-        return stops_for;
+        return say::after_the_latest(view, &stops_for);
     }
     if let Some((seat, _)) = table.waits_for()
         && let Some(dozing) = table.dozing(seat)
     {
-        return say::dozed_off(view, seat, &dozing);
+        return say::after_the_latest(view, &say::dozed_off(view, seat, &dozing));
     }
     say::situation(view)
 }
@@ -233,10 +235,15 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    let so_far = settling(view);
-    if !so_far.is_empty() {
+    let pots = settling(view);
+    if !pots.is_empty() {
         // The next pot comes by itself, so all of them stay.
-        settled(parent, table, &so_far, (1500.0, 208.0));
+        let waits = table.looking_back().is_none() && waits_for_so_far(table);
+        let height = if waits { 136.0 } else { 208.0 };
+        settled(parent, table, &pots, (1500.0, height));
+        if waits {
+            under(parent, AFTER_SO_FAR);
+        }
         return;
     }
     let own = &view.members[&YOU];
@@ -326,11 +333,21 @@ fn by_itself(table: &Table) -> String {
     {
         return say::play_waits(table.view(), seat, &dozing);
     }
+    if waits_for_so_far(table) {
+        return AFTER_SO_FAR.to_owned();
+    }
     match the_talk(table) {
         Some((_, goes_on)) => goes_on.to_owned(),
         None => "Play goes on by itself.".to_owned(),
     }
 }
+
+/// Whether play would go on by itself if "So far" were not open over it.
+fn waits_for_so_far(table: &Table) -> bool {
+    table.so_far_open && table.unread().is_none()
+}
+
+const AFTER_SO_FAR: &str = "Play goes on once you close \u{201c}So far\u{201d}.";
 
 /// What play stops for while the talk holds it up, and how it goes on.
 fn the_talk(table: &Table) -> Option<(String, &'static str)> {

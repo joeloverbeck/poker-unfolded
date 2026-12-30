@@ -206,7 +206,7 @@ fn the_next_hand_starts_during_the_talk() {
 }
 
 /// A line that has come and is not on show yet doesn't hold up the next hand either, and it is not
-/// lost. It goes to Table Talk, and play doesn't stop at it. B's comes while the evening is held.
+/// lost. It goes into "So far", and play doesn't stop at it. B's comes while the evening is held.
 #[test]
 fn a_line_on_its_way_does_not_hold_up_the_next_hand() {
     let says: Says = |question| then(question, line(To::Member(Seat::C)));

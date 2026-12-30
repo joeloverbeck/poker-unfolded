@@ -206,7 +206,7 @@ fn a_member_is_heard_and_hears_the_others() {
     );
 }
 
-/// Issue #117: Table Talk, the record and what the members are told all say the same about whom a
+/// Issue #117: "So far", the record and what the members are told all say the same about whom a
 /// line was said to, including when a line calls out one member while mentioning another or calls
 /// out several.
 #[test]

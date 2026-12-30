@@ -1,7 +1,7 @@
 //! What somebody says, beside their face, until the owner has read it.
 //!
 //! One line waits at a time, in a balloon, until the owner reads it with Next or Space, or sends a
-//! reply. Then [`table_talk`](crate::table_talk) has it, where everything said stays to be read
+//! reply. Then [`so_far`](crate::so_far) has it, where everything done and said stays to be read
 //! again. Nothing expires and nothing is replaced while it is on show. At the owner's decision it
 //! closes their actions until then ([`read_first`]).
 //!
@@ -15,6 +15,7 @@
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
+use bevy::text::LineBreak;
 use poker_unfolded::Seat;
 use poker_words::{self as say, YOU};
 
@@ -499,6 +500,8 @@ pub fn quoted(column: &mut Parent, set: Type, words: &str) {
         whole,
         Text::new(format!("\u{201c}{words}\u{201d}")),
         set.font(),
+        // A word that is wider than the column goes on below, so all of it can be read.
+        TextLayout::linebreak(LineBreak::WordOrCharacter),
         Pickable::IGNORE,
     ));
 }

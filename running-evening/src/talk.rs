@@ -123,6 +123,9 @@ pub struct Said {
     /// What was on show when it was said. A line that came with an action belongs to the moment
     /// after it.
     pub at: Moment,
+    /// Whether it came with something that its speaker did, which is the public event that led to
+    /// that moment. Any other line was said by itself while the moment was on show.
+    pub with_action: bool,
     pub by: Seat,
     pub to: To,
     pub words: String,

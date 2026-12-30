@@ -220,7 +220,7 @@ fn a_press_on_a_closed_call_places_nothing_once_space_has_read() {
 #[test]
 fn space_with_a_click_reads_what_was_on_show() {
     let mut hand = dorn_waits();
-    hand.click("so far");
+    hand.click("balloon");
     hand.keys(" ");
     hand.next();
     hand.has_come_to(1);
@@ -241,7 +241,7 @@ fn space_reads_nothing_that_was_not_on_show_when_it_was_pressed() {
         hand.fill("reply", "Fine");
         hand.next();
         hand.enter();
-        hand.click("so far");
+        hand.click("balloon");
         if in_the_next_frame {
             hand.frame();
         }
@@ -308,7 +308,7 @@ fn a_reply_and_then_a_call_in_one_frame_both_count() {
 fn enter_after_a_click_elsewhere_sends_the_reply() {
     let mut hand = dorn_waits();
     hand.fill("reply", "Fine");
-    hand.click("so far");
+    hand.click("balloon");
     hand.enter();
     hand.next();
     assert_eq!(hand.has_been_said(), [&STORY.join(" "), "Fine"]);
@@ -319,7 +319,7 @@ fn enter_after_a_click_on_the_reply_sends_it() {
     let mut hand = to_bet();
     hand.fill("reply", "Fine");
     hand.next();
-    hand.click("so far");
+    hand.click("open so far");
     hand.next();
     hand.click("reply");
     hand.enter();

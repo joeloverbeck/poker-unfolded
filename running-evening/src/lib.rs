@@ -28,6 +28,9 @@
 //! its member could know of the evening ([`Recalls`]), and nothing counts any more that the one
 //! before it answers. Between hands the owner can go on without them.
 //!
+//! [`RunningEvening::so_far`] has everything that was done and said, hand by hand. Each line knows
+//! whether it came with an action, so its words can stand below that.
+//!
 //! Whoever keeps a record of the evening gets everything that is new in it, in the order it happened,
 //! from [`RunningEvening::take_notes`]. What everybody at the table saw is one kind of these notes,
 //! and all the rest another.
@@ -41,6 +44,7 @@ mod introduction;
 mod noted;
 mod open;
 mod seats;
+mod so_far;
 mod standing;
 mod talk;
 mod waking;
@@ -54,6 +58,7 @@ pub use seats::{
     Afterwards, Answer, Asks, Bell, Happened, News, Question, Recalls, Refused, Reply, Seats, Sent,
     TurnedAway, Wake, Who,
 };
+pub use so_far::{Entry, HandSoFar};
 pub use standing::{Doing, Ending, Standing};
 pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
 pub use waking::Dozing;
