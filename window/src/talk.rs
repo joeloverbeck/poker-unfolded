@@ -3,7 +3,7 @@
 //! One line waits at a time, in a balloon, until the owner reads it with Next or Space, or sends a
 //! reply. Then [`so_far`](crate::so_far) has it, where everything done and said stays to be read
 //! again. Nothing expires and nothing is replaced while it is on show. At the owner's decision it
-//! closes their actions until then ([`read_first`]).
+//! closes their silent actions until then ([`waiting_speaker`]).
 //!
 //! The balloon is light paper with a pointer to whoever speaks. It joins short sentences from the
 //! front while all of it fits in three lines of the small type, and counts balloons (or shows only
@@ -113,12 +113,11 @@ pub fn add(app: &mut App) {
     app.add_systems(First, note.before(arrivals::hand_on));
 }
 
-/// Why the owner cannot act at their decision yet, if a line waits to be read there. The evening
-/// refuses their action by itself.
-pub fn read_first(table: &Table) -> Option<String> {
+/// Whose line the owner can answer with their action.
+pub fn waiting_speaker(table: &Table) -> Option<String> {
     table.choices()?;
     let speaker = table.unread()?.by;
-    Some(say::read_first(&table.names().remove(&speaker)?))
+    table.names().remove(&speaker)
 }
 
 /// Notes which balloon is drawn as a frame begins, before any press in it. The Next button carries

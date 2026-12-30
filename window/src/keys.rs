@@ -8,8 +8,8 @@
 //! key still held when the window gets the keyboard back read nothing until Space is let go.
 //! Space reaches nothing else at the table: it never goes on with play, sends or places anything.
 //!
-//! What stands in the reply field is said by Enter there or by "Say", in the same way. Nothing else
-//! says it or takes it out. The field grows upwards with its words, so that none is out of sight.
+//! Enter and "Say" say the words alone. An action takes them along. The field grows upwards
+//! with its words, so that none is out of sight.
 //!
 //! What Space is doing is read from [`Keyed`]. It has the press that winit makes up for a key that
 //! is already down when the window gets the keyboard back, which Bevy leaves out. Without it a
@@ -34,7 +34,7 @@ use crate::arrivals::Keyed;
 use crate::art::{self, LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
-use crate::play::Table;
+use crate::play::{Press, Table};
 use crate::scrolling;
 use crate::so_far;
 use crate::talk::{NotSaid, ReplyField, Talk};
@@ -120,6 +120,7 @@ struct SpaceKey {
 
 pub fn add(app: &mut App) {
     app.init_resource::<ReplyOnItsWay>();
+    app.init_resource::<Writing>();
     // Space or Enter can come with the click before it, and counts for what was there before that
     // click. So both are looked at before the click moves the keyboard or brings up another
     // balloon. Space is also looked at before Bevy hands the frame's keys to the field that has
@@ -203,10 +204,21 @@ pub fn put_the_field(
         Without<Placeholder>,
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
-    mut invitation: Single<&mut Node, IsPlaceholder>,
+    invitation: Single<(&mut Node, &mut Text, &mut TextFont), IsPlaceholder>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
+    let (mut invitation, mut prompt, mut font) = invitation.into_inner();
+    if table.is_changed() && place == Place::Table {
+        let ask = crate::talk::waiting_speaker(&table).map_or_else(
+            || "Say something to the table…".to_owned(),
+            |name| format!("Answer {name}"),
+        );
+        if prompt.0 != ask {
+            font.font_size = FontSize::Px(TYPED.fitted_to(place.row().2, &ask).size);
+            prompt.0 = ask;
+        }
+    }
     let (mut text, laid, mut node, mut visibility, mut reply) = field.into_inner();
     let (mut ink, mut caret) = inks.into_inner();
     let on_paper = place != Place::Nowhere && talk.typed.has_words;
@@ -219,7 +231,7 @@ pub fn put_the_field(
         (caret.color, caret.selection_color) = (wanted, selected);
     }
     if reply.place != place {
-        **invitation = Node {
+        *invitation = Node {
             display: place.invites(text.value().to_string().is_empty()),
             ..place.node(ReplyField::default())
         };
@@ -255,21 +267,55 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyO
 }
 
 /// What the owner is writing.
-#[derive(Default)]
+#[derive(Resource, Default)]
 pub struct Writing {
     words: String,
     /// The line that was on show when they began. One that comes later is not answered by it.
     began_at: u32,
 }
 
-/// Says what the reply field holds, once its edits are in: only as words at the table. It also
+impl Writing {
+    /// Clicks follow the edits that were made before them (see `arrivals`). Place the action
+    /// before the evening moves on, just as when the owner acts in silence.
+    pub fn act(
+        &mut self,
+        press: Press,
+        table: &mut Table,
+        talk: &mut Talk,
+        field: &mut EditableText,
+    ) {
+        if table.frozen() || field.is_composing() {
+            return;
+        }
+        match table.place(press, self.words.trim(), Some(self.began_at)) {
+            Ok(()) => {
+                field.editor_mut().set_text("");
+                self.words.clear();
+                talk.typed = ReplyField::default();
+                talk.not_said = None;
+            }
+            Err(why) => self.refused(why, table, talk),
+        }
+    }
+
+    fn refused(&self, why: String, table: &mut Table, talk: &mut Talk) {
+        table.refusal = None;
+        talk.not_said = Some(NotSaid {
+            words: self.words.clone(),
+            why,
+            then: table.latest(),
+        });
+    }
+}
+
+/// Says what the reply field holds, once its edits are in, for Enter or "Say". It also
 /// shows the field's placeholder while the field is empty, and notes whether there is anything to
 /// say.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,
     mut table: ResMut<Table>,
     mut talk: ResMut<Talk>,
-    mut writing: Local<Writing>,
+    mut writing: ResMut<Writing>,
     reply: Single<(&mut EditableText, &Reply)>,
     mut placeholder: Single<&mut Node, With<Placeholder>>,
     mut redraw: MessageWriter<RequestRedraw>,
@@ -277,7 +323,7 @@ fn send(
     let (mut field, reply) = reply.into_inner();
     if field.is_changed() {
         let words = field.value().to_string();
-        if writing.words.is_empty() {
+        if writing.words.trim().is_empty() {
             writing.began_at = talk.seen().line;
         }
         // Why something was not said is no longer on show once it reads otherwise.
@@ -298,15 +344,7 @@ fn send(
                     field.editor_mut().set_text("");
                     writing.words.clear();
                 }
-                Err(why) => {
-                    // The later of the two is on show.
-                    table.refusal = None;
-                    talk.not_said = Some(NotSaid {
-                        words: writing.words.clone(),
-                        why: poker_words::not_said(why),
-                        then: table.latest(),
-                    });
-                }
+                Err(why) => writing.refused(poker_words::not_said(why), &mut table, &mut talk),
             }
         }
     }

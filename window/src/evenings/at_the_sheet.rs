@@ -99,8 +99,9 @@ fn the_sheet_says_how_everyone_stands() {
         Seat::D => Some(Afterwards::Leave),
         _ => None,
     });
-    hand.fill("reply", "Well played");
-    hand.plays_up_to_the_sheet(calls);
+    hand.play_to_the_end(calls);
+    hand.writes("reply", "Well played");
+    hand.presses(Press::ToTheSheet { after: 1 });
     hand.later(3 * SECOND);
     let heading = ["AFTER HAND 1", "Bram won 8 with three of a kind"];
     let columns = ["chips", "this hand", "tonight"];

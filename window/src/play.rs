@@ -903,13 +903,8 @@ impl Table {
             return;
         }
         match press {
-            Press::Act { decision, action } => self.submit(decision, action),
-            Press::Wager { decision, wager } => {
-                let pending = self.view().decision.is_some_and(|it| it.moment == decision);
-                match self.total() {
-                    None if pending => self.refusal = Some(words::NO_AMOUNT.to_owned()),
-                    total => self.submit(decision, wager.to(total.unwrap_or(0))),
-                }
+            Press::Act { .. } | Press::Wager { .. } => {
+                self.refusal = self.place(press, "", None).err();
             }
             Press::Amount(total) => {
                 self.amount = total.to_string();
@@ -1099,18 +1094,42 @@ impl Table {
     /// Every press on an action comes here, one that is late, out of turn or closed by the rules
     /// included, and the game judges it. What it refuses changes only the line that says so. A press
     /// on a button that is closed while a line waits is [`Press::ReadFirst`], and does not come here.
-    fn submit(&mut self, decision: Moment, action: Action) {
+    pub fn place(&mut self, press: Press, words: &str, read: Option<u32>) -> Result<(), String> {
+        let (decision, action, incomplete) = match press {
+            Press::Act { decision, action } => (decision, action, false),
+            Press::Wager { decision, wager } => {
+                let pending = self.view().decision.is_some_and(|it| it.moment == decision);
+                let total = self.total();
+                (
+                    decision,
+                    wager.to(total.unwrap_or(0)),
+                    pending && total.is_none(),
+                )
+            }
+            _ => unreachable!("only a poker action can take words with it"),
+        };
         let evening = &mut self.underway_mut().evening;
-        match evening.submit(decision, action) {
-            Ok(_) => {
+        let placed = if incomplete {
+            evening.check_action_words(decision, words, read)
+        } else {
+            evening
+                .submit_with_words(decision, action, words, read)
+                .map(|_| ())
+        };
+        match placed {
+            Ok(()) if incomplete => Err(words::NO_AMOUNT.to_owned()),
+            Ok(()) => {
                 self.so_far_open = false;
                 self.came_on_show();
+                Ok(())
             }
-            // Whose line it is stands above the buttons for as long as it waits.
-            Err(NotPlaced::LineWaits) => {}
+            Err(NotPlaced::LineWaits) => {
+                let name = crate::talk::waiting_speaker(self).expect("a line waits");
+                Err(words::read_first(&name))
+            }
+            Err(NotPlaced::Unsayable(why)) => Err(words::not_said(why)),
             Err(NotPlaced::ByTheGame(refusal)) => {
-                let said = words::not_placed(self.view(), decision, action, refusal);
-                self.refusal = Some(said);
+                Err(words::not_placed(self.view(), decision, action, refusal))
             }
         }
     }

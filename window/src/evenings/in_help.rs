@@ -1069,7 +1069,12 @@ fn the_longest_names_fit_in_the_head() {
         to_the_flop(&mut hand);
         hand.opens_help();
         let room = Rect::new(512.0, 158.0, 1130.0, 326.0);
-        let lies = hand.place_of(name).expect("the name");
+        // The same hand name can also stand beside the owner's cards under Help.
+        let lies = hand
+            .all_places_of(name)
+            .into_iter()
+            .find(|area| room.contains(area.center()))
+            .expect("the name at the head of Help");
         assert!(
             room.contains(lies.min) && room.contains(lies.max),
             "{name:?} at {lies:?}"

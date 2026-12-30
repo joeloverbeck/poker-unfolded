@@ -1,8 +1,97 @@
-//! The first end-to-end check of issue #147, row by row, through the owner's whole program.
+//! The first end-to-end checks of #147 and #177 through the owner's whole program.
 
 use super::evening::is_woken_with_a_fresh_session;
 use super::stand_ins::{Plays, answer};
 use super::*;
+
+/// #177. The other two fold before the flop. Petronella bets into the owner and
+/// answers the fold only if she heard it and its words together.
+#[test]
+fn acting_and_speaking_from_the_landing_to_the_record() {
+    let names = ["Petronella", "Hedvig", "Caldra"];
+    let mut owner = opens_for(names);
+    owner.clients.play(|told| {
+        let petronella = told.contains("Hedvig, at your left");
+        if !petronella {
+            return Some(answer(told, &["fold", "buy in"]));
+        }
+        let mut reply = answer(told, &["bet", "check", "call", "buy in"]);
+        if reply["action"] == "bet" {
+            reply["total"] = 20.into();
+            reply["say"] = "One more, Robin?".into();
+            reply["face"] = "sly".into();
+            reply["to"] = "Robin".into();
+        } else if reply["action"] == "speak"
+            && told.contains("Robin folds, and says to you: “Not this time, Petronella.”")
+        {
+            reply["say"] = "Next time, then.".into();
+            reply["face"] = "amused".into();
+            reply["to"] = "Robin".into();
+        }
+        Some(reply)
+    });
+    owner.says_each(&["The Side Pot", "Sit down", "Not tonight"]);
+    assert_eq!(owner.on_the_list(), names);
+    owner.window.click("first page");
+    owner.says_each(&["Petronella", "Sits at your left tonight."]);
+    owner.window.click("your page");
+    owner.sits_down();
+    owner.plays_until(|it| it.window.on_show("balloon") || it.window.on_show("continue"));
+    owner.says_each(&[
+        "One more, Robin?",
+        "Answer Petronella",
+        "Petronella’s line waits",
+    ]);
+    for name in names {
+        let brief = &owner.sent_to(name)[0];
+        assert!(brief.starts_with(&format!(
+            "You are {name}, a member of The Side Pot, once a club for adventurers"
+        )));
+        assert!(brief.contains("tiled stove with a copper kettle on it"));
+    }
+    assert!(owner.window.buttons_are_closed());
+    owner.window.fill("reply", "Not this time, Petronella.");
+    assert!(!owner.window.buttons_are_closed());
+    owner.window.click("fold");
+    assert!(!owner.window.on_show("balloon"));
+    assert!(owner.window.on_show("say, closed"));
+    owner.plays_until(|it| it.window.on_show("balloon") || it.window.on_show("continue"));
+    owner.says_each(&["Next time, then."]);
+    let sent = owner.sent_to("Petronella");
+    let question = sent.last().unwrap();
+    assert!(question.contains("You have been spoken to"));
+    assert_eq!(question.matches("Not this time, Petronella.").count(), 1);
+    owner.window.click("open so far");
+    let list = owner.window.lines_in("so far");
+    assert!(
+        list.ends_with(&[
+            "Petronella bets 20.  sly, to you".into(),
+            "“One more, Robin?”".into(),
+            "You fold.  to Petronella".into(),
+            "“Not this time, Petronella.”".into(),
+        ]),
+        "{list:?}"
+    );
+    owner.window.click("close so far");
+    owner.window.fill("reply", "Quiet tonight.");
+    owner.window.enter();
+    owner.plays_until(|it| it.window.on_show("continue"));
+    owner.window.click("continue");
+    let sheet = owner.window.lines_in("so far");
+    assert!(sheet.starts_with(&list));
+    assert!(
+        sheet
+            .windows(2)
+            .any(|pair| pair == ["You", "“Quiet tonight.”"]),
+        "{sheet:?}"
+    );
+    owner.window.click("leave");
+    owner.window.click("end it");
+    for file in owner.record() {
+        let entry = "You fold, and say to Petronella: “Not this time, Petronella.”";
+        assert_eq!(file.matches(entry).count(), 1);
+    }
+}
 
 /// Checks or calls like the others. But whoever has Hedvig at their left sits at the owner's left,
 /// and goes home after the hand.

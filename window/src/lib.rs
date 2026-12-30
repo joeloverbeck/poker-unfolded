@@ -152,7 +152,9 @@ fn set_up(app: &mut App, table: Table) {
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Pressing>();
-    app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
+    // An action can clear the reply field. Let Bevy finish handling composition first.
+    let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
+    app.add_systems(PreUpdate, press.after(PickingSystems::Hover));
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
@@ -326,10 +328,13 @@ fn pressed(
     mut inputs: MessageReader<PointerInput>,
     hovered: Res<HoverMap>,
     controls: Query<&Press>,
-    mut pressing: ResMut<Pressing>,
-    clock: Res<Clock>,
+    (mut pressing, clock): (ResMut<Pressing>, Res<Clock>),
     mut table: ResMut<Table>,
-    (talk, mut on_its_way): (Res<Talk>, ResMut<keys::ReplyOnItsWay>),
+    (mut talk, mut on_its_way): (ResMut<Talk>, ResMut<keys::ReplyOnItsWay>),
+    (mut writing, mut reply): (
+        ResMut<keys::Writing>,
+        Single<&mut EditableText, With<keys::Reply>>,
+    ),
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
@@ -371,6 +376,10 @@ fn pressed(
                             Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
                             Press::Say => *on_its_way = keys::ReplyOnItsWay::WithSay,
+                            Press::Act { .. } | Press::Wager { .. } if talk.typed.has_words => {
+                                *on_its_way = keys::ReplyOnItsWay::No;
+                                writing.act(press, &mut table, &mut talk, &mut reply);
+                            }
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
