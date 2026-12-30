@@ -2,29 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use poker_unfolded::{Card, Seat, Seed, StagedDeal};
+use poker_unfolded::{Seat, Seed, StagedDeal};
 use running_evening::WaitsFor;
+use serde_json::{Value, json};
 
-use crate::stand_ins::{Plays, calls, folds};
-use crate::support::{MEMBERS, dealt, table};
-
-fn cards<const N: usize>(written: [&str; N]) -> [Card; N] {
-    written.map(|card| card.parse().expect("a card"))
-}
-
-/// The complete diagnostic deal of `docs/rules/worked-answers.md`.
-fn diagnostic_deal() -> StagedDeal {
-    StagedDeal {
-        private_cards: [
-            (Seat::A, cards(["A♣", "9♦"])),
-            (Seat::B, cards(["6♥", "5♥"])),
-            (Seat::C, cards(["A♦", "8♣"])),
-            (Seat::D, cards(["7♣", "2♠"])),
-        ]
-        .into(),
-        board: cards(["A♥", "J♠", "6♣", "K♦", "6♠"]),
-    }
-}
+use crate::stand_ins::{Plays, calls, folds, number};
+use crate::support::{MEMBERS, cards, dealt, diagnostic_deal, table};
 
 /// Everything that each member's sessions were sent in the first hand, up to its showdown if it has
 /// one, and in the second up to the first decision there. Each member's client crashes over their
@@ -71,8 +54,12 @@ fn sent(deal: StagedDeal, plays: Plays) -> BTreeMap<Seat, Vec<String>> {
 fn concealed_cards_change_nothing_that_the_others_are_sent() {
     // These lie nowhere in the deal, and the board and everybody else's cards stay the same.
     let other = cards(["Q♥", "4♥"]);
-    let both: [(&str, Plays); 2] = [("by folds", folds), ("to a showdown", calls)];
-    for (how, plays) in both {
+    let ways: [(&str, Plays); 3] = [
+        ("by folds", folds),
+        ("to a showdown", calls),
+        ("talking with actions and alone", calls_and_talks),
+    ];
+    for (how, plays) in ways {
         // Each evening is on by itself, so they can all be on at once.
         let evenings = [
             None,
@@ -100,4 +87,28 @@ fn concealed_cards_change_nothing_that_the_others_are_sent() {
             }
         }
     }
+}
+
+/// Checks or calls like `calls`, while speaking both with actions and when spoken to.
+fn calls_and_talks(told: &str) -> Option<Value> {
+    let mut answer = calls(told)?;
+    let is_hedvig = told.contains("Casimir Roth, at your left");
+    let is_lucian = told.contains("Hedvig Storm, at your left");
+    if is_hedvig && told.contains("It is your turn.") && !told.contains("On the board:") {
+        answer["say"] = json!("Let us see the flop, Lucian.");
+        answer["to"] = json!("Lucian Vale");
+        answer["face"] = json!("sly");
+    } else if is_lucian
+        && told.contains("\u{201c}speak\u{201d}")
+        && told.contains("Let us see the flop, Lucian.")
+    {
+        return Some(json!({
+            "question": number(told),
+            "action": "speak",
+            "say": "Gladly.",
+            "to": "Hedvig Storm",
+            "face": "at ease",
+        }));
+    }
+    Some(answer)
 }

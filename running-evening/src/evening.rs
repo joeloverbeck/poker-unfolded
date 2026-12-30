@@ -677,7 +677,7 @@ impl RunningEvening {
             false => moment.min(self.view.moment),
         };
         let hands = (1..=latest.hand).filter_map(|hand| {
-            let events = self.public.iter().filter(|it| it.hand == hand);
+            let events = self.public.iter().filter(|it| it.at.hand == hand);
             let position = events.count();
             let until = match hand == latest.hand {
                 true => latest,
@@ -1092,14 +1092,15 @@ impl RunningEvening {
             return false;
         };
         let event = view.history.last().expect("what led to it").clone();
-        let hand = view.moment.hand;
-        self.public.push(Happened { hand, event });
+        self.public.push(Happened {
+            at: view.moment,
+            event,
+        });
         let settles = view.settlement.is_some() && self.view.settlement.is_none();
         // The first hand of an evening that came from the hall is dealt.
         if self.is_arriving() {
             self.note_the_hand();
         }
-        self.notes.happened(&view);
         self.put_on_show(view);
         if settles {
             let order = self.chances();
@@ -1108,14 +1109,23 @@ impl RunningEvening {
         }
         // The first hand is dealt, so nobody is on the way any more.
         self.arrivals = None;
+        let with_action = self.coming.take_if(|it| it.with_event).map(|coming| {
+            debug_assert!(matches!(
+                self.view.history.last(),
+                Some(Event::Acted { seat, .. } | Event::Rebought { seat, .. })
+                    if *seat == coming.by
+            ));
+            self.accept_coming(coming)
+        });
+        self.notes.happened(&self.view, with_action);
         if let Some(coming) = self.coming.take() {
             self.hear(coming);
         }
         true
     }
 
-    /// The line comes on show, and waits there to be read.
-    fn hear(&mut self, coming: Coming) {
+    /// Records a coming line on show and returns it.
+    fn accept_coming(&mut self, coming: Coming) -> Said {
         let Coming {
             by,
             asks,
@@ -1140,7 +1150,7 @@ impl RunningEvening {
             Asks::Speak if self.is_arriving() && !answers => self.floor.begins(&spoken_to),
             _ => self.floor.follows(&spoken_to),
         }
-        self.is_said(Said {
+        let said = Said {
             number,
             at: self.view.moment,
             with_action: with_event,
@@ -1148,8 +1158,16 @@ impl RunningEvening {
             to: line.to,
             words: line.words,
             expression: Some(line.expression),
-        });
+        };
+        self.said.push(said.clone());
         self.unread = Some(number);
+        said
+    }
+
+    /// The line comes on show by itself, and waits there to be read.
+    fn hear(&mut self, coming: Coming) {
+        let said = self.accept_coming(coming);
+        self.notes.said(&said);
     }
 
     fn is_said(&mut self, said: Said) {

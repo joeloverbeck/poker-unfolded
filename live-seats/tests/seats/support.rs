@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use live_seats::{Client, LiveSeats, Member, Rooms};
-use poker_unfolded::{Action, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
+use poker_unfolded::{Action, Card, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
 use running_evening::{
     Answer, Asks, Dozing, Expression, Hall, Introduction, News, Question, Refused, RunningEvening,
     Seats, Sent, WaitsFor, Wake, Who,
@@ -115,6 +115,24 @@ pub fn the_hall() -> Hall {
 pub fn sit_down(hall: Hall) -> RunningEvening {
     let yours = Introduction::new("Ada", "Ada mends clocks.").expect("words");
     hall.sit_down(yours, Seed::recorded(3), Seed::recorded(5))
+}
+
+pub fn cards<const N: usize>(written: [&str; N]) -> [Card; N] {
+    written.map(|card| card.parse().expect("a card"))
+}
+
+/// The complete diagnostic deal of `docs/rules/worked-answers.md`.
+pub fn diagnostic_deal() -> StagedDeal {
+    StagedDeal {
+        private_cards: [
+            (Seat::A, cards(["A♣", "9♦"])),
+            (Seat::B, cards(["6♥", "5♥"])),
+            (Seat::C, cards(["A♦", "8♣"])),
+            (Seat::D, cards(["7♣", "2♠"])),
+        ]
+        .into(),
+        board: cards(["A♥", "J♠", "6♣", "K♦", "6♠"]),
+    }
 }
 
 /// An evening that starts at once with this deal, and members who are ready to be asked.

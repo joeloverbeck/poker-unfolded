@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, Seed};
 use running_evening::{
-    Afterwards, Answer, Asks, Expression, Line, NotPlaced, Question, Refused, Reply,
-    RunningEvening, State, To, Unsayable, WaitsFor,
+    Afterwards, Answer, Asks, Expression, Line, NotPlaced, Noted, Question, Refused, Reply,
+    RunningEvening, Seen, State, To, Unsayable, WaitsFor,
 };
 
 use crate::support::{
@@ -102,6 +102,66 @@ fn a_line_knows_whether_it_came_with_an_action() {
     assert_eq!(said, expected);
     let moments = evening.said().iter().map(|it| it.at);
     assert!(moments.into_iter().all(|it| it == evening.view().moment));
+}
+
+/// Issue #190: each public event in a question carries the exact moment it led to, and the notes
+/// for the record attach words that came with an action to `Seen::Happened` instead of noting them
+/// separately.
+#[test]
+fn notes_and_questions_tie_words_to_the_moment_and_event_they_came_with() {
+    let says: Says = |question| match (question.seat, question.asks) {
+        (Seat::C, Asks::Decide(_)) => Some(line(To::Member(Seat::D), "Quiet tonight.")),
+        (Seat::C, Asks::Speak) => Some(line(To::Member(Seat::A), "Too quiet.")),
+        _ => None,
+    };
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.says = says;
+    let mut now = seconds(0.0);
+    let mut notes = Vec::new();
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    notes.extend(evening.take_notes());
+    let at_call = evening.view().moment;
+    read_on(&mut evening);
+    evening.say("Is it, Calla?", None).expect("it may be said");
+    notes.extend(evening.take_notes());
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    notes.extend(evening.take_notes());
+    read_on(&mut evening);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.last().seat == Seat::D
+    });
+    let dorn = seats.last();
+    let call = dorn
+        .since
+        .iter()
+        .find(|it| matches!(it.event, Event::Acted { seat: Seat::C, .. }))
+        .expect("Calla's call is in Dorn's question");
+    assert_eq!(call.at, at_call);
+    assert_eq!(dorn.said[0].at, call.at);
+    assert!(dorn.said[0].with_action);
+
+    let with_action: Vec<_> = notes
+        .iter()
+        .filter_map(|note| match note {
+            Noted::Seen(Seen::Happened {
+                said: Some(said),
+                took,
+                ..
+            }) => Some((said.by, &said.words[..], took.is_some())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(with_action, [(Seat::C, "Quiet tonight.", true)]);
+
+    let alone: Vec<_> = notes
+        .iter()
+        .filter_map(|note| match note {
+            Noted::Seen(Seen::Said { said, .. }) => Some((said.by, &said.words[..])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(alone, [(Seat::A, "Is it, Calla?"), (Seat::C, "Too quiet.")]);
 }
 
 /// "Play stops at it. Until it is read, nobody is asked for anything and no line lies behind it.

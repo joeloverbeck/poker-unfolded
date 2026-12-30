@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use poker_unfolded::{Blind, Card, Chips, Choice, Choices, Event, Seat, Sizes, Status, View};
+use poker_unfolded::{
+    Blind, Card, Chips, Choice, Choices, Event, Moment, Seat, Sizes, Status, View,
+};
 use poker_words as say;
 use running_evening::{
     Afterwards, Asks, Happened, Introduction, LONGEST_LINE, Question, Recalls, Refused, Said,
@@ -158,61 +160,115 @@ pub fn question(question: &Question, untold: &Untold, names: &BTreeMap<Seat, Str
             let _ = writeln!(text, "You said that after this hand you {}.", meant(means));
         }
     }
-    text += &happened(untold, view, names);
-    if !untold.said.is_empty() {
-        text += "\nWHAT WAS SAID\n";
-        for said in &untold.said {
-            let who = match said.by == view.seat {
-                true => "You".to_owned(),
-                false => named(names, said.by),
-            };
-            let manner = say::manner(said, view.seat, |seat| named(names, seat));
-            let manner = if manner.is_empty() {
-                manner
-            } else {
-                format!(", {manner}")
-            };
-            let words = said.words.replace('\n', " ");
-            let _ = writeln!(text, "{who}{manner}: \u{201c}{words}\u{201d}");
-        }
-    }
+    text += &happened_and_said(untold, view, names);
     text += &the_table(question);
     text += &asks(question, &untold.said, names);
     text
 }
 
-/// The events, hand by hand. Each is said as the table saw it then.
-fn happened(untold: &Untold, view: &View, names: &BTreeMap<Seat, String>) -> String {
-    let mut text = String::new();
-    let mut hand = None;
-    // The events of one hand stand together.
-    for (index, it) in untold.since.iter().enumerate() {
-        if hand != Some(it.hand) {
-            hand = Some(it.hand);
-            text += if text.is_empty() {
-                "\nWHAT HAPPENED\n"
-            } else {
-                ""
-            };
-            let _ = writeln!(text, "Hand {}:", it.hand);
-        }
-        let then = match it.hand == view.moment.hand {
-            true => view.clone(),
-            false => {
-                let of_the_hand = untold.since.iter().filter(|other| other.hand == it.hand);
-                let upto = untold.since[..=index].iter();
-                as_it_was(
-                    view,
-                    of_the_hand.map(|it| it.event.clone()).collect(),
-                    upto.filter(|other| other.hand == it.hand)
-                        .map(|it| &it.event),
-                    names,
-                )
-            }
+/// Which hand (or the time before the first hand) an entry belongs to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    BeforeTheFirstHand,
+    Hand(u32),
+}
+
+/// What happened and what was said, as one list, hand by hand, in the order it happened. An action
+/// and the words that came with it are one entry; words without an action are an entry of their
+/// own.
+fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String>) -> String {
+    if untold.since.is_empty() && untold.said.is_empty() {
+        return String::new();
+    }
+    let mut text = "\nWHAT HAPPENED AND WAS SAID\n".to_owned();
+    let mut current: Option<Section> = None;
+    let mut head = |at: Moment, text: &mut String| {
+        let next = if at.hand == 1 && at.position == 0 {
+            Section::BeforeTheFirstHand
+        } else {
+            Section::Hand(at.hand)
         };
-        let _ = writeln!(text, "- {}", say::plain(&say::happened(&then, &it.event)));
+        if current != Some(next) {
+            current = Some(next);
+            match next {
+                Section::BeforeTheFirstHand => *text += "Before the first hand:\n",
+                Section::Hand(hand) => {
+                    let _ = writeln!(text, "Hand {hand}:");
+                }
+            }
+        }
+    };
+
+    let mut events = untold.since.iter().enumerate().peekable();
+    let mut lines = untold.said.iter().peekable();
+    while events.peek().is_some() || lines.peek().is_some() {
+        let line_comes_first = match (events.peek(), lines.peek()) {
+            (None, Some(_)) => true,
+            (Some(&(_, event)), Some(&said)) => said.at < event.at,
+            _ => false,
+        };
+        if line_comes_first {
+            let said = lines.next().expect("peeked");
+            head(said.at, &mut text);
+            let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
+        } else {
+            let (index, happened) = events.next().expect("peeked");
+            let with_it = lines.next_if(|said| said.at == happened.at && said.with_action);
+            head(happened.at, &mut text);
+            let done = event_words(untold, index, happened, view, names);
+            let entry = match with_it {
+                Some(said) => {
+                    let manner = say::manner(said, view.seat, |seat| named(names, seat));
+                    say::with_words(&done, said, view.seat, &manner)
+                }
+                None => done,
+            };
+            let _ = writeln!(text, "- {entry}");
+        }
     }
     text
+}
+
+/// One event as the table saw it then.
+fn event_words(
+    untold: &Untold,
+    index: usize,
+    happened: &Happened,
+    view: &View,
+    names: &BTreeMap<Seat, String>,
+) -> String {
+    let then = match happened.at.hand == view.moment.hand {
+        true => view.clone(),
+        false => {
+            let hand = happened.at.hand;
+            let of_the_hand = untold.since.iter().filter(|other| other.at.hand == hand);
+            let upto = untold.since[..=index].iter();
+            as_it_was(
+                view,
+                of_the_hand.map(|it| it.event.clone()).collect(),
+                upto.filter(|other| other.at.hand == hand)
+                    .map(|it| &it.event),
+                names,
+            )
+        }
+    };
+    say::plain(&say::happened(&then, &happened.event))
+}
+
+/// Words that came with no action.
+fn spoken_alone(said: &Said, reader: Seat, names: &BTreeMap<Seat, String>) -> String {
+    let who = match said.by == reader {
+        true => "You".to_owned(),
+        false => named(names, said.by),
+    };
+    let manner = say::manner(said, reader, |seat| named(names, seat));
+    let manner = if manner.is_empty() {
+        manner
+    } else {
+        format!(", {manner}")
+    };
+    let words = said.words.replace('\n', " ");
+    format!("{who}{manner}: \u{201c}{words}\u{201d}")
 }
 
 /// As much of an earlier hand as its events need to be put into words: who sat there and who had

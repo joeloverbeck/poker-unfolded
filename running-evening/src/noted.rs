@@ -47,12 +47,14 @@ pub enum Seen {
     /// A hand begins. The view is the owner's, before the blinds.
     HandBegan(Box<View>),
     /// The last event in the history of this view of the owner's has come on show. `took` is there
-    /// if it is a member's answer.
+    /// if it is a member's answer, and `said` if words came with it.
     Happened {
         view: Box<View>,
         took: Option<Duration>,
+        said: Option<Said>,
     },
-    /// Somebody said this. `took` is there if a member had nothing to answer but that.
+    /// Somebody said this without an action. `took` is there if a member had nothing to answer but
+    /// that.
     Said {
         said: Said,
         took: Option<Duration>,
@@ -216,8 +218,8 @@ impl Notes {
         });
     }
 
-    /// The last event of this view has come on show.
-    pub(crate) fn happened(&mut self, view: &View) {
+    /// The last event of this view has come on show, with any words that came with it.
+    pub(crate) fn happened(&mut self, view: &View, said: Option<Said>) {
         let took = match view.history.last() {
             Some(Event::Acted { seat, .. } | Event::Rebought { seat, .. }) => {
                 self.took.remove(seat)
@@ -230,6 +232,7 @@ impl Notes {
         self.seen(Seen::Happened {
             view: in_public(view),
             took,
+            said,
         });
     }
 

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use poker_unfolded::{BetweenHands, Event, Refusal, Seat, Seed, View};
+use poker_unfolded::{BetweenHands, Event, Moment, Refusal, Seat, Seed, View};
 use running_evening::{Asks, Refused, Reply, RunningEvening, WaitsFor};
 
 use crate::support::{
@@ -193,20 +193,28 @@ fn a_member_is_told_everything_public_once() {
     let mut evening = evening(Seat::B, 3);
     let mut seats = Scripted::new(4.0, varies);
     let mut now = seconds(0.0);
-    let mut record: Vec<(u32, Event)> = Vec::new();
+    let mut record: Vec<(Moment, Event)> = Vec::new();
     for hand in 1..=8 {
         to_the_end(&mut evening, &mut seats, &mut now, varies);
         if evening.waits_for() == WaitsFor::YourBuyIn {
             buy_in(&mut evening, &mut seats, &mut now);
         }
-        let events = evening.view().history.iter();
-        record.extend(events.map(|event| (hand, event.clone())));
+        let events = evening.view().history.iter().enumerate();
+        record.extend(events.map(|(index, event)| {
+            (
+                Moment {
+                    hand,
+                    position: index + 1,
+                },
+                event.clone(),
+            )
+        }));
         assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
     }
     for seat in [Seat::B, Seat::C, Seat::D] {
         let asked = seats.asked.iter().filter(|question| question.seat == seat);
         let told = asked.flat_map(|question| &question.since);
-        let told: Vec<_> = told.map(|it| (it.hand, it.event.clone())).collect();
+        let told: Vec<_> = told.map(|it| (it.at, it.event.clone())).collect();
         assert!(told.len() > 40, "{seat:?} was told {} events", told.len());
         assert_eq!(told, record[..told.len()], "{seat:?}");
     }

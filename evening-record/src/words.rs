@@ -7,7 +7,7 @@ use std::time::Duration;
 use poker_unfolded::{Action, BetweenHands, Chips, Event, Moment, Seat, View};
 use poker_words::{self as say, YOU};
 use running_evening::{
-    Asks, CameBack, Concealed, Ending, Introduction, Question, Refused, Seen, To, Wake,
+    Asks, CameBack, Concealed, Ending, Introduction, Question, Refused, Said, Seen, To, Wake,
 };
 
 use crate::DateTime;
@@ -82,7 +82,7 @@ impl Words {
                 self.view = Some(view.clone());
                 said
             }
-            Seen::Happened { view, took } => {
+            Seen::Happened { view, took, said } => {
                 let event = view.history.last().expect("what has happened");
                 let what = match event {
                     Event::ToppedUp { seat, amount } => {
@@ -101,19 +101,21 @@ impl Words {
                     }
                     _ => say::happened(view, event),
                 };
-                let mut said = line(now, &what, *took);
+                let mut entry = match said {
+                    Some(said) => self.with_words(now, &what, said, *took),
+                    None => line(now, &what, *took),
+                };
                 let before = self.view.replace(view.clone());
                 let settled = before.is_some_and(|it| it.settlement.is_some());
                 if !settled && let Some(stacks) = say::closing_stacks(view) {
-                    said += &beneath(&say::plain(&stacks));
+                    entry += &beneath(&say::plain(&stacks));
                 }
-                said
+                entry
             }
             Seen::Said { said, took } => {
                 let mut how = vec![say::capital(&self.who(said.by))];
-                let manner = say::manner(said, YOU, |seat| self.name(seat).to_owned());
+                let manner = self.manner(said);
                 how.extend((!manner.is_empty()).then_some(manner));
-                how.extend((said.to == To::Table).then(|| "to everybody".to_owned()));
                 let words = said.words.replace('\n', " ");
                 format!(
                     "{}  {}: \u{201c}{words}\u{201d}{}\n",
@@ -348,6 +350,27 @@ impl Words {
     }
 
     // ---- Parts of sentences ----
+
+    /// The face that goes with a line and whom it was said to, with "to everybody" where none is
+    /// named.
+    fn manner(&self, said: &Said) -> String {
+        let mut parts = Vec::new();
+        let manner = say::manner(said, YOU, |seat| self.name(seat).to_owned());
+        if !manner.is_empty() {
+            parts.push(manner);
+        }
+        if said.to == To::Table {
+            parts.push("to everybody".to_owned());
+        }
+        parts.join(", ")
+    }
+
+    /// One event and the words that came with it, on one line.
+    fn with_words(&self, now: DateTime, what: &str, said: &Said, took: Option<Duration>) -> String {
+        let manner = self.manner(said);
+        let entry = say::with_words(what, said, YOU, &manner);
+        format!("{}  {entry}{}\n", time(now), after(took))
+    }
 
     fn goes_home(&self, seat: Seat, stack: Chips) -> String {
         let goes = match seat {

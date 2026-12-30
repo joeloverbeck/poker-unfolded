@@ -67,6 +67,51 @@ fn a_line_has_a_face_and_a_listener() {
     );
 }
 
+/// Issue #190: an action and the words that came with it read as one sentence, with face, listener
+/// and "say"/"says" for the reader.
+#[test]
+fn an_action_and_the_words_that_came_with_it_read_as_one_sentence() {
+    let make = |by, to, expression, text: &str| Said {
+        number: 1,
+        at: Moment {
+            hand: 1,
+            position: 3,
+        },
+        with_action: true,
+        by,
+        to,
+        words: text.to_owned(),
+        expression,
+    };
+    let casimir = make(
+        Seat::D,
+        To::Member(Seat::B),
+        Some(Expression::Sly),
+        "With regards.",
+    );
+    let m = words::manner(&casimir, Seat::B, name_of);
+    assert_eq!(
+        words::with_words("Dorn raises to *60*, adding *58*.", &casimir, Seat::B, &m),
+        "Dorn raises to 60, adding 58, and says, sly, to you: \u{201c}With regards.\u{201d}"
+    );
+    let m = words::manner(&casimir, Seat::D, name_of);
+    assert_eq!(
+        words::with_words("You raise to *60*, adding *58*.", &casimir, Seat::D, &m),
+        "You raise to 60, adding 58, and say, sly, to Bram: \u{201c}With regards.\u{201d}"
+    );
+    let owner = make(Seat::A, To::Member(Seat::B), None, "Be bold this time.");
+    let m = words::manner(&owner, Seat::C, name_of);
+    assert_eq!(
+        words::with_words("You raise to *60*, adding *58*.", &owner, Seat::A, &m),
+        "You raise to 60, adding 58, and say to Bram: \u{201c}Be bold this time.\u{201d}"
+    );
+    let owner_all = make(Seat::A, To::Table, None, "Quiet tonight.");
+    assert_eq!(
+        words::with_words("Ada folds.", &owner_all, Seat::B, ""),
+        "Ada folds, and says: \u{201c}Quiet tonight.\u{201d}"
+    );
+}
+
 /// Spec #85: the expressions are "At ease, amused, laughing, smug, sly, surprised, worried,
 /// annoyed, furious, sad, flustered, bored and sincere", and "Casimir has a salesman's regret and a
 /// little bow. Hedvig has an examining look and a flat stare. Lucian can be mortally wounded or
