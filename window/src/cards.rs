@@ -1,95 +1,212 @@
 //! All the cards in the window. The table and Help decide what is shown, where it
 //! lies, and which cards count.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
-use poker_unfolded::{Card, Suit, Unseen};
+use bevy::text::{FontWeight, LineHeight};
+use poker_unfolded::{Card, Category, Rank, Suit, Unseen};
 use poker_words as say;
 
-use crate::art::{self, Art, CORAL, NAVY, TO_COME, TO_COME_EDGE, WHITE};
+use crate::art::{self, Art, CORAL, NAVY, TO_COME_EDGE, WHITE};
 use crate::named::Control;
-use crate::paint::{Parent, at, centred, glow, picture, placed, set, shadow, shape, words};
+use crate::paint::{Parent, at, centred, glow, picture, placed, set, shadow, shape};
+use crate::play::Table;
 
-pub fn covered(parent: &mut Parent, art: &Art, Vec2 { x, y }: Vec2) {
-    picture(
-        parent,
-        at(x, y, SHOWN.width, SHOWN.height),
-        art.card_back.clone(),
-    );
+macro_rules! painting {
+    ($name:literal) => {
+        include_bytes!(concat!(
+            "../../art/rounds/05-overhaul/elements/cards/",
+            $name,
+            ".png"
+        ))
+    };
 }
 
-/// How a card is drawn at one size. The pips' numbers are their size and place.
+/// The deck comes out at the first deal or when Help needs its suits.
+/// Only the owner's cards and the board
+/// can ever need an adventurer, including when Help or Look back is open.
+pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
+    if !table.is_changed() || table.hall().is_some() || (table.is_arriving() && !table.help_open) {
+        return;
+    }
+    let deck = art.deck.get_or_insert_with(|| Deck::new(&mut images));
+    let view = table.view();
+    for &card in view.private_cards.iter().flatten().chain(&view.board) {
+        if let Some((bytes, height)) = adventurer(card) {
+            deck.figures.entry(card).or_insert_with(|| {
+                let (image, size) = art::picture_with_size(&mut images, bytes, "adventurer");
+                Figure {
+                    image,
+                    height,
+                    aspect: size.x as f32 / size.y as f32,
+                }
+            });
+        }
+    }
+}
+
+struct Figure {
+    image: Handle<Image>,
+    height: f32,
+    aspect: f32,
+}
+
+// The height of each adventurer as a fraction of the card's, from round 5, "Places".
+fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
+    use Rank::{Jack, King, Queen};
+    use Suit::{Clubs, Diamonds, Hearts, Spades};
+    macro_rules! figure {
+        ($name:literal, $height:literal) => {
+            (painting!($name).as_slice(), $height)
+        };
+    }
+    Some(match (card.suit, card.rank) {
+        (Hearts, King) => figure!("king-of-hearts", 0.872),
+        (Hearts, Queen) => figure!("queen-of-hearts", 0.899),
+        (Hearts, Jack) => figure!("jack-of-hearts", 0.917),
+        (Spades, King) => figure!("king-of-spades", 0.908),
+        (Spades, Queen) => figure!("queen-of-spades", 0.890),
+        (Spades, Jack) => figure!("jack-of-spades", 0.890),
+        (Clubs, King) => figure!("king-of-clubs", 0.792),
+        (Clubs, Queen) => figure!("queen-of-clubs", 0.836),
+        (Clubs, Jack) => figure!("jack-of-clubs", 0.854),
+        (Diamonds, King) => figure!("king-of-diamonds", 0.908),
+        (Diamonds, Queen) => figure!("queen-of-diamonds", 0.854),
+        (Diamonds, Jack) => figure!("jack-of-diamonds", 0.818),
+        _ => return None,
+    })
+}
+
+pub struct Deck {
+    front: Handle<Image>,
+    pub backs: [Handle<Image>; 2],
+    pips: BTreeMap<Suit, Handle<Image>>,
+    figures: BTreeMap<Card, Figure>,
+}
+
+impl Deck {
+    fn new(images: &mut Assets<Image>) -> Self {
+        macro_rules! part {
+            ($name:literal) => {
+                art::picture(images, painting!($name), $name)
+            };
+        }
+        Self {
+            front: part!("front"),
+            backs: [part!("back-left"), part!("back-right")],
+            pips: BTreeMap::from([
+                (Suit::Clubs, part!("club")),
+                (Suit::Diamonds, part!("diamond")),
+                (Suit::Hearts, part!("heart")),
+                (Suit::Spades, part!("spade")),
+            ]),
+            figures: BTreeMap::new(),
+        }
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+        self.pips
+            .values()
+            .chain([&self.front])
+            .chain(&self.backs)
+            .chain(self.figures.values().map(|figure| &figure.image))
+    }
+}
+
+impl Art {
+    fn deck(&self) -> &Deck {
+        self.deck
+            .as_ref()
+            .expect("the deck is out before a card is drawn")
+    }
+
+    fn pip(&self, suit: Suit) -> Handle<Image> {
+        self.deck().pips[&suit].clone()
+    }
+}
+
+fn ink(suit: Suit) -> Color {
+    match suit {
+        Suit::Clubs => Color::srgb_u8(0x1a, 0x6e, 0x3d),
+        Suit::Diamonds => Color::srgb_u8(0x24, 0x70, 0xc4),
+        Suit::Hearts => Color::srgb_u8(0xde, 0x44, 0x25),
+        Suit::Spades => Color::srgb_u8(0x17, 0x19, 0x24),
+    }
+}
+
+/// The two projections of back.png, made once for the fixed view. There is
+/// deliberately no card argument. These are the same pictures at every seat.
+pub fn covered(parent: &mut Parent, art: &Art, Vec2 { x, y }: Vec2) {
+    for (back, left) in art.deck().backs.iter().zip([x, x + 140.0]) {
+        let place = at(left, y, 130.0, 85.0);
+        parent.spawn((
+            Node {
+                border_radius: BorderRadius::all(px(5)),
+                ..place
+            },
+            ImageNode::new(back.clone()),
+            BoxShadow(vec![shadow(5.0, 8.0, Color::BLACK.with_alpha(0.5))]),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+/// Face-up cards on the table and on the sheet. The cards on Help's panels
+/// have less space, sometimes only part of a square (see PlacedCard).
 pub struct Face {
     pub width: f32,
     pub height: f32,
     pub radius: f32,
-    rank: (f32, Vec2),
-    small_pip: Option<(f32, Vec2)>,
-    pip: (f32, Vec2),
+    illustrated: bool,
     drop: f32,
 }
 
 pub const ON_THE_BOARD: Face = Face {
     width: 193.0,
     height: 270.0,
-    radius: 22.0,
-    rank: (109.0, Vec2::new(20.0, -14.0)),
-    small_pip: Some((50.0, Vec2::new(25.0, 120.0))),
-    pip: (107.0, Vec2::new(73.0, 147.0)),
+    radius: 16.0,
+    illustrated: true,
     drop: 12.0,
 };
 
 pub const YOURS: Face = Face {
     width: 240.0,
     height: 336.0,
-    radius: 27.0,
-    rank: (131.0, Vec2::new(23.0, -17.0)),
-    small_pip: Some((60.0, Vec2::new(29.0, 144.0))),
-    pip: (131.0, Vec2::new(94.0, 188.0)),
+    radius: 19.0,
+    illustrated: true,
     drop: 14.0,
 };
 
-/// One of the best five beside the owner's two cards.
-pub const BESIDE_YOURS: Face = Face {
-    width: 84.0,
-    height: 118.0,
-    radius: 13.0,
-    rank: (51.0, Vec2::new(9.0, -9.0)),
-    small_pip: None,
-    pip: (42.0, Vec2::new(35.0, 65.0)),
-    drop: 0.0,
-};
-
-/// A small card on the sheet of Help.
-pub const SMALL: Face = Face {
-    width: 76.0,
-    height: 106.0,
-    radius: 12.0,
-    rank: (46.0, Vec2::new(8.0, -8.0)),
-    small_pip: None,
-    pip: (38.0, Vec2::new(32.0, 58.0)),
-    drop: 0.0,
-};
-
-/// A card that a rival has shown. Covered, it is as large.
-pub const SHOWN: Face = Face {
-    width: 107.0,
-    height: 150.0,
-    radius: 16.0,
-    rank: (64.0, Vec2::new(12.0, -11.0)),
-    small_pip: None,
-    pip: (54.0, Vec2::new(45.0, 82.0)),
-    drop: 0.0,
-};
-
-/// One of the five at the head of Help.
 pub const IN_HELP: Face = Face {
     width: 135.0,
     height: 189.0,
-    radius: 16.0,
-    rank: (76.0, Vec2::new(14.0, -9.0)),
-    small_pip: None,
-    pip: (76.0, Vec2::new(50.0, 101.0)),
+    radius: 11.0,
+    illustrated: true,
     drop: 0.0,
+};
+
+pub const BESIDE_YOURS: Face = Face {
+    width: 84.0,
+    height: 118.0,
+    radius: 8.0,
+    illustrated: false,
+    drop: 0.0,
+};
+
+pub const SMALL: Face = Face {
+    width: 76.0,
+    height: 106.0,
+    radius: 7.0,
+    ..BESIDE_YOURS
+};
+
+pub const SHOWN: Face = Face {
+    width: 107.0,
+    height: 150.0,
+    radius: 9.0,
+    ..BESIDE_YOURS
 };
 
 /// The line around a card, and whether it glows.
@@ -100,12 +217,46 @@ pub struct Edge {
     pub glow: f32,
 }
 
+pub const PLAIN: Edge = edge(0.0, Color::NONE);
+
 pub const fn edge(width: f32, colour: Color) -> Edge {
     Edge {
         width,
         colour,
         glow: 0.0,
     }
+}
+
+/// The map fills even the part of a pair that the next card will cover.
+fn paper(art: &Art, place: Node, radius: f32, edge: Edge) -> impl Bundle {
+    let map = ImageNode {
+        image_mode: NodeImageMode::Stretch,
+        visual_box: bevy::ui::VisualBox::PaddingBox,
+        ..ImageNode::new(art.deck().front.clone())
+    };
+    (
+        shape(
+            place,
+            radius,
+            Color::srgb_u8(0xf4, 0xe7, 0xce),
+            edge.width,
+            edge.colour,
+        ),
+        map,
+    )
+}
+
+fn rank_mark(art: &Art, size: f32, ink: Color, rank: Rank) -> impl Bundle {
+    (
+        Text::new(say::rank_mark(rank)),
+        TextLayout::no_wrap(),
+        TextFont::from_font_size(size)
+            .with_font(art.sansita.clone())
+            .with_font_weight(FontWeight::EXTRA_BOLD),
+        TextColor(ink),
+        LineHeight::Px(size),
+        Pickable::IGNORE,
+    )
 }
 
 pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: Card, edge: Edge) {
@@ -116,37 +267,88 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
     if face.drop > 0.0 {
         shadows.push(shadow(8.0, face.drop, Color::BLACK.with_alpha(0.47)));
     }
-    let colour = art::suit_colour(card.suit);
-    let inside = |(size, at): (f32, Vec2)| (size, at - Vec2::splat(edge.width));
+    let (w, h) = (face.width, face.height);
+    let figure = art.deck().figures.get(&card).filter(|_| face.illustrated);
+    let place = at(x, y, w, h);
+    // Let the gold run mostly outside the map, clear of the figures' hands and feet.
+    let inset = (edge.width * 0.4).min(w * 0.02);
+    // The five beside the hand have only eight pixels between neighbours.
+    let outside = Outline::new(px((edge.width - inset).min(0.035 * w)), px(0), edge.colour);
+    // The positions on the boards are relative to the outside of the card.
+    let inside = |x, y, width, height| at(x - inset, y - inset, width, height);
     parent
         .spawn((
-            shape(
-                self::at(x, y, face.width, face.height),
+            paper(
+                art,
+                place,
                 face.radius,
-                art::WHITE,
-                edge.width,
-                edge.colour,
+                Edge {
+                    width: inset,
+                    ..edge
+                },
             ),
+            outside,
             BoxShadow(shadows),
         ))
-        .with_children(|card_face| {
-            // Places inside a box count from inside its line.
-            let (size, at) = inside(face.rank);
-            words(
-                card_face,
-                at.x,
-                at.y,
-                set(size, 900, colour),
-                poker_words::rank_mark(card.rank),
-            );
-            for (size, at) in face.small_pip.into_iter().chain([face.pip]).map(inside) {
-                picture(
-                    card_face,
-                    self::at(at.x, at.y, size, size),
-                    art.pip(card.suit),
-                );
+        .with_children(|front| {
+            let (top, size) = match (face.illustrated, figure.is_some()) {
+                (_, true) => (-0.015, 0.44),
+                (true, _) => (-0.018, 0.55),
+                _ => (-0.005, 0.64),
+            };
+            let left = if card.rank == Rank::Jack { 0.11 } else { 0.075 };
+            front.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(left * w - inset),
+                    top: px(top * h - inset),
+                    ..default()
+                },
+                rank_mark(art, size * w, ink(card.suit), card.rank),
+            ));
+            let mut suit = |left: f32, top: f32, width: f32| {
+                let pip = inside(left * w, top * h, width * w, width * w);
+                picture(front, pip, art.pip(card.suit));
+            };
+            if let Some(figure) = figure {
+                // A queen's tail and a jack's hook hang lower than the king.
+                let top = if card.rank == Rank::King { 0.30 } else { 0.365 };
+                suit(0.09, top, 0.20);
+                let height = figure.height * h;
+                let width = height * figure.aspect;
+                let place = inside(0.969 * w - width, 0.965 * h - height, width, height);
+                picture(front, place, figure.image.clone());
+            } else if face.illustrated {
+                suit(0.098, 0.44, 0.254);
+                let (size, top) = match card.suit {
+                    Suit::Clubs | Suit::Hearts => (0.56, 0.45),
+                    Suit::Spades | Suit::Diamonds => (0.50, 0.55),
+                };
+                suit(0.94 - size, top, size);
+            } else {
+                suit(0.415, 0.52, 0.50);
             }
         });
+}
+
+/// In the order of hands, the two patterns for a flush show the same painted
+/// diamond as the deck. A straight flush climbs from left to right.
+pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, y: f32) {
+    if let Some(image) = art.pattern(category) {
+        picture(parent, at(x, y, 196.0, 53.0), image);
+        return;
+    }
+    for i in 0..5 {
+        let rise = if category == Category::StraightFlush {
+            4.0 * (4 - i) as f32
+        } else {
+            8.0
+        };
+        let tile = centred(at(x + 2.0 + 38.0 * i as f32, y + rise, 34.0, 37.0));
+        parent
+            .spawn(paper(art, tile, 3.0, edge(2.0, NAVY)))
+            .with_children(|tile| pip(tile, art, 25.0, Suit::Diamonds));
+    }
 }
 
 pub const CARD: &str = "card on a plate";
@@ -214,9 +416,7 @@ impl PlacedCard {
             ..self
         }
     }
-}
 
-impl PlacedCard {
     /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
     /// what no other card covers.
     pub fn draw(&self, picture: &mut Parent, art: &Art, place: Node, scale: f32, leans: f32) {
@@ -225,14 +425,18 @@ impl PlacedCard {
         let place = Node {
             flex_direction: FlexDirection::Column,
             padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
+            // Sansita's Q and J descend below the other ranks.
+            row_gap: px(0.08 * wide),
             ..centred(place)
         };
         let is_card = matches!(self.form, Form::Card | Form::ToCome);
-        let (paper, edge) = match self.form {
-            Form::ToCome => (TO_COME, TO_COME_EDGE),
-            _ => (WHITE, CORAL),
+        let line = match self.form {
+            Form::ToCome => TO_COME_EDGE,
+            _ => CORAL,
         };
-        let face = shape(place, 0.16 * wide, paper, 0.055 * wide, edge);
+        let face = paper(art, place, 0.11 * wide, edge(0.055 * wide, line));
+        // Even a ten and its suit must fit in the uncovered part of a pair.
+        let marks = (wide - covered.y).min(wide - 0.33 * covered.x);
         picture
             .spawn((
                 face,
@@ -241,29 +445,24 @@ impl PlacedCard {
             ))
             .with_children(|face| match (self.shows, is_card) {
                 (Unseen::Rank(rank), true) => {
-                    mark(face, 0.54 * wide, NAVY, say::rank_mark(rank));
-                    four_suits(face, art, 0.31 * wide, &self.struck);
+                    face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));
+                    four_suits(face, art, 0.31 * marks, &self.struck);
                 }
                 (Unseen::Rank(rank), false) => {
-                    mark(face, 0.64 * wide, NAVY, say::rank_mark(rank));
+                    face.spawn(rank_mark(art, 0.64 * wide, NAVY, rank));
                 }
                 (Unseen::Card(card), _) => {
-                    let (rank, below) = if is_card { (0.54, 0.52) } else { (0.46, 0.36) };
-                    let ink = art::suit_colour(card.suit);
-                    mark(face, rank * wide, ink, say::rank_mark(card.rank));
-                    pip(face, art, below * wide, card.suit);
+                    let (rank, below) = if is_card { (0.54, 0.52) } else { (0.44, 0.35) };
+                    face.spawn(rank_mark(art, rank * marks, ink(card.suit), card.rank));
+                    pip(face, art, below * marks, card.suit);
                 }
                 (Unseen::Suit(suit), _) => {
                     let (any, below) = if is_card { (0.36, 0.62) } else { (0.34, 0.44) };
-                    mark(face, any * wide, NAVY, "any");
-                    pip(face, art, below * wide, suit);
+                    placed(face, set(any * marks, 900, NAVY).line(any * marks), "any");
+                    pip(face, art, below * marks, suit);
                 }
             });
     }
-}
-
-fn mark(face: &mut Parent, size: f32, ink: Color, mark: &str) {
-    placed(face, set(size, 900, ink).line(size), mark);
 }
 
 fn pip(face: &mut Parent, art: &Art, size: f32, suit: Suit) {

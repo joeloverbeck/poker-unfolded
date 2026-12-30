@@ -147,9 +147,9 @@ fn title(parent: &mut Parent, table: &Table) {
 fn button(parent: &mut Parent, art: &Art, seat: Seat) {
     let (x, y) = match seat {
         Seat::A => (290.0, 1284.0),
-        Seat::B => (372.0, 1206.0),
-        Seat::C => (1279.0, 1165.0),
-        Seat::D => (2378.0, 1204.0),
+        Seat::B => (292.0, 1220.0),
+        Seat::C => (1200.0, 1150.0),
+        Seat::D => (2340.0, 1194.0),
     };
     let size = 76.0;
     picture(parent, at(x, y, size, size), art.button.clone());
@@ -164,7 +164,8 @@ struct Place {
     seat: Seat,
     /// The top left corner of their plate.
     plate: Vec2,
-    /// Their two cards, covered or shown.
+    /// The pair lying face down, then the two cards standing upright when shown.
+    covered: Vec2,
     cards: [Vec2; 2],
     /// Where a pile of chips stands: its left end, and its lower edge.
     chips: Vec2,
@@ -187,18 +188,21 @@ const RIVALS: [Place; 3] = [
     Place {
         seat: Seat::B,
         plate: Vec2::new(160.0, 1104.0),
+        covered: Vec2::new(385.0, 1249.0),
         cards: [Vec2::new(460.0, 1201.0), Vec2::new(577.0, 1201.0)],
         chips: Vec2::new(720.0, 1326.0),
     },
     Place {
         seat: Seat::C,
         plate: Vec2::new(1316.0, 1034.0),
+        covered: Vec2::new(1295.0, 1184.0),
         cards: [Vec2::new(1367.0, 1131.0), Vec2::new(1484.0, 1131.0)],
         chips: Vec2::new(1620.0, 1262.0),
     },
     Place {
         seat: Seat::D,
         plate: Vec2::new(2472.0, 1104.0),
+        covered: Vec2::new(2425.0, 1195.0),
         cards: [Vec2::new(2528.0, 1196.0), Vec2::new(2645.0, 1196.0)],
         chips: Vec2::new(2768.0, 1284.0),
     },
@@ -345,9 +349,7 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     if member.revealed_cards.is_some() {
         revealed(parent, art, member, place, won);
     } else if member.holds_concealed_cards && member.status != Status::Folded {
-        for card in place.cards {
-            cards::covered(parent, art, card);
-        }
+        cards::covered(parent, art, place.covered);
     }
     let Vec2 { x, y } = place.chips;
     let (before_them, number_of) = match chips {
@@ -542,7 +544,7 @@ fn playing<'a>(
             ..edge(wide, GOLD)
         },
         Some(false) => edge(thin, GOLD),
-        None => edge(3.0, NAVY),
+        None => cards::PLAIN,
     }
 }
 
@@ -605,7 +607,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
             Some(cards) => {
                 let edge = match (&won.hand, made) {
                     // Gold marks the cards that won.
-                    _ if folded || won.by_folds() => edge(3.0, NAVY),
+                    _ if folded || won.by_folds() => cards::PLAIN,
                     (Some(_), _) => playing(won.five_of(YOU), cards[index], (5.0, 9.0), 28.0),
                     (None, Some(_)) => playing(made, cards[index], (5.0, 9.0), 28.0),
                     // Before the flop both are all there is of a hand.
@@ -641,7 +643,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                 let edge = if index < making {
                     edge(6.0, GOLD)
                 } else {
-                    edge(3.0, NAVY)
+                    cards::PLAIN
                 };
                 let x = left + 92.0 * index as f32;
                 cards::card(parent, art, x, 1572.0, &cards::BESIDE_YOURS, card, edge);

@@ -1,5 +1,5 @@
-//! The painted card room of `art/rounds/05-overhaul` as a native window, with everything at the table
-//! in the places of that round. The cards, the chips and the boxes there still have the look of
+//! The painted card room and cards of `art/rounds/05-overhaul` as a native window, with everything at
+//! the table in the places of that round. The chips and the boxes there still have the look of
 //! `art/rounds/01-table`, direction G. The hall opens on the painted landing of round 5 with the
 //! sheet of `art/rounds/02-evening`, direction M, and the seat pages of `art/rounds/04-lineup`, AA.
 //!
@@ -9,7 +9,8 @@
 //! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall and [`writing`] for the two fields
-//! in it, [`table`] for the room, the members and the board, [`controls`] for the action area,
+//! in it, [`table`] for the room, the members and the board, [`cards`] for every card on the table
+//! and the sheets, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
@@ -160,6 +161,7 @@ fn set_up(app: &mut App, table: Table) {
                 by_itself::go_on,
                 (
                     portraits::unpack,
+                    cards::unpack,
                     keys::put_the_field,
                     draw,
                     writing::put_the_fields,

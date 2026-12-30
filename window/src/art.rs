@@ -1,4 +1,4 @@
-//! The painted landing, room and table of `art/rounds/05-overhaul`, and the cards, chips and balloon
+//! The painted landing, room, table and cards of `art/rounds/05-overhaul`, and the chips and balloon
 //! of `art/rounds/01-table`, direction G. The pictures, typefaces and colours are all built into the
 //! program, so that it opens from any folder.
 
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
-use poker_unfolded::{Category, Seat, Suit};
+use poker_unfolded::{Category, Seat};
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
@@ -30,8 +30,7 @@ pub const YOURS: [Color; 2] = [
     Color::srgb_u8(0xa0, 0x6a, 0x0e),
 ];
 pub const YOURS_EDGE: Color = Color::srgb_u8(0xff, 0xe3, 0xa0);
-/// A card that is still to come, and its edge.
-pub const TO_COME: Color = Color::srgb_u8(0xe4, 0xfb, 0xf6);
+/// The edge of a card still to come.
 pub const TO_COME_EDGE: Color = Color::srgb_u8(0x2f, 0xc4, 0xae);
 /// What is the owner's, or counts.
 pub const GOLD: Color = Color::srgb_u8(0xff, 0xc9, 0x4d);
@@ -68,15 +67,6 @@ pub fn mixed(ground: Color, colour: Color, alpha: f32) -> Color {
     Color::srgb_from_array(stored(ground).lerp(stored(colour), alpha).to_array())
 }
 
-pub fn suit_colour(suit: Suit) -> Color {
-    match suit {
-        Suit::Clubs => Color::srgb_u8(0x17, 0x99, 0x5a),
-        Suit::Diamonds => Color::srgb_u8(0x2c, 0x7b, 0xe5),
-        Suit::Hearts => Color::srgb_u8(0xe2, 0x3d, 0x4f),
-        Suit::Spades => Color::srgb_u8(0x23, 0x28, 0x38),
-    }
-}
-
 /// The family used for reading and writing.
 pub const FACE: &str = "Nunito";
 pub(crate) const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
@@ -97,14 +87,13 @@ pub struct Art {
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
-    pub card_back: Handle<Image>,
     pub button: Handle<Image>,
     /// The still's speech balloon, with its tail to the lower right.
     pub balloon: Handle<Image>,
     pub chips: Chips,
-    pips: [Handle<Image>; 4],
-    /// One pattern for each category, strongest first.
-    patterns: [Handle<Image>; 9],
+    pub deck: Option<crate::cards::Deck>,
+    /// The patterns in the order of hands that need no suit, strongest first.
+    patterns: [Handle<Image>; 7],
 }
 
 #[cfg_attr(test, derive(Default))]
@@ -153,7 +142,6 @@ impl Art {
             ),
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
-            card_back: element!(images, "b-card-back"),
             button: element!(images, "b-button"),
             balloon: element!(images, "f-balloon"),
             chips: Chips {
@@ -162,17 +150,10 @@ impl Art {
                 cream: element!(images, "b-chip-cream"),
                 blue: element!(images, "b-chip-blue"),
             },
-            pips: [
-                element!(images, "b-pip-club"),
-                element!(images, "b-pip-diamond"),
-                element!(images, "b-pip-heart"),
-                element!(images, "b-pip-spade"),
-            ],
+            deck: None,
             patterns: [
-                element!(images, "hand-straight-flush"),
                 element!(images, "hand-four"),
                 element!(images, "hand-full-house"),
-                element!(images, "hand-flush"),
                 element!(images, "hand-straight"),
                 element!(images, "hand-three"),
                 element!(images, "hand-two-pair"),
@@ -204,41 +185,19 @@ impl Art {
         brought.map(|(_, (picture, _))| picture.clone()).collect()
     }
 
-    pub fn pip(&self, suit: Suit) -> Handle<Image> {
-        let [club, diamond, heart, spade] = &self.pips;
-        let pip = match suit {
-            Suit::Clubs => club,
-            Suit::Diamonds => diamond,
-            Suit::Hearts => heart,
-            Suit::Spades => spade,
-        };
-        pip.clone()
-    }
-
-    pub fn pattern(&self, category: Category) -> Handle<Image> {
-        let [
-            straight_flush,
-            four,
-            full_house,
-            flush,
-            straight,
-            three,
-            two_pair,
-            pair,
-            high,
-        ] = &self.patterns;
+    pub fn pattern(&self, category: Category) -> Option<Handle<Image>> {
+        let [four, full_house, straight, three, two_pair, pair, high] = &self.patterns;
         let pattern = match category {
-            Category::StraightFlush => straight_flush,
+            Category::StraightFlush | Category::Flush => return None,
             Category::FourOfAKind => four,
             Category::FullHouse => full_house,
-            Category::Flush => flush,
             Category::Straight => straight,
             Category::ThreeOfAKind => three,
             Category::TwoPair => two_pair,
             Category::OnePair => pair,
             Category::HighCard => high,
         };
-        pattern.clone()
+        Some(pattern.clone())
     }
 }
 
@@ -246,11 +205,11 @@ fn lies(seat: Seat, bytes: &'static [u8]) -> (Seat, usize) {
     (seat, bytes.as_ptr().addr())
 }
 
-fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {
+pub(crate) fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {
     picture_with_size(images, bytes, name).0
 }
 
-fn picture_with_size(
+pub(crate) fn picture_with_size(
     images: &mut Assets<Image>,
     bytes: &[u8],
     name: &str,

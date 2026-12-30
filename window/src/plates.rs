@@ -1,8 +1,9 @@
 //! The comic panels on the two sides of Help: a kind of hand on each that a rival or the owner could hold,
 //! now or after a card to come, with the cards that make it, its name and the reason. The look is that of
-//! alternative T of `art/rounds/03-help`. What stands on a panel comes from `words/`, but for whose hand
-//! it is in the corner, "any" on a card that counts for its suit, and "+" and "or" between cards. The
-//! sizes of all that are made here. `panels` works out where each panel stands and points, and
+//! alternative T of `art/rounds/03-help`, with the cards of round 5. What stands on a panel comes
+//! from `words/`, but for whose hand it is in the corner, "any" on a card that counts for its suit,
+//! and "+" and "or" between cards. `cards` draws each card at the scale that fits the panel.
+//! `panels` works out where each panel stands and points, and
 //! `outlined` draws it.
 
 use std::iter::zip;
@@ -399,7 +400,7 @@ fn plain(parent: &mut Parent, beside: Beside, said: &str) {
         });
 }
 
-/// What the tests call a panel of each kind, the torn piece, a plain plate, and each form of a card.
+/// What the tests call a panel of each kind, the torn piece and a plain plate.
 pub const RIVALS_HAND: &str = "a rival's hand";
 pub const YOUR_HAND: &str = "a hand of yours";
 pub const PLAIN_PLATE: &str = "plain plate";
