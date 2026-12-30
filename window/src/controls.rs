@@ -42,7 +42,7 @@ pub fn controls(parent: &mut Parent, table: &Table) {
     let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
     let (line, ink) = match (read_first, &table.refusal) {
-        (Some(why), _) => (why, WHITE),
+        (Some(why), _) => (say::after_the_latest(view, &why), WHITE),
         // A refusal belongs to the live moment, and waits there.
         (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
         _ => (situation(table), WHITE),
@@ -154,19 +154,19 @@ fn arriving(parent: &mut Parent, table: &Table) {
     }
 }
 
-/// Whose decision it is, or what the hand waits for.
+/// The last thing that was done, and then whose decision it is or what play waits for.
 fn situation(table: &Table) -> String {
     let view = table.view();
     if table.looking_back().is_some() {
         return say::situation(view);
     }
     if let Some((stops_for, _)) = the_talk(table) {
-        return stops_for;
+        return say::after_the_latest(view, &stops_for);
     }
     if let Some((seat, _)) = table.waits_for()
         && let Some(dozing) = table.dozing(seat)
     {
-        return say::dozed_off(view, seat, &dozing);
+        return say::after_the_latest(view, &say::dozed_off(view, seat, &dozing));
     }
     say::situation(view)
 }
@@ -327,6 +327,9 @@ fn by_itself(table: &Table) -> String {
         return say::play_waits(table.view(), seat, &dozing);
     }
     match the_talk(table) {
+        Some((_, goes_on)) if table.unread().is_some() => goes_on.to_owned(),
+        // Nothing comes on show meanwhile.
+        _ if table.so_far_open => "Play goes on once you close \u{201c}So far\u{201d}.".to_owned(),
         Some((_, goes_on)) => goes_on.to_owned(),
         None => "Play goes on by itself.".to_owned(),
     }

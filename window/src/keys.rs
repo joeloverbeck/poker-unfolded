@@ -202,7 +202,7 @@ pub struct Writing {
     began_at: u32,
 }
 
-/// Sends what the reply field holds, once its edits are in: only as text in Table Talk. It also
+/// Sends what the reply field holds, once its edits are in: only as words at the table. It also
 /// shows the field's placeholder while the field is empty.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,

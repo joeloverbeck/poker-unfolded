@@ -26,10 +26,10 @@ pub enum LongText {
     Settled,
     /// How a hand or the evening came out, on the sheet.
     Result,
-    /// Table Talk, at the table.
-    Talk,
+    /// Everything done and said so far, at the table.
+    SoFar,
     /// The same on the sheet, where it has more room.
-    TalkOnTheSheet,
+    SoFarOnTheSheet,
     /// What stands on show of a spoken line, while it waits to be read.
     Line(Shown),
     /// A member's introduction, on their page in the hall.
@@ -63,8 +63,8 @@ impl LongText {
             LongText::Help(_) => 42.0,
             LongText::Settled => 34.0,
             LongText::Result => 68.0,
-            LongText::Talk => 38.0,
-            LongText::TalkOnTheSheet => 60.0,
+            LongText::SoFar => 40.0,
+            LongText::SoFarOnTheSheet => 60.0,
             LongText::Line(_) => 46.0,
             LongText::Introduction => 58.0,
             LongText::Faces => 184.0,
@@ -84,14 +84,12 @@ impl LongText {
 
     /// Whether whoever reads its end goes on reading the end when more is added.
     const fn grows(self) -> bool {
-        matches!(self, LongText::Talk | LongText::TalkOnTheSheet)
+        matches!(self, LongText::SoFar | LongText::SoFarOnTheSheet)
     }
 
     /// The least height of the part of its scrollbar that moves.
     const fn thumb(self) -> f32 {
         match self {
-            // Two lines show, so its scrollbar is hardly higher than that.
-            LongText::Talk => 24.0,
             // Three or four of them do.
             LongText::NotWoken(_) => 32.0,
             _ => 64.0,
@@ -105,7 +103,7 @@ impl LongText {
             // It lies on white.
             LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
             // As on direction M.
-            LongText::TalkOnTheSheet => [dark, MINT],
+            LongText::SoFar | LongText::SoFarOnTheSheet => [dark, MINT],
             _ => [dark, LILAC],
         }
     }
@@ -118,7 +116,7 @@ impl LongText {
             LongText::Help(InHelp::Right) => ["right side of help", "right side scrollbar"],
             LongText::Settled => ["settled", "settled scrollbar"],
             LongText::Result => ["result", "result scrollbar"],
-            LongText::Talk | LongText::TalkOnTheSheet => ["table talk", "talk scrollbar"],
+            LongText::SoFar | LongText::SoFarOnTheSheet => ["so far", "so far scrollbar"],
             LongText::Line(_) => ["line", "line scrollbar"],
             LongText::Introduction => ["introduction", "introduction scrollbar"],
             LongText::Faces => ["faces", "faces scrollbar"],

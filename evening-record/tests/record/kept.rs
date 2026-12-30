@@ -237,7 +237,7 @@ fn a_woken_member_is_in_both_files() {
     assert!(full.contains(&format!("{told}{fresh:?}")));
 }
 
-/// Issue #117: the record names the same listener(s) as Table Talk, and records goodbyes before a
+/// Issue #117: the record names the same listener(s) as "So far", and records goodbyes before a
 /// departing member goes home.
 #[test]
 fn the_record_names_called_out_listeners_and_goodbyes_before_departure() {

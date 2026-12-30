@@ -24,6 +24,7 @@ mod in_help;
 mod in_one_frame;
 mod in_the_hall;
 mod recording;
+mod so_far;
 mod talking;
 mod waking;
 
@@ -343,7 +344,8 @@ fn an_evening_goes_on_while_the_owner_watches() {
 }
 
 /// Issue #86: "An event changes no scroll place, no open Help page and no typed text. The amount
-/// field starts afresh only at a new decision of the owner's."
+/// field starts afresh only at a new decision of the owner's." Nothing comes on show at the table
+/// while they read "So far", so its place there is looked at in `so_far`.
 #[test]
 fn an_event_takes_nothing_from_the_owner() {
     let mut hand = known(slowly);
@@ -352,14 +354,9 @@ fn an_event_takes_nothing_from_the_owner() {
     assert!(hand.table().choices().is_none());
     hand.fill("reply", "Bold of m");
     hand.next();
-    let end = hand.scrolled("history");
-    hand.turn_the_wheel("so far", -1.0);
-    let read = hand.scrolled("history");
-    assert!(read < end, "the wheel moved it from {end} to {read}");
     let before = hand.position();
     while hand.table().choices().is_none() {
         hand.until_due();
-        assert_eq!(hand.scrolled("history"), read, "where they were reading");
         assert_eq!(hand.typed_in("reply"), "Bold of m");
         assert_eq!(hand.has_the_keyboard(), Some("reply"));
     }
@@ -629,10 +626,9 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
     }
     // Calla keeps the mark that says why she is asked. The sheet has what she does now.
     assert!(hand.says("ALL-IN") && !hand.says("Thinking"));
-    while !hand.says("Calla buys 200.") {
-        hand.until_due();
-    }
-    hand.next();
+    hand.watch_for(|event| matches!(event, Event::Rebought { .. }));
+    let so_far = hand.so_far();
+    assert_eq!(so_far.last().map(|it| &**it), Some("Calla buys 200."));
     assert_eq!(hand.scrolled("settled"), read);
 }
 
@@ -678,15 +674,15 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         let names = ["You", "Petronella", big_blind, "Lucian"].map(str::to_owned);
         let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(slowly, |_| None));
-        hand.watch();
-        hand.act(Action::Call);
-        let expected = format!(
-            "Petronella decides. {big_blind}\u{2019}s big blind asks for 2. Petronella has 1 in."
-        );
-        while !hand.says(&expected) {
+        let first = format!("{big_blind} posts the big blind, 2. Lucian decides first.");
+        while !hand.says(&first) {
             hand.until_due();
         }
-        check_status(&mut hand, &expected, &["2", "1"]);
+        check_status(&mut hand, &first, &["2"]);
+        hand.watch();
+        check_status(&mut hand, "Lucian calls 2. You have 0 in.", &["2", "0"]);
+        hand.act(Action::Call);
+        check_status(&mut hand, "You call 2. Petronella decides.", &["2"]);
     }
     {
         // Postflop: button at C -> on flop D (Casimir) bets 20, You call, Petronella decides.
@@ -711,16 +707,13 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
             hand.goes_on(calls);
         }
         hand.watch();
+        check_status(&mut hand, "Casimir bets 20. You have 0 in.", &["20", "0"]);
         hand.act(Action::Call);
-        let postflop = "Petronella decides. Casimir bets 20. Petronella has 0 in.";
-        while !hand.says(postflop) {
-            hand.until_due();
-        }
-        check_status(&mut hand, postflop, &["20", "0"]);
+        check_status(&mut hand, "You call 20. Petronella decides.", &["20"]);
     }
 
-    // Case 2: 24-letter wide/all-caps names on preflop small-blind, flop decision, read_first,
-    // and dozed_off.
+    // Case 2: 24-letter wide/all-caps names after the big blind, on the flop, with a line that waits
+    // and with a member who has dozed off.
     for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
@@ -728,19 +721,17 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         let names = ["You", WIDE_NAMES[0], WIDE_NAMES[1], WIDE_NAMES[2]].map(str::to_owned);
         let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::A);
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(slowly, |_| None));
-        hand.watch();
-        hand.act(Action::Call);
-        let preflop = format!(
-            "{} decides. {}\u{2019}s big blind asks for 2. {} has 1 in.",
-            WIDE_NAMES[0], WIDE_NAMES[1], WIDE_NAMES[0]
+        let first = format!(
+            "{} posts the big blind, 2. {} decides first.",
+            WIDE_NAMES[1], WIDE_NAMES[2]
         );
-        while !hand.says(&preflop) {
+        while !hand.says(&first) {
             hand.until_due();
         }
-        check_status(&mut hand, &preflop, &["2", "1"]);
-
-        // Flop decision with 24-letter name.
-        let flop = format!("{} decides. Nobody has bet in this round.", WIDE_NAMES[0]);
+        check_status(&mut hand, &first, &["2"]);
+        hand.watch();
+        hand.act(Action::Call);
+        let flop = format!("{} checks. {} decides.", WIDE_NAMES[0], WIDE_NAMES[1]);
         while !hand.says(&flop) {
             hand.until_due();
         }
@@ -765,13 +756,13 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
             Answers::of(slowly, |_| None).who_say(speaks_before_you),
         );
         let read_first = format!(
-            "{}\u{2019}s line waits. Read it first, then choose.",
-            WIDE_NAMES[0]
+            "{} calls 2. {}\u{2019}s line waits. Read it first, then choose.",
+            WIDE_NAMES[0], WIDE_NAMES[0]
         );
         while !hand.says(&read_first) {
             hand.until_due();
         }
-        check_status(&mut hand, &read_first, &[]);
+        check_status(&mut hand, &read_first, &["2"]);
     }
 
     // Dozed off with 24-letter name.
@@ -786,10 +777,10 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         }
         hand.later(120 * SECOND);
         let dozed = format!(
-            "{} has dozed off. The answer stays with {}.",
-            WIDE_NAMES[1], WIDE_NAMES[1]
+            "{} posts the big blind, 2. {} has dozed off. The answer stays with {}.",
+            WIDE_NAMES[0], WIDE_NAMES[1], WIDE_NAMES[1]
         );
-        check_status(&mut hand, &dozed, &[]);
+        check_status(&mut hand, &dozed, &["2"]);
     }
 
     // Case 3: `under()` with two 24-letter names able to add (the 4-seat maximum, since the raiser
@@ -858,7 +849,7 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
     }
 }
 
-/// Issue #167: the pot's `unmatched` line stays clear of `SO FAR` for Petronella (including
+/// Issue #167: the pot's `unmatched` line stays clear of the board "So far" for Petronella (including
 /// 3-digit amounts) and 24-letter wide/all-caps names, while shorter club names stay at 24.
 #[test]
 fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
@@ -877,10 +868,11 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
             hand.until_due();
         }
         let line = hand.place_of(expected).expect("Petronella unmatched line");
-        let so_far = hand.area_of("so far");
+        hand.clicks(Press::OpenSoFar, 1);
+        let so_far = hand.area_of("so far board");
         assert!(
             line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches SO FAR ({so_far:?})"
+            "{expected:?} ({line:?}) reaches the board ({so_far:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
@@ -898,7 +890,8 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
         }
         assert_eq!(hand.size_of(expected), 24.0);
         let line = hand.place_of(expected).expect("Caldra unmatched line");
-        let so_far = hand.area_of("so far");
+        hand.clicks(Press::OpenSoFar, 1);
+        let so_far = hand.area_of("so far board");
         assert!(line.max.x < so_far.min.x);
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
@@ -916,10 +909,11 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
             hand.until_due();
         }
         let line = hand.place_of(&expected).expect("24-letter unmatched line");
-        let so_far = hand.area_of("so far");
+        hand.clicks(Press::OpenSoFar, 1);
+        let so_far = hand.area_of("so far board");
         assert!(
             line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches SO FAR ({so_far:?})"
+            "{expected:?} ({line:?}) reaches the board ({so_far:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }

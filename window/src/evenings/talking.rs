@@ -1,5 +1,5 @@
-//! What is said in an evening: the line on show, Table Talk and the owner's own words, at the table
-//! and on the sheet between hands.
+//! What is said in an evening: the line on show, how it stands in "So far" once it has been read, and
+//! the owner's own words, at the table and on the sheet between hands.
 
 use running_evening::{Asks, Expression, LONGEST_LINE, Line, Said, To};
 
@@ -81,24 +81,30 @@ impl Played {
         self.presses(Press::ToTheSheet { after: 1 });
     }
 
-    /// Whether these words stand in Table Talk, scrolled out of sight or not. What waits to be read
-    /// ends with a quotation mark.
-    fn talk_has(&mut self, words: &str) -> bool {
-        self.words().iter().any(|it| it.ends_with(words))
+    /// Whether these words stand in "So far", scrolled out of sight or not.
+    pub fn talk_has(&mut self, words: &str) -> bool {
+        self.so_far().contains(&quoted(words))
     }
 
     /// The balloon and the box on the sheet put a line in quotation marks. At the table the
     /// balloon draws pre-broken lines joined by newlines.
     fn quotes(&mut self, words: &str) -> bool {
-        let quoted = format!("\u{201c}{words}\u{201d}");
-        self.words()
-            .iter()
-            .any(|it| it.replace('\n', " ").ends_with(&quoted))
+        self.on_show("line") && {
+            let lines = self.lines_in("line");
+            lines
+                .iter()
+                .any(|it| it.replace('\n', " ") == quoted(words))
+        }
     }
 
     fn can_all_be_read(&mut self) {
         assert_eq!(self.unreadable(), Vec::<String>::new());
     }
+}
+
+/// Words as the balloon, the box on the sheet and "So far" write them.
+pub fn quoted(words: &str) -> String {
+    format!("\u{201c}{words}\u{201d}")
 }
 
 const SIX: &str = "You look like a man with a six.";
@@ -353,32 +359,6 @@ fn enter_without_words_or_out_of_reach_says_nothing() {
     }
 }
 
-/// Issue #88: "It scrolls beside a visible scrollbar and keeps its place when a line arrives."
-/// Whoever reads its end goes on reading the end, as in the public history.
-#[test]
-fn table_talk_keeps_its_place() {
-    let mut hand = who_say(chatter);
-    hand.listens_up_to_the_decision();
-    hand.act(Action::Call);
-    hand.listens_up_to_the_decision();
-    assert!(hand.on_show("talk scrollbar"));
-    let end = hand.scrolled("table talk");
-    hand.turn_the_wheel("table talk", -2.0);
-    let read = hand.scrolled("table talk");
-    assert!(read < end, "the wheel moved it from {end} to {read}");
-    let said = hand.table().evening().unwrap().said().len();
-    hand.act(Action::Check);
-    hand.listens_up_to_the_decision();
-    assert!(hand.table().evening().unwrap().said().len() > said + 2);
-    assert_eq!(hand.scrolled("table talk"), read);
-    hand.turn_the_wheel("table talk", 100.0);
-    let end = hand.scrolled("table talk");
-    assert!(end > read);
-    hand.act(Action::Check);
-    hand.listens_up_to_the_decision();
-    assert!(hand.scrolled("table talk") > end, "it follows its end");
-}
-
 /// Issue #88: "A line is at most 200 characters". The longest that is one sentence does not fit the
 /// balloon at its size, so it scrolls there beside a scrollbar, and starts at its top.
 #[test]
@@ -423,7 +403,7 @@ fn a_line_waits_while_the_table_is_out_of_reach() {
         if away == Press::Earlier {
             assert!(!hand.on_show("balloon"), "it was said later than that");
             assert!(!hand.says("has said something"));
-            let waits = "What is said waits here until you are back at the live moment.";
+            let waits = "What is said waits until you are back at the live moment.";
             assert_eq!(hand.times(waits), 1);
         }
         hand.clicks(back, 1);
@@ -763,15 +743,15 @@ fn many_short_sentences_are_counted() {
 fn the_sheet_has_the_talk() {
     let mut hand = who_say(after_the_hand);
     hand.goes_to_the_sheet();
-    assert!(hand.says("TABLE TALK") && hand.talk_has("Hand 1 ended"));
+    assert!(hand.says("SO FAR") && hand.says("Hand 1 ended"));
     assert!(hand.says("Say something to the table"));
     // Bram has won, so his chips changed most.
     assert!(hand.says("Bram is thinking of something to say\u{2026}"));
-    assert!(hand.talk_has("THINKING"));
+    assert_eq!(hand.times("THINKING"), 1);
     hand.can_all_be_read();
     hand.listen();
-    assert!(hand.quotes("Sixes!") && hand.talk_has("sly"));
-    assert!(!hand.says("is thinking of") && !hand.talk_has("THINKING"));
+    assert!(hand.quotes("Sixes!") && hand.times("sly") == 1);
+    assert!(!hand.says("is thinking of") && hand.times("THINKING") == 0);
     hand.can_all_be_read();
     hand.read();
     assert!(hand.talk_has("Sixes!") && !hand.quotes("Sixes!"));
@@ -833,9 +813,9 @@ fn whoever_was_not_spoken_to_looks_for_something_to_say() {
 }
 
 /// Issue #123: after reading a member's line to the owner, an unnamed line from the owner asks
-/// that member rather than whoever has been silent longest, and stays to everybody in Table Talk.
+/// that member rather than whoever has been silent longest, and stays to everybody in "So far".
 #[test]
-fn unnamed_line_after_reading_asks_the_last_speaker_and_stays_to_everybody_in_table_talk() {
+fn unnamed_line_after_reading_asks_the_last_speaker_and_stays_to_everybody_in_so_far() {
     let says: Says = |question| match (question.seat, question.asks) {
         (Seat::D, Asks::Decide(_)) => Some(line(To::Member(Seat::A), "Easy call.")),
         (Seat::D, Asks::Speak) => Some(line(To::Member(Seat::A), "Always am.")),
@@ -849,8 +829,11 @@ fn unnamed_line_after_reading_asks_the_last_speaker_and_stays_to_everybody_in_ta
     hand.next();
     hand.enter();
     hand.next();
-    assert!(hand.talk_has("You\u{2019}re very sure of yourself."));
-    assert!(!hand.talk_has("to Dorn  You\u{2019}re very sure of yourself."));
+    let said = [
+        "You".to_owned(),
+        quoted("You\u{2019}re very sure of yourself."),
+    ];
+    assert!(hand.so_far().ends_with(&said));
     assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
     hand.can_all_be_read();
     hand.listen();
@@ -870,16 +853,13 @@ fn back_returns_to_where_the_owner_was_reading() {
     let mut hand = three_pots(Answers::of(all_in, |_| None).who_say(at_length));
     hand.goes_to_the_sheet();
     hand.turn_the_wheel("result", 1.0);
-    hand.turn_the_wheel("table talk", -2.0);
-    let places = |hand: &mut Played| ["result", "table talk"].map(|it| hand.scrolled(it));
+    hand.turn_the_wheel("so far", -2.0);
+    let places = |hand: &mut Played| ["result", "so far"].map(|it| hand.scrolled(it));
     let read = places(&mut hand);
     assert!(read[0] > 0.0);
-    hand.turn_the_wheel("table talk", 100.0);
-    assert!(
-        hand.scrolled("table talk") > read[1],
-        "it was not at its end"
-    );
-    hand.turn_the_wheel("table talk", -2.0);
+    hand.turn_the_wheel("so far", 100.0);
+    assert!(hand.scrolled("so far") > read[1], "it was not at its end");
+    hand.turn_the_wheel("so far", -2.0);
     assert_eq!(places(&mut hand), read);
     hand.presses(Press::ToTheTable { after: 1 });
     hand.presses(Press::ToTheSheet { after: 1 });
@@ -971,18 +951,18 @@ fn a_deal_waits_until_you_have_read_what_was_said() {
 fn the_talk_on_the_sheet_keeps_its_place() {
     let mut hand = who_say(chatter);
     hand.goes_to_the_sheet();
-    assert!(hand.on_show("talk scrollbar"));
-    let end = hand.scrolled("table talk");
+    assert!(hand.on_show("so far scrollbar"));
+    let end = hand.scrolled("so far");
     assert!(end > 0.0);
-    hand.turn_the_wheel("table talk", -3.0);
-    let read = hand.scrolled("table talk");
+    hand.turn_the_wheel("so far", -3.0);
+    let read = hand.scrolled("so far");
     assert!(read < end, "the wheel moved it from {end} to {read}");
     for _ in 0..2 {
         hand.listen();
-        assert_eq!(hand.scrolled("table talk"), read);
+        assert_eq!(hand.scrolled("so far"), read);
         hand.can_all_be_read();
         hand.read();
-        assert_eq!(hand.scrolled("table talk"), read);
+        assert_eq!(hand.scrolled("so far"), read);
     }
 }
 
@@ -995,8 +975,8 @@ fn the_end_of_the_hand_parts_the_talk() {
     let before = hand.table().evening().unwrap().said().len();
     hand.listen();
     hand.read();
-    let lines = hand.lines_in("table talk");
-    let is_said = |line: &&String| line.starts_with("This is what I say");
+    let lines = hand.lines_in("so far");
+    let is_said = |line: &&String| line.starts_with("\u{201c}This is what I say");
     let ended = lines.iter().position(|line| line == "Hand 1 ended");
     let ended = ended.expect("the end of the hand");
     let above = lines[..ended].iter().filter(is_said).count();
@@ -1021,10 +1001,10 @@ fn the_longest_line_can_be_read_on_the_sheet() {
     assert!(hand.scrolled("line") > 0.0);
 }
 
-/// Issue #117: Table Talk names whoever is called out ahead of someone only mentioned, and asks
-/// several called-out members in order.
+/// Issue #117: "So far" names whoever is called out ahead of someone only mentioned. Several members
+/// who are called out are asked in order.
 #[test]
-fn table_talk_names_called_out_listeners_and_asks_them_in_order() {
+fn so_far_names_called_out_listeners_and_they_are_asked_in_order() {
     let answers: Says = |question| match (question.seat, question.asks) {
         (Seat::B, Asks::Speak) => Some(line(To::Member(Seat::A), "Nothing to fear here.")),
         (Seat::D, Asks::Speak) => Some(line(To::Member(Seat::A), "I say we play on.")),
@@ -1042,7 +1022,11 @@ fn table_talk_names_called_out_listeners_and_asks_them_in_order() {
         &mut hand,
         "Calla frightens me, Bram. Tell me something kind",
     );
-    assert!(hand.says("to Bram  Calla frightens me, Bram. Tell me something kind"));
+    let to_bram = quoted("Calla frightens me, Bram. Tell me something kind");
+    assert!(
+        hand.so_far()
+            .ends_with(&["You  to Bram".to_owned(), to_bram])
+    );
     assert!(hand.says("Bram is thinking of an answer\u{2026}"));
     hand.can_all_be_read();
     hand.listen();
@@ -1050,7 +1034,9 @@ fn table_talk_names_called_out_listeners_and_asks_them_in_order() {
     hand.read();
 
     say(&mut hand, "Dorn, Bram, what do you think?");
-    assert!(hand.says("to Dorn and Bram  Dorn, Bram, what do you think?"));
+    let to_both = quoted("Dorn, Bram, what do you think?");
+    let to_both = ["You  to Dorn and Bram".to_owned(), to_both];
+    assert!(hand.so_far().ends_with(&to_both));
     assert!(hand.says("Dorn is thinking of an answer\u{2026}"));
     hand.can_all_be_read();
     hand.listen();
@@ -1209,8 +1195,8 @@ fn goodbyes_stay_open_until_talk_ends_or_deal() {
     hand.can_all_be_read();
 }
 
-/// Table Talk "holds everything said tonight", also once the evening is over. Nobody hears the
-/// owner any more, so there is no field.
+/// "So far" holds everything said tonight, also once the evening is over. Nobody hears the owner any
+/// more, so there is no field.
 #[test]
 fn the_talk_can_be_read_after_the_evening() {
     let mut hand = who_say(after_the_hand);
@@ -1433,7 +1419,7 @@ fn short_sentences_share_a_balloon_in_the_owner_and_sheet_examples() {
             hand.read();
         }
         assert!(!hand.on_show("balloon"), "case {spoken:?} ended");
-        assert!(hand.talk_has(spoken), "Table Talk holds whole line");
+        assert!(hand.talk_has(spoken), "it has the whole line");
     }
 }
 
@@ -1642,7 +1628,7 @@ fn reading_joined_balloons_with_next_space_double_click_and_interruptions() {
     assert!(hand.quotes(BALLOONS[2]) && hand.buttons_are_closed());
     assert!(hand.says("3 of 3 \u{b7} waiting"));
 
-    // Reading the last balloon opens the owner's actions and puts the whole line in Table Talk.
+    // Reading the last balloon opens the owner's actions and puts the whole line in "So far".
     hand.keys(" ");
     hand.next();
     assert!(!hand.on_show("balloon") && !hand.buttons_are_closed());
@@ -1911,13 +1897,13 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
     );
 }
 
-/// Issue #167: Table Talk at the table keeps Petronella, Casimir, and 24-letter speaker names
-/// clear of their spoken words and inside the Table Talk column without clipping or overlap.
+/// Issue #167: "So far" at the table keeps Petronella, Casimir, and 24-letter speaker names clear of
+/// their spoken words and inside its column without clipping or overlap.
 #[test]
-fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
+fn so_far_at_the_table_keeps_long_names_clear_of_words() {
     use running_evening::LONGEST_NAME;
 
-    let check_table_talk = |names: [&str; 3]| {
+    let check_so_far = |names: [&str; 3]| {
         let speaks: Says = |question| {
             if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
                 return None;
@@ -1939,7 +1925,7 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
             staged_hand::cards(),
             Answers::of(slowly, |_| None).who_say(speaks),
         );
-        // Play through preflop reading all three lines into Table Talk.
+        // Play through preflop reading all three lines.
         while hand.table().view().board.is_empty() {
             if hand.unread().is_some() {
                 hand.read();
@@ -1949,13 +1935,14 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
                 hand.until_due();
             }
         }
-        let column = hand.area_of("table talk");
-        let entries = hand.texts_in("table talk");
-        assert!(!entries.is_empty(), "Table Talk has read lines");
+        hand.clicks(Press::OpenSoFar, 1);
+        let column = hand.area_of("so far");
+        let entries = hand.texts_in("so far");
+        assert!(!entries.is_empty(), "it has the lines that were read");
         for (i, (area, text)) in entries.iter().enumerate() {
             assert!(
                 area.min.x >= column.min.x - 1.0 && area.max.x <= column.max.x + 1.0,
-                "{text:?} ({area:?}) leaves Table Talk column ({column:?})"
+                "{text:?} ({area:?}) leaves the column ({column:?})"
             );
             for (other_area, other_text) in &entries[i + 1..] {
                 assert!(
@@ -1973,17 +1960,17 @@ fn table_talk_at_the_table_keeps_long_names_clear_of_words() {
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     };
 
-    check_table_talk(["Petronella", "Casimir", "Caldra"]);
+    check_so_far(["Petronella", "Casimir", "Caldra"]);
     for name in WIDE_NAMES {
         assert_eq!(name.chars().count(), LONGEST_NAME);
     }
-    check_table_talk(WIDE_NAMES);
+    check_so_far(WIDE_NAMES);
 }
 
-/// Issue #167: Table Talk on the sheet keeps header rows (`said_on_the_sheet`, `on_show`) and
-/// `thinking` inside their columns for Petronella and 24-letter wide/all-caps names.
+/// Issue #167: on the sheet the line on show, the lines that were read and whoever is thinking stay
+/// inside their columns for Petronella and 24-letter wide/all-caps names.
 #[test]
-fn sheet_table_talk_stays_in_its_column_with_long_names() {
+fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
     use running_evening::LONGEST_NAME;
 
     let after_hand_line: Says = |question| {
@@ -2027,7 +2014,7 @@ fn sheet_table_talk_stays_in_its_column_with_long_names() {
         let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
         assert!(
             thinking_area.max.x <= 1853.0 + 1090.0,
-            "{thinking:?} ({thinking_area:?}) leaves sheet Table Talk column"
+            "{thinking:?} ({thinking_area:?}) leaves the column on the sheet"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
 
@@ -2063,33 +2050,23 @@ fn sheet_table_talk_stays_in_its_column_with_long_names() {
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
 
-        // 3. `said_on_the_sheet` keeps speaker name and manner inside the scrolling Table Talk
-        // column, and handles an owner's own line with empty manner too.
+        // 3. Once it has been read, name and manner stay inside the column that scrolls, and so does
+        // a line of the owner's own, which has no manner.
         hand.read();
         hand.fill("reply", "Good hand.");
         hand.enter();
         hand.next();
-        let column = hand.area_of("table talk");
-        let entries = hand.texts_in("table talk");
-        let speaker = entries
-            .iter()
-            .find(|(_, text)| text == names[0])
-            .map(|(area, _)| *area)
-            .expect("read speaker on sheet");
-        let manner = entries
-            .iter()
-            .find(|(_, text)| text == &manner_text)
-            .map(|(area, _)| *area)
-            .expect("read manner on sheet");
-        assert!(
-            speaker.max.x < manner.min.x,
-            "sheet speaker ({speaker:?}) overlaps manner ({manner:?})"
-        );
-        assert!(
-            manner.max.x <= column.max.x + 1.0,
-            "sheet manner ({manner:?}) leaves Table Talk column ({column:?})"
-        );
-        assert!(entries.iter().any(|(_, text)| text == "Good hand."));
+        let column = hand.area_of("so far");
+        let entries = hand.texts_in("so far");
+        let read = format!("{}  {manner_text}", names[0]);
+        for wanted in [&read[..], "You", &quoted("Good hand.")] {
+            let entry = entries.iter().rfind(|(_, text)| text == wanted);
+            let (area, _) = entry.unwrap_or_else(|| panic!("no {wanted:?} in {entries:#?}"));
+            assert!(
+                area.min.x >= column.min.x - 1.0 && area.max.x <= column.max.x + 1.0,
+                "{wanted:?} ({area:?}) leaves the column ({column:?})"
+            );
+        }
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
 }
