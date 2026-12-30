@@ -93,7 +93,7 @@ The Claude Code or Codex program playing a character's **seat**. The **member** 
 _Avoid_: Player, bot
 
 **Seat brief**:
-What a **client** is given before playing a character, on first sitting down and on every fresh start. It draws on the **character brief**, the **introductions**, tonight's **open matters** and what that **member** could know by then.
+What a **client** is given before playing a character, on first sitting down and on every fresh start. It holds the club's rules with a description of the card room, the same for everybody. It also draws on the **character brief**, the **introductions**, tonight's **open matters** and what that **member** could know by then.
 _Avoid_: Prompt, persona prompt
 
 ### A hand

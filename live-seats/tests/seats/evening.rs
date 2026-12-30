@@ -73,6 +73,42 @@ fn the_seat_brief_opens_a_session() {
     }
 }
 
+/// Issue #177, "What a member reads": the first sentence, and the room, "the same for everybody",
+/// which "comes with the club's rules, before the member's own brief".
+#[test]
+fn every_session_reads_the_clubs_story_and_the_same_room() {
+    const ROOM: &str = "The club plays upstairs in an old town house, always at night. The card \
+        room was grand once and is cosy now: plum wallpaper, dark panelling, oil lamps, a small \
+        tiled stove with a copper kettle on it, a window on snowy roofs. The table is a wide oval \
+        with blue felt. No two chairs match, and each has been mended for whoever sits in it. Pale \
+        shields on the wallpaper show where hunting trophies hung. They were taken down out of \
+        courtesy. Some things that the adventurers left are still here: snowshoes, a spyglass, a \
+        satchel. The kitchen is next door, and the coats hang on the landing. All of you know this \
+        room well, so nobody explains it.";
+    let mut table = table(calls);
+    let mut hall = the_hall();
+    table.arrive(&mut hall);
+    let mut evening = sit_down(hall);
+    table.until(&mut evening, |evening, _| !evening.is_arriving());
+    let seen = table.clients.seen.lock().unwrap();
+    for (window, name) in [
+        ("lucian-1", "Lucian Vale"),
+        ("hedvig-1", "Hedvig Storm"),
+        ("casimir-1", "Casimir Roth"),
+    ] {
+        let launch = seen.started.iter().find(|it| it.window == window);
+        let reads = &launch.expect("their client runs").instructions;
+        let first = format!(
+            "You are {name}, a member of The Side Pot, once a club for adventurers, now a private \
+             poker club for everybody else in the story. "
+        );
+        assert!(reads.starts_with(&first), "{reads}");
+        let (rules, brief) = reads.split_once("# Your brief").expect("their brief");
+        assert_eq!(rules.matches(ROOM).count(), 1, "{rules}");
+        assert!(!brief.contains(ROOM), "{brief}");
+    }
+}
+
 /// Issue #149: "The list of what a member never does stands once, in the club's rules. Each of its
 /// statements is still there." They are those of the briefs that the owner accepted.
 #[test]

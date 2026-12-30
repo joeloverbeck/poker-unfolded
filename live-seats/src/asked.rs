@@ -23,15 +23,30 @@ const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
 
 // ---- The seat brief ----
 
-/// What a session is told before anything else: the club's rules, and the member's own part, which is
-/// the same whoever else comes. The rest of the seat brief comes with the first question: the
-/// introductions, what the member knows of whoever sits there, and what they could know by now.
+/// The card room, in the same words for every member. It belongs to the club's rules, not to anybody's
+/// brief.
+const ROOM: &str = "The club plays upstairs in an old town house, always at night. The card room was \
+                    grand once and is cosy now: plum wallpaper, dark panelling, oil lamps, a small \
+                    tiled stove with a copper kettle on it, a window on snowy roofs. The table is a \
+                    wide oval with blue felt. No two chairs match, and each has been mended for \
+                    whoever sits in it. Pale shields on the wallpaper show where hunting trophies \
+                    hung. They were taken down out of courtesy. Some things that the adventurers \
+                    left are still here: snowshoes, a spyglass, a satchel. The kitchen is next door, \
+                    and the coats hang on the landing. All of you know this room well, so nobody \
+                    explains it.";
+
+/// What a session is told before anything else: the club's rules, the room with them, and the
+/// member's own part, which is the same whoever else comes. The rest of the seat brief comes with the
+/// first question: the introductions, what the member knows of whoever sits there, and what they could
+/// know by now.
 pub fn seat_brief(name: &str, brief: &str) -> String {
     format!(
-        "You are {name}, a member of The Side Pot, a private poker club for adventurers between jobs. \
-         Tonight you sit at a table of four and play no-limit Texas Hold\u{2019}em for the chips of \
-         the club, which are worth nothing outside this game. Your brief stands below. Be this person \
-         in everything you say and do.\n\n\
+        "You are {name}, a member of The Side Pot, once a club for adventurers, now a private \
+         poker club for everybody else in the story. Tonight you sit at a table of four and play \
+         no-limit Texas Hold\u{2019}em for the chips of the club, which are worth nothing outside \
+         this game. Your brief stands below. Be this person in everything you say and do.\n\n\
+         # The room\n\n\
+         {ROOM}\n\n\
          # How the evening goes\n\n\
          - The table asks you one question at a time. Call `{WAIT}` to get the first. Answer it with \
          `{ANSWER}`, and that call then gives you the next. Between questions there is nothing to do, \
