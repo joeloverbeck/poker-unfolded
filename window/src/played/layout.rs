@@ -168,11 +168,6 @@ impl Played {
     /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<LaidBox>) {
         let world = self.app.world_mut();
-        let back_images = world
-            .resource::<Art>()
-            .deck
-            .as_ref()
-            .map(|it| it.backs.clone());
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
         let mut texts = world.query::<(
             &Text,
@@ -227,12 +222,9 @@ impl Played {
                 }),
             });
         }
-        let backs = images.iter(world);
-        let backs = backs.filter(|(image, laid, order)| {
-            back_images
-                .as_ref()
-                .is_some_and(|it| it.contains(&image.image))
-                && !left_out(laid.1, order)
+        let art = world.resource::<Art>();
+        let backs = images.iter(world).filter(|(image, laid, order)| {
+            art.is_card_back(&image.image) && !left_out(laid.1, order)
         });
         let backs = backs.map(|(_, laid, order)| LaidBox {
             area: area(laid),
@@ -657,11 +649,10 @@ impl Played {
         let room = [&art.room, &art.hall, &art.table, &art.button];
         let chips = &art.chips;
         let chips = [&chips.coral, &chips.gold, &chips.cream, &chips.blue];
-        let cards = art.deck.iter().flat_map(|deck| deck.pictures());
         let around: Vec<_> = room
             .into_iter()
             .chain(chips)
-            .chain(cards)
+            .chain(art.card_pictures())
             .cloned()
             .collect();
         let mut images = world.query::<(&ImageNode, Laid, Option<&CalculatedClip>)>();

@@ -8,7 +8,7 @@ use bevy::text::{FontWeight, LineHeight};
 use poker_unfolded::{Card, Category, Rank, Suit, Unseen};
 use poker_words as say;
 
-use crate::art::{self, Art, CORAL, NAVY, TO_COME_EDGE, WHITE};
+use crate::art::{self, Art, CORAL, NAVY, Pattern, TO_COME_EDGE, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, at, centred, glow, picture, placed, set, shadow, shape};
 use crate::play::Table;
@@ -24,8 +24,8 @@ macro_rules! painting {
 }
 
 /// The deck comes out at the first deal or when Help needs its suits.
-/// Only the owner's cards and the board
-/// can ever need an adventurer, including when Help or Look back is open.
+/// Only the owner's cards and the board can ever need an adventurer,
+/// including when Help or Look back is open.
 pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
     if !table.is_changed() || table.hall().is_some() || (table.is_arriving() && !table.help_open) {
         return;
@@ -80,7 +80,7 @@ fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
 
 pub struct Deck {
     front: Handle<Image>,
-    pub backs: [Handle<Image>; 2],
+    backs: [Handle<Image>; 2],
     pips: BTreeMap<Suit, Handle<Image>>,
     figures: BTreeMap<Card, Figure>,
 }
@@ -106,7 +106,7 @@ impl Deck {
     }
 
     #[cfg(any(test, feature = "undrawn"))]
-    pub fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+    fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
         self.pips
             .values()
             .chain([&self.front])
@@ -124,6 +124,18 @@ impl Art {
 
     fn pip(&self, suit: Suit) -> Handle<Image> {
         self.deck().pips[&suit].clone()
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn is_card_back(&self, image: &Handle<Image>) -> bool {
+        self.deck
+            .as_ref()
+            .is_some_and(|deck| deck.backs.contains(image))
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn card_pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+        self.deck.iter().flat_map(Deck::pictures)
     }
 }
 
@@ -334,17 +346,14 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
 /// In the order of hands, the two patterns for a flush show the same painted
 /// diamond as the deck. A straight flush climbs from left to right.
 pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, y: f32) {
-    if let Some(image) = art.pattern(category) {
-        picture(parent, at(x, y, 196.0, 53.0), image);
-        return;
-    }
+    let step = match art.pattern(category) {
+        Pattern::Picture(image) => return picture(parent, at(x, y, 196.0, 53.0), image),
+        Pattern::Diamonds => 0.0,
+        Pattern::RisingDiamonds => 4.0,
+    };
     for i in 0..5 {
-        let rise = if category == Category::StraightFlush {
-            4.0 * (4 - i) as f32
-        } else {
-            8.0
-        };
-        let tile = centred(at(x + 2.0 + 38.0 * i as f32, y + rise, 34.0, 37.0));
+        let top = y + 8.0 + step * (2 - i) as f32;
+        let tile = centred(at(x + 2.0 + 38.0 * i as f32, top, 34.0, 37.0));
         parent
             .spawn(paper(art, tile, 3.0, edge(2.0, NAVY)))
             .with_children(|tile| pip(tile, art, 25.0, Suit::Diamonds));
@@ -422,9 +431,12 @@ impl PlacedCard {
     pub fn draw(&self, picture: &mut Parent, art: &Art, place: Node, scale: f32, leans: f32) {
         let wide = scale * self.form.size().x;
         let covered = scale * self.covered;
+        // The second card covers the first card's right border too.
+        let border = 0.055 * wide;
+        let right = (covered.x - border).max(0.0);
         let place = Node {
             flex_direction: FlexDirection::Column,
-            padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
+            padding: UiRect::right(px(right)).with_bottom(px(covered.y)),
             // Sansita's Q and J descend below the other ranks.
             row_gap: px(0.08 * wide),
             ..centred(place)
@@ -434,9 +446,9 @@ impl PlacedCard {
             Form::ToCome => TO_COME_EDGE,
             _ => CORAL,
         };
-        let face = paper(art, place, 0.11 * wide, edge(0.055 * wide, line));
+        let face = paper(art, place, 0.11 * wide, edge(border, line));
         // Even a ten and its suit must fit in the uncovered part of a pair.
-        let marks = (wide - covered.y).min(wide - 0.33 * covered.x);
+        let marks = (wide - covered.y).min(wide - 0.5 * covered.x);
         picture
             .spawn((
                 face,
@@ -449,17 +461,24 @@ impl PlacedCard {
                     four_suits(face, art, 0.31 * marks, &self.struck);
                 }
                 (Unseen::Rank(rank), false) => {
-                    face.spawn(rank_mark(art, 0.64 * wide, NAVY, rank));
+                    face.spawn(rank_mark(art, 0.64 * marks, NAVY, rank));
                 }
                 (Unseen::Card(card), _) => {
-                    let (rank, below) = if is_card { (0.54, 0.52) } else { (0.44, 0.35) };
-                    face.spawn(rank_mark(art, rank * marks, ink(card.suit), card.rank));
-                    pip(face, art, below * marks, card.suit);
+                    let (rank_scale, suit_scale) =
+                        if is_card { (0.54, 0.52) } else { (0.44, 0.35) };
+                    face.spawn(rank_mark(
+                        art,
+                        rank_scale * marks,
+                        ink(card.suit),
+                        card.rank,
+                    ));
+                    pip(face, art, suit_scale * marks, card.suit);
                 }
                 (Unseen::Suit(suit), _) => {
-                    let (any, below) = if is_card { (0.36, 0.62) } else { (0.34, 0.44) };
-                    placed(face, set(any * marks, 900, NAVY).line(any * marks), "any");
-                    pip(face, art, below * marks, suit);
+                    let (any_scale, suit_scale) = if is_card { (0.36, 0.62) } else { (0.34, 0.44) };
+                    let size = any_scale * marks;
+                    placed(face, set(size, 900, NAVY).line(size), "any");
+                    pip(face, art, suit_scale * marks, suit);
                 }
             });
     }

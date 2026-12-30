@@ -96,6 +96,13 @@ pub struct Art {
     patterns: [Handle<Image>; 7],
 }
 
+/// What illustrates a row in the order of hands.
+pub enum Pattern {
+    Picture(Handle<Image>),
+    Diamonds,
+    RisingDiamonds,
+}
+
 #[cfg_attr(test, derive(Default))]
 pub struct Chips {
     pub coral: Handle<Image>,
@@ -185,10 +192,11 @@ impl Art {
         brought.map(|(_, (picture, _))| picture.clone()).collect()
     }
 
-    pub fn pattern(&self, category: Category) -> Option<Handle<Image>> {
+    pub fn pattern(&self, category: Category) -> Pattern {
         let [four, full_house, straight, three, two_pair, pair, high] = &self.patterns;
         let pattern = match category {
-            Category::StraightFlush | Category::Flush => return None,
+            Category::StraightFlush => return Pattern::RisingDiamonds,
+            Category::Flush => return Pattern::Diamonds,
             Category::FourOfAKind => four,
             Category::FullHouse => full_house,
             Category::Straight => straight,
@@ -197,7 +205,7 @@ impl Art {
             Category::OnePair => pair,
             Category::HighCard => high,
         };
-        Some(pattern.clone())
+        Pattern::Picture(pattern.clone())
     }
 }
 
