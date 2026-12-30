@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use running_evening::TurnedAway;
 use unfolded_client_launch::{Client, Launcher, Machine, start_of};
-use unfolded_client_terminals::{Arriving, Heard, Missing, Terminals, Window};
+use unfolded_client_terminals::{Arriving, Heard, Missing, NotWoken, Terminals, Window};
 
 use crate::launch::{Launch, Rooms};
 use crate::profile::{GAME, MARKER, RETURNING};
@@ -38,19 +38,37 @@ pub trait Clients: Send + Sync + 'static {
     fn silent(&self, client: Client) -> TurnedAway;
 
     /// Starts a client for the session of this launch, or starts it again where it has run before.
-    /// It comes back once the client has its tools. Nothing has gone to a model then, unless this is
-    /// a client that begins by itself.
+    ///
+    /// For a client that starts idle (`client.starts_idle(start)`), this waits until the client has
+    /// its tools and holds it at its prompt with nothing sent to a model yet. For a client that
+    /// begins at launch (`!client.starts_idle(start)`, such as fresh Codex), this opens its window
+    /// and returns the handle at once so the handle is kept even if the session calls the table
+    /// immediately; [`Running::begin`] then waits for tools and startup.
     fn start(&self, launch: &Launch, stopped: Stopped) -> Result<Arc<dyn Running>, TurnedAway>;
+}
+
+/// What became of telling a running client to go on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WentOn {
+    /// Its returning line was typed into its window.
+    Told,
+    /// It stayed at work until the wait ran out, so nothing was typed.
+    AtWork,
+    /// The attempt was given up before anything was typed, or could not type without knowing that
+    /// the client had ended or was at work.
+    Stopped,
 }
 
 /// A client that has been started for one session, whether it still runs or not.
 pub trait Running: Send + Sync {
-    /// Gives it its first line, if it waits for one.
-    fn begin(&self, stopped: Stopped) -> Result<(), TurnedAway>;
+    /// Gives it its first line if it starts idle, or waits until it has its tools and is up if its
+    /// first line went at launch. Returns `Ok(true)` once the line was attempted (or a launch-time
+    /// client reached `Up`), and `Ok(false)` if `stopped` cancelled the wait beforehand.
+    fn begin(&self, stopped: Stopped) -> Result<bool, TurnedAway>;
 
-    /// Has its session go on that has ended its turn, and says whether it was told to. One that is
-    /// still at work is left to finish.
-    fn go_on(&self, stopped: Stopped) -> Result<bool, TurnedAway>;
+    /// Waits for a running client to be idle and tells its session to go on. One that is still at
+    /// work is left to finish, and a lost window is reported as ended.
+    fn go_on(&self, stopped: Stopped) -> Result<WentOn, TurnedAway>;
 }
 
 /// The clients on this computer.
@@ -118,8 +136,11 @@ impl Clients for Official {
             terminals,
             arriving,
         };
-        // It is left at its prompt: its line goes in only once it is to begin.
-        window.arrives(false, stopped)?;
+        // A client that waits at its prompt is held there until it is to begin. One that begins at
+        // launch starts its session right away, so `begin` waits for it once the handle is kept.
+        if client.starts_idle(start) {
+            window.arrives(false, stopped)?;
+        }
         Ok(Arc::new(window))
     }
 }
@@ -131,9 +152,12 @@ struct InAWindow {
 
 impl InAWindow {
     /// Hears the client start, and has it `begin` or only waits until it has its tools.
-    fn arrives(&self, begin: bool, stopped: Stopped) -> Result<(), TurnedAway> {
+    /// Returns `Ok(true)` when `Heard::Up(_)` (for `begin`) or `Heard::Connected` (otherwise) was
+    /// observed, and `Ok(false)` if `stopped` cancelled the wait beforehand.
+    fn arrives(&self, begin: bool, stopped: Stopped) -> Result<bool, TurnedAway> {
         let client = self.arriving.client;
         let connected = std::cell::Cell::new(false);
+        let mut up = false;
         let mut came = Ok(());
         let enough = || stopped() || (!begin && connected.get());
         self.terminals.arrive(
@@ -142,31 +166,33 @@ impl InAWindow {
             &enough,
             &mut |heard| match heard {
                 Heard::Connected => connected.set(true),
+                Heard::Up(_) => up = true,
                 Heard::Ended => came = Err(why::ended(client)),
                 Heard::NotReady(Missing::Tools) => came = Err(why::no_tools(client)),
                 Heard::NotReady(_) => came = Err(why::not_up(client)),
                 _ => {}
             },
         );
-        came
+        came.map(|()| if begin { up } else { connected.get() })
     }
 }
 
 impl Running for InAWindow {
-    fn begin(&self, stopped: Stopped) -> Result<(), TurnedAway> {
+    fn begin(&self, stopped: Stopped) -> Result<bool, TurnedAway> {
         self.arrives(true, stopped)
     }
 
-    fn go_on(&self, stopped: Stopped) -> Result<bool, TurnedAway> {
+    fn go_on(&self, stopped: Stopped) -> Result<WentOn, TurnedAway> {
         let (seat, client) = (&self.arriving.seat, self.arriving.client);
-        let since = std::time::Instant::now();
-        while !self.terminals.is_idle(seat, client) {
-            if stopped() || since.elapsed() >= TO_BE_IDLE {
-                return Ok(false);
-            }
-            std::thread::sleep(Duration::from_millis(500));
+        match self
+            .terminals
+            .wake_when_idle(seat, client, RETURNING, TO_BE_IDLE, stopped)
+        {
+            Ok(_) => Ok(WentOn::Told),
+            Err(NotWoken::Busy) => Ok(WentOn::AtWork),
+            Err(NotWoken::Cancelled) => Ok(WentOn::Stopped),
+            Err(NotWoken::Gone) => Err(why::ended(client)),
+            Err(_) => Ok(WentOn::Stopped),
         }
-        let told = !stopped() && self.terminals.wake(seat, client, RETURNING).is_some();
-        Ok(told)
     }
 }

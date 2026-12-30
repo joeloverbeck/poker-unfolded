@@ -18,7 +18,7 @@ use running_evening::{
 use unfolded_client_launch::{Client, Start};
 
 use crate::asked;
-use crate::clients::{Clients, Running};
+use crate::clients::{Clients, Running, WentOn};
 use crate::desk::{Became, Desk, Session};
 use crate::launch::{Launch, Rooms};
 use crate::profile::{OPENING, RETURNING};
@@ -76,6 +76,16 @@ impl Played {
     fn member(&self) -> &Member {
         &self.members[self.called]
     }
+
+    /// Clears the sitting client handle if `session` currently sits here, returning whether it
+    /// matched.
+    fn clear_client(&mut self, session: Session) -> bool {
+        let Some(sits) = self.sits.as_mut().filter(|it| it.session == session) else {
+            return false;
+        };
+        sits.client = None;
+        true
+    }
 }
 
 /// A session that has a place at the table.
@@ -85,6 +95,8 @@ struct Sitting {
     launch: Launch,
     /// Its client, once one has been started for it.
     client: Option<Arc<dyn Running>>,
+    /// The attempt that is starting or restarting its client, if none is held yet.
+    started_by: Option<u32>,
 }
 
 struct Attempt {
@@ -138,14 +150,19 @@ enum Task {
 
 struct Done {
     seat: Seat,
+    session: Session,
     attempt: u32,
     came: Came,
 }
 
 enum Came {
     Started(Arc<dyn Running>),
-    /// The task is done, and this line went to the session, if one did.
-    Finished(Option<&'static str>),
+    /// `Task::Prepare` finished.
+    Prepared,
+    /// `Task::Begin` finished; carries its opening or returning line iff it was attempted.
+    Begun(Option<&'static str>),
+    /// `Task::GoOn` finished with this outcome.
+    WentOn(WentOn),
     Nothing(TurnedAway),
 }
 
@@ -217,8 +234,11 @@ impl LiveSeats {
     // ---- Attempts ----
 
     /// Begins an attempt with a session that has a place already.
-    fn begin(&mut self, how: How, brings: Sitting, task: Task, now: Duration) {
+    fn begin(&mut self, how: How, mut brings: Sitting, task: Task, now: Duration) {
         self.attempts += 1;
+        if brings.client.is_none() {
+            brings.started_by = Some(self.attempts);
+        }
         let seat = brings.session.0;
         let attempt = Attempt {
             number: self.attempts,
@@ -246,6 +266,7 @@ impl LiveSeats {
                     session,
                     launch,
                     client,
+                    started_by: None,
                 };
                 self.begin(how, brings, task, now);
             }
@@ -294,7 +315,17 @@ impl LiveSeats {
         };
         attempt.given_up.store(true, Ordering::Relaxed);
         let session = attempt.brings.session;
+        let begun = match attempt.stage {
+            Stage::AtWork(Task::Begin { line }) => {
+                Some((attempt.brings.launch.instructions.clone(), line))
+            }
+            _ => None,
+        };
         let before = played.sits.replace(attempt.brings);
+        if let Some((brief, line)) = begun {
+            self.desk.log(session, &brief);
+            self.desk.log(session, line);
+        }
         if let Some(before) = before.filter(|it| it.session != session) {
             self.desk.take_back(before.session);
         }
@@ -327,12 +358,18 @@ impl LiveSeats {
         attempt.stage = Stage::AtWork(task);
         let (number, ended, at_work) = (attempt.number, attempt.ended, attempt.at_work);
         let given_up = Arc::clone(&attempt.given_up);
-        let Sitting { launch, client, .. } = attempt.brings.clone();
+        let Sitting {
+            session,
+            launch,
+            client,
+            ..
+        } = attempt.brings.clone();
         std::thread::spawn(move || {
             let tell = |came| {
                 // Nobody hears it any more once the evening is gone.
                 let _ = tells.send(Done {
                     seat,
+                    session,
                     attempt: number,
                     came,
                 });
@@ -350,15 +387,15 @@ impl LiveSeats {
             };
             let came = match task {
                 Task::Prepare if launch.client().starts_idle(Start::Fresh) => {
-                    started().map(|_| None)
+                    started().map(|_| Came::Prepared)
                 }
-                Task::Prepare => clients.check(launch.client()).map(|()| None),
+                Task::Prepare => clients.check(launch.client()).map(|()| Came::Prepared),
                 Task::Begin { line } => started()
                     .and_then(|client| client.begin(&stopped))
-                    .map(|()| Some(line)),
+                    .map(|attempted| Came::Begun(attempted.then_some(line))),
                 Task::GoOn => started()
                     .and_then(|client| client.go_on(&stopped))
-                    .map(|told| told.then_some(RETURNING)),
+                    .map(Came::WentOn),
                 Task::AskWhy => Err(match clients.check(launch.client()) {
                     Err(why) => why,
                     Ok(()) if ended => why::ended(launch.client()),
@@ -366,7 +403,7 @@ impl LiveSeats {
                     Ok(()) => clients.silent(launch.client()),
                 }),
             };
-            tell(came.map_or_else(Came::Nothing, Came::Finished));
+            tell(came.unwrap_or_else(Came::Nothing));
         });
     }
 
@@ -374,34 +411,75 @@ impl LiveSeats {
         &mut self,
         Done {
             seat,
+            session,
             attempt,
             came,
         }: Done,
     ) {
+        if let Came::Started(client) = came {
+            let runs = self.desk.runs(session);
+            let played = self.played(seat);
+            if let Some(current) = played
+                .attempt
+                .as_mut()
+                .filter(|it| it.number == attempt && !it.ended)
+            {
+                current.brings.client = Some(client);
+            } else if runs
+                && let Some(sits) = played
+                    .sits
+                    .as_mut()
+                    .filter(|it| it.started_by == Some(attempt) && it.client.is_none())
+            {
+                sits.client = Some(client);
+            }
+            return;
+        }
+        // An attempted returning line from `Task::GoOn` always enters the record once, even if the
+        // woken client called the table or answered before this completion arrived and cleared
+        // `played.attempt`.
+        if matches!(came, Came::WentOn(WentOn::Told)) {
+            self.desk.log(session, RETURNING);
+        }
         let current = self.played(seat).attempt.as_mut();
         let Some(current) = current.filter(|it| it.number == attempt) else {
             return;
         };
         match came {
-            Came::Started(client) => current.brings.client = Some(client),
-            Came::Nothing(why) => self.comes_to_nothing(seat, why),
-            Came::Finished(line) => {
-                let begun = matches!(current.stage, Stage::AtWork(Task::Begin { .. }));
-                current.at_work = current.stage == Stage::AtWork(Task::GoOn) && line.is_none();
-                current.stage = match current.stage {
-                    Stage::AtWork(Task::Prepare) => Stage::Ready,
-                    _ => Stage::ToCome,
-                };
-                let (ready, ended) = (current.stage == Stage::Ready, current.ended);
-                let session = current.brings.session;
-                let brief = begun.then(|| current.brings.launch.instructions.clone());
-                for words in brief.as_deref().into_iter().chain(line) {
-                    self.desk.log(session, words);
+            Came::Started(_) => unreachable!("handled above"),
+            Came::Nothing(why) => {
+                if current.stage == Stage::AtWork(Task::GoOn) {
+                    self.played(seat).clear_client(session);
+                }
+                self.comes_to_nothing(seat, why);
+            }
+            Came::Prepared => {
+                current.at_work = false;
+                current.stage = Stage::Ready;
+                if current.ended {
+                    self.work(seat, Task::AskWhy);
+                } else {
+                    self.news.push((seat, News::Here));
+                }
+            }
+            Came::Begun(line) => {
+                current.at_work = false;
+                current.stage = Stage::ToCome;
+                let ended = current.ended;
+                if let Some(line) = line {
+                    let brief = current.brings.launch.instructions.clone();
+                    self.desk.log(session, &brief);
+                    self.desk.log(session, line);
                 }
                 if ended {
                     self.work(seat, Task::AskWhy);
-                } else if ready {
-                    self.news.push((seat, News::Here));
+                }
+            }
+            Came::WentOn(went) => {
+                current.at_work = went == WentOn::AtWork;
+                current.stage = Stage::ToCome;
+                if current.ended {
+                    self.work(seat, Task::AskWhy);
                 }
             }
         }
@@ -429,15 +507,16 @@ impl LiveSeats {
                     attempt.ended = true;
                     // Whatever the thread is at has no client any more to do it with.
                     attempt.given_up.store(true, Ordering::Relaxed);
-                    if matches!(attempt.stage, Stage::Ready | Stage::ToCome) {
+                    let ask = matches!(attempt.stage, Stage::Ready | Stage::ToCome);
+                    played.clear_client(session);
+                    if ask {
                         self.work(session.0, Task::AskWhy);
                     }
                 }
                 (Became::Ended(_), None) => {
-                    if let Some(sits) = played.sits.as_mut().filter(|it| it.session == session) {
-                        sits.client = None;
-                        let session = session.1;
-                        self.news.push((sits.session.0, News::Ended { session }));
+                    if played.clear_client(session) {
+                        self.news
+                            .push((session.0, News::Ended { session: session.1 }));
                     }
                 }
             }
@@ -458,6 +537,7 @@ impl Seats for LiveSeats {
     }
 
     fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
+        self.hear();
         self.give_up(seat);
         let begin = |line| Task::Begin { line };
         let sits = self.played(seat).sits.clone();

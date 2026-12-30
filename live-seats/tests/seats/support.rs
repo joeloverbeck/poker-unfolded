@@ -292,6 +292,11 @@ impl Table {
             self.seats.answers(self.now);
         }
     }
+
+    /// Asks `LiveSeats` directly to wake `seat` on the same session.
+    pub fn seats_wake_same_session(&mut self, seat: Seat) {
+        self.seats.wake(seat, Wake::SameSession, self.now);
+    }
 }
 
 /// The live seats do the work, and this notes it.

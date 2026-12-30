@@ -22,7 +22,7 @@ mod serve;
 mod tools;
 pub mod why;
 
-pub use clients::{Clients, Official, Running, Stopped};
+pub use clients::{Clients, Official, Running, Stopped, WentOn};
 pub use desk::{Request, Told};
 pub use launch::{Launch, Rooms};
 pub use once::Step;

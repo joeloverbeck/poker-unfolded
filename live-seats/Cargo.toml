@@ -19,24 +19,30 @@ poker-words = { path = "../words" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Who holds each seat, and how a session waits.
-unfolded-agent-players = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-agent-players = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 # The evening's socket.
-unfolded-agent-transport = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-agent-transport = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 # The checks before play, the clients' homes and their launch profile.
-unfolded-client-launch = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-client-launch = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 # The windows that hold the clients, which nobody has to look at.
-unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-client-terminals = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 # The seat's one tool server, and the record of what a session asked and was told.
-unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-tool-server = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 
 [dev-dependencies]
 # Where the owner's club is on this computer: a client that passed its check is recorded there.
 poker-files = { path = "../files" }
 tempfile = "3"
 # Each official client against a model that is a fake.
-unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-client-check = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 
 # Each pinned client with Poker's own launch profile. It skips unless asked with `check`.
 [[test]]
 name = "clients"
+harness = false
+
+# Real `Official` adapter tests using local fake clients in isolated tmux windows. Skips unless
+# asked with `run`, so `scripts/check` needs no tmux.
+[[test]]
+name = "official"
 harness = false
