@@ -41,9 +41,7 @@ const LEAVE: f32 = 1530.0;
 const BUTTON: f32 = 145.0;
 
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
-    let Some(evening) = table.evening() else {
-        return;
-    };
+    let evening = &table.underway().evening;
     parent
         .spawn((
             at(0.0, 0.0, STILL.x, STILL.y),

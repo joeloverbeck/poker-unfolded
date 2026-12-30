@@ -30,9 +30,7 @@ struct Read {
 fn all_read(table: &Table) -> Vec<Read> {
     let names = table.names();
     let name_of = |seat: Seat| names.get(&seat).cloned().unwrap_or_default();
-    let Some(evening) = table.evening() else {
-        return Vec::new();
-    };
+    let evening = &table.underway().evening;
     let unread = evening.unread().map(|line| line.number);
     let since = evening.said_after_the_hand().first().map(|it| it.number);
     let read = |said: &&Said| Some(said.number) != unread;
@@ -148,9 +146,7 @@ const FIELD: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
 /// The talk between two hands, from the heading down to the field. Once the evening is over it
 /// stands lower, without a field, and only if anybody has said anything.
 pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
-    let Some(evening) = table.evening() else {
-        return;
-    };
+    let evening = &table.underway().evening;
     let over = table.has_ended();
     if over && evening.said().is_empty() {
         return;
