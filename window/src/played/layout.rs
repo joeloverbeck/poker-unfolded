@@ -7,9 +7,9 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextLayoutInfo};
-use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
+use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
-use poker_unfolded::Seat;
+use poker_unfolded::{Seat, Suit};
 
 use super::Played;
 use crate::art::{Art, GOLD, WHITE};
@@ -569,9 +569,34 @@ impl Played {
             .collect()
     }
 
-    /// How many faces of whoever sits here are on show.
-    pub fn faces(&mut self, seat: Seat) -> usize {
-        self.wears(seat).len()
+    /// How many pictures show in this place, whatever they are of. The room does not count, and
+    /// neither does the table with the cards and the chips on it: they are there whoever comes.
+    pub fn pictures_in(&mut self, place: Rect) -> usize {
+        let world = self.app.world_mut();
+        let art = world.resource::<Art>();
+        let room = [
+            &art.wall,
+            &art.hall,
+            &art.table,
+            &art.button,
+            &art.card_back,
+        ];
+        let chips = &art.chips;
+        let chips = [&chips.coral, &chips.gold, &chips.cream, &chips.blue];
+        let suits = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
+        let around = room.into_iter().chain(chips).cloned();
+        let around: Vec<_> = around.chain(suits.map(|suit| art.pip(suit))).collect();
+        let mut images = world.query::<(&ImageNode, Laid, Option<&CalculatedClip>)>();
+        let there = images.iter(world).filter(|(image, laid, clip)| {
+            let (node, at, seen) = laid;
+            let area = physical_area(node, at);
+            // If it reaches into the place at all, it does so here.
+            let nearest = area.center().clamp(place.min, place.max);
+            let shows = seen.get() && !area.is_empty() && area.contains(nearest);
+            let cut_off = clip.is_some_and(|it| !it.contains_point(nearest));
+            shows && !cut_off && !around.contains(&image.image)
+        });
+        there.count()
     }
 
     /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest

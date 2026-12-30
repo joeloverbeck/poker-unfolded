@@ -11,7 +11,7 @@ use super::in_the_hall::{a_folder, at_once, tonight};
 use super::*;
 use crate::answers::Says;
 use crate::portraits::Portraits;
-use crate::tonight::Page;
+use crate::tonight::{Page, Tonight};
 
 const AT_EASE: UVec2 = UVec2::new(200, 200);
 const SLY: UVec2 = UVec2::new(510, 138);
@@ -90,6 +90,14 @@ pub fn all_bring_pictures(underway: Underway) -> Underway {
         portraits: brought.into(),
         ..underway
     }
+}
+
+/// The same hall, to which everybody brings pictures along.
+pub fn with_faces(mut tonight: Tonight) -> Tonight {
+    for member in tonight.members.iter_mut().flatten() {
+        member.portraits = Some(pictures());
+    }
+    tonight
 }
 
 /// The worked cards, where C brings pictures along and the others do not.
@@ -171,6 +179,10 @@ fn the_picture_of_a_face_stands_with_its_line() {
     assert_eq!(hand.wears(Seat::C), [AT_EASE, AT_EASE]);
 }
 
+fn square(x: f32, y: f32, side: f32) -> Rect {
+    Rect::new(x, y, x + side, y + side)
+}
+
 /// Issue #173: "A member without pictures of their own [...] gets a plain place without a face." Their
 /// name stands where it always does, in the hall, at the table and on the sheet.
 #[test]
@@ -179,22 +191,48 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
     tonight.members[1][0].portraits = Some(pictures());
     let mut table = Played::in_the_hall(tonight);
-    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.faces(it));
-    assert_eq!(faces(&mut table), [0, 1, 0], "in the list");
-    table.presses(Press::Open(Page::Of(Seat::B, 0)));
-    assert!(table.on_show("portrait") && table.says("Sits at your left tonight."));
-    assert_eq!(faces(&mut table), [0, 1, 0], "on Bram\u{2019}s page");
+    // C is the only one who brings pictures along, and every picture counts here, not only those.
+    let pictures_in =
+        |table: &mut Played, places: [Rect; 3]| places.map(|it| table.pictures_in(it));
+    let in_the_list = [1, 2, 3].map(|row| square(168.0, 330.0 + 200.0 * row as f32, 150.0));
+    assert_eq!(pictures_in(&mut table, in_the_list), [0, 1, 0], "list");
+    for (seat, there, sits) in [
+        (Seat::B, 0, "Sits at your left tonight."),
+        (Seat::C, 1, "Sits across from you tonight."),
+        (Seat::D, 0, "Sits at your right tonight."),
+    ] {
+        table.presses(Press::Open(Page::Of(seat, 0)));
+        assert!(table.on_show("portrait") && table.says(sits), "{seat:?}");
+        let on_the_page = Rect::new(784.0, 642.0, 1114.0, 956.0);
+        let in_its_row = square(784.0, 380.0, 144.0);
+        let there_are = [on_the_page, in_its_row].map(|it| table.pictures_in(it));
+        assert_eq!(there_are, [there; 2], "page of {seat:?}");
+    }
     table.presses(Press::Open(Page::Yours));
     table.writes("your name", "Robin");
     table.presses(Press::SitDown);
     while table.table().choices().is_none() {
         table.until_due();
     }
-    assert_eq!(faces(&mut table), [0, 1, 0], "at the table");
+    let at_the_table = SELECTED_PLACES.map(|(_, place)| place);
+    assert_eq!(pictures_in(&mut table, at_the_table), [0, 1, 0], "table");
     assert_eq!(["Bram", "Calla", "Dorn"].map(|it| table.times(it)), [1; 3]);
     assert_eq!(table.unreadable(), Vec::<String>::new());
     table.plays_up_to_the_sheet(calls);
-    assert_eq!(faces(&mut table), [0, 2, 0], "in the row and the picture");
+    let on_the_sheet = [1, 2, 3].map(|row| square(78.0, 1089.0 + 152.0 * row as f32, 116.0));
+    assert_eq!(pictures_in(&mut table, on_the_sheet), [0, 1, 0], "sheet");
+    // The sheet has the whole table as a picture, too.
+    let picture = table.area_of("picture");
+    let smaller = |it: Vec2| picture.min + it * (picture.width() / crate::paint::STILL.x);
+    let in_the_picture = at_the_table.map(|it| Rect {
+        min: smaller(it.min),
+        max: smaller(it.max),
+    });
+    assert_eq!(
+        pictures_in(&mut table, in_the_picture),
+        [0, 1, 0],
+        "picture"
+    );
     assert_eq!(["Bram", "Calla", "Dorn"].map(|it| table.times(it)), [2; 3]);
     assert_eq!(table.unreadable(), Vec::<String>::new());
 }
@@ -405,11 +443,8 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
 #[test]
 fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
-    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
-    for member in tonight.members.iter_mut().flatten() {
-        member.portraits = Some(pictures());
-    }
-    let mut hall = Played::in_the_hall(tonight);
+    let (tonight, _) = tonight(place.path(), at_once, |_| None);
+    let mut hall = Played::in_the_hall(with_faces(tonight));
     let expected_page = Rect::from_corners(
         Vec2::new(784.0 - 61.0, 642.0 - 30.0),
         Vec2::new(784.0 - 61.0 + 453.0, 642.0 - 30.0 + 543.0),

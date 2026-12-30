@@ -14,7 +14,7 @@ use running_evening::{
 };
 use tempfile::TempDir;
 
-use super::faces::pictures;
+use super::faces::with_faces;
 use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
@@ -177,14 +177,6 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
 /// The hall of members who bring pictures along.
 fn hall_with_faces(place: &Path, comes: Comes) -> Played {
     Played::in_the_hall(with_faces(tonight(place, comes, |_| None).0))
-}
-
-/// The same evening with a picture for each face of everybody.
-fn with_faces(mut tonight: Tonight) -> Tonight {
-    for member in tonight.members.iter_mut().flatten() {
-        member.portraits = Some(pictures());
-    }
-    tonight
 }
 
 fn hall(place: &Path, comes: Comes) -> Played {
@@ -1341,7 +1333,7 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
         "Test evening",
     ]);
     // Nobody has a face at the table before they sit there, and nothing lies on it.
-    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.faces(it));
+    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.wears(it).len());
     assert_eq!((faces(&mut table), table.buttons()), ([0, 0, 0], 0));
     assert_eq!(table.unreadable(), NOTHING_WRONG);
     assert!(!table.on_show("your name") && !table.on_show("your introduction"));
