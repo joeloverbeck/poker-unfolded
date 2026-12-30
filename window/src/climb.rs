@@ -1,7 +1,8 @@
 //! What stands in the lane at the right end of the order of hands while a next card can still come. The
 //! climb goes from the owner's row to the one that the card which helps most would take them to. Where the
 //! same card could give a rival a hand in a still higher row, the order is torn open from there down to
-//! where the owner would be. The look of both is that of alternative T of `art/rounds/03-help`.
+//! where the owner would be. Both are drawn as on alternative T of `art/rounds/03-help`, in the colours of
+//! `art/rounds/05-overhaul`.
 
 use std::f32::consts::{FRAC_PI_8, PI};
 
@@ -10,10 +11,11 @@ use bevy::prelude::*;
 use poker_unfolded::OrderOfHands;
 use poker_words::{Plate, Side};
 
-use crate::art::{self, CORAL, GOLD, NAVY, PLATE, RIVALS, RIVALS_EDGE, WHITE};
+use crate::art::{self, GOLD, NAVY, PLUM, PLUM_EDGE, PLUM_LINE, ROW, WHITE};
 use crate::named::Control;
-use crate::outlined::{self, Paint, Rays};
-use crate::paint::{Parent, at, centred, placed, set, shape};
+use crate::outlined::{self, Paint};
+use crate::paint::{Parent, at, centred, placed, set};
+use crate::pieces::{Piece, painted};
 use crate::rows::{self, RivalsRow, row, row_of};
 
 /// The middle of the lane.
@@ -62,13 +64,13 @@ impl Climb {
     }
 
     fn dashes(&self, parent: &mut Parent) {
-        outlined::dashes(parent, row(self.to), rows::OUTLINED_ROUND, 3.0, GOLD)
+        outlined::dashes(parent, row(self.to).inflate(-6.0), rows::ROUND, 3.0, GOLD)
             .insert(Control(ROW_TO_REACH));
     }
 
     /// They grow and brighten from the owner's row up to the star.
     fn chevrons(&self, parent: &mut Parent) {
-        const APART: f32 = 42.3;
+        const APART: f32 = 40.3;
         const FIRST: [Vec2; 6] = [
             vec2(-15.0, 13.0),
             vec2(0.0, 0.0),
@@ -93,7 +95,7 @@ impl Climb {
             let point = vec2(LANE, lowest.lerp(highest, along));
             let corners = FIRST.iter().zip(LAST);
             let corners = corners.map(|(first, last)| point + first.lerp(last, along));
-            let glows = art::over(PLATE, GOLD, 0.32_f32.lerp(1.0, along));
+            let glows = art::over(ROW, GOLD, 0.32_f32.lerp(1.0, along));
             let paint = Paint {
                 alpha: glows.alpha(),
                 ..Paint::plain(GOLD)
@@ -138,8 +140,8 @@ impl Climb {
 const ABOVE_THE_ROW: f32 = 6.0;
 /// The place across the rows where it ends.
 const POINT: f32 = rows::RIGHT - 38.0;
-/// How long the tear on the board is, which goes over three rows. One of another length has its outline
-/// drawn out or pressed together, with more or fewer teeth.
+/// How long the tear is that these corners are of. One of another length has its outline drawn out or
+/// pressed together, with more or fewer teeth.
 const DRAWN: f32 = 312.0;
 
 /// The teeth of its left edge, from the first to the last: how far down each has its tip, and how far to the
@@ -165,8 +167,6 @@ const RIGHT_NOTCHES: [Vec2; 3] = [vec2(120.0, 26.0), vec2(182.0, 22.0), vec2(240
 const RIGHT_TIPS: [Vec2; 3] = [vec2(130.0, 38.0), vec2(192.0, 32.0), vec2(248.0, 22.0)];
 /// Down to here its right edge is that of the row, whose corner is round.
 const STRAIGHT: f32 = 98.0;
-/// Down to here the spike beside that corner follows it.
-const ROUND_TO: f32 = 26.0;
 
 /// The order torn open from the upper row down to just above the lower one.
 fn tear(parent: &mut Parent, upper: usize, lower: usize) {
@@ -197,42 +197,14 @@ fn tear(parent: &mut Parent, upper: usize, lower: usize) {
     let left = left.into_iter().flatten().rev();
     outline.extend(left.map(|it| place(-it.y, it.x)));
 
-    let fill = [RIVALS[0], Color::srgb_u8(0xd8, 0x47, 0x3f)];
     let paint = Paint {
-        fill,
-        gradient: Rect::from_corners(place(-22.0, 0.0), place(0.0, long)),
-        stroke: 4.0,
-        edge: RIVALS_EDGE,
-        rays: Rays::None,
-        alpha: 1.0,
+        stroke: 3.0,
+        edge: PLUM_EDGE,
+        line: (3.0, PLUM_LINE),
+        ..Paint::plain(PLUM)
     };
     let (_, mut tear) = outlined::shape(parent, Vec2::ZERO, outline, &paint);
     tear.insert(Control(TEAR));
-
-    let spikes = [
-        vec![vec2(-50.0, 0.0), vec2(-30.0, 0.0), vec2(-10.0, 176.0)],
-        vec![vec2(-16.0, 0.0), vec2(12.0, 0.0), vec2(0.0, 266.0)],
-        vec![
-            vec2(24.0, 0.0),
-            vec2(34.0, 4.0),
-            vec2(38.0, 14.0),
-            vec2(38.0, 26.0),
-            vec2(10.0, 186.0),
-        ],
-    ];
-    let ground = art::mixed(fill[0], fill[1], 0.3);
-    let faint = Paint {
-        alpha: art::over(ground, WHITE, 0.22).alpha(),
-        ..Paint::plain(WHITE)
-    };
-    for spike in spikes {
-        let corners = spike.into_iter().map(|it| {
-            // The corner of the row is as round in a tear of any length.
-            let stretched = if it.y > ROUND_TO { drawn_out } else { 1.0 };
-            place(it.x, stretched * it.y)
-        });
-        outlined::shape(parent, Vec2::ZERO, corners.collect(), &faint);
-    }
 }
 
 /// Two teeth or more from the top of a tear down, each with a corner of the first kind and one of the second.
@@ -257,10 +229,10 @@ fn tag(parent: &mut Parent, from: usize) {
     // In the first row it stands lower, clear of the heading.
     let above = if from == 0 { 14.0 } else { 22.0 };
     let top = row(from).min.y - above;
-    let tag = centred(at(1162.0, top, 236.0, 42.0));
+    let tag = centred(at(1162.0, top, 240.0, 41.0));
     parent
-        .spawn((shape(tag, 21.0, CORAL, 0.0, CORAL), Control(TAG)))
-        .with_children(|tag| placed(tag, set(24.0, 900, NAVY), "a rival, same card"));
+        .spawn((tag, painted(Piece::PlumTag), Control(TAG)))
+        .with_children(|tag| placed(tag, set(25.0, 700, WHITE), "a rival, same card"));
 }
 
 /// What the tests call each part.

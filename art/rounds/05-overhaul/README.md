@@ -127,7 +127,7 @@ A plate or a tag is drawn as high as its box, so that its ends stay round. The p
 
 The program tints the coral pieces to `#e04a3a`, which were painted `#f86e5d`, and the gold ones to `#ffdc70`, which were painted `#d9a64f`. The gold lines of your name plate and of your row become `#ffdc70` too. As painted, coral and gold are only 18 apart in a simulation of deuteranomaly, and these shades are 39 apart. The files and the boards on this page keep the painted shades.
 
-Your own row has no piece of its own. It is the row with a gold line, `#dcae4a`, 4 pixels wide and 7 from the edge. On the landing the row whose page is open has that line. A rival's panel in Help is the plum button, and yours is painted gold in the program.
+Your own row has no piece of its own. It is the row with a gold line, `#dcae4a`, 4 pixels wide and 7 from the edge. On the landing the row whose page is open has that line. A rival's panel in Help is the plum button, whose frame the program draws along the outline, arms included. A torn edge has none and cuts straight through it. Yours is painted gold in the program, from `#c8902f` at its top to `#b07a24` at its foot.
 
 ## Ordering more in this look
 

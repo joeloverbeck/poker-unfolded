@@ -1,6 +1,6 @@
-//! The painted landing, room, table, cards and clay chips of `art/rounds/05-overhaul`, and the
-//! hand patterns of `art/rounds/01-table`. The pictures, typefaces and colours are built into the
-//! program, so that it opens from any folder. The painted boards are in [`pieces`](crate::pieces).
+//! The painted landing, room, table, cards and clay chips of `art/rounds/05-overhaul`. The pictures,
+//! typefaces and colours are built into the program, so that it opens from any folder. The painted
+//! boards are in [`pieces`](crate::pieces).
 
 use std::collections::BTreeMap;
 
@@ -8,36 +8,28 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use poker_unfolded::{Category, Seat};
+use poker_unfolded::Seat;
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
-/// A plate on a navy sheet.
-pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
-/// What acts.
-pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
-/// The panel of a hand that a rival could hold, from its top left to its bottom right, and its edge.
-pub const RIVALS: [Color; 2] = [
-    Color::srgb_u8(0x6e, 0x18, 0x36),
-    Color::srgb_u8(0xb9, 0x3a, 0x3c),
-];
-pub const RIVALS_EDGE: Color = Color::srgb_u8(0xf4, 0xee, 0xff);
-pub const CORAL_WORDS: Color = Color::srgb_u8(0xff, 0x80, 0x72);
-/// The same for a hand that the owner could have.
+/// What is a rival's where no painted board goes, the dark line around it and the light one inside that.
+pub const PLUM: Color = Color::srgb_u8(0x4a, 0x2d, 0x5a);
+pub const PLUM_EDGE: Color = Color::srgb_u8(0x31, 0x21, 0x3a);
+pub const PLUM_LINE: Color = Color::srgb_u8(0xa8, 0x86, 0xba);
+/// The panel of a hand that the owner could have, from its top to its foot, and the band along its edge.
 pub const YOURS: [Color; 2] = [
-    Color::srgb_u8(0x4e, 0x2e, 0x04),
-    Color::srgb_u8(0xa0, 0x6a, 0x0e),
+    Color::srgb_u8(0xc8, 0x90, 0x2f),
+    Color::srgb_u8(0xb0, 0x7a, 0x24),
 ];
-pub const YOURS_EDGE: Color = Color::srgb_u8(0xff, 0xe3, 0xa0);
+pub const YOURS_EDGE: Color = Color::srgb_u8(0xa9, 0x72, 0x20);
 /// The edge of a card still to come.
-pub const TO_COME_EDGE: Color = Color::srgb_u8(0x2f, 0xc4, 0xae);
+pub const TO_COME_EDGE: Color = Color::srgb_u8(0xab, 0xce, 0xea);
 /// What is the owner's, or counts.
 pub const GOLD: Color = Color::srgb_u8(0xff, 0xc9, 0x4d);
 pub const WHITE: Color = Color::WHITE;
 pub const LILAC: Color = Color::srgb_u8(0xd9, 0xcd, 0xf0);
 pub const GREY_LILAC: Color = Color::srgb_u8(0x8f, 0x88, 0xad);
 pub const FOLDED: Color = Color::srgb_u8(0x5d, 0x58, 0x78);
-pub const MINT: Color = Color::srgb_u8(0xbf, 0xf3, 0xea);
 /// What the boards say in small words, on the felt and between two entries.
 pub const PALE_BLUE: Color = Color::srgb_u8(0xd0, 0xdc, 0xf7);
 /// The words on a closed button.
@@ -50,6 +42,8 @@ pub const BEHIND_A_FACE: Color = Color::srgb_u8(0x5e, 0x48, 0x62);
 /// The dark middle of a painted sheet, and a thin rule on it.
 pub const SHEET: Color = Color::srgb_u8(0x1c, 0x22, 0x38);
 pub const RULE: Color = Color::srgb_u8(0x53, 0x56, 0x69);
+/// The middle of a painted row.
+pub const ROW: Color = Color::srgb_u8(0x2e, 0x44, 0x5c);
 /// What is selected on light paper.
 pub const SELECTED_ON_PAPER: Color = Color::srgb_u8(0xc4, 0xbe, 0xba);
 /// Small words on light paper.
@@ -108,21 +102,9 @@ pub struct Art {
     pub button: Option<Handle<Image>>,
     pub piles: crate::chips::Piles,
     pub deck: Option<crate::cards::Deck>,
-    /// The patterns in the order of hands that need no suit, strongest first.
-    patterns: [Handle<Image>; 7],
-}
-
-/// What illustrates a row in the order of hands.
-pub enum Pattern {
-    Picture(Handle<Image>),
-    Diamonds,
-    RisingDiamonds,
 }
 
 macro_rules! element {
-    ($images:expr, $name:literal) => {
-        element!($images, "01-table", $name)
-    };
     ($images:expr, $round:literal, $name:literal) => {
         picture(
             $images,
@@ -162,15 +144,6 @@ impl Art {
             button: None,
             piles: default(),
             deck: None,
-            patterns: [
-                element!(images, "hand-four"),
-                element!(images, "hand-full-house"),
-                element!(images, "hand-straight"),
-                element!(images, "hand-three"),
-                element!(images, "hand-two-pair"),
-                element!(images, "hand-pair"),
-                element!(images, "hand-high"),
-            ],
         };
         app.insert_resource(art);
     }
@@ -194,22 +167,6 @@ impl Art {
     pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
         let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
         brought.map(|(_, (picture, _))| picture.clone()).collect()
-    }
-
-    pub fn pattern(&self, category: Category) -> Pattern {
-        let [four, full_house, straight, three, two_pair, pair, high] = &self.patterns;
-        let pattern = match category {
-            Category::StraightFlush => return Pattern::RisingDiamonds,
-            Category::Flush => return Pattern::Diamonds,
-            Category::FourOfAKind => four,
-            Category::FullHouse => full_house,
-            Category::Straight => straight,
-            Category::ThreeOfAKind => three,
-            Category::TwoPair => two_pair,
-            Category::OnePair => pair,
-            Category::HighCard => high,
-        };
-        Pattern::Picture(pattern.clone())
     }
 }
 

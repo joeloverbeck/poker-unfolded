@@ -64,7 +64,7 @@ impl LongText {
     /// the wheel moves it.
     pub const fn line(self) -> f32 {
         match self {
-            LongText::Help(InHelp::YourHand) => 38.0,
+            LongText::Help(InHelp::YourHand) => 35.0,
             LongText::Help(_) => 42.0,
             LongText::Settled => 34.0,
             LongText::Result => 68.0,
@@ -105,7 +105,7 @@ impl LongText {
     fn bar(self) -> [Color; 2] {
         match self {
             LongText::Line(_) => BAR_ON_PAPER,
-            LongText::Help(_) | LongText::Settled => [art::over(NAVY, WHITE, 0.12), LILAC],
+            LongText::Settled => [art::over(NAVY, WHITE, 0.12), LILAC],
             _ => BAR_ON_A_BOARD,
         }
     }

@@ -65,10 +65,7 @@ pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
 /// Everything that lies on the table, and whoever sits at it.
 pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
-    let won = Won {
-        chips: say::won(view),
-        hand: say::winning_hand(view),
-    };
+    let won = Won::of(view);
     room(parent, art, table);
     for place in &RIVALS {
         let member = view.members.get(&place.seat);
@@ -106,6 +103,13 @@ struct Won {
 }
 
 impl Won {
+    fn of(view: &View) -> Won {
+        Won {
+            chips: say::won(view),
+            hand: say::winning_hand(view),
+        }
+    }
+
     fn five_of(&self, seat: Seat) -> Option<&BestFive> {
         self.hand.as_ref()?.winners.get(&seat)
     }
@@ -593,6 +597,15 @@ fn returned(parent: &mut Parent, art: &Art, view: &View) {
     );
 }
 
+/// The owner's two cards and the five shared ones, or their places, as they lie on the table. Help draws
+/// them once more over its veil.
+pub fn strip(parent: &mut Parent, art: &Art, table: &Table) {
+    let (view, help) = (table.view(), table.help());
+    let won = Won::of(view);
+    board(parent, art, view, help, &won);
+    your_cards(parent, art, view, help, &won);
+}
+
 fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let view = table.view();
     let member = &view.members[&YOU];
@@ -604,9 +617,13 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let (who, stack) = (("You", WHITE), Some(member.stack));
     plate(parent, Piece::YourPlate, YOUR_PLATE, who, stack);
     your_chips(parent, art, member, won);
+    your_cards(parent, art, view, help, won);
+    your_hand(parent, art, table, help, won);
+}
 
+fn your_cards(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     let made = help.made_hand.as_ref().map(|made| &made.best_five);
-    let folded = member.status == Status::Folded && !won.chips.is_empty();
+    let folded = view.members[&YOU].status == Status::Folded && !won.chips.is_empty();
     let (left_edges, y) = YOUR_CARDS;
     for (index, x) in left_edges.into_iter().enumerate() {
         match view.private_cards {
@@ -629,7 +646,11 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
             None => empty_place(parent, x, y, &cards::YOURS),
         }
     }
-    // Left of them, the hand that won, once a hand has.
+}
+
+/// Left of the owner's cards their hand, or the one that won, once a hand has.
+fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
+    let made = help.made_hand.as_ref().map(|made| &made.best_five);
     let (name, line, five) = match &won.hand {
         Some(hand) => (hand.name.clone(), hand.line.clone(), Some(&hand.best_five)),
         None if table.is_arriving() => {

@@ -1,4 +1,4 @@
-//! Where the comic panels of one side of Help stand, and their outlines: the line between two of them, the
+//! Where the panels of one side of Help stand, and their outlines: the gap between two of them, the
 //! pointer of each at its row in the order of hands, the arm of one whose row is out of reach, and the edge
 //! that a piece is torn along. It is a calculation only. Nothing here knows Bevy's layout or draws.
 //!
@@ -6,47 +6,52 @@
 //! so that both sides are worked out alike, and [`Beside`] says where they are on the still. Pointers reach to
 //! the other side of that edge, below zero.
 
+use std::f32::consts::FRAC_PI_2;
+
 use bevy::math::{Rect, Vec2, vec2};
 
 use crate::rows::row;
 
 /// The top and the foot of a side, and its width.
-const TOP: f32 = 586.0;
-const FOOT: f32 = 1540.0;
-pub const WIDTH: f32 = 620.0;
+const TOP: f32 = 398.0;
+const FOOT: f32 = 1300.0;
+pub const WIDTH: f32 = 606.0;
 
-/// Every pointer has this base and this reach.
+/// Every pointer has this base and this reach, and its base lies so far under its panel.
 const BASE: f32 = 72.0;
 const REACH: f32 = 58.0;
+const UNDER: f32 = 14.0;
 /// How far a pointer may lean: its tip can lie so far above or below its base.
 const LEAN: f32 = 12.0;
+/// How far a tip stays from the lower corner of its row.
+const ROUND_THE_ROW: f32 = 14.0;
 /// From one tip to the next where two pointers end beside one row, and where three do.
 const TWO_TIPS_APART: f32 = 42.0;
 const THREE_TIPS_APART: f32 = 34.0;
 
-/// Between two panels, and how much further down their line lies at the outer edge.
-const APART: f32 = 30.0;
-const SLANT: f32 = 14.0;
+/// Between two panels.
+const APART: f32 = 22.0;
 /// An arm, and what it leaves free beside it.
 const ARM: f32 = 46.0;
 const BESIDE_AN_ARM: f32 = 14.0;
-/// How much higher the outer corner of an arm's end is.
-const ARM_SLANT: f32 = 4.0;
 /// How far an arm goes on beyond the tip of its pointer.
 const BEYOND_THE_TIP: f32 = 40.0;
 
+/// How round the corners of a panel and of an arm are.
+const ROUND: f32 = 22.0;
+
 /// The torn edge from the edge at the order of hands outwards, around the height at which it lies.
 const TORN: [Vec2; 10] = [
-    vec2(0.0, 18.0),
-    vec2(86.0, -2.0),
-    vec2(102.0, 22.0),
-    vec2(216.0, -10.0),
-    vec2(232.0, 16.0),
-    vec2(346.0, -16.0),
-    vec2(362.0, 10.0),
-    vec2(476.0, -20.0),
-    vec2(492.0, 6.0),
-    vec2(620.0, -12.0),
+    vec2(0.0, 4.0),
+    vec2(72.0, 22.0),
+    vec2(121.0, -8.0),
+    vec2(207.0, 22.0),
+    vec2(256.0, -13.0),
+    vec2(349.0, 17.0),
+    vec2(392.0, -18.0),
+    vec2(491.0, 6.0),
+    vec2(528.0, -28.0),
+    vec2(606.0, -3.0),
 ];
 
 /// On which side of the order of hands something stands.
@@ -65,6 +70,11 @@ impl Beside {
         }
     }
 
+    fn all_on_the_still(self, places: impl IntoIterator<Item = Vec2>) -> Vec<Vec2> {
+        let places = places.into_iter();
+        places.map(|it| self.on_the_still(it)).collect()
+    }
+
     pub fn area(self, of: Rect) -> Rect {
         Rect::from_corners(self.on_the_still(of.min), self.on_the_still(of.max))
     }
@@ -79,9 +89,67 @@ impl Beside {
         self.area(Rect::new(0.0, laid.free.min.y, WIDTH, laid.free.max.y))
     }
 
-    pub fn outline(self, laid: &Laid) -> Vec<Vec2> {
-        let corners = laid.outline.iter();
-        corners.map(|it| self.on_the_still(*it)).collect()
+    /// The outline of this part, and the corners in it from which the edge to the next is torn.
+    pub fn outline(self, laid: &Laid) -> (Vec<Vec2>, Vec<usize>) {
+        let bends = laid.head.iter().rev().chain(&laid.foot);
+        let bends: Vec<Bend> = bends.copied().collect();
+        let (mut corners, mut torn) = (Vec::new(), Vec::new());
+        for (place, bend) in bends.iter().enumerate() {
+            let before = bends[(place + bends.len() - 1) % bends.len()];
+            let after = bends[(place + 1) % bends.len()];
+            corners.extend(bend.corners(before.at, after.at));
+            if !bend.is_round && !after.is_round {
+                torn.push(corners.len() - 1);
+            }
+        }
+        (self.all_on_the_still(corners), torn)
+    }
+
+    /// The corners of the pointer of this part, its tip first.
+    pub fn pointer(self, laid: &Laid) -> Option<Vec<Vec2>> {
+        let [tip, base] = laid.pointer?;
+        let base = [base, base + BASE].map(|height| vec2(UNDER, height));
+        Some(self.all_on_the_still([vec2(-REACH, tip)].into_iter().chain(base)))
+    }
+}
+
+/// A place where the outline of a part turns. All but those of a torn edge are right angles, and round.
+#[derive(Clone, Copy, Debug)]
+struct Bend {
+    at: Vec2,
+    is_round: bool,
+}
+
+impl Bend {
+    const fn round(x: f32, y: f32) -> Bend {
+        Bend {
+            at: vec2(x, y),
+            is_round: true,
+        }
+    }
+
+    const fn sharp(at: Vec2) -> Bend {
+        Bend {
+            at,
+            is_round: false,
+        }
+    }
+
+    /// The corners that it is drawn with, on the way from the one before it to the one after.
+    fn corners(self, before: Vec2, after: Vec2) -> Vec<Vec2> {
+        const STEPS: u8 = 8;
+        if !self.is_round {
+            return vec![self.at];
+        }
+        let [back, on] = [before, after].map(|it| (it - self.at).normalize_or_zero());
+        let nearest = before.distance(self.at).min(after.distance(self.at));
+        let round = ROUND.min(0.5 * nearest);
+        let middle = self.at + round * (back + on);
+        let corners = (0..=STEPS).map(|step| {
+            let turned = FRAC_PI_2 * f32::from(step) / f32::from(STEPS);
+            middle - round * (turned.cos() * on + turned.sin() * back)
+        });
+        corners.collect()
     }
 }
 
@@ -106,8 +174,11 @@ pub struct Part {
 /// A part in its place.
 #[derive(Clone, Debug)]
 pub struct Laid {
-    /// Its corners in order, with its pointer and its arm.
-    pub outline: Vec<Vec2>,
+    /// Its upper and its lower edge from the order of hands outwards, with the arms that go along it.
+    head: Vec<Bend>,
+    foot: Vec<Bend>,
+    /// The height of its pointer's tip and of the upper end of its base.
+    pointer: Option<[f32; 2]>,
     /// What its contents have, without what arms take of its width.
     pub free: Rect,
     /// What the arms take: so much from the order of hands outwards, between these two heights.
@@ -115,6 +186,11 @@ pub struct Laid {
 }
 
 impl Laid {
+    /// Whether an arm of another part goes past it.
+    pub fn is_beside_an_arm(&self) -> bool {
+        self.taken.iter().any(|(depth, _)| *depth > 0.0)
+    }
+
     /// How much an arm takes of its width somewhere between these two heights.
     pub fn taken_between(&self, from: f32, to: f32) -> f32 {
         let there = self
@@ -200,7 +276,7 @@ impl Between {
     /// From the height of a seam to where the upper part ends and the lower one begins at the edge.
     fn at_the_edge(self) -> [f32; 2] {
         match self {
-            Between::Panels => [-0.5 * (APART + SLANT), -0.5 * (APART + SLANT) + APART],
+            Between::Panels => [-0.5 * APART, 0.5 * APART],
             Between::Torn => [TORN[0].y; 2],
         }
     }
@@ -228,7 +304,17 @@ impl<'a> Side<'a> {
             };
             Some(row(part.row?).center().y + apart * (above - 0.5 * (all - 1.0)))
         });
-        let tips: Vec<Option<f32>> = tips.collect();
+        let mut tips: Vec<Option<f32>> = tips.collect();
+        // Two at the first row end a little lower in it, because the side begins level with that.
+        let to_the_other = BASE + BESIDE_AN_ARM;
+        let lowest = row(0).max.y - ROUND_THE_ROW;
+        if let [Some(one), Some(other), ..] = &mut tips[..]
+            && *other <= lowest
+        {
+            let lower = (TOP + to_the_other - LEAN - *other).clamp(0.0, lowest - *other);
+            *one += lower;
+            *other += lower;
+        }
         // Where no other pointer is in the way.
         let mut bases: Vec<[f32; 2]> = tips
             .iter()
@@ -404,16 +490,13 @@ impl<'a> Side<'a> {
         let parts = self.tips.iter().enumerate().map(|(place, tip)| {
             let above = place.checked_sub(1).map(|it| &seams[it]);
             let below = seams.get(place);
-            let top = above.map_or_else(|| across(TOP), |it| it.edges()[1].clone());
+            let head = above.map_or_else(|| across(TOP), |it| it.edges()[1].clone());
             let foot = below.map_or_else(|| across(FOOT), |it| it.edges()[0].clone());
-            let (begins, ends) = (top[0].y, foot[0].y);
-            let tip = tip.map(|height| vec2(-REACH, height));
+            let (begins, ends) = (head[0].at.y, foot[0].at.y);
             let pointer = tip.map(|tip| {
-                let base = (tip.y - 0.5 * BASE).min(ends - BASE).max(begins);
-                pointer(base, tip)
+                let base = (tip - 0.5 * BASE).min(ends - BASE).max(begins);
+                [tip, base]
             });
-            let down = pointer.into_iter().flatten();
-            let outline = top.into_iter().rev().chain(down).chain(foot);
             let taken = [
                 above.map_or(0.0, |it| it.takes_below()),
                 below.map_or(0.0, |it| it.takes_above()),
@@ -427,7 +510,9 @@ impl<'a> Side<'a> {
                 vec2(WIDTH, below.map_or(FOOT, |it| it.height - half(it))),
             );
             Laid {
-                outline: outline.collect(),
+                head,
+                foot,
+                pointer,
                 free,
                 taken: vec![(taken[0], [TOP, begins]), (taken[1], [ends, FOOT])],
             }
@@ -437,30 +522,8 @@ impl<'a> Side<'a> {
 }
 
 /// A straight edge from the order of hands outwards.
-fn across(height: f32) -> Vec<Vec2> {
-    vec![vec2(0.0, height), vec2(WIDTH, height)]
-}
-
-/// The sides of a pointer from the upper end of its base over its tip to the lower one. They are curves,
-/// drawn as short straight lines.
-fn pointer(base: f32, tip: Vec2) -> Vec<Vec2> {
-    const STEPS: u8 = 8;
-    /// The point that a curve bends towards: how far out it lies, and what part of the way from the height of
-    /// the tip to that of the upper and of the lower end.
-    const BEND: f32 = 30.0;
-    const TO_THE_UPPER: f32 = 0.265;
-    const TO_THE_LOWER: f32 = 0.412;
-    let (from, to) = (vec2(0.0, base), vec2(0.0, base + BASE));
-    let upper = vec2(-BEND, tip.y - TO_THE_UPPER * (tip.y - from.y));
-    let lower = vec2(-BEND, tip.y + TO_THE_LOWER * (to.y - tip.y));
-    let curve = |from: Vec2, by: Vec2, to: Vec2| {
-        (0..=STEPS).map(move |step| {
-            let along = f32::from(step) / f32::from(STEPS);
-            from.lerp(by, along).lerp(by.lerp(to, along), along)
-        })
-    };
-    let up = curve(from, upper, tip);
-    up.chain(curve(tip, lower, to).skip(1)).collect()
+fn across(height: f32) -> Vec<Bend> {
+    vec![Bend::round(0.0, height), Bend::round(WIDTH, height)]
 }
 
 impl Seam {
@@ -474,7 +537,7 @@ impl Seam {
     }
 
     /// The foot of the upper part and the head of the lower one, from the order of hands outwards.
-    fn edges(&self) -> [Vec<Vec2>; 2] {
+    fn edges(&self) -> [Vec<Bend>; 2] {
         match self.between {
             Between::Torn => {
                 let torn = self.torn();
@@ -489,8 +552,8 @@ impl Seam {
                 ];
                 let half = self.between.half()[1];
                 [
-                    self.slanted(ends, -half, beside[0]),
-                    self.slanted(begins, half, beside[1]),
+                    self.beside_the_gap(ends, -half, beside[0]),
+                    self.beside_the_gap(begins, half, beside[1]),
                 ]
             }
         }
@@ -502,26 +565,25 @@ impl Seam {
 
     /// One edge of the gap between two panels, which lies so far from the height of the seam where there is
     /// no arm, and so far from where an arm ends.
-    fn slanted(&self, from_the_height: f32, from_the_arm: f32, beside: f32) -> Vec<Vec2> {
-        let line = |out: f32| self.height + from_the_height + SLANT * out / WIDTH;
-        let outer = vec2(WIDTH, line(WIDTH));
+    fn beside_the_gap(&self, from_the_height: f32, from_the_arm: f32, beside: f32) -> Vec<Bend> {
+        let line = self.height + from_the_height;
         let Some((crosses, _)) = self.crosses else {
-            return vec![vec2(0.0, line(0.0)), outer];
+            return across(line);
         };
         let depth = self.depth + beside;
         let end = crosses + from_the_arm;
         vec![
-            vec2(0.0, end),
-            vec2(depth, end - ARM_SLANT * depth / ARM),
-            vec2(depth, line(depth)),
-            outer,
+            Bend::round(0.0, end),
+            Bend::round(depth, end),
+            Bend::round(depth, line),
+            Bend::round(WIDTH, line),
         ]
     }
 
-    fn torn(&self) -> Vec<Vec2> {
+    fn torn(&self) -> Vec<Bend> {
         let torn = TORN.map(|it| vec2(it.x, self.height + it.y));
         let Some((crosses, _)) = self.crosses else {
-            return torn.to_vec();
+            return torn.map(Bend::sharp).to_vec();
         };
         // The first of its teeth that the arm leaves whole.
         let rest = torn.iter().position(|it| it.x > self.depth + 1.0);
@@ -529,13 +591,12 @@ impl Seam {
         let [before, after] = [torn[rest - 1], torn[rest]];
         let along = (self.depth - before.x) / (after.x - before.x);
         let arm = [
-            vec2(0.0, crosses),
-            vec2(self.depth, crosses - ARM_SLANT * self.depth / ARM),
-            vec2(self.depth, before.lerp(after, along).y),
+            Bend::round(0.0, crosses),
+            Bend::round(self.depth, crosses),
+            Bend::sharp(vec2(self.depth, before.lerp(after, along).y)),
         ];
-        arm.into_iter()
-            .chain(torn[rest..].iter().copied())
-            .collect()
+        let rest = torn[rest..].iter().map(|it| Bend::sharp(*it));
+        arm.into_iter().chain(rest).collect()
     }
 
     /// What an arm takes of the width of the part above, which it goes up beside, and of the one below.

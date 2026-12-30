@@ -3,6 +3,7 @@
 //! Issues #187 and #188 say what is painted there, what each colour means and which words are in
 //! Sansita.
 
+use poker_words::{self as say, Plate, Side};
 use running_evening::{
     Asks, Expression, Introduction, LONGEST_INTRODUCTION, LONGEST_LINE, LONGEST_NAME, Line, To,
     TurnedAway, Wake,
@@ -55,7 +56,12 @@ impl Played {
                     assert!(GOES_ON.contains(&name), "{when}: {board:?}");
                 }
                 Piece::GoldTag => {
-                    let says = ["Your decision", "Leaving after this hand"];
+                    let says = [
+                        "Your decision",
+                        "Leaving after this hand",
+                        "your hand now",
+                        "you",
+                    ];
                     let is_theirs = board.words.iter().all(|it| says.contains(&&**it));
                     assert!(
                         (is_theirs && !board.words.is_empty()) || THE_OWNERS.contains(&name),
@@ -115,6 +121,73 @@ fn every_box_at_the_table_is_a_painted_board() {
     hand.is_painted_and_read("while a line waits");
     hand.presses(Press::OpenSoFar);
     hand.is_painted_and_read("beside a line that waits");
+}
+
+/// Issue #189: Help "gets the new look", and a rival's panels and the owner's have "each \[...\] its word". The
+/// names of hands are in the club's lettering there too.
+#[test]
+fn every_box_in_help_is_a_painted_board() {
+    let mut hand = known(slowly);
+    let mut moments = 0;
+    loop {
+        let moment = hand.table().view().moment;
+        hand.presses(Press::OpenHelp);
+        hand.is_painted_and_read(&format!("Help at {moment:?}"));
+        for whose in ["a rival", "you"] {
+            let on = match whose {
+                "you" => Piece::GoldTag,
+                _ => Piece::BlueTag,
+            };
+            let panels = hand.paints_of(match whose {
+                "you" => "a hand of yours",
+                _ => "a rival's hand",
+            });
+            let pieces = hand.pieces().into_iter();
+            let says_it: Vec<Piece> = pieces
+                .filter(|it| it.words == [whose])
+                .map(|it| it.piece)
+                .collect();
+            assert_eq!(says_it, vec![on; panels.len()], "{moment:?}");
+        }
+        let help = hand.table().help().clone();
+        let named = say::sides(&help).into_iter().flat_map(|side| match side {
+            Side::CouldBeat { plates, .. } | Side::NextCard(plates) => plates,
+            _ => Vec::new(),
+        });
+        // Some hands are named just like their row in the order of hands, which is read in Nunito.
+        let rows = help.order_of_hands.strongest_first;
+        let rows = rows.map(|it| say::category(it).0);
+        for plate in named {
+            if let Plate::Rival(example) | Plate::Yours(example) = plate {
+                let expected = match rows.contains(&&*example.name) {
+                    true => "Nunito",
+                    false => "Sansita",
+                };
+                assert_eq!(hand.typeface_of(&example.name), expected, "{moment:?}");
+                assert_eq!(hand.typeface_of(&example.reason[0]), "Nunito");
+            }
+        }
+        if help.private_cards.is_some() {
+            // A long one takes two lines.
+            let name = say::hand_name(&help);
+            let on_two = name.replacen(", ", ",\n", 1);
+            let name = hand.place_of(&name).map_or(on_two, |_| name);
+            assert_eq!(hand.typeface_of(&name), "Sansita");
+        }
+        hand.presses(Press::CloseHelp);
+        moments += 1;
+        if hand.table().hand_is_over() {
+            break;
+        }
+        hand.goes_on(calls);
+    }
+    assert!(moments > 10, "{moments}");
+
+    let mut hand = known(slowly);
+    hand.watch();
+    hand.act(Action::Fold);
+    hand.presses(Press::OpenHelp);
+    hand.is_painted_and_read("Help after a fold");
 }
 
 // ---- The landing ----

@@ -276,7 +276,7 @@ fn a_but_that_is_true_of_one_card_names_that_card() {
 ///
 /// 8♣ Q♣ on 10♣ 5♣ K♦ 8♦ is a pair of eights and has a queen-high flush with any club. After the A♣ only the
 /// king beats it, and a king is ahead of the eights already. The K♣ and the A♣ still beat a queen after any
-/// club. What that does to the gold plate stands on the coral one, so it has no "but".
+/// club. What that does to the gold plate stands on the plum one, so it has no "but".
 #[test]
 fn a_suit_is_named_whole_where_it_only_helps_those_who_are_ahead_already() {
     let (hurts, _) = hurts_and_helps(shown("3♥ 2♥", "A♠ K♣ T♣ 7♦ 8♦", Flop));

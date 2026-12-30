@@ -10,13 +10,12 @@ use poker_words::Example;
 const LEFT: f32 = 1176.0;
 pub const RIGHT: f32 = 1896.0;
 /// Where the first begins, how high each is, and how far it is from one to the next.
-const FIRST: f32 = 590.0;
-const HIGH: f32 = 98.0;
-pub const NEXT: f32 = 106.0;
+const FIRST: f32 = 400.0;
+const HIGH: f32 = 89.0;
+pub const NEXT: f32 = 101.0;
 
-/// How round the corners of a row are, and those of one with an outline.
+/// How round the corners of a row are.
 pub const ROUND: f32 = 14.0;
-pub const OUTLINED_ROUND: f32 = 20.0;
 
 /// The place of a row, counted from the strongest hand.
 pub fn row(place: usize) -> Rect {

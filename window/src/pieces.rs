@@ -145,6 +145,12 @@ impl Piece {
         }
     }
 
+    /// How far its corners reach in, in its own pixels, and how large it is drawn.
+    pub fn corners(self) -> (Vec2, f32) {
+        let painting = self.painting();
+        (painting.corners, painting.scale.unwrap_or(1.0))
+    }
+
     /// The colour of the words on it.
     pub fn ink(self) -> Color {
         match self {
@@ -283,12 +289,26 @@ pub fn sign<'a>(parent: &'a mut Parent, node: Node) -> EntityCommands<'a> {
 struct Pieces {
     whole: HashMap<Piece, Whole>,
     cut: HashMap<(Piece, UVec2), Handle<Image>>,
+    /// Those that go around an outline, which are not cut.
+    uncut: HashMap<Piece, Handle<Image>>,
 }
 
 struct Whole {
     image: Image,
     /// The part between its corners.
     middle: Vec2,
+}
+
+/// The picture of a piece as it is painted, for a shape that has it along its outline.
+pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
+    world.resource_scope(|world, mut pieces: Mut<Pieces>| {
+        let mut read = || {
+            let mut image = unpack(piece).image;
+            art::add_smaller_copies(&mut image);
+            world.resource_mut::<Assets<Image>>().add(image)
+        };
+        pieces.uncut.entry(piece).or_insert_with(&mut read).clone()
+    })
 }
 
 pub fn add(app: &mut App) {
@@ -311,7 +331,7 @@ fn fit(
     mut images: ResMut<Assets<Image>>,
     mut boxes: Query<(&Painted, &ComputedNode, &mut ImageNode), Changed<ComputedNode>>,
 ) {
-    let Pieces { whole, cut } = &mut *pieces;
+    let Pieces { whole, cut, .. } = &mut *pieces;
     for (painted, node, mut shown) in &mut boxes {
         if node.is_empty() {
             continue;

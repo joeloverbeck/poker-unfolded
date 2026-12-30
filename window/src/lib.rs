@@ -15,7 +15,7 @@
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
-//! shows, and the row of faces that can. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
+//! shows, and the row of faces that can. On Help's sheet [`plates`] has the panels, whose places and outlines [`panels`] works
 //! out. [`rows`] has the places in the order of hands, and [`climb`] what rises there to the owner's next
 //! hand and what tears it open for a rival's. [`outlined`] draws such outlines, and [`pieces`] a painted
 //! board of any size.

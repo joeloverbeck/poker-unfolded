@@ -8,9 +8,10 @@ use bevy::text::{FontWeight, LineHeight};
 use poker_unfolded::{Card, Category, Rank, Suit, Unseen};
 use poker_words as say;
 
-use crate::art::{self, Art, CORAL, NAVY, Pattern, TO_COME_EDGE, WHITE};
+use crate::art::{self, Art, GOLD, NAVY, PAPER, TO_COME_EDGE, WHITE};
 use crate::named::Control;
-use crate::paint::{Parent, at, centred, glow, picture, placed, set, shadow, shape};
+use crate::outlined;
+use crate::paint::{Parent, at, centred, covering, glow, picture, placed, set, shadow, shape};
 use crate::play::Table;
 
 macro_rules! painting {
@@ -343,22 +344,63 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
         });
 }
 
-/// In the order of hands, the two patterns for a flush show the same painted
-/// diamond as the deck. A straight flush climbs from left to right.
-pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, y: f32) {
-    let step = match art.pattern(category) {
-        Pattern::Picture(image) => return picture(parent, at(x, y, 196.0, 53.0), image),
-        Pattern::Diamonds => 0.0,
-        Pattern::RisingDiamonds => 4.0,
+/// A card in the pattern of a kind of hand.
+#[derive(Clone, Copy, PartialEq)]
+enum InAPattern {
+    /// Of the rank that names the hand, and of a second one.
+    First,
+    Second,
+    /// Of any rank or suit. The hand has it, but it does not name it.
+    Any,
+    /// Of five ranks in a row, or of one suit.
+    Rank,
+    Suited,
+}
+
+/// Five small cards that show what makes a kind of hand, in the middle of a row that begins here. Those of
+/// five ranks in a row climb from left to right.
+pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, middle: f32) {
+    use InAPattern::{Any, First, Rank, Second, Suited};
+    const TILE: Vec2 = Vec2::new(30.0, 32.0);
+    let cards = match category {
+        Category::StraightFlush | Category::Flush => [Suited; 5],
+        Category::FourOfAKind => [First, First, First, First, Any],
+        Category::FullHouse => [First, First, First, Second, Second],
+        Category::Straight => [Rank; 5],
+        Category::ThreeOfAKind => [First, First, First, Any, Any],
+        Category::TwoPair => [First, First, Second, Second, Any],
+        Category::OnePair => [First, First, Any, Any, Any],
+        Category::HighCard => [First, Any, Any, Any, Any],
     };
-    for i in 0..5 {
-        let top = y + 8.0 + step * (2 - i) as f32;
-        let tile = centred(at(x + 2.0 + 38.0 * i as f32, top, 34.0, 37.0));
-        parent
-            .spawn(paper(art, tile, 3.0, edge(2.0, NAVY)))
-            .with_children(|tile| pip(tile, art, 25.0, Suit::Diamonds));
+    let climbs = match category {
+        Category::StraightFlush | Category::Straight => 4.0,
+        _ => 0.0,
+    };
+    for (place, card) in cards.into_iter().enumerate() {
+        let place = place as f32;
+        let top = middle - 0.5 * TILE.y + climbs * (2.0 - place);
+        let tile = centred(at(x + 36.0 * place, top, TILE.x, TILE.y));
+        let (fill, line) = match card {
+            First => (GOLD, NAVY),
+            Second => (SECOND_RANK, NAVY),
+            Any => (Color::NONE, art::over(art::ROW, WHITE, 0.6)),
+            Rank | Suited => (PAPER, NAVY),
+        };
+        let mut tile = parent.spawn(shape(
+            tile,
+            4.0,
+            fill,
+            if card == Any { 3.0 } else { 2.0 },
+            line,
+        ));
+        if card == Suited {
+            tile.with_children(|tile| pip(tile, art, 24.0, Suit::Diamonds));
+        }
     }
 }
+
+/// The cards of a second rank in the pattern of a hand that has two.
+const SECOND_RANK: Color = Color::srgb_u8(0x8a, 0x5f, 0xcf);
 
 pub const CARD: &str = "card on a plate";
 pub const NEXT_CARD: &str = "card to come on a plate";
@@ -366,8 +408,15 @@ pub const TILE: &str = "tile on a plate";
 pub const LARGE_TILE: &str = "large tile on a plate";
 pub const PAIR_TILE: &str = "tile of a pair on a plate";
 pub const STRUCK: &str = "a suit that does not count";
+pub const TO_COME_AROUND: &str = "edge of a card to come";
 
 // ---- Cards that nobody has seen ----
+
+/// How large a whole card is on a panel, how far the edge of one to come goes out around it, and how wide
+/// that is.
+const WHOLE: Vec2 = Vec2::new(98.0, 140.0);
+const AROUND: f32 = 9.0;
+const TO_COME_STROKE: f32 = 6.0;
 
 /// How a card that nobody has seen is drawn.
 #[derive(Clone, Copy)]
@@ -385,9 +434,11 @@ pub enum Form {
 }
 
 impl Form {
+    /// The room that it takes. That of a card to come has its dashed edge around it.
     pub const fn size(self) -> Vec2 {
         match self {
-            Form::Card | Form::ToCome => Vec2::new(98.0, 140.0),
+            Form::Card => WHOLE,
+            Form::ToCome => Vec2::new(WHOLE.x + 2.0 * AROUND, WHOLE.y + 2.0 * AROUND),
             Form::Tile => Vec2::splat(65.0),
             Form::LargeTile => Vec2::splat(78.0),
             Form::PairTile => Vec2::splat(70.0),
@@ -414,47 +465,37 @@ pub struct PlacedCard {
     pub at: Vec2,
     /// How much of its right and of its foot lies under another.
     pub covered: Vec2,
-    /// Whether it has room around it to lean.
-    pub is_free: bool,
 }
 
 impl PlacedCard {
-    pub fn leaning(self) -> PlacedCard {
-        PlacedCard {
-            is_free: true,
-            ..self
-        }
-    }
-
     /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
     /// what no other card covers.
-    pub fn draw(&self, picture: &mut Parent, art: &Art, place: Node, scale: f32, leans: f32) {
-        let wide = scale * self.form.size().x;
+    pub fn draw(&self, picture: &mut Parent, art: &Art, mut place: Rect, scale: f32) {
+        if matches!(self.form, Form::ToCome) {
+            let stroke = scale * TO_COME_STROKE;
+            let mut edge =
+                outlined::dashes(picture, place, 0.17 * place.width(), stroke, TO_COME_EDGE);
+            edge.insert(Control(TO_COME_AROUND));
+            place = place.inflate(-scale * AROUND);
+        }
+        let wide = place.width();
         let covered = scale * self.covered;
-        // The second card covers the first card's right border too.
-        let border = 0.055 * wide;
-        let right = (covered.x - border).max(0.0);
         let place = Node {
             flex_direction: FlexDirection::Column,
-            padding: UiRect::right(px(right)).with_bottom(px(covered.y)),
+            padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
             // Sansita's Q and J descend below the other ranks.
             row_gap: px(0.08 * wide),
-            ..centred(place)
+            ..centred(covering(place))
         };
         let is_card = matches!(self.form, Form::Card | Form::ToCome);
-        let line = match self.form {
-            Form::ToCome => TO_COME_EDGE,
-            _ => CORAL,
+        let mut face = match is_card {
+            true => picture.spawn(paper(art, place, 0.09 * wide, PLAIN)),
+            false => picture.spawn(shape(place, 0.14 * wide, PAPER, 0.045 * wide, art::FRAME)),
         };
-        let face = paper(art, place, 0.11 * wide, edge(border, line));
+        let under_it = shadow(4.0, 7.0, Color::BLACK.with_alpha(0.45));
         // Even a ten and its suit must fit in the uncovered part of a pair.
         let marks = (wide - covered.y).min(wide - 0.5 * covered.x);
-        picture
-            .spawn((
-                face,
-                UiTransform::from_rotation(Rot2::degrees(leans)),
-                Control(self.form.name()),
-            ))
+        face.insert((BoxShadow(vec![under_it]), Control(self.form.name())))
             .with_children(|face| match (self.shows, is_card) {
                 (Unseen::Rank(rank), true) => {
                     face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));
