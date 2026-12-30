@@ -3,7 +3,7 @@
 use poker_unfolded::Seat;
 use running_evening::{Expression, LONGEST_LINE, Said, Unsayable};
 
-use super::all_of;
+use super::{all_of, plain};
 
 /// The face that goes with a line and whom it was said to, such as "sly, to Calla", for whoever sits
 /// at `reader`. It is empty for what the owner said to nobody in particular.
@@ -25,6 +25,21 @@ pub fn manner(said: &Said, reader: Seat, name_of: impl Fn(Seat) -> String) -> St
     let face = said.expression.map(|it| face(it).to_owned());
     let parts: Vec<String> = face.into_iter().chain(to).collect();
     parts.join(", ")
+}
+
+/// An action (or other public event) and the words that came with it, as one sentence. `manner` is
+/// how the line was said (as from [`manner`]), empty when neither a face nor a listener is named.
+pub fn with_words(done: &str, said: &Said, reader: Seat, manner: &str) -> String {
+    let done = plain(done);
+    let done = done.trim_end_matches('.');
+    let verb = if said.by == reader { "say" } else { "says" };
+    let manner = match (said.expression.is_some(), manner.is_empty()) {
+        (_, true) => String::new(),
+        (true, false) => format!(", {manner}"),
+        (false, false) => format!(" {manner}"),
+    };
+    let words = said.words.replace('\n', " ");
+    format!("{done}, and {verb}{manner}: \u{201c}{words}\u{201d}")
 }
 
 /// An expression as the table names it.

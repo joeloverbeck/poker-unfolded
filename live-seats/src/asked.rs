@@ -201,45 +201,32 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
 
     let mut events = untold.since.iter().enumerate().peekable();
     let mut lines = untold.said.iter().peekable();
-    loop {
-        match (events.peek(), lines.peek()) {
-            (None, None) => break,
-            (Some(&(_, event)), Some(&said)) if said.at < event.at => {
-                let said = lines.next().expect("peeked");
-                head(said.at, &mut text);
-                let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
-            }
-            (Some(_), _) => {
-                let (index, happened) = events.next().expect("peeked");
-                let with_it = lines.next_if(|said| {
-                    said.at == happened.at
-                        && said.with_action
-                        && actor(&happened.event) == Some(said.by)
-                });
-                head(happened.at, &mut text);
-                let done = event_words(untold, index, happened, view, names);
-                let entry = match with_it {
-                    Some(said) => with_words(&done, said, view.seat, names),
-                    None => done,
-                };
-                let _ = writeln!(text, "- {entry}");
-            }
-            (None, Some(_)) => {
-                let said = lines.next().expect("peeked");
-                head(said.at, &mut text);
-                let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
-            }
+    while events.peek().is_some() || lines.peek().is_some() {
+        let line_comes_first = match (events.peek(), lines.peek()) {
+            (None, Some(_)) => true,
+            (Some(&(_, event)), Some(&said)) => said.at < event.at,
+            _ => false,
+        };
+        if line_comes_first {
+            let said = lines.next().expect("peeked");
+            head(said.at, &mut text);
+            let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
+        } else {
+            let (index, happened) = events.next().expect("peeked");
+            let with_it = lines.next_if(|said| said.at == happened.at && said.with_action);
+            head(happened.at, &mut text);
+            let done = event_words(untold, index, happened, view, names);
+            let entry = match with_it {
+                Some(said) => {
+                    let manner = say::manner(said, view.seat, |seat| named(names, seat));
+                    say::with_words(&done, said, view.seat, &manner)
+                }
+                None => done,
+            };
+            let _ = writeln!(text, "- {entry}");
         }
     }
     text
-}
-
-/// Whoever did an event that words can come with.
-fn actor(event: &Event) -> Option<Seat> {
-    match event {
-        Event::Acted { seat, .. } | Event::Rebought { seat, .. } => Some(*seat),
-        _ => None,
-    }
 }
 
 /// One event as the table saw it then.
@@ -282,20 +269,6 @@ fn spoken_alone(said: &Said, reader: Seat, names: &BTreeMap<Seat, String>) -> St
     };
     let words = said.words.replace('\n', " ");
     format!("{who}{manner}: \u{201c}{words}\u{201d}")
-}
-
-/// An event and the words that came with it, as one entry.
-fn with_words(done: &str, said: &Said, reader: Seat, names: &BTreeMap<Seat, String>) -> String {
-    let done = done.trim_end_matches('.');
-    let verb = if said.by == reader { "say" } else { "says" };
-    let manner = say::manner(said, reader, |seat| named(names, seat));
-    let manner = match (said.expression.is_some(), manner.is_empty()) {
-        (_, true) => String::new(),
-        (true, false) => format!(", {manner}"),
-        (false, false) => format!(" {manner}"),
-    };
-    let words = said.words.replace('\n', " ");
-    format!("{done}, and {verb}{manner}: \u{201c}{words}\u{201d}")
 }
 
 /// As much of an earlier hand as its events need to be put into words: who sat there and who had

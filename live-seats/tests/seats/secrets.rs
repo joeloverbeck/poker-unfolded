@@ -2,30 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use poker_unfolded::{Card, Seat, Seed, StagedDeal};
+use poker_unfolded::{Seat, Seed, StagedDeal};
 use running_evening::WaitsFor;
 use serde_json::{Value, json};
 
 use crate::stand_ins::{Plays, calls, folds, number};
-use crate::support::{MEMBERS, dealt, table};
-
-fn cards<const N: usize>(written: [&str; N]) -> [Card; N] {
-    written.map(|card| card.parse().expect("a card"))
-}
-
-/// The complete diagnostic deal of `docs/rules/worked-answers.md`.
-fn diagnostic_deal() -> StagedDeal {
-    StagedDeal {
-        private_cards: [
-            (Seat::A, cards(["A♣", "9♦"])),
-            (Seat::B, cards(["6♥", "5♥"])),
-            (Seat::C, cards(["A♦", "8♣"])),
-            (Seat::D, cards(["7♣", "2♠"])),
-        ]
-        .into(),
-        board: cards(["A♥", "J♠", "6♣", "K♦", "6♠"]),
-    }
-}
+use crate::support::{MEMBERS, cards, dealt, diagnostic_deal, table};
 
 /// Everything that each member's sessions were sent in the first hand, up to its showdown if it has
 /// one, and in the second up to the first decision there. Each member's client crashes over their
@@ -72,12 +54,12 @@ fn sent(deal: StagedDeal, plays: Plays) -> BTreeMap<Seat, Vec<String>> {
 fn concealed_cards_change_nothing_that_the_others_are_sent() {
     // These lie nowhere in the deal, and the board and everybody else's cards stay the same.
     let other = cards(["Q♥", "4♥"]);
-    let both: [(&str, Plays); 3] = [
+    let ways: [(&str, Plays); 3] = [
         ("by folds", folds),
         ("to a showdown", calls),
         ("talking with actions and alone", calls_and_talks),
     ];
-    for (how, plays) in both {
+    for (how, plays) in ways {
         // Each evening is on by itself, so they can all be on at once.
         let evenings = [
             None,

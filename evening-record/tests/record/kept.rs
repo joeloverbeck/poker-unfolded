@@ -152,18 +152,16 @@ fn words_with_a_rebuy_or_owner_action_stand_with_it_in_both_files() {
         it.with_every_card()
     );
 
-    // An owner action with words (no face): both to a member and to everybody.
-    let mut view = it.evening.view().clone();
-    view.history.push(poker_unfolded::Event::Acted {
-        seat: YOU,
-        action: Action::Raise { to: 60 },
-        cost: poker_unfolded::Cost {
-            already_in: 2,
-            to_add: 58,
-            total: 60,
-            left: 140,
-        },
-    });
+    // An owner action with words (no face) on a real pre-flop raise view: both to a member and to
+    // everybody.
+    let mut raised = Playing::new(dealt(diagnostic_deal()), Scripted::new(2.0, calls));
+    raised.until_you();
+    let decision = raised.evening.view().decision.unwrap().moment;
+    raised
+        .evening
+        .submit(decision, Action::Raise { to: 60 })
+        .expect("legal raise to 60");
+    let view = raised.evening.view().clone();
     let at = view.moment;
     let notes = [
         (To::Member(Seat::C), "Be bold this time."),
@@ -187,18 +185,19 @@ fn words_with_a_rebuy_or_owner_action_stand_with_it_in_both_files() {
         })
     })
     .collect();
-    it.record
-        .keep(notes, half_past_nine().saturating_add(it.now))
+    raised
+        .record
+        .keep(notes, half_past_nine().saturating_add(raised.now))
         .expect("record writes");
     for expected in [
-        "You raise to 60, adding 58, and say to Calla: \u{201c}Be bold this time.\u{201d}",
-        "You raise to 60, adding 58, and say to everybody: \u{201c}Quiet tonight.\u{201d}",
+        "You raise to 60, adding 59, and say to Calla: \u{201c}Be bold this time.\u{201d}",
+        "You raise to 60, adding 59, and say to everybody: \u{201c}Quiet tonight.\u{201d}",
     ] {
-        assert!(it.to_read().contains(expected), "{}", it.to_read());
+        assert!(raised.to_read().contains(expected), "{}", raised.to_read());
         assert!(
-            it.with_every_card().contains(expected),
+            raised.with_every_card().contains(expected),
             "{}",
-            it.with_every_card()
+            raised.with_every_card()
         );
     }
 }

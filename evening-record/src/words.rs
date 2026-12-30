@@ -367,21 +367,9 @@ impl Words {
 
     /// One event and the words that came with it, on one line.
     fn with_words(&self, now: DateTime, what: &str, said: &Said, took: Option<Duration>) -> String {
-        let what = say::plain(what);
-        let what = what.trim_end_matches('.');
-        let verb = if said.by == YOU { "say" } else { "says" };
         let manner = self.manner(said);
-        let manner = match (said.expression.is_some(), manner.is_empty()) {
-            (_, true) => String::new(),
-            (true, false) => format!(", {manner}"),
-            (false, false) => format!(" {manner}"),
-        };
-        let words = said.words.replace('\n', " ");
-        format!(
-            "{}  {what}, and {verb}{manner}: \u{201c}{words}\u{201d}{}\n",
-            time(now),
-            after(took)
-        )
+        let entry = say::with_words(what, said, YOU, &manner);
+        format!("{}  {entry}{}\n", time(now), after(took))
     }
 
     fn goes_home(&self, seat: Seat, stack: Chips) -> String {
