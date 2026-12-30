@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, Seed};
 use running_evening::{
-    Afterwards, Answer, Asks, Expression, Line, NotPlaced, Noted, Question, Refused, Reply,
+    Afterwards, Answer, Asks, Draft, Expression, Line, NotPlaced, Noted, Question, Refused, Reply,
     RunningEvening, Seen, State, To, Unsayable, WaitsFor,
 };
 
@@ -366,6 +366,10 @@ fn d_speaks_and_you_decide() -> (RunningEvening, Scripted, Duration) {
     (evening, seats, now)
 }
 
+fn draft(words: &str, began_at: Option<u32>) -> Draft<'_> {
+    Draft { words, began_at }
+}
+
 /// #191: Dorn's line waits. A raise answers it and he can speak before Bram decides.
 #[test]
 fn a_raise_and_its_words_answer_the_line_together() {
@@ -374,12 +378,12 @@ fn a_raise_and_its_words_answer_the_line_together() {
     let raise = Action::Raise { to: 60 };
     evening.take_notes();
     evening
-        .submit_with_words(decision, raise, "Here goes, Dorn.", Some(1))
+        .submit_with_words(decision, raise, draft("Here goes, Dorn.", Some(1)))
         .unwrap();
     assert!(evening.unread().is_none());
     assert!(
         evening
-            .submit_with_words(decision, raise, "Again.", Some(1))
+            .submit_with_words(decision, raise, draft("Again.", Some(1)))
             .is_err()
     );
     assert_eq!(evening.said().len(), 2);
@@ -417,7 +421,7 @@ fn a_refusal_keeps_both_the_action_and_the_words_off_the_table() {
     evening.take_notes();
     let small = Action::Raise { to: 3 };
     let attempt = |evening: &mut RunningEvening, action, words: &str, read| {
-        let result = evening.submit_with_words(before.moment, action, words, read);
+        let result = evening.submit_with_words(before.moment, action, draft(words, read));
         assert_eq!(evening.view(), &before);
         assert_eq!(evening.unread().unwrap().number, 1);
         assert_eq!(evening.said().len(), 1);
@@ -440,7 +444,7 @@ fn a_refusal_keeps_both_the_action_and_the_words_off_the_table() {
     ));
     read_on(&mut evening);
     evening
-        .submit_with_words(before.moment, Action::Call, "   ", None)
+        .submit_with_words(before.moment, Action::Call, draft("   ", None))
         .unwrap();
     assert_eq!(evening.said().len(), 1);
     assert_eq!(evening.looks_for_words(), None);
@@ -461,7 +465,7 @@ fn a_listener_who_decides_next_can_answer_with_the_decision() {
             assert!(evening.dozing(Seat::D).is_some());
         }
         evening
-            .submit_with_words(evening.view().moment, Action::Call, words, None)
+            .submit_with_words(evening.view().moment, Action::Call, draft(words, None))
             .unwrap();
         evening.pass(now, &mut seats);
         let asked = seats.last();
@@ -476,7 +480,11 @@ fn a_listener_who_decides_next_can_answer_with_the_decision() {
     // Without a name, a reply goes to the speaker even when A folds with it.
     let (mut evening, mut seats, now) = d_speaks_and_you_decide();
     evening
-        .submit_with_words(evening.view().moment, Action::Fold, "Enough.", Some(1))
+        .submit_with_words(
+            evening.view().moment,
+            Action::Fold,
+            draft("Enough.", Some(1)),
+        )
         .unwrap();
     evening.pass(now, &mut seats);
     assert_eq!(
@@ -496,7 +504,7 @@ fn an_answer_to_the_owners_check_comes_before_the_flop() {
     until(&mut evening, &mut seats, &mut now, your_decision);
     seats.wait = None;
     evening
-        .submit_with_words(evening.view().moment, Action::Check, "Dorn?", None)
+        .submit_with_words(evening.view().moment, Action::Check, draft("Dorn?", None))
         .unwrap();
     evening.pass(now, &mut seats);
     assert_eq!(
@@ -508,6 +516,27 @@ fn an_answer_to_the_owners_check_comes_before_the_flop() {
     assert!(evening.view().board.is_empty());
     evening.pass(now + seconds(120.0), &mut seats);
     assert_eq!(evening.view().board.len(), 3);
+    assert!(matches!(seats.last().asks, Asks::Decide(_)));
+}
+
+/// A reply that comes after the two minutes cannot hold up the flop, even if the
+/// clock passes the deadline and the late words together.
+#[test]
+fn a_late_reply_to_the_owners_check_does_not_stop_the_flop() {
+    let mut evening = evening(Seat::C, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    let mut now = Duration::ZERO;
+    until(&mut evening, &mut seats, &mut now, your_decision);
+    seats.wait = Some(seconds(121.0));
+    seats.says = |_| Some(line(To::Member(Seat::A), "Too late."));
+    evening
+        .submit_with_words(evening.view().moment, Action::Check, draft("Dorn?", None))
+        .unwrap();
+    evening.pass(now, &mut seats);
+    evening.pass(now + seconds(119.0), &mut seats);
+    evening.pass(now + seconds(122.0), &mut seats);
+    assert_eq!(evening.view().board.len(), 3);
+    assert_eq!(evening.said().len(), 1);
     assert!(matches!(seats.last().asks, Asks::Decide(_)));
 }
 
@@ -524,7 +553,11 @@ fn answers_come_before_the_end_of_the_hand_or_an_all_in_runout() {
         let mut now = Duration::ZERO;
         until(&mut evening, &mut seats, &mut now, your_decision);
         evening
-            .submit_with_words(evening.view().moment, action, "Calla and Dorn, well?", None)
+            .submit_with_words(
+                evening.view().moment,
+                action,
+                draft("Calla and Dorn, well?", None),
+            )
             .unwrap();
         let shown = evening.view().moment;
         for seat in [Seat::C, Seat::D] {

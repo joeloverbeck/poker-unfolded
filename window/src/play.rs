@@ -17,7 +17,8 @@ use poker_unfolded::{
 };
 use poker_words::{self as words, YOU};
 use running_evening::{
-    Arrival, Bell, Dozing, Face, NotPlaced, RunningEvening, Said, Seats, State, Unsayable, WaitsFor,
+    Arrival, Bell, Dozing, Draft, Face, NotPlaced, RunningEvening, Said, Seats, State, Unsayable,
+    WaitsFor,
 };
 
 use crate::hall;
@@ -266,15 +267,11 @@ pub enum Press {
     SitDown,
     /// Closes the window from the hall.
     NotTonight,
-    /// Submits an action.
-    Act {
+    /// Both ends of the click must meet the same decision and waiting line.
+    Place {
         decision: Moment,
-        action: Action,
-    },
-    /// Submits a bet or a raise to the total in the amount field.
-    Wager {
-        decision: Moment,
-        wager: Wager,
+        button: ActionButton,
+        waiting: Option<u32>,
     },
     /// An action of the owner's while a line waits to be read first. It does nothing.
     ReadFirst,
@@ -341,6 +338,24 @@ pub enum Press {
     /// Goes on from what waits to be read, if it still stands on show and the table is in reach.
     /// [`Table::read`] does it.
     Next(Shown),
+}
+
+impl Press {
+    /// An action with no waiting line or amount to take from the field.
+    pub fn act(decision: Moment, action: Action) -> Self {
+        Self::Place {
+            decision,
+            button: ActionButton::Fixed(action),
+            waiting: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionButton {
+    Fixed(Action),
+    /// A bet or raise to the total in the amount field when pressed.
+    Wager(Wager),
 }
 
 /// What makes a shape a control: the pointer finds it, it does `press`, and a test can name it.
@@ -714,9 +729,11 @@ impl Table {
         self.so_far_open = false;
     }
 
-    /// The owner says something. `read` is the line that was on show when they began to write.
-    pub fn say(&mut self, words: &str, read: Option<u32>) -> Result<(), Unsayable> {
-        self.underway_mut().evening.say(words, read)?;
+    /// The owner says the draft alone, answering only the line they began it on.
+    pub fn say(&mut self, draft: Draft<'_>) -> Result<(), Unsayable> {
+        self.underway_mut()
+            .evening
+            .say(draft.words, draft.began_at)?;
         self.so_far_open = false;
         Ok(())
     }
@@ -883,10 +900,7 @@ impl Table {
             return;
         }
         // Nothing goes on, and nothing is placed or sized, while the table is out of reach.
-        let plays = matches!(
-            press,
-            Press::Act { .. } | Press::Wager { .. } | Press::Amount(_) | Press::ToTheSheet { .. }
-        );
+        let plays = matches!(press, Press::Amount(_) | Press::ToTheSheet { .. });
         if self.frozen() && plays {
             return;
         }
@@ -903,8 +917,10 @@ impl Table {
             return;
         }
         match press {
-            Press::Act { .. } | Press::Wager { .. } => {
-                self.refusal = self.place(press, "", None).err();
+            Press::Place { decision, button, .. } => {
+                if let Some(result) = self.place(decision, button, Draft::default()) {
+                    self.refusal = result.err();
+                }
             }
             Press::Amount(total) => {
                 self.amount = total.to_string();
@@ -1094,29 +1110,33 @@ impl Table {
     /// Every press on an action comes here, one that is late, out of turn or closed by the rules
     /// included, and the game judges it. What it refuses changes only the line that says so. A press
     /// on a button that is closed while a line waits is [`Press::ReadFirst`], and does not come here.
-    pub fn place(&mut self, press: Press, words: &str, read: Option<u32>) -> Result<(), String> {
-        let (decision, action, incomplete) = match press {
-            Press::Act { decision, action } => (decision, action, false),
-            Press::Wager { decision, wager } => {
+    /// A frozen table takes no press at all, so there is no result.
+    pub fn place(
+        &mut self,
+        decision: Moment,
+        button: ActionButton,
+        draft: Draft<'_>,
+    ) -> Option<Result<(), String>> {
+        if self.frozen() {
+            return None;
+        }
+        let (action, incomplete) = match button {
+            ActionButton::Fixed(action) => (action, false),
+            ActionButton::Wager(wager) => {
                 let pending = self.view().decision.is_some_and(|it| it.moment == decision);
                 let total = self.total();
-                (
-                    decision,
-                    wager.to(total.unwrap_or(0)),
-                    pending && total.is_none(),
-                )
+                (wager.to(total.unwrap_or(0)), pending && total.is_none())
             }
-            _ => unreachable!("only a poker action can take words with it"),
         };
         let evening = &mut self.underway_mut().evening;
         let placed = if incomplete {
-            evening.check_action_words(decision, words, read)
+            evening.check_action_words(decision, draft)
         } else {
             evening
-                .submit_with_words(decision, action, words, read)
+                .submit_with_words(decision, action, draft)
                 .map(|_| ())
         };
-        match placed {
+        Some(match placed {
             Ok(()) if incomplete => Err(words::NO_AMOUNT.to_owned()),
             Ok(()) => {
                 self.so_far_open = false;
@@ -1131,7 +1151,7 @@ impl Table {
             Err(NotPlaced::ByTheGame(refusal)) => {
                 Err(words::not_placed(self.view(), decision, action, refusal))
             }
-        }
+        })
     }
 
     /// Another moment of the evening is on show, by itself or after a press of the owner's.
@@ -1173,10 +1193,7 @@ mod tests {
         let then = table.view().moment;
         assert_eq!(then.position + 1, decision.position, "the moment before");
         assert_eq!(table.live_view().moment, decision);
-        let call = Press::Act {
-            decision,
-            action: Action::Call,
-        };
+        let call = Press::act(decision, Action::Call);
         for press in [call, Press::Amount(4)] {
             table.press(press);
             assert_eq!(table.view().moment, then, "{press:?} changed nothing");
@@ -1217,10 +1234,7 @@ mod tests {
     #[test]
     fn nothing_is_placed_while_help_covers_the_table() {
         let (mut table, decision) = at_your_decision();
-        let call = Press::Act {
-            decision,
-            action: Action::Call,
-        };
+        let call = Press::act(decision, Action::Call);
         table.press(Press::OpenHelp);
         assert!(table.frozen());
         table.press(call);

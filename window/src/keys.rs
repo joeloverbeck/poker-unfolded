@@ -27,14 +27,15 @@ use bevy::text::{EditableText, EditableTextSystems, FontCx, LayoutCx, LineBreak,
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
-use running_evening::LONGEST_LINE;
+use poker_unfolded::Moment;
+use running_evening::{Draft, LONGEST_LINE};
 
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
-use crate::play::{Press, Table};
+use crate::play::{ActionButton, Table};
 use crate::scrolling;
 use crate::so_far;
 use crate::talk::{NotSaid, ReplyField, Talk};
@@ -271,30 +272,39 @@ fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyO
 pub struct Writing {
     words: String,
     /// The line that was on show when they began. One that comes later is not answered by it.
-    began_at: u32,
+    began_at: Option<u32>,
 }
 
 impl Writing {
+    fn draft(&self) -> Draft<'_> {
+        Draft {
+            words: self.words.trim(),
+            began_at: self.began_at,
+        }
+    }
+
     /// Clicks follow the edits that were made before them (see `arrivals`). Place the action
     /// before the evening moves on, just as when the owner acts in silence.
     pub fn act(
         &mut self,
-        press: Press,
+        decision: Moment,
+        button: ActionButton,
         table: &mut Table,
         talk: &mut Talk,
         field: &mut EditableText,
     ) {
-        if table.frozen() || field.is_composing() {
+        if field.is_composing() {
             return;
         }
-        match table.place(press, self.words.trim(), Some(self.began_at)) {
-            Ok(()) => {
+        match table.place(decision, button, self.draft()) {
+            None => {}
+            Some(Ok(())) => {
                 field.editor_mut().set_text("");
                 self.words.clear();
                 talk.typed = ReplyField::default();
                 talk.not_said = None;
             }
-            Err(why) => self.refused(why, table, talk),
+            Some(Err(why)) => self.refused(why, table, talk),
         }
     }
 
@@ -324,7 +334,8 @@ fn send(
     if field.is_changed() {
         let words = field.value().to_string();
         if writing.words.trim().is_empty() {
-            writing.began_at = talk.seen().line;
+            let line = talk.seen().line;
+            writing.began_at = (line != 0).then_some(line);
         }
         // Why something was not said is no longer on show once it reads otherwise.
         if talk.not_said.as_ref().is_some_and(|it| it.words != words) {
@@ -336,13 +347,14 @@ fn send(
     if *on_its_way != ReplyOnItsWay::No {
         *on_its_way = ReplyOnItsWay::No;
         redraw.write(RequestRedraw);
-        let words = writing.words.trim();
+        let draft = writing.draft();
         let sends = !table.frozen() && reply.place != Place::Nowhere;
-        if sends && !field.is_composing() && !words.is_empty() {
-            match table.say(words, Some(writing.began_at)) {
+        if sends && !field.is_composing() && !draft.words.is_empty() {
+            match table.say(draft) {
                 Ok(()) => {
                     field.editor_mut().set_text("");
                     writing.words.clear();
+                    talk.not_said = None;
                 }
                 Err(why) => writing.refused(poker_words::not_said(why), &mut table, &mut talk),
             }
@@ -377,14 +389,14 @@ fn count_the_rows(
     }
 }
 
-/// Reads the waiting line on a fresh press of Space. A press counts for the
+/// Notes the waiting line on a fresh press of Space. A press counts for the
 /// balloon that was on show when it came, as one on Next does. A slow frame can hold two presses,
 /// and the second then reads nothing.
 fn space(
     mut keys: MessageReader<Keyed>,
     mut key: Local<SpaceKey>,
-    mut table: ResMut<Table>,
-    talk: Res<Talk>,
+    (table, talk): (Res<Table>, Res<Talk>),
+    mut pressing: ResMut<crate::Pressing>,
     focus: Res<InputFocus>,
     fields: Query<&EditableText>,
     for_words: Query<(), (With<EditableText>, Without<Amount>)>,
@@ -414,7 +426,7 @@ fn space(
         let in_reach = !table.frozen() && !is_a_letter && !composing;
         let waits = in_reach && table.unread().is_some();
         if fresh && !made_up && !composed && !modified && waits {
-            table.read(talk.seen());
+            pressing.space = Some(talk.seen());
         }
     }
 }

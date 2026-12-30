@@ -135,6 +135,13 @@ pub enum WaitsFor {
     Nothing,
 }
 
+/// What the owner has written and the line, if any, they saw when they began.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Draft<'a> {
+    pub words: &'a str,
+    pub began_at: Option<u32>,
+}
+
 /// Why an action of the owner's does not count. It changed nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotPlaced {
@@ -339,6 +346,11 @@ impl RunningEvening {
             }
             self.sessions.begin(self.now, seats);
         }
+        // A slow frame can bring the deadline and a late reply together. Close only
+        // the optional question before taking answers. A decision still waits.
+        if self.speaks() == Some(State::DozedOff) {
+            self.withdraw();
+        }
         self.tell_what_is_withdrawn(seats);
         // An answer comes before the news, so that it counts if its session has been replaced or
         // has ended since.
@@ -368,7 +380,7 @@ impl RunningEvening {
             self.hear(last);
             self.unread = None;
         }
-        // Whoever finds nothing to say in all that time has said nothing.
+        // Three refusals can also end the chance to speak.
         if self.speaks() == Some(State::DozedOff) {
             self.withdraw();
             self.tell_what_is_withdrawn(seats);
@@ -801,17 +813,12 @@ impl RunningEvening {
 
     /// A silent action ends the talk. The owner must read any waiting line first.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, NotPlaced> {
-        self.submit_with_words(decision, action, "", None)
+        self.submit_with_words(decision, action, Draft::default())
     }
 
     /// What stands in the way before the action itself is judged, even for an incomplete wager.
-    pub fn check_action_words(
-        &self,
-        decision: Moment,
-        words: &str,
-        read: Option<u32>,
-    ) -> Result<(), NotPlaced> {
-        let words = words.trim();
+    pub fn check_action_words(&self, decision: Moment, draft: Draft<'_>) -> Result<(), NotPlaced> {
+        let words = draft.words.trim();
         if !words.is_empty() {
             talk::may_be_said(words).map_err(NotPlaced::Unsayable)?;
         }
@@ -819,7 +826,7 @@ impl RunningEvening {
             .view
             .decision
             .is_some_and(|it| it.seat == self.you && it.moment == decision);
-        if is_open && self.unread.is_some() && (words.is_empty() || self.unread != read) {
+        if is_open && self.unread.is_some() && (words.is_empty() || self.unread != draft.began_at) {
             return Err(NotPlaced::LineWaits);
         }
         Ok(())
@@ -831,13 +838,12 @@ impl RunningEvening {
         &mut self,
         decision: Moment,
         action: Action,
-        words: &str,
-        read: Option<u32>,
+        draft: Draft<'_>,
     ) -> Result<Cost, NotPlaced> {
-        let words = words.trim();
-        self.check_action_words(decision, words, read)?;
+        self.check_action_words(decision, draft)?;
         self.up_to_date()?;
         let cost = self.play(self.yours(decision, action))?;
+        let words = draft.words.trim();
         if words.is_empty() {
             self.stop_talking();
             self.show_next();

@@ -217,6 +217,54 @@ fn a_press_on_a_closed_call_places_nothing_once_space_has_read() {
 
 // ---- Space and Enter with a click ----
 
+/// #191: the owner started writing before Dorn spoke. A click followed by Space can
+/// read his last balloon, but it takes another click to send the words with a raise.
+#[test]
+fn a_raise_made_before_space_reads_a_newer_line_is_refused() {
+    for held in [false, true] {
+        let mut hand = who_say(dorn_tells);
+        hand.writes("reply", "Here goes.");
+        hand.listen();
+        hand.read();
+        hand.read();
+        hand.has_come_to(2);
+        hand.point("raise");
+        hand.button(Pressed);
+        if !held {
+            hand.button(Released);
+        }
+        hand.keys(" ");
+        hand.next();
+        if held {
+            hand.button(Released);
+            hand.next();
+        }
+        assert!(!hand.on_show("balloon"));
+        assert!(hand.your_actions().is_empty());
+        assert_eq!(hand.typed_in("reply"), "Here goes.");
+        hand.click("raise");
+        hand.next();
+        assert!(matches!(hand.your_actions()[..], [Action::Raise { .. }]));
+        assert_eq!(hand.typed_in("reply"), "");
+    }
+}
+
+/// #177, answer 2: the fold cannot take the words past a newer line, but Enter
+/// still says them alone and leaves that line unread.
+#[test]
+fn enter_after_a_refused_fold_says_the_words_alone() {
+    let mut hand = who_say(dorn_tells);
+    hand.writes("reply", "Here goes.");
+    hand.listen();
+    hand.click("fold");
+    hand.enter();
+    hand.next();
+    assert!(hand.your_actions().is_empty());
+    hand.has_come_to(0);
+    assert_eq!(hand.has_been_said(), ["Here goes."]);
+    assert_eq!(hand.typed_in("reply"), "");
+}
+
 #[test]
 fn space_with_a_click_reads_what_was_on_show() {
     let mut hand = dorn_waits();

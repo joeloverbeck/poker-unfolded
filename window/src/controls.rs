@@ -32,7 +32,7 @@ use crate::paint::{
     two_line_paragraph_scale,
 };
 use crate::pieces::{Piece, large, painted, painted_at, tag};
-use crate::play::{Placed, Press, Table, Wager, pressed};
+use crate::play::{ActionButton, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
 use crate::talk::{self, ReplyField, Talk};
@@ -105,7 +105,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
                 table,
                 choices,
                 decision: decision.moment,
-                line_waits: line_waits && !field.has_words,
+                must_read_first: line_waits && !field.has_words,
                 with_words: field.has_words,
             };
             to_decide.draw(parent);
@@ -411,7 +411,7 @@ fn watching(parent: &mut Parent, table: &Table) {
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
-                let press = pressed(place.not_now(), Press::Act { decision, action });
+                let press = pressed(place.not_now(), Press::act(decision, action));
                 button(parent, place.place(), &closed(), (title, "not now"), press);
             }
         }
@@ -483,10 +483,7 @@ fn already_placed(parent: &mut Parent, last: &Placed) {
         Action::Bet { to } => ("Bet".to_owned(), format!("to {to} \u{b7} placed")),
         Action::Raise { to } => ("Raise".to_owned(), format!("to {to} \u{b7} placed")),
     };
-    let press = Press::Act {
-        decision: last.decision,
-        action: last.action,
-    };
+    let press = Press::act(last.decision, last.action);
     let press = pressed("placed", press);
     button(parent, place, &look, (&title, &note), press);
 }
@@ -498,30 +495,30 @@ struct ToDecide<'a> {
     choices: &'a Choices,
     decision: Moment,
     /// Whether a line is to be read first.
-    line_waits: bool,
+    must_read_first: bool,
     with_words: bool,
 }
 
 impl ToDecide<'_> {
     fn act(&self, action: Action) -> Press {
-        self.unless_a_line_waits(Press::Act {
-            decision: self.decision,
-            action,
-        })
+        self.press(ActionButton::Fixed(action))
     }
 
-    /// A button that is drawn while a line waits does nothing, also if the line has been read by
-    /// the time that the press on it is looked at.
-    fn unless_a_line_waits(&self, press: Press) -> Press {
-        match self.line_waits {
+    /// A press made before reading a line cannot turn into a press made afterwards.
+    fn press(&self, button: ActionButton) -> Press {
+        match self.must_read_first {
             true => Press::ReadFirst,
-            false => press,
+            false => Press::Place {
+                decision: self.decision,
+                button,
+                waiting: self.table.unread().map(|line| line.number),
+            },
         }
     }
 
     /// A waiting line closes silent actions.
     fn look(&self, look: Look) -> Look {
-        match self.line_waits {
+        match self.must_read_first {
             true => closed(),
             false => Look {
                 quoted: self.with_words,
@@ -590,10 +587,7 @@ impl ToDecide<'_> {
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let press = self.unless_a_line_waits(Press::Wager {
-            decision: self.decision,
-            wager,
-        });
+        let press = self.press(ActionButton::Wager(wager));
         let press = pressed(name, press);
         button(
             parent,

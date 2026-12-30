@@ -680,10 +680,7 @@ fn a_press_counts_only_at_its_own_sheet() {
                 return;
             }
             match table.view().decision.filter(|_| table.choices().is_some()) {
-                Some(decision) => table.press(Press::Act {
-                    decision: decision.moment,
-                    action: Action::Fold,
-                }),
+                Some(decision) => table.press(Press::act(decision.moment, Action::Fold)),
                 None => {
                     table.pass(table.due().expect("something is due"));
                 }

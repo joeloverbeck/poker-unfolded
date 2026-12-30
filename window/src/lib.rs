@@ -284,6 +284,8 @@ fn amount_field(parent: &mut paint::Parent) {
 #[derive(Resource, Default)]
 struct Pressing {
     down: HashMap<PointerId, Vec<Press>>,
+    /// Space can share a frame with the click that came before it.
+    space: Option<play::Shown>,
     /// What the window last showed as a whole, and when it changed from something else to that.
     scene: Option<Scene>,
     changed: Option<Duration>,
@@ -376,9 +378,10 @@ fn pressed(
                             Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
                             Press::Say => *on_its_way = keys::ReplyOnItsWay::WithSay,
-                            Press::Act { .. } | Press::Wager { .. } if talk.typed.has_words => {
-                                *on_its_way = keys::ReplyOnItsWay::No;
-                                writing.act(press, &mut table, &mut talk, &mut reply);
+                            Press::Place {
+                                decision, button, ..
+                            } if talk.typed.has_words => {
+                                writing.act(decision, button, &mut table, &mut talk, &mut reply);
                             }
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
@@ -392,6 +395,11 @@ fn pressed(
             }
             _ => {}
         }
+    }
+    // The click must face the line that was waiting when it came. Space reads
+    // that same balloon afterwards, if the click has not answered it already.
+    if let Some(shown) = pressing.space.take() {
+        table.read(shown);
     }
 }
 
