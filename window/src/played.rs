@@ -38,6 +38,7 @@ pub use layout::{LaidCard, LaidPlate};
 
 use crate::by_itself::Clock;
 use crate::named::Control;
+use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
 use crate::tonight::Tonight;
 
@@ -427,16 +428,16 @@ impl Played {
     }
 
     /// Whether Fold, Check or Call, and Bet or Raise all have the look of a closed choice. Open ones
-    /// have a look of their own each: white, coral, and edged in coral.
+    /// have a look of their own: Check and Call are coral, and the others cream.
     pub fn buttons_are_closed(&mut self) -> bool {
         let world = self.app.world_mut();
-        let mut controls = world.query::<(&Control, &BackgroundColor, &BorderColor)>();
+        let mut controls = world.query::<(&Control, &Painted)>();
         let actions = ["fold", "check", "call", "bet", "raise", "closed raise"];
         let looks = controls.iter(world);
-        let looks = looks.filter(|(control, ..)| actions.contains(&control.0));
-        let looks: Vec<_> = looks.map(|(_, fill, line)| (*fill, *line)).collect();
+        let looks = looks.filter(|(control, _)| actions.contains(&control.0));
+        let looks: Vec<_> = looks.map(|(_, painted)| painted.piece).collect();
         assert_eq!(looks.len(), 3, "the owner decides");
-        looks.iter().all(|look| *look == looks[0])
+        looks.iter().all(|piece| *piece == Piece::ClosedButton)
     }
 
     /// Every line of words on show, wherever it stands.

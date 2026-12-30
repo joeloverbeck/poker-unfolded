@@ -25,6 +25,7 @@ mod faces;
 mod in_help;
 mod in_one_frame;
 mod in_the_hall;
+mod painted;
 mod recording;
 mod saying;
 mod so_far;

@@ -15,12 +15,13 @@ use poker_words::{self as say, YOU};
 use running_evening::{Entry, HandSoFar, Said};
 
 use crate::art::{
-    self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
+    self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PALE_BLUE, WHITE,
 };
 use crate::controls::AREA;
 use crate::look_back;
 use crate::named::Control;
-use crate::paint::{self, Parent, Type, at, placed, set, shape, text, words};
+use crate::paint::{Parent, Type, at, heading, placed, set, shape, text, words};
+use crate::pieces::{Piece, painted, tag};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
@@ -45,12 +46,12 @@ struct Written {
 impl Written {
     fn at_the_table(panel: f32) -> Self {
         Written {
-            width: panel - 2.0 * 28.0 - 20.0,
+            width: panel - 2.0 * IN_THE_PANEL - 20.0,
             name: set(28.0, 800, GOLD).line(37.0),
             done: set(28.0, 600, LILAC).line(37.0),
             manner: set(24.0, 600, GREY_LILAC).line(37.0),
             words: set(30.0, 600, WHITE).line(40.0),
-            between: set(25.0, 700, MINT).line(33.0),
+            between: set(25.0, 700, PALE_BLUE).line(33.0),
             apart: 14.0,
         }
     }
@@ -221,36 +222,36 @@ fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32)
 /// pot.
 const PANEL: (f32, f32, f32, f32) = (AREA.0, 296.0, AREA.1, 1050.0);
 
+/// How far what stands on it keeps from its left and right edges, clear of its painted line.
+const IN_THE_PANEL: f32 = 44.0;
+
 /// The button that opens and closes it, below it and beside the line that says what was done last.
 const BUTTON: (f32, f32, f32, f32) = (2880.0, 1351.0, 160.0, 56.0);
 
 /// The box in which the owner writes at the table, over the buttons.
 pub const FIELD: (f32, f32, f32, f32) = (AREA.0, 1412.0, AREA.1, 86.0);
 
-/// Where the owner writes at the table. While they look back what is said waits, so there is nothing
-/// to answer.
+/// How far down the paper reaches under the field, to the buttons that it joins.
+const JOINS: f32 = 8.0;
+
+/// Where the owner writes at the table: a dark board, and light paper once it has words. While they
+/// look back what is said waits, so there is nothing to answer.
 pub fn place_to_write(parent: &mut Parent, table: &Table, field: ReplyField) {
     if table.looking_back().is_some() {
         return;
     }
-    let line = art::over(art::mixed(NEAR_EDGE, NAVY, 0.9), WHITE, 0.2);
-    box_of_the_field(parent, FIELD, field, line);
-}
-
-/// The box behind the field, which has this place while it holds a single row. It grows upwards, and
-/// says where it begins.
-fn box_of_the_field(
-    parent: &mut Parent,
-    (x, y, width, height): (f32, f32, f32, f32),
-    field: ReplyField,
-    line: Color,
-) -> f32 {
-    let top = y - field.grown();
-    let node = at(x, top, width, height + field.grown());
+    let (x, y, width, height) = FIELD;
+    let tall = height + field.grown();
+    let (piece, reaches) = match field.has_words {
+        true => (Piece::Paper, tall + JOINS),
+        false => (Piece::Plate, tall),
+    };
+    let node = at(x, y - field.grown(), width, tall);
     parent
-        .spawn(shape(node, height / 2.0, DEEP_NAVY, 3.0, line))
-        .insert(Control("field"));
-    top
+        .spawn((node, Control("field"), Pickable::IGNORE))
+        .with_children(|field| {
+            field.spawn((at(0.0, 0.0, width, reaches), painted(piece)));
+        });
 }
 
 /// The button "So far", and the panel while it is open. A field that has grown pushes both up.
@@ -264,8 +265,7 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    paint::pill(parent, NEAR_EDGE, (x, y, width, height), (WHITE, title))
-        .insert(pressed(name, press));
+    tag(parent, Piece::BlueTag, (x, y, width, height), title).insert(pressed(name, press));
     if table.so_far_open {
         panel(parent, table, field);
     }
@@ -280,14 +280,14 @@ fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
         let taken = balloon + 12.0 - x;
         (x, width) = (x + taken, width - taken);
     }
-    let edge = art::over(NAVY, WHITE, 0.2);
     parent
-        .spawn(shape(at(x, y, width, height), 30.0, DEEP_NAVY, 3.0, edge))
+        .spawn((at(x, y, width, height), painted(Piece::Sheet)))
         // Nothing that it covers can be pressed through it.
         .insert((Control("so far panel"), Pickable::default()))
         .with_children(|panel| {
-            let heading = set(24.0, 900, MINT).spaced(3.0);
-            words(panel, 25.0, 20.0, heading, "SO FAR");
+            let (left, title) = (IN_THE_PANEL, "So far");
+            let set_ = heading(54.0, WHITE, title);
+            words(panel, left, 26.0, set_, title);
             let moment = table.view().moment;
             let up_to = match table.looking_back() {
                 Some(_) => format!(
@@ -298,12 +298,16 @@ fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
                 None if moment.hand == 1 => "Hand 1".to_owned(),
                 None => format!("Hand {} \u{b7} all evening above", moment.hand),
             };
-            words(panel, 176.0, 20.0, set(24.0, 600, GREY_LILAC), up_to);
+            // It ends at the right, and stands on the line of the title.
+            let room = width - 2.0 * left - set_.width_of(title) - 24.0;
+            let small = set(24.0, 600, LILAC).fitted_to(room, &up_to).own_line();
+            let from = width - left - small.width_of(&up_to);
+            words(panel, from, 54.0, small, up_to);
 
             let hands = so_far(table);
             let written = Written::at_the_table(width);
-            let shows = (25.0, 70.0, written.width, height - 70.0 - 24.0);
-            let bar = (width - 34.0, 70.0, 12.0, shows.3);
+            let shows = (left, 112.0, written.width, height - 112.0 - 38.0);
+            let bar = (width - left - 12.0, shows.1, 12.0, shows.3);
             scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
                 if is_empty(&hands) {
                     text(
@@ -330,6 +334,18 @@ const WORDS: (f32, f32) = (1853.0, 1090.0);
 /// The box behind the reply field on the sheet, with a single row.
 const FIELD_ON_THE_SHEET: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
 
+/// The box behind it, which grows upwards, and says where it begins.
+fn field_on_the_sheet(sheet: &mut Parent, field: ReplyField) -> f32 {
+    let (x, y, width, height) = FIELD_ON_THE_SHEET;
+    let top = y - field.grown();
+    let node = at(x, top, width, height + field.grown());
+    let line = art::over(DEEP_NAVY, WHITE, 0.3);
+    sheet
+        .spawn(shape(node, height / 2.0, DEEP_NAVY, 3.0, line))
+        .insert(Control("field"));
+    top
+}
+
 /// The same list between two hands, from the heading down to the field, with the line that waits at
 /// its end. Once the evening is over it stands lower, without a field, and only if anything was done
 /// or said.
@@ -354,9 +370,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows_from = top + 68.0;
     let mut shows_to = bottom - 24.0;
     if !over {
-        let line = art::over(DEEP_NAVY, WHITE, 0.3);
-        let field = talk.reply_field(table);
-        shows_to = box_of_the_field(sheet, FIELD_ON_THE_SHEET, field, line) - 20.0;
+        shows_to = field_on_the_sheet(sheet, talk.reply_field(table)) - 20.0;
     }
     if let Some(line) = talk::on_show(table) {
         shows_to = on_show(sheet, table, &line, shows_to) - 16.0;

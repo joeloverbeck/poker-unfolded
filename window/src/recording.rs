@@ -14,8 +14,9 @@ use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::Noted;
 
-use crate::art::{LILAC, NAVY, WHITE};
+use crate::art::{NAVY, WHITE};
 use crate::paint::{Parent, at, centred, paragraph, placed, set, shape, veil as veiled};
+use crate::pieces::Sign;
 use crate::play::{Press, pressed};
 
 /// How long it takes until a record that could not be written is tried again.
@@ -57,32 +58,40 @@ impl Recording {
 }
 
 /// The veil over the whole table while play waits for the record, which no click goes through.
-pub fn veil(parent: &mut Parent, why: &Trouble) {
+pub fn veil(parent: &mut Parent, look: Sign, why: &Trouble) {
+    let padding = match look {
+        Sign::Painted => UiRect::axes(px(56), px(44)),
+        Sign::Flat => UiRect::all(px(40)),
+    };
     parent.spawn(veiled()).with_children(|veil| {
         let sign = Node {
             height: Val::Auto,
-            padding: UiRect::all(px(40)),
+            padding,
             flex_direction: FlexDirection::Column,
             row_gap: px(16),
             ..at(1036.0, 604.0, 1000.0, 0.0)
         };
-        veil.spawn(shape(sign, 40.0, NAVY, 3.0, WHITE))
-            .with_children(|sign| {
-                let title = set(48.0, 900, WHITE).line(60.0);
-                paragraph(sign, Node::default(), title, title, say::NO_RECORD);
-                let body = set(30.0, 600, LILAC).line(42.0);
-                let why = say::record_waits(&why.to_string());
-                paragraph(sign, Node::default(), body, body, &why);
-                let pill = Node {
-                    margin: UiRect::top(px(12)),
-                    position_type: PositionType::Relative,
-                    ..centred(at(0.0, 0.0, 320.0, 72.0))
-                };
-                sign.spawn(shape(pill, 36.0, NAVY, 3.0, WHITE))
-                    .insert(pressed("end the evening", Press::AskToEnd))
-                    .with_children(|pill| {
-                        placed(pill, set(27.0, 700, WHITE), "End the evening");
-                    });
-            });
+        look.board(veil, sign).with_children(|sign| {
+            let title = look.title(48.0, say::NO_RECORD).line(60.0);
+            paragraph(sign, Node::default(), title, title, say::NO_RECORD);
+            let body = set(30.0, 600, look.ink()).line(42.0);
+            let why = say::record_waits(&why.to_string());
+            paragraph(sign, Node::default(), body, body, &why);
+            let place = |width, height| Node {
+                margin: UiRect::top(px(12)),
+                position_type: PositionType::Relative,
+                ..centred(at(0.0, 0.0, width, height))
+            };
+            let words = "End the evening";
+            let mut ends = match look {
+                Sign::Painted => look.button(sign, place(340.0, 80.0), false, 30.0, words),
+                Sign::Flat => {
+                    let mut pill = sign.spawn(shape(place(320.0, 72.0), 36.0, NAVY, 3.0, WHITE));
+                    pill.with_children(|pill| placed(pill, set(27.0, 700, WHITE), words));
+                    pill
+                }
+            };
+            ends.insert(pressed("end the evening", Press::AskToEnd));
+        });
     });
 }

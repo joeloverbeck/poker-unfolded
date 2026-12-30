@@ -1,6 +1,6 @@
 # Typefaces of the design studies
 
-FigCraft loads the typefaces of [round 1](../rounds/01-table/README.md) with `text.loadFont`. The [window](../../README.md#the-window) has two typefaces built in. It uses Nunito for reading and writing and Sansita ExtraBold for the club's name on the [landing](../rounds/05-overhaul/selected-hall.jpg) and the ranks on the cards. Neither needs to be installed.
+FigCraft loads the typefaces of [round 1](../rounds/01-table/README.md) with `text.loadFont`. The [window](../../README.md#the-window) has two typefaces built in. It uses Nunito for reading and writing and Sansita ExtraBold for the ranks on the cards, the club's name, and at the table for the name of a hand, the winner and the headings. A heading with a letter that Sansita lacks is in Nunito as a whole. Neither needs to be installed.
 
 Every file is an unmodified copy under the SIL Open Font License 1.1, which permits redistribution with its licence text. `SHA256SUMS` lists each file's digest. Check them from this folder with `sha256sum --check --quiet SHA256SUMS`.
 

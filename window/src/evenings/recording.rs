@@ -118,6 +118,7 @@ fn play_waits_while_the_record_cannot_be_written() {
         "nothing behind the sign is in reach"
     );
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    hand.is_painted("while the record has no room");
     let at = hand.table().view().moment;
     assert_eq!(at.position, decision.position + 1, "the call counts");
     for _ in 0..30 {

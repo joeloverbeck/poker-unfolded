@@ -15,23 +15,18 @@ use crate::paint::{
     shape, words,
 };
 use crate::panels::Beside;
+use crate::pieces::{Piece, painted};
 use crate::plates;
 use crate::play::{Press, Table, pressed};
 use crate::rows::{self, row, row_of};
 use crate::scrolling::{self, InHelp, LongText, whole};
 
 pub fn help_button(parent: &mut Parent) {
-    let node = at(382.0, 1370.0, 154.0, 74.0);
+    let node = centred(at(382.0, 1370.0, 154.0, 74.0));
     parent
-        .spawn(shape(node, 37.0, NAVY, 4.0, GOLD))
+        .spawn((node, painted(Piece::GoldTag)))
         .insert(pressed("help", Press::OpenHelp))
-        .with_children(|button| {
-            let disc = centred(at(9.0, 10.0, 46.0, 46.0));
-            button
-                .spawn(shape(disc, 23.0, GOLD, 0.0, GOLD))
-                .with_children(|disc| placed(disc, set(34.0, 900, NAVY), "?"));
-            words(button, 63.0, 12.0, set(31.0, 900, WHITE), "Help");
-        });
+        .with_children(|button| placed(button, set(34.0, 800, NAVY), "Help"));
 }
 
 /// The sheet, in the arrangement of alternative T of `art/rounds/03-help`: your hand across its

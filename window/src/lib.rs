@@ -1,7 +1,7 @@
 //! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
-//! the table in the places of that round. The boxes there still have the look of
-//! `art/rounds/01-table`, direction G. The hall opens on the painted landing of round 5 with the
-//! sheet of `art/rounds/02-evening`, direction M, and the seat pages of `art/rounds/04-lineup`, AA.
+//! the table in the places and on the painted boards of that round. The hall opens on the painted
+//! landing of round 5 with the sheet of `art/rounds/02-evening`, direction M, and the seat pages of
+//! `art/rounds/04-lineup`, AA.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
@@ -17,7 +17,8 @@
 //! everyone's chips, [`sheet`] for Help, and [`scrolling`] for the columns that can hold more than
 //! shows, and the row of faces that can. On Help's sheet [`plates`] has the comic panels, whose places and outlines [`panels`] works
 //! out. [`rows`] has the places in the order of hands, and [`climb`] what rises there to the owner's next
-//! hand and what tears it open for a rival's. [`outlined`] draws such outlines.
+//! hand and what tears it open for a rival's. [`outlined`] draws such outlines, and [`pieces`] a painted
+//! board of any size.
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
@@ -51,6 +52,7 @@ mod outlined;
 mod paint;
 mod panels;
 mod pause;
+mod pieces;
 mod plates;
 mod play;
 #[cfg(any(test, feature = "undrawn"))]
@@ -85,9 +87,10 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 
-use art::{Art, GOLD};
+use art::{Art, NAVY};
 use by_itself::Clock;
 use paint::{STILL, at, set};
+use pieces::Sign;
 pub use play::Label;
 use play::{Press, Scene, Table};
 pub use portraits::{Portrait, Portraits, Reach};
@@ -146,6 +149,7 @@ fn set_up(app: &mut App, table: Table) {
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(app);
     outlined::add(app);
+    pieces::add(app);
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Pressing>();
@@ -250,9 +254,9 @@ fn open(mut commands: Commands) {
 
 fn amount_field(parent: &mut paint::Parent) {
     let (x, y, width, height) = controls::FIELD;
-    let gold = set(40.0, 900, GOLD).line(44.0);
+    let dark = set(38.0, 800, NAVY).line(44.0);
     parent.spawn((
-        at(x + 14.0, y + 7.0, width - 28.0, height - 14.0),
+        at(x + 20.0, y + 7.0, width - 40.0, height - 14.0),
         Amount,
         named::Control("amount"),
         TextInput,
@@ -266,11 +270,12 @@ fn amount_field(parent: &mut paint::Parent) {
         },
         EditableTextFilter::new(|typed| typed.is_ascii_digit()),
         TextCursorStyle {
-            color: art::WHITE,
-            selection_color: art::FOLDED,
+            color: NAVY,
+            selection_color: art::WHITE,
             ..default()
         },
-        gold.font(),
+        dark.font(),
+        TextLayout::justify(Justify::Center),
     ));
 }
 
@@ -417,14 +422,13 @@ fn draw(
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
                 controls::controls(parent, &table, &talk);
-                // Over the glow of the buttons under it.
                 so_far::place_to_write(parent, &table, talk.reply_field(&table));
-                talk::balloon(parent, &art, &table);
+                talk::balloon(parent, &table);
                 look_back::panel(parent, &table);
                 so_far::at_the_table(parent, &table, talk.reply_field(&table));
-                look_back::pill(parent, &table);
-                pause::pill(parent, &table);
-                leave::pills(parent, &table);
+                look_back::button(parent, &table);
+                pause::at_the_table(parent);
+                leave::buttons(parent, &table);
             }
             Layer::Help if table.help_open => sheet::sheet(parent, &art, &table),
             Layer::Help => {}
@@ -439,7 +443,7 @@ fn draw(
             }
             Layer::Pause if table.waits_for_the_record() => {
                 let why = table.record_trouble().expect("why it waits");
-                recording::veil(parent, why);
+                recording::veil(parent, Sign::over(&table), why);
             }
             Layer::Pause if table.paused => pause::veil(parent, &table),
             Layer::Pause => {}

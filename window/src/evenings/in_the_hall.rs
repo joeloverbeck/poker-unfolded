@@ -20,6 +20,7 @@ use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
 use crate::hall;
+use crate::pieces::Piece;
 use crate::tonight::{Expected, Notice, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
@@ -43,7 +44,7 @@ fn dorn_never(seat: Seat, _: u32) -> Come {
 }
 
 /// All three are turned away at the first call, each for a reason that fills several lines.
-fn nobody_at_first(_: Seat, call: u32) -> Come {
+pub fn nobody_at_first(_: Seat, call: u32) -> Come {
     let away = TurnedAway {
         why: "The program that plays them is another one than the club has checked, and nobody \
               has looked yet at whether it still keeps its own files and its web search shut away \
@@ -452,7 +453,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
     hall.chooses("sit down");
     let at_the_table = [
         "200",
-        "?",
         "Blinds 1 / 2 · before the first hand",
         "Bram",
         "Call Dorn again",
@@ -1495,7 +1495,7 @@ fn whoever_cannot_come_is_called_again_from_the_table() {
     for (left, name) in [(3, "Bram"), (2, "Calla"), (1, "Dorn")] {
         let why = table.lines_in("settled");
         assert_eq!(why.len(), left, "{why:?}");
-        assert_eq!(table.colours_of("Can’t come").1, Some(CORAL));
+        assert_eq!(table.piece_under("Can’t come"), Piece::BlueTag);
         assert_eq!(table.unreadable(), NOTHING_WRONG);
         let button = format!("Call {name} again");
         assert!(table.says(&button));

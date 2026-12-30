@@ -23,6 +23,33 @@ pub struct Type {
     pub spacing: f32,
     /// The distance from one line to the next.
     pub line: f32,
+    pub face: Face,
+}
+
+/// Which typeface words are set in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Face {
+    /// For all that is read.
+    Nunito,
+    /// The club's lettering.
+    Sansita,
+}
+
+impl Face {
+    fn file(self) -> &'static [u8] {
+        match self {
+            Face::Nunito => art::TYPEFACE,
+            Face::Sansita => art::LETTERING_FACE,
+        }
+    }
+
+    /// The family that its file brings.
+    fn family(self) -> &'static str {
+        match self {
+            Face::Nunito => art::FACE,
+            Face::Sansita => art::LETTERING,
+        }
+    }
 }
 
 /// Default line height relative to font size.
@@ -36,6 +63,22 @@ pub const fn set(size: f32, weight: u16, colour: Color) -> Type {
         colour,
         spacing: 0.0,
         line: size * LINE,
+        face: Face::Nunito,
+    }
+}
+
+/// A name or a heading in the club's lettering, Sansita ExtraBold. It has far fewer letters than
+/// Nunito, and a heading with one that it lacks is in Nunito as a whole.
+pub fn heading(size: f32, colour: Color, words: &str) -> Type {
+    let nunito = set(size, 900, colour);
+    let sansita = Type {
+        weight: 800,
+        face: Face::Sansita,
+        ..nunito
+    };
+    match with_face(sansita, |face| face.draws(words)) {
+        true => sansita,
+        false => nunito,
     }
 }
 
@@ -91,6 +134,12 @@ impl Type {
         }
     }
 
+    /// The same, and how far below the top of its own line it has to stand to be in the middle of it.
+    fn in_its_line(self, width: f32, words: &str) -> (f32, Self) {
+        let fitted = self.fitted_to(width, words).own_line();
+        (0.5 * (self.line - fitted.line), fitted)
+    }
+
     /// Sets this type as large as it can be, up to its own size, so that no single
     /// whitespace-separated word of `words` is wider than `width` in the shipped typeface.
     pub fn fitted_words_to(self, width: f32, words: &str) -> Self {
@@ -143,7 +192,7 @@ impl Type {
     pub fn font(self) -> impl Bundle {
         (
             TextFont {
-                font: FontSource::family(art::FACE),
+                font: FontSource::family(self.face.family()),
                 font_size: FontSize::Px(self.size),
                 weight: FontWeight(self.weight),
                 ..default()
@@ -163,7 +212,7 @@ struct Typeface<'a> {
 }
 
 fn with_face<T>(type_: Type, run: impl FnOnce(&Typeface) -> T) -> T {
-    let typeface = FontRef::new(art::TYPEFACE).expect("the built-in typeface");
+    let typeface = FontRef::new(type_.face.file()).expect("a built-in typeface");
     let location = typeface
         .axes()
         .location([(Tag::new(b"wght"), f32::from(type_.weight))]);
@@ -176,6 +225,13 @@ fn with_face<T>(type_: Type, run: impl FnOnce(&Typeface) -> T) -> T {
 }
 
 impl Typeface<'_> {
+    /// Whether it has every letter of these words.
+    fn draws(&self, words: &str) -> bool {
+        words
+            .chars()
+            .all(|letter| self.charmap.map(letter).is_some())
+    }
+
     fn measure(&self, words: &str) -> (f32, f32) {
         let mut count = 0usize;
         let mut glyphs = 0.0_f32;
@@ -277,9 +333,20 @@ pub fn fitted_words(
     text: impl Into<String>,
 ) {
     let text = text.into();
-    let fitted = full.fitted_to(width, &text).own_line();
-    let top = y + 0.5 * (full.line - fitted.line);
-    words(parent, x, top, fitted, text);
+    let (top, fitted) = full.in_its_line(width, &text);
+    words(parent, x, y + top, fitted, text);
+}
+
+/// The same with a shadow under it, on the painted table.
+pub fn fitted_shaded_words(
+    parent: &mut Parent,
+    (x, y): (f32, f32),
+    width: f32,
+    full: Type,
+    text: &str,
+) {
+    let (top, fitted) = full.in_its_line(width, text);
+    shaded_words(parent, x, y + top, fitted, text);
 }
 
 /// Words that wrap within `width`. What stands between asterisks is a number of chips, in
@@ -391,7 +458,7 @@ pub fn glass(
     shape(node, radius, fill, stroke, line)
 }
 
-/// The pills along the upper edge of the table: their top, and how high they are.
+/// The labels along the upper edge of the table: their top, and how high they are.
 pub const UPPER_EDGE: (f32, f32) = (28.0, 62.0);
 
 /// A pill of navy glass on `ground` with a few words in it.
@@ -459,62 +526,91 @@ pub fn large(
         true => vec![glow(28.0, art::CORAL)],
         false => Vec::new(),
     };
-    let inner = match node.width {
-        Val::Px(width) => Some((width - 8.0 - 2.0 * inset).max(0.0)),
-        _ => None,
-    };
-    let (full_title, full_note) = (
-        set(52.0, 900, look.title).line(62.0),
-        set(28.0, 700, look.note),
-    );
-    let full_note = full_note.line(40.0);
-    let height = match node.height {
-        Val::Px(height) => height - 8.0 - 2.0 * 6.0,
-        _ => f32::INFINITY,
-    };
-    let scale = (height / (full_title.line + full_note.line)).min(1.0);
-    let [full_title, full_note] =
-        [full_title, full_note].map(|set| set.scaled_with_its_line(scale));
-    let column = Node {
-        flex_direction: FlexDirection::Column,
-        justify_content: JustifyContent::Center,
-        padding: UiRect::horizontal(px(inset)),
-        ..node
-    };
+    let words = TitleAndNote::in_a(&node, (inset, 6.0));
     parent
         .spawn((
-            shape(column, 30.0, look.fill, 4.0, look.line),
+            shape(words.column(node), 30.0, look.fill, 4.0, look.line),
             BoxShadow(glow),
         ))
         .insert(press)
-        .with_children(|button| {
-            placed(button, full_title, title);
-            match inner {
-                Some(width) => {
-                    let target = (width - 12.0).max(0.0);
-                    let one_line = full_note.fitted_to(target, note);
-                    if one_line.size >= 20.0 {
-                        let fitted = if one_line.size < full_note.size {
-                            one_line.own_line()
-                        } else {
-                            one_line
-                        };
-                        placed(button, fitted, note);
-                    } else {
-                        // Two lines keep very long waiting lists readable inside the button.
-                        let base = set(24.0, 700, look.note);
-                        let scale = base.two_line_scale(target, note);
-                        let two = base.scaled(scale).line(29.0 * scale);
-                        let box_ = Node {
-                            width: percent(100),
-                            ..default()
-                        };
-                        text(button, box_, two, note);
-                    }
-                }
-                None => placed(button, full_note, note),
-            }
-        });
+        .with_children(|button| words.set(button, (look.title, title), (look.note, note)));
+}
+
+/// How a title and the line under it stand in a large button.
+pub struct TitleAndNote {
+    inset: f32,
+    /// How wide the button is between these insets, where it has a width of its own.
+    width: Option<f32>,
+    height: f32,
+}
+
+impl TitleAndNote {
+    /// For a button of this size, that far from its ends, and from its upper and lower edge.
+    pub fn in_a(node: &Node, (inset, above): (f32, f32)) -> Self {
+        let width = match node.width {
+            Val::Px(width) => Some((width - 8.0 - 2.0 * inset).max(0.0)),
+            _ => None,
+        };
+        let height = match node.height {
+            Val::Px(height) => height - 8.0 - 2.0 * above,
+            _ => f32::INFINITY,
+        };
+        TitleAndNote {
+            inset,
+            width,
+            height,
+        }
+    }
+
+    /// The button's own box, which puts one under the other.
+    pub fn column(&self, node: Node) -> Node {
+        Node {
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            padding: UiRect::horizontal(px(self.inset)),
+            ..node
+        }
+    }
+
+    pub fn set(
+        &self,
+        button: &mut Parent,
+        (title_ink, title): (Color, &str),
+        (note_ink, note): (Color, &str),
+    ) {
+        let (full_title, full_note) = (
+            set(52.0, 900, title_ink).line(62.0),
+            set(28.0, 700, note_ink).line(40.0),
+        );
+        let scale = (self.height / (full_title.line + full_note.line)).min(1.0);
+        let [full_title, full_note] =
+            [full_title, full_note].map(|set| set.scaled_with_its_line(scale));
+        placed(button, full_title, title);
+        let Some(width) = self.width else {
+            placed(button, full_note, note);
+            return;
+        };
+        let target = (width - 12.0).max(0.0);
+        let one_line = full_note.fitted_to(target, note);
+        if one_line.size >= 20.0 {
+            let fitted = if one_line.size < full_note.size {
+                one_line.own_line()
+            } else {
+                one_line
+            };
+            placed(button, fitted, note);
+        } else {
+            // Two lines keep very long waiting lists readable inside the button.
+            let base = set(24.0, 700, note_ink);
+            let scale = base.two_line_scale(target, note);
+            let two = base.scaled(scale).line(29.0 * scale);
+            let box_ = Node {
+                width: percent(100),
+                ..default()
+            };
+            text(button, box_, two, note);
+        }
+    }
 }
 
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {

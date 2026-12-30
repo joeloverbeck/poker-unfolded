@@ -324,7 +324,7 @@ fn looking_back_ends_so_far_with_the_moment_on_show() {
     let now = hand.so_far();
     assert_eq!(now.last().map(|it| &**it), Some("Dorn calls 2."));
     hand.clicks(Press::Earlier, 1);
-    assert!(hand.says("LOOKING BACK") && hand.says("moment 3 of 4"));
+    assert!(hand.says("Looking back") && hand.says("moment 3 of 4"));
     assert!(hand.says("Calla calls 2. Dorn decides."));
     hand.opens_so_far();
     assert_eq!(hand.lines_in("so far"), now[..now.len() - 1]);
