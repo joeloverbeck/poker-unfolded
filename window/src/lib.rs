@@ -33,6 +33,7 @@ mod arrivals;
 mod art;
 mod between_hands;
 mod by_itself;
+mod cards;
 mod climb;
 mod controls;
 #[cfg(test)]

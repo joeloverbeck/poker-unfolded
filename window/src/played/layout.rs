@@ -13,12 +13,11 @@ use poker_unfolded::{Seat, Suit};
 
 use super::Played;
 use crate::art::{Art, GOLD, WHITE};
+use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
 use crate::named::{Control, Covers};
 use crate::outlined::Outline;
-use crate::paint::{self, STILL};
-use crate::plates::{
-    BUT, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, PLAIN_PLATE, RIVALS_HAND, TILE, YOUR_HAND,
-};
+use crate::paint::STILL;
+use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -571,9 +570,9 @@ impl Played {
     pub fn card(&self, name: &str) -> Rect {
         let (_, x, y) = CARDS.into_iter().find(|it| it.0 == name).expect("a card");
         let face = match name.split_once(' ').expect("a number").0 {
-            "board" => paint::ON_THE_BOARD,
-            "yours" => paint::YOURS,
-            _ => paint::SHOWN,
+            "board" => cards::ON_THE_BOARD,
+            "yours" => cards::YOURS,
+            _ => cards::SHOWN,
         };
         Rect::new(x, y, x + face.width, y + face.height)
     }
@@ -1032,7 +1031,7 @@ impl Played {
         let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
         let cards = shapes.iter(world).filter_map(|(node, place, edge)| {
             let area = area(node, place);
-            let size = Vec2::new(paint::IN_HELP.width, paint::IN_HELP.height);
+            let size = Vec2::new(cards::IN_HELP.width, cards::IN_HELP.height);
             let is_one = area.size().distance(size) < 1.0;
             is_one.then_some((area.min.x, edge.top == GOLD))
         });

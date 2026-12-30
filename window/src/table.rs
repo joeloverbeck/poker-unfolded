@@ -22,11 +22,12 @@ use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
+use crate::cards::{self, edge};
 use crate::named::Control;
 use crate::outlined;
 use crate::paint::{
-    self, Parent, UPPER_EDGE, at, centred, covering, edge, fitted_words, glass, picture, placed,
-    set, shaded_words, shape, text, words,
+    self, Parent, UPPER_EDGE, at, centred, covering, fitted_words, glass, picture, placed, set,
+    shaded_words, shape, text, words,
 };
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
@@ -344,9 +345,8 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     if member.revealed_cards.is_some() {
         revealed(parent, art, member, place, won);
     } else if member.holds_concealed_cards && member.status != Status::Folded {
-        for Vec2 { x, y } in place.cards {
-            let card = at(x, y, paint::SHOWN.width, paint::SHOWN.height);
-            picture(parent, card, art.card_back.clone());
+        for card in place.cards {
+            cards::covered(parent, art, card);
         }
     }
     let Vec2 { x, y } = place.chips;
@@ -371,7 +371,7 @@ fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won:
     let cards = member.revealed_cards.into_iter().flatten();
     for (card, Vec2 { x, y }) in cards.zip(place.cards) {
         let edge = playing(won.five_of(place.seat), card, (3.0, 6.0), 14.0);
-        paint::card(parent, art, x, y, &paint::SHOWN, card, edge);
+        cards::card(parent, art, x, y, &cards::SHOWN, card, edge);
     }
 }
 
@@ -503,7 +503,7 @@ fn winners(parent: &mut Parent, view: &View) {
 const BOARD: (f32, f32, f32) = (1124.0, 1444.0, 208.0);
 
 /// The right end of the last of them.
-const STRIP_ENDS: f32 = BOARD.0 + 4.0 * BOARD.2 + paint::ON_THE_BOARD.width;
+const STRIP_ENDS: f32 = BOARD.0 + 4.0 * BOARD.2 + cards::ON_THE_BOARD.width;
 
 fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     let yours = help.made_hand.as_ref().map(|made| &made.best_five);
@@ -516,11 +516,11 @@ fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     for index in 0..5 {
         let x = left + step * index as f32;
         let Some(card) = view.board.get(index) else {
-            empty_place(parent, x, y, &paint::ON_THE_BOARD);
+            empty_place(parent, x, y, &cards::ON_THE_BOARD);
             continue;
         };
         let edge = playing(fives.iter().copied(), *card, (4.0, 8.0), 22.0);
-        paint::card(parent, art, x, y, &paint::ON_THE_BOARD, *card, edge);
+        cards::card(parent, art, x, y, &cards::ON_THE_BOARD, *card, edge);
     }
 }
 
@@ -531,13 +531,13 @@ fn playing<'a>(
     card: Card,
     (thin, wide): (f32, f32),
     glow: f32,
-) -> paint::Edge {
+) -> cards::Edge {
     let places = fives.into_iter().filter_map(|five| {
         let place = five.cards.iter().position(|playing| *playing == card)?;
         Some(place < say::making(five))
     });
     match places.max() {
-        Some(true) => paint::Edge {
+        Some(true) => cards::Edge {
             glow,
             ..edge(wide, GOLD)
         },
@@ -611,14 +611,14 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                     // Before the flop both are all there is of a hand.
                     (None, None) => edge(5.0, GOLD),
                 };
-                paint::card(parent, art, x, y, &paint::YOURS, cards[index], edge);
+                cards::card(parent, art, x, y, &cards::YOURS, cards[index], edge);
                 if folded {
                     let dimmed = art::over(art::FELT, DEEP_NAVY, 0.7).with_alpha(0.6);
-                    let card = at(x, y, paint::YOURS.width, paint::YOURS.height);
-                    parent.spawn(shape(card, paint::YOURS.radius, dimmed, 0.0, Color::NONE));
+                    let card = at(x, y, cards::YOURS.width, cards::YOURS.height);
+                    parent.spawn(shape(card, cards::YOURS.radius, dimmed, 0.0, Color::NONE));
                 }
             }
-            None => empty_place(parent, x, y, &paint::YOURS),
+            None => empty_place(parent, x, y, &cards::YOURS),
         }
     }
     // Left of them, the hand that won, once a hand has.
@@ -644,7 +644,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                     edge(3.0, NAVY)
                 };
                 let x = left + 92.0 * index as f32;
-                paint::card(parent, art, x, 1572.0, &paint::BESIDE_YOURS, card, edge);
+                cards::card(parent, art, x, 1572.0, &cards::BESIDE_YOURS, card, edge);
             }
         }
         None if help.private_cards.is_some() => {
@@ -687,7 +687,7 @@ fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
 }
 
 /// A place on the felt where a card of this size is still to come.
-fn empty_place(parent: &mut Parent, x: f32, y: f32, face: &paint::Face) {
+fn empty_place(parent: &mut Parent, x: f32, y: f32, face: &cards::Face) {
     let area = Rect::new(x, y, x + face.width, y + face.height);
     let shade = art::over(art::NEAR_EDGE, NAVY, 0.25);
     parent.spawn(shape(covering(area), face.radius, shade, 0.0, Color::NONE));
