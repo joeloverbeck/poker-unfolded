@@ -35,7 +35,7 @@ const TABLE_D: Rect = at_the_table(2292.0, 98.0, 850.0);
 
 fn sheet_row_rect(row: usize) -> Rect {
     let row_top = 1077.0 + 152.0 * row as f32;
-    painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0)
+    painted_rect(64.0 + 22.0 - 20.0, row_top + 16.0 - 18.0, 149.0)
 }
 
 fn widen(base: Rect, width: f32, source_width: f32, reach: Reach) -> Rect {
@@ -212,9 +212,9 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             let areas = owner.window.portrait_areas(seat);
             let expected_count = if seat == Seat::C { 3 } else { 4 };
             assert_eq!(areas.len(), expected_count, "hall areas {seat:?}");
-            let row_top = 314.0 + 200.0 * row as f32;
-            let expected_row = painted_rect(95.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
-            let expected_page = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
+            let row_top = 319.0 + 204.0 * row as f32;
+            let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
+            let expected_page = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
             assert!(
                 areas.iter().any(|&a| rect_within(a, expected_row, 1.0)),
                 "hall row {seat:?}: {areas:?} vs {expected_row:?}"
@@ -291,9 +291,9 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 } else {
                     let sheet_base = sheet_row_rect(row);
                     let expected = if size == PETRONELLA_WORRIED && seat == Seat::B {
-                        widen(sheet_base, 160.0, 1349.0, Reach::Right)
+                        widen(sheet_base, 149.0, 1349.0, Reach::Right)
                     } else if size == HEDVIG_EXAMINING && seat == Seat::C {
-                        widen(sheet_base, 160.0, 1502.0, Reach::Left)
+                        widen(sheet_base, 149.0, 1502.0, Reach::Left)
                     } else {
                         assert_eq!(size, STANDARD, "sheet {names:?} {seat:?}");
                         sheet_base
@@ -446,7 +446,7 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
         let b_wears = owner.window.wears(Seat::B);
         let c_wears = owner.window.wears(Seat::C);
         if b_wears.first() == Some(&PETRONELLA_WORRIED) {
-            let expected_row = widen(sheet_row_rect(1), 160.0, 1349.0, Reach::Right);
+            let expected_row = widen(sheet_row_rect(1), 149.0, 1349.0, Reach::Right);
             assert_rect_within(
                 owner.window.portrait_areas(Seat::B)[0],
                 expected_row,
@@ -468,7 +468,7 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
             saw_sheet_b = true;
         }
         if c_wears.first() == Some(&HEDVIG_EXAMINING) {
-            let expected_row = widen(sheet_row_rect(2), 160.0, 1502.0, Reach::Left);
+            let expected_row = widen(sheet_row_rect(2), 149.0, 1502.0, Reach::Left);
             assert_rect_within(
                 owner.window.portrait_areas(Seat::C)[0],
                 expected_row,

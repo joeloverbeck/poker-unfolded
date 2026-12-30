@@ -14,14 +14,12 @@ use poker_unfolded::{Event, Seat};
 use poker_words::{self as say, YOU};
 use running_evening::{Entry, HandSoFar, Said};
 
-use crate::art::{
-    self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PALE_BLUE, WHITE,
-};
+use crate::art::{GOLD, GREY_LILAC, LILAC, NAVY, ON_PAPER, PALE_BLUE, RULE, WHITE};
 use crate::controls::AREA;
 use crate::look_back;
 use crate::named::Control;
-use crate::paint::{Parent, Type, at, heading, placed, set, shape, text, words};
-use crate::pieces::{Piece, painted, tag};
+use crate::paint::{Parent, Type, at, heading, placed, set, shaded_words, text, words};
+use crate::pieces::{Piece, painted, painted_at, tag};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
@@ -63,7 +61,7 @@ impl Written {
             done: set(34.0, 600, LILAC).line(46.0),
             manner: set(28.0, 600, GREY_LILAC).line(46.0),
             words: set(42.0, 600, WHITE).line(56.0),
-            between: set(30.0, 700, MINT).line(40.0),
+            between: set(30.0, 700, PALE_BLUE).line(40.0),
             apart: 22.0,
         }
     }
@@ -178,9 +176,8 @@ fn shared_cards(column: &mut Parent, cards: &str, written: &Written) {
         margin: UiRect::vertical(px(4)).with_bottom(px(written.apart + 4.0)),
         ..default()
     };
-    let rule = BorderColor::all(art::over(DEEP_NAVY, WHITE, 0.3));
     column
-        .spawn((row, rule, Pickable::IGNORE))
+        .spawn((row, BorderColor::all(RULE), Pickable::IGNORE))
         .with_children(|row| text(row, whole(), written.between, cards));
 }
 
@@ -199,8 +196,7 @@ fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
             flex_grow: 1.0,
             ..default()
         };
-        let grey = BackgroundColor(art::over(DEEP_NAVY, WHITE, 0.3));
-        row.spawn((node, grey, Pickable::IGNORE));
+        row.spawn((node, BackgroundColor(RULE), Pickable::IGNORE));
     };
     column.spawn((row, Pickable::IGNORE)).with_children(|row| {
         rule(row);
@@ -212,7 +208,7 @@ fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
 /// Why the owner's words were not said on the sheet.
 fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32) {
     if let Some(not_said) = &talk.not_said {
-        words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
+        shaded_words(parent, x, y, set(size, 700, WHITE), &*not_said.why);
     }
 }
 
@@ -234,24 +230,33 @@ pub const FIELD: (f32, f32, f32, f32) = (AREA.0, 1412.0, AREA.1, 86.0);
 /// How far down the paper reaches under the field, to the buttons that it joins.
 const JOINS: f32 = 8.0;
 
-/// Where the owner writes at the table: a dark board, and light paper once it has words. While they
-/// look back what is said waits, so there is nothing to answer.
+/// Where the owner writes at the table. While they look back what is said waits, so there is nothing
+/// to answer.
 pub fn place_to_write(parent: &mut Parent, table: &Table, field: ReplyField) {
-    if table.looking_back().is_some() {
-        return;
+    if table.looking_back().is_none() {
+        written_on(parent, FIELD, field, JOINS);
     }
-    let (x, y, width, height) = FIELD;
-    let tall = height + field.grown();
+}
+
+/// The box of the reply field, which grows upwards: a dark board, and light paper once it has words,
+/// which reaches so far below the box. It says where the box begins.
+fn written_on(
+    parent: &mut Parent,
+    (x, y, width, height): (f32, f32, f32, f32),
+    field: ReplyField,
+    joins: f32,
+) -> f32 {
+    let (top, tall) = (y - field.grown(), height + field.grown());
     let (piece, reaches) = match field.has_words {
-        true => (Piece::Paper, tall + JOINS),
+        true => (Piece::Paper, tall + joins),
         false => (Piece::Plate, tall),
     };
-    let node = at(x, y - field.grown(), width, tall);
     parent
-        .spawn((node, Control("field"), Pickable::IGNORE))
+        .spawn((at(x, top, width, tall), Control("field"), Pickable::IGNORE))
         .with_children(|field| {
             field.spawn((at(0.0, 0.0, width, reaches), painted(piece)));
         });
+    top
 }
 
 /// The button "So far", and the panel while it is open. A field that has grown pushes both up.
@@ -324,27 +329,15 @@ fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
 
 // ---- On the sheet ----
 
-/// The column at the right of direction M: its left edge and its width. The list fills it between
-/// the result and the two large buttons.
+/// The column at the right of the sheet: its left edge and its width. The list fills it between the
+/// result and the two large buttons.
 pub const RIGHT: (f32, f32) = (1813.0, 1194.0);
 
 /// Where the words in it begin, and how wide they are.
-const WORDS: (f32, f32) = (1853.0, 1090.0);
+const WORDS: (f32, f32) = (1885.0, 1036.0);
 
-/// The box behind the reply field on the sheet, with a single row.
-const FIELD_ON_THE_SHEET: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
-
-/// The box behind it, which grows upwards, and says where it begins.
-fn field_on_the_sheet(sheet: &mut Parent, field: ReplyField) -> f32 {
-    let (x, y, width, height) = FIELD_ON_THE_SHEET;
-    let top = y - field.grown();
-    let node = at(x, top, width, height + field.grown());
-    let line = art::over(DEEP_NAVY, WHITE, 0.3);
-    sheet
-        .spawn(shape(node, height / 2.0, DEEP_NAVY, 3.0, line))
-        .insert(Control("field"));
-    top
-}
+/// The box of the reply field on the sheet, with a single row.
+pub const FIELD_ON_THE_SHEET: (f32, f32, f32, f32) = (1853.0, 1217.0, 1114.0, 76.0);
 
 /// The same list between two hands, from the heading down to the field, with the line that waits at
 /// its end. Once the evening is over it stands lower, without a field, and only if anything was done
@@ -361,21 +354,21 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
         (236.0, 1331.0)
     };
     let (left, width) = RIGHT;
-    words(sheet, left, top, set(30.0, 900, MINT), "SO FAR");
+    shaded_words(sheet, left, top, set(30.0, 900, PALE_BLUE), "SO FAR");
     why_not_said(sheet, talk, (left + 160.0, top + 1.0), 28.0);
-    let edge = art::over(NAVY, WHITE, 0.2);
     let panel = at(left, top + 41.0, width, bottom - top - 41.0);
-    sheet.spawn(shape(panel, 30.0, DEEP_NAVY, 3.0, edge));
+    sheet.spawn((panel, painted_at(Piece::Sheet, 0.45)));
 
-    let shows_from = top + 68.0;
-    let mut shows_to = bottom - 24.0;
+    let shows_from = top + 72.0;
+    let mut shows_to = bottom - 38.0;
     if !over {
-        shows_to = field_on_the_sheet(sheet, talk.reply_field(table)) - 20.0;
+        let field = talk.reply_field(table);
+        shows_to = written_on(sheet, FIELD_ON_THE_SHEET, field, 0.0) - 16.0;
     }
     if let Some(line) = talk::on_show(table) {
-        shows_to = on_show(sheet, table, &line, shows_to) - 16.0;
+        shows_to = on_show(sheet, table, &line, shows_to) - 12.0;
     } else if let Some((_, thinking)) = table.looks_for_words() {
-        let set = set(32.0, 600, GREY_LILAC)
+        let set = set(32.0, 600, LILAC)
             .fitted_to(WORDS.1 - 8.0, &thinking)
             .own_line();
         shows_to -= set.line;
@@ -386,7 +379,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let (x, width) = WORDS;
     let height = shows_to - shows_from;
     let shows = (x, shows_from, width, height);
-    let bar = (2966.0, shows_from, 12.0, height);
+    let bar = (x + width + 24.0, shows_from, 12.0, height);
     let which = LongText::SoFarOnTheSheet;
     scrolling::column(sheet, table, which, shows, bar, |column| {
         list(column, table, &hands, &Written::on_the_sheet());
@@ -417,37 +410,41 @@ fn fit_header(
     )
 }
 
-/// The line that waits to be read, in a box that ends at `bottom`, whatever is scrolled above it.
+/// Who said a line, on the paper of the sheet.
+const SPEAKER: Color = Color::srgb_u8(0x7a, 0x4a, 0x0c);
+
+/// The line that waits to be read, on paper that ends at `bottom`, whatever is scrolled above it.
 /// Next always stands at its lower edge, and so rises only with the field. It says where the box
 /// begins.
 fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) -> f32 {
     let (x, _, width, _) = FIELD_ON_THE_SHEET;
     let set_ = set(46.0, 800, NAVY).line(60.0);
+    let inset = 32.0;
     // Room for Next at the right, and for a scrollbar between the two.
-    let wraps = width - 24.0 - 12.0 - 40.0 - 212.0 - 30.0;
+    let wraps = width - 2.0 * inset - 12.0 - 212.0 - 40.0;
     // A letter counts for half its size. Where that is too little, the words scroll.
     let in_a_row = wraps / (set_.size / 2.0);
     let rows = ((line.words.chars().count() + 2) as f32 / in_a_row).ceil();
     let tall = rows.clamp(1.0, 4.0) * set_.line;
-    let height = tall + 88.0;
+    let height = tall + 86.0;
     let top = bottom - height;
+    let paper = at(x, top, width, height);
     sheet
-        .spawn(shape(at(x, top, width, height), 26.0, WHITE, 5.0, CORAL))
+        .spawn((paper, painted_at(Piece::Paper, 0.45)))
         .insert(Control("line on show"))
-        .with_children(|white| {
-            let deep = Color::srgb_u8(0xc4, 0x3f, 0x33);
+        .with_children(|paper| {
             let heading = Node {
                 align_items: AlignItems::Baseline,
                 column_gap: px(16),
-                ..at(22.0, 10.0, wraps, 50.0)
+                ..at(inset, 16.0, wraps, 46.0)
             };
             let (who, manner) = fit_header(
-                (set(34.0, 800, deep), &line.name),
-                (set(28.0, 700, art::FOLDED), &line.manner),
+                (set(34.0, 800, SPEAKER), &line.name),
+                (set(28.0, 700, ON_PAPER), &line.manner),
                 wraps - 8.0,
                 16.0,
             );
-            white
+            paper
                 .spawn((heading, Pickable::IGNORE))
                 .with_children(|row| {
                     placed(row, who, &*line.name);
@@ -455,14 +452,14 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
                         placed(row, manner, &*line.manner);
                     }
                 });
-            let shows = (22.0, 58.0, wraps, tall);
-            let bar = (22.0 + wraps + 12.0, 62.0, 12.0, tall - 8.0);
+            let shows = (inset, 62.0, wraps, tall);
+            let bar = (inset + wraps + 14.0, 66.0, 12.0, tall - 8.0);
             let which = LongText::Line(line.shown);
-            scrolling::column(white, table, which, shows, bar, |column| {
+            scrolling::column(paper, table, which, shows, bar, |column| {
                 talk::quoted(column, set_, &line.words);
             });
-            let next_x = width - 10.0 - 212.0 - 18.0;
-            talk::next(white, next_x, height - 10.0 - 60.0 - 14.0, line.shown);
+            let next = (width - inset + 4.0 - 212.0, height - 26.0 - 60.0);
+            talk::next(paper, next, line.shown);
         });
     top
 }

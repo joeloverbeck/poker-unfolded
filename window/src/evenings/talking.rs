@@ -2022,7 +2022,7 @@ fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
         );
         hand.plays_up_to_the_sheet(calls);
 
-        // 1. `thinking` on the sheet stays inside the WORDS column (1853..2943).
+        // 1. `thinking` on the sheet stays inside the WORDS column (1885..2921).
         let thinking = format!("{} is thinking of something to say\u{2026}", names[0]);
         while !hand.says(&thinking) {
             hand.until_due();
@@ -2032,7 +2032,7 @@ fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
         }
         let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
         assert!(
-            thinking_area.max.x <= 1853.0 + 1090.0,
+            thinking_area.max.x <= 1885.0 + 1036.0,
             "{thinking:?} ({thinking_area:?}) leaves the column on the sheet"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());

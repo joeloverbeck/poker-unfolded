@@ -14,11 +14,11 @@ use bevy::window::WindowCloseRequested;
 use poker_words::{self as say, YOU};
 
 use crate::Pressing;
-use crate::art::GOLD;
+use crate::art::{GOLD, WHITE};
 use crate::by_itself::Clock;
 use crate::named::Control;
-use crate::paint::{Parent, UPPER_EDGE, at, paragraph, set, veil};
-use crate::pieces::{Piece, Sign, tag};
+use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, set, veil};
+use crate::pieces::{Piece, button, sign, tag};
 use crate::play::{Press, Table, pressed};
 
 /// At the right end of the upper edge.
@@ -65,9 +65,8 @@ pub fn question(parent: &mut Parent, table: &Table) {
         true => say::BEFORE_THE_FIRST_HAND.to_owned(),
         false => say::before_the_end(unfinished, view.members[&YOU].stack),
     };
-    let look = Sign::over(table);
     parent.spawn(veil()).with_children(|veil| {
-        look.board(veil, at(936.0, 600.0, 1200.0, 460.0))
+        sign(veil, at(936.0, 600.0, 1200.0, 460.0))
             .insert(Control("question"))
             .with_children(|sign| {
                 let place = |y| Node {
@@ -75,19 +74,18 @@ pub fn question(parent: &mut Parent, table: &Table) {
                     ..at(56.0, y, 1080.0, 0.0)
                 };
                 let question = "End the evening for everyone?";
-                let title = look.title(60.0, question);
+                let title = heading(66.0, WHITE, question);
                 paragraph(sign, place(44.0), title, title, question);
-                let body = set(34.0, 600, look.ink()).line(48.0);
+                let body = set(34.0, 600, WHITE).line(48.0);
                 let gold = set(34.0, 900, GOLD);
                 paragraph(sign, place(142.0), body, gold, &what_then);
                 let answers = [
-                    ("end it", Press::EndIt, "End it", 56.0),
-                    ("stay", Press::Stay, "Stay", 616.0),
+                    (Piece::WideCoral, "end it", Press::EndIt, "End it", 56.0),
+                    (Piece::WideCream, "stay", Press::Stay, "Stay", 616.0),
                 ];
-                for (name, press, text, x) in answers {
+                for (piece, name, press, text, x) in answers {
                     let node = at(x, 316.0, 520.0, 100.0);
-                    look.button(sign, node, press == Press::EndIt, 46.0, text)
-                        .insert(pressed(name, press));
+                    button(sign, piece, node, 46.0, text).insert(pressed(name, press));
                 }
             });
     });

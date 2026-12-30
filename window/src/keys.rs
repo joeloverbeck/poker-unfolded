@@ -31,7 +31,7 @@ use running_evening::LONGEST_LINE;
 
 use crate::Amount;
 use crate::arrivals::Keyed;
-use crate::art::{self, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::art::{self, LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
@@ -69,13 +69,11 @@ impl Place {
 
     /// The left edge, top and width of a row there.
     fn row(self) -> (f32, f32, f32) {
-        match self {
-            Place::Sheet => (1872.0, 1247.0, 1078.0),
-            Place::Table | Place::Nowhere => {
-                let (x, y, width, height) = so_far::FIELD;
-                (x + 44.0, y + (height - TYPED.line) / 2.0, width - 88.0)
-            }
-        }
+        let (x, y, width, height) = match self {
+            Place::Sheet => so_far::FIELD_ON_THE_SHEET,
+            Place::Table | Place::Nowhere => so_far::FIELD,
+        };
+        (x + 44.0, y + (height - TYPED.line) / 2.0, width - 88.0)
     }
 
     /// The box of what is typed there. The lowest row stays where it is.
@@ -205,14 +203,13 @@ pub fn put_the_field(
         Without<Placeholder>,
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
-    placeholder: Single<(&mut Node, &mut TextColor), IsPlaceholder>,
+    mut invitation: Single<&mut Node, IsPlaceholder>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
     let (mut text, laid, mut node, mut visibility, mut reply) = field.into_inner();
     let (mut ink, mut caret) = inks.into_inner();
-    let (mut invitation, mut its_ink) = placeholder.into_inner();
-    let on_paper = place == Place::Table && talk.typed.has_words;
+    let on_paper = place != Place::Nowhere && talk.typed.has_words;
     let (wanted, selected) = match on_paper {
         true => (NAVY, art::mixed(art::PAPER, NAVY, 0.25)),
         false => (WHITE, art::FOLDED),
@@ -222,13 +219,9 @@ pub fn put_the_field(
         (caret.color, caret.selection_color) = (wanted, selected);
     }
     if reply.place != place {
-        *invitation = Node {
+        **invitation = Node {
             display: place.invites(text.value().to_string().is_empty()),
             ..place.node(ReplyField::default())
-        };
-        its_ink.0 = match place {
-            Place::Sheet => GREY_LILAC,
-            Place::Table | Place::Nowhere => LILAC,
         };
         // Out of sight it keeps its width, and with that the rows of its words.
         *visibility = match place {

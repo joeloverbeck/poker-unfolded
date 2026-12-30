@@ -27,10 +27,10 @@ use running_evening::{Arrival, State};
 use crate::art::{GOLD, LILAC, NAVY, ON_CLOSED, WHITE};
 use crate::named::Control;
 use crate::paint::{
-    Parent, TitleAndNote, Type, at, centred, fitted_words, paragraph, paragraph_width, placed, set,
-    text, two_line_paragraph_scale,
+    Parent, Type, at, centred, fitted_words, paragraph, paragraph_width, placed, set, text,
+    two_line_paragraph_scale,
 };
-use crate::pieces::{Piece, painted, painted_at, tag};
+use crate::pieces::{Piece, large, painted, painted_at, tag};
 use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
@@ -328,14 +328,13 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
     };
     let press = pressed(name, Press::ToTheSheet { after });
     let node = at(BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
-    let words = TitleAndNote::in_a(&node, (32.0, 10.0));
-    let mut column = words.column(node);
-    // The painted button is thicker below.
-    column.padding.bottom = px(6);
-    parent
-        .spawn((column, painted_at(Piece::WideCoral, 0.5)))
-        .insert(press)
-        .with_children(|button| words.set(button, (WHITE, title), (WHITE, &note)));
+    large(
+        parent,
+        Piece::WideCoral,
+        (node, 32.0),
+        (title, &note),
+        press,
+    );
 }
 
 // ---- While the owner decides nothing ----

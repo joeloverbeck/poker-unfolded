@@ -312,7 +312,7 @@ fn the_sheet_can_be_paused() {
     // It stands above the result, at the right end of the column.
     let names = ["pause", "result", "take back"];
     let [pause, result, button] = names.map(|name| hand.area_of(name));
-    assert!(pause.max.y < result.min.y, "{pause:?} {result:?}");
+    assert!(pause.max.y <= result.min.y, "{pause:?} {result:?}");
     assert_eq!(pause.max.x, button.max.x);
     hand.clicks(Press::Pause, 1);
     hand.says_all(&["Paused", "The next hand, what you have typed"]);
