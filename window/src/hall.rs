@@ -33,16 +33,19 @@ use crate::writing;
 
 /// The sheet, and the page that is open in it.
 const SHEET: (f32, f32, f32, f32) = (38.0, 123.0, 1862.0, 1482.0);
-const PAGE: (f32, f32, f32, f32) = (679.0, 314.0, 1164.0, 1234.0);
+const PAGE: (f32, f32, f32, f32) = (SHEET.0 + 641.0, 314.0, 1164.0, 1234.0);
 
 /// The rows: their left edge, the top of the first, their width and height, and the way from one to
 /// the next. The one whose page is open reaches into that page.
-const ROWS: (f32, f32, f32, f32) = (95.0, 314.0, 540.0, 182.0);
+const ROWS: (f32, f32, f32, f32) = (SHEET.0 + 57.0, PAGE.1, 540.0, 182.0);
 const ROW_TO_ROW: f32 = 200.0;
 const OPEN_ROW: f32 = 588.0;
 
 /// What stands on a page: its left edge and its width. A scrollbar takes the last of it.
-const ON_THE_PAGE: (f32, f32) = (731.0, 1062.0);
+const ON_THE_PAGE: (f32, f32) = (PAGE.0 + 52.0, 1062.0);
+
+/// The two fields outlive the sheet's redraws, but move with the owner's page.
+pub const FIELD_LEFT: f32 = PAGE.0 + 40.0;
 
 /// What is said by the way.
 pub const QUIET: Color = Color::srgb_u8(0xa7, 0x9f, 0xc4);
@@ -187,7 +190,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
     words(parent, ROWS.0, 1140.0, heading, "WHAT LEAVES THIS COMPUTER");
     let line = LongText::Leaves.line();
     let shows = (ROWS.0, 1184.0, 530.0, 9.0 * line);
-    let bar = (647.0, 1184.0, 12.0, 9.0 * line);
+    let bar = (ROWS.0 + ROWS.2 + 12.0, 1184.0, 12.0, 9.0 * line);
     scrolling::column(parent, table, LongText::Leaves, shows, bar, |column| {
         let set = set(30.0, 600, WHITE).line(line);
         text(column, whole(), set, &hall.notice.leaves);
@@ -384,7 +387,7 @@ fn against(parent: &mut Parent, y: f32, characters: usize, most: usize) {
 // ---- A seat's page ----
 
 /// Where the row of faces, the line under it and the button begin, and how wide they are.
-const WIDE: (f32, f32) = (727.0, 1068.0);
+const WIDE: (f32, f32) = (PAGE.0 + 48.0, 1068.0);
 
 /// The faces: their width and height, and the way from one to the next, which is also how far a notch
 /// of the wheel moves the row.
@@ -434,7 +437,7 @@ fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (sea
             let place = (-61.0, -30.0, 453.0);
             face(frame, portraits::at_ease(art, seat, member), place, 1.0);
         });
-    let right = 1101.0;
+    let right = x + 374.0;
     let wide = x + width - right;
     words(parent, right, 648.0, set(28.0, 900, GOLD), "INTRODUCTION");
     let name = member.introduction.name();
