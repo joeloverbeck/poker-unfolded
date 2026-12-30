@@ -1,7 +1,7 @@
 //! What the layout has put where: words that cannot be read, cards edged in gold, columns that scroll,
 //! and the plates on the sides of Help.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
@@ -483,7 +483,8 @@ impl Played {
     pub fn pieces(&mut self) -> Vec<LaidPiece> {
         let world = self.app.world_mut();
         let pictures = world.resource::<Assets<Image>>().iter();
-        let pictures: HashMap<_, _> = pictures.map(|(it, image)| (it, image.size())).collect();
+        let pictures: std::collections::HashMap<_, _> =
+            pictures.map(|(it, image)| (it, image.size())).collect();
         let mut painted = world.query::<(
             Entity,
             &Painted,
