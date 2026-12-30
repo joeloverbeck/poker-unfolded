@@ -20,10 +20,10 @@ use std::time::Duration;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::tab_navigation::TabIndex;
-use bevy::input_focus::{FocusedInput, InputFocus, InputFocusSystems};
+use bevy::input_focus::{FocusCause, FocusedInput, InputFocus, InputFocusSystems};
 use bevy::picking::PickingSystems;
 use bevy::prelude::*;
-use bevy::text::{EditableText, EditableTextSystems, LineBreak, TextCursorStyle};
+use bevy::text::{EditableText, EditableTextSystems, FontCx, LayoutCx, LineBreak, TextCursorStyle};
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
@@ -37,7 +37,7 @@ use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::scrolling;
 use crate::so_far;
-use crate::talk::{Field, NotSaid, Talk};
+use crate::talk::{NotSaid, ReplyField, Talk};
 
 /// The reply field, where it stands, and with how many rows.
 #[derive(Component)]
@@ -67,45 +67,48 @@ impl Place {
         }
     }
 
-    /// Its left edge, top and width, and the type of what is typed there.
-    fn looks(self) -> (f32, f32, f32, Type) {
+    /// The left edge, top and width of a row there.
+    fn row(self) -> (f32, f32, f32) {
         match self {
-            Place::Sheet => (1872.0, 1247.0, 1078.0, TYPED),
+            Place::Sheet => (1872.0, 1247.0, 1078.0),
             Place::Table | Place::Nowhere => {
                 let (x, y, width, height) = so_far::FIELD;
-                let typed = TYPED;
-                let top = y + (height - typed.line) / 2.0;
-                (x + 44.0, top, width - 88.0, typed)
+                (x + 44.0, y + (height - TYPED.line) / 2.0, width - 88.0)
             }
         }
     }
 
-    /// Its box with so many rows, which has no size while it is nowhere. The lowest row stays where
-    /// it is.
-    fn node(self, shows: bool, rows: usize) -> Node {
-        let (x, y, width, set) = self.looks();
-        let above = (rows - 1) as f32 * set.line;
-        Node {
-            display: match shows && self != Place::Nowhere {
-                true => Display::Flex,
-                false => Display::None,
-            },
-            ..at(x, y - above, width, above + set.line)
+    /// The box of what is typed there. The lowest row stays where it is.
+    fn node(self, field: ReplyField) -> Node {
+        let ((x, y, width), grown) = (self.row(), field.grown());
+        at(x, y - grown, width, TYPED.line + grown)
+    }
+
+    /// Whether the words that an empty field shows stand there.
+    fn invites(self, empty: bool) -> Display {
+        match empty && self != Place::Nowhere {
+            true => Display::Flex,
+            false => Display::None,
         }
     }
 }
 
-/// How what the owner writes is set.
-const TYPED: Type = set(32.0, 600, WHITE).line(Field::ROW);
+/// The type of what the owner writes.
+pub const TYPED: Type = set(32.0, 600, WHITE).line(ReplyField::ROW);
 
 /// What the reply field says while it is empty.
 #[derive(Component)]
 pub struct Placeholder;
 
-/// Enter was pressed in the reply field, or "Say", and what it holds is not handled yet: this frame
-/// still puts the last keys typed into it.
-#[derive(Resource, Default)]
-pub struct ReplyOnItsWay(pub bool);
+/// What asked to say the words in the reply field and is not handled yet: this frame still puts the
+/// last keys typed into it.
+#[derive(Resource, Default, PartialEq)]
+pub enum ReplyOnItsWay {
+    #[default]
+    No,
+    WithEnter,
+    WithSay,
+}
 
 /// What Space is doing.
 #[derive(Default)]
@@ -141,19 +144,26 @@ pub fn add(app: &mut App) {
 /// table, so that typing is never cut off.
 pub fn reply_field(parent: &mut Parent) {
     let place = Place::Table;
-    let (.., typed) = place.looks();
+    let empty = ReplyField::default();
     parent.spawn((
-        place.node(true, 1),
+        place.node(empty),
         Text::new("Say something to the table\u{2026}"),
         TextLayout::no_wrap(),
-        quiet(typed).font(),
+        Type {
+            colour: GREY_LILAC,
+            ..TYPED
+        }
+        .font(),
         Pickable::IGNORE,
         Placeholder,
     ));
     parent
         .spawn((
-            place.node(true, 1),
-            Reply { place, rows: 1 },
+            place.node(empty),
+            Reply {
+                place,
+                rows: empty.rows,
+            },
             Control("reply"),
             TextInput,
             // With this a press on the field gives it the keyboard. A press elsewhere takes it
@@ -170,47 +180,66 @@ pub fn reply_field(parent: &mut Parent) {
                 selection_color: art::FOLDED,
                 ..default()
             },
-            typed.font(),
+            TYPED.font(),
             // A word that is wider than the field goes on in the next row.
             TextLayout::linebreak(LineBreak::WordOrCharacter),
         ))
         .observe(enter);
 }
 
-fn quiet(typed: Type) -> Type {
-    Type {
-        colour: GREY_LILAC,
-        ..typed
-    }
-}
-
-/// Puts the field where the owner now is, with all that it holds and as tall as that is.
+/// Puts the field where the owner now is, with all that it holds and as tall as that is. It comes
+/// before the table is drawn, which has to know how many rows the words take there.
 pub fn put_the_field(
     table: Res<Table>,
-    talk: Res<Talk>,
-    field: Single<(Entity, &EditableText, &mut Node, &mut Reply), Without<Placeholder>>,
-    placeholder: Single<(Entity, &mut Node), With<Placeholder>>,
-    mut commands: Commands,
+    mut talk: ResMut<Talk>,
+    field: Single<
+        (
+            &mut EditableText,
+            &ComputedNode,
+            &mut Node,
+            &mut Visibility,
+            &mut Reply,
+        ),
+        Without<Placeholder>,
+    >,
+    mut placeholder: Single<&mut Node, With<Placeholder>>,
+    (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
-    let (field, text, mut node, mut reply) = field.into_inner();
-    let rows = talk.typed.rows;
-    if reply.place == place && reply.rows == rows {
-        return;
+    let (mut text, laid, mut node, mut visibility, mut reply) = field.into_inner();
+    if reply.place != place {
+        **placeholder = Node {
+            display: place.invites(text.value().to_string().is_empty()),
+            ..place.node(ReplyField::default())
+        };
+        // Out of sight it keeps its width, and with that the rows of its words.
+        *visibility = match place {
+            Place::Nowhere => Visibility::Hidden,
+            Place::Table | Place::Sheet => Visibility::Inherited,
+        };
+        if place == Place::Nowhere {
+            reply.place = place;
+            return;
+        }
+        let (.., width) = place.row();
+        let editor = text.bypass_change_detection().editor_mut();
+        editor.set_width(Some(width / laid.inverse_scale_factor()));
+        let rows = editor.layout(&mut fonts, &mut layouts.0).len().max(1);
+        if talk.typed.rows != rows {
+            talk.typed.rows = rows;
+        }
     }
-    *reply = Reply { place, rows };
-    *node = place.node(true, rows);
-    let (.., typed) = place.looks();
-    commands.entity(field).insert(typed.font());
-    let (placeholder, mut node) = placeholder.into_inner();
-    *node = place.node(text.value().to_string().is_empty(), 1);
-    commands.entity(placeholder).insert(quiet(typed).font());
+    let rows = talk.typed.rows;
+    if reply.place != place || reply.rows != rows {
+        *reply = Reply { place, rows };
+        *node = place.node(talk.typed);
+    }
 }
 
 fn enter(pressed: On<FocusedInput<KeyboardInput>>, mut on_its_way: ResMut<ReplyOnItsWay>) {
     let input = &pressed.input;
     if input.logical_key == Key::Enter && input.state == ButtonState::Pressed && !input.repeat {
-        on_its_way.0 = true;
+        *on_its_way = ReplyOnItsWay::WithEnter;
     }
 }
 
@@ -223,7 +252,8 @@ pub struct Writing {
 }
 
 /// Says what the reply field holds, once its edits are in: only as words at the table. It also
-/// shows the field's placeholder while the field is empty.
+/// shows the field's placeholder while the field is empty, and notes whether there is anything to
+/// say.
 fn send(
     mut on_its_way: ResMut<ReplyOnItsWay>,
     mut table: ResMut<Table>,
@@ -246,8 +276,8 @@ fn send(
         }
         writing.words = words;
     }
-    if on_its_way.0 {
-        on_its_way.0 = false;
+    if *on_its_way != ReplyOnItsWay::No {
+        *on_its_way = ReplyOnItsWay::No;
         redraw.write(RequestRedraw);
         let words = writing.words.trim();
         let sends = !table.frozen() && reply.place != Place::Nowhere;
@@ -274,7 +304,7 @@ fn send(
         talk.typed.has_words = has_words;
         redraw.write(RequestRedraw);
     }
-    let display = reply.place.node(writing.words.is_empty(), 1).display;
+    let display = reply.place.invites(writing.words.is_empty());
     if placeholder.display != display {
         placeholder.display = display;
         redraw.write(RequestRedraw);
@@ -342,12 +372,18 @@ fn space(
 
 /// Help, a pause, a look back, the question before the end, the end itself, or an amount field that
 /// is put away take the keyboard from any field. The way to the sheet is a press elsewhere, which
-/// does so too.
+/// does so too. A press on "Say" gives it back to the reply field, where Enter leaves it.
 pub fn keep_focus(
     table: Res<Table>,
+    on_its_way: Res<ReplyOnItsWay>,
+    reply: Single<Entity, With<Reply>>,
     amount: Single<Entity, With<Amount>>,
     mut focus: ResMut<InputFocus>,
 ) {
+    if *on_its_way == ReplyOnItsWay::WithSay {
+        focus.set(*reply, FocusCause::Pressed);
+        return;
+    }
     // In the hall `writing` sees to it.
     if !table.is_changed() || focus.get().is_none() || table.hall().is_some() {
         return;

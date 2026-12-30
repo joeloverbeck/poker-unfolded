@@ -72,6 +72,10 @@ fn say_and_enter_say_the_words_alone() {
         assert_eq!(hand.typed_in("reply"), "");
         assert_eq!(hand.table().view(), &before, "nothing is placed");
         assert!(!hand.buttons_are_closed(), "the turn stays open");
+        // The next words can follow at once. A Space among them is a letter.
+        hand.keys("Or is it");
+        hand.next();
+        assert_eq!(hand.typed_in("reply"), "Or is it", "with Say: {with_say}");
     }
 }
 
@@ -128,8 +132,7 @@ impl Played {
 
 /// The widest of all the letters that can be said, in the typeface of the field.
 fn the_widest_letter() -> char {
-    let typed = crate::paint::set(32.0, 600, crate::art::WHITE);
-    let width = |letter: &char| typed.width_of(&letter.to_string());
+    let width = |letter: &char| crate::keys::TYPED.width_of(&letter.to_string());
     let letters = LETTERS.iter().flat_map(|(first, last)| *first..=*last);
     letters
         .max_by(|one, other| width(one).total_cmp(&width(other)))
@@ -332,8 +335,13 @@ fn say_keeps_to_what_was_there_when_it_was_pressed() {
     hand.writes("reply", "So be it");
     hand.presses_say();
     assert!(hand.talk_has("So be it") && !hand.on_show("balloon"));
+}
 
-    // While the owner looks back there is nothing to answer, and the words wait.
+/// While the owner looks back there is nothing to answer, and the words wait out of sight. A press
+/// within 0.4 seconds of a change of scene does nothing, on "Say" as on any other button.
+#[test]
+fn words_wait_while_the_owner_looks_back_and_for_a_press_that_comes_too_soon() {
+    let mut hand = known(slowly);
     hand.watch();
     hand.writes("reply", "Too soon");
     hand.presses(Press::Earlier);
@@ -365,7 +373,7 @@ fn dorn_ends_deciding(question: &Question) -> Option<Duration> {
 /// "While it is tall it may cover the cards of the player at the right. They are free again once the
 /// words are said." What it covers can't be pressed through it.
 #[test]
-fn a_tall_field_covers_the_player_at_the_right_until_the_words_are_said() {
+fn a_tall_field_covers_the_member_at_the_right_until_the_words_are_said() {
     let widest = the_widest_letter().to_string().repeat(LONGEST_LINE);
     let members = Answers::of(slowly, |_| None).who_doze(dorn_ends_deciding, |_, _| None);
     let mut hand = first_dealt(staged_hand::cards(), members);
@@ -391,4 +399,53 @@ fn a_tall_field_covers_the_player_at_the_right_until_the_words_are_said() {
     assert!(!hand.on_show("over the field"));
     at_wake(&mut hand);
     assert!(!hand.on_show("wake"), "now they are");
+}
+
+impl Played {
+    /// Clicks this, and compares the box of the field with the rows of its words in each frame that
+    /// comes of it.
+    fn fits_in_every_frame(&mut self, press: Press) {
+        self.point_at(&format!("{press:?}"), |_, it| it == Some(&press));
+        self.button(ButtonState::Pressed);
+        self.button(ButtonState::Released);
+        for frame in 0.. {
+            let more = self.frame();
+            if self.on_show("field") {
+                let [_, words] = self.reach_in("reply");
+                let rows = (words.height() / 44.0).round().max(1.0);
+                assert!(rows <= 4.0, "{press:?}, frame {frame}: {rows} rows");
+                let single = match self.table().at_the_sheet() {
+                    true => 75.0,
+                    false => 86.0,
+                };
+                let tall = self.area_of("field").height();
+                assert_eq!(
+                    tall,
+                    single + (rows - 1.0) * 44.0,
+                    "{press:?}, frame {frame}: {rows} rows"
+                );
+            }
+            if !more {
+                break;
+            }
+        }
+    }
+}
+
+/// The field is as tall as its words from the first frame on, wherever it comes on show again, and as
+/// low as an empty one from the first frame without them.
+#[test]
+fn the_field_fits_its_words_in_every_frame() {
+    let mut hand = known(slowly);
+    hand.watch();
+    hand.writes("reply", LONG);
+    hand.presses(Press::Earlier);
+    hand.fits_in_every_frame(Press::BackToNow);
+    hand.play_to_the_end(calls);
+    hand.fits_in_every_frame(Press::ToTheSheet { after: 1 });
+    hand.later(crate::JUST_NOW);
+    hand.fits_in_every_frame(Press::ToTheTable { after: 1 });
+    hand.later(crate::JUST_NOW);
+    hand.fits_in_every_frame(Press::Say);
+    assert_eq!(hand.typed_in("reply"), "");
 }

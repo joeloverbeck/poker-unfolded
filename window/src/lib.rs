@@ -159,8 +159,8 @@ fn set_up(app: &mut App, table: Table) {
                 by_itself::go_on,
                 (
                     portraits::unpack,
-                    draw,
                     keys::put_the_field,
+                    draw,
                     writing::put_the_fields,
                     writing::ask_for_a_name,
                     note_the_scene,
@@ -361,7 +361,7 @@ fn pressed(
                         match press {
                             Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
-                            Press::Say => on_its_way.0 = true,
+                            Press::Say => *on_its_way = keys::ReplyOnItsWay::WithSay,
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
@@ -413,10 +413,10 @@ fn draw(
                 sheet::help_button(parent);
                 controls::controls(parent, &table, &talk);
                 // Over the glow of the buttons under it.
-                so_far::place_to_write(parent, &table, talk.field(&table));
+                so_far::place_to_write(parent, &table, talk.reply_field(&table));
                 talk::balloon(parent, &art, &table);
                 look_back::panel(parent, &table);
-                so_far::at_the_table(parent, &table, talk.field(&table));
+                so_far::at_the_table(parent, &table, talk.reply_field(&table));
                 look_back::pill(parent, &table);
                 pause::pill(parent, &table);
                 leave::pills(parent, &table);

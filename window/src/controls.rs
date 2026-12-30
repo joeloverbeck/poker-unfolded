@@ -34,7 +34,7 @@ use crate::paint::{
 use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
-use crate::talk::{self, Field, Talk};
+use crate::talk::{self, ReplyField, Talk};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
@@ -74,7 +74,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         return;
     }
     let view = table.view();
-    let field = talk.field(table);
+    let field = talk.reply_field(table);
     let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
     // Why something was not done or not said, until something else is done or said.
@@ -82,20 +82,12 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     let not_said = not_said.filter(|it| it.then == table.latest());
     let refused = table.refusal.as_ref().filter(|_| !line_waits);
     let refused = refused.or(not_said.map(|it| &it.why));
-    match (refused, read_first) {
-        (Some(why), _) => over_the_field(parent, field, why, CORAL_WORDS),
-        (None, Some(why)) => {
-            over_the_field(parent, field, &say::after_the_latest(view, &why), WHITE);
-        }
-        (None, None) => {
-            over_the_field(
-                parent,
-                field,
-                &and_who_thinks(table, situation(table)),
-                WHITE,
-            );
-        }
-    }
+    let (words, ink) = match (refused, read_first) {
+        (Some(why), _) => (why.clone(), CORAL_WORDS),
+        (None, Some(why)) => (say::after_the_latest(view, &why), WHITE),
+        (None, None) => (and_who_thinks(table, situation(table)), WHITE),
+    };
+    over_the_field(parent, field, &words, ink);
     say_button(parent, field.has_words);
     if table.is_arriving() {
         arriving(parent, table);
@@ -124,7 +116,7 @@ const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// The line above the field, as far up as the field has grown. There it would lie on the cards of the
 /// member at the right, so it has a ground of its own then, which reaches down behind the field.
-fn over_the_field(parent: &mut Parent, field: Field, words: &str, ink: Color) {
+fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str, ink: Color) {
     let grown = field.grown();
     if grown == 0.0 {
         last_done(parent, LINE, words, ink);
@@ -778,7 +770,7 @@ impl ButtonPlace {
     }
 }
 
-/// The look of one of the three buttons.
+/// The look of one of the buttons.
 struct Look {
     fill: Color,
     stroke: f32,

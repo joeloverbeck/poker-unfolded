@@ -26,7 +26,8 @@ use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, 
 use crate::play::{Latest, Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
-/// Which words the presses are for, and what the owner could not say.
+/// Which words the presses are for, what the owner could not say, and how the field in which they
+/// write stands.
 #[derive(Resource, Default)]
 pub struct Talk {
     /// What waited to be read in the last frame that the window had drawn when this one began.
@@ -35,28 +36,28 @@ pub struct Talk {
     seen: Shown,
     pub not_said: Option<NotSaid>,
     /// The field in which the owner writes, with all that it holds while it is out of sight too.
-    pub typed: Field,
+    pub typed: ReplyField,
 }
 
 /// What the rest of the window has to know of the field in which the owner writes.
 #[derive(Clone, Copy)]
-pub struct Field {
+pub struct ReplyField {
     /// Whether it holds anything but spaces.
     pub has_words: bool,
     /// How many rows its words take. An empty one has a single row.
     pub rows: usize,
 }
 
-impl Default for Field {
+impl Default for ReplyField {
     fn default() -> Self {
-        Field {
+        ReplyField {
             has_words: false,
             rows: 1,
         }
     }
 }
 
-impl Field {
+impl ReplyField {
     /// The way from one row to the next.
     pub const ROW: f32 = 44.0;
 
@@ -85,10 +86,10 @@ impl Talk {
 
     /// The field as it stands on show. What it holds while nothing can be said there waits out of
     /// sight.
-    pub fn field(&self, table: &Table) -> Field {
+    pub fn reply_field(&self, table: &Table) -> ReplyField {
         match table.takes_words() {
             true => self.typed,
-            false => Field::default(),
+            false => ReplyField::default(),
         }
     }
 
