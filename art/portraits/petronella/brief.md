@@ -68,7 +68,7 @@ IMAGE 4, FURIOUS: glaring toward the right of the picture from under eyebrows dr
 
 ### Group C
 
-The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#what-the-earlier-sets-taught-poses-framing-and-briefs). Leave out "as one flat patch with no lines in it" when asking for it again.
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#from-the-earlier-sets-poses-framing-and-briefs). Leave out "as one flat patch with no lines in it" when asking for it again.
 
 ```text
 The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.
@@ -137,3 +137,29 @@ Before you download a picture, ask Gemini for it again if:
 - the background isn't clear.
 
 A drawing that is off in a detail is fine. Details can be put right in VectorCraft.
+
+## 4. Painted sincere toward the table (issue #213)
+
+Asked for on 30 December 2026 in the painted look of [round 5](../../rounds/05-overhaul/README.md), so Petronella looks toward the table when she says something sincere to another member or to everybody. Her facing-the-owner `petronella-sincere.webp` stays as in round 5.
+
+Attached: `petronella-at-ease` (first) and `petronella-thinking` (second, for the hand, cuff and sleeve). The owner chose Image 3 (her fist resting lightly against her collar).
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the first attached picture, a young woman with red hair and brass goggles, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around her. It is one and the same painting each time. Her red jacket with its black edges and brass buttons, her goggles, freckles, hair and skin have the same colours, the same brightness, the same brush marks and the same light as in the first attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE FIRST ATTACHED PICTURE shows her calm. Use it for the way of painting, for everything that stays the same, and for the direction of the head.
+
+THE SECOND ATTACHED PICTURE shows the same person in another mood. Use it only for how her hand, cuff and sleeve are painted. Take neither its expression nor its gesture.
+
+WHERE SHE LOOKS: she is talking to a friend who sits further along the table, beyond the right edge of the picture. Her head stays turned toward the right side of the picture, exactly as far as in the first attached picture. Both eyes look toward the right edge, level, at the face of that friend. She never looks at the viewer, and her head is never seen straight from the front.
+
+THE EXPRESSION in all four images is SINCERE: for once she means every word and hides nothing. The eyes are wide open and warm, with a clear highlight in each. The eyebrows are raised softly, their inner ends a little higher. The lips are parted, as if about to say something that is hard to say. It is no smile, and it isn't sad either. It has to be told apart from the calm face at once, also when the picture is very small.
+
+Make four separate images, four versions of this one expression, in this order:
+IMAGE 1: the face alone. No hand.
+IMAGE 2: the same, only stronger: the eyebrows are higher and the eyes wider. No hand.
+IMAGE 3: her closed fist, at the left of the picture, rests lightly against her black-edged collar, right below her chin, as when one gives one's word.
+IMAGE 4: with the fingers of the hand at the left of the picture she holds on to the edge of her collar, right below her chin.
+
+In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above her stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind her. No writing and no frame.
+```

@@ -22,6 +22,8 @@ const SLY: UVec2 = UVec2::new(1200, 1502);
 const EXAMINING: UVec2 = UVec2::new(240, 300);
 const THINKING: UVec2 = UVec2::new(160, 200);
 const DOZED_OFF: UVec2 = UVec2::new(200, 250);
+const SINCERE_FACING: UVec2 = UVec2::new(280, 350);
+const SINCERE_TABLE: UVec2 = UVec2::new(320, 400);
 
 const WIDE_RIGHT: UVec2 = UVec2::new(1349, 1502);
 const WIDE_LEFT: UVec2 = UVec2::new(1502, 1502);
@@ -125,7 +127,17 @@ fn another_wide_png() -> &'static [u8] {
     blank_png(&BYTES, ANOTHER_WIDE)
 }
 
-/// A picture for each face of somebody.
+fn sincere_facing_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, SINCERE_FACING)
+}
+
+fn sincere_table_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, SINCERE_TABLE)
+}
+
+/// A picture for each face of somebody, with a single sincere picture.
 pub fn pictures() -> Portraits {
     Portraits {
         at_ease: Portrait::new(at_ease_png()),
@@ -134,8 +146,18 @@ pub fn pictures() -> Portraits {
         others: [
             (Expression::Sly, Portrait::new(sly_png())),
             (Expression::Examining, Portrait::new(examining_png())),
+            (Expression::Sincere, Portrait::new(sincere_facing_png())),
         ]
         .into(),
+        sincere_toward_table: None,
+    }
+}
+
+/// A side-seat member's pictures: two for sincere (facing the owner and looking toward the table).
+fn side_pictures() -> Portraits {
+    Portraits {
+        sincere_toward_table: Some(Portrait::new(sincere_table_png())),
+        ..pictures()
     }
 }
 
@@ -494,7 +516,7 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 }
 
 /// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
-/// can be read on." Which places no face reaches into was measured on all 85 portraits.
+/// can be read on." Which places no face reaches into was measured on all 89 portraits.
 #[test]
 fn balloons_stand_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
@@ -793,4 +815,350 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
         1.0,
         "hall page wide left",
     );
+}
+
+/// Issue #213: at a side seat (left or right), sincere faces the owner only when the line is said
+/// to the owner by name; otherwise it looks toward the table. Across the table, the one sincere
+/// picture always shows. Holds for lines said with an action and lines said by themselves.
+#[test]
+fn sincere_faces_the_owner_only_when_spoken_to_them_at_a_side_seat() {
+    use std::sync::Mutex;
+
+    // Script each seat's line across both action decisions and standalone answers:
+    //   1) to owner (Member(Seat::A))
+    //   2) to another member (Member(other))
+    //   3) to everybody (Table)
+    //   4) to several members including the owner (Members([Seat::A, other]))
+    type Script = Vec<(To, bool)>; // (listener, expects_facing_owner_at_side_seat)
+    static PLAN: Mutex<std::collections::BTreeMap<Seat, Script>> =
+        Mutex::new(std::collections::BTreeMap::new());
+
+    let scripted: Says = |question| {
+        let mut plan = PLAN.lock().unwrap();
+        let queue = plan.get_mut(&question.seat)?;
+        let (to, _) = queue.first().cloned()?;
+        queue.remove(0);
+        Some(Line {
+            to,
+            words: "I mean that.".to_owned(),
+            expression: Expression::Sincere,
+        })
+    };
+
+    for standalone in [false, true] {
+        let cases = |seat: Seat| -> Script {
+            let other = match seat {
+                Seat::B => Seat::C,
+                Seat::C => Seat::D,
+                Seat::D => Seat::B,
+                Seat::A => unreachable!(),
+            };
+            vec![
+                (To::Member(Seat::A), true),
+                (To::Member(other), false),
+                (To::Table, false),
+                (To::Members(vec![Seat::A, other]), false),
+            ]
+        };
+
+        let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+        let members = Answers::of(slowly, |_| None).who_say(scripted);
+        let mut hand = Played::evening(Underway {
+            portraits: [
+                (Seat::B, side_pictures()),
+                (Seat::C, pictures()),
+                (Seat::D, side_pictures()),
+            ]
+            .into(),
+            ..underway(table, staged_hand::cards(), members)
+        });
+
+        // For standalone lines, reach the owner's decision first, then address each seat in turn
+        // so every sincere line comes from Asks::Speak rather than an action.
+        if standalone {
+            PLAN.lock().unwrap().clear();
+            while hand.table().choices().is_none() {
+                hand.goes_on(calls);
+            }
+            for (seat, name) in [(Seat::B, "Bram"), (Seat::C, "Calla"), (Seat::D, "Dorn")] {
+                for (to, facing_at_side) in cases(seat) {
+                    PLAN.lock()
+                        .unwrap()
+                        .insert(seat, vec![(to.clone(), facing_at_side)]);
+                    hand.writes("reply", &format!("{name}, a word?"));
+                    hand.enter();
+                    hand.next();
+                    while !hand.on_show("balloon") {
+                        hand.until_due();
+                    }
+                    let unread = hand.table().unread().expect("standalone sincere line");
+                    assert_eq!((unread.by, unread.with_action), (seat, false));
+                    let expect_facing = seat == Seat::C || facing_at_side;
+                    let (expected_size, expected_bytes, other_bytes) = if expect_facing {
+                        (SINCERE_FACING, sincere_facing_png(), sincere_table_png())
+                    } else {
+                        (SINCERE_TABLE, sincere_table_png(), sincere_facing_png())
+                    };
+                    assert_eq!(
+                        hand.wears(seat),
+                        [expected_size],
+                        "standalone {seat:?} to {to:?}"
+                    );
+                    assert_eq!(hand.wears_picture(seat, expected_bytes), 1);
+                    assert_eq!(hand.wears_picture(seat, other_bytes), 0);
+                    hand.read();
+                    assert_eq!(hand.wears(seat), [AT_EASE]);
+                }
+            }
+            continue;
+        }
+
+        // Action lines: queue one listener case at a time for each seat and play decisions.
+        for case_index in 0..4 {
+            {
+                let mut plan = PLAN.lock().unwrap();
+                plan.clear();
+                for seat in [Seat::B, Seat::C, Seat::D] {
+                    plan.insert(seat, vec![cases(seat)[case_index].clone()]);
+                }
+            }
+            let mut checked = std::collections::BTreeSet::new();
+            while checked.len() < 3 {
+                if hand.on_show("balloon") {
+                    let unread = hand.table().unread().expect("action sincere line").clone();
+                    if unread.with_action {
+                        let (_, facing_at_side) = cases(unread.by)[case_index].clone();
+                        let expect_facing = unread.by == Seat::C || facing_at_side;
+                        let (expected_size, expected_bytes, other_bytes) = if expect_facing {
+                            (SINCERE_FACING, sincere_facing_png(), sincere_table_png())
+                        } else {
+                            (SINCERE_TABLE, sincere_table_png(), sincere_facing_png())
+                        };
+                        assert_eq!(
+                            hand.wears(unread.by),
+                            [expected_size],
+                            "action {:?} to {:?}",
+                            unread.by,
+                            unread.to
+                        );
+                        assert_eq!(hand.wears_picture(unread.by, expected_bytes), 1);
+                        assert_eq!(hand.wears_picture(unread.by, other_bytes), 0);
+                        checked.insert(unread.by);
+                    }
+                    hand.read();
+                } else if hand.table().hand_is_over() {
+                    hand.plays_up_to_the_sheet(calls);
+                    hand.presses(Press::Deal {
+                        after: hand.table().view().moment.hand,
+                    });
+                } else {
+                    hand.goes_on(calls);
+                }
+            }
+        }
+    }
+}
+
+/// Issue #213: a multi-balloon sincere line keeps the same picture through all its balloons;
+/// before and after it, faces are as today, and looking back returns to at ease and back again.
+#[test]
+fn sincere_keeps_the_same_picture_across_balloons_and_returns_to_normal() {
+    let long_words = "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                      A small boat, perhaps. Deal again.";
+
+    for (to, expected_size, expected_bytes) in [
+        (To::Member(Seat::A), SINCERE_FACING, sincere_facing_png()),
+        (To::Member(Seat::C), SINCERE_TABLE, sincere_table_png()),
+        (To::Table, SINCERE_TABLE, sincere_table_png()),
+    ] {
+        let to_check = to.clone();
+        let says_to: Says = match to {
+            To::Member(Seat::A) => |question| {
+                (question.seat == Seat::B && question.asks == Asks::Speak).then(|| Line {
+                    to: To::Member(Seat::A),
+                    words: "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                            A small boat, perhaps. Deal again."
+                        .to_owned(),
+                    expression: Expression::Sincere,
+                })
+            },
+            To::Member(Seat::C) => |question| {
+                (question.seat == Seat::B && question.asks == Asks::Speak).then(|| Line {
+                    to: To::Member(Seat::C),
+                    words: "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                            A small boat, perhaps. Deal again."
+                        .to_owned(),
+                    expression: Expression::Sincere,
+                })
+            },
+            _ => |question| {
+                (question.seat == Seat::B && question.asks == Asks::Speak).then(|| Line {
+                    to: To::Table,
+                    words: "Oh, that was unkind. I had such plans for those chips. A new coat. \
+                            A small boat, perhaps. Deal again."
+                        .to_owned(),
+                    expression: Expression::Sincere,
+                })
+            },
+        };
+        assert_eq!(crate::talk::balloons(long_words).len(), 2);
+
+        let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+        let members = Answers::of(slowly, |_| None).who_say(says_to);
+        let mut hand = Played::evening(Underway {
+            portraits: [(Seat::B, side_pictures())].into(),
+            ..underway(table, staged_hand::cards(), members)
+        });
+        while hand.table().choices().is_none() {
+            hand.goes_on(calls);
+        }
+        assert_eq!(hand.wears(Seat::B), [AT_EASE]);
+
+        hand.writes("reply", "Bram, tell me.");
+        hand.enter();
+        hand.next();
+        assert_eq!(
+            hand.wears(Seat::B),
+            [THINKING],
+            "before line ({to_check:?})"
+        );
+
+        while !hand.on_show("balloon") {
+            hand.until_due();
+        }
+        assert_eq!(
+            hand.wears(Seat::B),
+            [expected_size],
+            "balloon 1 ({to_check:?})"
+        );
+        assert_eq!(hand.wears_picture(Seat::B, expected_bytes), 1);
+
+        // Looking back restores at ease; returning to now keeps the same sincere picture.
+        hand.presses(Press::Earlier);
+        assert_eq!(hand.wears(Seat::B), [AT_EASE]);
+        hand.presses(Press::BackToNow);
+        assert_eq!(hand.wears(Seat::B), [expected_size]);
+
+        // Advance to balloon 2: same picture stays on show.
+        hand.read();
+        assert!(hand.on_show("balloon"), "second balloon ({to_check:?})");
+        assert_eq!(
+            hand.wears(Seat::B),
+            [expected_size],
+            "balloon 2 ({to_check:?})"
+        );
+        assert_eq!(hand.wears_picture(Seat::B, expected_bytes), 1);
+
+        // Advance past the last balloon: returns immediately to at ease.
+        hand.read();
+        assert!(!hand.on_show("balloon"));
+        assert_eq!(hand.wears(Seat::B), [AT_EASE], "after line ({to_check:?})");
+    }
+}
+
+/// Issue #213: on the sheet between hands, both the row tile and the small picture of the table
+/// follow the listener for sincere lines.
+#[test]
+fn sincere_follows_the_listener_on_the_sheet_between_hands() {
+    let sheet_sincere: Says = |question| {
+        if question.asks != Asks::Speak || question.view.settlement.is_none() {
+            return None;
+        }
+        let to = match question.seat {
+            Seat::B => To::Member(Seat::A),
+            Seat::C => To::Table,
+            Seat::D => To::Member(Seat::C),
+            Seat::A => return None,
+        };
+        Some(Line {
+            to,
+            words: "After the hand.".to_owned(),
+            expression: Expression::Sincere,
+        })
+    };
+
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(sheet_sincere);
+    let mut hand = Played::evening(Underway {
+        portraits: [
+            (Seat::B, side_pictures()),
+            (Seat::C, pictures()),
+            (Seat::D, side_pictures()),
+        ]
+        .into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    hand.plays_up_to_the_sheet(calls);
+
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..30 {
+        if let Some(unread) = hand.table().unread().cloned() {
+            let (expected_size, expected_bytes) = match unread.by {
+                Seat::B => (SINCERE_FACING, sincere_facing_png()),
+                Seat::C => (SINCERE_FACING, sincere_facing_png()),
+                Seat::D => (SINCERE_TABLE, sincere_table_png()),
+                Seat::A => unreachable!(),
+            };
+            assert_eq!(
+                hand.wears(unread.by),
+                [expected_size, expected_size],
+                "sheet {:?} to {:?}",
+                unread.by,
+                unread.to
+            );
+            assert_eq!(hand.wears_picture(unread.by, expected_bytes), 2);
+            seen.insert(unread.by);
+            hand.read();
+            assert_eq!(hand.wears(unread.by), [AT_EASE, AT_EASE]);
+        } else if hand.table().due().is_some() {
+            hand.until_due();
+        } else {
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        std::collections::BTreeSet::from([Seat::B, Seat::C, Seat::D])
+    );
+}
+
+/// Issue #213: "A member who brings only one sincere picture shows that one to everybody."
+#[test]
+fn a_side_member_with_one_sincere_picture_shows_it_to_everybody() {
+    let one_picture_talk: Says = |question| {
+        if question.seat != Seat::B || question.asks != Asks::Speak {
+            return None;
+        }
+        let to = match question.said.len() % 3 {
+            0 => To::Member(Seat::A),
+            1 => To::Member(Seat::C),
+            _ => To::Table,
+        };
+        Some(Line {
+            to,
+            words: "One picture only.".to_owned(),
+            expression: Expression::Sincere,
+        })
+    };
+
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(one_picture_talk);
+    let mut hand = Played::evening(Underway {
+        portraits: [(Seat::B, pictures())].into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    while hand.table().choices().is_none() {
+        hand.goes_on(calls);
+    }
+    for _ in 0..3 {
+        hand.writes("reply", "Bram?");
+        hand.enter();
+        hand.next();
+        while !hand.on_show("balloon") {
+            hand.until_due();
+        }
+        assert_eq!(hand.wears(Seat::B), [SINCERE_FACING]);
+        assert_eq!(hand.wears_picture(Seat::B, sincere_facing_png()), 1);
+        hand.read();
+    }
 }

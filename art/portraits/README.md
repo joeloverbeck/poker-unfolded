@@ -1,14 +1,14 @@
 # Portraits of the members
 
-All five members have 17 painted faces each, chosen on 30 December 2026 in [round 5](../rounds/05-overhaul/README.md) ([overview](../rounds/05-overhaul/selected-portraits.jpg)). They follow the [portrait procedure](../README.md#portraits-and-sources) and replaced the earlier flat-colour VectorCraft tracings of [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96) (Lucian, Hedvig and Casimir) and [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152) (Petronella and Caldra).
+The five members have 89 painted portraits in all: 17 faces each, with a second `sincere` picture at each side seat (18 portraits for Lucian, Petronella, Casimir and Caldra, and 17 for Hedvig across). The first 85 were chosen on 30 December 2026 in [round 5](../rounds/05-overhaul/README.md) ([overview](../rounds/05-overhaul/selected-portraits.jpg)); on the same day [issue #213](https://github.com/joeloverbeck/poker-unfolded/issues/213) added the four `sincere` pictures looking toward the table and replaced Lucian's facing-the-owner `sincere`. They follow the [portrait procedure](../README.md#portraits-and-sources) and replaced the earlier flat-colour VectorCraft tracings of [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96) (Lucian, Hedvig and Casimir) and [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152) (Petronella and Caldra).
 
 | Member | Seat | Turned | Original brief | State |
 | --- | --- | --- | --- | --- |
-| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 repainted in round 5. Her examining face is wider at the left so her raised arm stays whole. |
-| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 repainted in round 5. |
-| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 repainted in round 5. |
-| **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | All 17 repainted in round 5. Her worried face is wider at the right so her arm stays whole. |
-| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | All 17 repainted in round 5. |
+| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | 17 portraits, all repainted in round 5. Her examining face is wider at the left so her raised arm stays whole. |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | 18 portraits: 17 from round 5, with `sincere` facing you replaced and `sincere-table` added in issue #213. |
+| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. |
+| **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. Her worried face is wider at the right so her arm stays whole. |
+| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. |
 
 ## The faces
 
@@ -23,6 +23,18 @@ A member chooses among 15 for their own lines: at ease, amused, laughing, smug, 
 | Caldra | coveting, outbid |
 
 The window sets the last two: thinking and dozed off. No face says anything about cards.
+
+### Two pictures for `sincere` at a side seat
+
+`sincere` stays one expression, and every member still has 17 faces. At a side seat it has two pictures, and the listener that the line names decides which one shows everywhere the line's face is seen (at the table and on the sheet between hands):
+
+| The line is said to | A member at a side seat | The member across |
+| --- | --- | --- |
+| the owner, by name | `<member>-sincere.webp` (facing the owner) | `<member>-sincere.webp` |
+| another member | `<member>-sincere-table.webp` (toward the table) | the same |
+| everybody (or several members) | `<member>-sincere-table.webp` (toward the table) | the same |
+
+The seat across needs no second picture because every face there is already drawn from the front. A member who brings only one `sincere` picture shows that one to everybody. Nothing changes for the members' sessions, `"So far"`, or the evening record.
 
 ## The frame
 
@@ -48,10 +60,18 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 
 - **What replaced what.** In [issue #180](https://github.com/joeloverbeck/poker-unfolded/issues/180), the 85 painted portraits from round 5 moved here from `art/rounds/05-overhaul/elements/portraits` and replaced the 85 flat-colour PNGs (28.3 MiB) and 85 `.vectorcraft` tracings (93.1 MiB) from issues #96 and #152. Those superseded files remain in Git history; the five `brief.md` files stay here as the original pose and expression briefs.
 - **How each face was painted.** For each member, Gemini first painted the face at ease in the painterly style of round 5 (soft brushwork, warm lamplight shading, dark ink outlines and a clear background). Every other expression was then repainted from that painted face at ease together with the earlier flat-colour drawing on a 4:5 canvas so Gemini would not squeeze the portrait. Where an arm ran off the frame, the canvas was extended on that side. Each member's 17 pictures were aligned to their face at ease so head, shoulders and clothes stay in place when a face changes.
-- **Format and size.** The painted portraits are stored as WebP files (quality 95, exact lossless alpha, `method=6`), one per face: `<member>-<face>.webp`. All 85 together take about 26.3 MiB (down from 145.8 MiB as lossless PNGs, which would have pushed the self-contained binary well past round 5's growth budget and scaled poorly as more members join). The lossless round 5 PNGs remain in Git history at `3ba33c8`, and approved originals stay outside the repository.
-- **Ordering more portraits in this look.** Follow [round 5's portrait notes](../rounds/05-overhaul/README.md#ordering-more-in-this-look) and [`scripts/next-picture`](../README.md#ordering-pictures): attach the member's painted face at ease from here and the drawing to repaint on a 4:5 canvas, widening the canvas on the side where a limb would otherwise be cut off. If a new portrait is wider than 1200 × 1502, declare its reach (`Reach::Left` or `Reach::Right`) in `members/src/lib.rs`; the window lays it out without new code.
+- **How the five sincere pictures of #213 were made.** On 30 December 2026, four new `sincere-table` pictures were commissioned through [`scripts/next-picture`](../README.md#ordering-pictures) for the side seats. Each request attached the member's painted `at-ease` portrait (for painting style, costume and head direction) together with a second painted portrait showing a hand (Caldra's `worried`, Petronella's and Casimir's `thinking`, Lucian's original `sincere`) so Gemini had the hand, sleeve and cuff to paint from, and asked for four variants on a 4:5 canvas. The owner chose Caldra's face alone, Petronella's fist at her collar, Casimir's open hand flat on his collar, and Lucian holding his three rings beside his jaw. Lucian also got a new `lucian-sincere.webp` facing the owner to replace round 5's version, in which his head had hardly turned: the first request attached `lucian-at-ease` and opened with turning his whole face straight to the viewer, and when the chosen version left his raised forearm bare, a second request attached that chosen picture alongside the original `lucian-sincere` to paint the buttoned inky cuff. Because the repaired sleeve returned with Lucian's lips closed, the finished `lucian-sincere.webp` joins the chosen head (above row 1250 of the 1790 × 2240 original) with the newly painted sleeve (below row 1290), blended smoothly between. All five were aligned to their member's `at-ease` portrait on the 1200 × 1502 canvas (resized to 1200 × 1500 bottom-aligned for Caldra, Petronella and Casimir, and 1200 × 1501 bottom-aligned for Lucian) so head, shoulders and clothes do not jump when the face changes. The prompts stand in each member's `brief.md`.
+- **Format and size.** The painted portraits are stored as WebP files (quality 95, exact lossless alpha, `method=6`), one per face (`<member>-<face>.webp`) plus `<member>-sincere-table.webp` for each side-seat member. All 89 together take about 27.3 MiB (up from 26.3 MiB for the original 85; lossless PNGs would have pushed the self-contained binary well past round 5's growth budget and scaled poorly as more members join). The lossless round 5 PNGs remain in Git history at `3ba33c8`, and approved originals stay outside the repository.
+- **Ordering more portraits in this look.** Follow [round 5's portrait notes](../rounds/05-overhaul/README.md#ordering-more-in-this-look) and [`scripts/next-picture`](../README.md#ordering-pictures): attach the member's painted face at ease from here and the drawing to repaint on a 4:5 canvas, widening the canvas on the side where a limb would otherwise be cut off. A member at a side seat needs 18 portraits (both `<member>-sincere.webp` facing the owner and `<member>-sincere-table.webp` toward the table), and a member across needs 17. If a new portrait is wider than 1200 × 1502, declare its reach (`Reach::Left` or `Reach::Right`) in `members/src/lib.rs`; the window lays it out without new code.
 
-## What the earlier sets taught (poses, framing and briefs)
+## Lessons for the next member
+
+### From commissioning the painted sincere portraits (#213)
+
+- **What an attached picture shows comes back changed or not at all.** When Caldra's `worried` portrait was attached only for her hand and sleeve, the strand of hair wound round her fingers came back as black rings on her fingers even though the prompt forbade it. Conversely, when `lucian-at-ease` was attached alone for his facing-the-owner `sincere` (with no picture showing his inky cuff), Lucian lost his cuff and got a bare forearm. Attach only pictures whose props you are willing to see return, and include a picture that actually shows every costume detail the new pose needs.
+- **A repair of one spot changes others.** When Gemini repainted Lucian's facing-the-owner portrait to add the buttoned inky cuff on his raised sleeve, his parted lips closed in the returned picture even though the prompt asked to keep the face untouched. Joining the chosen head and the new sleeve preserved both instead of chasing a single pass where every detail holds at once.
+
+### From the earlier sets (poses, framing and briefs)
 
 These lessons came from commissioning the five members' original 17 expressions (then flat-colour cel shading traced in VectorCraft at 1200 × 1440) and still guide new briefs and replacements:
 

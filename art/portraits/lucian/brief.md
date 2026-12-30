@@ -126,3 +126,69 @@ Send a picture back to Gemini if:
 - the background isn't clear.
 
 A drawing that is off in a detail is fine. Details can be put right in VectorCraft.
+
+## 4. Painted sincere pictures (issue #213)
+
+Asked for on 30 December 2026 in the painted look of [round 5](../../rounds/05-overhaul/README.md). Lucian gets a new `lucian-sincere-table.webp` looking toward the table and a replacement `lucian-sincere.webp` facing the owner (in round 5's version his head had hardly turned).
+
+### Sincere toward the table
+
+Attached: `lucian-at-ease` (first) and the original round-5 `lucian-sincere` (second, for the rings, cord, hand and inky cuff). The owner chose Image 1 (holding his three rings beside his jaw).
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the first attached picture, a man with fair hair tied back and a purple waistcoat, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around him. It is one and the same painting each time. His purple waistcoat, cream shirt with the inky cuff, necklace with three rings, black hair ribbon, the ink spot on his cheek, his hair and skin have the same colours, the same brightness, the same brush marks and the same light as in the first attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE FIRST ATTACHED PICTURE shows him calm. Use it for the way of painting, for everything that stays the same, and for the direction of the head.
+
+THE SECOND ATTACHED PICTURE shows the same man holding up the three rings of his necklace. Use it for the rings, the cord, the hand and the inky cuff. Take neither its eyes nor its mouth.
+
+WHERE HE LOOKS: he is talking to a friend who sits further along the table, beyond the right edge of the picture. His head stays turned toward the right side of the picture, exactly as far as in the first attached picture. Both eyes look toward the right edge, level, at the face of that friend. He never looks at the viewer, and his head is never seen straight from the front.
+
+THE EXPRESSION in all four images is SINCERE: for once he means every word and hides nothing. The eyes are wide open and warm, with a clear highlight in each. The eyebrows are raised softly, their inner ends a little higher. The lips are parted, as if about to say something that is hard to say. It is no smile, and it isn't sad either. It has to be told apart from the calm face at once, also when the picture is very small.
+
+Make four separate images, four versions of this one expression, in this order:
+IMAGE 1: his hand at the left of the picture holds the three rings up beside his jaw, as in the second attached picture.
+IMAGE 2: the same, only stronger: the eyebrows are higher and the eyes wider.
+IMAGE 3: he has closed his hand round the three rings and holds it just below his chin. One ring can be seen between his fingers, and the cord hangs from his hand.
+IMAGE 4: he holds one of the three rings between thumb and forefinger right under his chin, as if offering it to that friend. The other two hang from the cord below it.
+
+In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above him stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind him. No writing and no frame.
+```
+
+### Sincere facing the owner (replacement)
+
+Attached: `lucian-at-ease`. The owner chose Image 1 for the face and rings, though it came back with a bare forearm where no attached picture had shown the cuff.
+
+```text
+THE HEAD TURNS. In all four images he has turned his whole face to the viewer, and it is seen straight from the front: both ears can be seen, both cheeks are equally wide, and the nose points straight at the viewer. The ink spot stays on the cheek at the left of the picture. The attached picture shows him turned to one side, and only the head changes that. The shoulders and the clothes stay as they are there.
+
+HOW IT IS DRAWN, which matters most: exactly like the attached picture, a man with fair hair tied back and a purple waistcoat, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around him. It is one and the same painting each time. His purple waistcoat, cream shirt with the inky cuff, necklace with three rings, black hair ribbon, the ink spot on his cheek, his hair and skin have the same colours, the same brightness, the same brush marks and the same light as in the attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE EXPRESSION in all four images is SINCERE: for once he means every word and hides nothing. The eyes are wide open and warm and look straight at the viewer, with a clear highlight in each. The eyebrows are raised softly, their inner ends a little higher. The lips are parted, as if about to say something that is hard to say. It is no smile, and it isn't sad either. It is easy to read when the picture is very small.
+
+Make four separate images, four versions of this one expression, in this order:
+IMAGE 1: his hand at the left of the picture holds the three rings of his necklace up beside his jaw, between thumb and forefinger.
+IMAGE 2: the same, only stronger: the eyebrows are higher and the eyes wider.
+IMAGE 3: he has closed his hand round the three rings and holds it just below his chin. One ring can be seen between his fingers, and the cord hangs from his hand.
+IMAGE 4: he holds one of the three rings between thumb and forefinger right under his chin, as if offering it to the viewer. The other two hang from the cord below it.
+
+In every image the head and the body have exactly the size, the proportions and the place they have in the attached picture. The empty space above him stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind him. No writing and no frame.
+```
+
+### Repair of the inky sleeve on Lucian's facing sincere
+
+Attached: the chosen facing-the-owner picture (first) and the original round-5 `lucian-sincere` (second, for the buttoned inky cuff). The second returned picture had the right sleeve, while its lips had closed; the shipped `lucian-sincere.webp` joins the chosen head above row 1250 of the 1790 × 2240 original with this sleeve below row 1290, blended between.
+
+```text
+THE SLEEVE COMES DOWN. Paint the first attached picture again and change one thing only: the raised arm at the left of the picture. There the forearm is bare. In the new picture the cream shirt sleeve covers the whole forearm down to the wrist and ends in a closed, buttoned cream cuff with black ink stains. A few small ink spots lie on the skin of the wrist just above the cuff.
+
+THE SECOND ATTACHED PICTURE shows the same man with exactly this sleeve, this cuff and these ink stains on the same arm. Use it only for them. Take nothing else from it: not the direction of the head, not the face, not the place of the hand.
+
+EVERYTHING ELSE stays exactly as in the first attached picture. His whole face is turned to the viewer and seen straight from the front, with both ears, the same eyes, eyebrows and mouth, and the ink spot on the cheek at the left of the picture. The hand has the same place, the same shape and five fingers, and holds the same three rings beside his jaw between thumb and forefinger. The hair, the black ribbon, the cord, the open collar, the purple waistcoat and the other sleeve are the same.
+
+HOW IT IS DRAWN: exactly like the first attached picture, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around him, in the same colours, the same brightness and the same light. It is a painting and never looks like a photograph or a 3D render.
+
+Make two separate images of this same picture, so that I can choose the better sleeve.
+
+In both the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above him stays empty. Each image is a transparent PNG in portrait format 4:5, with nothing behind him. No writing and no frame.
+```

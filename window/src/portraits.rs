@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use poker_unfolded::Seat;
+use poker_words::YOU;
 use running_evening::{Expression, Face};
 
 use crate::art::Art;
@@ -64,6 +65,9 @@ pub struct Portraits {
     /// The other expressions that they choose among for their lines. They have none but these and
     /// at ease.
     pub others: BTreeMap<Expression, Portrait>,
+    /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
+    /// said to the owner alone. Without it, the one sincere picture in `others` shows to everybody.
+    pub sincere_toward_table: Option<Portrait>,
 }
 
 impl Portraits {
@@ -73,8 +77,12 @@ impl Portraits {
         others.chain([Expression::AtEase]).collect()
     }
 
-    fn of(&self, face: Face) -> Portrait {
+    fn of(&self, face: Face, to_owner: bool) -> Portrait {
         match face {
+            Face::With(Expression::Sincere) if !to_owner => self
+                .sincere_toward_table
+                .or_else(|| self.others.get(&Expression::Sincere).copied())
+                .unwrap_or(self.at_ease),
             Face::With(expression) => self
                 .others
                 .get(&expression)
@@ -124,7 +132,11 @@ fn on_show(table: &Table, seat: Seat) -> Option<Portrait> {
         Some(hall) => Some(hall.portraits(seat)?.at_ease),
         None => {
             let face = table.face(seat)?;
-            Some(table.portraits(seat)?.of(face))
+            let to_owner = table
+                .unread()
+                .filter(|line| line.by == seat)
+                .is_some_and(|line| line.to.seats() == [YOU]);
+            Some(table.portraits(seat)?.of(face, to_owner))
         }
     }
 }

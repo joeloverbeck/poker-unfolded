@@ -873,6 +873,21 @@ impl Played {
             .collect()
     }
 
+    /// How many visible portraits of `seat` on show right now use this exact built-in picture.
+    /// At the table that is 1; on the sheet between hands it is 2 (the row tile and the small
+    /// picture of the table).
+    pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
+        let world = self.app.world_mut();
+        let Some((handle, _)) = world.resource::<Art>().worn(seat, bytes) else {
+            return 0;
+        };
+        let mut images = world.query::<(&ImageNode, &InheritedVisibility)>();
+        images
+            .iter(world)
+            .filter(|(image, seen)| seen.get() && image.image == handle)
+            .count()
+    }
+
     /// How many pictures show in this place, whatever they are of. The room does not count, and
     /// neither does the table with the cards and the chips on it: they are there whoever comes.
     pub fn pictures_in(&mut self, place: Rect) -> usize {
