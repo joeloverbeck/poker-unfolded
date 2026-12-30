@@ -21,7 +21,7 @@ use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{
-    CORAL_BUTTON, Parent, Type, at, centred, fitted_words, glass, glow, large, paragraph,
+    self, CORAL_BUTTON, Parent, Type, at, centred, fitted_words, glow, large, paragraph,
     paragraph_width, placed, set, shape, text, two_line_paragraph_scale,
 };
 use crate::play::{Placed, Press, Table, Wager, pressed};
@@ -34,16 +34,19 @@ use crate::tonight::MEMBERS;
 pub const FIELD: (f32, f32, f32, f32) = (2622.0, 1650.0, 140.0, 58.0);
 
 /// The left edge of everything here, and how wide it is.
-const AREA: (f32, f32) = (2204.0, 836.0);
+pub const AREA: (f32, f32) = (2204.0, 836.0);
 
 /// Where the words here begin, and how wide they may be.
 const WORDS: (f32, f32) = (2212.0, 820.0);
+
+/// The left edge of the first button and of the amount row under it.
+const FOLD: f32 = 2390.0;
 
 /// The upper edge of the buttons, and how high they are.
 const BUTTONS: (f32, f32) = (1506.0, 132.0);
 
 /// Where the action area ends, as the strip of cards does.
-const ENDS: f32 = 1714.0;
+pub const ENDS: f32 = 1714.0;
 
 pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     if table.looking_back().is_some() {
@@ -52,12 +55,15 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     let view = table.view();
     let read_first = talk::read_first(table);
     let line_waits = read_first.is_some();
-    let not_said = talk.not_said.as_ref().map(|it| &it.why);
-    let refused = not_said.or(table.refusal.as_ref().filter(|_| !line_waits));
+    // Why something was not done or not said, until something else is done or said.
+    let not_said = talk.not_said.as_ref();
+    let not_said = not_said.filter(|it| it.then == table.latest());
+    let refused = table.refusal.as_ref().filter(|_| !line_waits);
+    let refused = refused.or(not_said.map(|it| &it.why));
     match (refused, read_first) {
-        (Some(why), _) => line(parent, LINE, why, CORAL_WORDS),
-        (None, Some(why)) => line(parent, LINE, &say::after_the_latest(view, &why), WHITE),
-        (None, None) => line(
+        (Some(why), _) => last_done(parent, LINE, why, CORAL_WORDS),
+        (None, Some(why)) => last_done(parent, LINE, &say::after_the_latest(view, &why), WHITE),
+        (None, None) => last_done(
             parent,
             LINE,
             &and_who_thinks(table, situation(table)),
@@ -90,7 +96,12 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
 const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// A line that says what was done last: in one row, or in two where one would be small.
-pub fn line(parent: &mut Parent, (x, middle, width): (f32, f32, f32), words: &str, ink: Color) {
+pub fn last_done(
+    parent: &mut Parent,
+    (x, middle, width): (f32, f32, f32),
+    words: &str,
+    ink: Color,
+) {
     let (large, gold) = (set(32.0, 700, ink), set(32.0, 900, GOLD));
     let scale = (width / paragraph_width(large, gold, words)).min(1.0);
     if scale * large.size >= 27.0 {
@@ -107,7 +118,7 @@ pub fn line(parent: &mut Parent, (x, middle, width): (f32, f32, f32), words: &st
     let (two, gold) = (set(26.0, 700, ink).line(30.0), set(26.0, 900, GOLD));
     // A little less than the box, so that wrapping never adds a third row.
     let scale = two_line_paragraph_scale(two, gold, width - 14.0, words);
-    let two = two.scaled(scale).line(two.line * scale);
+    let two = two.scaled_with_its_line(scale);
     let rows = Node {
         height: Val::Auto,
         ..at(x, middle + 3.0 - two.line, width, 0.0)
@@ -238,8 +249,8 @@ fn that_scrolls((x, y, width, height): scrolling::Area) -> (scrolling::Area, scr
     (shows, (x + width - bar, y, bar, height))
 }
 
-/// Why the pots went where they did. A pot between three or four hands can need more lines than its
-/// place shows.
+/// What has been settled, or else is to be known of the moment on show, one after another. Why a pot
+/// between three or four hands went where it did can need more lines than this place shows.
 pub fn settled(parent: &mut Parent, table: &Table, settled: &[String], place: scrolling::Area) {
     let line = LongText::Settled.line();
     let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
@@ -522,7 +533,7 @@ impl ToDecide<'_> {
             self.no_raise(parent);
             return;
         };
-        // The still draws an open raise nowhere: coral acts, so it has the coral line, and only
+        // Coral acts, so it has the coral line, and only
         // the call is filled.
         let open = Look {
             fill: NAVY,
@@ -571,17 +582,14 @@ impl ToDecide<'_> {
         let step = |to: Option<u32>| Press::Amount(to.unwrap_or(now).clamp(least, most));
         let (y, height) = (FIELD.1, FIELD.3);
         let pill = |parent: &mut Parent, name, x, width, text: &str, press| {
-            let node = centred(at(x, y, width, height));
-            parent
-                .spawn(glass(node, height / 2.0, (NEAR_EDGE, 0.8), (2.0, 0.4)))
-                .insert(pressed(name, press))
-                .with_children(|pill| placed(pill, set(27.0, 700, WHITE), text));
+            let area = (x, y, width, height);
+            paint::pill(parent, NEAR_EDGE, area, (WHITE, text)).insert(pressed(name, press));
         };
         let edge = |total: u32| Press::Amount(total);
         pill(
             parent,
             "least",
-            2390.0,
+            FOLD,
             154.0,
             &format!("Least {least}"),
             edge(least),
@@ -611,14 +619,14 @@ impl ToDecide<'_> {
             edge(most),
         );
         // Left of them, in at most two lines.
-        let width = 2390.0 - 14.0 - AREA.0;
+        let width = FOLD - 14.0 - AREA.0;
         let small = set(23.0, 700, LILAC).line(28.0);
         let scale = small.two_line_scale(width - 8.0, &told);
         let node = centred(at(AREA.0, y, width, height));
         parent
             .spawn((node, Pickable::IGNORE))
             .with_children(|beside| {
-                let set = small.scaled(scale).line(small.line * scale);
+                let set = small.scaled_with_its_line(scale);
                 text(beside, Node::default(), set, &told);
             });
     }
@@ -686,7 +694,7 @@ impl ButtonPlace {
     /// Its left edge and its width.
     fn place(self) -> (f32, f32) {
         match self {
-            ButtonPlace::Fold => (2390.0, 190.0),
+            ButtonPlace::Fold => (FOLD, 190.0),
             ButtonPlace::Middle => (2590.0, 214.0),
             ButtonPlace::Wager => (2814.0, 226.0),
         }
@@ -734,7 +742,7 @@ fn under(parent: &mut Parent, text: &str) {
     let full_gold = set(25.0, 900, GOLD);
     // A little less than the box, so that wrapping never adds a third line.
     let scale = two_line_paragraph_scale(full, full_gold, WORDS.1 - 20.0, text);
-    let set_ = full.scaled(scale).line(32.0 * scale);
+    let set_ = full.scaled_with_its_line(scale);
     let gold = full_gold.scaled(scale);
     let place = Node {
         height: Val::Auto,

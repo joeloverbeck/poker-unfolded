@@ -656,7 +656,10 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
             line.max.x < so_far.min.x,
             "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
         );
-        assert!(line.height() < 66.0, "{expected:?} wrapped ({line:?})");
+        assert!(
+            line.height() < 66.0,
+            "{expected:?} takes more than two rows ({line:?})"
+        );
         let spans = hand.span_colours_of(expected);
         for number in gold_numbers {
             assert!(

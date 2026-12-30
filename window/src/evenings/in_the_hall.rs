@@ -738,9 +738,9 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
 }
 
 /// Issue #164: "… is thinking of something to say…" and "… is thinking of an answer…" stay above the
-/// field where one writes even with the widest 24-letter names, while shorter club names stay large.
+/// field where one writes, and left of "So far", even with the widest 24-letter names, while shorter club names stay large.
 #[test]
-fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
+fn thinking_above_the_reply_field_ends_before_so_far_with_the_longest_name() {
     let above_the_field = |table: &mut Played, expected: &str| {
         let field = table.area_of("reply");
         let so_far = table.area_of("open so far");
@@ -757,7 +757,7 @@ fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
         assert_eq!(table.unreadable(), NOTHING_WRONG);
     };
 
-    // Seat B (widest 24 W's) and Seat C (all-caps 24 letters, tighter tag below its plate) each
+    // Seat B (widest 24 W's) and Seat C (all-caps 24 letters) each
     // think of something to say on arrival, and then Seat B thinks of an answer to the owner.
     let place = a_folder();
     let names = [

@@ -23,7 +23,7 @@ use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
-use crate::play::{Press, Shown, Table, pressed};
+use crate::play::{Latest, Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
 /// Which words the presses are for, and what the owner could not say.
@@ -42,6 +42,9 @@ pub struct NotSaid {
     pub words: String,
     /// The reason, as the window says it.
     pub why: String,
+    /// What was on show then. At the table the line that has the reason says something else once that
+    /// has changed.
+    pub then: Latest,
 }
 
 impl Talk {

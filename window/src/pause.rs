@@ -6,35 +6,36 @@
 use bevy::prelude::*;
 
 use crate::art::{self, LILAC, NAVY, WHITE};
-use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape, veil as veiled};
+use crate::paint::{
+    self, Parent, UPPER_EDGE, at, centred, paragraph, placed, set, shape, veil as veiled,
+};
 use crate::play::{Press, Table, pressed};
 
 /// Where the pill stands at the table.
-const PILL: (f32, f32, f32, f32) = (2476.0, 28.0, 148.0, 62.0);
+const PILL: (f32, f32, f32, f32) = (2476.0, UPPER_EDGE.0, 148.0, UPPER_EDGE.1);
 
 /// On the sheet it stands at the right end of the line "After hand N", clear of the result.
 const ON_THE_SHEET: (f32, f32, f32, f32) = (2871.0, 46.0, 136.0, 48.0);
 
-/// Its place, which "Resume" takes while the table is paused, and how round its corners are.
-fn place(table: &Table) -> (Node, f32) {
-    let sheet = table.at_the_sheet();
-    let (x, y, width, height) = if sheet { ON_THE_SHEET } else { PILL };
-    (centred(at(x, y, width, height)), height / 2.0)
+/// Its place, which "Resume" takes while the table is paused.
+fn place(table: &Table) -> (f32, f32, f32, f32) {
+    match table.at_the_sheet() {
+        true => ON_THE_SHEET,
+        false => PILL,
+    }
 }
 
 pub fn pill(parent: &mut Parent, table: &Table) {
-    let (pill, round) = place(table);
-    parent
-        .spawn(glass(pill, round, (art::WALL, 0.8), (2.0, 0.4)))
-        .insert(pressed("pause", Press::Pause))
-        .with_children(|pill| placed(pill, set(27.0, 700, WHITE), "Pause"));
+    paint::pill(parent, art::WALL, place(table), (WHITE, "Pause"))
+        .insert(pressed("pause", Press::Pause));
 }
 
 /// The veil over the whole table while it is paused, which no click goes through.
 pub fn veil(parent: &mut Parent, table: &Table) {
     parent.spawn(veiled()).with_children(|veil| {
-        let (resume, round) = place(table);
-        veil.spawn(shape(resume, round, NAVY, 3.0, WHITE))
+        let (x, y, width, height) = place(table);
+        let resume = centred(at(x, y, width, height));
+        veil.spawn(shape(resume, height / 2.0, NAVY, 3.0, WHITE))
             .insert(pressed("resume", Press::Resume))
             .with_children(|pill| placed(pill, set(27.0, 700, WHITE), "Resume"));
 

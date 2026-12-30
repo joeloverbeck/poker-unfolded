@@ -36,7 +36,7 @@ Two portraits are wider because an arm reached past the edge. Both keep the 1502
 | Where it shows | Standard drawn size on 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
 | Hedvig's seat | 720 × 901 | Head and shoulders above the table rail. A wider portrait keeps this height and scale and reaches further to its declared side. |
-| The seats at the sides | 850 × 1064 | Head and shoulders above the table rail, shifted up by the 62-pixel headroom so the figure stays where it was. |
+| The seats at the sides | 850 × 1064 | Head and shoulders above the table rail. |
 | A member's page in the hall | 453 × 567 behind an opening of 330 × 314 | Head and shoulders, cut from the same place as before. |
 | A face in the seat's row in the hall | 225 × 282 behind an opening of 144 × 144 | The head, cut from the same place as before. |
 | A row in the hall | 234 × 293 behind an opening of 150 × 150 | The head, cut from the same place as before. |

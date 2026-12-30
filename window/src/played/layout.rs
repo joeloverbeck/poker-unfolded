@@ -712,6 +712,7 @@ impl Played {
 
     /// The pictures at full size from the back to the front, up to the table: the room, whose
     /// portrait it is, and the table. Nothing else may lie under it.
+    #[cfg(test)]
     pub fn first_drawn(&mut self) -> Vec<String> {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();

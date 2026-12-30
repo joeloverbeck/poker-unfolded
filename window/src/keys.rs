@@ -242,9 +242,12 @@ fn send(
                     writing.words.clear();
                 }
                 Err(why) => {
+                    // The later of the two is on show.
+                    table.refusal = None;
                     talk.not_said = Some(NotSaid {
                         words: writing.words.clone(),
                         why: poker_words::not_said(why),
+                        then: table.latest(),
                     });
                 }
             }

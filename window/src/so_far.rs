@@ -17,9 +17,10 @@ use running_evening::{Entry, HandSoFar, Said};
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
 };
+use crate::controls::AREA;
 use crate::look_back;
 use crate::named::Control;
-use crate::paint::{Parent, Type, at, centred, glass, placed, set, shape, text, words};
+use crate::paint::{self, Parent, Type, at, placed, set, shape, text, words};
 use crate::play::{Press, Table, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, Talk};
@@ -216,14 +217,15 @@ fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32)
 
 // ---- At the table ----
 
-/// The panel at the table: over the member at the right and their chips, and clear of the pot.
-const PANEL: (f32, f32, f32, f32) = (2204.0, 296.0, 836.0, 1026.0);
+/// The panel at the table: over the member at the right, their cards and their chips, and clear of the
+/// pot.
+const PANEL: (f32, f32, f32, f32) = (AREA.0, 296.0, AREA.1, 1050.0);
 
 /// The button that opens and closes it, below it and beside the line that says what was done last.
-const BUTTON: (f32, f32, f32, f32) = (2880.0, 1346.0, 160.0, 58.0);
+const BUTTON: (f32, f32, f32, f32) = (2880.0, 1351.0, 160.0, 56.0);
 
 /// The box in which the owner writes at the table, over the buttons.
-pub const FIELD: (f32, f32, f32, f32) = (2204.0, 1412.0, 836.0, 86.0);
+pub const FIELD: (f32, f32, f32, f32) = (AREA.0, 1412.0, AREA.1, 86.0);
 
 /// Where the owner writes at the table. While they look back what is said waits, so there is nothing
 /// to answer.
@@ -247,11 +249,8 @@ pub fn at_the_table(parent: &mut Parent, table: &Table) {
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    let node = centred(at(x, y, width, height));
-    parent
-        .spawn(glass(node, height / 2.0, (art::WALL, 0.8), (2.0, 0.4)))
-        .insert(pressed(name, press))
-        .with_children(|pill| placed(pill, set(27.0, 700, WHITE), title));
+    paint::pill(parent, NEAR_EDGE, (x, y, width, height), (WHITE, title))
+        .insert(pressed(name, press));
     if table.so_far_open {
         panel(parent, table);
     }

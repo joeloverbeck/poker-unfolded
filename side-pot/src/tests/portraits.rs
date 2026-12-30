@@ -17,12 +17,7 @@ const PETRONELLA_WORRIED: UVec2 = UVec2::new(1349, 1502);
 const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
 
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
-    let top = old_top - width * (62.0 / 1200.0);
-    let height = width * (1502.0 / 1200.0);
-    Rect {
-        min: Vec2::new(left, top),
-        max: Vec2::new(left + width, top + height),
-    }
+    at_the_table(left, old_top - width * (62.0 / 1200.0), width)
 }
 
 /// A portrait in the painted card room, where round 5 has it.

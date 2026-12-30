@@ -25,8 +25,8 @@ use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAV
 use crate::named::Control;
 use crate::outlined;
 use crate::paint::{
-    self, Parent, at, centred, covering, edge, fitted_words, glass, picture, placed, set,
-    shaded_words, shape, text, words,
+    self, Parent, UPPER_EDGE, at, centred, covering, edge, fitted_words, glass, picture, placed,
+    set, shaded_words, shape, text, words,
 };
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
@@ -127,10 +127,15 @@ fn title(parent: &mut Parent, table: &Table) {
         width: Val::Auto,
         min_width: px(226),
         padding: UiRect::horizontal(px(28)),
-        ..centred(at(376.0, 28.0, 0.0, 62.0))
+        ..centred(at(376.0, UPPER_EDGE.0, 0.0, UPPER_EDGE.1))
     };
     parent
-        .spawn(glass(pill, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
+        .spawn(glass(
+            pill,
+            0.5 * UPPER_EDGE.1,
+            (art::WALL, 0.8),
+            (2.0, 0.4),
+        ))
         .with_children(|pill| placed(pill, set(27.0, 700, WHITE), label.pill));
     shaded_words(parent, 46.0, 124.0, set(24.0, 600, WHITE), &*label.line);
 }
@@ -164,6 +169,19 @@ struct Place {
     chips: Vec2,
 }
 
+impl Place {
+    /// Where their plate lies.
+    fn on_the_edge(&self) -> (f32, f32, f32, f32) {
+        (self.plate.x, self.plate.y, PLATE.x, PLATE.y)
+    }
+
+    /// How it is with whoever sits here once they have dozed off. The picture on the sheet has none
+    /// of it, because their row there has.
+    fn dozing(&self, table: &Table) -> Option<Dozing> {
+        table.dozing(self.seat).filter(|_| !table.at_the_sheet())
+    }
+}
+
 const RIVALS: [Place; 3] = [
     Place {
         seat: Seat::B,
@@ -191,6 +209,12 @@ pub const PLATE: Vec2 = Vec2::new(440.0, 86.0);
 /// The owner's plate, and where their label stands above it.
 const YOUR_PLATE: (f32, f32, f32, f32) = (36.0, 1364.0, 330.0, 86.0);
 const YOUR_LABEL: Vec2 = Vec2::new(56.0, 1312.0);
+
+/// The owner's two cards: the left edge of each, and their top.
+const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
+
+/// The left end of the owner's chips, over the shared cards, and their lower edge.
+const YOUR_CHIPS: (f32, f32) = (1004.0, 1366.0);
 
 /// How far the words on a plate stay away from its ends.
 const PLATE_ENDS: f32 = 46.0;
@@ -222,9 +246,8 @@ fn plate(
 
 /// The plate of somebody who has not sat down: their name, and how far they have come.
 fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
-    let on_the_edge = (place.plate.x, place.plate.y, PLATE.x, PLATE.y);
     let who = (&*member.name, GREY_LILAC);
-    plate(parent, on_the_edge, (3.0, GREY_LILAC), who, None);
+    plate(parent, place.on_the_edge(), (3.0, GREY_LILAC), who, None);
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -240,8 +263,7 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
 
 /// The way to wake whoever sits here, beside the label that they have dozed off, or that they have
 /// folded or are all-in, which whoever is out of the hand keeps. An attempt that runs
-/// is on show in its place, and one that has failed says why above the plate. The picture on the
-/// sheet has none of it, because their row there has.
+/// is on show in its place, and one that has failed says why above the plate.
 fn wake(labels: &mut Parent, dozing: &Dozing, seat: Seat) {
     match dozing {
         Dozing::BeingWoken => {
@@ -259,8 +281,7 @@ fn pill<'a>(labels: &'a mut Parent, text: &str, line: Color, ink: Color) -> Enti
 
 /// Why whoever sits here could not be woken, above their label.
 fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
-    let dozing = table.dozing(place.seat).filter(|_| !table.at_the_sheet());
-    let Some(Dozing::NotWoken(why)) = dozing else {
+    let Some(Dozing::NotWoken(why)) = place.dozing(table) else {
         return;
     };
     let which = LongText::NotWoken(place.seat);
@@ -298,9 +319,8 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         (None, true) => (4.0, CORAL),
         (None, false) => (3.0, WHITE),
     };
-    let on_the_edge = (place.plate.x, place.plate.y, PLATE.x, PLATE.y);
     let who = (&*member.name, WHITE);
-    plate(parent, on_the_edge, edge, who, Some(member.stack));
+    plate(parent, place.on_the_edge(), edge, who, Some(member.stack));
     let sleeps = table.dozing(place.seat).is_some();
     let on_the_plate = match waited_for {
         _ if sleeps && !is_out(member) => Some(("Dozed off", GREY_LILAC, NAVY)),
@@ -391,8 +411,7 @@ const ABOVE_THE_PLATE: f32 = 32.0;
 /// The labels on the upper edge of a rival's plate: how it is with them, and beside that the way to
 /// wake them if they sleep.
 fn labels(parent: &mut Parent, table: &Table, place: &Place, how_it_is: impl FnOnce(&mut Parent)) {
-    let dozing = table.dozing(place.seat);
-    let dozing = dozing.filter(|_| !table.at_the_sheet());
+    let dozing = place.dozing(table);
     // One alone stands a little left of the middle, and two take the whole plate between its ends.
     let (left, spread) = match dozing {
         Some(_) => (26.0, JustifyContent::SpaceBetween),
@@ -580,8 +599,8 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
 
     let made = help.made_hand.as_ref().map(|made| &made.best_five);
     let folded = member.status == Status::Folded && !won.chips.is_empty();
-    let y = 1378.0;
-    for (index, x) in [560.0, 814.0].into_iter().enumerate() {
+    let (left_edges, y) = YOUR_CARDS;
+    for (index, x) in left_edges.into_iter().enumerate() {
         match view.private_cards {
             Some(cards) => {
                 let edge = match (&won.hand, made) {
@@ -640,7 +659,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
 /// The owner's chips over the shared cards: those of this round or what they have won, and what they
 /// have put in this hand.
 fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
-    let (x, y) = (1004.0, 1366.0);
+    let (x, y) = YOUR_CHIPS;
     let beside = (x + 118.0, y - 38.0);
     let room = POT.0 - 20.0 - beside.0;
     let mint = set(24.0, 600, MINT);

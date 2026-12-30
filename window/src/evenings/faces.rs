@@ -384,12 +384,7 @@ fn pictures_go_from_the_hall_to_the_table() {
 /// Independently derived from round 4's 1200 × 1440 places and round 5's 1200 × 1502 frame (62
 /// transparent source pixels added at the top above the same 1200 × 1440 figure).
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
-    let top = old_top - width * (62.0 / 1200.0);
-    let height = width * (1502.0 / 1200.0);
-    Rect {
-        min: Vec2::new(left, top),
-        max: Vec2::new(left + width, top + height),
-    }
+    portrait_rect(left, old_top - width * (62.0 / 1200.0), width)
 }
 
 /// A 1200 × 1502 portrait from its left edge, top and width.

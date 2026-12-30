@@ -69,6 +69,11 @@ impl Type {
         }
     }
 
+    /// [`Self::scaled`], and the line height with it.
+    pub const fn scaled_with_its_line(self, factor: f32) -> Self {
+        self.scaled(factor).line(self.line * factor)
+    }
+
     /// How wide one line of `words` is in the shipped typeface.
     pub fn width_of(self, words: &str) -> f32 {
         with_face(self, |face| face.width(words))
@@ -387,6 +392,22 @@ pub fn glass(
     shape(node, radius, fill, stroke, line)
 }
 
+/// The pills along the upper edge of the table: their top, and how high they are.
+pub const UPPER_EDGE: (f32, f32) = (28.0, 62.0);
+
+/// A pill of navy glass on `ground` with a few words in it.
+pub fn pill<'a>(
+    parent: &'a mut Parent,
+    ground: Color,
+    (x, y, width, height): (f32, f32, f32, f32),
+    (ink, words): (Color, &str),
+) -> EntityCommands<'a> {
+    let node = centred(at(x, y, width, height));
+    let mut pill = parent.spawn(glass(node, height / 2.0, (ground, 0.8), (2.0, 0.4)));
+    pill.with_children(|pill| placed(pill, set(27.0, 700, ink), words));
+    pill
+}
+
 /// A node whose one line of words stands in its middle.
 pub fn centred(node: Node) -> Node {
     Node {
@@ -453,7 +474,7 @@ pub fn large(
     };
     let scale = (height / (full_title.line + full_note.line)).min(1.0);
     let [full_title, full_note] =
-        [full_title, full_note].map(|set| set.scaled(scale).line(set.line * scale));
+        [full_title, full_note].map(|set| set.scaled_with_its_line(scale));
     let column = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -670,11 +691,11 @@ pub fn scrolled(from: f32, hidden: f32, unit: MouseScrollUnit, turned: f32, line
 
 // ---- Chips ----
 
-/// The most chips in one stack.
+/// The most chips in one pile.
 const TALLEST: usize = 4;
 
-/// A stack of these chips from its lower edge up.
-fn stack(
+/// A pile of these chips from its lower edge up.
+fn pile(
     parent: &mut Parent,
     (x, y): (f32, f32),
     width: f32,
@@ -689,25 +710,31 @@ fn stack(
     }
 }
 
-/// A stack of chips that stands for an amount, from its left end and its lower edge on. The
-/// number beside it is the amount. The stack only grows with it: the largest chips that fit
+/// A pile of chips that stands for an amount, from its left end and its lower edge on. The
+/// number beside it is the amount. The pile only grows with it: the largest chips that fit
 /// the amount, four at most. It stays below the plate of whoever it lies before.
 pub fn chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
-    let chips = stack_for(art, amount).into_iter().take(TALLEST);
-    stack(parent, (x + 8.0, y), 88.0, chips);
+    let chips = chips_for(art, amount).into_iter().take(TALLEST);
+    pile(parent, (x + 8.0, y), 88.0, chips);
 }
 
-/// The pot's chips. The largest are nearest to the number at their right, and those for which that
-/// stack has no more room stand left of it.
+/// The pot's chips, in one pile beside the number at their right. Once that has no more room it moves
+/// to the left, and the smallest chips stand in a pile of their own between it and the number.
 pub fn pot_chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
-    let mut chips = stack_for(art, amount);
-    let others = chips.split_off(chips.len().min(TALLEST));
-    let others = others.into_iter().take(TALLEST - 1);
-    stack(parent, (x + 4.0, y), 104.0, others);
-    stack(parent, (x + 112.0, y + 4.0), 104.0, chips);
+    let mut chips = chips_for(art, amount);
+    let smallest = chips.split_off(chips.len().min(TALLEST));
+    // A little lower, but clear of the line under them that says where they came from.
+    let beside_the_number = (x + 112.0, y + 4.0);
+    if smallest.is_empty() {
+        pile(parent, beside_the_number, 104.0, chips);
+    } else {
+        pile(parent, (x, y), 104.0, chips);
+        let smallest = smallest.into_iter().take(TALLEST - 1);
+        pile(parent, beside_the_number, 104.0, smallest);
+    }
 }
 
-fn stack_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {
+fn chips_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {
     let chips = &art.chips;
     let kinds = [
         (50, &chips.blue),
@@ -715,12 +742,12 @@ fn stack_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {
         (5, &chips.gold),
         (1, &chips.cream),
     ];
-    let mut stack = Vec::new();
+    let mut pile = Vec::new();
     for (worth, chip) in kinds {
-        while amount >= worth && stack.len() < 2 * TALLEST {
-            stack.push(chip.clone());
+        while amount >= worth && pile.len() < 2 * TALLEST {
+            pile.push(chip.clone());
             amount -= worth;
         }
     }
-    stack
+    pile
 }

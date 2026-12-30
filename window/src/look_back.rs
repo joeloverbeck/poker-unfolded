@@ -10,13 +10,13 @@ use bevy::prelude::*;
 use poker_words as say;
 
 use crate::art::{self, CORAL, LILAC, MINT, NAVY, NEAR_EDGE, WHITE};
-use crate::controls;
+use crate::controls::{self, AREA, ENDS};
 use crate::named::Control;
-use crate::paint::{Parent, at, centred, glass, placed, set, shape, words};
+use crate::paint::{self, Parent, UPPER_EDGE, at, centred, glass, placed, set, shape, words};
 use crate::play::{Press, Table, pressed};
 
 /// Beside the Pause pill, in its look.
-const PILL: (f32, f32, f32, f32) = (2240.0, 28.0, 220.0, 62.0);
+const PILL: (f32, f32, f32, f32) = (2240.0, UPPER_EDGE.0, 220.0, UPPER_EDGE.1);
 
 /// "Look back", or "Back to now" while the owner looks back. There is nothing to look back at
 /// before the first public event.
@@ -26,22 +26,13 @@ pub fn pill(parent: &mut Parent, table: &Table) {
         None if table.live_view().moment.position > 0 => ("look back", Press::Earlier, "Look back"),
         None => return,
     };
-    let (x, y, width, height) = PILL;
-    parent
-        .spawn(glass(
-            centred(at(x, y, width, height)),
-            height / 2.0,
-            (art::WALL, 0.8),
-            (2.0, 0.4),
-        ))
-        .insert(pressed(name, press))
-        .with_children(|pill| placed(pill, set(27.0, 700, WHITE), text));
+    paint::pill(parent, art::WALL, PILL, (WHITE, text)).insert(pressed(name, press));
 }
 
 /// The panel while the owner looks back, where the boards have it: in place of the field and the
 /// buttons, since nothing can be answered then. It begins under the cards of the member at the
 /// right.
-const PANEL: (f32, f32, f32, f32) = (2204.0, 1350.0, 836.0, 364.0);
+const PANEL: (f32, f32, f32, f32) = (AREA.0, 1350.0, AREA.1, ENDS - 1350.0);
 
 /// Where the words on it begin, and how wide they may be.
 const WORDS: (f32, f32) = (2244.0, 756.0);
@@ -74,10 +65,11 @@ pub fn panel(parent: &mut Parent, table: &Table) {
         set(24.0, 700, LILAC),
         moment,
     );
-    controls::line(parent, (x, 1456.0, width), &say::situation(view), WHITE);
+    controls::last_done(parent, (x, 1456.0, width), &say::situation(view), WHITE);
 
-    let mut told = controls::settling(view);
-    told.push("What is said waits until you are back at the live moment.".to_owned());
+    // First, so that it can be read before anything is scrolled.
+    let mut told = vec!["What is said waits until you are back at the live moment.".to_owned()];
+    told.extend(controls::settling(view));
     controls::settled(parent, table, &told, (x, 1500.0, width, 68.0));
 
     let mut way = |place: f32, name, press, text, (fill, ink): (Color, Color)| {
