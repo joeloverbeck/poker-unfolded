@@ -1,5 +1,7 @@
 # Petronella: the images
 
+> **Historical brief (flat-colour set):** Kept as Petronella's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/petronella/introduction.txt) and the manner from her [character brief](../../../members/petronella/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 She sits at the left and looks across the table. The table hides everything below her collar. Her hair is blown away from the table, toward the edge of the screen, so the side where her balloon stands stays clear.
@@ -66,7 +68,7 @@ IMAGE 4, FURIOUS: glaring toward the right of the picture from under eyebrows dr
 
 ### Group C
 
-The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with no lines in it" when asking for it again.
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#what-the-earlier-sets-taught-poses-framing-and-briefs). Leave out "as one flat patch with no lines in it" when asking for it again.
 
 ```text
 The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.

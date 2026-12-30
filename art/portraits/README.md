@@ -1,16 +1,14 @@
 # Portraits of the members
 
-All five members have 17 faces each: Lucian, Hedvig and Casimir for [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96), Petronella and Caldra for [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152). They follow the [portrait procedure](../README.md#portraits-and-sources). Rounds [1](../rounds/01-table/README.md#what-the-selection-settles) and [2](../rounds/02-evening/README.md#what-the-selection-settles) settled where a face stands and how large it is, so this is no new visual direction. The faces at ease of Petronella and Caldra were chosen in [round 4](../rounds/04-lineup/README.md#the-two-new-faces), which also settled how large the seats at the sides are.
+All five members have 17 painted faces each, chosen on 30 December 2026 in [round 5](../rounds/05-overhaul/README.md) ([overview](../rounds/05-overhaul/selected-portraits.jpg)). They follow the [portrait procedure](../README.md#portraits-and-sources) and replaced the earlier flat-colour VectorCraft tracings of [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96) (Lucian, Hedvig and Casimir) and [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152) (Petronella and Caldra).
 
-| Member | Seat | Turned | Image brief | State |
+| Member | Seat | Turned | Original brief | State |
 | --- | --- | --- | --- | --- |
-| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 are finished. On 26 December 2026 the owner looked at them at seat size, had the amused face replaced and went on to the next member. |
-| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 are finished. On 27 December 2026 the owner had the sincere face replaced and went on to the next member. |
-| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 are finished. On 27 December 2026 the owner looked at them at seat size and kept them all. |
-| **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | All 17 are finished. On 29 December 2026 the owner looked at them at seat size and chose far away and dozed off from two new versions each. They had the blush of the flustered face drawn again, accepted it, and kept the other 14. |
-| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | All 17 are finished. On 29 December 2026 the owner looked at them at seat size and kept them all, before Petronella's were ordered. Later that day they had the blush of the flustered face drawn again, to fade like Petronella's, and accepted it. |
-
-**Hedvig came first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the others. What one member's pictures teach goes into the next brief before its images are ordered.
+| **Hedvig** | across | facing you | [Brief](hedvig/brief.md) | All 17 repainted in round 5. Her examining face is wider at the left so her raised arm stays whole. |
+| **Lucian** | at your left | toward the table, to the right of the picture | [Brief](lucian/brief.md) | All 17 repainted in round 5. |
+| **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | All 17 repainted in round 5. |
+| **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | All 17 repainted in round 5. Her worried face is wider at the right so her arm stays whole. |
+| **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | All 17 repainted in round 5. |
 
 ## The faces
 
@@ -28,74 +26,38 @@ The window sets the last two: thinking and dozed off. No face says anything abou
 
 ## The frame
 
-Every finished portrait is 1200 × 1440 pixels with a clear background.
+A standard painted portrait is 1200 × 1502 pixels (4:5) with a clear background: the same figure and scale as the earlier 1200 × 1440 (5:6) portraits, with 62 pixels of transparent headroom added at the top.
 
-| Where it shows | Size on a screen of 3072 × 1728 | How much of it shows |
+Two portraits are wider because an arm reached past the edge. Both keep the 1502-pixel height and scale of the member's other faces:
+
+- **Petronella's `worried`**: 1349 × 1502, keeping its left edge and reaching 149 source pixels further right.
+- **Hedvig's `examining`**: 1502 × 1502, keeping its right edge and beginning 302 source pixels further left (181 pixels at her 720-wide seat).
+
+| Where it shows | Standard drawn size on 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
-| Hedvig's seat | 720 × 864 | All but the lowest sixth, which the table hides. Her balloon covers the left quarter while she speaks. |
-| The seats at the sides | 850 × 1020 | The table hides everything below the chin, and more of it toward the middle of the screen |
-| A member's page in the hall | 576 × 691 behind an opening of 420 × 400 | Head and shoulders |
-| A row in the hall | 234 × 281 behind an opening of 150 × 150 | The head |
-| A row on the sheet between hands | 160 × 192 behind an opening of 116 × 116 | The head |
+| Hedvig's seat | 720 × 901 | Head and shoulders above the table rail. A wider portrait keeps this height and scale and reaches further to its declared side. |
+| The seats at the sides | 850 × 1064 | Head and shoulders above the table rail, shifted up by the 62-pixel headroom so the figure stays where it was. |
+| A member's page in the hall | 453 × 567 behind an opening of 330 × 314 | Head and shoulders, cut from the same place as before. |
+| A face in the seat's row in the hall | 225 × 282 behind an opening of 144 × 144 | The head, cut from the same place as before. |
+| A row in the hall | 234 × 293 behind an opening of 150 × 150 | The head, cut from the same place as before. |
+| A row on the sheet between hands | 160 × 200 behind an opening of 116 × 116 | The head, cut from the same place as before, also for wide portraits. |
 
 So a face has to work by the head alone. A raised hand helps only close to the chin.
 
-## The same in every picture
+## How the painted set was made and what replaced what
 
-- **Drawing.** Modern anime with flat colours: one base tone and one shadow tone for each colour, and closed outlines of even width in a very dark plum. No gradients, textures, glow or lettering. Two pictures depart from this: the [flustered faces of Petronella and Caldra](#what-petronellas-pictures-taught). VectorCraft traces such a picture cleanly. In a trial on 26 December 2026, a flat stand-in with a clear background came out of its Image Trace with every shape closed and nothing left to cut away.
-- **Light.** Soft and warm, from the upper left of the picture. The shadow tone lies on the right.
-- **Eyeline.** At you, or for the two at the sides across the table. A brief names the faces that look elsewhere.
-- **Identity.** One picture, the face at ease, is chosen first. Every other face is made from it.
+- **What replaced what.** In [issue #180](https://github.com/joeloverbeck/poker-unfolded/issues/180), the 85 painted portraits from round 5 moved here from `art/rounds/05-overhaul/elements/portraits` and replaced the 85 flat-colour PNGs (28.3 MiB) and 85 `.vectorcraft` tracings (93.1 MiB) from issues #96 and #152. Those superseded files remain in Git history; the five `brief.md` files stay here as the original pose and expression briefs.
+- **How each face was painted.** For each member, Gemini first painted the face at ease in the painterly style of round 5 (soft brushwork, warm lamplight shading, dark ink outlines and a clear background). Every other expression was then repainted from that painted face at ease together with the earlier flat-colour drawing on a 4:5 canvas so Gemini would not squeeze the portrait. Where an arm ran off the frame, the canvas was extended on that side. Each member's 17 pictures were aligned to their face at ease so head, shoulders and clothes stay in place when a face changes.
+- **Format and size.** The painted portraits are stored as WebP files (quality 95, exact lossless alpha, `method=6`), one per face: `<member>-<face>.webp`. All 85 together take about 26.3 MiB (down from 145.8 MiB as lossless PNGs, which would have pushed the self-contained binary well past round 5's growth budget and scaled poorly as more members join). The lossless round 5 PNGs remain in Git history at `3ba33c8`, and approved originals stay outside the repository.
+- **Ordering more portraits in this look.** Follow [round 5's portrait notes](../rounds/05-overhaul/README.md#ordering-more-in-this-look) and [`scripts/next-picture`](../README.md#ordering-pictures): attach the member's painted face at ease from here and the drawing to repaint on a 4:5 canvas, widening the canvas on the side where a limb would otherwise be cut off. If a new portrait is wider than 1200 × 1502, declare its reach (`Reach::Left` or `Reach::Right`) in `members/src/lib.rs`; the window lays it out without new code.
 
-## How a set is made
+## What the earlier sets taught (poses, framing and briefs)
 
-Each chat below is [a request for `scripts/next-picture`](../README.md#ordering-pictures).
+These lessons came from commissioning the five members' original 17 expressions (then flat-colour cel shading traced in VectorCraft at 1200 × 1440) and still guide new briefs and replacements:
 
-1. The owner asks Gemini for the face at ease and chooses one picture.
-2. From that picture the owner asks for the other 16, four at a time, and chooses one of each.
-3. Each chosen picture is traced and refined in VectorCraft and checked in FigCraft at the sizes above.
-4. The owner judges at seat size whether the 17 can be told apart. If two look alike, another face replaces one of them, so that 17 remain.
-
-**What it may ask of the owner,** for each member: one sitting for the face at ease, one for the other 16, one for replacements, and one look at the finished 17. If replacements don't settle it, the brief changes before any more images are ordered.
-
-The pictures from Gemini stay outside the repository. The tracings, as VectorCraft files and PNGs, come in with the owner's choice recorded here.
-
-## What Hedvig's pictures taught
-
-- **All 17 traced cleanly** on 26 December 2026, with 46 to 67 colours each. Soft blushes became flat patches, and the plait, the spectacles and the scar kept their shapes. A coarser setting lost the light in her eyes.
-- **Two things were mended.** The finest loose hairs broke into dashes, so they went before the tracing, except on the furious face. The sleeve of the examining look ran out of the picture at the left, and got an outline there.
-- **At the table** each face reads beside her balloon, in the round 1 picture of the table in FigCraft. The hand of the examining look and the fist of the bored one stay in sight.
-- **On the sheet** at ease and amused looked nearly the same. The owner had the amused face replaced by one with a broad grin, which reads at every size. So the face at ease should not smile.
-- **Heads stay straight.** Gemini kept every head upright where the brief asked for a small tilt, twice for the amused face. It moved the head only for the bored and the sleeping one, where the whole pose changes. A face should rest on eyes, mouth, hair and hands.
-- Gemini's pictures are a little taller than the frame. Scaled to its width, they lose a strip at the bottom and keep the space above the hair.
-
-## What Lucian's pictures taught
-
-- **At a side seat** the balloon stands clear of his face, and the table's edge runs just below his collar. A hand at the height of the face can be seen whole. One that holds something under the chin can't.
-- **Seventeen of one man.** Hair that comes loose, a hand and a quill tell his faces apart where the picture is smallest.
-- **One style.** With Hedvig's face at ease attached for the style alone, Gemini drew a different person in the same hand.
-
-## What Caldra's pictures taught
-
-- **All 16 came usable from one sitting.** The brief names what must be whole in every picture (both horns, the scales, the jewel) and gives many faces a hand or a movement of the hair.
-- **At the table** her hands stay in sight above the edge, and her horns stand clear of the balloon. At ease and sly are the closest pair on the sheet. A smile and a raised brow keep them apart.
-- **One skin.** Her face at ease was a shade paler than the other 16, which would have shown at every change. It was matched to them and traced again.
-
-## What Petronella's pictures taught
-
-- **When a head doesn't move, ask for the movement alone.** Beside "keep her place in the frame", Gemini held hers still for far away and dozed off, so the first looked like at ease and the second like somebody speaking. A request that opened with "her head has moved, clearly and far" brought it in all four pictures.
-- **A blush has to fade.** One flat patch over both cheeks and the nose looked like a sticking plaster, the owner said. Hers now follows Gemini's own blush in six fine steps. At `colorDetail` 75 the tracer merged them into two, and 93 keeps them. Caldra's blush, two flat bands with hatching, was then drawn again the same way, without the hatching.
-- **Clean the picture that is attached.** Gemini repeats a soft blush in every face that it makes from one. Hers was taken out of the face at ease first.
-
-## The files
-
-Each face is one VectorCraft file and the PNG exported from it, 1200 × 1440 with a clear background, named after the member and the face. The VectorCraft files are compressed, and carry neither the picture they were traced from nor a path on anyone's machine. The tracing is `imageTrace.makeAndExpand` with the preset "Auto Color", by colour:
-
-| Member | Settings |
-| --- | --- |
-| Lucian, Hedvig | `noise` 24, `colorDetail` 75 |
-| Casimir | palette `fullTone`, `noise` 8, `colorDetail` 100. On his darker skin and hair the first setting lost the light in his eyes and the edges of his moustache |
-| Caldra | palette `fullTone`, `noise` 24, `colorDetail` 75, from the picture at 2400 × 2880. Casimir's setting broke the thin lines on her horns into dashes. The flustered face has `colorDetail` 93 |
-| Petronella | palette `fullTone`, `noise` 12, so that her freckles stay, and `colorDetail` 75, from the picture at 2400 × 2880. The flustered face has `colorDetail` 93 |
-
-Before the tracing, the pictures of Caldra and Petronella had their skin made one light tone, their soft blushes and shadows made flat, and a faint texture smoothed away. Otherwise these traced as ragged patches. Only the two flustered faces keep a blush in steps.
+- **Hedvig came first.** Her seat is the smallest, and hardly anything shows in her manner. If 17 faces can be told apart on her, they can on the others.
+- **At ease should not smile.** On the small sheet tile, a gentle smile looked nearly the same as amused, so Hedvig's amused face was given a broad grin and at ease stays calm.
+- **Heads stay mostly straight.** Gemini kept every head upright where a brief asked for a small tilt, moving it only when the whole pose changed (bored, dozed off, far away). When a head must move, open the prompt with that movement alone.
+- **Small-size readability.** Loose hair, spectacles, hands near the chin, horns or a prop (like Lucian's quill) tell faces apart where the tile is smallest.
+- **Consistent identity and tone.** Attach the one face at ease (never a later copy) so skin tone, costume and lighting stay uniform across all 17 expressions.
+- **Soft blushes fade out.** A single flat blush patch across the cheeks looked like a sticking plaster on Petronella and Caldra, so flustered blushes fade softly.

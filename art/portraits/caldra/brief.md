@@ -1,5 +1,7 @@
 # Caldra: the images
 
+> **Historical brief (flat-colour set):** Kept as Caldra's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/caldra/introduction.txt) and the manner from her [character brief](../../../members/caldra/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 She sits at the right and looks across the table. The table hides everything below her collar. The hall shows her in a small square that cuts off the top tenth of the picture, so her horns sweep back along her head and do not stand up.
@@ -68,7 +70,7 @@ IMAGE 4, FURIOUS: glaring toward the left of the picture from under eyebrows dra
 
 ### Group C
 
-The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with a clear edge" when asking for it again.
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#what-the-earlier-sets-taught-poses-framing-and-briefs). Leave out "as one flat patch with a clear edge" when asking for it again.
 
 ```text
 The attached picture is Caldra. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.

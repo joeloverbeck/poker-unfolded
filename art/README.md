@@ -17,7 +17,7 @@ Colours that carry a meaning, or that divide one large area from the next, have 
 
 ## Portraits and sources
 
-For generated pictures, prepare briefs and [order from them](#ordering-pictures). The owner requests the images in Gemini's Nano Banana 3 web app and chooses among them. For portraits, plan consistent identity, framing, costume, eyeline and lighting across expressions. Trace and refine the chosen PNGs in VectorCraft, then check recognition and expression changes in FigCraft at actual seat size. A cast idea, source image or mockup alone grants no permission to publish it. Keep private inputs out of Git and use only material cleared for the public PR. Check in the editors that committed projects reopen without missing links. `scripts/check` refuses a personal path or a file link in any file under `art/`.
+For generated pictures, prepare briefs and [order from them](#ordering-pictures). The owner requests the images in Gemini's Nano Banana 3 web app and chooses among them. For portraits, plan consistent identity, framing, costume, eyeline and lighting across expressions. In the painted look of round 5, portraits are raster paintings stored as WebP without VectorCraft tracing (see [the portraits' notes](portraits/README.md)); for earlier flat-colour studies, trace and refine the chosen PNGs in VectorCraft and check recognition and expression changes in FigCraft at actual seat size. A cast idea, source image or mockup alone grants no permission to publish it. Keep private inputs out of Git and use only material cleared for the public PR. Check in the editors that committed projects reopen without missing links. `scripts/check` refuses a personal path or a file link in any file under `art/`.
 
 ## Ordering pictures
 

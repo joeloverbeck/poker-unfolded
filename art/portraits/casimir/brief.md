@@ -1,5 +1,7 @@
 # Casimir: the images
 
+> **Historical brief (flat-colour set):** Kept as Casimir's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from his [introduction](../../../members/casimir/introduction.txt) and the manner from his [character brief](../../../members/casimir/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 He sits at the right and looks across the table. His balloon covers a strip at the left of his picture, and the table hides everything below his collar. So all that he does with his hand happens at the height of his face, on the right.
