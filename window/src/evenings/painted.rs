@@ -1,9 +1,14 @@
-//! The painted boards and the club's lettering at the table.
+//! The painted boards and the club's lettering at the table, on the landing and between hands.
 //!
-//! Issue #187 says what is painted there, what each colour means and which words are in Sansita.
+//! Issues #187 and #188 say what is painted there, what each colour means and which words are in
+//! Sansita.
 
-use running_evening::{Asks, Expression, Line, To};
+use running_evening::{
+    Asks, Expression, Introduction, LONGEST_INTRODUCTION, LONGEST_LINE, LONGEST_NAME, Line, To,
+    TurnedAway, Wake,
+};
 
+use super::another_member::seven_at_the_left;
 use super::in_the_hall::{a_folder, nobody_at_first, tonight};
 use super::talking::who_say;
 use super::*;
@@ -21,12 +26,21 @@ fn dorn_asks(question: &Question) -> Option<Line> {
 }
 
 /// Coral "only on what goes on with play".
-const GOES_ON: [&str; 9] = [
-    "call", "check", "next", "continue", "back", "to now", "resume", "end it", "again",
+const GOES_ON: [&str; 11] = [
+    "call", "check", "next", "continue", "back", "to now", "resume", "end it", "again", "sit down",
+    "deal",
 ];
 
 /// Gold "on what is the owner's".
-const THE_OWNERS: [&str; 5] = ["help", "wake", "amount board", "leave", "back to now"];
+const THE_OWNERS: [&str; 7] = [
+    "help",
+    "wake",
+    "amount board",
+    "leave",
+    "back to now",
+    "top up",
+    "buy in",
+];
 
 impl Played {
     /// No box is in the old look, and coral and gold stand on nothing else than what they mean.
@@ -102,6 +116,398 @@ fn every_box_at_the_table_is_a_painted_board() {
     hand.presses(Press::OpenSoFar);
     hand.is_painted_and_read("beside a line that waits");
 }
+
+// ---- The landing ----
+
+/// Bram is here at once, Calla needs half a minute, and Dorn is turned away at the first call.
+fn one_of_each(seat: Seat, call: u32) -> Option<(Duration, Result<(), TurnedAway>)> {
+    match seat {
+        Seat::C => Some((30 * SECOND, Ok(()))),
+        Seat::D => nobody_at_first(seat, call),
+        _ => Some((Duration::ZERO, Ok(()))),
+    }
+}
+
+/// "On the landing: the sheet, the list, the row of faces, both fields of the owner's page, the
+/// labels, all buttons, and every notice."
+#[test]
+fn every_box_on_the_landing_is_a_painted_board() {
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
+    hall.is_painted_and_read("before the owner has a name");
+    assert_eq!(hall.piece_under("Sit down"), Piece::ClosedButton);
+    hall.writes("your name", "Robin");
+    hall.is_painted_and_read("on the owner's page");
+    assert_eq!(hall.piece_under("Sit down"), Piece::WideCoral);
+    hall.writes("your introduction", &"Tall. ".repeat(LONGEST_INTRODUCTION));
+    hall.is_painted_and_read("with too long an introduction");
+    hall.writes("your introduction", "Tall.");
+    for page in ["first page", "second page", "third page"] {
+        hall.chooses(page);
+        hall.is_painted_and_read(page);
+    }
+    hall.chooses("your page");
+    hall.chooses("sit down");
+    let mut second = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
+    assert!(!second.on_show("sit down"));
+    second.is_painted_and_read("while another evening is on");
+
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(seven_at_the_left(place.path(), one_of_each).0);
+    hall.chooses("first page");
+    hall.chooses("fourth face");
+    assert!(hall.on_show("faces scrollbar") && hall.on_show("ask tonight"));
+    hall.is_painted_and_read("with seven for one seat");
+}
+
+/// Round 5 draws both fields as light paper.
+#[test]
+fn the_owner_writes_on_paper_on_the_landing() {
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
+    for field in ["your name", "your introduction"] {
+        let written = hall.area_of(field);
+        let boards = hall.pieces().into_iter().rev();
+        let mut boards = boards.filter(|it| it.area.contains(written.center()));
+        let board = boards.next().expect("the board of the field");
+        assert_eq!(board.piece, Piece::Paper, "{field}");
+        assert!(board.area.contains(written.min) && board.area.contains(written.max));
+        assert_eq!(hall.ink_in(field), NAVY, "{field}");
+    }
+}
+
+/// The gold line stands on the row whose page is open, as on both boards of the landing.
+#[test]
+fn the_open_row_on_the_landing_has_a_gold_line() {
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
+    let rows = ["your page", "first page", "second page", "third page"];
+    for open in rows {
+        hall.chooses(open);
+        let boards = hall.pieces();
+        for row in rows {
+            let board = boards.iter().find(|it| it.name == Some(row));
+            let piece = board.expect("the row").piece;
+            assert_eq!(piece == Piece::GoldRow, row == open, "{row} at {open}");
+            assert!([Piece::Row, Piece::GoldRow].contains(&piece));
+        }
+    }
+}
+
+/// "Every label says in words what its colour says: on the way, here, unable to come."
+#[test]
+fn how_far_a_member_has_come_has_its_colour_and_its_word() {
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
+    for (word, piece) in [
+        ("HERE", Piece::GreenTag),
+        ("ON THE WAY", Piece::PlumTag),
+        ("CAN\u{2019}T COME", Piece::BlueTag),
+    ] {
+        assert_eq!((hall.times(word), hall.piece_under(word)), (1, piece));
+    }
+}
+
+/// "The club's lettering on ranks, names and headings", and Nunito for all that is read. A name with
+/// a letter that Sansita lacks is in Nunito as a whole.
+#[test]
+fn names_and_headings_on_the_landing_are_in_the_clubs_lettering() {
+    for (name, lettering) in [("Zoë Ångström", "Sansita"), ("Ольга", "Nunito")] {
+        let place = a_folder();
+        let (mut evening, _) = tonight(place.path(), one_of_each, |_| None);
+        evening.members[0][0].introduction = Introduction::new(name, "Tall.").unwrap();
+        let mut hall = Played::in_the_hall(evening);
+        hall.chooses("first page");
+        assert_eq!(hall.typeface_of(name), lettering);
+        for heading in [
+            "You",
+            "One is here, one is on the way, one can\u{2019}t come",
+        ] {
+            assert_eq!(hall.typeface_of(heading), "Sansita", "{heading}");
+        }
+        for read in [
+            "Tall.",
+            "TONIGHT",
+            "INTRODUCTION",
+            "HERE",
+            "Sit down",
+            "Not tonight",
+        ] {
+            assert_eq!(hall.typeface_of(read), "Nunito", "{read}");
+        }
+        hall.is_painted_and_read(name);
+    }
+}
+
+// ---- Between hands ----
+
+/// Calla's session ends after the hand, and Bram has something to say.
+fn calla_ends_after_the_hand(question: &Question) -> Option<Duration> {
+    let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
+    (question.seat == Seat::C && speaks && question.session == 1).then_some(SECOND)
+}
+
+/// Her own session cannot be woken, and a fresh one can.
+fn only_by_a_fresh_session(_: Seat, how: Wake) -> Option<(Duration, Result<(), TurnedAway>)> {
+    let away = TurnedAway {
+        why: "Their client has said that it reached the limit of what it may use today.".to_owned(),
+        remedy: "Wait until it is allowed to go on, and then wake them again.".to_owned(),
+    };
+    Some((
+        3 * SECOND,
+        if how == Wake::SameSession {
+            Err(away)
+        } else {
+            Ok(())
+        },
+    ))
+}
+
+fn dorn_speaks_after_the_hand(question: &Question) -> Option<Line> {
+    let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
+    (question.seat == Seat::D && speaks).then(|| Line {
+        to: To::Members(vec![Seat::A, Seat::B]),
+        words: "Which of us were you waiting for?".to_owned(),
+        expression: Expression::Sly,
+    })
+}
+
+/// The owner's kings lose all their chips, or their aces win everybody's. At zero the others need
+/// four seconds to buy in again.
+fn all_at_stake(owner: &str, bram: &str) -> Played {
+    let deal = cards([owner, bram, "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
+    let sends: Sends = |question, _| {
+        let takes = match question.asks {
+            Asks::BuyInOrLeave { .. } => 4 * SECOND,
+            _ => SECOND,
+        };
+        vec![(takes, reply(question, most))]
+    };
+    let mut hand = dealt(deal, sends);
+    hand.plays_up_to_the_sheet(most);
+    hand
+}
+
+/// "Between hands: the frame round the table, the rows with chips, this hand and tonight, the list
+/// “So far” with its field, and all buttons." "The end of an evening, with what everybody bought in
+/// for, took away, and won or lost, is in the same look."
+#[test]
+fn every_box_between_hands_is_a_painted_board() {
+    let members = Answers::of(slowly, |_| None).who_say(dorn_speaks_after_the_hand);
+    let members = members.who_doze(calla_ends_after_the_hand, only_by_a_fresh_session);
+    let mut hand = first_dealt(staged_hand::cards(), members);
+    hand.plays_up_to_the_sheet(calls);
+    hand.is_painted_and_read("while somebody looks for something to say");
+    let frame = hand
+        .pieces()
+        .into_iter()
+        .find(|it| it.name == Some("see the table"));
+    assert_eq!(
+        frame.expect("the frame round the table").piece,
+        Piece::Sheet
+    );
+    while !(hand.on_show("line on show") && hand.says("DOZED OFF")) {
+        hand.until_due();
+    }
+    hand.is_painted_and_read("while a line waits and somebody sleeps");
+    hand.writes("reply", "Neither of you.");
+    hand.is_painted_and_read("with words in the field");
+    hand.writes("reply", "");
+    hand.presses(Press::Wake(Seat::C));
+    hand.is_painted_and_read("while somebody is woken");
+    hand.later(3 * SECOND);
+    hand.is_painted_and_read("once somebody could not be woken");
+    hand.presses(Press::Deal { after: 1 });
+    hand.is_painted_and_read("while the deal waits");
+    hand.presses(Press::Pause);
+    hand.is_painted_and_read("while the sheet is paused");
+    hand.presses(Press::Resume);
+    hand.asks_to_close();
+    hand.later(crate::JUST_NOW);
+    hand.is_painted_and_read("before the evening ends");
+    hand.presses(Press::EndIt);
+    assert!(hand.says("THE EVENING IS OVER"));
+    hand.is_painted_and_read("at the end of the evening");
+
+    let mut hand = all_at_stake("5♣ 4♦", "A♥ 3♥");
+    hand.is_painted_and_read("without chips");
+    assert!(hand.on_show("buy in"));
+    assert_eq!(hand.piece_under("Deal hand 2"), Piece::ClosedButton);
+    let mut hand = all_at_stake("A♥ 3♥", "5♣ 4♦");
+    assert!(hand.says("DECIDING"));
+    hand.is_painted_and_read("while somebody buys in again or goes home");
+}
+
+/// "The owner's own row has a gold line", between hands and once the evening is over.
+#[test]
+fn the_owners_own_row_has_a_gold_line() {
+    let mut hand = known(slowly);
+    hand.plays_up_to_the_sheet(calls);
+    for _ in 0..2 {
+        assert_eq!(hand.piece_under("You"), Piece::GoldRow);
+        for rival in ["Bram", "Calla", "Dorn"] {
+            assert_eq!(hand.piece_under(rival), Piece::Row, "{rival}");
+        }
+        if !hand.table().has_ended() {
+            hand.presses(Press::AskToEnd);
+            hand.presses(Press::EndIt);
+        }
+    }
+    assert!(hand.says("THE EVENING IS OVER"));
+}
+
+/// "Every label says in words what its colour says: [...] thinking, dozed off, going home."
+#[test]
+fn what_somebody_does_between_hands_has_its_colour_and_its_word() {
+    let members = Answers::of(slowly, |_| None);
+    let members = members.who_doze(calla_ends_after_the_hand, |_, _| None);
+    let mut hand = first_dealt(staged_hand::cards(), members);
+    hand.plays_up_to_the_sheet(calls);
+    while !hand.says("THINKING") {
+        hand.until_due();
+    }
+    assert_eq!(hand.piece_under("THINKING"), Piece::BlueTag);
+    while !hand.says("DOZED OFF") {
+        hand.until_due();
+    }
+    assert_eq!(hand.piece_under("DOZED OFF"), Piece::PlumTag);
+    let (after, seat) = (1, Seat::C);
+    hand.presses(Press::GoOnWithout { after, seat });
+    assert_eq!(hand.piece_under("LEFT"), Piece::BlueTag);
+
+    let mut hand = all_at_stake("A♥ 3♥", "5♣ 4♦");
+    assert_eq!(hand.piece_under("DECIDING"), Piece::BlueTag);
+
+    let leave: Means = |_| Some(Afterwards::Leave);
+    let mut hand = first_dealt(staged_hand::cards(), Answers::of(slowly, leave));
+    hand.plays_up_to_the_sheet(calls);
+    while !hand.says("GOING HOME") {
+        hand.until_due();
+    }
+    assert_eq!(hand.piece_under("GOING HOME"), Piece::BlueTag);
+}
+
+/// The field on the sheet turns into light paper as the one at the table does.
+#[test]
+fn the_field_between_hands_is_paper_while_it_has_words() {
+    let mut hand = known(slowly);
+    hand.plays_up_to_the_sheet(calls);
+    for (words, piece, ink) in [
+        ("", Piece::Plate, WHITE),
+        ("Neither of you.", Piece::Paper, NAVY),
+        ("  ", Piece::Plate, WHITE),
+    ] {
+        hand.writes("reply", words);
+        let place = hand.area_of("field");
+        let boards = hand.pieces();
+        let board = boards.iter().rfind(|it| it.area == place);
+        assert_eq!(board.expect("the board of the field").piece, piece);
+        assert_eq!(hand.ink_in("reply"), ink);
+    }
+}
+
+/// The names in the rows, and who won, are in the club's lettering. The figures are read.
+#[test]
+fn names_and_headings_between_hands_are_in_the_clubs_lettering() {
+    let deal = cards(["5♣ 4♦", "A♥ 3♥", "K♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 2♥ 2♣");
+    let members = Answers::of(slowly, |_| None);
+    let mut hand = first_dealt_with(["Bram", "Ольга", "Zoë Ångström"], deal, members);
+    hand.plays_up_to_the_sheet(calls);
+    for (words, typeface) in [
+        ("You", "Sansita"),
+        ("Zoë Ångström", "Sansita"),
+        ("Ольга", "Nunito"),
+        ("Ольга won 8 with a full house", "Nunito"),
+        ("AFTER HAND 1", "Nunito"),
+        ("SO FAR", "Nunito"),
+        ("198", "Nunito"),
+        ("Deal hand 2", "Nunito"),
+    ] {
+        assert_eq!(hand.typeface_of(words), typeface, "{words}");
+    }
+    let mut hand = known(slowly);
+    hand.plays_up_to_the_sheet(calls);
+    let won = hand.words();
+    let won = won.iter().find(|it| it.starts_with("Bram won 8 with"));
+    assert_eq!(hand.typeface_of(won.expect("who won")), "Sansita");
+}
+
+/// "The longest name, an introduction of 600 characters and seven people for one seat still fit or
+/// scroll with a bar in sight."
+#[test]
+fn the_longest_words_fit_on_the_landing_and_between_hands() {
+    let place = a_folder();
+    let (mut evening, _) = seven_at_the_left(place.path(), one_of_each);
+    let longest: String = "Tall, and never late. ".repeat(40);
+    let longest: String = longest.chars().take(LONGEST_INTRODUCTION).collect();
+    for (member, name) in evening.members[0].iter_mut().zip(WIDE_NAMES) {
+        member.introduction = Introduction::new(name, longest.trim()).unwrap();
+    }
+    let mut hall = Played::in_the_hall(evening);
+    hall.writes("your name", &"W".repeat(LONGEST_NAME));
+    hall.writes("your introduction", &longest);
+    hall.is_painted_and_read("the owner's page with the longest words");
+    for field in ["your name", "your introduction"] {
+        assert_eq!(hall.cut_at_the_left(field), 0.0, "{field}");
+    }
+    // A space at the end of a full line reaches beyond the paper.
+    hall.writes("your introduction", &format!("{}  I", "Tall ".repeat(60)));
+    assert_eq!(hall.cut_at_the_left("your introduction"), 0.0);
+    hall.writes("your introduction", &"W".repeat(LONGEST_INTRODUCTION));
+    assert_eq!(hall.cut_at_the_left("your introduction"), 0.0);
+    hall.writes("your introduction", &longest);
+    for page in ["first page", "second face"] {
+        hall.chooses(page);
+        hall.is_painted_and_read(page);
+        assert!(hall.on_show("faces scrollbar") && hall.on_show("introduction scrollbar"));
+        // Whoever is asked and whoever stays away share one button.
+        if page == "second face" {
+            for asked in ["second face", "first face"] {
+                hall.chooses(asked);
+                let button = hall.area_of("ask tonight");
+                let mut on_it = hall.lines_on(button);
+                on_it.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+                let [(ask, _), (other, _)] = &on_it[..] else {
+                    panic!("{on_it:?}");
+                };
+                assert!(ask.max.x + 20.0 <= other.min.x, "{on_it:?}");
+                assert!(other.max.x <= button.max.x - 30.0, "{on_it:?} {button:?}");
+                hall.chooses("ask tonight");
+            }
+        }
+        // What scrolls is no part of what is checked above.
+        let names = hall.texts_in("faces");
+        for (index, (area, name)) in names.iter().enumerate() {
+            for (there, other) in &names[index + 1..] {
+                // "Tonight" stands close under a name of two lines, but none of their letters meet.
+                let apart = area.intersect(*there).inflate(-4.0).is_empty();
+                assert!(apart, "{name:?} {area:?} runs into {other:?} {there:?}");
+            }
+        }
+    }
+
+    fn at_length(question: &Question) -> Option<Line> {
+        (question.asks == Asks::Speak).then(|| Line {
+            to: To::Members(vec![Seat::A, Seat::B]),
+            words: "W".repeat(LONGEST_LINE),
+            expression: Expression::Sly,
+        })
+    }
+    let members = Answers::of(slowly, |_| None).who_say(at_length);
+    let members = members.who_doze(calla_ends_after_the_hand, only_by_a_fresh_session);
+    let mut hand = first_dealt_with(WIDE_NAMES, staged_hand::cards(), members);
+    hand.plays_up_to_the_sheet(calls);
+    while !hand.on_show("line on show") {
+        hand.until_due();
+    }
+    hand.writes("reply", &"W".repeat(LONGEST_LINE));
+    hand.is_painted_and_read("a long line and a long answer");
+    hand.presses(Press::AskToEnd);
+    hand.presses(Press::EndIt);
+    hand.is_painted_and_read("the end with the longest names");
+}
+
+// ---- The field, and what each colour says ----
 
 /// "While words are in the field, it is light paper that joins the buttons. Otherwise it is dark."
 #[test]

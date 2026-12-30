@@ -293,8 +293,8 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     ] {
         table.presses(Press::Open(Page::Of(seat, 0)));
         assert!(table.on_show("portrait") && table.says(sits), "{seat:?}");
-        let on_the_page = Rect::new(727.0, 642.0, 1057.0, 956.0);
-        let in_its_row = square(727.0, 380.0, 144.0);
+        let on_the_page = Rect::new(764.0, 642.0, 1094.0, 956.0);
+        let in_its_row = square(764.0, 380.0, 144.0);
         let there_are = [on_the_page, in_its_row].map(|it| table.pictures_in(it));
         assert_eq!(there_are, [there; 2], "page of {seat:?}");
     }
@@ -309,7 +309,7 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     assert_eq!(["Bram", "Calla", "Dorn"].map(|it| table.times(it)), [1; 3]);
     assert_eq!(table.unreadable(), Vec::<String>::new());
     table.plays_up_to_the_sheet(calls);
-    let on_the_sheet = [1, 2, 3].map(|row| square(78.0, 1089.0 + 152.0 * row as f32, 116.0));
+    let on_the_sheet = [1, 2, 3].map(|row| square(86.0, 1093.0 + 152.0 * row as f32, 108.0));
     assert_eq!(pictures_in(&mut table, on_the_sheet), [0, 1, 0], "sheet");
     // The sheet has the whole table as a picture, too.
     let picture = table.area_of("picture");
@@ -542,8 +542,8 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(with_faces(tonight));
-    let expected_page = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
-    let expected_face = painted_rect(727.0 - 40.0, 380.0 - 27.0, 225.0);
+    let expected_page = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
+    let expected_face = painted_rect(764.0 - 40.0, 380.0 - 27.0, 225.0);
     for (row_index, page, seat) in [
         (1, Page::Of(Seat::B, 0), Seat::B),
         (2, Page::Of(Seat::C, 0), Seat::C),
@@ -552,10 +552,10 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         hall.presses(Press::Open(page));
         let areas = hall.portrait_areas(seat);
         assert_eq!(areas.len(), 3, "in the hall for {seat:?}: {areas:?}");
-        let row_top = 314.0 + 200.0 * row_index as f32;
-        let expected_row = painted_rect(95.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
-        assert_rect_within(areas[0], expected_face, 1.0, &format!("hall face {seat:?}"));
-        assert_rect_within(areas[1], expected_row, 1.0, &format!("hall row {seat:?}"));
+        let row_top = 319.0 + 204.0 * row_index as f32;
+        let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
+        assert_rect_within(areas[1], expected_face, 1.0, &format!("hall face {seat:?}"));
+        assert_rect_within(areas[0], expected_row, 1.0, &format!("hall row {seat:?}"));
         assert_rect_within(areas[2], expected_page, 1.0, &format!("hall page {seat:?}"));
     }
 
@@ -565,7 +565,7 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         let areas = hand.portrait_areas(seat);
         assert_eq!(areas.len(), 1, "sheet row for {seat:?}: {areas:?}");
         let row_top = 1077.0 + 152.0 * row_index as f32;
-        let expected_row = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
+        let expected_row = painted_rect(64.0 + 22.0 - 20.0, row_top + 16.0 - 18.0, 149.0);
         assert_rect_within(areas[0], expected_row, 1.0, &format!("sheet row {seat:?}"));
     }
 }
@@ -673,7 +673,7 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     }
 
     // Play to the sheet between hands: each speaker wears their wide face in their sheet row,
-    // anchored so the 116 × 116 tile cuts the exact same head region as for a 1200 × 1502 face.
+    // anchored so the 108 × 108 tile cuts the exact same head region as for a 1200 × 1502 face.
     while !hand.table().hand_is_over() {
         if hand.on_show("balloon") {
             hand.read();
@@ -693,8 +693,8 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
                 Seat::A => continue,
             };
             let row_top = 1077.0 + 152.0 * row_index as f32;
-            let base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
-            let expected = widen(base, 160.0, source_width, reach);
+            let base = painted_rect(64.0 + 22.0 - 20.0, row_top + 16.0 - 18.0, 149.0);
+            let expected = widen(base, 149.0, source_width, reach);
             let areas = hand.portrait_areas(seat);
             assert_eq!(areas.len(), 1, "sheet wide {seat:?}");
             assert_rect_within(areas[0], expected, 1.0, &format!("sheet wide {seat:?}"));
@@ -750,18 +750,18 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     let mut hall = Played::in_the_hall(tonight);
     hall.presses(Press::Open(Page::Of(Seat::B, 0)));
     let b_areas = hall.portrait_areas(Seat::B);
-    let b_face_base = painted_rect(727.0 - 40.0, 380.0 - 27.0, 225.0);
-    let b_row_base = painted_rect(95.0 + 16.0 - 42.0, 314.0 + 200.0 + 16.0 - 28.0, 234.0);
-    let b_page_base = painted_rect(727.0 - 61.0, 642.0 - 30.0, 453.0);
+    let b_face_base = painted_rect(764.0 - 40.0, 380.0 - 27.0, 225.0);
+    let b_row_base = painted_rect(131.0 + 25.0 - 39.0, 319.0 + 204.0 + 26.0 - 26.0, 215.0);
+    let b_page_base = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
     assert_rect_within(
-        b_areas[0],
+        b_areas[1],
         widen(b_face_base, 225.0, 1349.0, Reach::Right),
         1.0,
         "hall face wide right",
     );
     assert_rect_within(
-        b_areas[1],
-        widen(b_row_base, 234.0, 1349.0, Reach::Right),
+        b_areas[0],
+        widen(b_row_base, 215.0, 1349.0, Reach::Right),
         1.0,
         "hall row wide right",
     );
@@ -774,16 +774,16 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
 
     hall.presses(Press::Open(Page::Of(Seat::C, 0)));
     let c_areas = hall.portrait_areas(Seat::C);
-    let c_row_base = painted_rect(95.0 + 16.0 - 42.0, 314.0 + 400.0 + 16.0 - 28.0, 234.0);
+    let c_row_base = painted_rect(131.0 + 25.0 - 39.0, 319.0 + 408.0 + 26.0 - 26.0, 215.0);
     assert_rect_within(
-        c_areas[0],
+        c_areas[1],
         widen(b_face_base, 225.0, 1502.0, Reach::Left),
         1.0,
         "hall face wide left",
     );
     assert_rect_within(
-        c_areas[1],
-        widen(c_row_base, 234.0, 1502.0, Reach::Left),
+        c_areas[0],
+        widen(c_row_base, 215.0, 1502.0, Reach::Left),
         1.0,
         "hall row wide left",
     );

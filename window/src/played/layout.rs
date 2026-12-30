@@ -12,7 +12,7 @@ use bevy::window::WindowEvent;
 use poker_unfolded::Seat;
 
 use super::Played;
-use crate::art::{Art, GOLD, WHITE};
+use crate::art::{Art, GOLD};
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
 use crate::named::{Control, Covers};
 use crate::outlined::Outline;
@@ -543,19 +543,28 @@ impl Played {
             .piece
     }
 
-    /// Every box on show, but for a card or the place of one, that has a colour of its own in place of
-    /// a painted piece. A key, a rule and a scrollbar are smaller than a box for words.
+    /// Every box on show that has a colour of its own in place of a painted piece, but for a card or
+    /// the place of one, and what lies behind a face or a letter and around the small table. A key, a
+    /// rule and a scrollbar are smaller than a box for words.
     #[cfg(test)]
     pub fn unpainted(&mut self) -> Vec<Rect> {
         let cards = CARDS.map(|(name, ..)| self.card(name).inflate(2.0));
         let world = self.app.world_mut();
-        let mut boxes =
-            world.query_filtered::<(Laid, &BackgroundColor, &BorderColor), Without<ImageNode>>();
+        type Coloured<'a> = (
+            Laid<'a>,
+            &'a BackgroundColor,
+            &'a BorderColor,
+            Option<&'a Control>,
+        );
+        let mut boxes = world.query_filtered::<Coloured, Without<ImageNode>>();
+        let may_be_plain = ["portrait", "face tile", "round corners"];
         boxes
             .iter(world)
-            .filter(|((node, place, seen), fill, edge)| {
+            .filter(|((node, place, seen), fill, edge, control)| {
                 let edged = node.border().min_inset.x > 0.0 && edge.left.alpha() > 0.0;
-                seen.get() && is_full_size(place) && (fill.0.alpha() > 0.0 || edged)
+                let coloured = seen.get() && (fill.0.alpha() > 0.0 || edged);
+                let plain = control.is_some_and(|it| may_be_plain.contains(&it.0));
+                coloured && is_full_size(place) && !plain
             })
             .map(|((node, place, _), ..)| area(node, place))
             .filter(|it| it.width() >= 40.0 && it.height() >= 40.0 && it.size() != STILL)
@@ -618,14 +627,12 @@ impl Played {
         sizes
     }
 
-    /// The colour of this whole text, and of the box that it stands in.
-    pub fn colours_of(&mut self, words: &str) -> (Color, Option<Color>) {
+    /// The colour of this whole text.
+    pub fn colour_of(&mut self, words: &str) -> Color {
         let world = self.app.world_mut();
-        let mut texts = world.query::<(&Text, &TextColor, &ChildOf)>();
-        let text = texts.iter(world).find(|(text, ..)| text.0 == words);
-        let (_, ink, parent) = text.expect("the words");
-        let fill = world.get::<BackgroundColor>(parent.0).map(|it| it.0);
-        (ink.0, fill)
+        let mut texts = world.query::<(&Text, &TextColor)>();
+        let text = texts.iter(world).find(|(text, _)| text.0 == words);
+        text.expect("the words").1.0
     }
 
     /// Each span's text and colour inside the visible full-size text matching `words`.
@@ -690,7 +697,7 @@ impl Played {
         gold.map(|(card, ..)| card).collect()
     }
 
-    /// The faces on the page of a seat that stand in a white frame.
+    /// The faces on the page of a seat that stand in a gold frame.
     pub fn framed(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
         let faces = world.query::<(&Control, &Children)>();
@@ -698,7 +705,7 @@ impl Played {
         let world = &*world;
         let in_a_frame = |tile: Entity| {
             let tile = tiles.get_manual(world, tile);
-            tile.is_ok_and(|(node, edge)| node.border.left == px(6) && edge.left == WHITE)
+            tile.is_ok_and(|(node, edge)| node.border.left == px(6) && edge.left == GOLD)
         };
         let faces = faces.iter_manual(world);
         let faces = faces.filter(|(control, _)| control.0.ends_with(" face"));
@@ -817,7 +824,7 @@ impl Played {
     pub fn pictures_in(&mut self, place: Rect) -> usize {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
-        let room = [&art.room, &art.hall, &art.table];
+        let room = [&art.room, &art.dim_room, &art.hall, &art.table];
         let around: Vec<_> = room
             .into_iter()
             .chain(&art.button)
@@ -1098,11 +1105,21 @@ impl Played {
 
     /// How far the words in a field are scrolled, in the still's pixels.
     pub fn scrolled_in(&mut self, field: &str) -> f32 {
+        self.moved_in(field).y
+    }
+
+    /// How much of the words in a field is cut off at its left.
+    #[cfg(test)]
+    pub fn cut_at_the_left(&mut self, field: &str) -> f32 {
+        self.moved_in(field).x
+    }
+
+    fn moved_in(&mut self, field: &str) -> Vec2 {
         let world = self.app.world_mut();
         let mut fields = world.query::<(&Control, &EditableText, &ComputedNode)>();
         let mut fields = fields.iter(world);
         let (_, text, node) = fields.find(|it| it.0.0 == field).expect("the field");
-        (text.viewport.offset.y * node.inverse_scale_factor()).round()
+        (text.viewport.offset * node.inverse_scale_factor()).round()
     }
 
     /// Where a field shows words, and how far those in it reach from there.

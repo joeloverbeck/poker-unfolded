@@ -396,7 +396,7 @@ fn the_twelve_adventurers_stand_on_their_cards() {
         let [red, green, blue] = ink;
         let ranks = [("K", "yours 1"), ("Q", "yours 2"), ("J", "board 1")];
         for ((rank, place), height) in ranks.into_iter().zip(heights) {
-            assert_eq!(hand.colours_of(rank).0, Color::srgb_u8(red, green, blue));
+            assert_eq!(hand.colour_of(rank), Color::srgb_u8(red, green, blue));
             let card = hand.card(place);
             let pictures = hand.pictures_on(card);
             // From smallest to largest, the suit, the adventurer and the map.

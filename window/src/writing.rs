@@ -20,12 +20,12 @@ use bevy::input_focus::{FocusCause, FocusedInput, InputFocus};
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use bevy::sprite::update_text2d_layout;
-use bevy::text::{EditableText, FontCx, LayoutCx, TextCursorStyle, TextEdit};
+use bevy::text::{EditableText, FontCx, LayoutCx, LineBreak, TextCursorStyle, TextEdit};
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, TextInput};
 use bevy::window::RequestRedraw;
 
-use crate::art::{self, CORAL, LILAC, NAVY, WHITE};
+use crate::art::{self, NAVY};
 use crate::hall::FIELD_LEFT;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
@@ -33,12 +33,19 @@ use crate::play::Table;
 use crate::scrolling;
 use crate::tonight::{Door, InTheHall, Page};
 
-/// The boxes of the two fields.
-pub const NAME: (f32, f32, f32, f32) = (FIELD_LEFT, 396.0, 1086.0, 80.0);
-pub const WORDS: (f32, f32, f32, f32) = (FIELD_LEFT, 548.0, 1086.0, 856.0);
+/// The paper of the two fields.
+pub const NAME: (f32, f32, f32, f32) = (FIELD_LEFT, 370.0, 1086.0, 92.0);
+pub const WORDS: (f32, f32, f32, f32) = (FIELD_LEFT, 526.0, 1086.0, 872.0);
 
-/// How the owner's words are set, in lines as high as the board's.
-const TYPED: Type = set(48.0, 600, WHITE).line(68.0);
+/// How far what is written keeps from the sides of its paper.
+const INSET: f32 = 32.0;
+
+/// How the owner's words are set, and their name, which is smaller where it would not fit.
+const TYPED: Type = set(48.0, 600, NAVY).line(68.0);
+const NAMED: Type = set(46.0, 600, NAVY).line(60.0);
+
+/// The caret, as red as the board draws it.
+const CARET: Color = Color::srgb_u8(0xcd, 0x47, 0x3b);
 
 /// How many lines of the introduction show at a time.
 const LINES: f32 = 12.0;
@@ -80,11 +87,11 @@ pub fn fields(parent: &mut Parent) {
         .spawn((whole, YourPage, Visibility::Hidden, Pickable::IGNORE))
         .with_children(|page| {
             let (x, y, width, _) = NAME;
-            let name = at(x + 24.0, y + 6.0, width - 48.0, TYPED.line);
+            let name = at(x + INSET, y + 16.0, width - 2.0 * INSET, NAMED.line);
             page.spawn((name, field("your name", Writes::Name)))
                 .observe(on_to_the_words);
             let (x, y, width, _) = WORDS;
-            let words = at(x + 24.0, y + 20.0, width - 84.0, LINES * TYPED.line);
+            let words = at(x + INSET, y + 28.0, width - 92.0, LINES * TYPED.line);
             page.spawn((words.clone(), field("your introduction", Writes::Words)));
             let shows = Node {
                 flex_direction: FlexDirection::Column,
@@ -95,16 +102,21 @@ pub fn fields(parent: &mut Parent) {
             let mut column = page.spawn(height);
             let inside = (scrolling::whole(), Pickable::IGNORE);
             let column = column.with_child(inside).id();
-            let bar = (x + width - 32.0, y + 24.0, 12.0, LINES * TYPED.line - 8.0);
-            let colours = [art::over(NAVY, WHITE, 0.12), LILAC];
+            let bar = (x + width - 40.0, y + 32.0, 12.0, LINES * TYPED.line - 8.0);
             let name = Control("your introduction scrollbar");
             let down = (column, ControlOrientation::Vertical);
-            scrolling::bar(page, down, bar, 64.0, colours, name);
+            scrolling::bar(page, down, bar, 64.0, scrolling::BAR_ON_PAPER, name);
         });
 }
 
 fn field(name: &'static str, writes: Writes) -> impl Bundle {
     let words = writes == Writes::Words;
+    // A space at the end of a full line, or a long word, does not move the lines sideways.
+    let breaks = if words {
+        LineBreak::WordOrCharacter
+    } else {
+        LineBreak::NoWrap
+    };
     (
         writes,
         Control(name),
@@ -123,11 +135,12 @@ fn field(name: &'static str, writes: Writes) -> impl Bundle {
             ..default()
         },
         TextCursorStyle {
-            color: CORAL,
-            selection_color: art::FOLDED,
+            color: CARET,
+            selection_color: art::SELECTED_ON_PAPER,
             ..default()
         },
-        TYPED.font(),
+        if words { TYPED.font() } else { NAMED.font() },
+        TextLayout::linebreak(breaks),
     )
 }
 
@@ -216,7 +229,7 @@ pub fn ask_for_a_name(
 
 /// Takes what the owner has written.
 fn written(
-    mut fields: Query<(&Writes, &mut EditableText)>,
+    mut fields: Query<(&Writes, &mut EditableText, &mut TextFont)>,
     mut table: ResMut<Table>,
     mut fonts: ResMut<FontCx>,
     mut layouts: ResMut<LayoutCx>,
@@ -225,11 +238,11 @@ fn written(
     let Some(hall) = table.bypass_change_detection().hall_mut() else {
         return;
     };
-    if *hall.door() != Door::Open || !fields.iter_mut().any(|(_, text)| text.is_changed()) {
+    if *hall.door() != Door::Open || !fields.iter_mut().any(|(_, text, _)| text.is_changed()) {
         return;
     }
     let mut draft = hall.draft().clone();
-    for (writes, mut text) in &mut fields {
+    for (writes, mut text, mut font) in &mut fields {
         if text.is_composing() {
             continue;
         }
@@ -248,6 +261,15 @@ fn written(
             let mut driver = editor.driver(&mut fonts, &mut layouts.0);
             driver.move_to_byte(caret);
             redraw.write(RequestRedraw);
+        }
+        if *writes == Writes::Name {
+            // The caret stands behind it, and the field keeps as much room again in sight.
+            let room = NAME.2 - 2.0 * INSET - 30.0;
+            let size = FontSize::Px(NAMED.fitted_to(room, &clean).size);
+            if font.font_size != size {
+                font.font_size = size;
+                redraw.write(RequestRedraw);
+            }
         }
         *written = clean;
     }

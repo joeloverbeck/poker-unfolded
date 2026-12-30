@@ -1,7 +1,7 @@
 //! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
-//! the table in the places and on the painted boards of that round. The hall opens on the painted
-//! landing of round 5 with the sheet of `art/rounds/02-evening`, direction M, and the seat pages of
-//! `art/rounds/04-lineup`, AA.
+//! the table in the places and on the painted boards of that round. The hall, on the landing, and the
+//! sheet between hands are on the same boards. They keep the arrangement of `art/rounds/02-evening`,
+//! direction M, and the seat pages that of `art/rounds/04-lineup`, AA.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
@@ -90,7 +90,6 @@ use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, W
 use art::{Art, NAVY};
 use by_itself::Clock;
 use paint::{STILL, at, set};
-use pieces::Sign;
 pub use play::Label;
 use play::{Press, Scene, Table};
 pub use portraits::{Portrait, Portraits, Reach};
@@ -443,7 +442,7 @@ fn draw(
             }
             Layer::Pause if table.waits_for_the_record() => {
                 let why = table.record_trouble().expect("why it waits");
-                recording::veil(parent, Sign::over(&table), why);
+                recording::veil(parent, why);
             }
             Layer::Pause if table.paused => pause::veil(parent, &table),
             Layer::Pause => {}

@@ -245,7 +245,7 @@ fn the_field_on_the_sheet_grows_upwards_with_its_words() {
     while !hand.says(thinks) {
         hand.until_due();
     }
-    let empty = Rect::new(1837.0, 1232.0, 2984.0, 1307.0);
+    let empty = Rect::new(1853.0, 1217.0, 2967.0, 1293.0);
     let buttons = ["deal", "top up", "pause", "leave"].map(|it| hand.area_of(it));
     for line_waits in [false, true] {
         if line_waits {
@@ -415,7 +415,7 @@ impl Played {
                 let rows = (words.height() / 44.0).round().max(1.0);
                 assert!(rows <= 4.0, "{press:?}, frame {frame}: {rows} rows");
                 let single = match self.table().at_the_sheet() {
-                    true => 75.0,
+                    true => 76.0,
                     false => 86.0,
                 };
                 let tall = self.area_of("field").height();

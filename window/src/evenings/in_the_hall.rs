@@ -18,7 +18,7 @@ use super::faces::with_faces;
 use super::talking::quoted;
 use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
-use crate::art::{CORAL, CORAL_WORDS};
+use crate::art::GOLD;
 use crate::hall;
 use crate::pieces::Piece;
 use crate::tonight::{Expected, Notice, Page, Tonight};
@@ -526,7 +526,7 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
         panic!("the name stands on the row and on the page");
     };
     assert!(
-        row < 330.0 && page < 694.0,
+        row <= 326.0 && page <= 694.0,
         "{row} on the row, {page} on the page"
     );
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
@@ -950,11 +950,11 @@ fn both_lengths_show_and_a_longer_text_is_neither_cut_nor_taken() {
     hall.says_each(&["24 of 24 characters", "600 of 600 characters"]);
     assert!(!hall.says("too long"));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    assert_eq!(hall.colours_of("600 of 600 characters").0, hall::QUIET);
+    assert_eq!(hall.colour_of("600 of 600 characters"), hall::QUIET);
     let long = format!("{words}{words}");
     hall.writes("your introduction", &long);
     hall.says_each(&["1200 of 600 characters", "your introduction is too long"]);
-    assert_eq!(hall.colours_of("1200 of 600 characters").0, CORAL_WORDS);
+    assert_eq!(hall.colour_of("1200 of 600 characters"), GOLD);
     assert_eq!(hall.typed_in("your introduction"), long);
     hall.chooses("sit down");
     assert!(hall.is_in_the_hall());
@@ -1256,7 +1256,7 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
         "the first hand waits for all three",
     ]);
     // Coral for whoever cannot come, and green for whoever is here. Their faces tell it too.
-    assert_eq!(hall.colours_of("CAN’T COME").1, Some(CORAL));
+    assert_eq!(hall.piece_under("CAN’T COME"), Piece::BlueTag);
     assert_eq!(hall.shows_in_the_hall(Seat::C), [0.55]);
     for (page, seat) in [("first page", Seat::B), ("third page", Seat::D)] {
         assert!(!hall.on_show("call again"), "only on their own page");
@@ -1274,7 +1274,7 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
         hall.later(SECOND);
     }
     hall.says_each(&["Two are here, one can’t come", "HERE"]);
-    assert_eq!(hall.colours_of("HERE").1, Some(hall::HERE));
+    assert_eq!(hall.piece_under("HERE"), Piece::GreenTag);
     assert_eq!(
         hall.shows_in_the_hall(Seat::D),
         [1.0, 1.0, 1.0],

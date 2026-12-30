@@ -4,8 +4,6 @@
 //!
 //! [`painted`] says which piece a box is. Once the box is laid out, [`fit`] cuts the piece to its
 //! size. The engine draws all nine parts of it as one shape, so nothing shows where they meet.
-//!
-//! [`Sign`] is what stands over the table or over the sheet between hands, which isn't painted yet.
 
 use bevy::asset::AssetEventSystems;
 use bevy::platform::collections::HashMap;
@@ -13,9 +11,8 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
-use crate::art::{self, LILAC, NAVY, ON_CLOSED, ON_PAPER, WHITE};
-use crate::paint::{Parent, Type, at, centred, heading, placed, set, shape};
-use crate::play::Table;
+use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
+use crate::paint::{Parent, at, centred, placed, set, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -23,8 +20,13 @@ pub enum Piece {
     Plate,
     /// The owner's, with a gold line.
     YourPlate,
-    /// Light paper, for what is said.
+    /// Light paper, for what is said and written.
     Paper,
+    /// Somebody in a list.
+    Row,
+    /// The same with a gold line: the owner, whoever's page is open on the landing, and a deal that
+    /// the owner has chosen and can still take back.
+    GoldRow,
     ClosedButton,
     CoralButton,
     CreamButton,
@@ -73,6 +75,9 @@ const GOLD_LINE: Tint = Tint {
     ..GOLD
 };
 
+/// How large a row is drawn.
+const ROW: f32 = 0.6;
+
 macro_rules! painting {
     ($name:literal) => {
         include_bytes!(concat!(
@@ -115,11 +120,18 @@ impl Piece {
             scale: None,
             tint,
         };
+        let row = |picture| Painting {
+            picture,
+            corners: Vec2::new(60.0, 46.0),
+            scale: Some(ROW),
+            tint: None,
+        };
         match self {
             Piece::Sheet => sheet(painting!("sheet")),
             Piece::Plate => plate(painting!("plate"), None),
             Piece::YourPlate => plate(painting!("plate-yours"), Some(GOLD_LINE)),
             Piece::Paper => button(painting!("paper"), None),
+            Piece::Row | Piece::GoldRow => row(painting!("row")),
             Piece::ClosedButton => button(painting!("button-closed"), None),
             Piece::CoralButton => button(painting!("button-coral"), Some(CORAL)),
             Piece::CreamButton => button(painting!("button-cream"), None),
@@ -182,67 +194,88 @@ pub fn tag<'a>(
     tag
 }
 
-/// What stands over everything else, such as the question before the evening ends. The table and the
-/// sheet between hands each have it in their own look.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Sign {
-    Painted,
-    Flat,
+/// A label in capitals, as wide as its words and with its left edge here.
+pub fn mark(parent: &mut Parent, piece: Piece, (x, y): (f32, f32), words: &str) {
+    let node = Node {
+        width: Val::Auto,
+        padding: UiRect::horizontal(px(36)),
+        ..centred(at(x, y, 0.0, 54.0))
+    };
+    parent
+        .spawn((node, painted(piece)))
+        .with_children(|mark| placed(mark, set(26.0, 800, piece.ink()), words));
 }
 
-impl Sign {
-    pub fn over(table: &Table) -> Self {
-        match table.at_the_sheet() {
-            true => Sign::Flat,
-            false => Sign::Painted,
-        }
-    }
+/// A button with a few words in the middle of it.
+pub fn button<'a>(
+    parent: &'a mut Parent,
+    piece: Piece,
+    node: Node,
+    size: f32,
+    words: &str,
+) -> EntityCommands<'a> {
+    let mut button = parent.spawn((centred(node), painted(piece)));
+    button.with_children(|it| placed(it, set(size, 900, piece.ink()), words));
+    button
+}
 
-    /// Its board.
-    pub fn board<'a>(self, parent: &'a mut Parent, node: Node) -> EntityCommands<'a> {
-        match self {
-            Sign::Painted => parent.spawn((node, painted_at(Piece::Sheet, 0.6))),
-            Sign::Flat => parent.spawn(shape(node, 40.0, NAVY, 3.0, WHITE)),
-        }
-    }
+/// How much lower a painted button is than what is written on it.
+pub const THICKER_BELOW: Val = Val::Px(6.0);
 
-    /// How its title is set.
-    pub fn title(self, size: f32, words: &str) -> Type {
-        match self {
-            Sign::Painted => heading(1.1 * size, WHITE, words),
-            Sign::Flat => set(size, 900, WHITE),
-        }
-    }
+/// A large button that begins its words so far from its ends, with a line under its title that says
+/// what it does. Both are as large as its height allows.
+pub fn large(
+    parent: &mut Parent,
+    piece: Piece,
+    ((x, y, width, height), inset): ((f32, f32, f32, f32), f32),
+    (title, note): (&str, &str),
+    press: impl Bundle,
+) {
+    let button = Node {
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        padding: UiRect {
+            left: px(inset),
+            right: px(inset),
+            bottom: THICKER_BELOW,
+            ..default()
+        },
+        ..at(x, y, width, height)
+    };
+    let [title_set, note_set] = [
+        set(52.0, 900, piece.ink()).line(62.0),
+        set(28.0, 700, piece.ink()).line(40.0),
+    ];
+    let scale = ((height - 28.0) / (title_set.line + note_set.line)).min(1.0);
+    let [title_set, note_set] = [title_set, note_set].map(|it| it.scaled_with_its_line(scale));
+    let room = width - 2.0 * inset - 20.0;
+    let one_line = note_set.fitted_to(room, note);
+    parent
+        .spawn((button, painted_at(piece, 0.5)))
+        .insert(press)
+        .with_children(|button| {
+            placed(button, title_set, title);
+            if one_line.size == note_set.size {
+                placed(button, one_line, note);
+            } else if one_line.size >= 20.0 {
+                placed(button, one_line.own_line(), note);
+            } else {
+                // Two lines keep very long waiting lists readable inside the button.
+                let small = set(24.0, 700, piece.ink());
+                let scale = small.two_line_scale(room, note);
+                let two_lines = small.scaled(scale).line(29.0 * scale);
+                let whole = Node {
+                    width: percent(100),
+                    ..default()
+                };
+                text(button, whole, two_lines, note);
+            }
+        });
+}
 
-    /// The colour of what else is read on it.
-    pub fn ink(self) -> Color {
-        match self {
-            Sign::Painted => WHITE,
-            Sign::Flat => LILAC,
-        }
-    }
-
-    /// A button on it: coral for what the sign asks about, and light for the other way.
-    pub fn button<'a>(
-        self,
-        sign: &'a mut Parent,
-        node: Node,
-        is_coral: bool,
-        size: f32,
-        words: &str,
-    ) -> EntityCommands<'a> {
-        let node = centred(node);
-        let (fill, piece) = match is_coral {
-            true => (art::CORAL, Piece::WideCoral),
-            false => (WHITE, Piece::WideCream),
-        };
-        let mut button = match self {
-            Sign::Painted => sign.spawn((node, painted(piece))),
-            Sign::Flat => sign.spawn(shape(node, 30.0, fill, 4.0, WHITE)),
-        };
-        button.with_children(|it| placed(it, set(size, 900, piece.ink()), words));
-        button
-    }
+/// The board of what stands over everything else, such as the question before the evening ends.
+pub fn sign<'a>(parent: &'a mut Parent, node: Node) -> EntityCommands<'a> {
+    parent.spawn((node, painted_at(Piece::Sheet, 0.6)))
 }
 
 /// The pieces that have been shown so far: each as it is painted, and the pictures cut from it.
@@ -285,7 +318,7 @@ fn fit(
         }
         let Painted { piece, scale } = *painted;
         let painting = piece.painting();
-        let whole = whole.entry(piece).or_insert_with(|| unpack(&painting));
+        let whole = whole.entry(piece).or_insert_with(|| unpack(piece));
         // As the engine measures it for this: on the still, however large the window is.
         let size = node.size() * node.inverse_scale_factor();
         let as_high = size.y / (whole.middle.y + 2.0 * painting.corners.y);
@@ -349,13 +382,39 @@ fn clear_of_the_middles(mut scale: f32, corners: Vec2) -> f32 {
     scale
 }
 
-fn unpack(painting: &Painting) -> Whole {
+fn unpack(piece: Piece) -> Whole {
+    let painting = piece.painting();
     let mut image = art::read(painting.picture, "of a painted piece");
     if let Some(tint) = painting.tint {
         tint.shade(image.data.as_mut().expect("its pixels"));
     }
+    if piece == Piece::GoldRow {
+        draw_the_gold_line(&mut image);
+    }
     let middle = image.size().as_vec2() - 2.0 * painting.corners;
     Whole { image, middle }
+}
+
+/// The gold line of a row, which has none painted. The page of the round says how wide it is on the
+/// still and how far from the edge.
+fn draw_the_gold_line(row: &mut Image) {
+    let [wide, from_the_edge, round] = [4.0, 7.0, 16.0].map(|it| it / ROW);
+    let size = row.size();
+    let middle = 0.5 * size.as_vec2();
+    let gold = Vec3::from(GOLD_LINE.to.map(f32::from));
+    let pixels = row.data.as_mut().expect("its pixels").as_chunks_mut::<4>();
+    for (index, pixel) in (0..).zip(pixels.0) {
+        let place = UVec2::new(index % size.x, index / size.x).as_vec2() + 0.5;
+        // How far it lies inside the outer edge of the line.
+        let corner = (place - middle).abs() - (middle - from_the_edge - round);
+        let inside = round - corner.max(Vec2::ZERO).length() - corner.max_element().min(0.0);
+        let covered = inside.min(wide - inside) + 0.5;
+        let colour = Vec3::new(pixel[0].into(), pixel[1].into(), pixel[2].into());
+        let mixed = colour.lerp(gold, covered.clamp(0.0, 1.0));
+        for (stored, mixed) in pixel.iter_mut().zip(mixed.to_array()) {
+            *stored = mixed.round() as u8;
+        }
+    }
 }
 
 impl Tint {

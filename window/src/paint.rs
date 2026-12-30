@@ -184,11 +184,6 @@ impl Type {
         self.fitted(HEAVY * width, name)
     }
 
-    /// How wide [`Self::fitted_name`] takes a line of these words to be.
-    pub fn width_of_name(self, name: &str) -> f32 {
-        0.5 * self.size * name.chars().count() as f32 / HEAVY
-    }
-
     pub fn font(self) -> impl Bundle {
         (
             TextFont {
@@ -295,11 +290,15 @@ pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<St
 
 /// The same on the painted room or table, with a shadow under it.
 pub fn shaded_words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<String>) {
-    let shadow = TextShadow {
+    line_of(parent, x, y, set, words).insert(shaded(set));
+}
+
+/// The shadow under words that are set like this.
+pub fn shaded(set: Type) -> TextShadow {
+    TextShadow {
         offset: Vec2::new(0.0, (set.size / 20.0).max(2.0)),
         color: Color::BLACK.with_alpha(0.6),
-    };
-    line_of(parent, x, y, set, words).insert(shadow);
+    }
 }
 
 fn line_of<'a>(
@@ -445,34 +444,8 @@ pub fn shape(node: Node, radius: f32, fill: Color, stroke: f32, line: Color) -> 
     )
 }
 
-/// A shape of navy glass on `ground`, with a line of white glass around it.
-pub fn glass(
-    node: Node,
-    radius: f32,
-    (ground, alpha): (Color, f32),
-    (stroke, line): (f32, f32),
-) -> impl Bundle {
-    let fill = art::over(ground, art::NAVY, alpha);
-    let under = art::mixed(ground, art::NAVY, alpha);
-    let line = art::over(under, art::WHITE, line);
-    shape(node, radius, fill, stroke, line)
-}
-
 /// The labels along the upper edge of the table: their top, and how high they are.
 pub const UPPER_EDGE: (f32, f32) = (28.0, 62.0);
-
-/// A pill of navy glass on `ground` with a few words in it.
-pub fn pill<'a>(
-    parent: &'a mut Parent,
-    ground: Color,
-    (x, y, width, height): (f32, f32, f32, f32),
-    (ink, words): (Color, &str),
-) -> EntityCommands<'a> {
-    let node = centred(at(x, y, width, height));
-    let mut pill = parent.spawn(glass(node, height / 2.0, (ground, 0.8), (2.0, 0.4)));
-    pill.with_children(|pill| placed(pill, set(27.0, 700, ink), words));
-    pill
-}
 
 /// A node whose one line of words stands in its middle.
 pub fn centred(node: Node) -> Node {
@@ -491,126 +464,6 @@ pub fn placed(parent: &mut Parent, set: Type, words: impl Into<String>) {
         set.font(),
         Pickable::IGNORE,
     ));
-}
-
-/// How a large button looks.
-pub struct Look {
-    pub fill: Color,
-    pub line: Color,
-    pub title: Color,
-    pub note: Color,
-    pub glows: bool,
-}
-
-/// What goes on.
-pub const CORAL_BUTTON: Look = Look {
-    fill: art::CORAL,
-    line: art::WHITE,
-    title: art::WHITE,
-    note: art::WHITE,
-    glows: true,
-};
-
-/// A button with a line under its title that says what it does. Both are as large as its height
-/// allows.
-pub fn large(
-    parent: &mut Parent,
-    node: Node,
-    inset: f32,
-    look: &Look,
-    title: &str,
-    note: &str,
-    press: impl Bundle,
-) {
-    let glow = match look.glows {
-        true => vec![glow(28.0, art::CORAL)],
-        false => Vec::new(),
-    };
-    let words = TitleAndNote::in_a(&node, (inset, 6.0));
-    parent
-        .spawn((
-            shape(words.column(node), 30.0, look.fill, 4.0, look.line),
-            BoxShadow(glow),
-        ))
-        .insert(press)
-        .with_children(|button| words.set(button, (look.title, title), (look.note, note)));
-}
-
-/// How a title and the line under it stand in a large button.
-pub struct TitleAndNote {
-    inset: f32,
-    /// How wide the button is between these insets, where it has a width of its own.
-    width: Option<f32>,
-    height: f32,
-}
-
-impl TitleAndNote {
-    /// For a button of this size, that far from its ends, and from its upper and lower edge.
-    pub fn in_a(node: &Node, (inset, above): (f32, f32)) -> Self {
-        let width = match node.width {
-            Val::Px(width) => Some((width - 8.0 - 2.0 * inset).max(0.0)),
-            _ => None,
-        };
-        let height = match node.height {
-            Val::Px(height) => height - 8.0 - 2.0 * above,
-            _ => f32::INFINITY,
-        };
-        TitleAndNote {
-            inset,
-            width,
-            height,
-        }
-    }
-
-    /// The button's own box, which puts one under the other.
-    pub fn column(&self, node: Node) -> Node {
-        Node {
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::horizontal(px(self.inset)),
-            ..node
-        }
-    }
-
-    pub fn set(
-        &self,
-        button: &mut Parent,
-        (title_ink, title): (Color, &str),
-        (note_ink, note): (Color, &str),
-    ) {
-        let (full_title, full_note) = (
-            set(52.0, 900, title_ink).line(62.0),
-            set(28.0, 700, note_ink).line(40.0),
-        );
-        let scale = (self.height / (full_title.line + full_note.line)).min(1.0);
-        let [full_title, full_note] =
-            [full_title, full_note].map(|set| set.scaled_with_its_line(scale));
-        placed(button, full_title, title);
-        let Some(width) = self.width else {
-            placed(button, full_note, note);
-            return;
-        };
-        let target = (width - 12.0).max(0.0);
-        let one_line = full_note.fitted_to(target, note);
-        if one_line.size >= 20.0 {
-            let fitted = if one_line.size < full_note.size {
-                one_line.own_line()
-            } else {
-                one_line
-            };
-            placed(button, fitted, note);
-        } else {
-            // Two lines keep very long waiting lists readable inside the button.
-            let base = set(24.0, 700, note_ink);
-            let scale = base.two_line_scale(target, note);
-            let two = base.scaled(scale).line(29.0 * scale);
-            let box_ = Node {
-                width: percent(100),
-                ..default()
-            };
-            text(button, box_, two, note);
-        }
-    }
 }
 
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {

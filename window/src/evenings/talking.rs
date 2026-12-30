@@ -769,7 +769,7 @@ fn many_short_sentences_are_counted() {
 // ---- On the sheet ----
 
 /// Issue #88: "Between hands the sheet has the talk and a field for it." Direction M sets what was
-/// said before the hand ended apart, and holds the line on show in a box with a coral edge.
+/// said before the hand ended apart, and holds the line on show in a box of its own.
 #[test]
 fn the_sheet_has_the_talk() {
     let mut hand = who_say(after_the_hand);
@@ -2022,7 +2022,7 @@ fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
         );
         hand.plays_up_to_the_sheet(calls);
 
-        // 1. `thinking` on the sheet stays inside the WORDS column (1853..2943).
+        // 1. `thinking` on the sheet stays inside the WORDS column (1885..2921).
         let thinking = format!("{} is thinking of something to say\u{2026}", names[0]);
         while !hand.says(&thinking) {
             hand.until_due();
@@ -2032,12 +2032,12 @@ fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
         }
         let thinking_area = hand.place_of(&thinking).expect("sheet thinking line");
         assert!(
-            thinking_area.max.x <= 1853.0 + 1090.0,
+            thinking_area.max.x <= 1885.0 + 1036.0,
             "{thinking:?} ({thinking_area:?}) leaves the column on the sheet"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
 
-        // 2. `on_show` on the sheet keeps speaker name and manner inside the white box and clear
+        // 2. `on_show` on the sheet keeps speaker name and manner inside the paper and clear
         // of Next.
         hand.listen();
         let box_area = hand.area_of("line on show");
@@ -2065,7 +2065,7 @@ fn so_far_on_the_sheet_stays_in_its_column_with_long_names() {
         );
         assert!(
             manner_area.max.x <= box_area.max.x,
-            "manner ({manner_area:?}) leaves white box ({box_area:?})"
+            "manner ({manner_area:?}) leaves the paper ({box_area:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
 

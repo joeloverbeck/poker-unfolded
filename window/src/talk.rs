@@ -21,7 +21,7 @@ use poker_unfolded::Seat;
 use poker_words::{self as say, YOU};
 
 use crate::arrivals;
-use crate::art::{self, CORAL, NAVY, ON_PAPER, WHITE};
+use crate::art::{self, NAVY, ON_PAPER, WHITE};
 use crate::named::Control;
 use crate::outlined::{self, Paint};
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
@@ -537,7 +537,7 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
             } else {
                 fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
             }
-            next_on_paper(balloon, left + 384.0, 282.0, line.shown);
+            next(balloon, (left + 384.0, 282.0), line.shown);
         });
 }
 
@@ -583,38 +583,25 @@ pub fn quoted(column: &mut Parent, set: Type, words: &str) {
     ));
 }
 
-/// Next on the sheet between hands.
-pub fn next(parent: &mut Parent, x: f32, y: f32, shown: Shown) {
-    parent
-        .spawn(shape(place_of_next(x, y), 30.0, CORAL, 4.0, NAVY))
-        .insert(pressed("next", Press::Next(shown)))
-        .with_children(|next| next_and_its_key(next, art::over(CORAL, WHITE, 0.2), 32.0));
-}
-
-/// The same on the balloon.
-fn next_on_paper(balloon: &mut Parent, x: f32, y: f32, shown: Shown) {
-    balloon
-        .spawn((place_of_next(x, y), painted_at(Piece::CoralButton, 0.42)))
-        .insert(pressed("next", Press::Next(shown)))
-        .with_children(|next| next_and_its_key(next, Color::NONE, 30.0));
-}
-
-fn place_of_next(x: f32, y: f32) -> Node {
-    Node {
+/// The way on from the line on show, from its upper left corner, with the key that does the same
+/// beside its name.
+pub fn next(paper: &mut Parent, (x, y): (f32, f32), shown: Shown) {
+    let node = Node {
         column_gap: px(10),
         ..centred(at(x, y, 212.0, 60.0))
-    }
-}
-
-/// The key that does the same as Next, beside its name.
-fn next_and_its_key(next: &mut Parent, fill: Color, size: f32) {
-    let key = centred(Node {
-        padding: UiRect::axes(px(8), px(2)),
-        ..default()
-    });
-    next.spawn(shape(key, 8.0, fill, 2.0, WHITE))
-        .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
-    placed(next, set(size, 900, WHITE), "Next \u{203a}");
+    };
+    paper
+        .spawn((node, painted_at(Piece::CoralButton, 0.42)))
+        .insert(pressed("next", Press::Next(shown)))
+        .with_children(|next| {
+            let key = centred(Node {
+                padding: UiRect::axes(px(8), px(2)),
+                ..default()
+            });
+            next.spawn(shape(key, 8.0, Color::NONE, 2.0, WHITE))
+                .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
+            placed(next, set(30.0, 900, WHITE), "Next \u{203a}");
+        });
 }
 
 #[cfg(test)]

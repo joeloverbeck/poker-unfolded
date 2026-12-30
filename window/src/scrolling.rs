@@ -10,10 +10,15 @@ use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
 use poker_unfolded::Seat;
 
-use crate::art::{self, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
+use crate::art::{self, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{self, Parent, at};
 use crate::play::{Shown, THE_END, Table};
+
+/// The colours of a scrollbar on light paper: what lies still, and what moves.
+pub const BAR_ON_PAPER: [Color; 2] = [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC];
+/// The same on a dark painted board.
+const BAR_ON_A_BOARD: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
 
 /// What can be longer than its place, all of it text but for the faces. The table keeps how far each
 /// is scrolled.
@@ -68,7 +73,7 @@ impl LongText {
             LongText::Line(_) => 46.0,
             LongText::Introduction => 58.0,
             LongText::Faces => 184.0,
-            LongText::Leaves => 42.0,
+            LongText::Leaves => 40.0,
             LongText::Absence => 44.0,
             LongText::NotWoken(_) => 30.0,
         }
@@ -98,14 +103,10 @@ impl LongText {
 
     /// The colours of its scrollbar: what lies still, and what moves.
     fn bar(self) -> [Color; 2] {
-        let dark = art::over(NAVY, WHITE, 0.12);
         match self {
-            // It lies on light paper.
-            LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
-            LongText::SoFar => [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD],
-            // As on direction M.
-            LongText::SoFarOnTheSheet => [dark, MINT],
-            _ => [dark, LILAC],
+            LongText::Line(_) => BAR_ON_PAPER,
+            LongText::Help(_) | LongText::Settled => [art::over(NAVY, WHITE, 0.12), LILAC],
+            _ => BAR_ON_A_BOARD,
         }
     }
 
