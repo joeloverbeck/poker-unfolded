@@ -66,7 +66,7 @@ IMAGE 4, FURIOUS: glaring toward the right of the picture from under eyebrows dr
 
 ### Group C
 
-The flat blush that this asks for looked like a sticking plaster, and the finished one [fades out in steps](../README.md#what-petronellas-pictures-taught). Leave out "as one flat patch with no lines in it" when asking for it again.
+The flat blush that this asks for looked like a sticking plaster, and the finished one [fades softly](../README.md#what-the-earlier-sets-taught-poses-framing-and-briefs). Leave out "as one flat patch with no lines in it" when asking for it again.
 
 ```text
 The attached picture is Petronella, a grown woman of 24. Create four separate images of this same woman with four different expressions. Each is a transparent PNG in portrait format 4:5.

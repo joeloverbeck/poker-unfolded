@@ -1,7 +1,6 @@
 //! The members of The Side Pot, as a program brings them to the club.
 //!
-//! The owner chose every portrait. `art/portraits/` holds them with their editable sources, and
-//! says how they were made.
+//! The owner chose every portrait. `art/portraits/` holds them and says how they were made.
 //!
 //! `told` puts together what a member's session is told, and `pasts` has what stands between two.
 
@@ -12,13 +11,53 @@ use running_evening::Expression::{self, *};
 
 pub use pasts::{Matter, Past, past};
 
-/// One member's portraits, a PNG for each of their 17 faces.
+/// Which side a portrait that is wider than its member's face at ease reaches out to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reach {
+    /// Keeps its left edge and reaches further right.
+    #[default]
+    Right,
+    /// Keeps its right edge and begins further left.
+    Left,
+}
+
+/// One picture of a member's face (WebP) and which side any extra width reaches out to.
+#[derive(Clone, Copy)]
+pub struct Portrait {
+    pub bytes: &'static [u8],
+    pub reach: Reach,
+}
+
+impl Portrait {
+    const fn new(bytes: &'static [u8]) -> Self {
+        Self {
+            bytes,
+            reach: Reach::Right,
+        }
+    }
+}
+
+/// One member's portraits, a WebP picture for each of their 17 faces.
 pub struct Portraits {
-    pub at_ease: &'static [u8],
-    pub thinking: &'static [u8],
-    pub dozed_off: &'static [u8],
+    pub at_ease: Portrait,
+    pub thinking: Portrait,
+    pub dozed_off: Portrait,
     /// The other expressions that they choose among for their lines.
-    pub others: [(Expression, &'static [u8]); 14],
+    pub others: [(Expression, Portrait); 14],
+}
+
+impl Portraits {
+    const fn with_reach(mut self, face: Expression, reach: Reach) -> Self {
+        let mut index = 0;
+        while index < self.others.len() {
+            if self.others[index].0 as u8 == face as u8 {
+                self.others[index].1.reach = reach;
+                return self;
+            }
+            index += 1;
+        }
+        panic!("no such expression on this member")
+    }
 }
 
 macro_rules! portraits {
@@ -46,9 +85,9 @@ macro_rules! portraits {
         }
     };
     (@ $member:literal $face:literal) => {
-        include_bytes!(concat!(
-            "../../art/portraits/", $member, "/", $member, "-", $face, ".png"
-        ))
+        Portrait::new(include_bytes!(concat!(
+            "../../art/portraits/", $member, "/", $member, "-", $face, ".webp"
+        )))
     };
 }
 
@@ -67,6 +106,7 @@ macro_rules! character {
     (
         $name:literal, $member:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
+        $(, reaches: [$($wide:ident => $side:ident),* $(,)?])?
     ) => {
         Character {
             name: $name,
@@ -74,7 +114,8 @@ macro_rules! character {
             known: include_str!(concat!("../", $member, "/known.txt")),
             brief: include_str!(concat!("../", $member, "/brief.md")),
             company: include_str!(concat!("../", $member, "/company.md")),
-            portraits: portraits!($member, $first $first_file, $second $second_file),
+            portraits: portraits!($member, $first $first_file, $second $second_file)
+                $($(.with_reach($wide, Reach::$side))*)?,
         }
     };
 }
@@ -93,9 +134,21 @@ pub static CLUB: Club = [
             MortallyWounded "mortally-wounded",
             StruckByInspiration "struck-by-inspiration"
         ),
-        character!("Petronella", "petronella", TakingAim "taking-aim", FarAway "far-away"),
+        character!(
+            "Petronella",
+            "petronella",
+            TakingAim "taking-aim",
+            FarAway "far-away",
+            reaches: [Worried => Right]
+        ),
     ],
-    &[character!("Hedvig", "hedvig", Examining "examining", FlatStare "flat-stare")],
+    &[character!(
+        "Hedvig",
+        "hedvig",
+        Examining "examining",
+        FlatStare "flat-stare",
+        reaches: [Examining => Left]
+    )],
     &[
         character!(
             "Casimir",

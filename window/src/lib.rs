@@ -86,7 +86,7 @@ use by_itself::Clock;
 use paint::{STILL, at, set};
 pub use play::Label;
 use play::{Press, Scene, Table};
-pub use portraits::Portraits;
+pub use portraits::{Portrait, Portraits, Reach};
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Lineup, Notice, Tonight};

@@ -8,6 +8,7 @@
 mod draw;
 mod evening;
 mod hall;
+mod portraits;
 mod whole;
 
 #[path = "../../live-seats/tests/seats/stand_ins.rs"]

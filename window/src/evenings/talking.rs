@@ -1693,20 +1693,20 @@ fn reading_joined_balloons_with_next_space_double_click_and_interruptions() {
 #[test]
 fn balloon_tab_and_manner_stay_clear_with_long_names() {
     use super::in_the_hall::{a_folder, at_once, tonight};
-    use crate::portraits::Portraits;
+    use crate::portraits::{Portrait, Portraits};
     use running_evening::{Introduction, LONGEST_NAME};
 
     const SAMPLE: &[u8] = include_bytes!("../../../art/rounds/01-table/elements/b-chip-blue.png");
     let portraits_with_all = || Portraits {
-        at_ease: SAMPLE,
-        thinking: SAMPLE,
-        dozed_off: SAMPLE,
+        at_ease: Portrait::new(SAMPLE),
+        thinking: Portrait::new(SAMPLE),
+        dozed_off: Portrait::new(SAMPLE),
         others: [
-            (Expression::AtEase, SAMPLE),
-            (Expression::Sly, SAMPLE),
-            (Expression::MortallyWounded, SAMPLE),
-            (Expression::StruckByInspiration, SAMPLE),
-            (Expression::SalesmansRegret, SAMPLE),
+            (Expression::AtEase, Portrait::new(SAMPLE)),
+            (Expression::Sly, Portrait::new(SAMPLE)),
+            (Expression::MortallyWounded, Portrait::new(SAMPLE)),
+            (Expression::StruckByInspiration, Portrait::new(SAMPLE)),
+            (Expression::SalesmansRegret, Portrait::new(SAMPLE)),
         ]
         .into(),
     };

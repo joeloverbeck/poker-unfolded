@@ -16,7 +16,7 @@ use crate::paint::{
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
-use crate::portraits;
+use crate::portraits::{self, PAINTED_HEADROOM, Worn};
 use crate::scrolling::{self, LongText, whole};
 use crate::table;
 use crate::table_talk::{self, RIGHT};
@@ -247,7 +247,7 @@ struct Person<'a> {
     seat: Seat,
     name: &'a str,
     /// Neither the owner nor whoever has left has one.
-    portrait: Option<Handle<Image>>,
+    portrait: Option<Worn>,
     gone: bool,
 }
 
@@ -341,7 +341,12 @@ fn face(row: &mut Parent, who: &Person, x: f32, y: f32) {
                 placed(tile, set(72.0, 900, NAVY), letter);
             }
             Some(portrait) => {
-                picture(tile, at(-22.0, -19.0, 160.0, 192.0), portrait.clone());
+                let top = -19.0 - 160.0 * PAINTED_HEADROOM;
+                picture(
+                    tile,
+                    portrait.place(-22.0, top, 160.0),
+                    portrait.image.clone(),
+                );
             }
             // Whoever has left leaves an empty tile.
             None => {}

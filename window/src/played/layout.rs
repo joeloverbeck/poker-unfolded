@@ -601,7 +601,6 @@ impl Played {
 
     /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest
     /// first.
-    #[cfg(test)]
     fn full_size_image_areas(&mut self, handles: &[Handle<Image>]) -> Vec<Rect> {
         let world = self.app.world_mut();
         let mut images = world.query::<(&ImageNode, Laid)>();
@@ -609,6 +608,23 @@ impl Played {
             .iter(world)
             .filter(|(image, (_, place, seen))| {
                 handles.contains(&image.image) && seen.get() && is_full_size(place)
+            })
+            .map(|(_, (node, place, _))| physical_area(node, place))
+            .collect();
+        areas.sort_by(|one, other| one.width().total_cmp(&other.width()));
+        areas
+    }
+
+    /// Every visible scaled-down image matching one of `handles` (such as in the small picture of
+    /// the table on the sheet), in physical pixels, narrowest first.
+    pub fn miniature_portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
+        let handles = self.app.world().resource::<Art>().unpacked(seat);
+        let world = self.app.world_mut();
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let mut areas: Vec<Rect> = images
+            .iter(world)
+            .filter(|(image, (_, place, seen))| {
+                handles.contains(&image.image) && seen.get() && !is_full_size(place)
             })
             .map(|(_, (node, place, _))| physical_area(node, place))
             .collect();
@@ -626,7 +642,6 @@ impl Played {
     }
 
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
-    #[cfg(test)]
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
         let handles = self.app.world().resource::<Art>().unpacked(seat);
         self.full_size_image_areas(&handles)

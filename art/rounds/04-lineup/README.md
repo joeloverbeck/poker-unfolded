@@ -86,7 +86,7 @@ AB and AC show the whole club at once. The owner saw that as a drawback in the e
 
 ## The two new faces
 
-The owner chose the [face at ease](../../portraits/README.md) of [Petronella](../../portraits/petronella/petronella-at-ease.png) and of [Caldra](../../portraits/caldra/caldra-at-ease.png) on 29 December 2026. In the selected boards Caldra's horns stand clear of Pause, Leave and her balloon. The small squares of the hall cut the horns at the top and Petronella's hair at the left, and both can still be told at once.
+The owner chose the [face at ease](../../portraits/README.md) of [Petronella](../../portraits/petronella/petronella-at-ease.webp) and of [Caldra](../../portraits/caldra/caldra-at-ease.webp) on 29 December 2026 (repainted in [round 5](../05-overhaul/README.md) and stored as WebP from issue #180). In the selected boards Caldra's horns stand clear of Pause, Leave and her balloon. The small squares of the hall cut the horns at the top and Petronella's hair at the left, and both can still be told at once.
 
 ## What the study rests on
 

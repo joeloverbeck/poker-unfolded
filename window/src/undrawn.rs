@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use bevy::prelude::{Rect, UVec2};
+use poker_unfolded::Seat;
 use running_evening::Bell;
 
 use crate::played::Played;
@@ -60,5 +62,26 @@ impl Undrawn {
     pub fn fill(&mut self, field: &str, words: &str) {
         self.0.fill(field, words);
         self.0.next();
+    }
+
+    /// The pixel size of each portrait on show that whoever sits here brought along.
+    pub fn wears(&mut self, seat: Seat) -> Vec<UVec2> {
+        self.0.wears(seat)
+    }
+
+    /// Every visible full-size portrait of whoever sits here, in physical pixels, narrowest first.
+    pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
+        self.0.portrait_areas(seat)
+    }
+
+    /// Every visible scaled-down portrait of whoever sits here (such as in the small picture of
+    /// the table on the sheet), in physical pixels.
+    pub fn miniature_portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
+        self.0.miniature_portrait_areas(seat)
+    }
+
+    /// Where this named control lies, in physical pixels.
+    pub fn area_of(&mut self, control: &str) -> Rect {
+        self.0.area_of(control)
     }
 }

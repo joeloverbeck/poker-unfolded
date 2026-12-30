@@ -95,7 +95,7 @@ All in the 3072 × 1728 of the boards, as left, top, width. The order from back 
 | Help, 2196 × 1350 | 438, 14 |
 | The sheet on the landing, 1862 × 1482 | 38, 123. The landing stands at 104% of the screen from the upper left corner |
 
-Two portraits are wider than the others of their member, because an arm reached past the edge: Petronella's "worried" at the right, and Hedvig's "examining" at the left. They keep the height and scale of the others. Petronella's keeps its left edge, and Hedvig's begins 181 pixels further to the left.
+Two portraits are wider than the others of their member, because an arm reached past the edge: Petronella's "worried" at the right, and Hedvig's "examining" at the left. They keep the height and scale of the others. Petronella's keeps its left edge, and Hedvig's begins 181 pixels further to the left. The 85 chosen portraits moved to [art/portraits](../../portraits/README.md) as WebP files in issue #180 so they aren't kept twice.
 
 A figure on a picture card stands 3.5% of the card's height above its lower edge and 3.1% of its width from its right edge. It is as large as fits beside the rank and the suit:
 
@@ -125,6 +125,6 @@ Your own row has no piece of its own. It is the row with a gold line, `#dcae4a`,
 
 ## Ordering more in this look
 
-- **A portrait:** attach the member's face at ease from [elements/portraits](elements/portraits) and the drawing to repaint. Put both on a canvas of 4:5. If a limb is cut off, make the canvas wider on that side.
+- **A portrait:** attach the member's face at ease from [art/portraits](../../portraits/README.md) and the drawing to repaint. Put both on a canvas of 4:5. If a limb is cut off, make the canvas wider on that side.
 - **A figure for a card:** attach finished figures from [elements/cards](elements/cards) side by side on plain grey, and no portrait. A picture weighs more than words, and a painted face turns the figure into a photograph again.
 - **A piece for the screens:** attach the room and a plain grey plan of the shapes.

@@ -87,8 +87,9 @@ pub struct Art {
     pub hall: Handle<Image>,
     pub table: Handle<Image>,
     /// The pictures that members brought along, from the first time that each was worn: whose seat
-    /// it is, and where the picture lies in the program. Several can take one seat.
-    brought: BTreeMap<(Seat, usize), Handle<Image>>,
+    /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
+    /// Several can take one seat.
+    brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
     pub card_back: Handle<Image>,
     pub button: Handle<Image>,
     /// The still's speech balloon, with its tail to the lower right.
@@ -168,22 +169,25 @@ impl Art {
         app.insert_resource(art);
     }
 
-    /// Reads this PNG, which somebody of this seat brought along, unless that has been done.
-    pub fn unpack(&mut self, images: &mut Assets<Image>, seat: Seat, png: &'static [u8]) {
-        let read = || picture(images, png, &format!("of a face at {seat:?}"));
-        self.brought.entry(lies(seat, png)).or_insert_with(read);
+    /// Reads this WebP or PNG picture, which somebody of this seat brought along, unless that has
+    /// been done.
+    pub fn unpack(&mut self, images: &mut Assets<Image>, seat: Seat, bytes: &'static [u8]) {
+        let read = || picture_with_size(images, bytes, &format!("of a face at {seat:?}"));
+        self.brought.entry(lies(seat, bytes)).or_insert_with(read);
     }
 
-    /// The same picture, once it is unpacked.
-    pub fn worn(&self, seat: Seat, png: &'static [u8]) -> Option<Handle<Image>> {
-        self.brought.get(&lies(seat, png)).cloned()
+    /// The same picture and its pixel dimensions, once it is unpacked.
+    pub fn worn(&self, seat: Seat, bytes: &'static [u8]) -> Option<(Handle<Image>, UVec2)> {
+        self.brought
+            .get(&lies(seat, bytes))
+            .map(|(picture, size)| (picture.clone(), *size))
     }
 
     /// All the pictures of whoever takes this seat that are unpacked.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
         let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
-        brought.map(|(_, picture)| picture.clone()).collect()
+        brought.map(|(_, (picture, _))| picture.clone()).collect()
     }
 
     pub fn pip(&self, suit: Suit) -> Handle<Image> {
@@ -229,17 +233,31 @@ fn lies(seat: Seat, png: &'static [u8]) -> (Seat, usize) {
 }
 
 fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {
+    picture_with_size(images, bytes, name).0
+}
+
+fn picture_with_size(
+    images: &mut Assets<Image>,
+    bytes: &[u8],
+    name: &str,
+) -> (Handle<Image>, UVec2) {
+    let kind = if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        ImageType::Extension("webp")
+    } else {
+        ImageType::Extension("png")
+    };
     let mut image = Image::from_buffer(
         bytes,
-        ImageType::Extension("png"),
+        kind,
         CompressedImageFormats::NONE,
         true,
         ImageSampler::linear(),
         RenderAssetUsages::default(),
     )
     .unwrap_or_else(|error| panic!("the built-in picture {name} cannot be read: {error}"));
+    let size = image.size();
     add_smaller_copies(&mut image);
-    images.add(image)
+    (images.add(image), size)
 }
 
 /// Adds the picture at half its size, a quarter, and so on, so that one drawn much smaller
@@ -250,30 +268,61 @@ fn add_smaller_copies(image: &mut Image) {
         return;
     };
     colour_the_clear_edge(data, width);
-    let mut larger = data.clone();
+    data.reserve(data.len() / 3 + 64);
+    let mut prev_start = 0;
+    let mut smaller = Vec::new();
     let mut levels = 1;
     while width > 1 && height > 1 {
         let (w, h) = (width / 2, height / 2);
-        let mut smaller = Vec::with_capacity(w * h * 4);
+        let row_bytes = width * 4;
+        let out_row_bytes = w * 4;
+        smaller.clear();
+        smaller.resize(out_row_bytes * h, 0);
+        let larger = &data[prev_start..];
         for y in 0..h {
+            let r0 = &larger[(2 * y) * row_bytes..][..row_bytes];
+            let r1 = &larger[(2 * y + 1) * row_bytes..][..row_bytes];
+            let out = &mut smaller[y * out_row_bytes..][..out_row_bytes];
             for x in 0..w {
-                let four = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .map(|(right, down)| ((2 * y + down) * width + 2 * x + right) * 4);
-                // Weighted by opacity, so that a clear pixel lends its neighbours no colour.
-                let opacity: u32 = four.iter().map(|at| u32::from(larger[at + 3])).sum();
-                for channel in 0..3 {
-                    let sum: u32 = four
-                        .iter()
-                        .map(|at| u32::from(larger[at + channel]) * u32::from(larger[at + 3]))
-                        .sum();
-                    smaller.push(sum.checked_div(opacity).unwrap_or(0) as u8);
+                let s = x * 8;
+                let p00 = &r0[s..s + 4];
+                let p10 = &r0[s + 4..s + 8];
+                let p01 = &r1[s..s + 4];
+                let p11 = &r1[s + 4..s + 8];
+                let (a0, a1, a2, a3) = (p00[3], p10[3], p01[3], p11[3]);
+                let dst = &mut out[x * 4..x * 4 + 4];
+                if (a0 | a1 | a2 | a3) == 0 {
+                    continue;
                 }
-                smaller.push((opacity / 4) as u8);
+                if (a0 & a1 & a2 & a3) == 255 {
+                    for channel in 0..3 {
+                        let sum = u16::from(p00[channel])
+                            + u16::from(p10[channel])
+                            + u16::from(p01[channel])
+                            + u16::from(p11[channel]);
+                        dst[channel] = (sum / 4) as u8;
+                    }
+                    dst[3] = 255;
+                } else {
+                    // Weighted by opacity, so that a clear pixel lends its neighbours no colour.
+                    let (a0, a1, a2, a3) =
+                        (u32::from(a0), u32::from(a1), u32::from(a2), u32::from(a3));
+                    let opacity = a0 + a1 + a2 + a3;
+                    for channel in 0..3 {
+                        let sum = u32::from(p00[channel]) * a0
+                            + u32::from(p10[channel]) * a1
+                            + u32::from(p01[channel]) * a2
+                            + u32::from(p11[channel]) * a3;
+                        dst[channel] = (sum / opacity) as u8;
+                    }
+                    dst[3] = (opacity / 4) as u8;
+                }
             }
         }
         colour_the_clear_edge(&mut smaller, w);
+        prev_start = data.len();
         data.extend_from_slice(&smaller);
-        (larger, width, height) = (smaller, w, h);
+        (width, height) = (w, h);
         levels += 1;
     }
     image.texture_descriptor.mip_level_count = levels;
@@ -282,18 +331,55 @@ fn add_smaller_copies(image: &mut Image) {
 /// Gives each clear pixel beside a visible one that one's colour. The graphics card mixes
 /// neighbouring pixels where it draws an edge, and a clear pixel is stored as black.
 fn colour_the_clear_edge(pixels: &mut [u8], width: usize) {
-    let (stored, height) = (pixels.to_vec(), pixels.len() / 4 / width);
-    for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-        if pixel[3] > 0 {
-            continue;
+    let height = pixels.len() / 4 / width;
+    let mut fringe = Vec::new();
+    for y in 0..height {
+        let y0 = y.saturating_sub(1);
+        let y1 = (y + 2).min(height);
+        let interior_y = y > 0 && y + 1 < height;
+        let row = y * width;
+        for x in 0..width {
+            let offset = (row + x) * 4;
+            if pixels[offset + 3] > 0 {
+                continue;
+            }
+            if interior_y && x > 0 && x + 1 < width {
+                let prev = (row - width + x) * 4;
+                let next = (row + width + x) * 4;
+                let any = pixels[prev - 1]
+                    | pixels[prev + 3]
+                    | pixels[prev + 7]
+                    | pixels[offset - 1]
+                    | pixels[offset + 7]
+                    | pixels[next - 1]
+                    | pixels[next + 3]
+                    | pixels[next + 7];
+                if any == 0 {
+                    continue;
+                }
+            }
+            let x0 = x.saturating_sub(1);
+            let x1 = (x + 2).min(width);
+            let mut best_alpha = 0;
+            let mut best = [0u8; 3];
+            for ny in y0..y1 {
+                let nrow = ny * width;
+                for nx in x0..x1 {
+                    let at = (nrow + nx) * 4;
+                    let alpha = pixels[at + 3];
+                    if alpha > 0 && alpha >= best_alpha {
+                        best_alpha = alpha;
+                        best = [pixels[at], pixels[at + 1], pixels[at + 2]];
+                    }
+                }
+            }
+            if best_alpha > 0 {
+                fringe.push((offset, best));
+            }
         }
-        let (x, y) = (index % width, index / width);
-        let beside = (y.saturating_sub(1)..(y + 2).min(height))
-            .flat_map(|y| (x.saturating_sub(1)..(x + 2).min(width)).map(move |x| (x, y)))
-            .map(|(x, y)| &stored[(y * width + x) * 4..][..4]);
-        if let Some(visible) = beside.max_by_key(|it| it[3]).filter(|it| it[3] > 0) {
-            pixel[..3].copy_from_slice(&visible[..3]);
-        }
+    }
+    for (offset, rgb) in fringe {
+        pixels[offset..offset + 3].copy_from_slice(&rgb);
     }
 }
 

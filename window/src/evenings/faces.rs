@@ -1,8 +1,10 @@
 //! The pictures that a member brings along, one for each of their faces, and where each is on show.
 //!
 //! Issue #96 says when a face is worn. `running-evening` decides that and tests it for every case.
-//! Here it is the picture that counts. These pictures are taken from the boards and show no faces,
-//! but each has a size of its own.
+//! Here it is the picture that counts. Test pictures are tiny in-memory PNGs (and a WebP) whose
+//! pixel dimensions distinguish every face and match the painted 1200 × 1502 proportions.
+
+use std::sync::OnceLock;
 
 use bevy::prelude::{Rect, UVec2, Vec2};
 use running_evening::{Asks, Expression, Line, To};
@@ -10,36 +12,128 @@ use running_evening::{Asks, Expression, Line, To};
 use super::in_the_hall::{a_folder, at_once, tonight};
 use super::*;
 use crate::answers::Says;
-use crate::portraits::Portraits;
+use crate::portraits::{Portrait, Portraits, Reach};
 use crate::tonight::{Page, Tonight};
 
-const AT_EASE: UVec2 = UVec2::new(200, 200);
-const SLY: UVec2 = UVec2::new(510, 138);
-const EXAMINING: UVec2 = UVec2::new(240, 180);
-const THINKING: UVec2 = UVec2::new(640, 480);
-const DOZED_OFF: UVec2 = UVec2::new(600, 480);
+// Exact 1200 × 1502 proportions (`600 × 751` and `1200 × 1502`) for normal faces that assert exact
+// layout boxes, plus smaller distinct sizes for faces checked via `wears()`.
+const AT_EASE: UVec2 = UVec2::new(600, 751);
+const SLY: UVec2 = UVec2::new(1200, 1502);
+const EXAMINING: UVec2 = UVec2::new(240, 300);
+const THINKING: UVec2 = UVec2::new(160, 200);
+const DOZED_OFF: UVec2 = UVec2::new(200, 250);
 
-macro_rules! from_the_boards {
-    ($picture:literal) => {
-        include_bytes!(concat!("../../../art/rounds/", $picture, ".png"))
-    };
+const WIDE_RIGHT: UVec2 = UVec2::new(1349, 1502);
+const WIDE_LEFT: UVec2 = UVec2::new(1502, 1502);
+const ANOTHER_WIDE: UVec2 = UVec2::new(1440, 1502);
+
+/// A valid minimal RGBA PNG of `size` (all pixels transparent), cached for `'static` lifetime.
+fn blank_png(cache: &'static OnceLock<Vec<u8>>, size: UVec2) -> &'static [u8] {
+    cache
+        .get_or_init(|| encode_rgba_png(size.x, size.y))
+        .as_slice()
+}
+
+fn encode_rgba_png(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::from(*b"\x89PNG\r\n\x1a\n");
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    push_chunk(&mut out, *b"IHDR", &ihdr);
+
+    // Uncompressed zlib stream (stored blocks of up to 65535 bytes) over filtered zero scanlines.
+    let row_bytes = 1 + width as usize * 4;
+    let raw_len = row_bytes * height as usize;
+    let mut zlib = Vec::with_capacity(raw_len + raw_len / 65535 * 5 + 16);
+    zlib.extend_from_slice(&[0x78, 0x01]);
+    let mut remaining = raw_len;
+    let (mut s1, mut s2) = (1u32, 0u32);
+    while remaining > 0 {
+        let block = remaining.min(65535);
+        remaining -= block;
+        zlib.push(u8::from(remaining == 0));
+        let len = block as u16;
+        zlib.extend_from_slice(&len.to_le_bytes());
+        zlib.extend_from_slice(&(!len).to_le_bytes());
+        zlib.resize(zlib.len() + block, 0);
+        // Adler-32 over `block` zero bytes: s1 unchanged, s2 += block * s1 (mod 65521).
+        s2 = (s2 + (block as u32) * s1) % 65521;
+        s1 %= 65521;
+    }
+    zlib.extend_from_slice(&((s2 << 16) | s1).to_be_bytes());
+    push_chunk(&mut out, *b"IDAT", &zlib);
+    push_chunk(&mut out, *b"IEND", &[]);
+    out
+}
+
+fn push_chunk(out: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(&kind);
+    out.extend_from_slice(data);
+    let mut crc = 0xffff_ffff_u32;
+    for &byte in kind.iter().chain(data) {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    out.extend_from_slice(&(!crc).to_be_bytes());
+}
+
+fn at_ease_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, AT_EASE)
+}
+
+fn sly_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, SLY)
+}
+
+fn examining_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, EXAMINING)
+}
+
+fn thinking_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, THINKING)
+}
+
+fn dozed_off_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, DOZED_OFF)
+}
+
+fn wide_right_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, WIDE_RIGHT)
+}
+
+fn wide_left_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, WIDE_LEFT)
+}
+
+fn another_wide_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, ANOTHER_WIDE)
 }
 
 /// A picture for each face of somebody.
 pub fn pictures() -> Portraits {
     Portraits {
-        at_ease: from_the_boards!("01-table/elements/a-button"),
-        thinking: from_the_boards!("02-evening/elements/thinking"),
-        dozed_off: from_the_boards!("02-evening/elements/asleep"),
+        at_ease: Portrait::new(at_ease_png()),
+        thinking: Portrait::new(thinking_png()),
+        dozed_off: Portrait::new(dozed_off_png()),
         others: [
-            (
-                Expression::Sly,
-                &from_the_boards!("01-table/elements/hand-flush")[..],
-            ),
-            (
-                Expression::Examining,
-                &from_the_boards!("01-table/elements/b-chip-blue")[..],
-            ),
+            (Expression::Sly, Portrait::new(sly_png())),
+            (Expression::Examining, Portrait::new(examining_png())),
         ]
         .into(),
     }
@@ -59,12 +153,8 @@ pub struct Sizes {
 /// The pictures of two people who can take one seat.
 pub fn pictures_of_two() -> [Brought; 2] {
     let others = Portraits {
-        at_ease: from_the_boards!("01-table/elements/b-chip-blue"),
-        others: [(
-            Expression::Sly,
-            &from_the_boards!("02-evening/elements/asleep")[..],
-        )]
-        .into(),
+        at_ease: Portrait::new(examining_png()),
+        others: [(Expression::Sly, Portrait::new(dozed_off_png()))].into(),
         ..pictures()
     };
     let (at_ease, sly) = (EXAMINING, DOZED_OFF);
@@ -291,31 +381,24 @@ fn pictures_go_from_the_hall_to_the_table() {
     assert_eq!(table.wears(Seat::C), [EXAMINING]);
 }
 
-/// Direction W (`art/rounds/04-lineup/README.md#what-the-selection-settles`) on a 3072 × 1728
-/// screen: left at (−70, 140) with 850 × 1020, across at (1176, 30) with 720 × 864, and right
-/// at (2292, 140) with 850 × 1020.
+/// Independently derived from round 4's 1200 × 1440 places and round 5's 1200 × 1502 frame (62
+/// transparent source pixels added at the top above the same 1200 × 1440 figure).
+const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
+    let top = old_top - width * (62.0 / 1200.0);
+    let height = width * (1502.0 / 1200.0);
+    Rect {
+        min: Vec2::new(left, top),
+        max: Vec2::new(left + width, top + height),
+    }
+}
+
+/// Direction W (`art/rounds/04-lineup/README.md#what-the-selection-settles`) on today's 3072 × 1728
+/// table, keeping head, shoulders and lower edge in the exact same places for the 1200 × 1502
+/// painted frame (62 source pixels of headroom at the top).
 const SELECTED_PLACES: [(Seat, Rect); 3] = [
-    (
-        Seat::B,
-        Rect {
-            min: Vec2::new(-70.0, 140.0),
-            max: Vec2::new(-70.0 + 850.0, 140.0 + 1020.0),
-        },
-    ),
-    (
-        Seat::C,
-        Rect {
-            min: Vec2::new(1176.0, 30.0),
-            max: Vec2::new(1176.0 + 720.0, 30.0 + 864.0),
-        },
-    ),
-    (
-        Seat::D,
-        Rect {
-            min: Vec2::new(2292.0, 140.0),
-            max: Vec2::new(2292.0 + 850.0, 140.0 + 1020.0),
-        },
-    ),
+    (Seat::B, painted_rect(-70.0, 140.0, 850.0)),
+    (Seat::C, painted_rect(1176.0, 30.0, 720.0)),
+    (Seat::D, painted_rect(2292.0, 140.0, 850.0)),
 ];
 
 /// Asserts that `actual` matches `expected` within `tolerance` pixels on every edge.
@@ -330,9 +413,8 @@ fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &st
 }
 
 /// Checks the room wall against `expected_wall` and the three table portraits in physical pixels
-/// against direction W's coordinates scaled to that wall. At 3072 × 1728 (scale 1) every
-/// coordinate is exact; at other window sizes Taffy rounds layout boxes to whole physical pixels
-/// (at most 1 px per edge).
+/// against the painted places scaled to that wall. At 3072 × 1728 (scale 1), Taffy rounds
+/// fractional coordinates (from 1502/1200) to whole physical pixels (at most 1 px per edge).
 fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32, context: &str) {
     let wall = hand.wall_area();
     assert_rect_within(wall, expected_wall, tolerance, &format!("wall {context}"));
@@ -358,16 +440,17 @@ fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32
     }
 }
 
-/// Issue #148: the three portraits stand at direction W's places.
+/// Issue #148 & #180: the three painted portraits keep head, shoulders and lower edge at direction
+/// W's places on today's table.
 #[test]
 fn the_three_portraits_stand_at_direction_w_places() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
 
     let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
-    assert_table_portraits(&mut hand, full_still, 0.0, "on the selected still");
+    assert_table_portraits(&mut hand, full_still, 1.0, "on the selected still");
 }
 
-/// Issue #148: the three portraits keep direction W's proportions at every size, shape and display
+/// Issue #148 & #180: the three portraits keep their proportions at every size, shape and display
 /// scale the window supports.
 #[test]
 fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes() {
@@ -432,27 +515,21 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
             points_left,
             "balloon tail direction for {seat:?}"
         );
-        assert_table_portraits(&mut hand, full_still, 0.0, &format!("{seat:?} speaking"));
+        assert_table_portraits(&mut hand, full_still, 1.0, &format!("{seat:?} speaking"));
         assert_eq!(hand.unreadable(), Vec::<String>::new(), "{seat:?}");
         hand.read();
     }
 }
 
-/// Issue #148: the list in the hall and the sheet between hands keep their own portrait places and
-/// sizes unchanged. The page of a seat has those of direction AA, `art/rounds/04-lineup`.
+/// Issue #148 & #180: in the hall and on the sheet between hands the small faces are cut from the
+/// same place of the picture as today (shifted up by 62 source pixels of headroom).
 #[test]
 fn the_hall_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(with_faces(tonight));
-    let expected_page = Rect::from_corners(
-        Vec2::new(784.0 - 61.0, 642.0 - 30.0),
-        Vec2::new(784.0 - 61.0 + 453.0, 642.0 - 30.0 + 543.0),
-    );
-    let expected_face = Rect::from_corners(
-        Vec2::new(784.0 - 40.0, 380.0 - 27.0),
-        Vec2::new(784.0 - 40.0 + 225.0, 380.0 - 27.0 + 270.0),
-    );
+    let expected_page = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
+    let expected_face = painted_rect(784.0 - 40.0, 380.0 - 27.0, 225.0);
     for (row_index, page, seat) in [
         (1, Page::Of(Seat::B, 0), Seat::B),
         (2, Page::Of(Seat::C, 0), Seat::C),
@@ -462,13 +539,10 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         let areas = hall.portrait_areas(seat);
         assert_eq!(areas.len(), 3, "in the hall for {seat:?}: {areas:?}");
         let row_top = 314.0 + 200.0 * row_index as f32;
-        let expected_row = Rect::from_corners(
-            Vec2::new(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0),
-            Vec2::new(152.0 + 16.0 - 42.0 + 234.0, row_top + 16.0 - 28.0 + 281.0),
-        );
-        assert_eq!(areas[0], expected_face, "hall face {seat:?}");
-        assert_eq!(areas[1], expected_row, "hall row {seat:?}");
-        assert_eq!(areas[2], expected_page, "hall page {seat:?}");
+        let expected_row = painted_rect(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
+        assert_rect_within(areas[0], expected_face, 1.0, &format!("hall face {seat:?}"));
+        assert_rect_within(areas[1], expected_row, 1.0, &format!("hall row {seat:?}"));
+        assert_rect_within(areas[2], expected_page, 1.0, &format!("hall page {seat:?}"));
     }
 
     let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
@@ -477,10 +551,300 @@ fn the_hall_and_the_sheet_keep_their_portrait_places() {
         let areas = hand.portrait_areas(seat);
         assert_eq!(areas.len(), 1, "sheet row for {seat:?}: {areas:?}");
         let row_top = 1077.0 + 152.0 * row_index as f32;
-        let expected_row = Rect::from_corners(
-            Vec2::new(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0),
-            Vec2::new(64.0 + 14.0 - 22.0 + 160.0, row_top + 12.0 - 19.0 + 192.0),
-        );
-        assert_eq!(areas[0], expected_row, "sheet row {seat:?}");
+        let expected_row = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
+        assert_rect_within(areas[0], expected_row, 1.0, &format!("sheet row {seat:?}"));
     }
+}
+
+/// Issue #180: a portrait wider than 1200 × 1502 keeps the height and scale of the member's other
+/// faces and reaches further to its declared side, at the table, on the sheet between hands and in
+/// the hall. Works for any width without member- or face-specific code.
+#[test]
+fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the_hall() {
+    let right_portraits = Portraits {
+        others: [
+            (
+                Expression::Worried,
+                Portrait::reaching(wide_right_png(), Reach::Right),
+            ),
+            (Expression::Sly, Portrait::new(sly_png())),
+        ]
+        .into(),
+        ..pictures()
+    };
+    let left_portraits = Portraits {
+        others: [(
+            Expression::Sly,
+            Portrait::reaching(wide_left_png(), Reach::Left),
+        )]
+        .into(),
+        ..pictures()
+    };
+    let another_left = Portraits {
+        others: [(
+            Expression::Smug,
+            Portrait::reaching(another_wide_png(), Reach::Left),
+        )]
+        .into(),
+        ..pictures()
+    };
+
+    let wide_talk: Says = |question| {
+        let expression = match question.seat {
+            Seat::B => Expression::Worried,
+            Seat::C => Expression::Sly,
+            Seat::D => Expression::Smug,
+            Seat::A => return None,
+        };
+        let speaks = matches!(question.asks, Asks::Decide(_))
+            || (question.asks == Asks::Speak && question.view.settlement.is_some());
+        speaks.then(|| Line {
+            to: To::Table,
+            words: "Watch the arm.".to_owned(),
+            expression,
+        })
+    };
+
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(wide_talk);
+    let mut hand = Played::evening(Underway {
+        portraits: [
+            (Seat::B, right_portraits),
+            (Seat::C, left_portraits),
+            (Seat::D, another_left),
+        ]
+        .into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+
+    // C (1502×1502 left, +181.2 px left), D (1440×1502 left, +170 px left), B (1349×1502 right).
+    let expected_wide = [
+        (
+            Seat::C,
+            {
+                let base = SELECTED_PLACES[1].1;
+                let extra = 720.0 * (1502.0 - 1200.0) / 1200.0; // 181.2 px
+                Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y)
+            },
+            SELECTED_PLACES[1].1,
+        ),
+        (
+            Seat::D,
+            {
+                let base = SELECTED_PLACES[2].1;
+                let extra = 850.0 * (1440.0 - 1200.0) / 1200.0; // 170.0 px
+                Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y)
+            },
+            SELECTED_PLACES[2].1,
+        ),
+        (
+            Seat::B,
+            {
+                let base = SELECTED_PLACES[0].1;
+                let extra = 850.0 * (1349.0 - 1200.0) / 1200.0; // 105.54 px
+                Rect::new(base.min.x, base.min.y, base.max.x + extra, base.max.y)
+            },
+            SELECTED_PLACES[0].1,
+        ),
+    ];
+
+    for (seat, wide_box, normal_box) in expected_wide {
+        while !hand.on_show("balloon") {
+            hand.goes_on(calls);
+        }
+        assert_eq!(hand.table().unread().expect("line").by, seat);
+        let areas = hand.portrait_areas(seat);
+        assert_eq!(areas.len(), 1, "table wide {seat:?}");
+        assert_rect_within(areas[0], wide_box, 1.0, &format!("table wide {seat:?}"));
+        hand.read();
+        let after = hand.portrait_areas(seat);
+        assert_eq!(after.len(), 1, "table back to at ease {seat:?}");
+        assert_rect_within(after[0], normal_box, 1.0, &format!("table reset {seat:?}"));
+    }
+
+    // Play to the sheet between hands: each speaker wears their wide face in their sheet row,
+    // anchored so the 116 × 116 tile cuts the exact same head region as for a 1200 × 1502 face.
+    while !hand.table().hand_is_over() {
+        if hand.on_show("balloon") {
+            hand.read();
+        } else {
+            hand.goes_on(calls);
+        }
+    }
+    hand.plays_up_to_the_sheet(calls);
+    let mut saw_on_sheet = [false; 3];
+    for _ in 0..20 {
+        if let Some(unread) = hand.table().unread() {
+            let by = unread.by;
+            let (
+                row_index,
+                seat,
+                extra_left,
+                extra_right,
+                table_index,
+                table_extra_left,
+                table_extra_right,
+            ) = match by {
+                Seat::B => (
+                    1,
+                    Seat::B,
+                    0.0,
+                    160.0 * (1349.0 - 1200.0) / 1200.0,
+                    0,
+                    0.0,
+                    850.0 * (1349.0 - 1200.0) / 1200.0,
+                ),
+                Seat::C => (
+                    2,
+                    Seat::C,
+                    160.0 * (1502.0 - 1200.0) / 1200.0,
+                    0.0,
+                    1,
+                    720.0 * (1502.0 - 1200.0) / 1200.0,
+                    0.0,
+                ),
+                Seat::D => (
+                    3,
+                    Seat::D,
+                    160.0 * (1440.0 - 1200.0) / 1200.0,
+                    0.0,
+                    2,
+                    850.0 * (1440.0 - 1200.0) / 1200.0,
+                    0.0,
+                ),
+                Seat::A => continue,
+            };
+            let row_top = 1077.0 + 152.0 * row_index as f32;
+            let base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
+            let expected = Rect::new(
+                base.min.x - extra_left,
+                base.min.y,
+                base.max.x + extra_right,
+                base.max.y,
+            );
+            let areas = hand.portrait_areas(seat);
+            assert_eq!(areas.len(), 1, "sheet wide {seat:?}");
+            assert_rect_within(areas[0], expected, 1.0, &format!("sheet wide {seat:?}"));
+
+            // And in the small picture of the table on the sheet.
+            let picture = hand.area_of("picture");
+            let scale = picture.width() / crate::paint::STILL.x;
+            let base_table = SELECTED_PLACES[table_index].1;
+            let expected_mini = Rect::new(
+                picture.min.x + (base_table.min.x - table_extra_left) * scale,
+                picture.min.y + base_table.min.y * scale,
+                picture.min.x + (base_table.max.x + table_extra_right) * scale,
+                picture.min.y + base_table.max.y * scale,
+            );
+            let mini = hand.miniature_portrait_areas(seat);
+            assert_eq!(mini.len(), 1, "sheet mini wide {seat:?}");
+            assert_rect_within(
+                mini[0],
+                expected_mini,
+                1.5,
+                &format!("sheet mini wide {seat:?}"),
+            );
+
+            saw_on_sheet[row_index - 1] = true;
+            hand.read();
+        } else if hand.table().due().is_some() {
+            hand.until_due();
+        } else {
+            break;
+        }
+    }
+    assert!(
+        saw_on_sheet[0] && saw_on_sheet[1],
+        "expected both wide-right (B) and wide-left (C) on the sheet: {saw_on_sheet:?}"
+    );
+
+    // In the hall too, a wide portrait keeps the standard head crop inside every clipped opening.
+    let place = a_folder();
+    let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
+    tonight.members[0][0].portraits = Some(Portraits {
+        at_ease: Portrait::reaching(wide_right_png(), Reach::Right),
+        ..pictures()
+    });
+    tonight.members[1][0].portraits = Some(Portraits {
+        at_ease: Portrait::reaching(wide_left_png(), Reach::Left),
+        ..pictures()
+    });
+    let mut hall = Played::in_the_hall(tonight);
+    hall.presses(Press::Open(Page::Of(Seat::B, 0)));
+    let b_areas = hall.portrait_areas(Seat::B);
+    let b_face_base = painted_rect(784.0 - 40.0, 380.0 - 27.0, 225.0);
+    let b_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 200.0 + 16.0 - 28.0, 234.0);
+    let b_page_base = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
+    let right_extra = |w: f32| w * (1349.0 - 1200.0) / 1200.0;
+    assert_rect_within(
+        b_areas[0],
+        Rect::new(
+            b_face_base.min.x,
+            b_face_base.min.y,
+            b_face_base.max.x + right_extra(225.0),
+            b_face_base.max.y,
+        ),
+        1.0,
+        "hall face wide right",
+    );
+    assert_rect_within(
+        b_areas[1],
+        Rect::new(
+            b_row_base.min.x,
+            b_row_base.min.y,
+            b_row_base.max.x + right_extra(234.0),
+            b_row_base.max.y,
+        ),
+        1.0,
+        "hall row wide right",
+    );
+    assert_rect_within(
+        b_areas[2],
+        Rect::new(
+            b_page_base.min.x,
+            b_page_base.min.y,
+            b_page_base.max.x + right_extra(453.0),
+            b_page_base.max.y,
+        ),
+        1.0,
+        "hall page wide right",
+    );
+
+    hall.presses(Press::Open(Page::Of(Seat::C, 0)));
+    let c_areas = hall.portrait_areas(Seat::C);
+    let c_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 400.0 + 16.0 - 28.0, 234.0);
+    let left_extra = |w: f32| w * (1502.0 - 1200.0) / 1200.0;
+    assert_rect_within(
+        c_areas[0],
+        Rect::new(
+            b_face_base.min.x - left_extra(225.0),
+            b_face_base.min.y,
+            b_face_base.max.x,
+            b_face_base.max.y,
+        ),
+        1.0,
+        "hall face wide left",
+    );
+    assert_rect_within(
+        c_areas[1],
+        Rect::new(
+            c_row_base.min.x - left_extra(234.0),
+            c_row_base.min.y,
+            c_row_base.max.x,
+            c_row_base.max.y,
+        ),
+        1.0,
+        "hall row wide left",
+    );
+    assert_rect_within(
+        c_areas[2],
+        Rect::new(
+            b_page_base.min.x - left_extra(453.0),
+            b_page_base.min.y,
+            b_page_base.max.x,
+            b_page_base.max.y,
+        ),
+        1.0,
+        "hall page wide left",
+    );
 }

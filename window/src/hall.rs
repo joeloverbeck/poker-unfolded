@@ -25,7 +25,7 @@ use crate::paint::{
     shape, text, words,
 };
 use crate::play::{Press, Table, pressed};
-use crate::portraits;
+use crate::portraits::{self, PAINTED_HEADROOM, Worn};
 use crate::scrolling::{self, LongText, whole};
 use crate::tonight::{Door, InTheHall, Page};
 use crate::writing;
@@ -146,7 +146,7 @@ fn sheet(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         let page = Page::Of(seat, hall.tonight(seat));
         row(parent, index + 1, page, hall.page, |row, _| {
             tile(row, PLUM, |tile| {
-                let place = at(-42.0, -28.0, 234.0, 281.0);
+                let place = (-42.0, -28.0 - 234.0 * PAINTED_HEADROOM, 234.0);
                 // They are dimmed while they are not here.
                 let here = !matches!(arrival, Arrival::OnTheWay | Arrival::UnableToCome(_));
                 let shows = if here { 1.0 } else { 0.55 };
@@ -263,13 +263,18 @@ fn tile(row: &mut Parent, colour: Color, fill: impl FnOnce(&mut Parent)) {
 }
 
 /// A member's face, of which so much shows, 1 being the whole of it.
-fn face(parent: &mut Parent, portrait: Option<Handle<Image>>, place: Node, shows: f32) {
+fn face(
+    parent: &mut Parent,
+    portrait: Option<Worn>,
+    (left, top, width): (f32, f32, f32),
+    shows: f32,
+) {
     let Some(portrait) = portrait else {
         return;
     };
     parent.spawn((
-        place,
-        ImageNode::new(portrait).with_color(WHITE.with_alpha(shows)),
+        portrait.place(left, top, width),
+        ImageNode::new(portrait.image).with_color(WHITE.with_alpha(shows)),
         Pickable::IGNORE,
     ));
 }
@@ -405,7 +410,7 @@ fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (sea
         .spawn(shape(portrait, 28.0, PLUM, 0.0, Color::NONE))
         .insert(Control("portrait"))
         .with_children(|frame| {
-            let place = at(-61.0, -30.0, 453.0, 543.0);
+            let place = (-61.0, -30.0 - 453.0 * PAINTED_HEADROOM, 453.0);
             face(frame, portraits::at_ease(art, seat, member), place, 1.0);
         });
     let (right, wide) = (1158.0, x + width - 1158.0);
@@ -488,7 +493,7 @@ fn faces(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (seat,
 fn face_in_the_row(
     row: &mut Parent,
     (seat, index): Who,
-    portrait: Option<Handle<Image>>,
+    portrait: Option<Worn>,
     name: &str,
     (open, tonight): (bool, bool),
 ) {
@@ -512,7 +517,7 @@ fn face_in_the_row(
             let line = if open { 6.0 } else { 0.0 };
             one.spawn(shape(tile, 20.0, PLUM, line, WHITE))
                 .with_children(|tile| {
-                    let place = at(-40.0 - line, -27.0 - line, 225.0, 270.0);
+                    let place = (-40.0 - line, -27.0 - 225.0 * PAINTED_HEADROOM - line, 225.0);
                     face(tile, portrait, place, 1.0);
                 });
             let (type_, name) = caption(name);

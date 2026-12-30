@@ -20,7 +20,7 @@ use live_seats::{
 use poker_files::Folder;
 use poker_members::{CLUB, Character, Club};
 use poker_unfolded::{Seat, Seed};
-use poker_window::{Expected, Label, Notice, Portraits, Tonight, run_evening};
+use poker_window::{Expected, Label, Notice, Portrait, Portraits, Reach, Tonight, run_evening};
 use running_evening::{Expression, Introduction, Who};
 
 use crate::draw::{Draw, who_comes};
@@ -205,10 +205,21 @@ fn member(it: &Character, client: Client) -> Member {
 
 fn portraits(of: &Character) -> Portraits {
     let theirs = &of.portraits;
+    let convert = |it: poker_members::Portrait| {
+        let reach = match it.reach {
+            poker_members::Reach::Right => Reach::Right,
+            poker_members::Reach::Left => Reach::Left,
+        };
+        Portrait::reaching(it.bytes, reach)
+    };
     Portraits {
-        at_ease: theirs.at_ease,
-        thinking: theirs.thinking,
-        dozed_off: theirs.dozed_off,
-        others: theirs.others.into(),
+        at_ease: convert(theirs.at_ease),
+        thinking: convert(theirs.thinking),
+        dozed_off: convert(theirs.dozed_off),
+        others: theirs
+            .others
+            .into_iter()
+            .map(|(face, picture)| (face, convert(picture)))
+            .collect(),
     }
 }

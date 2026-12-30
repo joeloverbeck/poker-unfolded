@@ -30,18 +30,19 @@ use crate::play::{Press, THE_END, Table, pressed};
 use crate::portraits;
 use crate::scrolling::{self, LongText, whole};
 
-/// The room and whoever sits in it, behind the table. The portrait places follow direction W of
-/// `art/rounds/04-lineup`.
+/// The room and whoever sits in it, behind the table. On today's room and table, head, shoulders
+/// and lower edge stay at direction W of `art/rounds/04-lineup` for the painted 1200 × 1502 frame.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
     let whole = || at(0.0, 0.0, paint::STILL.x, paint::STILL.y);
     picture(parent, whole(), art.wall.clone());
-    for (seat, node) in [
-        (Seat::B, at(-70.0, 140.0, 850.0, 1020.0)),
-        (Seat::C, at(1176.0, 30.0, 720.0, 864.0)),
-        (Seat::D, at(2292.0, 140.0, 850.0, 1020.0)),
+    for (seat, (left, old_top, width)) in [
+        (Seat::B, (-70.0, 140.0, 850.0)),
+        (Seat::C, (1176.0, 30.0, 720.0)),
+        (Seat::D, (2292.0, 140.0, 850.0)),
     ] {
         if let Some(portrait) = portraits::portrait(table, art, seat) {
-            picture(parent, node, portrait);
+            let top = old_top - width * portraits::PAINTED_HEADROOM;
+            picture(parent, portrait.place(left, top, width), portrait.image);
         }
     }
     picture(parent, whole(), art.table.clone());
