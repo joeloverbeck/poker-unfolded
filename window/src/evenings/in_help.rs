@@ -1023,8 +1023,21 @@ fn between_hands_help_tells_how_the_hand_ended() {
 /// 168, or fold", for 30 in the round, and "cannot raise".
 #[test]
 fn each_choice_has_its_cost_and_a_closed_raise_its_reason_beside_the_buttons() {
-    let mut hand = Played::bet_on_the_flop();
-    hand.go_on();
+    // The key's line on the flop: Bram goes all-in to 30 over the bet of 20, Calla calls and Dorn folds.
+    let as_in_the_key: Sends = |question, _| {
+        let plays = |view: &View| match view.seat {
+            Seat::B if view.target == 20 => Action::Raise { to: 30 },
+            Seat::D if view.target == 30 => Action::Fold,
+            _ => calls(view),
+        };
+        vec![(SECOND, reply(question, plays))]
+    };
+    let mut hand = three_pots(Answers::of(as_in_the_key, |_| None));
+    hand.watch();
+    hand.act(Action::Call);
+    hand.watch();
+    hand.act(Action::Bet { to: 20 });
+    hand.watch();
     for line in [
         "keep 178",
         "Call 10",

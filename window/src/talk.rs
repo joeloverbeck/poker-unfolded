@@ -7,46 +7,27 @@
 //!
 //! The balloon joins short sentences from the front while all of it fits in three lines of the
 //! small type, and counts balloons (or shows only "waiting" when one balloon holds the whole line).
-//! In an evening the running evening knows what was said and which line waits, and [`Table`] which
-//! of its balloons the owner has come to. The line is read with its last balloon, or at once by a
-//! reply. On the sheet between hands the whole line stands.
-//!
-//! The staged hand has prepared speeches, and [`Talk`] goes through their sentences. A reply answers
-//! the waiting sentence, if its speech has been on show, and puts the rest of that speech in Table
-//! Talk. A stand-in who would speak while a sentence waits is held, and when the balloon is free the
-//! newest of them speaks.
+//! The running evening knows what was said and which line waits, and [`Table`] which of its balloons
+//! the owner has come to. The line is read with its last balloon, or at once by a reply. On the sheet
+//! between hands the whole line stands.
 //!
 //! Nothing here touches the hand: what is said and typed moves no chip and answers no decision.
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
-use poker_unfolded::{Moment, Seat, View};
-use poker_words as say;
-use running_evening::Unsayable;
-use staged_hand::{Speech, YOU, prepared_talk};
+use poker_unfolded::Seat;
+use poker_words::{self as say, YOU};
 
 use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
-use crate::keys::ReplyOnItsWay;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
 use crate::play::{Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
-/// Everything said at the staged hand and the sentence that waits there, and at any table which
-/// words the presses are for.
+/// Which words the presses are for, and what the owner could not say.
 #[derive(Resource, Default)]
 pub struct Talk {
-    /// The last moment whose talk has been heard.
-    heard: Option<Moment>,
-    /// What Table Talk holds, oldest first.
-    said: Vec<Said>,
-    waiting: Option<Waiting>,
-    /// A speech that came while a sentence waited. Only the newest is kept.
-    held: Option<Speech>,
-    /// Counts every sentence of the staged hand put in the balloon, so a press says which one it
-    /// read.
-    shown: u32,
     /// What waited to be read in the last frame that the window had drawn when this one began.
     drawn: Shown,
     /// The same when the presses of this frame were made. What came later has not been seen yet.
@@ -62,46 +43,7 @@ pub struct NotSaid {
     pub why: String,
 }
 
-struct Said {
-    seat: Seat,
-    words: String,
-}
-
-#[derive(Clone, Copy)]
-struct Waiting {
-    speech: Speech,
-    /// Which of its lines is on show.
-    line: usize,
-}
-
 impl Talk {
-    /// Takes in what happened at the moment of `view`: a stand-in may speak.
-    fn hear(&mut self, view: &View) {
-        self.heard = Some(view.moment);
-        if let Some(speech) = prepared_talk(view) {
-            match self.waiting {
-                Some(_) => self.held = Some(speech),
-                None => self.start(speech),
-            }
-        }
-    }
-
-    /// Whether a sentence of the staged hand waits in the balloon.
-    pub fn waits(&self) -> bool {
-        self.waiting.is_some()
-    }
-
-    /// Who said what at the staged hand and has been read, oldest first.
-    pub fn said(&self) -> impl Iterator<Item = (Seat, &str)> {
-        self.said.iter().map(|said| (said.seat, &said.words[..]))
-    }
-
-    /// The sentence on show now.
-    #[cfg(test)]
-    pub fn on_show(&self) -> u32 {
-        self.shown
-    }
-
     pub fn drawn(&self) -> Shown {
         self.drawn
     }
@@ -115,76 +57,6 @@ impl Talk {
     pub fn seen(&self) -> Shown {
         self.seen
     }
-
-    /// Reads the sentence on show into Table Talk and shows the next one, if `shown` is still
-    /// the sentence on show. A late press reads nothing.
-    pub fn read(&mut self, shown: u32) {
-        let Some(Waiting { speech, line }) = self.waiting else {
-            return;
-        };
-        if shown != self.shown {
-            return;
-        }
-        self.say(speech.speaker, speech.lines[line]);
-        if line + 1 < speech.lines.len() {
-            self.waiting = Some(Waiting {
-                speech,
-                line: line + 1,
-            });
-            self.shown += 1;
-        } else {
-            self.waiting = None;
-            self.start_held();
-        }
-    }
-
-    /// What Table Talk holds, the sentence on show, and the first one of the speech held behind it.
-    #[cfg(test)]
-    pub fn told(&self) -> (Vec<&str>, Option<&str>, Option<&str>) {
-        let said = self.said.iter().map(|said| said.words.as_str()).collect();
-        let shown = self.waiting.map(|it| it.speech.lines[it.line]);
-        (said, shown, self.held.map(|speech| speech.lines[0]))
-    }
-
-    /// The owner's reply, which is only text. It answers the waiting sentence, if
-    /// its speech has been on show.
-    pub fn reply(&mut self, words: &str) {
-        self.answer();
-        self.say(YOU, words);
-    }
-
-    /// The sentence on show and the rest of its speech go to Table Talk. A speech that was
-    /// not on show when the presses of this frame were made stays.
-    fn answer(&mut self) {
-        let Some(Waiting { speech, line }) = self.waiting else {
-            return;
-        };
-        let first = self.shown - line as u32;
-        if first > self.seen.line {
-            return;
-        }
-        self.waiting = None;
-        for line in &speech.lines[line..] {
-            self.say(speech.speaker, line);
-        }
-        self.start_held();
-    }
-
-    fn start(&mut self, speech: Speech) {
-        self.waiting = Some(Waiting { speech, line: 0 });
-        self.shown += 1;
-    }
-
-    fn start_held(&mut self) {
-        if let Some(speech) = self.held.take() {
-            self.start(speech);
-        }
-    }
-
-    fn say(&mut self, seat: Seat, words: &str) {
-        let words = words.to_owned();
-        self.said.push(Said { seat, words });
-    }
 }
 
 pub fn add(app: &mut App) {
@@ -193,49 +65,12 @@ pub fn add(app: &mut App) {
     app.add_systems(First, note.before(arrivals::hand_on));
 }
 
-/// Whether a line waits to be read.
-pub fn waits(table: &Table, talk: &Talk) -> bool {
-    talk.waits() || table.unread().is_some()
-}
-
-/// Why the owner cannot act at their decision yet, if a line waits to be read there. An evening
-/// refuses their action by itself, but the staged hand knows nothing of what is said at it.
-pub fn read_first(table: &Table, talk: &Talk) -> Option<String> {
+/// Why the owner cannot act at their decision yet, if a line waits to be read there. The evening
+/// refuses their action by itself.
+pub fn read_first(table: &Table) -> Option<String> {
     table.choices()?;
-    if table.looking_back().is_some() {
-        return None;
-    }
-    let name = if let Some(said) = table.unread() {
-        table.names().remove(&said.by)?
-    } else {
-        say::name(table.view(), talk.waiting?.speech.speaker)
-    };
-    Some(say::read_first(&name))
-}
-
-/// The owner says something. `began_at` is the line that was on show when they began to write, and
-/// in an evening their words read no other. It says why, if they cannot be said.
-pub fn reply(
-    table: &mut Table,
-    talk: &mut Talk,
-    words: &str,
-    began_at: u32,
-) -> Result<(), Unsayable> {
-    match table.runs_by_itself() {
-        true => table.say(words, Some(began_at)),
-        false => {
-            talk.reply(words);
-            Ok(())
-        }
-    }
-}
-
-/// Goes on from what waits to be read, if it still stands on show.
-pub fn read(table: &mut Table, talk: &mut Talk, shown: Shown) {
-    match table.runs_by_itself() {
-        true => table.read(shown),
-        false => talk.read(shown.line),
-    }
+    let speaker = table.unread()?.by;
+    Some(say::read_first(&table.names().remove(&speaker)?))
 }
 
 /// Notes which balloon is drawn as a frame begins, before any press in it. The Next button carries
@@ -246,23 +81,6 @@ fn note_the_drawn(controls: Query<&Press>, mut talk: ResMut<Talk>) {
             // It changes nothing on show, so the table is not drawn again for it.
             talk.bypass_change_detection().drawn = *shown;
         }
-    }
-}
-
-/// Hears each moment that play has come to since the last one heard, before the table is drawn.
-/// Each can have a line of its own. An earlier moment on show is not heard again.
-///
-/// While a reply is on its way, all of it waits for the next frame. The reply is handled at the
-/// end of this one, and until then the sentence that it answers is still on show: a new line
-/// would take the place of the one held behind it.
-///
-/// Only the staged hand has prepared lines. In an evening nobody says any of them.
-pub fn hear(table: Res<Table>, mut talk: ResMut<Talk>, reply: Res<ReplyOnItsWay>) {
-    if reply.0 || table.runs_by_itself() {
-        return;
-    }
-    for view in table.since(talk.heard) {
-        talk.hear(&view);
     }
 }
 
@@ -535,53 +353,37 @@ pub struct OnShow {
     pub words: String,
     /// Which balloon of the line this is, counted from 0, and how many there are.
     count: Option<(usize, usize)>,
-    /// The speaker's face and their listener. The staged hand has neither.
+    /// The speaker's face and their listener.
     pub manner: String,
 }
 
 /// The line that waits to be read. While the owner looks back it waits out of sight: it was said
 /// later than the moment on show.
-pub fn on_show(table: &Table, talk: &Talk) -> Option<OnShow> {
-    if table.looking_back().is_some() {
-        return None;
-    }
-    if let Some((said, shown)) = table.unread().zip(table.shown()) {
-        let names = table.names();
-        let (words, count) = match shown.balloon {
-            Some(index) => {
-                let balloons = balloons(&said.words);
-                let count = balloons.len();
-                let words = balloons.into_iter().nth(index).unwrap_or_default();
-                (words, Some((index, count)))
-            }
-            None => (said.words.clone(), None),
-        };
-        return Some(OnShow {
-            shown,
-            speaker: said.by,
-            name: names[&said.by].clone(),
-            words,
-            count,
-            manner: say::manner(said, YOU, |seat| names[&seat].clone()),
-        });
-    }
-    let Waiting { speech, line } = talk.waiting?;
+pub fn on_show(table: &Table) -> Option<OnShow> {
+    let (said, shown) = table.unread().zip(table.shown())?;
+    let names = table.names();
+    let (words, count) = match shown.balloon {
+        Some(index) => {
+            let balloons = balloons(&said.words);
+            let count = balloons.len();
+            let words = balloons.into_iter().nth(index).unwrap_or_default();
+            (words, Some((index, count)))
+        }
+        None => (said.words.clone(), None),
+    };
     Some(OnShow {
-        shown: Shown {
-            line: talk.shown,
-            balloon: None,
-        },
-        speaker: speech.speaker,
-        name: say::name(table.view(), speech.speaker),
-        words: speech.lines[line].to_owned(),
-        count: Some((line, speech.lines.len())),
-        manner: String::new(),
+        shown,
+        speaker: said.by,
+        name: names[&said.by].clone(),
+        words,
+        count,
+        manner: say::manner(said, YOU, |seat| names[&seat].clone()),
     })
 }
 
 /// The balloon on show, its speaker, its place in the line, how the line is said, and Next.
-pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
-    let Some(line) = on_show(table, talk) else {
+pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
+    let Some(line) = on_show(table) else {
         return;
     };
     let (x, y, tail_left) = balloon_place(line.speaker);
@@ -639,29 +441,23 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
             // balloon's white body, nudging the balloon count up to make room.
             let small = set(26.0, 700, GREY_LILAC);
             let one_line = small.fitted_to(320.0, &line.manner).own_line();
-            let two_lines = !line.manner.is_empty() && one_line.size < 22.0;
-            let counts = match (line.manner.is_empty(), two_lines) {
-                (true, _) => 298.0,
-                (false, false) => 278.0,
-                (false, true) => 262.0,
-            };
+            let two_lines = one_line.size < 22.0;
+            let counts = if two_lines { 262.0 } else { 278.0 };
             if let Some(count) = line.count {
                 counted(balloon, left + 50.0, counts, small, count);
             }
-            if !line.manner.is_empty() {
-                if two_lines {
-                    let base = set(22.0, small.weight, small.colour);
-                    let scale = base.two_line_scale(312.0, &line.manner);
-                    let fitted = base.scaled(scale).line(28.0 * scale);
-                    let top = 296.0 + 0.5 * (56.0 - 2.0 * fitted.line);
-                    let place = Node {
-                        height: Val::Auto,
-                        ..at(left + 50.0, top, 320.0, 0.0)
-                    };
-                    text(balloon, place, fitted, &line.manner);
-                } else {
-                    fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
-                }
+            if two_lines {
+                let base = set(22.0, small.weight, small.colour);
+                let scale = base.two_line_scale(312.0, &line.manner);
+                let fitted = base.scaled(scale).line(28.0 * scale);
+                let top = 296.0 + 0.5 * (56.0 - 2.0 * fitted.line);
+                let place = Node {
+                    height: Val::Auto,
+                    ..at(left + 50.0, top, 320.0, 0.0)
+                };
+                text(balloon, place, fitted, &line.manner);
+            } else {
+                fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
             }
             next(balloon, left + 384.0, 282.0, line.shown);
         });
@@ -735,301 +531,11 @@ pub fn next(parent: &mut Parent, x: f32, y: f32, shown: Shown) {
 
 #[cfg(test)]
 mod tests {
-    use poker_unfolded::Action;
-    use staged_hand::Next;
-
-    use crate::played::{BRAM, CALLA, DORN, Played};
-
     use super::*;
 
-    /// The sentence on show, and the first line of the speech held behind it.
-    fn on_show_and_held(talk: &Talk) -> (Option<&str>, Option<&str>) {
-        let (_, shown, held) = talk.told();
-        (shown, held)
-    }
-
-    // What each of them says first after the bet of 20.
-    const BRAM_SAYS: Option<&str> = Some(BRAM);
-    const CALLA_SAYS: Option<&str> = Some(CALLA);
-    const DORN_SAYS: Option<&str> = Some(DORN);
-
-    /// #48: a slow frame can hold both clicks of a double click on Continue. Bram goes all-in and
-    /// speaks, and Calla calls and speaks. Bram's line was the first, so it waits to be read.
-    #[test]
-    fn two_clicks_in_one_frame_lose_no_line() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.clicks(Press::Continue, 2);
-        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, CALLA_SAYS));
-        assert!(said(hand.talk()).is_empty(), "nothing is read yet");
-    }
-
-    /// With Bram's line read, the same two clicks pass Calla's call and Dorn's fold.
-    #[test]
-    fn two_clicks_show_the_first_line_and_hold_the_next() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.clicks(Press::Continue, 1);
-        hand.read();
-        assert_eq!(on_show_and_held(hand.talk()), (None, None));
-        hand.clicks(Press::Continue, 2);
-        assert_eq!(on_show_and_held(hand.talk()), (CALLA_SAYS, DORN_SAYS));
-        assert_eq!(said(hand.talk()), ["All of it, then."]);
-    }
-
-    /// Only the newest line that comes while another waits is held, however the clicks fall into
-    /// frames.
-    #[test]
-    fn three_clicks_leave_the_same_talk_in_one_frame_as_in_three() {
-        for frames in [&[3][..], &[1, 1, 1], &[1, 2], &[2, 1]] {
-            let mut hand = Played::bet_on_the_flop();
-            for clicks in frames {
-                hand.clicks(Press::Continue, *clicks);
-            }
-            assert_eq!(
-                on_show_and_held(hand.talk()),
-                (BRAM_SAYS, DORN_SAYS),
-                "{frames:?}"
-            );
-            assert!(said(hand.talk()).is_empty(), "{frames:?}");
-        }
-    }
-
-    /// #61: a click on Continue in the frame of a reply brings its line only once the reply has
-    /// answered the sentence on show, as it does when they come one at a time.
-    #[test]
-    fn a_reply_and_a_click_on_continue_in_one_frame_lose_no_line() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.clicks(Press::Continue, 1);
-        hand.clicks(Press::Continue, 1);
-        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, CALLA_SAYS));
-        hand.fill("reply", "Well folded.");
-        hand.enter();
-        hand.clicks(Press::Continue, 1);
-        assert_eq!(said(hand.talk()), ["All of it, then.", "Well folded."]);
-        assert_eq!(on_show_and_held(hand.talk()), (CALLA_SAYS, DORN_SAYS));
-    }
-
-    /// The same with nobody waiting: the line that the click brings is not the one answered.
-    #[test]
-    fn a_reply_does_not_answer_a_line_that_came_with_it() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.fill("reply", "Well folded.");
-        hand.enter();
-        hand.clicks(Press::Continue, 1);
-        assert_eq!(said(hand.talk()), ["Well folded."]);
-        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, None));
-    }
-
-    /// Enter with nothing to send says nothing, and holds up no line that came with it: the window
-    /// asks for the frame that brings it. While the table is out of reach Enter sends nothing.
-    #[test]
-    fn enter_that_sends_nothing_keeps_no_line_back() {
-        for words in ["", "   "] {
-            let mut hand = Played::bet_on_the_flop();
-            hand.fill("reply", words);
-            hand.enter();
-            hand.clicks(Press::Continue, 1);
-            assert!(said(hand.talk()).is_empty(), "{words:?}");
-            assert_eq!(
-                on_show_and_held(hand.talk()),
-                (BRAM_SAYS, None),
-                "{words:?}"
-            );
-        }
-        for cover in [Press::Pause, Press::OpenHelp, Press::Earlier] {
-            let mut hand = Played::bet_on_the_flop();
-            hand.clicks(Press::Continue, 1);
-            hand.clicks(cover, 1);
-            hand.fill("reply", "Well folded.");
-            hand.enter();
-            hand.next();
-            assert!(said(hand.talk()).is_empty(), "{cover:?}");
-            assert_eq!(
-                on_show_and_held(hand.talk()),
-                (BRAM_SAYS, None),
-                "{cover:?}"
-            );
-        }
-    }
-
-    /// Issue #118: "The practice hand follows the same rule." Nothing is placed before the whole
-    /// speech has been read.
-    #[test]
-    fn a_speech_is_read_before_the_owner_acts() {
-        let mut hand = Played::bet_on_the_flop();
-        for _ in [BRAM, CALLA] {
-            hand.clicks(Press::Continue, 1);
-            hand.read();
-        }
-        hand.clicks(Press::Continue, 1);
-        let decision = hand.table().view().clone();
-        let first = "Dorn\u{2019}s line waits. Read it first, then choose.".to_owned();
-        for _ in 0..3 {
-            let (so_far, on_show) = (said(hand.talk()).len(), on_show_and_held(hand.talk()).0);
-            let on_show = on_show.map(str::to_owned);
-            assert!(hand.words().contains(&first) && hand.buttons_are_closed());
-            for control in ["fold", "call", "closed raise"] {
-                hand.click(control);
-                hand.next();
-                assert_eq!(hand.table().view(), &decision, "{control}");
-                assert_eq!(on_show_and_held(hand.talk()).0, on_show.as_deref());
-                assert_eq!(said(hand.talk()).len(), so_far, "{control}");
-                assert!(hand.words().contains(&first), "{control}");
-            }
-            hand.read();
-        }
-        assert!(!hand.words().contains(&first) && !hand.buttons_are_closed());
-        assert_eq!(hand.table().refusal, None);
-        hand.act(Action::Call);
-    }
-
-    /// #61: a call in the frame of a reply leaves the held speech that the reply brings on show,
-    /// for it is not drawn yet. Issue #118: "A line that arrives just as the owner presses a button
-    /// costs them nothing". Here the call does nothing, since a sentence waited when it came.
-    #[test]
-    fn a_reply_and_a_call_in_one_frame_leave_the_held_speech_on_show() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.go_on();
-        assert_eq!(on_show_and_held(hand.talk()), (BRAM_SAYS, DORN_SAYS));
-        hand.fill("reply", "Well folded.");
-        hand.enter();
-        hand.click("call");
-        hand.next();
-        assert_eq!(hand.table().next(), Next::YourDecision, "nothing is placed");
-        assert_eq!(said(hand.talk()), ["All of it, then.", "Well folded."]);
-        assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
-        // Dorn has been on show now, so the next answer takes his whole speech.
-        hand.fill("reply", "A long one.");
-        hand.enter();
-        hand.next();
-        assert_eq!(said(hand.talk()).len(), 6);
-        assert_eq!(on_show_and_held(hand.talk()), (None, None));
-    }
-
-    /// Every line of the hand is said once, and a look back and the return from it say nothing.
-    #[test]
-    fn no_line_is_said_twice() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.clicks(Press::Continue, 2);
-        for press in [
-            Press::Earlier,
-            Press::Earlier,
-            Press::Later,
-            Press::BackToNow,
-        ] {
-            hand.clicks(press, 1);
-            assert_eq!(
-                on_show_and_held(hand.talk()),
-                (BRAM_SAYS, CALLA_SAYS),
-                "{press:?}"
-            );
-        }
-        hand.read();
-        hand.read();
-        assert_eq!(on_show_and_held(hand.talk()), (None, None));
-        hand.clicks(Press::Continue, 1);
-        assert_eq!(on_show_and_held(hand.talk()), (DORN_SAYS, None));
-        hand.read_everything();
-        hand.act(Action::Call);
-        hand.go_on();
-        hand.read_everything();
-        hand.act(Action::Fold);
-        let everything = [
-            "All of it, then.",
-            "I\u{2019}ll look.",
-            "I threw away a six, and now the board shows me its twin.",
-            "My grandmother always said that whoever folds first gets to tell the longest story \
-             afterwards.",
-            "So take your time, all of you, because I have nowhere else to be tonight.",
-            "Nothing left for me to do now but watch.",
-        ];
-        assert_eq!(said(hand.talk()), everything);
-
-        hand.go_on();
-        assert_eq!(said(hand.talk()), everything, "nobody speaks after that");
-    }
-
-    /// Lines that wait and lines that were read both end with the try they were said in.
-    #[test]
-    fn playing_again_starts_with_nobody_having_spoken() {
-        let mut hand = Played::bet_on_the_flop();
-        hand.clicks(Press::Continue, 1);
-        hand.read();
-        hand.clicks(Press::Continue, 2);
-        hand.read_everything();
-        hand.act(Action::Fold);
-        hand.go_on();
-        assert!(!said(hand.talk()).is_empty(), "there is talk to forget");
-        for press in [Press::PlayAgain, Press::Continue] {
-            hand.clicks(press, 1);
-            assert_eq!(on_show_and_held(hand.talk()), (None, None), "{press:?}");
-            assert!(said(hand.talk()).is_empty(), "{press:?}");
-        }
-    }
-
-    const THREE: Speech = Speech {
-        speaker: Seat::D,
-        lines: &["One.", "Two.", "Three."],
-    };
-    const HELD: Speech = Speech {
-        speaker: Seat::C,
-        lines: &["Later."],
-    };
-
-    fn said(talk: &Talk) -> Vec<&str> {
-        talk.told().0
-    }
-
-    /// A press carries the sentence it was drawn for, so a second press that comes before the
-    /// next sentence is drawn reads nothing, and no sentence is skipped.
-    #[test]
-    fn a_late_press_reads_nothing() {
-        let mut talk = Talk::default();
-        talk.start(THREE);
-        let first = talk.on_show();
-        talk.read(first);
-        talk.read(first);
-        assert_eq!(said(&talk), ["One."]);
-        talk.read(talk.on_show());
-        assert_eq!(said(&talk), ["One.", "Two."]);
-    }
-
-    /// A reply answers the sentence on show and puts the rest of its speech before the reply.
-    /// Only then does a held speech take the balloon.
-    #[test]
-    fn a_reply_answers_the_rest_of_the_speech() {
-        let mut talk = Talk::default();
-        talk.start(THREE);
-        talk.seen.line = talk.on_show();
-        talk.read(talk.on_show());
-        talk.held = Some(HELD);
-        talk.reply("Well folded.");
-        assert_eq!(said(&talk), ["One.", "Two.", "Three.", "Well folded."]);
-        talk.read(talk.on_show());
-        assert_eq!(said(&talk).last(), Some(&"Later."));
-        assert!(!talk.waits());
-    }
-
-    /// #61: Space or Next can read the sentence on show in the frame of an answer. The speech that
-    /// was held behind it then takes the balloon, and no answer takes it before it is drawn.
-    #[test]
-    fn an_answer_leaves_a_speech_that_is_not_drawn_yet() {
-        let mut talk = Talk::default();
-        talk.start(HELD);
-        talk.seen.line = talk.on_show();
-        talk.held = Some(THREE);
-        talk.read(talk.on_show());
-        talk.reply("Now?");
-        assert_eq!(said(&talk), ["Later.", "Now?"]);
-        assert!(talk.waits(), "the speech waits to be seen");
-        talk.seen.line = talk.on_show();
-        talk.reply("I see.");
-        let everything = ["Later.", "Now?", "One.", "Two.", "Three.", "I see."];
-        assert_eq!(said(&talk), everything);
-    }
-
     /// Issue #171: joining runs greedily from the front with no exceptions (also for a short last
-    /// sentence), never cuts a sentence in two, keeps all words in order, lets long sentences stand
-    /// alone, and leaves the practice hand's prepared sentences unjoined.
+    /// sentence), never cuts a sentence in two, keeps all words in order, and lets long sentences
+    /// stand alone.
     #[test]
     fn balloons_join_from_the_front_and_preserve_all_words() {
         // Owner's example 1 with straight and curly apostrophes.
@@ -1082,7 +588,7 @@ mod tests {
             ["Oh, that was unkind. I had such plans for those chips. A new coat. Yes."]
         );
 
-        // Practice hand's Dorn speech: none of its three sentences is short enough to join.
+        // None of these three sentences is short enough to join.
         let dorn = [
             "I threw away a six, and now the board shows me its twin.",
             "My grandmother always said that whoever folds first gets to tell the longest story \
@@ -1181,58 +687,5 @@ mod tests {
         assert_eq!(unquoted.len(), 3, "unquoted lines: {unquoted:?}");
         assert_eq!(quoted.len(), 4, "quoted lines: {quoted:?}");
         assert_eq!(balloons(&combined), [small_first, small_second]);
-    }
-
-    /// Issue #171: the practice hand's prepared sentences still stand one to a balloon and follow
-    /// the same rules for type size and balloon count ("waiting" without a dot for a single
-    /// balloon, dots and "k of 3 · waiting" for Dorn's three).
-    #[test]
-    fn practice_hand_follows_balloon_type_and_count_rules() {
-        let mut hand = Played::bet_on_the_flop();
-
-        // Bram ("All of it, then.") and Calla ("I'll look.") each take one balloon in large type.
-        for expected in [BRAM, CALLA] {
-            hand.clicks(Press::Continue, 1);
-            let laid = hand.line_layout();
-            assert_eq!(
-                laid.text.replace('\n', " "),
-                format!("\u{201c}{expected}\u{201d}")
-            );
-            assert_eq!(laid.size, LARGE.size, "{expected}: {laid:?}");
-            assert!(laid.lines <= BALLOON_LINES, "{expected}: {laid:?}");
-            assert!(laid.area.max.x <= laid.column.max.x + 1.0, "{laid:?}");
-            assert!(!hand.on_show("line scrollbar"), "{expected}");
-            assert_eq!(hand.balloon_dots(), 0, "{expected}");
-            assert_eq!(hand.words().iter().filter(|w| *w == "waiting").count(), 1);
-            assert!(!hand.words().iter().any(|w| w.contains("1 of 1")));
-            assert_eq!(hand.unreadable(), Vec::<String>::new(), "{expected}");
-            hand.read();
-        }
-
-        // Dorn's three prepared sentences stay one to a balloon with 3 dots and measured type sizes.
-        hand.clicks(Press::Continue, 1);
-        for (index, expected_size) in [(0, LARGE.size), (1, SMALL.size), (2, SMALL.size)] {
-            let laid = hand.line_layout();
-            assert_eq!(laid.size, expected_size, "Dorn balloon {index}: {laid:?}");
-            assert!(laid.area.max.x <= laid.column.max.x + 1.0, "{laid:?}");
-            assert!(!hand.on_show("line scrollbar"), "Dorn balloon {index}");
-            assert_eq!(hand.balloon_dots(), 3, "Dorn balloon {index}");
-            let count = format!("{} of 3 \u{b7} waiting", index + 1);
-            assert!(hand.words().iter().any(|w| w == &count), "{count}");
-            assert_eq!(hand.unreadable(), Vec::<String>::new());
-            hand.read();
-        }
-
-        // Call to reach the turn, where Bram speaks one balloon ("Nothing left for me to do now but
-        // watch.").
-        hand.act(Action::Call);
-        hand.go_on();
-        let laid = hand.line_layout();
-        assert_eq!(laid.size, LARGE.size, "Bram turn: {laid:?}");
-        assert!(laid.lines <= BALLOON_LINES, "Bram turn: {laid:?}");
-        assert!(!hand.on_show("line scrollbar"));
-        assert_eq!(hand.balloon_dots(), 0);
-        assert_eq!(hand.words().iter().filter(|w| *w == "waiting").count(), 1);
-        assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
 }

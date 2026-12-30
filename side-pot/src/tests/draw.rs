@@ -221,15 +221,11 @@ fn the_note_holds_what_the_members_were_told_and_nothing_else() {
     }
 }
 
-/// "'Not tonight', closing the hall, the practice hand [...] leave it as it is." The window's own tests
-/// have the title bar, and an evening with scripted members keeps no note.
+/// "'Not tonight', closing the hall [...] leave it as it is." The window's own tests have the title
+/// bar, and an evening with scripted members keeps no note.
 #[test]
 fn whoever_does_not_sit_down_leaves_the_note_as_it_is() {
-    for (there, door) in [
-        (None, "not tonight"),
-        (Some(a_note_of_old()), "practice hand"),
-        (Some(a_note_of_old()), "not tonight"),
-    ] {
+    for there in [None, Some(a_note_of_old())] {
         let club = a_club();
         if let Some(note) = &there {
             writes(&club, note.as_bytes());
@@ -246,8 +242,8 @@ fn whoever_does_not_sit_down_leaves_the_note_as_it_is() {
                 break;
             }
         }
-        owner.window.click(door);
-        assert_eq!(owner.note(), there, "{door}");
+        owner.window.click("not tonight");
+        assert_eq!(owner.note(), there);
     }
 }
 

@@ -4,9 +4,9 @@
 //! An evening is on in one window at a time. So the hall takes the turn for it first, and calls the
 //! members only then. A window that finds another evening on calls nobody.
 //!
-//! What the owner has written is kept whenever they go through a door: to the table, to the
-//! practice hand or home. If it cannot be kept they are told, and stay in the hall with all that
-//! they wrote. The same door then takes them through without keeping it.
+//! What the owner has written is kept whenever they go through a door: to the table or home. If it
+//! cannot be kept they are told, and stay in the hall with all that they wrote. The same door then
+//! takes them through without keeping it.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -15,11 +15,10 @@ use bevy::prelude::*;
 use bevy::window::{CursorMoved, WindowFocused};
 use poker_files::{Draft, EveningOn, Folder, NotNow, Trouble};
 use poker_unfolded::{Seat, Seed};
-use poker_words as say;
+use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Bell, Hall, Introduction, NotAnIntroduction, Seats};
-use staged_hand::YOU;
 
-use crate::play::{Deal, Label, Table, Underway};
+use crate::play::{Label, Table, Underway};
 use crate::portraits::Portraits;
 use crate::recording::Recording;
 
@@ -38,7 +37,7 @@ pub struct Expected {
     pub introduction: Introduction,
     /// Who plays them, as a sentence.
     pub played_by: String,
-    /// The pictures of their faces. Without any, a drawn face stands in for all of them.
+    /// The pictures of their faces. Without any, their place has none.
     pub portraits: Option<Portraits>,
 }
 
@@ -62,8 +61,6 @@ pub struct Tonight {
     /// Where the owner's introduction and the record of each evening are kept. Without one no
     /// evening can begin.
     pub folder: Option<Folder>,
-    /// Deals the practice hand.
-    pub practice: Deal,
     /// Draws who comes tonight, until the owner asks somebody else. It is asked once, when this window
     /// takes the turn for an evening and before anybody is called.
     pub draws: Draws,
@@ -102,7 +99,6 @@ impl Page {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WayOut {
     SitDown,
-    Practice,
     NotTonight,
     /// By the title bar, or the keys that close a window.
     Close,
@@ -113,7 +109,6 @@ impl WayOut {
     fn again(self) -> &'static str {
         match self {
             WayOut::SitDown => "Press Sit down again",
-            WayOut::Practice => "Press Practice hand again",
             WayOut::NotTonight => "Press Not tonight again",
             WayOut::Close => "Close the window again",
         }
@@ -166,14 +161,13 @@ pub struct InTheHall {
 }
 
 impl InTheHall {
-    pub fn enter(tonight: Tonight) -> (Self, Deal) {
+    pub fn enter(tonight: Tonight) -> Self {
         let Tonight {
             members,
             seats,
             seeds,
             notice: notices,
             folder,
-            practice,
             draws,
             sits_down,
         } = tonight;
@@ -196,7 +190,7 @@ impl InTheHall {
             told: 0,
         };
         hall.look_again();
-        (hall, practice)
+        hall
     }
 
     /// Takes the turn for an evening, unless this window has it. It reads what the owner wrote here

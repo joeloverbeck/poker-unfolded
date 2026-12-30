@@ -15,7 +15,7 @@ fn line(to: To, words: &str) -> Line {
 }
 
 /// The worked cards with calls all round, each after four seconds, by members who say this.
-fn who_say(says: Says) -> Played {
+pub fn who_say(says: Says) -> Played {
     evening_of(staged_hand::cards(), slowly, says)
 }
 
@@ -324,6 +324,35 @@ fn words_that_cannot_be_said_stay_in_the_field() {
     }
 }
 
+/// Enter with nothing to send says nothing. While the table is out of reach it sends nothing either,
+/// and what was typed stays. The line waits all the same.
+#[test]
+fn enter_without_words_or_out_of_reach_says_nothing() {
+    for (words, away) in [
+        ("", None),
+        ("   ", None),
+        ("Well folded.", Some(Press::Pause)),
+        ("Well folded.", Some(Press::OpenHelp)),
+        ("Well folded.", Some(Press::Earlier)),
+    ] {
+        let mut hand = who_say(calla_and_bram);
+        hand.listen();
+        if let Some(away) = away {
+            hand.clicks(away, 1);
+        }
+        hand.fill("reply", words);
+        hand.enter();
+        hand.next();
+        let said = hand.table().evening().unwrap().said();
+        assert_eq!(said.len(), 1, "{words:?}, {away:?}: Calla\u{2019}s alone");
+        if away.is_none() {
+            assert!(hand.quotes(SIX), "{words:?}");
+        } else {
+            assert_eq!(hand.typed_in("reply"), words, "{away:?}");
+        }
+    }
+}
+
 /// Issue #88: "It scrolls beside a visible scrollbar and keeps its place when a line arrives."
 /// Whoever reads its end goes on reading the end, as in the public history.
 #[test]
@@ -431,21 +460,21 @@ fn a_late_press_on_next_reads_nothing_more() {
 
 /// Dorn's story, which he tells the owner as he calls. Its sentences have 49, 29 and 103
 /// characters; none of them can join, so they stand in three balloons.
-const STORY: [&str; 3] = [
+pub const STORY: [&str; 3] = [
     "I worked nights at a lighthouse for eleven years.",
     "Nobody bluffed me there once.",
     "Nobody spoke to me either, I grant you, but when the fog came down I always knew exactly \
      where I stood.",
 ];
 
-fn dorn_tells(question: &Question) -> Option<Line> {
+pub fn dorn_tells(question: &Question) -> Option<Line> {
     let tells = question.seat == Seat::D && matches!(question.asks, Asks::Decide(_));
     tells.then(|| line(To::Member(Seat::A), &STORY.join(" ")))
 }
 
 impl Played {
     /// This balloon alone stands on show, with its place in the line.
-    fn has_come_to(&mut self, balloon: usize) {
+    pub fn has_come_to(&mut self, balloon: usize) {
         for (index, words) in STORY.into_iter().enumerate() {
             assert_eq!(self.quotes(words), index == balloon, "{words}");
         }
@@ -501,7 +530,7 @@ fn a_new_line_takes_the_place_of_a_refused_press() {
     assert_eq!(hand.table().amount, "3");
 }
 
-/// A reply reads all of a line, as in the staged hand. A move reads none of it, and is closed until
+/// A reply reads all of a line. A move reads none of it, and is closed until
 /// the last balloon has been read.
 #[test]
 fn a_reply_reads_every_balloon_and_a_move_none() {

@@ -1,5 +1,5 @@
-//! Issue #94: the club's hall in the window's own app, the table before the first hand, and the
-//! practice hand between them.
+//! Issue #94: the club's hall in the window's own app, and the table before the first hand. Issue #173:
+//! nothing but the evening is played from there.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -12,14 +12,13 @@ use running_evening::{
     Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, News, Refused, Seats, TurnedAway,
     Wake,
 };
-use staged_hand::StagedHand;
 use tempfile::TempDir;
 
+use super::faces::with_faces;
 use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
 use crate::art::{CORAL, CORAL_WORDS};
 use crate::hall;
-use crate::play::Table;
 use crate::tonight::{Expected, Notice, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
@@ -169,11 +168,15 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
             },
         }),
         folder: Some(Folder::at(place)),
-        practice: Arc::new(StagedHand::start),
         draws: Box::new(|| [0; 3]),
         sits_down: Box::new(|_| ()),
     };
     (tonight, asked)
+}
+
+/// The hall of members who bring pictures along.
+fn hall_with_faces(place: &Path, comes: Comes) -> Played {
+    Played::in_the_hall(with_faces(tonight(place, comes, |_| None).0))
 }
 
 fn hall(place: &Path, comes: Comes) -> Played {
@@ -232,7 +235,6 @@ fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {
     let offered = [
         "first page",
         "not tonight",
-        "practice hand",
         "second page",
         "sit down",
         "third page",
@@ -244,12 +246,17 @@ fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.until_due();
     assert!(hall.says("Everybody is here"));
+    assert_eq!(
+        hall.table().due(),
+        None,
+        "nothing wakes the window for them again"
+    );
 }
 
 #[test]
 fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
     let place = a_folder();
-    let mut hall = hall(place.path(), dorn_late);
+    let mut hall = hall_with_faces(place.path(), dorn_late);
     for (page, tells) in [
         ("first page", ["Bram", "Sits at your left tonight.", "HERE"]),
         (
@@ -339,7 +346,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "HERE",
         "Not tonight",
         "ON THE WAY",
-        "Practice hand",
         "R",
         "Sit down",
         "TONIGHT",
@@ -350,7 +356,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "YOUR INTRODUCTION",
         "YOUR NAME",
         "You",
-        "laid out in advance, nothing is sent",
         "the first hand waits for Dorn",
         "your introduction",
     ];
@@ -375,7 +380,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "HERE",
         "INTRODUCTION",
         "Not tonight",
-        "Practice hand",
         "R",
         "Sit down",
         "Sits at your right tonight.\nPlayed by a test.",
@@ -384,7 +388,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "Two are here, one can’t come",
         "WHAT LEAVES THIS COMPUTER",
         "You",
-        "laid out in advance, nothing is sent",
         "the first hand waits for Dorn",
         "tonight",
         "your introduction",
@@ -434,30 +437,19 @@ fn every_word_of_a_hall_without_an_evening_is_the_one_meant() {
     let mut first = hall(place.path(), at_once);
     let mut second = hall(place.path(), at_once);
     let [title, why] = poker_words::ALREADY_ON;
-    let nothing_is_sent = "laid out in advance, nothing is sent";
-    let on = [
-        title,
-        why,
-        "Not tonight",
-        "Practice hand",
-        "TONIGHT",
-        "The Side Pot",
-        nothing_is_sent,
-    ];
+    let on = [title, why, "Not tonight", "TONIGHT", "The Side Pot"];
     assert_eq!(second.words(), on);
     first.chooses("not tonight");
     let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
     tonight.folder = None;
     let nowhere = "It can’t be told whether an evening is already on: no folder is named for what \
-                   the club keeps. The practice hand can be played all the same.";
+                   the club keeps.";
     let unknown = [
         nowhere,
         "No evening can begin here",
         "Not tonight",
-        "Practice hand",
         "TONIGHT",
         "The Side Pot",
-        nothing_is_sent,
     ];
     let mut hall = Played::in_the_hall(tonight);
     assert_eq!(hall.words(), unknown);
@@ -980,7 +972,6 @@ fn the_line_for_a_name_has_the_keyboard_until_there_is_one() {
     let mut hall = hall(place.path(), at_once);
     for (away, back) in [
         ("first page", "your page"),
-        ("practice hand", "back to the hall"),
         ("second page", "sit down"),
         // The page is open already, and says what is missing.
         ("sit down", "sit down"),
@@ -1070,7 +1061,6 @@ fn the_owners_long_words_scroll_by_the_wheel_the_bar_and_the_caret() {
 fn what_was_written_is_kept_at_every_door_and_offered_the_next_time() {
     for (door, stays) in [
         ("sit down", true),
-        ("practice hand", true),
         ("not tonight", false),
         ("the title bar", false),
     ] {
@@ -1099,16 +1089,11 @@ fn what_was_written_is_kept_at_every_door_and_offered_the_next_time() {
     }
 }
 
-/// Issue #149: what the club notes of an evening is noted "when the owner sits down". "Not tonight",
-/// closing the window in the hall and the practice hand leave it as it is.
+/// Issue #149: what the club notes of an evening is noted "when the owner sits down". "Not tonight"
+/// and closing the window in the hall leave it as it is.
 #[test]
 fn the_program_hears_once_that_the_owner_has_sat_down_and_of_no_other_door() {
-    for (door, hears) in [
-        ("sit down", 1),
-        ("practice hand", 0),
-        ("not tonight", 0),
-        ("the title bar", 0),
-    ] {
+    for (door, hears) in [("sit down", 1), ("not tonight", 0), ("the title bar", 0)] {
         let place = a_folder();
         let heard = Arc::new(Mutex::new(0));
         let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
@@ -1139,7 +1124,6 @@ fn writable(place: &Path, can: bool) {
 fn a_file_that_cannot_be_written_is_told_once_and_holds_nobody_back() {
     for (door, again) in [
         ("sit down", "Press Sit down again"),
-        ("practice hand", "Press Practice hand again"),
         ("not tonight", "Press Not tonight again"),
         ("the title bar", "Close the window again"),
     ] {
@@ -1207,7 +1191,7 @@ fn a_file_that_cannot_be_read_is_told_and_stays_as_it_is() {
 #[test]
 fn whoever_cannot_come_says_why_and_can_be_called_again() {
     let place = a_folder();
-    let mut hall = hall(place.path(), nobody_at_first);
+    let mut hall = hall_with_faces(place.path(), nobody_at_first);
     hall.writes("your name", "Robin");
     hall.says_each(&[
         "Nobody can come",
@@ -1320,11 +1304,9 @@ fn a_press_made_for_another_page_calls_nobody() {
 fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     let place = a_folder();
     let (tonight, asked) = tonight(place.path(), dorn_late, |_| None);
-    let mut table = Played::in_the_hall(tonight);
+    let mut table = Played::in_the_hall(with_faces(tonight));
     table.writes("your name", "Robin");
     table.writes("your introduction", "Tall.");
-    table.chooses("practice hand");
-    table.chooses("back to the hall");
     table.later(5 * SECOND);
     assert!(
         asked.lock().unwrap().is_empty(),
@@ -1351,7 +1333,7 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
         "Test evening",
     ]);
     // Nobody has a face at the table before they sit there, and nothing lies on it.
-    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.stand_ins(it));
+    let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.wears(it).len());
     assert_eq!((faces(&mut table), table.buttons()), ([0, 0, 0], 0));
     assert_eq!(table.unreadable(), NOTHING_WRONG);
     assert!(!table.on_show("your name") && !table.on_show("your introduction"));
@@ -1494,75 +1476,22 @@ fn the_owner_can_leave_before_the_first_hand() {
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
-// ---- Practice, and not tonight ----
-
-#[test]
-fn practice_leads_back_to_the_hall_and_asks_nobody_anything() {
-    let place = a_folder();
-    let (tonight, asked) = tonight(place.path(), dorn_late, |_| None);
-    let mut hall = Played::in_the_hall(tonight);
-    hall.writes("your name", "Robin");
-    hall.chooses("second page");
-    hall.chooses("practice hand");
-    hall.says_each(&["Staged hand", "Back to the hall", "Hand 1"]);
-    assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    assert!(!hall.says("Leave"));
-    // The practice hand plays as ever, and members arrive meanwhile.
-    hall.reach_the_bet();
-    hall.later(30 * SECOND);
-    // Dorn has been heard, so nothing goes on waking the window for him.
-    assert_eq!(hall.table().due(), None);
-    hall.chooses("back to the hall");
-    assert!(hall.says("Everybody is here"));
-    assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C, 0));
-    hall.chooses("your page");
-    assert_eq!(hall.typed_in("your name"), "Robin");
-    // Each time it begins afresh.
-    hall.chooses("practice hand");
-    assert!(hall.says("No cards yet"));
-    // Closing the window there asks nothing either: no evening has begun.
-    hall.asks_to_close();
-    assert!(hall.table().left);
-    assert!(asked.lock().unwrap().is_empty());
-}
-
-#[test]
-fn the_practice_hand_can_be_played_again_and_still_leads_back() {
-    let place = a_folder();
-    let mut hall = hall(place.path(), at_once);
-    hall.chooses("practice hand");
-    hall.go_on();
-    hall.act(Action::Fold);
-    hall.go_on();
-    assert!(hall.on_show("play again") && hall.on_show("back to the hall"));
-    assert!(hall.says("The hand is over. Play again or go back to the hall, at the top right."));
-    assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    hall.chooses("play again");
-    assert!(hall.says("No cards yet") && !hall.is_in_the_hall());
-    hall.chooses("back to the hall");
-    assert!(hall.is_in_the_hall());
-}
-
 // ---- A second window ----
 
 #[test]
-fn a_second_window_offers_only_practice_until_the_first_evening_ends() {
+fn a_second_window_offers_only_to_go_until_the_first_evening_ends() {
     let place = a_folder();
     let mut first = hall(place.path(), at_once);
     let mut second = hall(place.path(), at_once);
-    second.says_each(&["An evening is already on", "Practice hand"]);
-    assert_eq!(second.offered(), ["not tonight", "practice hand"]);
+    second.says_each(&["An evening is already on"]);
+    assert_eq!(second.offered(), ["not tonight"]);
     assert_eq!(second.unreadable(), NOTHING_WRONG);
     assert_eq!(second.table().due(), None, "it calls nobody");
-    second.chooses("practice hand");
-    second.reach_the_bet();
-    second.chooses("back to the hall");
-    assert_eq!(second.offered(), ["not tonight", "practice hand"]);
     // The first evening goes from the hall to its totals.
     first.writes("your name", "Robin");
     first.chooses("sit down");
     second.gets_the_keyboard_back();
-    assert_eq!(second.offered(), ["not tonight", "practice hand"]);
+    assert_eq!(second.offered(), ["not tonight"]);
     first.chooses("leave");
     first.chooses("end it");
     assert!(first.says("THE EVENING IS OVER"));
@@ -1584,7 +1513,7 @@ fn a_second_window_that_has_the_keyboard_looks_again_as_the_mouse_moves() {
     let mut second = hall(place.path(), at_once);
     drop(first);
     second.later(60 * SECOND);
-    assert_eq!(second.offered(), ["not tonight", "practice hand"]);
+    assert_eq!(second.offered(), ["not tonight"]);
     second.move_a_little();
     second.next();
     assert!(second.on_show("sit down") && second.says("Everybody is here"));
@@ -1596,8 +1525,8 @@ fn an_evening_that_nobody_can_answer_for_does_not_begin() {
     let nowhere = place.path().join("a file");
     fs::write(&nowhere, "").unwrap();
     let mut hall = hall(&nowhere, at_once);
-    hall.says_each(&["No evening can begin here", "Practice hand"]);
-    assert_eq!(hall.offered(), ["not tonight", "practice hand"]);
+    hall.says_each(&["No evening can begin here"]);
+    assert_eq!(hall.offered(), ["not tonight"]);
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.chooses("not tonight");
     assert!(hall.table().left);
@@ -1622,12 +1551,4 @@ fn an_evening_that_cannot_be_shuffled_stays_in_the_hall() {
     assert!(asked.lock().unwrap().is_empty());
     hall.chooses("sit down");
     assert!(!hall.is_in_the_hall());
-}
-
-/// A table that is not in the hall has no page to write on.
-#[test]
-fn the_owners_own_program_has_no_hall() {
-    let hand = Played::dealt();
-    let table: &Table = hand.table();
-    assert!(table.hall().is_none() && !table.practises());
 }

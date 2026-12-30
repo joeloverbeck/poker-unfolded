@@ -1,8 +1,8 @@
 # The live members' way to the table: it puts the running evening's questions into words, hands them
 # to the official clients that play the members, and takes their answers. It connects the contract
 # for a seat to the family's launch, tool server, registry, transport and terminals. It holds no rule
-# of poker and no character. Whoever deletes it deletes `side-pot/` with it, and the game, the
-# practice hand and the scripted evening are what they were.
+# of poker and no character. Whoever deletes it deletes `side-pot/` with it, and the game and the
+# scripted evening are what they were.
 [package]
 name = "live-seats"
 version = "0.1.0"

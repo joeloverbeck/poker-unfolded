@@ -14,6 +14,7 @@ fn after_a_hand(names: Names) -> Owner {
 /// from the first question to the last. "The record says who sat where and who played them."
 #[test]
 fn the_owner_plays_an_evening_with_any_lineup() {
+    let mut rules = BTreeSet::new();
     for names in LINEUPS {
         let mut owner = opens_for(names);
         owner.sits_down();
@@ -38,6 +39,13 @@ fn the_owner_plays_an_evening_with_any_lineup() {
                     member.name
                 );
             }
+            let (before, _) = launch.instructions.split_once("# Your brief").expect("it");
+            let story = format!(
+                "You are {name}, a member of The Side Pot, once a club for adventurers, now a \
+                 private poker club for everybody else in the story. "
+            );
+            let told = before.strip_prefix(&story);
+            rules.insert(told.expect("the club's story first").to_owned());
             let own: &[&str] = match name {
                 "Petronella" => &["taking aim", "far away"],
                 "Caldra" => &["coveting", "outbid"],
@@ -81,6 +89,13 @@ fn the_owner_plays_an_evening_with_any_lineup() {
             }
         }
     }
+    // Issue #177: the room "is the same for everybody", in every lineup.
+    let rules = Vec::from_iter(rules);
+    let [rules] = &rules[..] else {
+        panic!("everybody is told the same: {rules:#?}");
+    };
+    assert!(rules.contains("The club plays upstairs in an old town house, always at night."));
+    assert!(rules.contains("All of you know this room well, so nobody explains it."));
 }
 
 /// "In each of the four lineups, nothing that a session is sent names a member who isn't there, both
@@ -256,4 +271,7 @@ pub fn is_woken_with_a_fresh_session(owner: &mut Owner, name: &str) {
     let brief = member_called(name).brief();
     let fresh = fresh.expect("a fresh client");
     assert!(fresh.instructions.contains(brief.trim()));
+    let first = started.iter().find(|it| it.window == gone);
+    let same = first.expect("the first client").instructions == fresh.instructions;
+    assert!(same, "the same rules, the same room and the same brief");
 }

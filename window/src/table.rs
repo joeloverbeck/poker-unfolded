@@ -16,9 +16,8 @@ use std::collections::BTreeMap;
 use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use poker_unfolded::{BestFive, Card, Chips, Help, Member, Seat, Status, View};
-use poker_words as say;
+use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
-use staged_hand::{Next, YOU};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::look_back;
@@ -663,8 +662,8 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     }
 }
 
-/// The public history, apart from Table Talk, and the control that goes on with it. The still
-/// has no place for either. They take the empty felt at the right, in the panel's look.
+/// The public history, apart from Table Talk. The still has no place for it. It takes the empty felt
+/// at the right, in the panel's look.
 fn so_far(parent: &mut Parent, table: &Table) {
     let panel = Node {
         overflow: Overflow::clip(),
@@ -722,15 +721,6 @@ fn so_far(parent: &mut Parent, table: &Table) {
                         paint::paragraph(entries, node, set, gold, &entry);
                     }
                 });
-            if table.next() == Next::Continue && !looking_back && !table.runs_by_itself() {
-                let pill = centred(at(366.0, 10.0, 214.0, 54.0));
-                panel
-                    .spawn(shape(pill, 27.0, NAVY, 4.0, GOLD))
-                    .insert(pressed("continue", Press::Continue))
-                    .with_children(|pill| {
-                        placed(pill, set(28.0, 900, WHITE), "Continue \u{203a}");
-                    });
-            }
         });
 }
 

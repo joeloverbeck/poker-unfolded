@@ -58,16 +58,13 @@ fn at_your_decision(place: &Path) -> Played {
     hand
 }
 
-/// "In the user's data folder, [...] in one folder for each evening." "The practice hand leaves no
-/// record."
+/// "In the user's data folder, [...] in one folder for each evening." There is none before the owner
+/// sits down.
 #[test]
-fn an_evening_leaves_a_record_and_the_practice_hand_none() {
+fn an_evening_leaves_a_record_from_when_the_owner_sits_down() {
     let place = a_folder();
     let mut hall = Played::in_the_hall(tonight(place.path(), at_once, |_| None).0);
     hall.writes("your name", "Robin");
-    hall.chooses("practice hand");
-    hall.click("continue");
-    hall.chooses("back to the hall");
     assert!(!place.path().join("evenings").exists());
 
     hall.chooses("sit down");
@@ -104,9 +101,8 @@ fn play_waits_while_the_record_cannot_be_written() {
     let [to_read, full] = record(place.path());
     let there_is_room = fill_up(&to_read);
     let decision = hand.table().view().decision.unwrap().moment;
-    let asked = hand.table().asked(decision);
     hand.presses(Press::Act {
-        decision: asked,
+        decision,
         action: Action::Call,
     });
     assert!(
@@ -184,7 +180,6 @@ fn an_evening_can_end_without_its_record() {
     let [to_read, _] = record(place.path());
     let there_is_room = fill_up(&to_read);
     let decision = hand.table().view().decision.unwrap().moment;
-    let decision = hand.table().asked(decision);
     let action = Action::Fold;
     hand.presses(Press::Act { decision, action });
     hand.chooses("end the evening");

@@ -306,8 +306,8 @@ for package in $live; do
     esac
 done
 
-# Nobody who starts the owner's program or the window's own can come to the scripted members. They play
-# only in the program of the package scripted-evening, which says so on screen.
+# Nobody who starts the owner's program can come to the scripted members. They play only in the program
+# of the package scripted-evening, which says so on screen.
 if grep -n 'scripted-' window/Cargo.toml side-pot/Cargo.toml live-seats/Cargo.toml >&2; then
     fail 'a package that the owner plays with names a scripted one'
 fi

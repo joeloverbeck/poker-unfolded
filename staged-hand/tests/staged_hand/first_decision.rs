@@ -1,10 +1,9 @@
 //! The hand up to the flop.
 
 use poker_unfolded::{
-    Action, BettingRound, Blind, Choice, ClosedBy, Event, Rank, Refusal, Return, Seat, Status,
-    Suit, View,
+    Action, BettingRound, Blind, Choice, ClosedBy, Event, Rank, Refusal, Return, Seat, Status, Suit,
 };
-use staged_hand::{Next, Responses, StagedHand, Stopped, Why, prepared};
+use staged_hand::{Next, StagedHand};
 
 use super::support::{
     FLOP, acted, at_your_decision, cost, go_on, stacks, submit, to_your_decision,
@@ -226,55 +225,8 @@ fn a_preview_costs_what_the_raise_costs_and_moves_no_chip() {
     assert_eq!(hand.submit(decision, raise), Ok(cost(1, 49, 50, 150)));
 }
 
-/// The worked deal, answered by `responses`.
-fn answered_by(responses: Responses) -> StagedHand {
-    let hand = StagedHand::with(staged_hand::table(), staged_hand::cards(), responses);
-    hand.expect("the worked deal is legal")
-}
-
-/// Play stops at the decision, and nobody is folded or checked for the lack of an answer.
-#[test]
-fn a_missing_response_stops_play_at_the_pending_decision() {
-    let silent = |view: &View| match view.round {
-        BettingRound::BeforeTheFlop => prepared(view),
-        _ => None,
-    };
-    let mut hand = answered_by(silent);
-    to_your_decision(&mut hand);
-    submit(&mut hand, Action::Fold).expect("a fold is always legal");
-    go_on(&mut hand);
-    let stopped = Stopped {
-        seat: Seat::B,
-        why: Why::NoResponse,
-    };
-    assert_eq!(hand.next(), Next::Stopped(stopped));
-    let waiting = hand.view().clone();
-    assert_eq!(waiting.decision.map(|it| it.seat), Some(Seat::B));
-    hand.go_on();
-    assert_eq!(*hand.view(), waiting);
-}
-
-/// The game judges a prepared response just as it judges the owner's own action.
-#[test]
-fn an_illegal_response_stops_play_at_the_pending_decision() {
-    let mut hand = answered_by(|_| Some(Action::Check));
-    go_on(&mut hand);
-    // Key, "Turn order and amounts": "Before C calls preflop, C has 0 committed, owes 2".
-    let refusal = Refusal::ClosedAction(ClosedBy::TargetToMatch {
-        target: 2,
-        already_in: 0,
-    });
-    let stopped = Stopped {
-        seat: Seat::C,
-        why: Why::Refused(Action::Check, refusal),
-    };
-    assert_eq!(hand.next(), Next::Stopped(stopped));
-    assert_eq!(acted(hand.view()), []);
-    assert_eq!(stacks(hand.view()), [199, 30, 100, 200]);
-}
-
-/// The names belong to the seats that the chosen table gives them: Bram on the owner's left,
-/// Calla across and Dorn on the right, clockwise.
+/// The names belong to the seats that the chosen table gives them: Bram at A's left, Calla
+/// across and Dorn at the right, clockwise.
 #[test]
 fn bram_calla_and_dorn_sit_clockwise_from_you() {
     let hand = StagedHand::start();

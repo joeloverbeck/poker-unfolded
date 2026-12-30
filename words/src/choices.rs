@@ -4,9 +4,8 @@
 use poker_unfolded::{
     Action, ClosedBy, Event, Moment, Pot, Refusal, Seat, View, Wager, WholeStackCall,
 };
-use staged_hand::YOU;
 
-use super::{all_of, capital, does, doing, pot_name, who, whose};
+use super::{YOU, all_of, capital, does, doing, pot_name, who, whose};
 
 /// What a fold has cost and what it leaves.
 pub fn folded(view: &View) -> String {

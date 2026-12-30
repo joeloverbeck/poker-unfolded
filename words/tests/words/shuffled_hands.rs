@@ -9,7 +9,6 @@ use poker_unfolded::{
     Seat, Seed, Status, Submission, SubmissionBetweenHands, ThreatKind, Unseen, View,
 };
 use poker_words as words;
-use staged_hand::Next;
 use words::{Example, Plate, Row, Side, ToCome};
 
 use super::support::{EVERYONE, named_by_a_but, named_in, opening, plain, view_of};
@@ -39,17 +38,12 @@ fn some_action(view: &View, turn: usize) -> Action {
 }
 
 /// Everything said at this moment, each with what it is.
-fn everything(
-    evening: &Evening,
-    (view, help): (&View, &Help),
-    over: bool,
-) -> Vec<(&'static str, String)> {
+fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str, String)> {
     let mut said = Vec::new();
-    let next = if over { Next::HandOver } else { Next::Continue };
     if let Some(event) = view.history.last() {
         said.push(("happened", words::happened(view, event)));
     }
-    said.push(("situation", words::situation(view, next)));
+    said.push(("situation", words::situation(view)));
     said.push(("pot sources", words::pot_sources(view)));
     said.push(("hand name", words::hand_name(help)));
     said.push(("hand line", words::hand_line(help)));
@@ -362,9 +356,8 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
             for position in 0..=last.position {
                 let moment = Moment { position, ..last };
                 let view = evening.view_at(Seat::A, moment).expect("A stays");
-                let over = position == last.position;
                 let help = Help::of(&view);
-                for (what, said) in everything(&evening, (&view, &help), over) {
+                for (what, said) in everything(&evening, &view, &help) {
                     check(&view, what, &said);
                     *seen.entry(what).or_default() += 1;
                 }
@@ -405,7 +398,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                     break;
                 }
                 let view = view_of(&evening);
-                for (what, said) in everything(&evening, (&view, &Help::of(&view)), true) {
+                for (what, said) in everything(&evening, &view, &Help::of(&view)) {
                     check(&view, what, &said);
                 }
                 check_who(&view);

@@ -11,7 +11,6 @@ publish = false
 [dependencies]
 poker-unfolded = { path = ".." }
 running-evening = { path = "../running-evening" }
-staged-hand = { path = "../staged-hand" }
 # The owner's introduction, and one evening at a time.
 poker-files = { path = "../files" }
 # The private record of an evening, which it only writes.
@@ -41,5 +40,7 @@ unfolded-lettering = { git = "https://github.com/joeloverbeck/unfolded-tabletop"
 undrawn = []
 
 [dev-dependencies]
+# The worked cards and stacks of docs/rules/first-hand.md.
+staged-hand = { path = "../staged-hand" }
 # A folder of its own for what the club keeps in each test.
 tempfile = "3"

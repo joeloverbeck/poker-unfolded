@@ -6,7 +6,7 @@ use poker_unfolded::{
     Action, AwardReason, BettingRound, Card, Choice, Choices, ClosedBy, Event, Moment, Rank::*,
     Refusal, Return, Seat, Sizes, StagedDeal, Status, Suit::*, View,
 };
-use staged_hand::{Next, StagedHand, prepared};
+use staged_hand::{Next, StagedHand};
 
 use super::support::{BOARD, acted, after, card, cost, go_on, last, stacks, submit};
 
@@ -164,6 +164,20 @@ fn your_fold_at_88_leaves_you_178_and_the_board_to_watch() {
     assert!(hand.view().private_cards.is_some());
 }
 
+/// Key, "Turn order and amounts": at 88 "A may call 10 more, leaving 168, or fold. [...] A
+/// cannot raise". Once the hand is over nothing can be asked of that decision.
+#[test]
+fn an_answered_decision_is_past() {
+    let mut hand = after(&[CALL, Action::Bet { to: 20 }]);
+    let at_88 = hand.view().decision.expect("A decides at 88").moment;
+    let call = hand.preview(at_88, CALL).expect("a call");
+    assert_eq!(call.cost, cost(20, 10, 30, 168));
+    submit(&mut hand, Action::Fold).expect("a fold");
+    go_on(&mut hand);
+    assert_eq!(hand.next(), Next::HandOver);
+    assert_eq!(hand.preview(at_88, CALL), Err(Refusal::BetweenHands));
+}
+
 /// Spec #36, "One playable hand": "if A bets 40 instead of 20, Bram can call all-in for 30."
 #[test]
 fn bram_calls_a_bet_of_40_with_his_last_30() {
@@ -276,7 +290,7 @@ fn a_side_pot_with_nobody_else_in_it_is_yours_whatever_bram_shows() {
 }
 
 /// `house-rules.md`, "House action boundary". A's call at 88 ends the round, and the evening
-/// goes on to A's decision on the turn before the owner has seen the card.
+/// goes on to A's decision on the turn before A has seen the card.
 #[test]
 fn no_action_goes_past_a_moment_that_is_not_shown_yet() {
     let mut hand = after(&[CALL, Action::Bet { to: 20 }]);
@@ -483,7 +497,7 @@ fn concealed_cards_change_no_response() {
     ];
     for line in lines {
         let played = |deal: StagedDeal| {
-            let hand = StagedHand::with(staged_hand::table(), deal, prepared);
+            let hand = StagedHand::with(staged_hand::table(), deal);
             let mut hand = hand.expect("a legal deal");
             go_on(&mut hand);
             for action in line {

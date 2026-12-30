@@ -66,7 +66,6 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         Door::Open => {
             sheet(parent, art, table, hall);
             sit_down(parent, hall);
-            practice(parent);
             return;
         }
         Door::AlreadyOn => say::ALREADY_ON,
@@ -76,7 +75,6 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         }
     };
     no_evening(parent, title, why);
-    practice(parent);
 }
 
 // ---- The door ----
@@ -105,20 +103,6 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
     let press = pressed("sit down", Press::SitDown);
     let node = at(2220.0, 1376.0, 640.0, 146.0);
     large(parent, node, &look, "Sit down", &note, press);
-}
-
-fn practice(parent: &mut Parent) {
-    let look = Look {
-        fill: WHITE,
-        line: NAVY,
-        title: NAVY,
-        note: FOLDED,
-        glows: false,
-    };
-    let press = pressed("practice hand", Press::PracticeHand);
-    let node = at(2220.0, 1548.0, 640.0, 146.0);
-    let note = "laid out in advance, nothing is sent";
-    large(parent, node, &look, "Practice hand", note, press);
 }
 
 // ---- The sheet ----

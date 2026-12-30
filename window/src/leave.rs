@@ -1,23 +1,17 @@
 //! Leaving: the pill at the top right of the room, and the question before an evening ends.
 //!
 //! The still's "Leave after this hand" pill says that the owner means to go once the hand is
-//! over, and a second press takes it back. That asks nothing, and in an evening nothing more is
-//! needed. In the staged hand the pill then reads "Leave" and closes the window. Unless the owner
-//! said they would leave, "Play again" deals the same staged hand afresh, from the opening stacks
-//! and blinds, with nothing carried over.
+//! over, and a second press takes it back. That asks nothing, and nothing more is needed.
 //!
 //! To leave between hands or before the first of them, or to close the window at any time, ends the
 //! evening for everyone. So these ask once. Nothing goes on until the owner has answered.
 //!
 //! A hand that waits for a member who has dozed off may never be over, so beside that pill stands
 //! another that ends the evening, and asks as well.
-//!
-//! From the practice hand of an evening's hall the pill leads back there, at any time.
 
 use bevy::prelude::*;
 use bevy::window::WindowCloseRequested;
-use poker_words as say;
-use staged_hand::{Next, YOU};
+use poker_words::{self as say, YOU};
 
 use crate::Pressing;
 use crate::art::{self, CORAL, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
@@ -28,9 +22,7 @@ use crate::play::{Press, Table, pressed};
 
 /// The still's pill.
 const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
-/// Left of "Look back", in the same look: its left edge, its top, its width and its height.
-const PLAY_AGAIN: (f32, f32, f32, f32) = (2164.0, 44.0, 190.0, 60.0);
-/// In the same place, which an evening does not need for that.
+/// Left of "Look back", in the same look.
 const END: (f32, f32, f32, f32) = (2104.0, 44.0, 250.0, 60.0);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
@@ -38,31 +30,19 @@ pub fn pills(parent: &mut Parent, table: &Table) {
         out(parent, LEAVE, "leave", Press::AskToEnd, "Leave");
         return;
     }
-    if table.practises() {
-        out(
-            parent,
-            LEAVE,
-            "back to the hall",
-            Press::ToTheHall,
-            "Back to the hall",
-        );
-        again(parent, table);
-        return;
-    }
-    let (over, leaving) = (table.hand_is_over(), table.leaving());
-    if over && table.runs_by_itself() {
+    if table.hand_is_over() {
         // The owner leaves by the sheet, or has just left.
         return;
     }
-    let after = Press::LeaveAfter {
-        hand: table.live_view().moment.hand,
-    };
-    let ended = table.next_live() == Next::HandOver;
-    let (press, text) = match (over, leaving) {
-        (true, _) => (Some(Press::Leave), "Leave"),
-        // Once the hand has ended nobody takes it back.
-        (false, true) => ((!ended).then_some(after), "Leaving after this hand"),
-        (false, false) => ((!ended).then_some(after), "Leave after this hand"),
+    let view = table.live_view();
+    // Once the hand has ended nobody takes it back.
+    let press = view.settlement.is_none().then_some(Press::LeaveAfter {
+        hand: view.moment.hand,
+    });
+    let leaving = table.leaving();
+    let text = match leaving {
+        true => "Leaving after this hand",
+        false => "Leave after this hand",
     };
     let (x, y, width, height) = LEAVE;
     let node = centred(at(x, y, width, height));
@@ -91,7 +71,6 @@ pub fn pills(parent: &mut Parent, table: &Table) {
             "End the evening",
         );
     }
-    again(parent, table);
 }
 
 /// The same pill for one way out, at this place.
@@ -107,17 +86,6 @@ fn out(
         .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
         .insert(pressed(name, press))
         .with_children(|pill| placed(pill, set(25.0, 700, WHITE), text));
-}
-
-fn again(parent: &mut Parent, table: &Table) {
-    if table.plays_again() {
-        let (x, y, width, height) = PLAY_AGAIN;
-        let node = centred(at(x, y, width, height));
-        parent
-            .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
-            .insert(pressed("play again", Press::PlayAgain))
-            .with_children(|pill| placed(pill, set(27.0, 700, WHITE), "Play again"));
-    }
 }
 
 /// The question whether the evening ends for everyone, over all that is on show.

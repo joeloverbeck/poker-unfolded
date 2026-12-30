@@ -86,10 +86,6 @@ pub struct Art {
     /// The club's hall, with the table behind a lit door.
     pub hall: Handle<Image>,
     pub table: Handle<Image>,
-    bram: Handle<Image>,
-    bram_at_ease: Handle<Image>,
-    calla: Handle<Image>,
-    dorn: Handle<Image>,
     /// The pictures that members brought along, from the first time that each was worn: whose seat
     /// it is, and where the picture lies in the program. Several can take one seat.
     brought: BTreeMap<(Seat, usize), Handle<Image>>,
@@ -141,10 +137,6 @@ impl Art {
             wall: element!(images, "f-wall"),
             hall: element!(images, "02-evening", "hall"),
             table: element!(images, "f-table"),
-            bram: element!(images, "portrait-bram-turned"),
-            bram_at_ease: element!(images, "02-evening", "portrait-bram-at-ease"),
-            calla: element!(images, "portrait-calla"),
-            dorn: element!(images, "portrait-dorn-turned"),
             brought: BTreeMap::new(),
             card_back: element!(images, "b-card-back"),
             button: element!(images, "b-button"),
@@ -192,25 +184,6 @@ impl Art {
     pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
         let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
         brought.map(|(_, picture)| picture.clone()).collect()
-    }
-
-    /// The face that stands in for a member in the hall who brought no pictures.
-    pub fn stand_in_for_the_hall(&self, seat: Seat) -> Option<Handle<Image>> {
-        match seat {
-            Seat::B => Some(self.bram_at_ease.clone()),
-            _ => self.stand_in(seat),
-        }
-    }
-
-    /// The one that stands in at the table, whatever face they wear. It says nothing about their
-    /// cards.
-    pub fn stand_in(&self, seat: Seat) -> Option<Handle<Image>> {
-        match seat {
-            Seat::A => None,
-            Seat::B => Some(self.bram.clone()),
-            Seat::C => Some(self.calla.clone()),
-            Seat::D => Some(self.dorn.clone()),
-        }
     }
 
     pub fn pip(&self, suit: Suit) -> Handle<Image> {

@@ -7,9 +7,9 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
 use bevy::prelude::*;
 use bevy::text::{EditableText, TextLayoutInfo};
-use bevy::ui::{ComputedStackIndex, UiGlobalTransform};
+use bevy::ui::{CalculatedClip, ComputedStackIndex, UiGlobalTransform};
 use bevy::window::WindowEvent;
-use poker_unfolded::Seat;
+use poker_unfolded::{Seat, Suit};
 
 use super::Played;
 use crate::art::{Art, GOLD, WHITE};
@@ -507,10 +507,10 @@ impl Played {
     /// How strongly each picture of this member in the hall shows, 1 being the whole of it.
     pub fn shows_in_the_hall(&mut self, seat: Seat) -> Vec<f32> {
         let world = self.app.world_mut();
-        let face = world.resource::<Art>().stand_in_for_the_hall(seat);
+        let theirs = world.resource::<Art>().unpacked(seat);
         let mut images = world.query::<&ImageNode>();
         let faces = images.iter(world);
-        let faces = faces.filter(|it| Some(&it.image) == face.as_ref());
+        let faces = faces.filter(|it| theirs.contains(&it.image));
         faces.map(|it| it.color.alpha()).collect()
     }
 
@@ -569,13 +569,34 @@ impl Played {
             .collect()
     }
 
-    /// How often the drawn face that stands in for whoever sits here is on show.
-    pub fn stand_ins(&mut self, seat: Seat) -> usize {
+    /// How many pictures show in this place, whatever they are of. The room does not count, and
+    /// neither does the table with the cards and the chips on it: they are there whoever comes.
+    pub fn pictures_in(&mut self, place: Rect) -> usize {
         let world = self.app.world_mut();
-        let face = world.resource::<Art>().stand_in(seat);
-        let mut images = world.query::<&ImageNode>();
-        let images = images.iter(world).map(|it| Some(&it.image));
-        images.filter(|it| *it == face.as_ref()).count()
+        let art = world.resource::<Art>();
+        let room = [
+            &art.wall,
+            &art.hall,
+            &art.table,
+            &art.button,
+            &art.card_back,
+        ];
+        let chips = &art.chips;
+        let chips = [&chips.coral, &chips.gold, &chips.cream, &chips.blue];
+        let suits = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
+        let around = room.into_iter().chain(chips).cloned();
+        let around: Vec<_> = around.chain(suits.map(|suit| art.pip(suit))).collect();
+        let mut images = world.query::<(&ImageNode, Laid, Option<&CalculatedClip>)>();
+        let there = images.iter(world).filter(|(image, laid, clip)| {
+            let (node, at, seen) = laid;
+            let area = physical_area(node, at);
+            // If it reaches into the place at all, it does so here.
+            let nearest = area.center().clamp(place.min, place.max);
+            let shows = seen.get() && !area.is_empty() && area.contains(nearest);
+            let cut_off = clip.is_some_and(|it| !it.contains_point(nearest));
+            shows && !cut_off && !around.contains(&image.image)
+        });
+        there.count()
     }
 
     /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest
@@ -607,10 +628,7 @@ impl Played {
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
     #[cfg(test)]
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
-        let art = self.app.world().resource::<Art>();
-        let mut handles = art.unpacked(seat);
-        handles.extend(art.stand_in(seat));
-        handles.extend(art.stand_in_for_the_hall(seat));
+        let handles = self.app.world().resource::<Art>().unpacked(seat);
         self.full_size_image_areas(&handles)
     }
 
