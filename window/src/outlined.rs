@@ -1,6 +1,7 @@
-//! Shapes that are drawn from an outline worked out while the program runs: the comic panels of Help, what
+//! Shapes that are drawn from an outline worked out while the program runs: the panels of Help, what
 //! climbs in its order of hands, and the tear in that. The graphics card draws each at the size of the
-//! display, so its edges are sharp there. `outlined.wgsl` is what it runs.
+//! display, so its edges are sharp there. `outlined.wgsl` is what it runs. A shape can have the frame of
+//! a painted piece, which then goes around its outline, whatever that is.
 
 use bevy::asset::{load_internal_asset, uuid_handle};
 use bevy::prelude::*;
@@ -8,11 +9,12 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use crate::paint::{Parent, at, covering};
+use crate::pieces::{self, Piece};
 
 const SHADER: Handle<Shader> = uuid_handle!("3f0f6a1e-7a55-4c0b-9a53-0c6d9f0e6b1d");
 
 /// The most corners that a shape can have.
-const MOST: usize = 64;
+const MOST: usize = 128;
 
 /// A stroke that would come out of a sharp corner further than so many times its half width is cut off there.
 const MOST_OF_A_CORNER: f32 = 4.0;
@@ -27,6 +29,10 @@ pub fn add(app: &mut App) {
 pub struct Outlined {
     #[uniform(0)]
     shape: Shape,
+    /// The painted piece that it is made of, if any.
+    #[texture(1)]
+    #[sampler(2)]
+    picture: Option<Handle<Image>>,
 }
 
 impl UiMaterial for Outlined {
@@ -42,13 +48,15 @@ struct Shape {
     from_colour: Vec4,
     to_colour: Vec4,
     stroke_colour: Vec4,
-    ray_colour: Vec4,
+    line_colour: Vec4,
     gradient: Vec4,
+    torn: UVec4,
     size: Vec2,
-    rays_from: Vec2,
+    corner: Vec2,
     stroke: f32,
+    line: f32,
     count: u32,
-    rays: u32,
+    scale: f32,
     alpha: f32,
     round: f32,
 }
@@ -62,17 +70,11 @@ pub struct Paint {
     /// How wide the stroke along its outline is. Half of it lies on each side.
     pub stroke: f32,
     pub edge: Color,
-    pub rays: Rays,
+    /// How wide the line is that follows on the stroke, and its colour.
+    pub line: (f32, Color),
+    /// The piece whose picture it shows in place of these colours, with its frame along the outline.
+    pub piece: Option<Piece>,
     pub alpha: f32,
-}
-
-#[derive(Clone, Copy)]
-pub enum Rays {
-    None,
-    /// Spikes from all around towards this place.
-    CloseIn(Vec2),
-    /// Rays from this place upwards.
-    Rise(Vec2),
 }
 
 impl Paint {
@@ -83,8 +85,17 @@ impl Paint {
             gradient: Rect::from_corners(Vec2::ZERO, Vec2::ONE),
             stroke: 0.0,
             edge: colour,
-            rays: Rays::None,
+            line: (0.0, colour),
+            piece: None,
             alpha: 1.0,
+        }
+    }
+
+    /// The board of this piece.
+    pub fn board(piece: Piece) -> Self {
+        Paint {
+            piece: Some(piece),
+            ..Paint::plain(Color::NONE)
         }
     }
 }
@@ -107,15 +118,30 @@ pub fn shape<'a>(
     outline: Vec<Vec2>,
     paint: &Paint,
 ) -> (Vec2, EntityCommands<'a>) {
-    let corners = stroked(&outline, 0.5 * paint.stroke);
+    torn_shape(parent, from, (outline, Vec::new()), paint)
+}
+
+/// The same with torn edges, each from one of these corners to the next. They have neither a frame nor a
+/// stroke or a line.
+pub fn torn_shape<'a>(
+    parent: &'a mut Parent,
+    from: Vec2,
+    (outline, torn): (Vec<Vec2>, Vec<usize>),
+    paint: &Paint,
+) -> (Vec2, EntityCommands<'a>) {
+    let (corners, torn) = stroked(&outline, &torn, 0.5 * paint.stroke);
     assert!(corners.len() <= MOST, "{} corners", corners.len());
     // A little more than it, for the edges to end softly in.
     let least = corners.iter().copied().fold(outline[0], Vec2::min).floor() - 1.0;
     let most = corners.iter().copied().fold(outline[0], Vec2::max).ceil() + 1.0;
-    let shape = Shape::packed(Rect::from_corners(least, most), &corners, paint);
+    let shape = Shape {
+        torn: UVec4::from_array([0, 32, 64, 96].map(|from| (torn >> from) as u32)),
+        ..Shape::packed(Rect::from_corners(least, most), &corners, paint)
+    };
     let size = most - least;
     let place = at(least.x - from.x, least.y - from.y, size.x, size.y);
-    (least, drawn(parent, place, shape, Outline(outline)))
+    let drawn = drawn(parent, place, shape, paint.piece, Outline(outline));
+    (least, drawn)
 }
 
 /// Dashes of this colour along the inside of a box whose corners are so round.
@@ -140,7 +166,8 @@ pub fn dashes<'a>(
         area.max,
         Vec2::new(area.min.x, area.max.y),
     ];
-    drawn(parent, covering(area), shape, Outline(corners.to_vec()))
+    let outline = Outline(corners.to_vec());
+    drawn(parent, covering(area), shape, None, outline)
 }
 
 impl Shape {
@@ -156,24 +183,22 @@ impl Shape {
                 _ => two.truncate().truncate().extend(corner.x).extend(corner.y),
             };
         }
-        let (rays, rays_from, ray_colour) = match paint.rays {
-            Rays::None => (0, area.min, Vec4::ZERO),
-            Rays::CloseIn(place) => (1, place, stored(Color::WHITE.with_alpha(0.1))),
-            Rays::Rise(place) => (2, place, stored(crate::art::GOLD.with_alpha(0.2))),
-        };
+        let (corner, scale) = paint.piece.map_or((Vec2::ZERO, 0.0), Piece::corners);
         let [first, last] = [paint.gradient.min, paint.gradient.max].map(|it| it - area.min);
         Shape {
             corners: packed,
             from_colour: stored(paint.fill[0]),
             to_colour: stored(paint.fill[1]),
             stroke_colour: stored(paint.edge),
-            ray_colour,
+            line_colour: stored(paint.line.1),
             gradient: Vec4::new(first.x, first.y, last.x, last.y),
             size: area.size(),
-            rays_from: rays_from - area.min,
+            corner,
+            torn: UVec4::ZERO,
             stroke: paint.stroke,
+            line: paint.line.0,
             count: corners.len() as u32,
-            rays,
+            scale,
             alpha: paint.alpha,
             round: 0.0,
         }
@@ -184,13 +209,15 @@ fn drawn<'a>(
     parent: &'a mut Parent,
     place: Node,
     shape: Shape,
+    piece: Option<Piece>,
     outline: Outline,
 ) -> EntityCommands<'a> {
     let mut drawn = parent.spawn((place, outline, Pickable::IGNORE));
     drawn.queue(move |mut it: EntityWorldMut| {
         let shape = it.world_scope(|world| {
+            let picture = piece.map(|piece| pieces::whole_picture(world, piece));
             let mut shapes = world.resource_mut::<Assets<Outlined>>();
-            shapes.add(Outlined { shape })
+            shapes.add(Outlined { shape, picture })
         });
         it.insert(MaterialNode(shape));
     });
@@ -202,20 +229,26 @@ fn stored(colour: Color) -> Vec4 {
 }
 
 /// The outline moved outwards by half a stroke, with sharp corners as far as they stay near it. The stroke
-/// then lies along its inside.
-fn stroked(outline: &[Vec2], half: f32) -> Vec<Vec2> {
+/// then lies along its inside. With it come the corners from which its torn edges go on, a bit for each.
+fn stroked(outline: &[Vec2], torn: &[usize], half: f32) -> (Vec<Vec2>, u128) {
     let mut corners: Vec<Vec2> = Vec::new();
-    for corner in outline {
+    let mut is_torn: Vec<bool> = Vec::new();
+    for (place, corner) in outline.iter().enumerate() {
         if corners
             .last()
             .is_none_or(|last| last.distance(*corner) > 0.01)
         {
             corners.push(*corner);
+            is_torn.push(torn.contains(&place));
         }
     }
+    let bits = |is_torn: &[bool]| {
+        let places = is_torn.iter().enumerate().filter(|it| *it.1);
+        places.fold(0, |bits, (place, _)| bits | 1_u128 << place)
+    };
     let count = corners.len();
     if half == 0.0 {
-        return corners;
+        return (corners, bits(&is_torn));
     }
     let next = |place: usize| corners[(place + 1) % count];
     let twice_the_area: f32 = (0..count).map(|it| corners[it].perp_dot(next(it))).sum();
@@ -225,7 +258,7 @@ fn stroked(outline: &[Vec2], half: f32) -> Vec<Vec2> {
         let along = (next(place) - corners[place]).normalize();
         outwards * Vec2::new(along.y, -along.x)
     };
-    let moved = (0..count).flat_map(|place| {
+    let moved = (0..count).map(|place| {
         let (before, after) = (off((place + count - 1) % count), off(place));
         let middle = 0.5 * (before + after);
         // How much further than half a stroke the corner comes out.
@@ -235,5 +268,10 @@ fn stroked(outline: &[Vec2], half: f32) -> Vec<Vec2> {
             false => vec![corners[place] + before, corners[place] + after],
         }
     });
-    moved.collect()
+    let (mut all, mut all_torn) = (Vec::new(), Vec::new());
+    for (moved, is_torn) in moved.zip(is_torn) {
+        all_torn.extend(vec![is_torn; moved.len()]);
+        all.extend(moved);
+    }
+    (all, bits(&all_torn))
 }

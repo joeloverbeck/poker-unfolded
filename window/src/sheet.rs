@@ -4,22 +4,21 @@ use bevy::prelude::*;
 use poker_unfolded::Help;
 use poker_words::{self as say, Side};
 
-use crate::art::{
-    self, Art, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, PLATE, WHITE,
-};
+use crate::art::{Art, GOLD, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::cards::{self, edge};
 use crate::climb::Climb;
-use crate::named::{Control, Covers};
+use crate::named::Control;
 use crate::paint::{
-    Parent, STILL, Type, at, centred, covering, fitted_words, paragraph, placed, set, shadow,
-    shape, words,
+    self, Parent, STILL, Type, at, centred, covering, fitted_words, paragraph, placed, set, veil,
+    words,
 };
 use crate::panels::Beside;
-use crate::pieces::{Piece, painted};
+use crate::pieces::{self, Piece, painted};
 use crate::plates;
 use crate::play::{Press, Table, pressed};
-use crate::rows::{self, row, row_of};
+use crate::rows::{row, row_of};
 use crate::scrolling::{self, InHelp, LongText, whole};
+use crate::table;
 
 pub fn help_button(parent: &mut Parent) {
     let node = centred(at(382.0, 1370.0, 154.0, 74.0));
@@ -29,38 +28,27 @@ pub fn help_button(parent: &mut Parent) {
         .with_children(|button| placed(button, set(34.0, 800, NAVY), "Help"));
 }
 
-/// The sheet, in the arrangement of alternative T of `art/rounds/03-help`: your hand across its
-/// head, and below it the order of hands between what could beat you and what the next card could
-/// do. Once no next card can change anything, what could beat you is on both sides. The veil behind it takes every press, so nothing on the table can be pressed through it.
+/// The sheet, in the arrangement of alternative T of `art/rounds/03-help` and the look of
+/// `art/rounds/05-overhaul`: your hand across its head, and below it the order of hands between what could
+/// beat you and what the next card could do. Once no next card can change anything, what could beat you is
+/// on both sides. Beneath it the owner's two cards and the five shared ones stay in sight. The veil behind
+/// it takes every press, so nothing on the table can be pressed through it.
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
-    parent
-        .spawn((
-            at(0.0, 0.0, STILL.x, STILL.y),
-            BackgroundColor(art::over(art::FELT, DEEP_NAVY, 0.78)),
-            Pickable::default(),
-        ))
-        .with_children(|veil| {
-            let place = at(436.0, 150.0, 2200.0, 1430.0);
-            veil.spawn((
-                shape(place, 40.0, NAVY, 3.0, WHITE),
-                BoxShadow(vec![shadow(20.0, 50.0, Color::BLACK.with_alpha(0.63))]),
-                Control("help sheet"),
-                Covers,
-            ));
-            words(veil, 492.0, 190.0, set(30.0, 900, GOLD).spaced(4.0), "HELP");
-            let close = centred(at(2400.0, 180.0, 184.0, 62.0));
-            veil.spawn(shape(close, 31.0, NAVY, 3.0, art::over(NAVY, WHITE, 0.53)))
-                .insert(pressed("close help", Press::CloseHelp))
-                .with_children(|close| {
-                    placed(close, set(30.0, 700, WHITE), "Close  \u{d7}");
-                });
-            your_hand(veil, art, table);
-            let [left, right] = say::sides(help);
-            order_of_hands(veil, art, help, &right);
-            side(veil, art, table, Beside::Left, &left);
-            side(veil, art, table, Beside::Right, &right);
-        });
+    parent.spawn(veil()).with_children(|veil| {
+        table::strip(veil, art, table);
+        let place = at(438.0, 14.0, 2196.0, 1350.0);
+        veil.spawn((place, painted(Piece::Sheet), Control("help sheet")));
+        words(veil, 556.0, 62.0, set(30.0, 900, GOLD).spaced(3.0), "HELP");
+        let close = (2331.0, 59.0, 183.0, 59.0);
+        pieces::tag(veil, Piece::BlueTag, close, "Close  \u{d7}")
+            .insert(pressed("close help", Press::CloseHelp));
+        your_hand(veil, art, table);
+        let [left, right] = say::sides(help);
+        order_of_hands(veil, art, help, &right);
+        side(veil, art, table, Beside::Left, &left);
+        side(veil, art, table, Beside::Right, &right);
+    });
 }
 
 fn heading(parent: &mut Parent, (x, y, width): (f32, f32, f32), ink: Color, text: &str) {
@@ -74,7 +62,8 @@ fn heading(parent: &mut Parent, (x, y, width): (f32, f32, f32), ink: Color, text
 /// The name of the hand, its cards and the sentence about them, side by side across the head.
 fn your_hand(parent: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
-    heading(parent, (492.0, 280.0, 640.0), MINT, "YOUR HAND NOW");
+    let (left, width) = NAME;
+    heading(parent, (left, 125.0, width), PALE_BLUE, "YOUR HAND NOW");
     name(parent, &say::hand_name(help));
 
     let (cards, making) = match (&help.made_hand, &help.private_cards) {
@@ -92,16 +81,16 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table) {
         } else {
             cards::PLAIN
         };
-        cards::card(parent, art, x, 260.0, &cards::IN_HELP, card, edge);
+        cards::card(parent, art, x, 81.0, &cards::IN_HELP, card, edge);
         let source = say::source(help, card);
-        let ink = if source == "yours" { GOLD } else { MINT };
+        let ink = if source == "yours" { GOLD } else { PALE_BLUE };
         parent
-            .spawn(centred(at(x, 456.0, width, 33.0)))
+            .spawn(centred(at(x, 279.0, width, 33.0)))
             .with_children(|under| placed(under, set(24.0, 700, ink), source));
     }
 
     // Six whole lines.
-    let (shows, bar) = ((1940.0, 268.0, 640.0, 228.0), (2592.0, 268.0, 16.0, 228.0));
+    let (shows, bar) = ((1944.0, 134.0, 624.0, 210.0), (2578.0, 134.0, 14.0, 210.0));
     let which = LongText::Help(InHelp::YourHand);
     let (words, gold) = (set(28.0, 600, WHITE), set(28.0, 900, GOLD));
     scrolling::column(parent, table, which, shows, bar, |column| {
@@ -111,11 +100,16 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table) {
     });
 }
 
+/// Where the name of the hand stands: its left end and its width.
+const NAME: (f32, f32) = (512.0, 618.0);
+
 /// The name of the hand, across its place on one line. One that would be small there takes two
 /// lines: the ranks that follow a comma stand on the second, and any other name wraps.
 fn name(parent: &mut Parent, name: &str) {
-    let width = 640.0;
-    let on_one = set(96.0, 900, WHITE).fitted_name(width, name);
+    let (left, width) = NAME;
+    // A line that takes the whole width can wrap.
+    let room = width - 6.0;
+    let on_one = paint::heading(96.0, WHITE, name).fitted_to(room, name);
     let (height, set, name) = if on_one.size >= 74.0 {
         (131.0, on_one, name.to_owned())
     } else {
@@ -123,10 +117,10 @@ fn name(parent: &mut Parent, name: &str) {
             Some((hand, ranks)) => (ranks, format!("{hand},\n{ranks}")),
             None => ("", name.to_owned()),
         };
-        let on_two = set(74.0, 900, WHITE).fitted_name(width, ranks);
+        let on_two = paint::heading(74.0, WHITE, name).fitted_to(room, ranks);
         (164.0, on_two.line(82.0), lines)
     };
-    let place = centred(at(492.0, 315.0, width, height));
+    let place = centred(at(left, 160.0, width, height));
     parent.spawn(place).with_children(|place| {
         place.spawn((
             Text::new(name),
@@ -149,16 +143,16 @@ fn side(parent: &mut Parent, art: &Art, table: &Table, beside: Beside, side: &Si
     let area = beside.level_with_the_rows();
     let (x, y, width, height) = (area.min.x, area.min.y, area.width(), area.height());
     let ink = match side {
-        Side::CouldBeat { .. } => CORAL_WORDS,
-        _ => MINT,
+        Side::CouldBeat { .. } => GOLD,
+        _ => PALE_BLUE,
     };
-    heading(parent, (x, 542.0, width), ink, title);
+    heading(parent, (x, 348.0, width), ink, title);
     if let Side::CouldBeat { plates, .. } | Side::NextCard(plates) | Side::BoardCouldGive(plates) =
         side
     {
         return plates::side(parent, art, &table.help().order_of_hands, beside, plates);
     }
-    let bar = (x + width + 12.0, y, 16.0, height);
+    let bar = (x + width + 12.0, y, 14.0, height);
     let which = LongText::Help(match beside {
         Beside::Left => InHelp::Left,
         Beside::Right => InHelp::Right,
@@ -239,33 +233,35 @@ fn pots(table: &Table) -> Vec<String> {
 /// card could take it, which the right side says.
 fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
     let title = set(24.0, 900, GOLD).spaced(3.0);
-    words(parent, 1192.0, 542.0, title, "ORDER OF HANDS");
-    let first = set(26.0, 700, GREY_LILAC);
-    words(parent, 1709.0, 540.0, first, "strongest first");
+    words(parent, 1190.0, 347.0, title, "ORDER OF HANDS");
+    let (first, said) = (set(26.0, 700, LILAC), "strongest first");
+    words(parent, 1889.0 - first.width_of(said), 347.0, first, said);
     let order = &help.order_of_hands;
     for (place, category) in order.strongest_first.into_iter().enumerate() {
-        let (plate, y) = (covering(row(place)), row(place).min.y);
-        if order.current == Some(category) {
-            let fill = art::over(NAVY, GOLD, 0.15);
-            parent.spawn(shape(plate, rows::OUTLINED_ROUND, fill, 4.0, GOLD));
-        } else {
-            parent.spawn(shape(plate, rows::ROUND, PLATE, 0.0, PLATE));
-        }
-        cards::pattern(parent, art, category, 1192.0, y + 23.0);
+        let (row, piece) = match order.current == Some(category) {
+            true => (row(place), Piece::GoldRow),
+            false => (row(place), Piece::Row),
+        };
+        parent.spawn((covering(row), painted(piece)));
+        cards::pattern(parent, art, category, 1204.0, row.center().y);
         let (name, definition) = say::category(category);
-        words(parent, 1406.0, y + 6.0, set(36.0, 900, WHITE), name);
+        words(parent, 1404.0, row.min.y + 4.5, set(36.0, 900, WHITE), name);
         let defined = set(22.0, 600, LILAC);
-        words(parent, 1406.0, y + 53.0, defined, definition);
+        words(parent, 1404.0, row.min.y + 48.0, defined, definition);
     }
     if let Some(climb) = Climb::of(order, right) {
         climb.draw(parent);
     }
     if let Some(current) = order.current {
         // On the upper edge of its plate, over the gap to the one above.
-        let top = row(row_of(order, current)).min.y - 20.0;
-        let tag = centred(at(1194.0, top, 205.0, 42.0));
-        parent
-            .spawn(shape(tag, 21.0, GOLD, 0.0, GOLD))
-            .with_children(|tag| placed(tag, set(24.0, 900, NAVY), "your hand now"));
+        // In the first row it stands a little lower, clear of the heading.
+        let place = row_of(order, current);
+        let top = row(place).min.y - if place == 0 { 22.0 } else { 26.0 };
+        pieces::tag(
+            parent,
+            Piece::GoldTag,
+            (1192.0, top, 212.0, 41.0),
+            "your hand now",
+        );
     }
 }

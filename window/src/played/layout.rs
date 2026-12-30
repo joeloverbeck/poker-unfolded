@@ -69,13 +69,9 @@ pub struct LaidPlate {
 pub struct LaidCard {
     /// Which form it has, by the name of its control.
     pub form: &'static str,
-    /// The room that it takes, which is more than its own width where it leans.
     pub area: Rect,
-    pub width: f32,
     /// The rank or the word on it.
     pub mark: String,
-    /// How many degrees it leans to the right.
-    pub leans: i32,
 }
 
 /// What Bevy laid out for the text inside the balloon's scrolling `"line"` column.
@@ -368,14 +364,19 @@ impl Played {
         let outlined: Vec<(Entity, &str, Vec<Vec2>)> = outlined
             .map(|(it, control, outline)| (it, control.0, outline.0.clone()))
             .collect();
-        let mut controls = world.query::<(Entity, &Control, &ComputedNode, &UiGlobalTransform)>();
-        let controls = controls.iter(world);
-        let laid = controls.map(|(it, control, node, place)| {
-            let turned = place.to_scale_angle_translation().1;
-            let leans = turned.to_degrees().round() as i32;
-            let width = node.size().x * node.inverse_scale_factor();
-            (it, control.0, area(node, place), (width, leans))
-        });
+        let mut controls = world.query::<(
+            Entity,
+            &Control,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &ComputedStackIndex,
+        )>();
+        // In the order in which they are drawn.
+        let mut controls: Vec<_> = controls.iter(world).collect();
+        controls.sort_by_key(|it| it.4.0);
+        let laid = controls
+            .into_iter()
+            .map(|(it, control, node, place, _)| (it, control.0, area(node, place)));
         let (cards, others): (Vec<_>, Vec<_>) = laid.partition(|(_, name, ..)| {
             [CARD, NEXT_CARD, TILE, LARGE_TILE, PAIR_TILE].contains(name)
         });
@@ -393,7 +394,7 @@ impl Played {
             })
             .collect();
         let mut plates = Vec::new();
-        for (plate, name, area, _) in others {
+        for (plate, name, area) in others {
             if ![RIVALS_HAND, YOUR_HAND, PLAIN_PLATE].contains(&name) {
                 continue;
             }
@@ -428,14 +429,8 @@ impl Played {
                 }
             }
             let on_it = marks.into_iter().map(|(card, mark)| {
-                let (_, form, area, (width, leans)) = cards[card];
-                LaidCard {
-                    form,
-                    area,
-                    width,
-                    mark,
-                    leans,
-                }
+                let (_, form, area) = cards[card];
+                LaidCard { form, area, mark }
             });
             laid.cards = on_it.collect();
             plates.push(laid);
@@ -471,11 +466,15 @@ impl Played {
 
     /// Where the control of this name lies.
     pub fn area_of(&mut self, name: &str) -> Rect {
+        *self.areas_of(name).first().expect("the control")
+    }
+
+    /// The same of every one of this name.
+    pub fn areas_of(&mut self, name: &str) -> Vec<Rect> {
         let world = self.app.world_mut();
         let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
-        let control = controls.iter(world).find(|(it, ..)| it.0 == name);
-        let (_, node, place) = control.expect("the control");
-        area(node, place)
+        let named = controls.iter(world).filter(|(it, ..)| it.0 == name);
+        named.map(|(_, node, place)| area(node, place)).collect()
     }
 
     /// The painted pieces on show, from the back to the front.
@@ -557,7 +556,14 @@ impl Played {
             Option<&'a Control>,
         );
         let mut boxes = world.query_filtered::<Coloured, Without<ImageNode>>();
-        let may_be_plain = ["portrait", "face tile", "round corners"];
+        let may_be_plain = [
+            "portrait",
+            "face tile",
+            "round corners",
+            TILE,
+            LARGE_TILE,
+            PAIR_TILE,
+        ];
         boxes
             .iter(world)
             .filter(|((node, place, seen), fill, edge, control)| {
@@ -752,12 +758,30 @@ impl Played {
         Rect::new(x, y, x + face.width, y + face.height)
     }
 
+    /// The places of the owner's two cards and the five shared ones.
+    #[cfg(test)]
+    pub fn strip(&self) -> Vec<Rect> {
+        let strip = CARDS.map(|it| it.0).into_iter();
+        let strip = strip.filter(|it| it.starts_with("board") || it.starts_with("yours"));
+        strip.map(|it| self.card(it)).collect()
+    }
+
     /// What is drawn over the owner's two cards and the five shared ones, or over their places.
     #[cfg(test)]
     pub fn on_the_strip(&mut self) -> Vec<String> {
-        let strip = CARDS.map(|it| it.0).into_iter();
-        let strip = strip.filter(|it| it.starts_with("board") || it.starts_with("yours"));
-        let strip: Vec<Rect> = strip.map(|it| self.card(it)).collect();
+        self.around_the_strip().0
+    }
+
+    /// What is drawn in each of those places itself: the card with its mark and edge, or the place of
+    /// one. Under a veil it is what is drawn over that.
+    #[cfg(test)]
+    pub fn in_the_strip(&mut self) -> Vec<Vec<String>> {
+        self.around_the_strip().1
+    }
+
+    #[cfg(test)]
+    fn around_the_strip(&mut self) -> (Vec<String>, Vec<Vec<String>>) {
+        let strip = self.strip();
         let world = self.app.world_mut();
         let table = world.resource::<Art>().table.clone();
         let mut all = world.query::<(
@@ -765,16 +789,22 @@ impl Played {
             &ComputedStackIndex,
             Option<&ImageNode>,
             Option<(&Text, &TextFont)>,
-            Option<&BackgroundColor>,
+            Option<(&BackgroundColor, &BorderColor)>,
+            Option<&CalculatedClip>,
         )>();
+        let fills = |colours: Option<(&BackgroundColor, &BorderColor)>| {
+            colours.is_some_and(|it| it.0.0.alpha() > 0.0)
+        };
         let is_table = |image: Option<&ImageNode>| image.is_some_and(|it| it.image == table);
-        let table = all.iter(world).find(|it| is_table(it.2));
-        let table = table.expect("the table").1.0;
-        let mut over = Vec::new();
-        for ((node, place, seen), order, image, text, fill) in all.iter(world) {
-            let fills = fill.is_some_and(|it| it.0.alpha() > 0.0);
-            let draws = image.is_some() || text.is_some() || fills;
-            if order.0 <= table || !seen.get() || !draws || node.is_empty() {
+        let below = all.iter(world).filter(|(laid, _, image, _, colours, _)| {
+            let covers_all = laid.0.size() * laid.0.inverse_scale_factor() == STILL;
+            is_table(*image) || (laid.2.get() && covers_all && fills(*colours))
+        });
+        let below = below.map(|it| it.1.0).max().expect("the table");
+        let (mut over, mut within) = (Vec::new(), vec![Vec::new(); strip.len()]);
+        for ((node, place, seen), order, image, text, colours, clip) in all.iter(world) {
+            let draws = image.is_some() || text.is_some() || fills(colours);
+            if order.0 <= below || !seen.get() || !draws || node.is_empty() {
                 continue;
             }
             let mut area = area(node, place);
@@ -785,14 +815,30 @@ impl Played {
             let covers = |card: &Rect| {
                 let whole = card.inflate(4.0);
                 let its_own = whole.contains(area.min) && whole.contains(area.max);
-                !its_own && !card.intersect(area).inflate(-0.5).is_empty()
+                let over = card.intersect(area).inflate(-0.5);
+                // What is scrolled out of a column is not drawn.
+                let place = over.center() / node.inverse_scale_factor();
+                let cut_off = clip.is_some_and(|it| !it.contains_point(place));
+                !its_own && !over.is_empty() && !cut_off
             };
+            let own = |card: &Rect| card.inflate(4.0).contains(area.center()) && !covers(card);
+            if let Some(card) = strip.iter().position(own) {
+                let picture = image.map(|it| it.image.id());
+                let words = text.map(|it| &it.0.0);
+                let edge = colours.map(|it| (it.0.0, it.1.top));
+                let drawn = format!("{picture:?} {words:?} {edge:?} at {area:?}");
+                within[card].push((order.0, drawn));
+            }
             if strip.iter().any(covers) {
                 let what = text.map_or("a box or a picture", |it| &it.0.0);
                 over.push(format!("{what:?} at {area:?}"));
             }
         }
-        over
+        let within = within.into_iter().map(|mut it| {
+            it.sort();
+            it.into_iter().map(|(_, drawn)| drawn).collect()
+        });
+        (over, within.collect())
     }
 
     /// How many dealer buttons lie on the table.
