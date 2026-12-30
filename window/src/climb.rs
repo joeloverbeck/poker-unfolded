@@ -166,7 +166,7 @@ const STANDS_OUT: f32 = 4.0;
 const RIGHT_NOTCHES: [Vec2; 3] = [vec2(120.0, 26.0), vec2(182.0, 22.0), vec2(240.0, 14.0)];
 const RIGHT_TIPS: [Vec2; 3] = [vec2(130.0, 38.0), vec2(192.0, 32.0), vec2(248.0, 22.0)];
 /// Down to here its right edge is that of the row, whose corner is round.
-const STRAIGHT: f32 = 89.0;
+const STRAIGHT: f32 = 98.0;
 
 /// The order torn open from the upper row down to just above the lower one.
 fn tear(parent: &mut Parent, upper: usize, lower: usize) {

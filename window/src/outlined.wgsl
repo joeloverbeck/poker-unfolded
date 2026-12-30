@@ -6,7 +6,8 @@
 struct Shape {
     // Two corners in each.
     corners: array<vec4<f32>, 64>,
-    // The colours at the top left and at the bottom right of the gradient, and the stroke's.
+    // The colours at the top left and at the bottom right of the gradient, the stroke's, and that of the
+    // line that follows on it.
     from_colour: vec4<f32>,
     to_colour: vec4<f32>,
     stroke_colour: vec4<f32>,
@@ -16,8 +17,9 @@ struct Shape {
     // A bit for each corner from which a torn edge goes on to the next.
     torn: vec4<u32>,
     size: vec2<f32>,
-    // How far the corners of the painted piece reach in, in its own pixels.
-    corner: vec2<f32>,
+    // How far the frame of the painted piece reaches in, in its own pixels.
+    frame: vec2<f32>,
+    // How wide the stroke and the line are.
     stroke: f32,
     line: f32,
     count: u32,
@@ -48,10 +50,21 @@ fn corner(index: u32) -> vec2<f32> {
     return select(two.zw, two.xy, index % 2u == 0u);
 }
 
+fn is_torn(index: u32) -> bool {
+    return ((shape.torn[index / 32u] >> (index % 32u)) & 1u) == 1u;
+}
+
+// Whether two places lie on the same side of the line through two corners.
+fn are_on_one_side(place: vec2<f32>, other: vec2<f32>, one: vec2<f32>, two: vec2<f32>) -> bool {
+    let across = vec2(one.y - two.y, two.x - one.x);
+    return dot(place - one, across) * dot(other - one, across) > 0.0;
+}
+
 struct Within {
     // How far inside the outline this place lies, or less than nothing outside it.
     outline: f32,
-    // The way to the nearest edge that is not torn.
+    // The way to the nearest edge that is not torn. A torn edge beside that one cuts straight through what
+    // goes along it.
     to_the_frame: vec2<f32>,
 }
 
@@ -68,9 +81,25 @@ fn within_the_outline(place: vec2<f32>) -> Within {
         let along = clamp(dot(there, edge) / max(dot(edge, edge), 1.0e-6), 0.0, 1.0);
         let way = along * edge - there;
         nearest = min(nearest, length(way));
-        let is_torn = ((shape.torn[before / 32u] >> (before % 32u)) & 1u) == 1u;
-        if (!is_torn && length(way) < length(to_the_frame)) {
-            to_the_frame = way;
+        if (!is_torn(before)) {
+            let one_before = select(before, shape.count, before == 0u) - 1u;
+            var from_here = 0.0;
+            var to_here = 1.0;
+            var is_cut_off = false;
+            if (is_torn(one_before)) {
+                from_here = -1.0e6;
+                is_cut_off = !are_on_one_side(place, to_corner, corner(one_before), from_corner);
+            }
+            if (is_torn(index)) {
+                to_here = 1.0e6;
+                let after = corner((index + 1u) % shape.count);
+                is_cut_off = is_cut_off || !are_on_one_side(place, from_corner, to_corner, after);
+            }
+            let along = clamp(dot(there, edge) / max(dot(edge, edge), 1.0e-6), from_here, to_here);
+            let way = along * edge - there;
+            if (!is_cut_off && length(way) < length(to_the_frame)) {
+                to_the_frame = way;
+            }
         }
         if ((from_corner.y > place.y) != (to_corner.y > place.y)) {
             let crosses = from_corner.x + edge.x * (place.y - from_corner.y) / edge.y;
@@ -86,7 +115,7 @@ fn within_the_outline(place: vec2<f32>) -> Within {
 // goes the frame of the side that this edge faces.
 fn painted(place: vec2<f32>, to_the_frame: vec2<f32>, pixel: f32) -> vec3<f32> {
     let whole = vec2<f32>(textureDimensions(picture));
-    let middle = mix(shape.corner, whole - shape.corner, clamp(place / shape.size, vec2(0.0), vec2(1.0)));
+    let middle = mix(shape.frame, whole - shape.frame, clamp(place / shape.size, vec2(0.0), vec2(1.0)));
     // Its outermost pixels are half clear.
     let deep = length(to_the_frame) / shape.scale + 1.5;
     let beside = select(vec2(deep), whole - deep, to_the_frame > vec2(0.0));
@@ -98,8 +127,8 @@ fn painted(place: vec2<f32>, to_the_frame: vec2<f32>, pixel: f32) -> vec3<f32> {
     let of_a_side = textureSampleLevel(picture, picture_sampler, vec2(beside.x, middle.y) / whole, copy).rgb;
     let of_a_level = textureSampleLevel(picture, picture_sampler, vec2(middle.x, beside.y) / whole, copy).rgb;
     let of_the_frame = mix(of_a_side, of_a_level, turned);
-    let corner = min(shape.corner.x, shape.corner.y);
-    return mix(of_the_frame, of_the_middle, smoothstep(0.55 * corner, corner, deep));
+    let frame = min(shape.frame.x, shape.frame.y);
+    return mix(of_the_frame, of_the_middle, smoothstep(0.55 * frame, frame, deep));
 }
 
 fn part_covered(inside_by: f32, pixel: f32) -> f32 {

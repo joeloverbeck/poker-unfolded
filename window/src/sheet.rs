@@ -238,9 +238,10 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
     words(parent, 1889.0 - first.width_of(said), 347.0, first, said);
     let order = &help.order_of_hands;
     for (place, category) in order.strongest_first.into_iter().enumerate() {
-        let (row, piece) = match order.current == Some(category) {
-            true => (row(place), Piece::GoldRow),
-            false => (row(place), Piece::Row),
+        let row = row(place);
+        let piece = match order.current == Some(category) {
+            true => Piece::GoldRow,
+            false => Piece::Row,
         };
         parent.spawn((covering(row), painted(piece)));
         cards::pattern(parent, art, category, 1204.0, row.center().y);

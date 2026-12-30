@@ -77,7 +77,7 @@ const THE_OWNERS: Whose = Whose {
             max: Vec2::new(lies.min.x, lies.max.y),
             ..lies
         },
-        stroke: 9.0,
+        stroke: outlined::EDGE,
         edge: YOURS_EDGE,
         line: (4.0, GOLD),
         ..Paint::plain(YOURS[0])
@@ -85,6 +85,7 @@ const THE_OWNERS: Whose = Whose {
     pointer: [YOURS[1], YOURS_POINTER_EDGE],
     control: YOUR_HAND,
 };
+/// The line around a gold pointer.
 const YOURS_POINTER_EDGE: Color = Color::srgb_u8(0x88, 0x5c, 0x18);
 
 impl Whose {
@@ -204,9 +205,9 @@ fn fitted<'a>(order: &OrderOfHands, panels: &'a [Panel<'a>]) -> Vec<Fitted<'a>> 
         if scale >= LEAST_FOR_NO_ARM && !fitted.iter().any(Fitted::is_beside_an_arm) {
             return fitted;
         }
-        let largest = largest.get_or_insert(fitted);
+        largest.get_or_insert(fitted);
         if scale < LEAST_FOR_NO_ARM {
-            return std::mem::take(largest);
+            break;
         }
     }
     largest.unwrap_or_default()

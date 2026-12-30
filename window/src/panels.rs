@@ -306,12 +306,12 @@ impl<'a> Side<'a> {
         });
         let mut tips: Vec<Option<f32>> = tips.collect();
         // Two at the first row end a little lower in it, because the side begins level with that.
-        let next = BASE + BESIDE_AN_ARM;
+        let to_the_other = BASE + BESIDE_AN_ARM;
         let lowest = row(0).max.y - ROUND_THE_ROW;
         if let [Some(one), Some(other), ..] = &mut tips[..]
             && *other <= lowest
         {
-            let lower = (TOP + next - LEAN - *other).clamp(0.0, lowest - *other);
+            let lower = (TOP + to_the_other - LEAN - *other).clamp(0.0, lowest - *other);
             *one += lower;
             *other += lower;
         }

@@ -15,7 +15,7 @@ use super::Played;
 use crate::art::{Art, GOLD};
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
 use crate::named::{Control, Covers};
-use crate::outlined::Outline;
+use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
 use crate::pieces::{Painted, Piece};
 use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
@@ -449,6 +449,14 @@ impl Played {
         let top = |outline: &Vec<Vec2>| outline.iter().map(|it| it.y).fold(f32::MAX, f32::min);
         outlines.sort_by(|one, other| top(one).total_cmp(&top(other)));
         outlines
+    }
+
+    /// How everything on show with this name is painted that is drawn from an outline.
+    pub fn paints_of(&mut self, name: &str) -> Vec<Paint> {
+        let world = self.app.world_mut();
+        let mut outlined = world.query::<(&Control, &Outline)>();
+        let named = outlined.iter(world).filter(|(it, _)| it.0 == name);
+        named.map(|(_, outline)| outline.1).collect()
     }
 
     /// Every line of words on show that lies in this place, but for those on a tag or a button, and where

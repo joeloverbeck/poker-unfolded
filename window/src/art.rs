@@ -105,9 +105,6 @@ pub struct Art {
 }
 
 macro_rules! element {
-    ($images:expr, $name:literal) => {
-        element!($images, "01-table", $name)
-    };
     ($images:expr, $round:literal, $name:literal) => {
         picture(
             $images,

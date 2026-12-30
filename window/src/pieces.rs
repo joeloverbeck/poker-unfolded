@@ -300,7 +300,7 @@ struct Whole {
 }
 
 /// The picture of a piece as it is painted, for a shape that has it along its outline.
-pub fn whole_picture(world: &mut World, piece: Piece) -> Handle<Image> {
+pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
     world.resource_scope(|world, mut pieces: Mut<Pieces>| {
         let mut read = || {
             let mut image = unpack(piece).image;

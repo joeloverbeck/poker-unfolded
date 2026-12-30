@@ -123,8 +123,8 @@ fn every_box_at_the_table_is_a_painted_board() {
     hand.is_painted_and_read("beside a line that waits");
 }
 
-/// Issue #189: Help "gets the new look", and "a rival's panels are plum and the owner's gold, each with its
-/// word". The names of hands are in the club's lettering there too.
+/// Issue #189: Help "gets the new look", and a rival's panels and the owner's have "each \[...\] its word". The
+/// names of hands are in the club's lettering there too.
 #[test]
 fn every_box_in_help_is_a_painted_board() {
     let mut hand = known(slowly);
@@ -138,9 +138,16 @@ fn every_box_in_help_is_a_painted_board() {
                 "you" => Piece::GoldTag,
                 _ => Piece::BlueTag,
             };
+            let panels = hand.paints_of(match whose {
+                "you" => "a hand of yours",
+                _ => "a rival's hand",
+            });
             let pieces = hand.pieces().into_iter();
-            let mut says_it = pieces.filter(|it| it.words == [whose]);
-            assert!(says_it.all(|it| it.piece == on), "{moment:?}");
+            let says_it: Vec<Piece> = pieces
+                .filter(|it| it.words == [whose])
+                .map(|it| it.piece)
+                .collect();
+            assert_eq!(says_it, vec![on; panels.len()], "{moment:?}");
         }
         let help = hand.table().help().clone();
         let named = say::sides(&help).into_iter().flat_map(|side| match side {

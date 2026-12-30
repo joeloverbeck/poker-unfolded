@@ -52,7 +52,7 @@ struct Shape {
     gradient: Vec4,
     torn: UVec4,
     size: Vec2,
-    corner: Vec2,
+    frame: Vec2,
     stroke: f32,
     line: f32,
     count: u32,
@@ -60,6 +60,10 @@ struct Shape {
     alpha: f32,
     round: f32,
 }
+
+/// How wide the edge of a board is. Half of it lies beyond the outline, on a painted piece as on a board
+/// that is only coloured, so that the two end at one line.
+pub const EDGE: f32 = 8.0;
 
 /// How a shape is painted.
 #[derive(Clone, Copy)]
@@ -91,16 +95,17 @@ impl Paint {
         }
     }
 
-    /// The board of this piece.
+    /// The board of this piece. It goes as far out as one with a stroke of this width.
     pub fn board(piece: Piece) -> Self {
         Paint {
+            stroke: EDGE,
             piece: Some(piece),
             ..Paint::plain(Color::NONE)
         }
     }
 }
 
-/// The outline of a shape, corner after corner, on the still.
+/// The outline of a shape, corner after corner, on the still, and how it is painted.
 #[derive(Component, Clone)]
 pub struct Outline(
     #[cfg_attr(
@@ -108,6 +113,7 @@ pub struct Outline(
         expect(dead_code, reason = "only the tests read it")
     )]
     pub Vec<Vec2>,
+    pub Paint,
 );
 
 /// The shape with this outline on the still, in a parent whose corner lies at `from`. What is spawned in it
@@ -140,7 +146,7 @@ pub fn torn_shape<'a>(
     };
     let size = most - least;
     let place = at(least.x - from.x, least.y - from.y, size.x, size.y);
-    let drawn = drawn(parent, place, shape, paint.piece, Outline(outline));
+    let drawn = drawn(parent, place, shape, Outline(outline, *paint));
     (least, drawn)
 }
 
@@ -166,8 +172,8 @@ pub fn dashes<'a>(
         area.max,
         Vec2::new(area.min.x, area.max.y),
     ];
-    let outline = Outline(corners.to_vec());
-    drawn(parent, covering(area), shape, None, outline)
+    let outline = Outline(corners.to_vec(), paint);
+    drawn(parent, covering(area), shape, outline)
 }
 
 impl Shape {
@@ -183,7 +189,7 @@ impl Shape {
                 _ => two.truncate().truncate().extend(corner.x).extend(corner.y),
             };
         }
-        let (corner, scale) = paint.piece.map_or((Vec2::ZERO, 0.0), Piece::corners);
+        let (frame, scale) = paint.piece.map_or((Vec2::ZERO, 0.0), Piece::corners);
         let [first, last] = [paint.gradient.min, paint.gradient.max].map(|it| it - area.min);
         Shape {
             corners: packed,
@@ -193,7 +199,7 @@ impl Shape {
             line_colour: stored(paint.line.1),
             gradient: Vec4::new(first.x, first.y, last.x, last.y),
             size: area.size(),
-            corner,
+            frame,
             torn: UVec4::ZERO,
             stroke: paint.stroke,
             line: paint.line.0,
@@ -209,13 +215,13 @@ fn drawn<'a>(
     parent: &'a mut Parent,
     place: Node,
     shape: Shape,
-    piece: Option<Piece>,
     outline: Outline,
 ) -> EntityCommands<'a> {
+    let piece = outline.1.piece;
     let mut drawn = parent.spawn((place, outline, Pickable::IGNORE));
     drawn.queue(move |mut it: EntityWorldMut| {
         let shape = it.world_scope(|world| {
-            let picture = piece.map(|piece| pieces::whole_picture(world, piece));
+            let picture = piece.map(|piece| pieces::uncut_picture(world, piece));
             let mut shapes = world.resource_mut::<Assets<Outlined>>();
             shapes.add(Outlined { shape, picture })
         });
@@ -228,8 +234,12 @@ fn stored(colour: Color) -> Vec4 {
     colour.to_srgba().to_vec4()
 }
 
-/// The outline moved outwards by half a stroke, with sharp corners as far as they stay near it. The stroke
-/// then lies along its inside. With it come the corners from which its torn edges go on, a bit for each.
+/// How far a torn edge is moved outwards, so that nothing shows between the two that were one.
+const OVER_A_TEAR: f32 = 1.0;
+
+/// The outline moved outwards by half a stroke, but for its torn edges, with sharp corners as far as they
+/// stay near it. The stroke then lies along its inside. With it come the corners from which its torn edges go
+/// on, a bit for each.
 fn stroked(outline: &[Vec2], torn: &[usize], half: f32) -> (Vec<Vec2>, u128) {
     let mut corners: Vec<Vec2> = Vec::new();
     let mut is_torn: Vec<bool> = Vec::new();
@@ -253,24 +263,31 @@ fn stroked(outline: &[Vec2], torn: &[usize], half: f32) -> (Vec<Vec2>, u128) {
     let next = |place: usize| corners[(place + 1) % count];
     let twice_the_area: f32 = (0..count).map(|it| corners[it].perp_dot(next(it))).sum();
     // On the still a height goes downwards, so an outline that goes around clockwise has a positive area.
-    let outwards = half * twice_the_area.signum();
     let off = |place: usize| {
         let along = (next(place) - corners[place]).normalize();
-        outwards * Vec2::new(along.y, -along.x)
+        let far = if is_torn[place] { OVER_A_TEAR } else { half };
+        far * twice_the_area.signum() * Vec2::new(along.y, -along.x)
     };
     let moved = (0..count).map(|place| {
         let (before, after) = (off((place + count - 1) % count), off(place));
-        let middle = 0.5 * (before + after);
-        // How much further than half a stroke the corner comes out.
-        let further = half * half / middle.length_squared().max(1.0e-6);
-        match further.sqrt() <= MOST_OF_A_CORNER {
-            true => vec![corners[place] + further * middle],
+        // Where the two edges meet once they are moved, or half way between them if they go on straight.
+        let turns = before.perp_dot(after);
+        let meets = match turns.abs() > 1.0e-3 * before.length() * after.length() {
+            true => {
+                let far = [before, after].map(Vec2::length_squared);
+                (far[1] * before.perp() - far[0] * after.perp()) / turns
+            }
+            false => 0.5 * (before + after),
+        };
+        let most = MOST_OF_A_CORNER * before.length().max(after.length());
+        match meets.length() <= most {
+            true => vec![corners[place] + meets],
             false => vec![corners[place] + before, corners[place] + after],
         }
     });
     let (mut all, mut all_torn) = (Vec::new(), Vec::new());
-    for (moved, is_torn) in moved.zip(is_torn) {
-        all_torn.extend(vec![is_torn; moved.len()]);
+    for (moved, is_torn) in moved.zip(&is_torn) {
+        all_torn.extend(vec![*is_torn; moved.len()]);
         all.extend(moved);
     }
     (all, bits(&all_torn))

@@ -11,7 +11,7 @@ const LEFT: f32 = 1176.0;
 pub const RIGHT: f32 = 1896.0;
 /// Where the first begins, how high each is, and how far it is from one to the next.
 const FIRST: f32 = 400.0;
-pub const HIGH: f32 = 89.0;
+const HIGH: f32 = 89.0;
 pub const NEXT: f32 = 101.0;
 
 /// How round the corners of a row are.

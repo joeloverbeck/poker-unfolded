@@ -1,12 +1,14 @@
 //! Issues #132 to #135: what stands where on the Help sheet at each moment of a hand, and that
 //! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
+use bevy::color::Color;
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::{Category, StagedMember};
 use poker_words::{self as say, Example, Plate, Side, ToCome};
 
 use super::*;
 use crate::answers::calls;
+use crate::outlined::Paint;
 use crate::pieces::Piece;
 use crate::played::{LaidCard, LaidPlate};
 use crate::scrolling::{InHelp, LongText};
@@ -481,7 +483,8 @@ impl Played {
         let whole = pointers.iter();
         let pointers: Vec<Vec<Vec2>> = whole.clone().map(shows).collect();
         for (place, (points, whole)) in pointers.iter().zip(whole).enumerate() {
-            let own = |outline: &&Vec<Vec2>| pointer(outline, &[whole.clone()]).is_some();
+            let own =
+                |outline: &&Vec<Vec2>| pointer(outline, std::slice::from_ref(whole)).is_some();
             let mut others = outlines.iter().filter(|it| !own(it));
             let on_another = others.find(|it| overlap(it, points));
             assert!(on_another.is_none(), "{points:?} lies on {on_another:?}");
@@ -704,7 +707,7 @@ fn fills_a_side(plate: &LaidPlate) {
 /// and below it. The torn piece's comes last. On the far row the rival's hand stands on top, as answer 7 of
 /// #131 has it, and on the board the owner's does.
 #[test]
-fn the_worked_hands_point_where_the_boards_do() {
+fn the_worked_hands_point_at_their_rows() {
     let heights = [
         vec![848.5, 1151.5, 848.5, 949.5],
         vec![949.5, 1151.5, 726.5, 848.5, 768.5],
@@ -725,6 +728,41 @@ fn the_worked_hands_point_where_the_boards_do() {
             .map(|outline| pointer(outline, &pointers).expect("a pointer").tip.y);
         assert_eq!(tips.collect::<Vec<_>>(), heights, "{own} on {board}");
         hand.plates_hold_everything();
+    }
+}
+
+/// Issue #189: "A rival's panels are plum and the owner's gold". Round 5 draws the plum of a rival's panel
+/// and of a "but" exactly as wide as the gold: from 1956 to 2571 on the right side.
+#[test]
+fn plum_and_gold_end_at_one_line() {
+    let (own, board, cards) = WORKED[1];
+    let mut hand = help_on(own, board, cards);
+    // The lighter shade is at the top.
+    let gold = [(0xc8, 0x90, 0x2f), (0xb0, 0x7a, 0x24)];
+    let gold = gold.map(|(red, green, blue)| Color::srgb_u8(red, green, blue));
+    let yours = hand.paints_of("a hand of yours");
+    assert!(yours.iter().all(|it| it.piece.is_none() && it.fill == gold));
+    for name in ["a rival's hand", "but on a plate"] {
+        let paints = hand.paints_of(name);
+        let is_plum = |it: &Paint| it.piece == Some(Piece::PlumButton);
+        assert!(paints.iter().all(is_plum), "{name}");
+    }
+    for name in ["a hand of yours", "a rival's hand", "but on a plate"] {
+        let areas = hand.areas_of(name);
+        let area = areas.iter().find(|it| it.min.x > 1900.0);
+        let area = area.unwrap_or_else(|| panic!("{name} on the right"));
+        // The box of a panel is up to two pixels larger, for its edges to end softly in.
+        let (left, right) = (area.min.x - 1956.0, area.max.x - 2571.0);
+        assert!(
+            (-2.0..=0.0).contains(&left),
+            "{name} begins at {}",
+            area.min.x
+        );
+        assert!(
+            (0.0..=2.0).contains(&right),
+            "{name} ends at {}",
+            area.max.x
+        );
     }
 }
 
