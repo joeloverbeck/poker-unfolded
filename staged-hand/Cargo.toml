@@ -1,7 +1,7 @@
-# The staged hand that the window plays: its deal, and the prepared responses of Bram, Calla
-# and Dorn. It uses the game as any client does and draws nothing. Nothing in the game or in
-# running-evening/ depends on it, so deleting this package, the window that shows it with its
-# scripted evening, evening-record/ and the sentences in words/ leaves those two whole.
+# The staged hand of docs/rules/first-hand.md as test data: its cards and stacks, and the prepared
+# responses of Bram, Calla and Dorn that lead to its worked numbers. No program uses it. The tests of
+# the window and of the sentences in words/ do. It uses the game as any client does, and nothing in
+# the game or in running-evening/ depends on it.
 [package]
 name = "staged-hand"
 version = "0.1.0"

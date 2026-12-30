@@ -6,7 +6,7 @@ use poker_unfolded::{
     Action, AwardReason, BettingRound, Card, Choice, Choices, ClosedBy, Event, Moment, Rank::*,
     Refusal, Return, Seat, Sizes, StagedDeal, Status, Suit::*, View,
 };
-use staged_hand::{Next, StagedHand, prepared};
+use staged_hand::{Next, StagedHand};
 
 use super::support::{BOARD, acted, after, card, cost, go_on, last, stacks, submit};
 
@@ -483,7 +483,7 @@ fn concealed_cards_change_no_response() {
     ];
     for line in lines {
         let played = |deal: StagedDeal| {
-            let hand = StagedHand::with(staged_hand::table(), deal, prepared);
+            let hand = StagedHand::with(staged_hand::table(), deal);
             let mut hand = hand.expect("a legal deal");
             go_on(&mut hand);
             for action in line {

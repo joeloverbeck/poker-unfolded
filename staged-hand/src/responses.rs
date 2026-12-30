@@ -11,10 +11,6 @@
 
 use poker_unfolded::{Action, BettingRound, Chips, Choice, Choices, Seat, View};
 
-/// A member's action at the decision that this view shows as theirs, or nothing when nothing is
-/// prepared. The game still judges it.
-pub type Responses = fn(&View) -> Option<Action>;
-
 /// The most that Calla pays before the flop.
 const CALLA_PAYS_FIRST: Chips = 20;
 
@@ -28,7 +24,8 @@ const CALLA_OPENS: Chips = 10;
 /// Above this target Bram gives up on the board, and before the flop Dorn goes all-in.
 const A_LOT: Chips = 100;
 
-/// The prepared responses, for every decision that Bram, Calla or Dorn can reach.
+/// The prepared responses, for every decision that Bram, Calla or Dorn can reach, and nothing where the
+/// view shows no decision of theirs. The game still judges each.
 pub fn prepared(view: &View) -> Option<Action> {
     let choices = view.choices.as_ref()?;
     match view.seat {

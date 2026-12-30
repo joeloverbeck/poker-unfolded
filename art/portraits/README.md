@@ -28,7 +28,7 @@ The window sets the last two: thinking and dozed off. No face says anything abou
 
 ## The frame
 
-Every finished portrait is 1200 × 1440 pixels with a clear background, as the stand-ins are.
+Every finished portrait is 1200 × 1440 pixels with a clear background.
 
 | Where it shows | Size on a screen of 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
