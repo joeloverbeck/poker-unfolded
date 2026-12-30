@@ -48,7 +48,7 @@ Anselm does not know. Nobody at the club does. Casimir would rather be called a 
 - **Under pressure** the message gets shorter. When something really hurts, there is no message, and he says that.
 - **To a stranger** he delivers himself first, as a caller does at a door.
 - **When he is sincere,** "I" comes in, and he sounds surprised by it.
-- **What he never says.** He never says that he is hurt or afraid: his side has taken note. He reports only for himself, and never what the fourth member wishes or feels. He offers nobody a price.
+- **What he never says.** He never says that he is hurt or afraid: his side has taken note. He reports only for himself. A guess at somebody's feelings is his own. He offers nobody a price.
 
 ## Speech samples
 

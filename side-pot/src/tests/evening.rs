@@ -1,6 +1,85 @@
-//! The evening after the owner has sat down, in each of the four lineups.
+//! The evening after the owner has sat down, in every lineup.
 
 use super::*;
+
+/// Issue #205: two old friends and a newcomer. Everybody knows everybody, but only one pair
+/// has a past. The portraits are borrowed for this undrawn evening.
+#[test]
+fn knowing_somebody_without_a_shared_past() {
+    use poker_members::Pair;
+
+    const HISTORY: &str = "# Ida and Mo\n\
+        ## The rent\nThe rent is due.\n**To Ida:** She can pay.\n**To Mo:** He cannot.\n\
+        ## The trip\nThe ferry is late.\n**To Ida:** She can wait.\n**To Mo:** He is in a hurry.";
+    static MEMBERS: Club = Club {
+        seats: [
+            &[Character::new(
+                "Ida",
+                "Ida wears a hat.",
+                "Ida sings.",
+                "You are Ida.",
+                "\n## Mo\nShe trusts him.\n## Bea\nShe likes her laugh.",
+                CLUB.seats[0][0].portraits,
+            )],
+            &[Character::new(
+                "Mo",
+                "Mo wears blue.",
+                "Mo paints.",
+                "You are Mo.",
+                "\n## Ida\nHe owes her.\n## Bea\nHe likes her jokes.",
+                CLUB.seats[1][0].portraits,
+            )],
+            &[Character::new(
+                "Bea",
+                "Bea has a scarf.",
+                "Bea writes.",
+                "You are Bea.",
+                "\n## Mo\nShe teases him.\n## Ida\nShe admires her.",
+                CLUB.seats[2][0].portraits,
+            )],
+        ],
+        pairs: &[
+            Pair::new(["Ida", "Mo"], "for years", Some(HISTORY)),
+            Pair::new(["Ida", "Bea"], "since this winter", None),
+            Pair::new(["Mo", "Bea"], "for a week", None),
+        ],
+    };
+
+    let club = a_club();
+    let mut owner = opens_with(an_evening(&club, 1), MEMBERS);
+    owner.sits_down();
+    owner.plays_until(|owner| owner.says("Hand 2"));
+    let note = owner.note().expect("a note");
+    let mut lines = note.lines();
+    assert!(matches!(
+        lines.next(),
+        Some("Ida and Mo: The rent" | "Ida and Mo: The trip")
+    ));
+    assert_eq!(lines.next(), Some("Last evening: Ida, Mo and Bea"));
+    assert!(lines.next().is_none());
+    for (name, other, how_long, manner) in [
+        ("Ida", "Bea", "since this winter", "She likes her laugh."),
+        ("Bea", "Ida", "since this winter", "She admires her."),
+        ("Mo", "Bea", "for a week", "He likes her jokes."),
+        ("Bea", "Mo", "for a week", "She teases him."),
+    ] {
+        let questions = owner.clients.told(&window_of(name));
+        let first = &questions[0];
+        let heading = format!("## {other}\n");
+        let (_, about) = first.split_once(&heading).expect("the other member");
+        let about = about.split("\n## ").next().unwrap();
+        assert!(about.contains(&format!("You have known {other} {how_long}.")));
+        assert!(about.contains(manner));
+        assert!(about.contains("Nothing is open between you."));
+        assert!(!about.contains("Long known"));
+        let old_friend = name != "Bea";
+        assert_eq!(first.contains("for years"), old_friend);
+        assert_eq!(
+            first.matches("**Open between them.**").count(),
+            usize::from(old_friend)
+        );
+    }
+}
 
 /// The evening of an owner who has seen a hand to its end, so that everybody has been asked something.
 fn after_a_hand(names: Names) -> Owner {
@@ -15,7 +94,7 @@ fn after_a_hand(names: Names) -> Owner {
 #[test]
 fn the_owner_plays_an_evening_with_any_lineup() {
     let mut rules = BTreeSet::new();
-    for names in LINEUPS {
+    for &names in LINEUPS.iter() {
         let mut owner = opens_for(names);
         owner.sits_down();
         owner.plays_until(|owner| owner.says("Hand 3"));
@@ -92,18 +171,18 @@ fn the_owner_plays_an_evening_with_any_lineup() {
     // Issue #177: the room "is the same for everybody", in every lineup.
     let rules = Vec::from_iter(rules);
     let [rules] = &rules[..] else {
-        panic!("everybody is told the same: {rules:#?}");
+        panic!("everybody should be told the same rules");
     };
     assert!(rules.contains("The club plays upstairs in an old town house, always at night."));
     assert!(rules.contains("All of you know this room well, so nobody explains it."));
 }
 
-/// "In each of the four lineups, nothing that a session is sent names a member who isn't there, both
+/// "In each of the lineups, nothing that a session is sent names a member who isn't there, both
 /// of a pair are told the same matter, and nobody is told what another keeps from the table", or
 /// "which client plays whom". They are told all that right after the introductions, and once.
 #[test]
 fn each_is_told_of_whoever_is_there_and_of_nobody_else() {
-    for names in LINEUPS {
+    for &names in LINEUPS.iter() {
         let owner = after_a_hand(names);
         let matters = owner.matters(names);
         for name in names {
@@ -140,6 +219,8 @@ fn each_is_told_of_whoever_is_there_and_of_nobody_else() {
             );
             for other in names.into_iter().filter(|it| *it != name) {
                 at(member_called(other).known());
+                let pair = CLUB.pair(name, other).expect("they can meet");
+                at(&format!("You have known {other} {}.", pair.how_long));
             }
             for matter in &matters {
                 let hears = |words: &str| first.contains(words);

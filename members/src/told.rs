@@ -4,17 +4,15 @@
 //! `company.md` of a member has a part for each other member they can meet: how the two talk, and the
 //! samples said to that one. Below the name of a matter stand the samples that come only with it.
 
-use crate::Character;
-use crate::pasts::{Matter, past};
+use crate::{Character, Club, Matter};
 
 /// The heading of the last part of a brief, which is for whoever writes the member and for no session.
 const FOR_WHOEVER_WRITES: &str = "\n## For whoever writes ";
 
 /// What comes before the part about each of the others.
 const ALL_OF_THEM: &str = "\
-    You have known these members for years. Their troubles are old stories to you, as yours is to \
-    them, and nobody tells one as news. What is open between two of you can come up in a line or not at \
-    all.";
+    What the club knows, you all know. Nobody tells it as news. \
+    What is open between two of you can come up in a line or not at all.";
 
 impl Character {
     /// The member's own part, for whoever plays them and nobody else.
@@ -42,32 +40,46 @@ impl Character {
     pub fn known(&self) -> &'static str {
         self.known.trim()
     }
+}
 
-    /// What the member is told of these others, who are there tonight. `tonight` has the matter that
-    /// was drawn for each pair.
-    pub fn company(&self, others: &[&Character], tonight: &[Matter]) -> String {
+impl Club {
+    /// What the member is told of these others, with the matter drawn for each shared past.
+    pub fn company(&self, member: &Character, others: &[&Character], tonight: &[Matter]) -> String {
         let mut told = vec![ALL_OF_THEM.to_owned()];
-        for part in self.company.split("\n## ").skip(1) {
+        for part in member.company.split("\n## ").skip(1) {
             let (name, words) = part.split_once('\n').expect("words below the name");
             let Some(other) = others.iter().find(|it| it.name == name.trim()) else {
                 continue;
             };
-            told.push(format!("## {}", other.name));
+            let pair = self
+                .pair(member.name, other.name)
+                .expect("a pair who can meet");
+            told.push(format!(
+                "## {}\n\nYou have known {} {}.",
+                other.name, other.name, pair.how_long
+            ));
             let known = other.known();
-            told.push(format!("**Long known to the whole club.** {known}"));
-            let settled = past(self.name, other.name).and_then(|it| it.settled());
-            told.extend(settled.map(|it| format!("**Long settled between them.** {it}")));
-            let theirs = |it: &&Matter| it.is_between(self.name, other.name);
-            let matters: Vec<&Matter> = tonight.iter().filter(theirs).collect();
-            for it in &matters {
+            told.push(format!("**Known to the whole club.** {known}"));
+            let matter = if let Some(past) = &pair.past {
+                if let Some(settled) = past.settled() {
+                    told.push(format!("**Long settled between them.** {settled}"));
+                }
+                tonight
+                    .iter()
+                    .find(|it| it.is_between(member.name, other.name))
+            } else {
+                told.push("Nothing is open between you.".to_owned());
+                None
+            };
+            if let Some(it) = matter {
                 told.push(format!("**Open between them.** {}", it.happened()));
-                let own = it.to(self.name);
-                told.push(format!("**To {}.** {own}", self.name));
+                let own = it.to(member.name);
+                told.push(format!("**To {}.** {own}", member.name));
             }
             let mut words = words.split("\n### ");
             told.extend(words.next().map(|it| it.trim().to_owned()));
             let waiting = words.filter_map(|it| it.split_once('\n'));
-            let drawn = waiting.filter(|(of, _)| matters.iter().any(|it| it.name == of.trim()));
+            let drawn = waiting.filter(|(of, _)| matter.is_some_and(|it| it.name == of.trim()));
             told.extend(drawn.map(|(_, samples)| samples.trim().to_owned()));
         }
         told.join("\n\n")

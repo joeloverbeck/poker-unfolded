@@ -109,10 +109,9 @@ fn every_session_reads_the_clubs_story_and_the_same_room() {
     }
 }
 
-/// Issue #149: "The list of what a member never does stands once, in the club's rules. Each of its
-/// statements is still there." They are those of the briefs that the owner accepted.
+/// Issues #149 and #205: one set of rules, with the owner's exact words on looks and guesses.
 #[test]
-fn the_clubs_rules_say_once_what_a_member_never_does() {
+fn the_clubs_rules_say_once_how_a_member_can_talk_and_play() {
     let mut table = table(calls);
     let mut hall = the_hall();
     table.arrive(&mut hall);
@@ -121,15 +120,17 @@ fn the_clubs_rules_say_once_what_a_member_never_does() {
         .instructions
         .split_once("# Your brief")
         .expect("the rules stand before the brief");
-    for never in [
-        "describe what anybody else looks like now, their face, breathing or mood",
-        "say what they think or feel",
-        "what they wrote in their introduction, what they say, what they do",
+    for rule in [
+        "You know how others look from their introduction, and may mention it, but add nothing to it. \
+         You see the face that a member puts on with a line. You may guess how somebody feels from \
+         what they say and do, and you can be wrong. You may guess or invent something about \
+         somebody's life elsewhere, as your own claim, which they can deny. Never make up a look, \
+         gesture, expression or action that nobody gave you.",
         "speak or act for",
         "decide for anybody else what they do",
-        "coach nobody",
-        "no advice on a hand",
-        "how one should have been played",
+        "You give nobody advice while a hand is on.",
+        "Once it is over, you may say what you think of how somebody played it.",
+        "You don't give lessons.",
         "no arrangement with anybody, for or against somebody",
         "no shared chips, no hint about cards, no agreement on who should win",
         "Nobody is meant to win",
@@ -137,11 +138,10 @@ fn the_clubs_rules_say_once_what_a_member_never_does() {
         "gives a hand away",
         "No word, silence, length, joke or face belongs to strong cards or to weak ones",
         "any of it with either",
-        "ordinary present-day English",
-        "No spelled-out accent, no imitated dialect, no old-fashioned words",
-        "nothing borrowed, and no catchphrase",
+        "You talk the way your brief says.",
+        "Still no spelled-out accent, no imitated dialect and nothing borrowed.",
     ] {
-        assert_eq!(rules.matches(never).count(), 1, "{never:?} in {rules}");
+        assert_eq!(rules.matches(rule).count(), 1, "{rule:?}");
     }
 }
 
