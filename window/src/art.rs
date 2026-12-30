@@ -1,6 +1,6 @@
-//! The painted landing, room, table and cards of `art/rounds/05-overhaul`, and the chips and balloon
-//! of `art/rounds/01-table`, direction G. The pictures, typefaces and colours are all built into the
-//! program, so that it opens from any folder.
+//! The painted landing, room, table, cards and clay chips of `art/rounds/05-overhaul`, and the
+//! balloon and hand patterns of `art/rounds/01-table`. The pictures, typefaces and colours are
+//! built into the program, so that it opens from any folder.
 
 use std::collections::BTreeMap;
 
@@ -87,10 +87,10 @@ pub struct Art {
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
-    pub button: Handle<Image>,
+    pub button: Option<Handle<Image>>,
     /// The still's speech balloon, with its tail to the lower right.
     pub balloon: Handle<Image>,
-    pub chips: Chips,
+    pub piles: crate::chips::Piles,
     pub deck: Option<crate::cards::Deck>,
     /// The patterns in the order of hands that need no suit, strongest first.
     patterns: [Handle<Image>; 7],
@@ -101,14 +101,6 @@ pub enum Pattern {
     Picture(Handle<Image>),
     Diamonds,
     RisingDiamonds,
-}
-
-#[cfg_attr(test, derive(Default))]
-pub struct Chips {
-    pub coral: Handle<Image>,
-    pub gold: Handle<Image>,
-    pub cream: Handle<Image>,
-    pub blue: Handle<Image>,
 }
 
 macro_rules! element {
@@ -149,14 +141,9 @@ impl Art {
             ),
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
-            button: element!(images, "b-button"),
+            button: None,
             balloon: element!(images, "f-balloon"),
-            chips: Chips {
-                coral: element!(images, "b-chip-coral"),
-                gold: element!(images, "b-chip-gold"),
-                cream: element!(images, "b-chip-cream"),
-                blue: element!(images, "b-chip-blue"),
-            },
+            piles: default(),
             deck: None,
             patterns: [
                 element!(images, "hand-four"),

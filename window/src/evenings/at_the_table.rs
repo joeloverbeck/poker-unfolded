@@ -1,7 +1,7 @@
 //! The table in the painted card room: everything stands where `art/rounds/05-overhaul` has it, and
 //! can be read there in every situation.
 //!
-//! The quotes are from issue #182.
+//! The quotes are from issue #182 unless otherwise marked.
 
 use bevy::math::Rect;
 
@@ -20,6 +20,18 @@ impl Played {
     fn found(&mut self, words: &str) -> Rect {
         let place = self.place_of(words);
         place.unwrap_or_else(|| panic!("no {words:?} in {:#?}", self.words()))
+    }
+
+    fn amount_beside(&mut self, pile: Rect, amount: &str) {
+        let places = self.all_places_of(amount);
+        let beside = places.iter().any(|number| {
+            (0.0..20.0).contains(&(number.min.x - pile.max.x))
+                && (pile.min.y..pile.max.y).contains(&number.center().y)
+        });
+        assert!(
+            beside,
+            "expected {amount} beside {pile:?}, found {places:?}"
+        );
     }
 }
 
@@ -214,6 +226,121 @@ fn chips_lie_beside_whose_they_are() {
     assert!(pot.center().y < total.min.y && total.min.x == pot.min.x);
     assert!(from.min.y > total.min.y && unmatched.min.y > from.min.y);
     hand.is_clear("the chips of this round");
+}
+
+/// Issue #186. On either side of every cut, the owner's raise shows its exact
+/// total beside one of the six heights on the felt. The others have put in 2 each.
+#[test]
+fn clay_piles_grow_after_each_limit() {
+    for (to, height) in [
+        (10, 51),
+        (11, 59),
+        (20, 59),
+        (21, 67),
+        (40, 67),
+        (41, 75),
+        (80, 75),
+        (81, 84),
+        (160, 84),
+        (161, 92),
+    ] {
+        let mut hand = known(slowly);
+        hand.watch();
+        hand.act(Action::Raise { to });
+        let piles = hand.piles();
+        let [left, yours, across, pot, small, right] = piles[..] else {
+            panic!("four bets and two piles in the pot at {to}: {piles:?}");
+        };
+        assert_eq!(yours.width(), 104.0);
+        assert!(
+            (yours.height() - height as f32).abs() <= 1.0,
+            "{to}: {yours:?}"
+        );
+        hand.amount_beside(yours, &to.to_string());
+        for rival in [left, across, right] {
+            hand.amount_beside(rival, "2");
+        }
+        assert_eq!((pot.width(), small.width()), (112.0, 112.0));
+        assert_eq!(pot.max.x, small.min.x);
+        hand.amount_beside(small, &(to + 6).to_string());
+        hand.is_clear("after the raise");
+    }
+}
+
+/// Issue #186. The unmatched 39 come back separately. Of the 454 left in
+/// the middle, Bram takes 4 × 32, the owner and Calla split 3 × 68, and
+/// the owner also takes the 2 × 61 above Calla's all-in.
+#[test]
+fn chips_that_go_back_are_separate_from_bets_and_wins() {
+    for (shorter, back_to) in [(Seat::D, "you"), (Seat::A, "Dorn")] {
+        let mut table = staged_hand::table();
+        table.members.get_mut(&shorter).unwrap().stack = 161;
+        let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
+        hand.watch();
+        hand.goes_on(most);
+        hand.watch_for(|event| matches!(event, Event::Returned(_)));
+        let piles = hand.piles();
+        let [left, back, yours, across, pot, small, right] = piles[..] else {
+            panic!("four bets, the return and the pot: {piles:?}");
+        };
+        hand.amount_beside(back, "39");
+        assert!(distance(hand.found(&format!("back to {back_to}")), back) < 30.0);
+        for (pile, amount) in [
+            (left, "32"),
+            (yours, "161"),
+            (across, "100"),
+            (right, "161"),
+        ] {
+            hand.amount_beside(pile, amount);
+        }
+        assert!(pot.height() > small.height());
+        hand.amount_beside(small, "454");
+        hand.is_clear("the return");
+
+        hand.play_to_the_end(calls);
+        let piles = hand.piles();
+        let [left, yours, across] = piles[..] else {
+            panic!("just the three winners: {piles:?}");
+        };
+        hand.amount_beside(left, "+128");
+        hand.amount_beside(yours, "+224");
+        hand.amount_beside(across, "+102");
+        hand.is_clear("the three awards");
+    }
+}
+
+/// Issue #186. Four equal stacks at the staged table's limit make one pot.
+/// The sixes win it all, whether the owner or the member on the left holds them.
+#[test]
+fn the_whole_table_can_go_to_one_member() {
+    for winner in ["You", "Bram"] {
+        let mut table = staged_hand::table();
+        for member in table.members.values_mut() {
+            member.stack = 250_000_000;
+        }
+        let mut pair = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
+        if winner == "You" {
+            pair.swap(0, 1);
+        }
+        let deal = cards(pair, "A♥ J♠ 6♣ K♦ 6♠");
+        let mut hand = at_the_table(table, deal, Answers::of(all_in, |_| None));
+        hand.watch();
+        hand.goes_on(most);
+        hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
+        let [pot, small] = hand.piles()[..] else {
+            panic!("the pot alone");
+        };
+        assert!(pot.height() > small.height());
+        hand.amount_beside(small, "1000000000");
+        hand.is_clear("all four stacks in the pot");
+        hand.play_to_the_end(calls);
+        let [won] = hand.piles()[..] else {
+            panic!("one award");
+        };
+        hand.amount_beside(won, "+1000000000");
+        assert!(hand.found(winner).max.x < hand.stack_beside(winner).min.x);
+        hand.is_clear("one winner");
+    }
 }
 
 /// "The longest names and the largest amounts fit." Everybody has bought in more often than an

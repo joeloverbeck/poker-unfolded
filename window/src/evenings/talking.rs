@@ -1713,7 +1713,7 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
     use crate::portraits::{Portrait, Portraits};
     use running_evening::{Introduction, LONGEST_NAME};
 
-    const SAMPLE: &[u8] = include_bytes!("../../../art/rounds/01-table/elements/b-chip-blue.png");
+    const SAMPLE: &[u8] = include_bytes!("../../../art/rounds/05-overhaul/elements/ui/dealer.png");
     let portraits_with_all = || Portraits {
         at_ease: Portrait::new(SAMPLE),
         thinking: Portrait::new(SAMPLE),
