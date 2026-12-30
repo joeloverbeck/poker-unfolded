@@ -599,15 +599,15 @@ impl Played {
         there.count()
     }
 
-    /// Every visible full-size image matching one of `handles`, in physical pixels, narrowest
-    /// first.
-    fn full_size_image_areas(&mut self, handles: &[Handle<Image>]) -> Vec<Rect> {
+    /// Every visible image matching one of `handles` at full `UiTransform` scale (`full_size`) or
+    /// scaled down (`!full_size`), in physical pixels, narrowest first.
+    fn image_areas(&mut self, handles: &[Handle<Image>], full_size: bool) -> Vec<Rect> {
         let world = self.app.world_mut();
         let mut images = world.query::<(&ImageNode, Laid)>();
         let mut areas: Vec<Rect> = images
             .iter(world)
             .filter(|(image, (_, place, seen))| {
-                handles.contains(&image.image) && seen.get() && is_full_size(place)
+                handles.contains(&image.image) && seen.get() && is_full_size(place) == full_size
             })
             .map(|(_, (node, place, _))| physical_area(node, place))
             .collect();
@@ -615,28 +615,24 @@ impl Played {
         areas
     }
 
-    /// Every visible scaled-down image matching one of `handles` (such as in the small picture of
-    /// the table on the sheet), in physical pixels, narrowest first.
+    /// Every visible scaled-down portrait of whoever sits at `seat` (such as in the small picture
+    /// of the table on the sheet), in physical pixels, narrowest first.
     pub fn miniature_portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
         let handles = self.app.world().resource::<Art>().unpacked(seat);
-        let world = self.app.world_mut();
-        let mut images = world.query::<(&ImageNode, Laid)>();
-        let mut areas: Vec<Rect> = images
-            .iter(world)
-            .filter(|(image, (_, place, seen))| {
-                handles.contains(&image.image) && seen.get() && !is_full_size(place)
-            })
-            .map(|(_, (node, place, _))| physical_area(node, place))
-            .collect();
-        areas.sort_by(|one, other| one.width().total_cmp(&other.width()));
-        areas
+        self.image_areas(&handles, false)
+    }
+
+    /// How many distinct pictures of whoever takes `seat` have been unpacked so far.
+    #[cfg(feature = "undrawn")]
+    pub fn unpacked_count(&self, seat: Seat) -> usize {
+        self.app.world().resource::<Art>().unpacked(seat).len()
     }
 
     /// Where the room's wall lies in physical pixels, excluding any miniature picture of the table.
     #[cfg(test)]
     pub fn wall_area(&mut self) -> Rect {
         let wall = self.app.world().resource::<Art>().wall.clone();
-        let areas = self.full_size_image_areas(&[wall]);
+        let areas = self.image_areas(&[wall], true);
         assert_eq!(areas.len(), 1, "expected one full-size wall: {areas:?}");
         areas[0]
     }
@@ -644,7 +640,7 @@ impl Played {
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
         let handles = self.app.world().resource::<Art>().unpacked(seat);
-        self.full_size_image_areas(&handles)
+        self.image_areas(&handles, true)
     }
 
     /// Whether the speech balloon on show has its tail pointing left (`flip_x`).

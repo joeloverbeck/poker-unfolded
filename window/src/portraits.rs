@@ -24,7 +24,7 @@ const STANDARD_HEIGHT: f32 = 1502.0;
 
 /// Extra transparent headroom at the top of a painted 1200 × 1502 portrait compared with the
 /// earlier 1200 × 1440 frame, as a share of the drawn standard width.
-pub const PAINTED_HEADROOM: f32 = (STANDARD_HEIGHT - 1440.0) / STANDARD_WIDTH;
+const PAINTED_HEADROOM: f32 = (STANDARD_HEIGHT - 1440.0) / STANDARD_WIDTH;
 
 /// Which side a portrait that is wider than the standard 1200 × 1502 frame reaches out to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,6 +108,12 @@ impl Worn {
             Reach::Left => left - (wide - width),
         };
         at(left, top, wide, height)
+    }
+
+    /// Places this painted 1200 × 1502 portrait so that head, shoulders and lower edge keep the
+    /// position of the earlier 1200 × 1440 frame at `(left, old_top, width)`.
+    pub fn place_earlier(&self, left: f32, old_top: f32, width: f32) -> Node {
+        self.place(left, old_top - width * PAINTED_HEADROOM, width)
     }
 }
 

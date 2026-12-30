@@ -1,8 +1,8 @@
 //! The pictures that a member brings along, one for each of their faces, and where each is on show.
 //!
 //! Issue #96 says when a face is worn. `running-evening` decides that and tests it for every case.
-//! Here it is the picture that counts. Test pictures are tiny in-memory PNGs (and a WebP) whose
-//! pixel dimensions distinguish every face and match the painted 1200 × 1502 proportions.
+//! Here it is the picture that counts. Test pictures are in-memory PNGs whose pixel dimensions
+//! distinguish every face and match the painted 1200 × 1502 proportions.
 
 use std::sync::OnceLock;
 
@@ -617,33 +617,29 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
         ..underway(table, staged_hand::cards(), members)
     });
 
+    let widen = |base: Rect, width: f32, source_width: f32, reach: Reach| -> Rect {
+        let extra = width * (source_width - 1200.0) / 1200.0;
+        match reach {
+            Reach::Right => Rect::new(base.min.x, base.min.y, base.max.x + extra, base.max.y),
+            Reach::Left => Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y),
+        }
+    };
+
     // C (1502×1502 left, +181.2 px left), D (1440×1502 left, +170 px left), B (1349×1502 right).
     let expected_wide = [
         (
             Seat::C,
-            {
-                let base = SELECTED_PLACES[1].1;
-                let extra = 720.0 * (1502.0 - 1200.0) / 1200.0; // 181.2 px
-                Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y)
-            },
+            widen(SELECTED_PLACES[1].1, 720.0, 1502.0, Reach::Left),
             SELECTED_PLACES[1].1,
         ),
         (
             Seat::D,
-            {
-                let base = SELECTED_PLACES[2].1;
-                let extra = 850.0 * (1440.0 - 1200.0) / 1200.0; // 170.0 px
-                Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y)
-            },
+            widen(SELECTED_PLACES[2].1, 850.0, 1440.0, Reach::Left),
             SELECTED_PLACES[2].1,
         ),
         (
             Seat::B,
-            {
-                let base = SELECTED_PLACES[0].1;
-                let extra = 850.0 * (1349.0 - 1200.0) / 1200.0; // 105.54 px
-                Rect::new(base.min.x, base.min.y, base.max.x + extra, base.max.y)
-            },
+            widen(SELECTED_PLACES[0].1, 850.0, 1349.0, Reach::Right),
             SELECTED_PLACES[0].1,
         ),
     ];
@@ -676,52 +672,15 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     for _ in 0..20 {
         if let Some(unread) = hand.table().unread() {
             let by = unread.by;
-            let (
-                row_index,
-                seat,
-                extra_left,
-                extra_right,
-                table_index,
-                table_extra_left,
-                table_extra_right,
-            ) = match by {
-                Seat::B => (
-                    1,
-                    Seat::B,
-                    0.0,
-                    160.0 * (1349.0 - 1200.0) / 1200.0,
-                    0,
-                    0.0,
-                    850.0 * (1349.0 - 1200.0) / 1200.0,
-                ),
-                Seat::C => (
-                    2,
-                    Seat::C,
-                    160.0 * (1502.0 - 1200.0) / 1200.0,
-                    0.0,
-                    1,
-                    720.0 * (1502.0 - 1200.0) / 1200.0,
-                    0.0,
-                ),
-                Seat::D => (
-                    3,
-                    Seat::D,
-                    160.0 * (1440.0 - 1200.0) / 1200.0,
-                    0.0,
-                    2,
-                    850.0 * (1440.0 - 1200.0) / 1200.0,
-                    0.0,
-                ),
+            let (row_index, seat, source_width, reach, table_index, table_width) = match by {
+                Seat::B => (1, Seat::B, 1349.0, Reach::Right, 0, 850.0),
+                Seat::C => (2, Seat::C, 1502.0, Reach::Left, 1, 720.0),
+                Seat::D => (3, Seat::D, 1440.0, Reach::Left, 2, 850.0),
                 Seat::A => continue,
             };
             let row_top = 1077.0 + 152.0 * row_index as f32;
             let base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
-            let expected = Rect::new(
-                base.min.x - extra_left,
-                base.min.y,
-                base.max.x + extra_right,
-                base.max.y,
-            );
+            let expected = widen(base, 160.0, source_width, reach);
             let areas = hand.portrait_areas(seat);
             assert_eq!(areas.len(), 1, "sheet wide {seat:?}");
             assert_rect_within(areas[0], expected, 1.0, &format!("sheet wide {seat:?}"));
@@ -729,12 +688,17 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
             // And in the small picture of the table on the sheet.
             let picture = hand.area_of("picture");
             let scale = picture.width() / crate::paint::STILL.x;
-            let base_table = SELECTED_PLACES[table_index].1;
+            let wide_table = widen(
+                SELECTED_PLACES[table_index].1,
+                table_width,
+                source_width,
+                reach,
+            );
             let expected_mini = Rect::new(
-                picture.min.x + (base_table.min.x - table_extra_left) * scale,
-                picture.min.y + base_table.min.y * scale,
-                picture.min.x + (base_table.max.x + table_extra_right) * scale,
-                picture.min.y + base_table.max.y * scale,
+                picture.min.x + wide_table.min.x * scale,
+                picture.min.y + wide_table.min.y * scale,
+                picture.min.x + wide_table.max.x * scale,
+                picture.min.y + wide_table.max.y * scale,
             );
             let mini = hand.miniature_portrait_areas(seat);
             assert_eq!(mini.len(), 1, "sheet mini wide {seat:?}");
@@ -775,37 +739,21 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     let b_face_base = painted_rect(784.0 - 40.0, 380.0 - 27.0, 225.0);
     let b_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 200.0 + 16.0 - 28.0, 234.0);
     let b_page_base = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
-    let right_extra = |w: f32| w * (1349.0 - 1200.0) / 1200.0;
     assert_rect_within(
         b_areas[0],
-        Rect::new(
-            b_face_base.min.x,
-            b_face_base.min.y,
-            b_face_base.max.x + right_extra(225.0),
-            b_face_base.max.y,
-        ),
+        widen(b_face_base, 225.0, 1349.0, Reach::Right),
         1.0,
         "hall face wide right",
     );
     assert_rect_within(
         b_areas[1],
-        Rect::new(
-            b_row_base.min.x,
-            b_row_base.min.y,
-            b_row_base.max.x + right_extra(234.0),
-            b_row_base.max.y,
-        ),
+        widen(b_row_base, 234.0, 1349.0, Reach::Right),
         1.0,
         "hall row wide right",
     );
     assert_rect_within(
         b_areas[2],
-        Rect::new(
-            b_page_base.min.x,
-            b_page_base.min.y,
-            b_page_base.max.x + right_extra(453.0),
-            b_page_base.max.y,
-        ),
+        widen(b_page_base, 453.0, 1349.0, Reach::Right),
         1.0,
         "hall page wide right",
     );
@@ -813,37 +761,21 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     hall.presses(Press::Open(Page::Of(Seat::C, 0)));
     let c_areas = hall.portrait_areas(Seat::C);
     let c_row_base = painted_rect(152.0 + 16.0 - 42.0, 314.0 + 400.0 + 16.0 - 28.0, 234.0);
-    let left_extra = |w: f32| w * (1502.0 - 1200.0) / 1200.0;
     assert_rect_within(
         c_areas[0],
-        Rect::new(
-            b_face_base.min.x - left_extra(225.0),
-            b_face_base.min.y,
-            b_face_base.max.x,
-            b_face_base.max.y,
-        ),
+        widen(b_face_base, 225.0, 1502.0, Reach::Left),
         1.0,
         "hall face wide left",
     );
     assert_rect_within(
         c_areas[1],
-        Rect::new(
-            c_row_base.min.x - left_extra(234.0),
-            c_row_base.min.y,
-            c_row_base.max.x,
-            c_row_base.max.y,
-        ),
+        widen(c_row_base, 234.0, 1502.0, Reach::Left),
         1.0,
         "hall row wide left",
     );
     assert_rect_within(
         c_areas[2],
-        Rect::new(
-            b_page_base.min.x - left_extra(453.0),
-            b_page_base.min.y,
-            b_page_base.max.x,
-            b_page_base.max.y,
-        ),
+        widen(b_page_base, 453.0, 1502.0, Reach::Left),
         1.0,
         "hall page wide left",
     );

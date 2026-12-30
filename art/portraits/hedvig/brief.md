@@ -1,5 +1,7 @@
 # Hedvig: the images
 
+> **Historical brief (flat-colour set):** Kept as Hedvig's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/hedvig/introduction.txt) and the manner from her [character brief](../../../members/hedvig/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 Her spectacles do much of the work. Nothing alarms Hedvig, so her face moves little. Where the spectacles sit, what the light does on them and how she holds her head can still be seen when the picture is an inch wide.

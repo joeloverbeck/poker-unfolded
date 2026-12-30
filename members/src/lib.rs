@@ -8,6 +8,7 @@ mod pasts;
 mod told;
 
 use running_evening::Expression::{self, *};
+use running_evening::Face;
 
 pub use pasts::{Matter, Past, past};
 
@@ -47,16 +48,32 @@ pub struct Portraits {
 }
 
 impl Portraits {
-    const fn with_reach(mut self, face: Expression, reach: Reach) -> Self {
-        let mut index = 0;
-        while index < self.others.len() {
-            if self.others[index].0 as u8 == face as u8 {
-                self.others[index].1.reach = reach;
-                return self;
+    const fn with_reach(mut self, face: Face, reach: Reach) -> Self {
+        match face {
+            Face::With(AtEase) => {
+                self.at_ease.reach = reach;
+                self
             }
-            index += 1;
+            Face::Thinking => {
+                self.thinking.reach = reach;
+                self
+            }
+            Face::DozedOff => {
+                self.dozed_off.reach = reach;
+                self
+            }
+            Face::With(expression) => {
+                let mut index = 0;
+                while index < self.others.len() {
+                    if self.others[index].0 as u8 == expression as u8 {
+                        self.others[index].1.reach = reach;
+                        return self;
+                    }
+                    index += 1;
+                }
+                panic!("no such expression on this member")
+            }
         }
-        panic!("no such expression on this member")
     }
 }
 
@@ -106,7 +123,7 @@ macro_rules! character {
     (
         $name:literal, $member:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
-        $(, reaches: [$($wide:ident => $side:ident),* $(,)?])?
+        $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
     ) => {
         Character {
             name: $name,
@@ -139,7 +156,7 @@ pub static CLUB: Club = [
             "petronella",
             TakingAim "taking-aim",
             FarAway "far-away",
-            reaches: [Worried => Right]
+            reaches: [Face::With(Worried) => Right]
         ),
     ],
     &[character!(
@@ -147,7 +164,7 @@ pub static CLUB: Club = [
         "hedvig",
         Examining "examining",
         FlatStare "flat-stare",
-        reaches: [Examining => Left]
+        reaches: [Face::With(Examining) => Left]
     )],
     &[
         character!(
@@ -159,3 +176,28 @@ pub static CLUB: Club = [
         character!("Caldra", "caldra", Coveting "coveting", Outbid "outbid"),
     ],
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn with_reach_covers_all_seventeen_faces() {
+        let base = portraits!("hedvig", Examining "examining", FlatStare "flat-stare");
+        let reached = base
+            .with_reach(Face::With(AtEase), Reach::Left)
+            .with_reach(Face::Thinking, Reach::Left)
+            .with_reach(Face::DozedOff, Reach::Left)
+            .with_reach(Face::With(Examining), Reach::Left);
+        assert_eq!(reached.at_ease.reach, Reach::Left);
+        assert_eq!(reached.thinking.reach, Reach::Left);
+        assert_eq!(reached.dozed_off.reach, Reach::Left);
+        let examining = reached
+            .others
+            .iter()
+            .find(|(face, _)| *face == Examining)
+            .expect("examining")
+            .1;
+        assert_eq!(examining.reach, Reach::Left);
+    }
+}

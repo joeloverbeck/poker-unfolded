@@ -80,7 +80,12 @@ impl Undrawn {
         self.0.miniature_portrait_areas(seat)
     }
 
-    /// Where this named control lies, in physical pixels.
+    /// How many distinct pictures of whoever takes `seat` have been unpacked so far.
+    pub fn unpacked_count(&self, seat: Seat) -> usize {
+        self.0.unpacked_count(seat)
+    }
+
+    /// Where this named control lies, in logical pixels.
     pub fn area_of(&mut self, control: &str) -> Rect {
         self.0.area_of(control)
     }

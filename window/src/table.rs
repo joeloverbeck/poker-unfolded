@@ -35,14 +35,17 @@ use crate::scrolling::{self, LongText, whole};
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
     let whole = || at(0.0, 0.0, paint::STILL.x, paint::STILL.y);
     picture(parent, whole(), art.wall.clone());
-    for (seat, (left, old_top, width)) in [
+    for (seat, (left, top, width)) in [
         (Seat::B, (-70.0, 140.0, 850.0)),
         (Seat::C, (1176.0, 30.0, 720.0)),
         (Seat::D, (2292.0, 140.0, 850.0)),
     ] {
         if let Some(portrait) = portraits::portrait(table, art, seat) {
-            let top = old_top - width * portraits::PAINTED_HEADROOM;
-            picture(parent, portrait.place(left, top, width), portrait.image);
+            picture(
+                parent,
+                portrait.place_earlier(left, top, width),
+                portrait.image,
+            );
         }
     }
     picture(parent, whole(), art.table.clone());

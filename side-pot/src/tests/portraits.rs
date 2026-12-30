@@ -28,12 +28,37 @@ const TABLE_B: Rect = painted_rect(-70.0, 140.0, 850.0);
 const TABLE_C: Rect = painted_rect(1176.0, 30.0, 720.0);
 const TABLE_D: Rect = painted_rect(2292.0, 140.0, 850.0);
 
-fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &str) {
+fn sheet_row_rect(row: usize) -> Rect {
+    let row_top = 1077.0 + 152.0 * row as f32;
+    painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0)
+}
+
+fn widen(base: Rect, width: f32, source_width: f32, reach: Reach) -> Rect {
+    let extra = width * (source_width - 1200.0) / 1200.0;
+    match reach {
+        Reach::Right => Rect::new(base.min.x, base.min.y, base.max.x + extra, base.max.y),
+        Reach::Left => Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y),
+    }
+}
+
+fn petronella_wide_table() -> Rect {
+    widen(TABLE_B, 850.0, 1349.0, Reach::Right)
+}
+
+fn hedvig_wide_table() -> Rect {
+    widen(TABLE_C, 720.0, 1502.0, Reach::Left)
+}
+
+fn rect_within(actual: Rect, expected: Rect, tolerance: f32) -> bool {
     let delta = (actual.min - expected.min)
         .abs()
         .max((actual.max - expected.max).abs());
+    delta.x <= tolerance && delta.y <= tolerance
+}
+
+fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &str) {
     assert!(
-        delta.x <= tolerance && delta.y <= tolerance,
+        rect_within(actual, expected, tolerance),
         "{context}: expected {expected:?} (within {tolerance}), got {actual:?}"
     );
 }
@@ -73,7 +98,7 @@ fn cycles_faces(told: &str) -> Option<serde_json::Value> {
 }
 
 /// On the sheet between hands, Petronella wears "worried" and Hedvig wears "an examining look",
-/// addressing each other so both get a turn to speak after the hand whoever starts.
+/// addressing each other so both speak after the hand whoever starts.
 fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
     let mut reply = answer(told, &["check", "call", "buy in"]);
     if reply["action"].as_str() == Some("speak") && told.contains("which is over") {
@@ -90,11 +115,10 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
     Some(reply)
 }
 
-/// In the hall, every real member's face unpacks at 1200 × 1502 and lands in the exact cropped
-/// boxes. At the table, all 17 faces of all five members (15 spoken, thinking and dozed off) unpack
-/// and align, with Petronella's "worried" keeping its left edge and Hedvig's "examining" beginning
-/// 181 px further left. On the sheet between hands, both wide faces keep the standard head crop in
-/// their rows and their scaled wide boxes in the small picture of the table.
+/// In the hall, every real member's face at ease unpacks at 1200 × 1502 and lands in the exact
+/// cropped boxes. At the table, all 17 faces of all five members (15 spoken, thinking and dozed
+/// off) unpack and align, with Petronella's "worried" keeping its left edge and Hedvig's
+/// "examining" beginning 181 px further left.
 #[test]
 fn real_painted_portraits_unpack_and_align_everywhere() {
     let common = [
@@ -123,24 +147,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         rest
     };
 
-    let petronella_wide_table = {
-        let extra = 850.0 * (1349.0 - 1200.0) / 1200.0;
-        Rect::new(
-            TABLE_B.min.x,
-            TABLE_B.min.y,
-            TABLE_B.max.x + extra,
-            TABLE_B.max.y,
-        )
-    };
-    let hedvig_wide_table = {
-        let extra = 720.0 * (1502.0 - 1200.0) / 1200.0;
-        Rect::new(
-            TABLE_C.min.x - extra,
-            TABLE_C.min.y,
-            TABLE_C.max.x,
-            TABLE_C.max.y,
-        )
-    };
+    let petronella_wide_table = petronella_wide_table();
+    let hedvig_wide_table = hedvig_wide_table();
 
     for (names, seat_faces) in [
         (
@@ -203,13 +211,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             let expected_row = painted_rect(152.0 + 16.0 - 42.0, row_top + 16.0 - 28.0, 234.0);
             let expected_page = painted_rect(784.0 - 61.0, 642.0 - 30.0, 453.0);
             assert!(
-                areas.iter().any(|&a| {
-                    (a.min - expected_row.min)
-                        .abs()
-                        .max((a.max - expected_row.max).abs())
-                        .max_element()
-                        <= 1.0
-                }),
+                areas.iter().any(|&a| rect_within(a, expected_row, 1.0)),
                 "hall row {seat:?}: {areas:?} vs {expected_row:?}"
             );
             assert_rect_within(
@@ -280,24 +282,11 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                         );
                     }
                 } else {
-                    let row_top = 1077.0 + 152.0 * row as f32;
-                    let sheet_base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
+                    let sheet_base = sheet_row_rect(row);
                     let expected = if size == PETRONELLA_WORRIED && seat == Seat::B {
-                        let extra = 160.0 * (1349.0 - 1200.0) / 1200.0;
-                        Rect::new(
-                            sheet_base.min.x,
-                            sheet_base.min.y,
-                            sheet_base.max.x + extra,
-                            sheet_base.max.y,
-                        )
+                        widen(sheet_base, 160.0, 1349.0, Reach::Right)
                     } else if size == HEDVIG_EXAMINING && seat == Seat::C {
-                        let extra = 160.0 * (1502.0 - 1200.0) / 1200.0;
-                        Rect::new(
-                            sheet_base.min.x - extra,
-                            sheet_base.min.y,
-                            sheet_base.max.x,
-                            sheet_base.max.y,
-                        )
+                        widen(sheet_base, 160.0, 1502.0, Reach::Left)
                     } else {
                         assert_eq!(size, STANDARD, "sheet {names:?} {seat:?}");
                         sheet_base
@@ -312,7 +301,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             }
 
             let remaining: usize = FACES.lock().unwrap().values().map(Vec::len).sum();
-            if remaining == 0 && !owner.window.offered().contains(&"next") {
+            if remaining == 0 && !owner.is_awaiting() && !owner.window.offered().contains(&"next") {
                 break;
             }
             let offered = owner.window.offered();
@@ -336,8 +325,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         }
 
         // Also unpack every member's dozed-off face by crashing all three clients at the start of
-        // a fresh hand (while nobody is folded or all-in). `thinking` was already unpacked whenever
-        // each member took a turn.
+        // a fresh hand (while nobody is folded or all-in). Each member's thinking face was
+        // unpacked on their decisions and is checked by the exact unpacked-face count below.
         owner.clients.play(calls);
         while owner.window.on_show("sheet") {
             if owner.window.offered().contains(&"next") {
@@ -388,6 +377,25 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
+        // Every cycled member unpacked all 17 of their real WebP faces (15 spoken, thinking, and
+        // dozed off), plus the seat-mate's face at ease opened on their seat page in the hall.
+        assert_eq!(
+            owner.window.unpacked_count(Seat::B),
+            18,
+            "{names:?} Seat::B"
+        );
+        assert_eq!(
+            owner.window.unpacked_count(Seat::D),
+            18,
+            "{names:?} Seat::D"
+        );
+        if names[0] == "Petronella" {
+            assert_eq!(
+                owner.window.unpacked_count(Seat::C),
+                17,
+                "{names:?} Seat::C"
+            );
+        }
     }
 }
 
@@ -395,24 +403,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
 /// head crop in their rows and their scaled wide boxes in the small picture of the table.
 #[test]
 fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
-    let petronella_wide_table = {
-        let extra = 850.0 * (1349.0 - 1200.0) / 1200.0;
-        Rect::new(
-            TABLE_B.min.x,
-            TABLE_B.min.y,
-            TABLE_B.max.x + extra,
-            TABLE_B.max.y,
-        )
-    };
-    let hedvig_wide_table = {
-        let extra = 720.0 * (1502.0 - 1200.0) / 1200.0;
-        Rect::new(
-            TABLE_C.min.x - extra,
-            TABLE_C.min.y,
-            TABLE_C.max.x,
-            TABLE_C.max.y,
-        )
-    };
+    let petronella_wide_table = petronella_wide_table();
+    let hedvig_wide_table = hedvig_wide_table();
 
     let mut owner = opens_for(["Petronella", "Hedvig", "Caldra"]);
     owner.clients.play(wide_on_sheet);
@@ -439,10 +431,7 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
         let b_wears = owner.window.wears(Seat::B);
         let c_wears = owner.window.wears(Seat::C);
         if b_wears.first() == Some(&PETRONELLA_WORRIED) {
-            let row_top = 1077.0 + 152.0;
-            let base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
-            let extra = 160.0 * (1349.0 - 1200.0) / 1200.0;
-            let expected_row = Rect::new(base.min.x, base.min.y, base.max.x + extra, base.max.y);
+            let expected_row = widen(sheet_row_rect(1), 160.0, 1349.0, Reach::Right);
             assert_rect_within(
                 owner.window.portrait_areas(Seat::B)[0],
                 expected_row,
@@ -464,10 +453,7 @@ fn wide_painted_portraits_keep_their_crop_on_the_sheet() {
             saw_sheet_b = true;
         }
         if c_wears.first() == Some(&HEDVIG_EXAMINING) {
-            let row_top = 1077.0 + 152.0 * 2.0;
-            let base = painted_rect(64.0 + 14.0 - 22.0, row_top + 12.0 - 19.0, 160.0);
-            let extra = 160.0 * (1502.0 - 1200.0) / 1200.0;
-            let expected_row = Rect::new(base.min.x - extra, base.min.y, base.max.x, base.max.y);
+            let expected_row = widen(sheet_row_rect(2), 160.0, 1502.0, Reach::Left);
             assert_rect_within(
                 owner.window.portrait_areas(Seat::C)[0],
                 expected_row,

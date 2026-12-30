@@ -228,8 +228,8 @@ impl Art {
     }
 }
 
-fn lies(seat: Seat, png: &'static [u8]) -> (Seat, usize) {
-    (seat, png.as_ptr().addr())
+fn lies(seat: Seat, bytes: &'static [u8]) -> (Seat, usize) {
+    (seat, bytes.as_ptr().addr())
 }
 
 fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {

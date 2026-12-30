@@ -16,7 +16,7 @@ use crate::paint::{
 };
 use crate::pause;
 use crate::play::{Press, Table, pressed};
-use crate::portraits::{self, PAINTED_HEADROOM, Worn};
+use crate::portraits::{self, Worn};
 use crate::scrolling::{self, LongText, whole};
 use crate::table;
 use crate::table_talk::{self, RIGHT};
@@ -341,10 +341,9 @@ fn face(row: &mut Parent, who: &Person, x: f32, y: f32) {
                 placed(tile, set(72.0, 900, NAVY), letter);
             }
             Some(portrait) => {
-                let top = -19.0 - 160.0 * PAINTED_HEADROOM;
                 picture(
                     tile,
-                    portrait.place(-22.0, top, 160.0),
+                    portrait.place_earlier(-22.0, -19.0, 160.0),
                     portrait.image.clone(),
                 );
             }

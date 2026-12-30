@@ -1,5 +1,7 @@
 # Caldra: the images
 
+> **Historical brief (flat-colour set):** Kept as Caldra's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/caldra/introduction.txt) and the manner from her [character brief](../../../members/caldra/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
 She sits at the right and looks across the table. The table hides everything below her collar. The hall shows her in a small square that cuts off the top tenth of the picture, so her horns sweep back along her head and do not stand up.
