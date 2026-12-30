@@ -333,34 +333,37 @@ fn before_the_flop_both_sides_say_what_the_board_could_give() {
     );
 }
 
-/// A card that is named by itself shows its own suit: 10♠9♠ on 8♠7♠2♦ and the jack of spades.
+/// A card that is named by itself shows its own suit. 10♠ 9♠ on 8♠ 7♠ 2♦ have the jack of spades. Four
+/// aces on A♠ 5♠ A♣ fall only to a straight flush. That takes two of the two, three and four of spades, with
+/// the third as the next card, and of equal cards the lowest comes first.
 #[test]
 fn one_exact_card_is_named_with_its_suit() {
-    let shown = plates("T♠ 9♠", "8♠ 7♠ 2♦ K♦ K♥", 3);
     let spade = |rank| Unseen::Card(Card { rank, suit: Spades });
-    let their = [Six, Five].map(spade);
+    let shown = plates("T♠ 9♠", "8♠ 7♠ 2♦ K♦ K♥", 3);
     assert_eq!(
-        shown,
-        [
-            hurts(
-                next(spade(Four), &[]),
-                Row::Pairs(vec![their]),
-                "Eight-high straight flush",
-                &[
-                    "the four of spades would",
-                    "give it to any rival with",
-                    "the six and five of spades",
-                ],
-            ),
-            helps(
-                next(spade(Jack), &[]),
-                "Jack-high straight flush",
-                &[
-                    "the jack of spades would make",
-                    "five in a row, all in one suit",
-                ],
-                &[],
-            ),
-        ]
+        shown[0],
+        helps(
+            next(spade(Jack), &[]),
+            "Jack-high straight flush",
+            &[
+                "the jack of spades would make",
+                "five in a row, all in one suit",
+            ],
+            &[],
+        )
+    );
+    let shown = plates("A♦ A♥", "A♠ 5♠ A♣ K♦ K♥", 3);
+    assert_eq!(
+        shown[0],
+        hurts(
+            next(spade(Two), &[]),
+            Row::Pairs(vec![[Four, Three].map(spade)]),
+            "Five-high straight flush",
+            &[
+                "the two of spades would give",
+                "it to any rival with the",
+                "four and three of spades",
+            ],
+        )
     );
 }

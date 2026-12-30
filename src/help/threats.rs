@@ -1,13 +1,15 @@
 //! The kinds of hand that help shows as beating the member's best five now.
 
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use crate::best_five::{BestFive, Category, HandName};
 
 use super::possibilities::{FirstDifference, Holding, Reason, Rivals};
 
-/// The most kinds that help shows once no next card can change anything for the member.
-const MOST: usize = 4;
+/// The most kinds that help shows while a next card can still change something for the member, and once
+/// none can.
+const MOST: [usize; 2] = [2, 4];
 
 /// One kind of hand that beats the member's best five, with every holding that gives a rival one.
 ///
@@ -33,6 +35,30 @@ pub struct HoldingsThatBeat {
     pub holdings: Vec<Holding>,
 }
 
+/// What a category of the order of hands would be in a rival's hand now, by every two cards that a rival
+/// could hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InARivalsHand {
+    /// Some holding gives a rival a made hand of it that beats the member's best five.
+    Threat,
+    /// Some holding gives a rival one, and none of those beats the member.
+    NoThreat,
+    /// No holding gives a rival one.
+    Impossible,
+}
+
+/// Every category with what it would be in a rival's hand.
+pub(super) fn categories(rivals: &Rivals) -> BTreeMap<Category, InARivalsHand> {
+    // Whether they beat the member, for all that make it: true is the most that can be said.
+    let of = |category| match rivals.with(category).max() {
+        Some(true) => InARivalsHand::Threat,
+        Some(false) => InARivalsHand::NoThreat,
+        None => InARivalsHand::Impossible,
+    };
+    let every = Category::STRONGEST_FIRST.into_iter();
+    every.map(|category| (category, of(category))).collect()
+}
+
 /// A kind on its way: the holdings, and what each two cards that they stand for make.
 struct Kind {
     category: Category,
@@ -42,14 +68,15 @@ struct Kind {
     holdings: Vec<HoldingsThatBeat>,
 }
 
-/// The kinds that help shows, the strongest first: the strongest and the one just above the member's
-/// hand while a next card can still change something for them, and otherwise the strongest few.
+/// The kinds that help shows, the strongest first: the strongest, and beside it those just above the
+/// member's hand. That is one while a next card can still change something for them, and otherwise three.
 pub(super) fn shown(best_five: &BestFive, rivals: &Rivals, next_card: bool) -> Vec<ThreatKind> {
     let mut kinds = kinds(best_five, rivals);
-    if next_card && kinds.len() > 2 {
-        kinds.drain(1..kinds.len() - 1);
+    let [before, after] = MOST;
+    let most = if next_card { before } else { after };
+    if kinds.len() > most {
+        kinds.drain(1..=kinds.len() - most);
     }
-    kinds.truncate(MOST);
     let own_name = best_five.name();
     kinds.into_iter().map(|it| it.told(&own_name)).collect()
 }

@@ -4,7 +4,7 @@
 
 use poker_unfolded::{Category, HandName, Holding, MadeHand, Suit, ThreatKind, Unseen};
 
-use super::holdings::{PAIRS_AS_CARDS, Row, Shown, shown};
+use super::holdings::{PAIRS_AS_CARDS, Row, Shown, Way, shown};
 use super::{
     all_of, any_of, called, capital, category, holding, kind, one_of_suit, plural, singular, suit,
     with_article,
@@ -106,7 +106,7 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
     let Shown {
         picture,
         said_of_kickers,
-    } = shown(threat);
+    } = shown(threat, made.pairs_of_a_rival.as_ref());
     let at_least = threat.some_make_more;
     let (name, reason) = match said_of_kickers {
         Some(said) => (like_yours(&made.best_five.name(), at_least), said),
@@ -167,7 +167,16 @@ fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] 
         .collect();
     let they = they(&holdings, picture);
     let ranks = &threat.makes.ranks;
+    let matches_one = |it: &Holding| matches!(it, Holding::One(_));
+    let is_alike = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
+    // One card that is enough and two alike do it each in its own way.
+    let is_both = holdings.iter().any(matches_one) && holdings.iter().any(is_alike);
     let (one, other): (String, String) = match (threat.makes.category, &holdings[..]) {
+        (Category::OnePair, _) if is_both => (
+            "one would match a card on the board,".to_owned(),
+            "a pair needs no match".to_owned(),
+        ),
+        (Category::TwoPair, _) if is_both => beside_the_boards_pair(&they),
         (Category::HighCard, _) => {
             let yours = singular(made.best_five.cards[0].rank);
             (
@@ -249,12 +258,10 @@ fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] 
         (Category::ThreeOfAKind, _) => {
             (format!("{they} would match"), "one on the board".to_owned())
         }
-        (Category::TwoPair, _) => match holdings.iter().any(is_two_ranks) {
+        // Two alike need the board's pair, and beside it one card of two others is enough.
+        (Category::TwoPair, _) => match holdings.iter().all(is_two_ranks) {
             true => (format!("{they} would match"), "two on the board".to_owned()),
-            false => (
-                format!("{they} would make a pair"),
-                "beside the one on the board".to_owned(),
-            ),
+            false => beside_the_boards_pair(&they),
         },
         (Category::OnePair, _) => (
             format!("{they} would make a pair,"),
@@ -262,6 +269,13 @@ fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] 
         ),
     };
     [one, other]
+}
+
+fn beside_the_boards_pair(they: &str) -> (String, String) {
+    (
+        format!("{they} would make a pair"),
+        "beside the one on the board".to_owned(),
+    )
 }
 
 fn is_two_ranks(holding: &Holding) -> bool {
@@ -281,6 +295,16 @@ fn they(holdings: &[Holding], picture: &[Row]) -> String {
             "any of these pairs".to_owned()
         }
         (_, [Row::AnyTwo(_)]) => "any two of these".to_owned(),
+        (_, [Row::Ways(ways)]) => match &ways[..] {
+            [
+                Way {
+                    shows: Row::Alike(_),
+                    ..
+                },
+            ] => "any such pair".to_owned(),
+            [_, _] => "either".to_owned(),
+            _ => "any of them".to_owned(),
+        },
         _ => "any of these".to_owned(),
     }
 }

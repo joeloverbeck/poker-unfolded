@@ -17,7 +17,7 @@ mod threats;
 pub use next_card::{But, Danger, NextCard, NextCardHelps, NextExample};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
-pub use threats::{HoldingsThatBeat, ThreatKind};
+pub use threats::{HoldingsThatBeat, InARivalsHand, ThreatKind};
 
 /// The private, factual account of one member's cards, choices and costs at one moment.
 ///
@@ -131,21 +131,30 @@ pub struct MadeHand {
     /// The made hands a rival could have now that beat this one. The list is empty when none
     /// does. There is none once no rival holds concealed cards.
     pub beaten_by: Option<Vec<RivalHand>>,
+    /// What every category of the order of hands would be in a rival's hand now. It counts all the
+    /// threats, also those that are not among the kinds that help shows. There is none once no rival
+    /// holds concealed cards.
+    pub in_a_rivals_hand: Option<BTreeMap<Category, InARivalsHand>>,
+    /// The rank of every pair that a rival could hold as their two cards, and whether each such pair would
+    /// beat the member now, by what it makes with the board. There is none once no rival holds concealed
+    /// cards.
+    pub pairs_of_a_rival: Option<BTreeMap<Rank, bool>>,
     /// The kinds of those hands that help shows, the strongest first. While a next card can still
     /// change something for the member, they are the strongest kind and the one just above the
-    /// member's own hand. On the river, and after a fold, they are the strongest four. The list is
-    /// empty when nothing beats this hand, and there is none once no rival holds concealed cards.
+    /// member's own hand. On the river, and after a fold, they are the strongest and the three just
+    /// above it. The list is empty when nothing beats this hand, and there is none once no rival
+    /// holds concealed cards.
     pub threat_kinds: Option<Vec<ThreatKind>>,
     /// Every danger: the next cards that would let a rival win who does not beat this hand now, each
     /// with one made hand and every holding that would make it. The one that hurts most comes first:
-    /// the highest category, then the widest name for the cards, then the strongest made hand, then the
+    /// the widest name for the cards, then the highest category, then the strongest made hand, then the
     /// lowest card. There are none once no card is still to come, or once the member has folded and has
     /// nothing to lose.
     pub dangers: Option<Vec<Danger>>,
     /// The two examples that help shows of the next card, the stronger hand first and the rival's first
     /// where both are in one category: the first of those dangers that the other example has not told
-    /// already, and the improvement that helps most. That one is chosen in the same order, after those
-    /// that use the member's own cards have come before those that everyone can use. Either is left out
+    /// already, and the improvement that helps most. That is one that uses the member's own cards before
+    /// one that everyone can use, and then the highest category comes before the widest name. Either is left out
     /// where there is no such card. There is no such list when there is none of dangers.
     pub next_cards: Option<Vec<NextExample>>,
 }
@@ -344,6 +353,8 @@ impl MadeHand {
             change: Change::of(own, board, &every),
             improved_by: card_to_come(view).then(|| improved_by(best_five, own, board)),
             beaten_by: rivals.map(|rivals| beaten_by(best_five, rivals)),
+            in_a_rivals_hand: rivals.map(threats::categories),
+            pairs_of_a_rival: rivals.map(Rivals::pairs),
             threat_kinds: rivals.map(|rivals| threats::shown(best_five, rivals, next_card)),
             dangers,
             next_cards,

@@ -1,8 +1,9 @@
 //! The kinds of hand that help shows as beating the member now. A kind is one category of the order
 //! of hands, and the member's own made hand with a better side card is one apart from any other in
 //! its category. Issue #133: on the flop and the turn "the strongest kind of hand that beats the
-//! owner's, and the one just above it", and on the river, and "from the flop on after a fold, up to
-//! four kinds". What a rival makes is author-derived from "High-hand order" in the rules.
+//! owner's, and the one just above it". Issue #216: on the river and after a fold "the strongest kind
+//! and the three kinds just above the owner's hand, the strongest first". What a rival makes is
+//! author-derived from "High-hand order" in the rules.
 
 use poker_unfolded::{
     BettingRound, Category, FirstDifference, Help, Holding, HoldingsThatBeat, Rank, Seat, Standing,
@@ -139,7 +140,7 @@ fn on_the_flop_and_the_turn_the_strongest_kind_and_the_one_just_above_yours_are_
 /// The ticket's worked cases: "ace-high is royal flush", which nothing beats, and the river of the
 /// first hand, which "has four". Any two of the board's five ranks make two pair there.
 #[test]
-fn on_the_river_the_four_strongest_kinds_are_shown_the_strongest_first() {
+fn on_the_river_all_kinds_are_shown_where_there_are_four_or_fewer() {
     assert_eq!(threats_to("A♠ K♠", "Q♠ J♠ T♠ 2♦ 3♦", Flop), []);
     let on_the_board = [Ace, King, Jack, Six, Four];
     let mut any_two = Vec::new();
@@ -169,25 +170,20 @@ fn on_the_river_the_four_strongest_kinds_are_shown_the_strongest_first() {
 }
 
 /// Key, "The hand as each member can see it": "A six in a rival's hand gives at least three sixes."
-/// Beside A's aces and sixes there are five kinds. The weakest, the higher two pair, gives way.
+/// A holds aces and sixes on A♥ J♠ 6♣ K♦ 6♠, and five kinds beat them. The strongest stays, and so do
+/// the three just above A's hand. The full house between them gives way. An ace with a king or a jack
+/// makes a higher two pair, since both stand above the sixes.
 #[test]
-fn a_kind_says_when_some_of_its_holdings_make_more() {
+fn of_five_kinds_the_strongest_and_the_three_just_above_yours_are_shown() {
     let on_the_river = help_on(&a_calls(key_deal()), Seat::A, River);
-    let full_houses = [
-        two(Ace),
-        both(Ace, Six),
-        two(King),
-        both(King, Six),
-        two(Jack),
-        both(Jack, Six),
-    ];
+    let higher = [both(Ace, King), both(Ace, Jack)];
     assert_eq!(
         threats(&on_the_river),
         [
             kind(FourOfAKind, &[Six], &[two(Six)]),
-            kind(FullHouse, &[], &full_houses),
             kind(Straight, &[Ace], &[both(Queen, Ten)]),
             at_least(kind(ThreeOfAKind, &[Six], &[one(Six)])),
+            kind(TwoPair, &[], &higher),
         ]
     );
 }
@@ -284,11 +280,7 @@ fn after_a_fold_the_kinds_are_chosen_as_on_the_river() {
             (3, false, vec![ThreeOfAKind, OnePair]),
             (3, true, vec![ThreeOfAKind, TwoPair, OnePair]),
             (4, true, vec![Straight, ThreeOfAKind, TwoPair, OnePair]),
-            (
-                5,
-                true,
-                vec![FourOfAKind, FullHouse, Straight, ThreeOfAKind]
-            ),
+            (5, true, vec![FourOfAKind, Straight, ThreeOfAKind, TwoPair]),
         ]
     );
 }
