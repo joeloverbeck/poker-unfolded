@@ -93,7 +93,7 @@ All six share one way to draw a card that is not on the table:
 
 ## What the selection settles
 
-T as drawn is the accepted direction for the Help sheet, and replaces the sheet of [round 1](../01-table/README.md). Dependent work carries these over, with [what was settled before the study](#what-was-settled-before-the-study):
+T is the accepted arrangement of the Help sheet, and replaces the sheet of [round 1](../01-table/README.md). [Round 5](../05-overhaul/README.md) has painted it anew since: there a rival's panels are plum boards without spikes, yours are gold without rays, the cards on them stand upright, and a card still to come has a dashed blue edge. Where this page names those, round 5 decides. Dependent work carries these over, with [what was settled before the study](#what-was-settled-before-the-study):
 
 - **The arrangement.** Your hand runs across the head of the sheet: its name, the best five and the sentence. Below it the order of hands stands in the middle, one plate for each row. What could beat you now is on its left and what the next card could do on its right, two panels to a side, with the stronger hand of each side on top.
 - **A panel** says whose hand it is, draws the cards, names the made hand and gives the reason in at most two lines. Its colour says whose hand it is and nothing else: coral with spikes closing in for a rival's, gold with rising rays for yours. A label says the same in words.

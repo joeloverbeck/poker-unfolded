@@ -201,15 +201,9 @@ fn fitted<'a>(order: &OrderOfHands, panels: &'a [Panel<'a>]) -> Vec<Fitted<'a>> 
         if !has_room && scale > LEAST {
             continue;
         }
-        let mut laid = fitted.iter().flat_map(|it| {
-            let torn = it.torn.iter().map(|(_, laid)| laid);
-            [&it.laid].into_iter().chain(torn)
-        });
-        if scale >= LEAST_FOR_NO_ARM && !laid.any(Laid::is_beside_an_arm) {
-            drop(laid);
+        if scale >= LEAST_FOR_NO_ARM && !fitted.iter().any(Fitted::is_beside_an_arm) {
             return fitted;
         }
-        drop(laid);
         let largest = largest.get_or_insert(fitted);
         if scale < LEAST_FOR_NO_ARM {
             return std::mem::take(largest);
@@ -310,6 +304,11 @@ const AFTER_THE_CORNER: f32 = WHOSE_AT + WHOSE.x + 12.0 - MARGIN;
 const BELOW_THE_CORNER: f32 = WHOSE_AT + WHOSE.y + 12.0;
 
 impl Fitted<'_> {
+    fn is_beside_an_arm(&self) -> bool {
+        let mut torn = self.torn.iter().map(|(_, laid)| laid);
+        self.laid.is_beside_an_arm() || torn.any(Laid::is_beside_an_arm)
+    }
+
     fn draw(&self, parent: &mut Parent, art: &Art, beside: Beside) {
         let Fitted {
             panel,
