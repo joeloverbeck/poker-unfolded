@@ -74,10 +74,10 @@ pub enum Asks {
     Speak,
 }
 
-/// One public event and the number of its hand.
+/// One public event and the moment it led to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Happened {
-    pub hand: u32,
+    pub at: Moment,
     pub event: Event,
 }
 

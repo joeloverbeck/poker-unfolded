@@ -1,7 +1,9 @@
 //! What the two files hold of an evening that was played to its end.
 
 use poker_unfolded::{Action, BetweenHands, Seat, View};
-use running_evening::{Asks, Expression, Line, News, Reply, To, TurnedAway, WaitsFor};
+use running_evening::{
+    Asks, Expression, Line, News, Noted, Reply, Said, Seen, To, TurnedAway, WaitsFor,
+};
 
 use super::playing::*;
 use super::support::*;
@@ -107,19 +109,98 @@ fn every_line_is_there_with_who_said_it_to_whom_and_how() {
     }
     it.until(|evening| evening.unread().is_some());
     let written = it.to_read();
-    assert_eq!(
-        lines(&written, "Would you?", "BROKE OFF"),
-        [
-            "21:30:04  Calla, sly, to Dorn: \u{201c}Would you?\u{201d}",
-            "21:30:04  You, to Calla: \u{201c}Calla, do you ever call?\u{201d}",
-            "21:30:06  Calla, amused, to you: \u{201c}Never in winter.\u{201d} (after 2.0 s)",
-            "21:30:06  You, to everybody: \u{201c}Good.\u{201d}",
-            "21:30:08  Calla has nothing to say (after 2.0 s).",
-            "21:30:10  Dorn folds (after 2.0 s).",
-            "21:30:10  Dorn, bored, to everybody: \u{201c}I would.\u{201d}",
-            "",
-        ]
+    let expected = [
+        "21:30:04  Calla folds, and says, sly, to Dorn: \u{201c}Would you?\u{201d} (after 2.0 s)",
+        "21:30:04  You, to Calla: \u{201c}Calla, do you ever call?\u{201d}",
+        "21:30:06  Calla, amused, to you: \u{201c}Never in winter.\u{201d} (after 2.0 s)",
+        "21:30:06  You, to everybody: \u{201c}Good.\u{201d}",
+        "21:30:08  Calla has nothing to say (after 2.0 s).",
+        "21:30:10  Dorn folds, and says, bored, to everybody: \u{201c}I would.\u{201d} (after 2.0 s)",
+        "",
+    ];
+    assert_eq!(lines(&written, "Would you?", "BROKE OFF"), expected);
+    let full = it.with_every_card();
+    for entry in [expected[0], expected[5]] {
+        assert!(full.contains(entry), "{entry:?} missing from:\n{full}");
+    }
+}
+
+/// Issue #190: words that come with a rebuy or an owner action stand with it in both files of the
+/// private record.
+#[test]
+fn words_with_a_rebuy_or_owner_action_stand_with_it_in_both_files() {
+    let mut seats = Scripted::new(2.0, all_in);
+    seats.says = |question| match question.asks {
+        Asks::BuyInOrLeave { .. } if question.seat == Seat::C => Some(Line {
+            to: To::Table,
+            words: "Once more.".to_owned(),
+            expression: Expression::Amused,
+        }),
+        _ => None,
+    };
+    let mut it = Playing::new(dealt(diagnostic_deal()), seats);
+    it.until_you();
+    let decision = it.evening.view().decision.unwrap().moment;
+    it.does(|evening| evening.submit(decision, Action::Fold))
+        .unwrap();
+    it.until(|evening| evening.unread().is_some());
+    let rebuy = "Calla buys in again for 200, and says, amused, to everybody: \u{201c}Once more.\u{201d} (after 2.0 s)";
+    assert!(it.to_read().contains(rebuy), "{}", it.to_read());
+    assert!(
+        it.with_every_card().contains(rebuy),
+        "{}",
+        it.with_every_card()
     );
+
+    // An owner action with words (no face): both to a member and to everybody.
+    let mut view = it.evening.view().clone();
+    view.history.push(poker_unfolded::Event::Acted {
+        seat: YOU,
+        action: Action::Raise { to: 60 },
+        cost: poker_unfolded::Cost {
+            already_in: 2,
+            to_add: 58,
+            total: 60,
+            left: 140,
+        },
+    });
+    let at = view.moment;
+    let notes = [
+        (To::Member(Seat::C), "Be bold this time."),
+        (To::Table, "Quiet tonight."),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, (to, words))| {
+        Noted::Seen(Seen::Happened {
+            view: Box::new(view.clone()),
+            took: None,
+            said: Some(Said {
+                number: index as u32 + 100,
+                at,
+                with_action: true,
+                by: YOU,
+                to,
+                words: words.to_owned(),
+                expression: None,
+            }),
+        })
+    })
+    .collect();
+    it.record
+        .keep(notes, half_past_nine().saturating_add(it.now))
+        .expect("record writes");
+    for expected in [
+        "You raise to 60, adding 58, and say to Calla: \u{201c}Be bold this time.\u{201d}",
+        "You raise to 60, adding 58, and say to everybody: \u{201c}Quiet tonight.\u{201d}",
+    ] {
+        assert!(it.to_read().contains(expected), "{}", it.to_read());
+        assert!(
+            it.with_every_card().contains(expected),
+            "{}",
+            it.with_every_card()
+        );
+    }
 }
 
 /// "An unfinished hand is shown as far as it went and marked as counting for nobody. The totals use
@@ -347,7 +428,7 @@ fn unnamed_line_after_reading_asks_the_last_speaker_and_is_recorded_to_everybody
     assert_eq!(
         lines(&written, "Easy fold.", "Dorn folds"),
         [
-            "21:30:04  Calla, sly, to you: \u{201c}Easy fold.\u{201d}",
+            "21:30:04  Calla folds, and says, sly, to you: \u{201c}Easy fold.\u{201d} (after 2.0 s)",
             "21:30:04  You, to everybody: \u{201c}You\u{2019}re very sure of yourself.\u{201d}",
             "21:30:06  Calla has nothing to say (after 2.0 s).",
         ]

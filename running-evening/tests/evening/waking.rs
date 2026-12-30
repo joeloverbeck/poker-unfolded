@@ -375,7 +375,7 @@ fn a_fresh_session_knows_what_its_member_knew_and_the_old_one_is_refused() {
     let since: Vec<_> = earlier.iter().flat_map(|it| it.since.clone()).collect();
     let said: Vec<_> = earlier.iter().flat_map(|it| it.said.clone()).collect();
     assert_eq!((&fresh.since, &fresh.said), (&since, &said));
-    assert!(since.iter().any(|it| it.hand == 1) && since.iter().any(|it| it.hand == 2));
+    assert!(since.iter().any(|it| it.at.hand == 1) && since.iter().any(|it| it.at.hand == 2));
     assert_eq!(said.len(), 6, "three members spoke in each hand: {said:?}");
     let in_hand = |hand| {
         let mut views = earlier.iter().map(|it| &it.view);

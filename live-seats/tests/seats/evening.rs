@@ -179,11 +179,11 @@ fn a_member_is_heard_and_hears_the_others() {
     };
     heard(
         "lucian-1",
-        "Hedvig Storm, sly, to you: \u{201c}I smell a storm.\u{201d}",
+        "Hedvig Storm checks, and says, sly, to you: \u{201c}I smell a storm.\u{201d}",
     );
     heard(
         "casimir-1",
-        "Hedvig Storm, sly, to Lucian Vale: \u{201c}I smell a storm.\u{201d}",
+        "Hedvig Storm checks, and says, sly, to Lucian Vale: \u{201c}I smell a storm.\u{201d}",
     );
     assert_eq!(evening.standings()[&Seat::C].doing, Doing::GoingHome);
     // While Hedvig still sits there for goodbyes, the others are told she is going home.
@@ -360,7 +360,7 @@ fn live_members_can_say_goodbye_to_somebody_going_home() {
 /// Issue #123: a member picked because of the line on show or the latest line reads that the
 /// owner's words may be meant for them (including when they are next to decide), while whoever is
 /// picked as silent longest reads only "You can say something if you like." In every case the
-/// owner's unnamed line stays to everybody in WHAT WAS SAID.
+/// owner's unnamed line stays to everybody in the list.
 #[test]
 fn member_picked_by_line_on_show_or_latest_line_is_told_it_may_be_for_them() {
     fn talks(told: &str) -> Option<Value> {

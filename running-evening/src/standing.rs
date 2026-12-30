@@ -68,7 +68,7 @@ pub(crate) fn so_far(seat: Seat, stack: Chips, public: &[Happened]) -> (Account,
         taken_away: None,
     };
     let mut left_after = None;
-    for Happened { hand, event } in public {
+    for Happened { at, event } in public {
         match event {
             Event::ToppedUp { seat: who, amount } | Event::Rebought { seat: who, amount }
                 if *who == seat =>
@@ -77,7 +77,7 @@ pub(crate) fn so_far(seat: Seat, stack: Chips, public: &[Happened]) -> (Account,
             }
             Event::Left { taken_away } if taken_away.contains_key(&seat) => {
                 account.taken_away = Some(taken_away[&seat]);
-                left_after = Some(*hand);
+                left_after = Some(at.hand);
             }
             _ => {}
         }
