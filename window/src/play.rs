@@ -363,17 +363,13 @@ impl Wager {
 impl Table {
     /// The table with this evening.
     pub fn at(underway: Underway) -> Self {
-        Self::begun(underway, None)
+        let help = Help::of(underway.evening.view());
+        let on = None;
+        Self::showing(Play::Evening(Box::new(Running { underway, help, on })))
     }
 
     pub fn in_the_hall(tonight: Tonight) -> Self {
         Self::showing(Play::Hall(Box::new(InTheHall::enter(tonight))))
-    }
-
-    /// The table with this evening, for which `on` holds the turn.
-    fn begun(underway: Underway, on: Option<EveningOn>) -> Self {
-        let help = Help::of(underway.evening.view());
-        Self::showing(Play::Evening(Box::new(Running { underway, help, on })))
     }
 
     fn showing(play: Play) -> Self {
@@ -989,7 +985,8 @@ impl Table {
         if let Play::Hall(hall) = std::mem::replace(&mut self.play, Play::SittingDown)
             && let Some((underway, on)) = hall.sit_down(seeds)
         {
-            *self = Self::begun(underway, Some(on));
+            *self = Self::at(underway);
+            self.running_mut().on = Some(on);
         }
     }
 

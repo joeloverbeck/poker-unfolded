@@ -90,7 +90,7 @@ pub struct Placeholder;
 /// Enter was pressed in the reply field, and what it holds is not handled yet: this frame still
 /// puts the last keys typed into it.
 #[derive(Resource, Default)]
-pub struct ReplyOnItsWay(pub bool);
+struct ReplyOnItsWay(bool);
 
 /// What Space is doing.
 #[derive(Default)]

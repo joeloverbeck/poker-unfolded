@@ -1,6 +1,6 @@
 # Three members who play by a script, for judging the rhythm of an evening before anybody live sits
 # down. They are no opponents and no characters. Only the program `scripted-evening` uses them, and
-# it says on screen that they are scripted. The window's own program never does.
+# it says on screen that they are scripted. The owner's program never does.
 [package]
 name = "scripted-members"
 version = "0.1.0"
