@@ -1,7 +1,7 @@
-//! What the club draws for an evening: who comes, and which open matter each two of them have. A small
+//! What the club draws for an evening: who comes, and one open matter per shared past. A small
 //! private note on the owner's last evening says what it does not draw again.
 //!
-//! The note has a line for each pair that has sat together, with the name of the matter that they had
+//! The note has a line for each pair that has drawn a matter, with the name of the matter they had
 //! last. After those it says with whom the owner sat down last. It holds nothing of what was said,
 //! dealt or won. The owner's window has the turn for an evening from the draw of the lineup on, so
 //! nobody else writes a note in between.
@@ -12,7 +12,7 @@
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use poker_files::Folder;
-use poker_members::{Character, Club, Matter, Past, past};
+use poker_members::{Character, Club, Matter, Past};
 use poker_window::Lineup;
 use unfolded_random::SeededRandom;
 
@@ -54,19 +54,19 @@ impl Draw {
         self.one_of(&lineups(self.club), |it| Some(*it) != last)
     }
 
-    /// The owner has sat down with this lineup: one matter is drawn for each pair, never the one that
-    /// they had last, and all of it is noted for the next evening.
+    /// Once the owner sits down, draw one matter per shared past, skip the one each pair had
+    /// last and note the draw for the next evening.
     pub fn sits_down(&self, lineup: Lineup) {
         self.tonight.get_or_init(|| {
             let last = self.note().matters;
-            let pasts = pairs(&who_comes(self.club, lineup)).into_iter();
+            let pasts = shared_pasts(self.club, &who_comes(self.club, lineup)).into_iter();
             let drawn = pasts.map(|past| {
                 let had = of(&last, past).map(|it| it.name);
                 self.one_of(&past.matters(), |it| Some(it.name) != had)
             });
             let drawn: Vec<Matter> = drawn.collect();
             // Whoever stays away tonight keeps what they had last.
-            let everybodys = pairs(&everybody(self.club)).into_iter();
+            let everybodys = shared_pasts(self.club, &everybody(self.club)).into_iter();
             let lines = everybodys.filter_map(|past| {
                 let it = of(&drawn, past).or(of(&last, past))?;
                 Some(named(past) + it.name + "\n")
@@ -78,7 +78,7 @@ impl Draw {
         });
     }
 
-    /// The matter that each pair has. There is none before the owner sits down, and then they stay
+    /// The matters drawn for tonight. There are none before the owner sits down, and then they stay
     /// the same all evening.
     pub fn matters(&self) -> &[Matter] {
         self.tonight.get().map_or(&[], Vec::as_slice)
@@ -107,7 +107,7 @@ impl Draw {
             }
             Err(_) => return Note::default(),
         };
-        let pasts = pairs(&everybody(self.club));
+        let pasts = shared_pasts(self.club, &everybody(self.club));
         let (mut noted, mut others) = (Vec::new(), Vec::new());
         for line in text.lines() {
             let of_a_pair = |past: &&'static Past| Some((*past, line.strip_prefix(&named(past))?));
@@ -125,7 +125,7 @@ impl Draw {
             }
             // The notes that did not say who came had these three pairs. Any other has lost its end.
             [] => {
-                let theirs = pairs(&who_comes(self.club, AT_FIRST)).into_iter();
+                let theirs = shared_pasts(self.club, &who_comes(self.club, AT_FIRST)).into_iter();
                 let theirs = theirs.map(|past| past.between);
                 let there = noted.iter().map(|(past, _)| past.between);
                 there.eq(theirs).then_some(AT_FIRST)
@@ -145,28 +145,28 @@ impl Draw {
 
 /// Whoever comes in this lineup, clockwise from the owner's left.
 pub fn who_comes(club: Club, lineup: Lineup) -> [&'static Character; 3] {
-    [0, 1, 2].map(|at| &club[at][lineup[at]])
+    [0, 1, 2].map(|at| &club.seats[at][lineup[at]])
 }
 
 fn everybody(club: Club) -> Vec<&'static Character> {
-    club.into_iter().flatten().collect()
+    club.seats.into_iter().flatten().collect()
 }
 
 /// Every lineup of this club: one member for each seat.
 fn lineups(club: Club) -> Vec<Lineup> {
-    let [left, across, right] = club.map(<[Character]>::len);
+    let [left, across, right] = club.seats.map(<[Character]>::len);
     let lineups = (0..left).flat_map(|left| {
         (0..across).flat_map(move |across| (0..right).map(move |right| [left, across, right]))
     });
     lineups.collect()
 }
 
-/// Every two of these members who can meet, with their past.
-fn pairs(there: &[&'static Character]) -> Vec<&'static Past> {
+/// Only pairs with a shared past take part in the draw and have a line in the note.
+fn shared_pasts(club: Club, there: &[&'static Character]) -> Vec<&'static Past> {
     let members = there.iter().enumerate();
     let pairs = members.flat_map(|(at, one)| {
         let others = there[at + 1..].iter();
-        others.filter_map(|other| past(one.name, other.name))
+        others.filter_map(|other| club.past(one.name, other.name))
     });
     pairs.collect()
 }

@@ -35,14 +35,14 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
 /// two faces or two members.
 #[test]
 fn every_face_has_a_picture_of_its_own() {
-    for member in CLUB[0].iter().chain(CLUB[2]) {
+    for member in CLUB.seats[0].iter().chain(CLUB.seats[2]) {
         assert!(
             member.portraits.sincere_toward_table.is_some(),
             "{} sits at a side seat and needs a sincere picture toward the table",
             member.name
         );
     }
-    for member in CLUB[1] {
+    for member in CLUB.seats[1] {
         assert!(
             member.portraits.sincere_toward_table.is_none(),
             "{} sits across and needs only one sincere picture",
@@ -161,5 +161,5 @@ fn webp_size(webp: &[u8]) -> (u32, u32) {
 }
 
 fn everybody() -> impl Iterator<Item = &'static Character> {
-    CLUB.into_iter().flatten()
+    CLUB.seats.into_iter().flatten()
 }

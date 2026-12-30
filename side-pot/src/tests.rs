@@ -17,12 +17,12 @@ mod stand_ins;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::Duration;
 
 use live_seats::Launch;
 use poker_files::Folder;
-use poker_members::{Matter, past};
+use poker_members::Matter;
 use poker_unfolded::Seat;
 use poker_window::Lineup;
 use poker_window::undrawn::Undrawn;
@@ -38,34 +38,39 @@ const NEVER: Duration = Duration::from_secs(10);
 /// The three of a lineup by their names, clockwise from the owner's left.
 type Names = [&'static str; 3];
 
-/// Lucian and Petronella share the seat at the owner's left, and Casimir and Caldra the one at the
-/// right. Nobody else can sit down together.
-const LINEUPS: [Names; 4] = [
-    ["Lucian", "Hedvig", "Casimir"],
-    ["Petronella", "Hedvig", "Casimir"],
-    ["Lucian", "Hedvig", "Caldra"],
-    ["Petronella", "Hedvig", "Caldra"],
-];
+/// All the lineups, including the first evening's three at the head of the list.
+static LINEUPS: LazyLock<Vec<Names>> = LazyLock::new(|| {
+    let [left, across, right] = CLUB.seats;
+    let mut lineups = Vec::new();
+    for b in across {
+        for c in right {
+            for a in left {
+                lineups.push([a.name, b.name, c.name]);
+            }
+        }
+    }
+    lineups
+});
 
 /// Where these stand among those who take their seats.
 fn places(names: Names) -> Lineup {
     [0, 1, 2].map(|at| {
-        let mut there = CLUB[at].iter();
+        let mut there = CLUB.seats[at].iter();
         there.position(|it| it.name == names[at]).expect("a member")
     })
 }
 
 fn everybody() -> impl Iterator<Item = &'static Character> {
-    CLUB.into_iter().flatten()
+    CLUB.seats.into_iter().flatten()
 }
 
 /// How often each lineup comes in this club, in the order of [`LINEUPS`], over so many numbers.
-fn how_often(club: &TempDir, chances: u64) -> [u32; 4] {
-    let mut often = [0; 4];
+fn how_often(club: &TempDir, chances: u64) -> Vec<u32> {
+    let mut often = vec![0; LINEUPS.len()];
     for chance in 1..=chances {
         let drawn = Draw::new(Folder::at(club.path()), CLUB, chance).draws_lineup();
         let which = LINEUPS.iter().position(|it| places(*it) == drawn);
-        often[which.expect("one of the four")] += 1;
+        often[which.expect("a lineup")] += 1;
     }
     often
 }
@@ -234,13 +239,17 @@ fn a_club_after(names: Names) -> Arc<TempDir> {
 
 /// Opens the program on an evening for which the club has drawn these.
 fn opens_for(names: Names) -> Owner {
-    let last = LINEUPS.into_iter().find(|it| *it != names);
+    let last = LINEUPS.iter().copied().find(|it| *it != names);
     let club = a_club_after(last.expect("another lineup"));
     let chance = chance_of(&club, names);
     opens(an_evening(&club, chance))
 }
 
 fn opens(how: Opening) -> Owner {
+    opens_with(how, CLUB)
+}
+
+fn opens_with(how: Opening, members: Club) -> Owner {
     let (rings, rung) = mpsc::channel();
     let clients = StandIns::new(calls, rings.clone());
     clients.seen.lock().unwrap().refused = how.refused;
@@ -249,7 +258,7 @@ fn opens(how: Opening) -> Owner {
         ..Awaited::default()
     }));
     let folder = Folder::at(how.club.path());
-    let mut tonight = tonight(folder, Arc::new(clients.clone()), CLUB, how.chance);
+    let mut tonight = tonight(folder, Arc::new(clients.clone()), members, how.chance);
     tonight.seats = Box::new(Watched {
         seats: tonight.seats,
         awaited: Arc::clone(&awaited),
@@ -286,7 +295,7 @@ impl Owner {
     /// Who comes tonight, by the list in the hall, while the owner's own page is open.
     fn on_the_list(&mut self) -> Names {
         let words = self.window.words();
-        let listed = CLUB.map(|there| {
+        let listed = CLUB.seats.map(|there| {
             let names = there.iter().map(|it| it.name);
             names
                 .filter(|it| words.iter().any(|line| line == it))
@@ -373,27 +382,30 @@ impl Owner {
         briefs.chain(told.map(|(_, words)| words.clone())).collect()
     }
 
-    /// The matters of these two that either of them was told of.
-    fn matters_of(&self, one: &str, other: &str) -> Vec<Matter> {
-        let matters = past(one, other).expect("a past").matters();
+    /// The matter these two heard about, if they have a shared past.
+    fn matter_of(&self, one: &str, other: &str) -> Option<Matter> {
+        let matters = CLUB.past(one, other)?.matters();
         let told = |it: &Matter| {
             let seen = self.clients.seen.lock().unwrap();
             seen.told
                 .iter()
                 .any(|(_, words)| words.contains(it.happened()))
         };
-        matters.into_iter().filter(told).collect()
+        let mut heard = matters.into_iter().filter(told);
+        let matter = heard.next().expect("a matter for a shared past");
+        assert!(
+            heard.next().is_none(),
+            "{one} and {other} heard more than one matter"
+        );
+        Some(matter)
     }
 
-    /// The one matter that each pair of these has tonight, once they have been told.
+    /// One matter per shared past, once they have been told.
     fn matters(&self, [left, across, right]: Names) -> Vec<Matter> {
-        let of = [(left, across), (left, right), (across, right)]
-            .map(|(one, other)| self.matters_of(one, other));
-        assert!(
-            of.iter().all(|it| it.len() == 1),
-            "one for each pair: {of:?}"
-        );
-        of.concat()
+        [(left, across), (left, right), (across, right)]
+            .into_iter()
+            .filter_map(|(one, other)| self.matter_of(one, other))
+            .collect()
     }
 
     /// Whether each of these has been told something.

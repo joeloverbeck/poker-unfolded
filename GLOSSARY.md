@@ -19,11 +19,11 @@ The three characters who sit down with the owner for one **evening**, one at eac
 _Avoid_: Trio, roster, party
 
 **Shared past**:
-What two recurring characters have been through together. It belongs to that pair, and each of them knows it from their own side. It comes to the table only when both sit there.
+What two recurring characters have been through together, if anything. They can know each other without a shared past. Where they have one, it belongs to that pair, and each knows it from their own side. It comes to the table only when both sit there.
 _Avoid_: Backstory, lore
 
 **Open matter**:
-Something in a **shared past** that the two have not settled. A pair has several, and one of them is drawn for an **evening**.
+Something in a **shared past** that the two have not settled. Only a pair with a shared past has open matters. The club draws one of them for an **evening**.
 _Avoid_: Plot, running joke
 
 **Evening**:

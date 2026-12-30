@@ -10,7 +10,7 @@ mod told;
 use running_evening::Expression::{self, *};
 use running_evening::Face;
 
-pub use pasts::{Matter, Past, past};
+pub use pasts::{Matter, Pair, Past};
 
 /// Which side a portrait that is wider than its member's face at ease reaches out to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,6 +40,7 @@ impl Portrait {
 
 /// One member's portraits: a WebP picture for each of their 17 faces, plus a second "sincere"
 /// picture looking toward the table for a member at a side seat (18 portraits in all).
+#[derive(Clone, Copy)]
 pub struct Portraits {
     pub at_ease: Portrait,
     pub thinking: Portrait,
@@ -124,6 +125,27 @@ pub struct Character {
     pub portraits: Portraits,
 }
 
+impl Character {
+    /// The files as written. Only the parts meant for this evening go to a session.
+    pub const fn new(
+        name: &'static str,
+        introduction: &'static str,
+        known: &'static str,
+        brief: &'static str,
+        company: &'static str,
+        portraits: Portraits,
+    ) -> Self {
+        Self {
+            name,
+            introduction,
+            known,
+            brief,
+            company,
+            portraits,
+        }
+    }
+}
+
 macro_rules! character {
     (
         side, $name:literal, $member:literal,
@@ -153,25 +175,33 @@ macro_rules! character {
         $sincere_table:expr
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
     ) => {
-        Character {
-            name: $name,
-            introduction: include_str!(concat!("../", $member, "/introduction.txt")),
-            known: include_str!(concat!("../", $member, "/known.txt")),
-            brief: include_str!(concat!("../", $member, "/brief.md")),
-            company: include_str!(concat!("../", $member, "/company.md")),
-            portraits: portraits!($member, $first $first_file, $second $second_file, $sincere_table)
+        Character::new(
+            $name,
+            include_str!(concat!("../", $member, "/introduction.txt")),
+            include_str!(concat!("../", $member, "/known.txt")),
+            include_str!(concat!("../", $member, "/brief.md")),
+            include_str!(concat!("../", $member, "/company.md")),
+            portraits!($member, $first $first_file, $second $second_file, $sincere_table)
                 $($(.with_reach($wide, Reach::$side))*)?,
-        }
+        )
     };
 }
 
-/// Everybody of the club by the seat that they keep for good, clockwise from the owner's left. Those
-/// who share a seat never meet, and stand here in the order of their faces in the hall.
-pub type Club = [&'static [Character]; 3];
+/// Everybody by seat, clockwise from the owner's left, and the pairs who can meet.
+#[derive(Clone, Copy)]
+pub struct Club {
+    pub seats: [&'static [Character]; 3],
+    pub pairs: &'static [Pair],
+}
 
 /// Who sits where. The hall, the draw and the seats need nothing but an entry here to know of
 /// somebody who joins the club. What that member brings is listed in `README.md`.
-pub static CLUB: Club = [
+pub static CLUB: Club = Club {
+    pairs: pasts::PAIRS,
+    seats: SEATS,
+};
+
+const SEATS: [&[Character]; 3] = [
     &[
         character!(
             side,

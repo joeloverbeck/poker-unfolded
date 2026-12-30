@@ -1,12 +1,39 @@
-//! What two members have been through together. A past belongs to a pair and is written once for
-//! both, in `pasts/`, so that the two can never be told different things of what happened.
+//! How long two members have known each other and what they have been through together, if anything.
+//! Both are written once for the pair, so that the two can never be told different things.
 //!
-//! A file there can begin with what is long settled between the two, which both are always told. Then
+//! A file in `pasts/` can begin with what is settled between the two, which both are always told. Then
 //! it has a part for each open matter: its name as a heading, what happened and both know,
 //! and then for each of the two, after `**To ` and their name, what it is to them. Only that one is
 //! told of it.
 
 use std::fmt;
+
+use crate::Club;
+
+/// Two members who can meet. Their acquaintance need not have a story behind it.
+pub struct Pair {
+    between: [&'static str; 2],
+    pub how_long: &'static str,
+    pub past: Option<Past>,
+}
+
+impl Pair {
+    pub const fn new(
+        between: [&'static str; 2],
+        how_long: &'static str,
+        file: Option<&'static str>,
+    ) -> Self {
+        let past = match file {
+            Some(file) => Some(Past { between, file }),
+            None => None,
+        };
+        Self {
+            between,
+            how_long,
+            past,
+        }
+    }
+}
 
 /// The past of two members.
 pub struct Past {
@@ -31,30 +58,43 @@ impl fmt::Debug for Matter {
     }
 }
 
-macro_rules! past {
-    ($one:literal, $other:literal, $file:literal) => {
-        Past {
-            between: [$one, $other],
-            file: include_str!(concat!("../pasts/", $file, ".md")),
-        }
+macro_rules! pair {
+    ($one:literal, $other:literal, $how_long:literal, $file:literal) => {
+        Pair::new(
+            [$one, $other],
+            $how_long,
+            Some(include_str!(concat!("../pasts/", $file, ".md"))),
+        )
     };
 }
 
-/// Those who share a seat never meet, and so they have none.
-static PASTS: [Past; 8] = [
-    past!("Lucian", "Hedvig", "lucian-and-hedvig"),
-    past!("Lucian", "Casimir", "lucian-and-casimir"),
-    past!("Lucian", "Caldra", "lucian-and-caldra"),
-    past!("Petronella", "Hedvig", "petronella-and-hedvig"),
-    past!("Petronella", "Casimir", "petronella-and-casimir"),
-    past!("Petronella", "Caldra", "petronella-and-caldra"),
-    past!("Hedvig", "Casimir", "hedvig-and-casimir"),
-    past!("Hedvig", "Caldra", "hedvig-and-caldra"),
+pub(crate) static PAIRS: &[Pair] = &[
+    pair!("Lucian", "Hedvig", "for years", "lucian-and-hedvig"),
+    pair!("Lucian", "Casimir", "for years", "lucian-and-casimir"),
+    pair!("Lucian", "Caldra", "for years", "lucian-and-caldra"),
+    pair!("Petronella", "Hedvig", "for years", "petronella-and-hedvig"),
+    pair!(
+        "Petronella",
+        "Casimir",
+        "for years",
+        "petronella-and-casimir"
+    ),
+    pair!("Petronella", "Caldra", "for years", "petronella-and-caldra"),
+    pair!("Hedvig", "Casimir", "for years", "hedvig-and-casimir"),
+    pair!("Hedvig", "Caldra", "for years", "hedvig-and-caldra"),
 ];
 
-/// The past of these two, whichever of them is named first.
-pub fn past(one: &str, other: &str) -> Option<&'static Past> {
-    PASTS.iter().find(|it| are_these(it.between, one, other))
+impl Club {
+    /// Whichever of the two is named first.
+    pub fn pair(&self, one: &str, other: &str) -> Option<&'static Pair> {
+        self.pairs
+            .iter()
+            .find(|it| are_these(it.between, one, other))
+    }
+
+    pub fn past(&self, one: &str, other: &str) -> Option<&'static Past> {
+        self.pair(one, other)?.past.as_ref()
+    }
 }
 
 /// Whether the pair are these two, whichever of them is named first.

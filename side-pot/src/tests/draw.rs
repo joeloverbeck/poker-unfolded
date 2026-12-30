@@ -11,7 +11,7 @@ fn a_note_of_old() -> String {
         ("Hedvig", "Casimir"),
     ];
     let lines = matters.map(|(one, other)| {
-        let matter = past(one, other).expect("a past").matters()[0].name;
+        let matter = CLUB.past(one, other).expect("a past").matters()[0].name;
         format!("{one} and {other}: {matter}\n")
     });
     lines.concat()
@@ -35,13 +35,13 @@ fn writes(club: &TempDir, note: &[u8]) {
 /// the last lineup never comes and each of the others does."
 #[test]
 fn every_lineup_but_the_last_has_the_same_chance() {
-    for (index, last) in LINEUPS.into_iter().enumerate() {
-        let often = how_often(&a_club_after(last), 3_000);
-        for (other, times) in often.into_iter().enumerate() {
-            // Each of the three is due a thousand times. By chance alone hardly any is off by a
-            // tenth, which would be four times its spread of 26.
+    for (index, &last) in LINEUPS.iter().enumerate() {
+        let chances = 1_000 * (LINEUPS.len() - 1) as u64;
+        let often = how_often(&a_club_after(last), chances);
+        for (other, times) in often.iter().enumerate() {
+            // Each other lineup is due a thousand times.
             let due = if other == index { 0..1 } else { 900..1_100 };
-            assert!(due.contains(&times), "after {last:?}: {often:?}");
+            assert!(due.contains(times), "after {last:?}: {often:?}");
         }
     }
 }
@@ -54,8 +54,9 @@ fn the_first_evening_brings_somebody_new() {
     let of_old = a_club();
     writes(&of_old, a_note_of_old().as_bytes());
     for club in [&a_club(), &of_old] {
-        let [the_three, others @ ..] = how_often(club, 100);
-        assert_eq!(the_three, 0);
+        let often = how_often(club, 100);
+        let (the_three, others) = often.split_first().unwrap();
+        assert_eq!(*the_three, 0);
         assert!(others.iter().all(|it| *it > 0), "{others:?}");
     }
     let before = noted(&of_old);
@@ -120,8 +121,8 @@ fn after_a_damaged_note_every_lineup_can_come() {
     assert!(how_often(&club, 40).iter().all(|it| *it > 0));
 }
 
-/// "One matter is drawn for each pair, by the source of chance that the deck uses. It is never the
-/// one that this pair had when they last sat together", also where others came in between.
+/// A pair with a shared past never draws the same matter on consecutive meetings,
+/// even when others came in between.
 #[test]
 fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
     let club = a_club();
@@ -136,16 +137,23 @@ fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
         before = lineup;
         assert!(draw.matters().is_empty(), "nothing is drawn yet");
         draw.sits_down(lineup);
-        assert_eq!(draw.matters().len(), 3);
+        let names = who_comes(CLUB, lineup).map(|it| it.name);
+        let expected = CLUB
+            .pairs
+            .iter()
+            .filter_map(|pair| pair.past.as_ref())
+            .filter(|past| past.between.iter().all(|name| names.contains(name)));
+        assert_eq!(draw.matters().len(), expected.count());
         for matter in draw.matters() {
             if let Some(of_old) = last.insert(matter.between, matter.name) {
                 came.insert((matter.between, of_old, matter.name));
             }
         }
     }
-    assert_eq!(last.len(), 8, "everybody has met whom they can meet");
+    let pasts = CLUB.pairs.iter().filter(|pair| pair.past.is_some());
+    assert_eq!(last.len(), pasts.count(), "every shared past came up");
     for [one, other] in last.into_keys() {
-        let all = past(one, other).expect("a past").matters();
+        let all = CLUB.past(one, other).expect("a past").matters();
         for (last, now) in all
             .iter()
             .flat_map(|it| all.iter().map(move |now| (it, now)))

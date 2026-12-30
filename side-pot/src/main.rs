@@ -134,7 +134,7 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -
             .strftime("%Y-%m-%d-%H%M%S")
             .to_string(),
     };
-    let by_seat = [0, 1, 2].map(|at| (PLAYED[at], club[at]));
+    let by_seat = [0, 1, 2].map(|at| (PLAYED[at], club.seats[at]));
     let members = by_seat.map(|((seat, client), there)| {
         let members = there.iter().map(|it| member(it, client));
         (seat, members.collect())
@@ -185,11 +185,11 @@ fn notice(there: [&Character; 3]) -> Notice {
 fn company(club: Club, draw: Arc<Draw>) -> Company {
     let of = move |(seat, place): Who| {
         let at = PLAYED.iter().position(|(it, _)| *it == seat)?;
-        club[at].get(place)
+        club.seats[at].get(place)
     };
     Arc::new(move |who, others| {
         let others: Vec<&Character> = others.iter().filter_map(|it| of(*it)).collect();
-        of(who).map_or_else(String::new, |it| it.company(&others, draw.matters()))
+        of(who).map_or_else(String::new, |it| club.company(it, &others, draw.matters()))
     })
 }
 

@@ -629,7 +629,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
         (1, Client::Codex),
         (2, Client::ClaudeCode),
     ] {
-        for character in CLUB[seat_idx] {
+        for character in CLUB.seats[seat_idx] {
             let offered = member(character, client);
             assert_eq!(offered.faces.len(), 15, "{}", character.name);
             assert_eq!(
