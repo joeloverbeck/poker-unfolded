@@ -8,7 +8,7 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 
-use live_seats::{Client, Clients, Launch, Request, Rooms, Running, Stopped, Told};
+use live_seats::{Client, Clients, Launch, Request, Rooms, Running, Stopped, Told, WentOn};
 use running_evening::TurnedAway;
 use serde_json::{Value, json};
 
@@ -62,6 +62,23 @@ pub struct Seen {
     pub quiet: BTreeSet<String>,
     /// The windows of the sessions that think about their next decision until they are let.
     thinking: BTreeSet<String>,
+    /// The windows whose `begin` waits until `stopped()` returns `true` and then reports that no
+    /// line was attempted (`Ok(false)`).
+    pub begin_waits: BTreeSet<String>,
+    /// The windows whose `begin` has started running.
+    pub begin_entered: BTreeSet<String>,
+    /// The windows whose `go_on` waits until `stopped()` returns `true`.
+    pub go_on_waits: BTreeSet<String>,
+    /// The windows whose `go_on` has started running.
+    pub go_on_entered: BTreeSet<String>,
+    /// The windows whose `go_on` starts playing immediately and then pauses before returning
+    /// `Ok(WentOn::Told)` until `StandIns::release_go_on` releases them.
+    pub go_on_holds_after_play: BTreeSet<String>,
+    /// The windows whose `go_on` fails as if the tmux window vanished (`NotWoken::Gone`).
+    pub window_lost: BTreeSet<String>,
+    /// The windows whose `start` has the session call the table before returning its `Running`
+    /// handle (as fresh Codex can do before `Terminals::arrive` polls `tools/list`).
+    pub calls_during_start: BTreeSet<String>,
     /// How many calls each session has made.
     pub calls: BTreeMap<String, u32>,
     /// The lines of the clients that run, by window: the launching program's, and the session's. With
@@ -135,6 +152,16 @@ impl StandIns {
         self.lets.notify_all();
     }
 
+    /// Lets a `go_on` paused in `go_on_holds_after_play` return `Ok(WentOn::Told)`.
+    pub fn release_go_on(&self, window: &str) {
+        self.seen
+            .lock()
+            .unwrap()
+            .go_on_holds_after_play
+            .remove(window);
+        self.lets.notify_all();
+    }
+
     /// The session of this window calls once more with its key. What it is told is noted.
     pub fn calls_once_more(&self, window: &str) {
         let seen = self.seen.lock().unwrap();
@@ -175,7 +202,7 @@ impl Clients for StandIns {
         live_seats::why::silent(client, "the-side-pot")
     }
 
-    fn start(&self, launch: &Launch, _: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
+    fn start(&self, launch: &Launch, stopped: Stopped) -> Result<Arc<dyn Running>, TurnedAway> {
         let window = launch.window.clone();
         let mut seen = self.seen.lock().unwrap();
         if seen.gone.contains(&window) {
@@ -184,6 +211,7 @@ impl Clients for StandIns {
                 remedy: "Try once more.".to_owned(),
             });
         }
+        let calls_during_start = seen.calls_during_start.contains(&window);
         let key = launch.key.clone();
         let mut runs = UnixStream::connect(&launch.socket).expect("the table listens");
         say(&mut runs, &Request::Runs { key });
@@ -207,11 +235,19 @@ impl Clients for StandIns {
             drop(seen);
             let _ = clients.rings.send(());
         });
-        Ok(Arc::new(StandIn {
+        drop(seen);
+        let running = Arc::new(StandIn {
             clients: self.clone(),
             launch: launch.clone(),
             identity: Arc::default(),
-        }))
+        });
+        if calls_during_start {
+            running.plays();
+            while !stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        Ok(running)
     }
 }
 
@@ -302,23 +338,57 @@ fn say(line: &mut UnixStream, request: &Request) {
 }
 
 impl Running for StandIn {
-    fn begin(&self, _: Stopped) -> Result<(), TurnedAway> {
-        self.plays();
-        Ok(())
-    }
-
-    fn go_on(&self, _: Stopped) -> Result<bool, TurnedAway> {
+    fn begin(&self, stopped: Stopped) -> Result<bool, TurnedAway> {
         let window = self.launch.window.clone();
         let mut seen = self.clients.seen.lock().unwrap();
-        let silent = seen.silent.contains(&window);
-        if seen.thinking.contains(&window) {
+        seen.begin_entered.insert(window.clone());
+        let _ = self.clients.rings.send(());
+        if seen.begin_waits.contains(&window) {
+            drop(seen);
+            while !stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
             return Ok(false);
         }
-        seen.told_to_go_on.push(window);
+        drop(seen);
+        self.plays();
+        Ok(true)
+    }
+
+    fn go_on(&self, stopped: Stopped) -> Result<WentOn, TurnedAway> {
+        let window = self.launch.window.clone();
+        let mut seen = self.clients.seen.lock().unwrap();
+        seen.go_on_entered.insert(window.clone());
+        let _ = self.clients.rings.send(());
+        if seen.go_on_waits.contains(&window) {
+            drop(seen);
+            while !stopped() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            return Ok(WentOn::Stopped);
+        }
+        if seen.window_lost.contains(&window) {
+            return Err(live_seats::why::ended(self.launch.client()));
+        }
+        let silent = seen.silent.contains(&window);
+        let holds_after_play = seen.go_on_holds_after_play.contains(&window);
+        if seen.thinking.contains(&window) {
+            return Ok(WentOn::AtWork);
+        }
+        seen.told_to_go_on.push(window.clone());
         drop(seen);
         if !silent {
             self.plays();
         }
-        Ok(true)
+        if holds_after_play {
+            let seen = self.clients.seen.lock().unwrap();
+            drop(
+                self.clients
+                    .lets
+                    .wait_while(seen, |it| it.go_on_holds_after_play.contains(&window))
+                    .unwrap(),
+            );
+        }
+        Ok(WentOn::Told)
     }
 }

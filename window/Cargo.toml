@@ -32,9 +32,9 @@ skrifa = { version = "=0.44.0", default-features = false }
 
 # What wakes the window from its sleep when a member's answer comes. The features take none of the
 # family's rendering.
-unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671", default-features = false, features = ["waker"] }
+unfolded-tabletop = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298", default-features = false, features = ["waker"] }
 # Breaks spoken lines into lines of the shipped typeface, so what is counted is what is drawn.
-unfolded-lettering = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "c809cd08907c7d384555d9b51d55c2cfb5790671" }
+unfolded-lettering = { git = "https://github.com/joeloverbeck/unfolded-tabletop", rev = "7fbc4b0a1f156b64ec2f0b12c6539368835a4298" }
 
 [features]
 # The window without a display, for the tests of a program that brings its own members to it.

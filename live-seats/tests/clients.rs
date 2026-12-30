@@ -25,6 +25,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use live_seats::{
     Client, Clients, GAME, Launch, LiveSeats, MARKER, Member, Rooms, Running, Start, Stopped,
+    WentOn,
 };
 use poker_files::Folder;
 use poker_unfolded::{Card, Evening, Seat, StagedDeal, StagedTable};
@@ -144,12 +145,12 @@ impl Clients for ToHandOver {
 struct HandedOver;
 
 impl Running for HandedOver {
-    fn begin(&self, _: Stopped) -> Result<(), TurnedAway> {
-        Ok(())
+    fn begin(&self, _: Stopped) -> Result<bool, TurnedAway> {
+        Ok(true)
     }
 
-    fn go_on(&self, _: Stopped) -> Result<bool, TurnedAway> {
-        Ok(false)
+    fn go_on(&self, _: Stopped) -> Result<WentOn, TurnedAway> {
+        Ok(WentOn::Stopped)
     }
 }
 

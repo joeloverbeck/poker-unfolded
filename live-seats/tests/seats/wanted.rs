@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use live_seats::{
-    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, why,
+    Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, WentOn, why,
 };
 use poker_unfolded::{Evening, Seat, Seed};
 use running_evening::{Asks, Expression, News, Question, Seats, TurnedAway, Wake, Who};
@@ -116,12 +116,12 @@ impl Clients for Recorded {
 struct NoOp;
 
 impl Running for NoOp {
-    fn begin(&self, _: Stopped) -> Result<(), TurnedAway> {
-        Ok(())
+    fn begin(&self, _: Stopped) -> Result<bool, TurnedAway> {
+        Ok(true)
     }
 
-    fn go_on(&self, _: Stopped) -> Result<bool, TurnedAway> {
-        Ok(false)
+    fn go_on(&self, _: Stopped) -> Result<WentOn, TurnedAway> {
+        Ok(WentOn::Stopped)
     }
 }
 
@@ -132,12 +132,12 @@ struct HeldRun {
 }
 
 impl Running for HeldRun {
-    fn begin(&self, _: Stopped) -> Result<(), TurnedAway> {
-        Ok(())
+    fn begin(&self, _: Stopped) -> Result<bool, TurnedAway> {
+        Ok(true)
     }
 
-    fn go_on(&self, _: Stopped) -> Result<bool, TurnedAway> {
-        Ok(false)
+    fn go_on(&self, _: Stopped) -> Result<WentOn, TurnedAway> {
+        Ok(WentOn::Stopped)
     }
 }
 

@@ -4,6 +4,7 @@
 
 mod company;
 mod evening;
+mod profile;
 mod secrets;
 mod stand_ins;
 mod support;
