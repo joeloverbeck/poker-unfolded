@@ -100,7 +100,7 @@ impl LongText {
     fn bar(self) -> [Color; 2] {
         let dark = art::over(NAVY, WHITE, 0.12);
         match self {
-            // It lies on white.
+            // It lies on light paper.
             LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
             LongText::SoFar => [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD],
             // As on direction M.

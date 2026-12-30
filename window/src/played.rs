@@ -428,7 +428,7 @@ impl Played {
     }
 
     /// Whether Fold, Check or Call, and Bet or Raise all have the look of a closed choice. Open ones
-    /// have a look of their own each: white, coral, and edged in coral.
+    /// have a look of their own: Check and Call are coral, and the others cream.
     pub fn buttons_are_closed(&mut self) -> bool {
         let world = self.app.world_mut();
         let mut controls = world.query::<(&Control, &Painted)>();

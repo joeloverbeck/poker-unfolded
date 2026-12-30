@@ -7,7 +7,7 @@ use running_evening::{Asks, Expression, Line, To};
 use super::in_the_hall::{a_folder, nobody_at_first, tonight};
 use super::talking::who_say;
 use super::*;
-use crate::art::{NAVY, WHITE};
+use crate::art::{GOLD, NAVY, WHITE};
 use crate::pieces::Piece;
 
 /// Dorn says something to the owner as he acts before them.
@@ -31,8 +31,8 @@ const THE_OWNERS: [&str; 5] = ["help", "wake", "amount board", "leave", "back to
 impl Played {
     /// No box is in the old look, and coral and gold stand on nothing else than what they mean.
     pub fn is_painted(&mut self, when: &str) {
-        assert_eq!(self.without_a_board(), [], "{when}");
-        let boards = self.boards();
+        assert_eq!(self.unpainted(), [], "{when}");
+        let boards = self.pieces();
         assert!(!boards.is_empty(), "{when}");
         for board in boards {
             let name = board.name.unwrap_or("no name");
@@ -59,8 +59,8 @@ impl Played {
     }
 }
 
-/// "At the table every plate, label, button, field, balloon and panel is one of the club's painted
-/// boards [...] at every moment and not only on the owner's turn."
+/// "At the table, every plate, label, button, field, balloon and panel is one of the club's painted
+/// boards [...]. That holds for each moment at the table, and not only for the owner's turn."
 #[test]
 fn every_box_at_the_table_is_a_painted_board() {
     let place = a_folder();
@@ -109,7 +109,7 @@ fn the_field_is_paper_while_it_has_words() {
     const BUTTONS: f32 = 1506.0;
     let field = |hand: &mut Played| {
         let place = hand.area_of("field");
-        let boards = hand.boards().into_iter();
+        let boards = hand.pieces().into_iter();
         let mut boards = boards.filter(|it| it.area.min == place.min && it.name.is_none());
         let board = boards.next().expect("the board of the field");
         (board.piece, board.area.max.y, hand.ink_in("reply"))
@@ -135,39 +135,73 @@ fn a_label_and_a_closed_button_have_their_colour_and_their_word() {
     while !hand.says("Deciding") {
         hand.until_due();
     }
-    assert_eq!(hand.board_of("Deciding"), Piece::GreenTag);
+    assert_eq!(hand.piece_under("Deciding"), Piece::GreenTag);
     let closed = ["Say", "Fold", "Call", "Raise"];
     for button in closed {
-        assert_eq!(hand.board_of(button), Piece::ClosedButton, "{button}");
+        assert_eq!(hand.piece_under(button), Piece::ClosedButton, "{button}");
     }
     assert_eq!((hand.times("no action"), hand.times("not now")), (1, 3));
 
     hand.watch();
-    assert_eq!(hand.board_of("Your decision"), Piece::GoldTag);
+    assert_eq!(hand.piece_under("Your decision"), Piece::GoldTag);
     let open = [
         ("Fold", Piece::CreamButton),
         ("Call 1", Piece::CoralButton),
         ("Raise", Piece::CreamButton),
     ];
     for (button, piece) in open {
-        assert_eq!(hand.board_of(button), piece, "{button}");
+        assert_eq!(hand.piece_under(button), piece, "{button}");
     }
     hand.writes("reply", "Not this time.");
-    assert_eq!(hand.board_of("Say"), Piece::PlumButton);
+    assert_eq!(hand.piece_under("Say"), Piece::PlumButton);
     hand.act(Action::Fold);
-    assert_eq!(hand.board_of("FOLDED"), Piece::BlueTag);
-    assert!(hand.board_of("Fold") == Piece::ClosedButton && hand.says("placed"));
+    assert_eq!(hand.piece_under("FOLDED"), Piece::BlueTag);
+    assert!(hand.piece_under("Fold") == Piece::ClosedButton && hand.says("placed"));
 
     let mut hand = known(all_in);
     while !hand.says("ALL-IN") {
         hand.until_due();
     }
-    assert_eq!(hand.board_of("ALL-IN"), Piece::PlumTag);
+    assert_eq!(hand.piece_under("ALL-IN"), Piece::PlumTag);
 }
 
-/// "The name of the hand, the winner, the club's name and headings in Sansita ExtraBold; all that is
-/// read, the buttons and the name plates in Nunito. A heading with a letter that Sansita lacks is in
-/// Nunito as a whole."
+/// "Every closed button says in words what its colour says." Once the hand has ended, nobody leaves
+/// after it any more.
+#[test]
+fn leaving_after_the_hand_is_closed_once_it_has_ended() {
+    let mut hand = known(slowly);
+    while hand.table().live_view().settlement.is_none() {
+        hand.goes_on(calls);
+    }
+    assert!(!hand.table().hand_is_over());
+    assert_eq!(
+        hand.piece_under("Leave \u{b7} not now"),
+        Piece::ClosedButton
+    );
+    assert!(!hand.on_show("leave"));
+}
+
+/// "Coral is only on what goes on with play." A press that placed nothing doesn't.
+#[test]
+fn why_nothing_was_placed_is_not_in_coral() {
+    let mut hand = known(slowly);
+    hand.watch();
+    hand.fill("amount", "3");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    let words = hand.words();
+    let why = words.iter().find(|it| it.starts_with("Not placed"));
+    let inks = hand.span_colours_of(why.expect("why"));
+    assert!(
+        !inks.is_empty() && inks.iter().all(|(_, ink)| [WHITE, GOLD].contains(ink)),
+        "{inks:?}"
+    );
+}
+
+/// "The name of the hand, the winner, the club's name and headings are in Sansita ExtraBold, and all
+/// that is read, the buttons and the name plates in Nunito. A heading with a letter that Sansita
+/// lacks is in Nunito as a whole."
 #[test]
 fn names_and_headings_are_in_the_clubs_lettering() {
     // Sansita has no Cyrillic letters, and Nunito has them.
@@ -208,17 +242,27 @@ fn corners_stay_in_proportion_in_a_small_window() {
     hand.watch();
     hand.writes("reply", "Not this time.");
     hand.presses(Press::OpenSoFar);
-    let whole = hand.boards();
+    let whole = hand.pieces();
     assert!(whole.len() > 15, "{whole:#?}");
     for board in &whole {
         let most = 0.5 * board.area.size();
         let fits = board.corner.x <= most.x && board.corner.y <= most.y;
         assert!(fits && board.corner.x > 0.0, "{board:?}");
     }
-    for (width, height) in [(1280.0, 720.0), (960.0, 700.0)] {
+    for (width, height) in [(3072.0, 1728.0), (1280.0, 720.0), (960.0, 700.0)] {
         hand.resize(width, height, 1.0);
-        for (small, board) in hand.boards().iter().zip(&whole) {
+        let pieces = hand.pieces();
+        assert_eq!(pieces.len(), whole.len());
+        for (small, board) in pieces.iter().zip(&whole) {
             assert_eq!(small.piece, board.piece);
+            // One that is drawn as high as its box shows the whole height of what is painted.
+            let painted = match small.piece {
+                Piece::Plate | Piece::YourPlate => 125,
+                Piece::BlueTag | Piece::PlumTag => 94,
+                Piece::GoldTag | Piece::GreenTag => 95,
+                _ => small.picture.y,
+            };
+            assert_eq!(small.picture.y, painted, "{width} by {height}: {small:?}");
             // A small window has whole pixels only.
             let apart = (small.corner - board.corner).abs();
             assert!(apart.max_element() < 3.0, "{small:?} {board:?}");
@@ -226,14 +270,14 @@ fn corners_stay_in_proportion_in_a_small_window() {
     }
 }
 
-/// "The paused board with 'Resume' on it".
+/// "The paused board with "Resume" on it".
 #[test]
 fn resume_stands_on_the_paused_board() {
     let mut hand = known(slowly);
     hand.watch();
     hand.presses(Press::Pause);
     let resume = hand.area_of("resume");
-    let mut boards = hand.boards().into_iter();
+    let mut boards = hand.pieces().into_iter();
     let board = boards.rfind(|it| it.piece == Piece::Sheet);
     let board = board.expect("the paused board");
     assert!(board.words.contains(&"Paused".to_owned()), "{board:?}");

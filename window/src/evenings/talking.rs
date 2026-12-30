@@ -1756,11 +1756,11 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
                 manner.max.x < next.min.x,
                 "{expected_manner:?} ({manner:?}) runs into Next ({next:?})"
             );
-            // White interior of the balloon ends ~366.5 px below balloon.min.y.
+            // The light part of the balloon's paper ends 362 px below balloon.min.y.
             assert!(
-                manner.max.y <= balloon.min.y + 366.5,
-                "{expected_manner:?} ({manner:?}) leaves white balloon bottom ({})",
-                balloon.min.y + 366.5
+                manner.max.y <= balloon.min.y + 362.0,
+                "{expected_manner:?} ({manner:?}) leaves the balloon's paper ({})",
+                balloon.min.y + 362.0
             );
             assert_eq!(
                 hand.unreadable(),
@@ -1801,7 +1801,7 @@ fn balloon_tab_and_manner_stay_clear_with_long_names() {
     };
 
     // Case 1: Live cast with Petronella (Seat B, left-tail), Hedvig (Seat C, right-tail),
-    // Caldra (Seat D, right-tail) — covers Petronella's coral tab and the live manner overflows.
+    // Caldra (Seat D, right-tail) — covers Petronella's tab and the live manner overflows.
     let live_says: Says = |question| {
         if !matches!(question.asks, Asks::Decide(_)) || !question.view.board.is_empty() {
             return None;

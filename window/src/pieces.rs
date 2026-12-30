@@ -4,6 +4,8 @@
 //!
 //! [`painted`] says which piece a box is. Once the box is laid out, [`fit`] cuts the piece to its
 //! size. The engine draws all nine parts of it as one shape, so nothing shows where they meet.
+//!
+//! [`Sign`] is what stands over the table or over the sheet between hands, which isn't painted yet.
 
 use bevy::asset::AssetEventSystems;
 use bevy::platform::collections::HashMap;
@@ -11,7 +13,7 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
-use crate::art::{self, LILAC, NAVY, WHITE};
+use crate::art::{self, LILAC, NAVY, ON_CLOSED, ON_PAPER, WHITE};
 use crate::paint::{Parent, Type, at, centred, heading, placed, set, shape};
 use crate::play::Table;
 
@@ -130,6 +132,16 @@ impl Piece {
             Piece::PlumTag => tag(painting!("tag-plum"), None),
         }
     }
+
+    /// The colour of the words on it.
+    pub fn ink(self) -> Color {
+        match self {
+            Piece::Paper => ON_PAPER,
+            Piece::ClosedButton => ON_CLOSED,
+            Piece::CreamButton | Piece::WideCream | Piece::GoldTag => NAVY,
+            _ => WHITE,
+        }
+    }
 }
 
 /// The piece that a box is, and how large it is drawn on the still.
@@ -163,10 +175,10 @@ pub fn tag<'a>(
     parent: &'a mut Parent,
     piece: Piece,
     (x, y, width, height): (f32, f32, f32, f32),
-    (ink, words): (Color, &str),
+    words: &str,
 ) -> EntityCommands<'a> {
     let mut tag = parent.spawn((centred(at(x, y, width, height)), painted(piece)));
-    tag.with_children(|tag| placed(tag, set(27.0, 700, ink), words));
+    tag.with_children(|tag| placed(tag, set(27.0, 700, piece.ink()), words));
     tag
 }
 
@@ -220,15 +232,15 @@ impl Sign {
         words: &str,
     ) -> EntityCommands<'a> {
         let node = centred(node);
-        let (fill, piece, ink) = match is_coral {
-            true => (art::CORAL, Piece::WideCoral, WHITE),
-            false => (WHITE, Piece::WideCream, NAVY),
+        let (fill, piece) = match is_coral {
+            true => (art::CORAL, Piece::WideCoral),
+            false => (WHITE, Piece::WideCream),
         };
         let mut button = match self {
             Sign::Painted => sign.spawn((node, painted(piece))),
             Sign::Flat => sign.spawn(shape(node, 30.0, fill, 4.0, WHITE)),
         };
-        button.with_children(|it| placed(it, set(size, 900, ink), words));
+        button.with_children(|it| placed(it, set(size, 900, piece.ink()), words));
         button
     }
 }
@@ -314,10 +326,11 @@ fn fit(
 }
 
 /// How much of a middle to keep where there is room for so much: all of it, half, a quarter and so
-/// on. So it never has to be squeezed, and is stretched as little as can be.
+/// on. So it never has to be squeezed, and is stretched as little as can be. A piece that is drawn as
+/// high as its box has exactly the room, but for what is lost in reckoning it.
 fn kept(middle: f32, room: f32) -> f32 {
     let mut kept = middle;
-    while kept > room && (0.5 * kept).floor() >= LEAST {
+    while kept > room + 0.1 && (0.5 * kept).floor() >= LEAST {
         kept = (0.5 * kept).floor();
     }
     kept

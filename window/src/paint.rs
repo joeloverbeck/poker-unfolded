@@ -36,11 +36,18 @@ pub enum Face {
 }
 
 impl Face {
-    /// Its file, and the family that it brings.
-    fn is(self) -> (&'static [u8], &'static str) {
+    fn file(self) -> &'static [u8] {
         match self {
-            Face::Nunito => (art::TYPEFACE, art::FACE),
-            Face::Sansita => (art::LETTERING_FACE, art::LETTERING),
+            Face::Nunito => art::TYPEFACE,
+            Face::Sansita => art::LETTERING_FACE,
+        }
+    }
+
+    /// The family that its file brings.
+    fn family(self) -> &'static str {
+        match self {
+            Face::Nunito => art::FACE,
+            Face::Sansita => art::LETTERING,
         }
     }
 }
@@ -185,7 +192,7 @@ impl Type {
     pub fn font(self) -> impl Bundle {
         (
             TextFont {
-                font: FontSource::family(self.face.is().1),
+                font: FontSource::family(self.face.family()),
                 font_size: FontSize::Px(self.size),
                 weight: FontWeight(self.weight),
                 ..default()
@@ -205,7 +212,7 @@ struct Typeface<'a> {
 }
 
 fn with_face<T>(type_: Type, run: impl FnOnce(&Typeface) -> T) -> T {
-    let typeface = FontRef::new(type_.face.is().0).expect("a built-in typeface");
+    let typeface = FontRef::new(type_.face.file()).expect("a built-in typeface");
     let location = typeface
         .axes()
         .location([(Tag::new(b"wght"), f32::from(type_.weight))]);
@@ -451,7 +458,7 @@ pub fn glass(
     shape(node, radius, fill, stroke, line)
 }
 
-/// The pills along the upper edge of the table: their top, and how high they are.
+/// The labels along the upper edge of the table: their top, and how high they are.
 pub const UPPER_EDGE: (f32, f32) = (28.0, 62.0);
 
 /// A pill of navy glass on `ground` with a few words in it.

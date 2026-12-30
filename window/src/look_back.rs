@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 use poker_words as say;
 
-use crate::art::{LILAC, NAVY, WHITE};
+use crate::art::{LILAC, WHITE};
 use crate::controls::{self, AREA, ENDS};
 use crate::named::Control;
 use crate::paint::{Parent, UPPER_EDGE, at, centred, heading, placed, set, words};
@@ -28,11 +28,11 @@ pub fn button(parent: &mut Parent, table: &Table) {
         None => return,
     };
     // The way back is the owner's alone.
-    let (piece, ink) = match table.looking_back() {
-        Some(_) => (Piece::GoldTag, NAVY),
-        None => (Piece::BlueTag, WHITE),
+    let piece = match table.looking_back() {
+        Some(_) => Piece::GoldTag,
+        None => Piece::BlueTag,
     };
-    tag(parent, piece, BUTTON, (ink, text)).insert(pressed(name, press));
+    tag(parent, piece, BUTTON, text).insert(pressed(name, press));
 }
 
 /// The panel while the owner looks back, where the boards have it: in place of the field and the
@@ -68,28 +68,33 @@ pub fn panel(parent: &mut Parent, table: &Table) {
     let after_the_title = x + title_set.width_of(title) + 24.0;
     let small = set(24.0, 700, LILAC);
     words(parent, after_the_title, 1380.0, small, moment);
-    controls::last_done(parent, (x, 1456.0, width), &say::situation(view), WHITE);
+    controls::last_done(parent, (x, 1456.0, width), &say::situation(view));
 
     // First, so that it can be read before anything is scrolled.
     let mut told = vec!["What is said waits until you are back at the live moment.".to_owned()];
     told.extend(controls::settling(view));
     controls::settled(parent, table, &told, (x, 1500.0, width, 68.0));
 
-    let mut way = |place: f32, name, press, text, (piece, ink): (Piece, Color)| {
+    let mut way = |place: f32, name, press, text, piece: Piece| {
         let node = centred(at(x + 258.0 * place, 1596.0, 240.0, 96.0));
         parent
             .spawn((node, painted(piece)))
             .insert(pressed(name, press))
-            .with_children(|way| placed(way, set(36.0, 900, ink), text));
+            .with_children(|way| placed(way, set(36.0, 900, piece.ink()), text));
     };
     if position > 0 {
         let (press, text) = (Press::Earlier, "\u{2039} Earlier");
-        way(0.0, "earlier", press, text, (Piece::CreamButton, NAVY));
+        way(0.0, "earlier", press, text, Piece::CreamButton);
     }
     if position + 1 < live {
         let (press, text) = (Press::Later, "Later \u{203a}");
-        way(1.0, "later", press, text, (Piece::CreamButton, NAVY));
+        way(1.0, "later", press, text, Piece::CreamButton);
     }
-    let to_now = (Piece::CoralButton, WHITE);
-    way(2.0, "to now", Press::BackToNow, "To now", to_now);
+    way(
+        2.0,
+        "to now",
+        Press::BackToNow,
+        "To now",
+        Piece::CoralButton,
+    );
 }

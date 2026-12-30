@@ -100,6 +100,8 @@ pub const TYPED: Type = set(32.0, 600, WHITE).line(ReplyField::ROW);
 #[derive(Component)]
 pub struct Placeholder;
 
+type IsPlaceholder = (With<Placeholder>, Without<Reply>);
+
 /// What asked to say the words in the reply field and is not handled yet: this frame still puts the
 /// last keys typed into it.
 #[derive(Resource, Default, PartialEq)]
@@ -150,7 +152,7 @@ pub fn reply_field(parent: &mut Parent) {
         Text::new("Say something to the table\u{2026}"),
         TextLayout::no_wrap(),
         Type {
-            colour: GREY_LILAC,
+            colour: LILAC,
             ..TYPED
         }
         .font(),
@@ -203,7 +205,7 @@ pub fn put_the_field(
         Without<Placeholder>,
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
-    placeholder: Single<(&mut Node, &mut TextColor), (With<Placeholder>, Without<Reply>)>,
+    placeholder: Single<(&mut Node, &mut TextColor), IsPlaceholder>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);

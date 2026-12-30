@@ -14,7 +14,7 @@ use bevy::window::WindowCloseRequested;
 use poker_words::{self as say, YOU};
 
 use crate::Pressing;
-use crate::art::{GOLD, GREY_LILAC, NAVY, WHITE};
+use crate::art::GOLD;
 use crate::by_itself::Clock;
 use crate::named::Control;
 use crate::paint::{Parent, UPPER_EDGE, at, paragraph, set, veil};
@@ -28,8 +28,7 @@ const END: (f32, f32, f32, f32) = (1964.0, UPPER_EDGE.0, 260.0, UPPER_EDGE.1);
 
 pub fn buttons(parent: &mut Parent, table: &Table) {
     if table.is_arriving() && !table.has_ended() {
-        tag(parent, Piece::BlueTag, LEAVE, (WHITE, "Leave"))
-            .insert(pressed("leave", Press::AskToEnd));
+        tag(parent, Piece::BlueTag, LEAVE, "Leave").insert(pressed("leave", Press::AskToEnd));
         return;
     }
     if table.hand_is_over() {
@@ -42,18 +41,18 @@ pub fn buttons(parent: &mut Parent, table: &Table) {
         hand: view.moment.hand,
     });
     let leaving = table.leaving();
-    let (piece, ink, text) = match leaving {
+    let (piece, text) = match leaving {
         // Gold, as what the owner has chosen.
-        true => (Piece::GoldTag, NAVY, "Leaving after this hand"),
-        false if press.is_some() => (Piece::BlueTag, WHITE, "Leave after this hand"),
-        false => (Piece::BlueTag, GREY_LILAC, "Leave after this hand"),
+        true => (Piece::GoldTag, "Leaving after this hand"),
+        false if press.is_some() => (Piece::BlueTag, "Leave after this hand"),
+        false => (Piece::ClosedButton, "Leave \u{b7} not now"),
     };
-    let mut leave = tag(parent, piece, LEAVE, (ink, text));
+    let mut leave = tag(parent, piece, LEAVE, text);
     if let Some(press) = press {
         leave.insert(pressed("leave", press));
     }
     if table.is_held_up() {
-        tag(parent, Piece::BlueTag, END, (WHITE, "End the evening"))
+        tag(parent, Piece::BlueTag, END, "End the evening")
             .insert(pressed("end the evening", Press::AskToEnd));
     }
 }

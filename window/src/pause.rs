@@ -19,8 +19,7 @@ const AT_THE_TABLE: (f32, f32, f32, f32) = (2476.0, UPPER_EDGE.0, 148.0, UPPER_E
 const ON_THE_SHEET: (f32, f32, f32, f32) = (2871.0, 46.0, 136.0, 48.0);
 
 pub fn at_the_table(parent: &mut Parent) {
-    tag(parent, Piece::BlueTag, AT_THE_TABLE, (WHITE, "Pause"))
-        .insert(pressed("pause", Press::Pause));
+    tag(parent, Piece::BlueTag, AT_THE_TABLE, "Pause").insert(pressed("pause", Press::Pause));
 }
 
 pub fn on_the_sheet(parent: &mut Parent) {

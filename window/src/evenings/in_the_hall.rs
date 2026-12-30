@@ -1495,7 +1495,7 @@ fn whoever_cannot_come_is_called_again_from_the_table() {
     for (left, name) in [(3, "Bram"), (2, "Calla"), (1, "Dorn")] {
         let why = table.lines_in("settled");
         assert_eq!(why.len(), left, "{why:?}");
-        assert_eq!(table.board_of("Can’t come"), Piece::BlueTag);
+        assert_eq!(table.piece_under("Can’t come"), Piece::BlueTag);
         assert_eq!(table.unreadable(), NOTHING_WRONG);
         let button = format!("Call {name} again");
         assert!(table.says(&button));

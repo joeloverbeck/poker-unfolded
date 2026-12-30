@@ -1,7 +1,7 @@
 //! What the layout has put where: words that cannot be read, cards edged in gold, columns that scroll,
 //! and the plates on the sides of Help.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input::touch::TouchPhase;
@@ -101,6 +101,8 @@ pub struct LaidPiece {
     pub words: Vec<String>,
     /// How large one of its corners is drawn, in the still's pixels.
     pub corner: Vec2,
+    /// How large the picture is that it is drawn from, in the pixels of the painted piece.
+    pub picture: UVec2,
 }
 
 /// Words on show, and what they lie in or on.
@@ -478,8 +480,10 @@ impl Played {
 
     /// The painted pieces on show, from the back to the front.
     #[cfg(test)]
-    pub fn boards(&mut self) -> Vec<LaidPiece> {
+    pub fn pieces(&mut self) -> Vec<LaidPiece> {
         let world = self.app.world_mut();
+        let pictures = world.resource::<Assets<Image>>().iter();
+        let pictures: HashMap<_, _> = pictures.map(|(it, image)| (it, image.size())).collect();
         let mut painted = world.query::<(
             Entity,
             &Painted,
@@ -507,6 +511,7 @@ impl Played {
                     name: control.map(|it| it.0),
                     words: Vec::new(),
                     corner,
+                    picture: pictures[&image.image.id()],
                 };
                 (order.0, it, laid)
             })
@@ -517,31 +522,30 @@ impl Played {
             .iter_manual(world)
             .map(|(text, on)| (text, on.0))
             .collect();
-        let mut boards = Vec::new();
-        for (_, board, mut laid) in found {
-            let texts = on.iter().filter(|(_, it)| *it == board);
+        let mut pieces = Vec::new();
+        for (_, piece, mut laid) in found {
+            let texts = on.iter().filter(|(_, it)| *it == piece);
             laid.words = self.read_whole(texts.map(|it| it.0).collect());
-            boards.push(laid);
+            pieces.push(laid);
         }
-        boards
+        pieces
     }
 
     /// The piece that these words stand on.
     #[cfg(test)]
-    pub fn board_of(&mut self, words: &str) -> Piece {
-        let boards = self.boards();
-        let board = boards
+    pub fn piece_under(&mut self, words: &str) -> Piece {
+        let pieces = self.pieces();
+        let laid = pieces
             .iter()
             .find(|it| it.words.iter().any(|it| it == words));
-        board
-            .unwrap_or_else(|| panic!("{words:?} stands on no board: {boards:#?}"))
+        laid.unwrap_or_else(|| panic!("{words:?} stands on no painted piece: {pieces:#?}"))
             .piece
     }
 
     /// Every box on show, but for a card or the place of one, that has a colour of its own in place of
-    /// a painted board. A key, a rule and a scrollbar are smaller than a box for words.
+    /// a painted piece. A key, a rule and a scrollbar are smaller than a box for words.
     #[cfg(test)]
-    pub fn without_a_board(&mut self) -> Vec<Rect> {
+    pub fn unpainted(&mut self) -> Vec<Rect> {
         let cards = CARDS.map(|(name, ..)| self.card(name).inflate(2.0));
         let world = self.app.world_mut();
         let mut boxes =

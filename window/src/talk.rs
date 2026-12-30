@@ -516,7 +516,7 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
 
             // Room to the left of Next (which stands at left + 384): 320 px keeps a 14 px gap.
             // Short manners sit on one line beside Next; longer ones wrap onto two inside the
-            // balloon's white body, nudging the balloon count up to make room.
+            // balloon's paper, nudging the balloon count up to make room.
             let small = set(26.0, 700, ON_PAPER);
             let one_line = small.fitted_to(320.0, &line.manner).own_line();
             let two_lines = one_line.size < 22.0;

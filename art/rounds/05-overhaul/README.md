@@ -123,7 +123,7 @@ Colours of rank and suit: spades `#171924`, hearts `#de4425` with a suit of `#f0
 | Wide buttons | 70 | 74 |
 | Tags | 40 | 46 |
 
-A plate or a tag is drawn as high as its box, so that its ends stay round. The program draws the other pieces at about 0.6 of their own size, sheets at 0.5, and cuts the middle shorter in a small box.
+A plate or a tag is drawn as high as its box, so that its ends stay round. The program draws the other pieces at 0.6 of their own size or less, the smaller the board, and cuts the middle shorter in a small box.
 
 The program tints the coral pieces to `#e04a3a`, which were painted `#f86e5d`, and the gold ones to `#ffdc70`, which were painted `#d9a64f`. The gold line of your name plate becomes `#ffdc70` too. As painted, coral and gold are only 18 apart in a simulation of deuteranomaly, and these shades are 39 apart. The files and the boards on this page keep the painted shades.
 

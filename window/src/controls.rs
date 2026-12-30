@@ -24,7 +24,7 @@ use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
 
-use crate::art::{CORAL_WORDS, GOLD, LILAC, NAVY, ON_CLOSED, WHITE};
+use crate::art::{GOLD, LILAC, NAVY, ON_CLOSED, WHITE};
 use crate::named::Control;
 use crate::paint::{
     Parent, TitleAndNote, Type, at, centred, fitted_words, paragraph, paragraph_width, placed, set,
@@ -82,12 +82,12 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     let not_said = not_said.filter(|it| it.then == table.latest());
     let refused = table.refusal.as_ref().filter(|_| !line_waits);
     let refused = refused.or(not_said.map(|it| &it.why));
-    let (words, ink) = match (refused, read_first) {
-        (Some(why), _) => (why.clone(), CORAL_WORDS),
-        (None, Some(why)) => (say::after_the_latest(view, &why), WHITE),
-        (None, None) => (and_who_thinks(table, situation(table)), WHITE),
+    let words = match (refused, read_first) {
+        (Some(why), _) => why.clone(),
+        (None, Some(why)) => say::after_the_latest(view, &why),
+        (None, None) => and_who_thinks(table, situation(table)),
     };
-    over_the_field(parent, field, &words, ink);
+    over_the_field(parent, field, &words);
     say_button(parent, field.has_words);
     if table.is_arriving() {
         arriving(parent, table);
@@ -116,10 +116,10 @@ const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// The line above the field, as far up as the field has grown. There it would lie on the cards of the
 /// member at the right, so it has a board of its own then, which reaches down behind the field.
-fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str, ink: Color) {
+fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str) {
     let grown = field.grown();
     if grown == 0.0 {
-        last_done(parent, LINE, words, ink);
+        last_done(parent, LINE, words);
         return;
     }
     let (x, y, width, height) = so_far::FIELD;
@@ -133,18 +133,13 @@ fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str, ink: Colo
         .with_children(|ground| {
             let (x, middle, width) = LINE;
             let line = (x - left, middle - grown - top, width);
-            last_done(ground, line, words, ink);
+            last_done(ground, line, words);
         });
 }
 
 /// A line that says what was done last: in one row, or in two where one would be small.
-pub fn last_done(
-    parent: &mut Parent,
-    (x, middle, width): (f32, f32, f32),
-    words: &str,
-    ink: Color,
-) {
-    let (large, gold) = (set(32.0, 700, ink), set(32.0, 900, GOLD));
+pub fn last_done(parent: &mut Parent, (x, middle, width): (f32, f32, f32), words: &str) {
+    let (large, gold) = (set(32.0, 700, WHITE), set(32.0, 900, GOLD));
     let scale = (width / paragraph_width(large, gold, words)).min(1.0);
     if scale * large.size >= 27.0 {
         let (one, gold) = (large.scaled(scale).own_line(), gold.scaled(scale));
@@ -157,7 +152,7 @@ pub fn last_done(
         paragraph(parent, row, one, gold, words).insert(TextLayout::no_wrap());
         return;
     }
-    let (two, gold) = (set(26.0, 700, ink).line(30.0), set(26.0, 900, GOLD));
+    let (two, gold) = (set(26.0, 700, WHITE).line(30.0), set(26.0, 900, GOLD));
     // A little less than the box, so that wrapping never adds a third row.
     let scale = two_line_paragraph_scale(two, gold, width - 14.0, words);
     let two = two.scaled_with_its_line(scale);
@@ -607,7 +602,7 @@ impl ToDecide<'_> {
         let (y, height) = (FIELD.1, FIELD.3);
         let amount = |parent: &mut Parent, name, x, width, text: &str, press| {
             let area = (x, y, width, height);
-            tag(parent, Piece::BlueTag, area, (WHITE, text)).insert(pressed(name, press));
+            tag(parent, Piece::BlueTag, area, text).insert(pressed(name, press));
         };
         let edge = |total: u32| Press::Amount(total);
         amount(

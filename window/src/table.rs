@@ -270,7 +270,7 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
         _ => BUSY,
     };
     labels(parent, table, place, |labels| {
-        label(labels, piece, text, WHITE, 0.0);
+        label(labels, piece, text, 0.0);
     });
 }
 
@@ -279,10 +279,8 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
 /// is on show in its place, and one that has failed says why above the plate.
 fn wake(labels: &mut Parent, dozing: &Dozing, seat: Seat) {
     match dozing {
-        Dozing::BeingWoken => {
-            label(labels, BUSY, "Waking\u{2026}", WHITE, 0.0).insert(Control("waking"))
-        }
-        _ => label(labels, YOURS, "Wake", NAVY, 0.0).insert(pressed("wake", Press::Wake(seat))),
+        Dozing::BeingWoken => label(labels, BUSY, "Waking\u{2026}", 0.0).insert(Control("waking")),
+        _ => label(labels, YOURS, "Wake", 0.0).insert(pressed("wake", Press::Wake(seat))),
     };
 }
 
@@ -328,8 +326,8 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         _ => None,
     };
     labels(parent, table, place, |labels| match on_the_plate {
-        Some((piece, text)) => drop(label(labels, piece, text, WHITE, 0.0)),
-        None => mark(labels, member, deciding, (BUSY, "Deciding", WHITE)),
+        Some((piece, text)) => drop(label(labels, piece, text, 0.0)),
+        None => mark(labels, member, deciding, (BUSY, "Deciding")),
     });
     not_woken(parent, table, place);
 
@@ -375,15 +373,15 @@ fn is_out(member: &Member) -> bool {
 }
 
 /// The label on a plate: folded, all-in, or as given for whoever decides.
-fn mark(labels: &mut Parent, member: &Member, deciding: bool, decides: (Piece, &str, Color)) {
-    let ((piece, text, ink), spacing) = match member.status {
-        Status::Folded => ((NOT_PLAYING, "FOLDED", WHITE), 1.0),
-        Status::AllIn if is_out(member) => ((Piece::PlumTag, "ALL-IN", WHITE), 1.0),
+fn mark(labels: &mut Parent, member: &Member, deciding: bool, decides: (Piece, &str)) {
+    let ((piece, text), spacing) = match member.status {
+        Status::Folded => ((NOT_PLAYING, "FOLDED"), 1.0),
+        Status::AllIn if is_out(member) => ((Piece::PlumTag, "ALL-IN"), 1.0),
         Status::AllIn => return,
         Status::In if deciding => (decides, 0.0),
         Status::In => return,
     };
-    label(labels, piece, text, ink, spacing);
+    label(labels, piece, text, spacing);
 }
 
 /// The labels of somebody who is doing something, of somebody who takes no part, and of what is the
@@ -430,14 +428,8 @@ fn of_a_label() -> Node {
     }
 }
 
-fn label<'a>(
-    labels: &'a mut Parent,
-    piece: Piece,
-    text: &str,
-    ink: Color,
-    spacing: f32,
-) -> EntityCommands<'a> {
-    let set = set(26.0, 900, ink).spaced(spacing);
+fn label<'a>(labels: &'a mut Parent, piece: Piece, text: &str, spacing: f32) -> EntityCommands<'a> {
+    let set = set(26.0, 900, piece.ink()).spaced(spacing);
     let mut label = labels.spawn((of_a_label(), painted(piece)));
     label.with_children(|label| placed(label, set, text));
     label
@@ -608,7 +600,7 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let row = at(YOUR_LABEL.x, YOUR_LABEL.y, 0.0, LABEL);
     parent
         .spawn((row, Pickable::IGNORE))
-        .with_children(|labels| mark(labels, member, deciding, (YOURS, "Your decision", NAVY)));
+        .with_children(|labels| mark(labels, member, deciding, (YOURS, "Your decision")));
     let (who, stack) = (("You", WHITE), Some(member.stack));
     plate(parent, Piece::YourPlate, YOUR_PLATE, who, stack);
     your_chips(parent, art, member, won);

@@ -265,13 +265,7 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    tag(
-        parent,
-        Piece::BlueTag,
-        (x, y, width, height),
-        (WHITE, title),
-    )
-    .insert(pressed(name, press));
+    tag(parent, Piece::BlueTag, (x, y, width, height), title).insert(pressed(name, press));
     if table.so_far_open {
         panel(parent, table, field);
     }
