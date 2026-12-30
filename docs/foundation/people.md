@@ -24,14 +24,17 @@ The owner chooses each voice from performed alternatives: different takes on the
 
 ## Talk at reading speed
 
-Use public text at the table. Give opponents room to address one another, react to a hand, tell a story and carry a joke forward. A folded member can stay in the company without coaching live players or sharing concealed cards. Leave the human free to listen, join in or play. Keep the factual action record legible apart from dialogue.
+Use public text at the table. Give opponents room to address one another, react to a hand, tell a story and carry a joke forward. A folded member can stay in the company without coaching live players or sharing concealed cards. Leave the human free to listen, join in or play. Keep one record of what was done and what was said, in the order it happened. Who did what stands apart from their words at a glance.
 
-Show **one unacknowledged line** with its speaker and expression. It stays put while the owner studies the hand or opens help. No expiry, automatic replacement, stream of bubbles or pile of offscreen replies. Hold further conversational generation until acknowledgment. The owner can do either of the following.
+Show **one unacknowledged line** with its speaker and expression. It stays put while the owner studies the hand or opens help. No expiry, automatic replacement, stream of bubbles or pile of offscreen replies. Hold further conversational generation until acknowledgment. The owner can do any of the following.
 
 - Advance the line without making a poker decision.
 - Send a reply in their own words, which acknowledges the line. Starting to type is safe.
+- Act with words of their own, which answers the line too.
 
-At the owner's decision the line comes first. Until it is acknowledged, no poker action is taken, and the table says whose line waits. The owner can always acknowledge it, and doing so is never a poker action. An opponent who is only looking for something to say holds up no action.
+The owner can say something at any time, alone or together with an action. Words and action are then one event for everybody, the other seats included. Whoever was spoken to can answer before play goes on.
+
+At the owner's decision the line comes first. Until it is acknowledged, no poker action is taken without words, and the table says whose line waits. The owner can always acknowledge it, and doing so is never a poker action. An opponent who is only looking for something to say holds up no action.
 
 Keep earlier lines readable. No conversation can take away a legal turn or demand a social response: the turn waits while the line is read, and reading on is enough. Limit exchanges so repeated advances eventually return to play. Judge pacing with real opponents, including a long think, an opponent speaking to someone else and a line of several sentences that waits at the human's decision.
 

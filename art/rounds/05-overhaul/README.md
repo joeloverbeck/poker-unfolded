@@ -73,7 +73,7 @@ The first queen of spades looked like a photograph of a member pasted on a card.
 
 **The order of the work.** First the portraits, the room, the table, the entrance and the club's story. Then the cards, chips, Help, the boards, and speaking and acting. Movement is wanted and gets a study and a spec of its own.
 
-**To settle in the documents before the second part.** [People](../../../docs/foundation/people.md#talk-at-reading-speed) asks for the record of actions to stay legible apart from dialogue, and says that no action is taken while a line waits. The one board and an action that answers a line need that passage brought up to date first.
+**The talk in the foundation.** [People](../../../docs/foundation/people.md#talk-at-reading-speed) says since 30 December 2026 that what was done and what was said stand in one record, and that an action with words answers a line that waits.
 
 ## Places
 
