@@ -394,6 +394,10 @@ fn each_is_told_how_long_they_have_known_each_other() {
     for session in every_session() {
         let (name, told) = (session.member.name, session.company());
         assert!(told.contains("Nobody tells it as news."), "{name}");
+        assert!(
+            told.contains("What is open between two of you can come up in a line or not at all."),
+            "{name}"
+        );
         assert!(!told.contains("known these members for years"), "{name}");
         for other in session.others {
             let of = other.name;

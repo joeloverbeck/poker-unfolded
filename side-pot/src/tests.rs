@@ -64,13 +64,13 @@ fn everybody() -> impl Iterator<Item = &'static Character> {
     CLUB.seats.into_iter().flatten()
 }
 
-/// How often each lineup comes in this club, in the order of [`LINEUPS`], over so many numbers.
-fn how_often(club: &TempDir, chances: u64) -> Vec<u32> {
-    let mut often = vec![0; LINEUPS.len()];
+/// How often each lineup comes in this club, including those that never do.
+fn how_often(club: &TempDir, chances: u64) -> BTreeMap<Names, u32> {
+    let mut often: BTreeMap<_, _> = LINEUPS.iter().map(|&names| (names, 0)).collect();
     for chance in 1..=chances {
         let drawn = Draw::new(Folder::at(club.path()), CLUB, chance).draws_lineup();
-        let which = LINEUPS.iter().position(|it| places(*it) == drawn);
-        often[which.expect("a lineup")] += 1;
+        let names = who_comes(CLUB, drawn).map(|it| it.name);
+        *often.get_mut(&names).expect("a lineup") += 1;
     }
     often
 }

@@ -215,7 +215,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 "hall {names:?} {seat:?}: {worn:?}"
             );
             let areas = owner.window.portrait_areas(seat);
-            let expected_count = if seat == Seat::C { 3 } else { 4 };
+            // A thumbnail for each member of this seat, the row and the open page.
+            let expected_count = CLUB.seats[row - 1].len() + 2;
             assert_eq!(areas.len(), expected_count, "hall areas {seat:?}");
             let row_top = 319.0 + 204.0 * row as f32;
             let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
@@ -397,24 +398,16 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
-        // Every cycled side-seat member unpacked all 18 of their real WebP portraits (17 faces
-        // plus sincere toward the table), plus the seat-mate's face at ease opened on their seat
-        // page in the hall (19 in all). Hedvig across still unpacked only 17.
-        assert_eq!(
-            owner.window.unpacked_count(Seat::B),
-            19,
-            "{names:?} Seat::B"
-        );
-        assert_eq!(
-            owner.window.unpacked_count(Seat::D),
-            19,
-            "{names:?} Seat::D"
-        );
-        if names[0] == "Petronella" {
+        // All the cycled member's portraits plus every seat-mate's face at ease in the hall.
+        for (index, seat, portraits) in [(0, Seat::B, 18), (1, Seat::C, 17), (2, Seat::D, 18)] {
+            if seat == Seat::C && names[0] != "Petronella" {
+                continue; // Only the first evening cycles through Hedvig's faces.
+            }
+            let others = CLUB.seats[index].len() - 1;
             assert_eq!(
-                owner.window.unpacked_count(Seat::C),
-                17,
-                "{names:?} Seat::C"
+                owner.window.unpacked_count(seat),
+                portraits + others,
+                "{names:?} {seat:?}"
             );
         }
     }

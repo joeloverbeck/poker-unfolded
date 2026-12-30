@@ -253,8 +253,7 @@ fn the_first_end_to_end_check() {
 
 /// How often these come to this club, over a hundred numbers.
 fn how_many_come(club: &TempDir, names: Names) -> u32 {
-    let which = LINEUPS.iter().position(|it| *it == names);
-    how_often(club, 100)[which.expect("a lineup")]
+    how_often(club, 100)[&names]
 }
 
 fn windows(started: &[Launch]) -> BTreeSet<&str> {

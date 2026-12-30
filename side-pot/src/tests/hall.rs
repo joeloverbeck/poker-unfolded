@@ -9,7 +9,7 @@ const GPT: &str = "Played by GPT-6.2 Sol, in Codex.";
 /// says it, with their introduction, as it does of the others.
 #[test]
 fn each_page_says_who_sits_where_and_who_plays_them() {
-    for names in [LINEUPS[0], LINEUPS[3]] {
+    for &names in LINEUPS.iter() {
         let mut owner = opens_for(names);
         owner.waits_until_it_says("Everybody is here");
         assert_eq!(owner.on_the_list(), names);
@@ -42,7 +42,7 @@ fn each_page_says_who_sits_where_and_who_plays_them() {
 /// member".
 #[test]
 fn whoever_waits_in_the_hall_has_heard_of_nobody_else() {
-    for names in [LINEUPS[0], LINEUPS[3]] {
+    for &names in LINEUPS.iter() {
         let mut owner = opens_for(names);
         owner.waits_until_it_says("Everybody is here");
         let started = owner.started();

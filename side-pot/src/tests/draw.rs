@@ -35,12 +35,12 @@ fn writes(club: &TempDir, note: &[u8]) {
 /// the last lineup never comes and each of the others does."
 #[test]
 fn every_lineup_but_the_last_has_the_same_chance() {
-    for (index, &last) in LINEUPS.iter().enumerate() {
+    for &last in LINEUPS.iter() {
         let chances = 1_000 * (LINEUPS.len() - 1) as u64;
         let often = how_often(&a_club_after(last), chances);
-        for (other, times) in often.iter().enumerate() {
+        for (&other, times) in &often {
             // Each other lineup is due a thousand times.
-            let due = if other == index { 0..1 } else { 900..1_100 };
+            let due = if other == last { 0..1 } else { 900..1_100 };
             assert!(due.contains(times), "after {last:?}: {often:?}");
         }
     }
@@ -54,10 +54,9 @@ fn the_first_evening_brings_somebody_new() {
     let of_old = a_club();
     writes(&of_old, a_note_of_old().as_bytes());
     for club in [&a_club(), &of_old] {
-        let often = how_often(club, 100);
-        let (the_three, others) = often.split_first().unwrap();
-        assert_eq!(*the_three, 0);
-        assert!(others.iter().all(|it| *it > 0), "{others:?}");
+        let mut often = how_often(club, 100);
+        assert_eq!(often.remove(&LINEUPS[0]), Some(0));
+        assert!(often.values().all(|it| *it > 0), "{often:?}");
     }
     let before = noted(&of_old);
     assert_eq!(before.len(), 3);
@@ -76,10 +75,11 @@ fn the_first_evening_brings_somebody_new() {
 #[test]
 fn after_a_damaged_note_every_lineup_can_come() {
     let club = a_club_after(LINEUPS[0]);
-    Draw::new(Folder::at(club.path()), CLUB, 1).sits_down(places(LINEUPS[3]));
+    let &last = LINEUPS.iter().find(|it| it[0] == "Petronella").unwrap();
+    Draw::new(Folder::at(club.path()), CLUB, 1).sits_down(places(last));
     let whole = Folder::at(club.path()).last_evening_note();
     let whole = whole.unwrap().unwrap();
-    assert_eq!(how_often(&club, 100)[3], 0, "this one is whole");
+    assert_eq!(how_often(&club, 100)[&last], 0, "this one is whole");
     let mut damaged: Vec<(String, Vec<u8>)> = (0..whole.len())
         .map(|cut| (format!("cut at {cut}"), whole.as_bytes()[..cut].to_vec()))
         .collect();
@@ -113,12 +113,12 @@ fn after_a_damaged_note_every_lineup_can_come() {
     for (what, note) in damaged {
         writes(&club, &note);
         let often = how_often(&club, 40);
-        assert!(often.iter().all(|it| *it > 0), "{what}: {often:?}");
+        assert!(often.values().all(|it| *it > 0), "{what}: {often:?}");
     }
     let file = Folder::at(club.path()).last_evening_note_file();
     fs::remove_file(&file).unwrap();
     fs::create_dir(&file).unwrap();
-    assert!(how_often(&club, 40).iter().all(|it| *it > 0));
+    assert!(how_often(&club, 40).values().all(|it| *it > 0));
 }
 
 /// A pair with a shared past never draws the same matter on consecutive meetings,
@@ -185,7 +185,7 @@ fn the_last_lineup_is_the_one_that_the_owner_sat_down_with() {
     let note = owner.note().expect("a note");
     assert!(note.ends_with("\nLast evening: Petronella, Hedvig and Caldra\n"));
     drop(owner);
-    assert_eq!(how_often(&club, 100)[3], 0);
+    assert_eq!(how_often(&club, 100)[&last], 0);
 
     // The next one is as it was drawn.
     let mut owner = opens(an_evening(&club, chance_of(&club, drawn)));
@@ -194,7 +194,7 @@ fn the_last_lineup_is_the_one_that_the_owner_sat_down_with() {
     assert!(note.ends_with("\nLast evening: Lucian, Hedvig and Casimir\n"));
     drop(owner);
     let often = how_often(&club, 100);
-    assert!(often[0] == 0 && often[3] > 0, "{often:?}");
+    assert!(often[&drawn] == 0 && often[&last] > 0, "{often:?}");
 }
 
 /// The matters that the note holds are those that the sessions were told of, as soon as the owner sits

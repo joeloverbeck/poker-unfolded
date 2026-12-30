@@ -194,8 +194,8 @@ pub struct Club {
     pub pairs: &'static [Pair],
 }
 
-/// Who sits where. The hall, the draw and the seats need nothing but an entry here to know of
-/// somebody who joins the club. What that member brings is listed in `README.md`.
+/// The hall, the draw and the seats use this same club. Each member has a place in `SEATS`
+/// and a pair in `pasts.rs` with each member they can meet. See `members/README.md`.
 pub static CLUB: Club = Club {
     pairs: pasts::PAIRS,
     seats: SEATS,

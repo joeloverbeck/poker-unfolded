@@ -12,7 +12,7 @@ const FOR_WHOEVER_WRITES: &str = "\n## For whoever writes ";
 /// What comes before the part about each of the others.
 const ALL_OF_THEM: &str = "\
     What the club knows, you all know. Nobody tells it as news. \
-    You can bring up an open matter or leave it alone.";
+    What is open between two of you can come up in a line or not at all.";
 
 impl Character {
     /// The member's own part, for whoever plays them and nobody else.
@@ -62,7 +62,7 @@ impl Club {
             told.push(format!("**Known to the whole club.** {known}"));
             let matter = if let Some(past) = &pair.past {
                 if let Some(settled) = past.settled() {
-                    told.push(format!("**Settled between them.** {settled}"));
+                    told.push(format!("**Long settled between them.** {settled}"));
                 }
                 tonight
                     .iter()

@@ -1,10 +1,10 @@
 //! Issues #96, #152, #180 and #213: each member has 17 painted faces as WebP images, 15 that they
 //! choose among and two that the window sets. Members at a side seat bring a second "sincere"
-//! picture looking toward the table (18 portraits each), while Hedvig across brings one (17),
-//! making 89 portraits in all. Two portraits are wider than the 1200 × 1502 frame and state which
+//! picture looking toward the table (18 portraits each), while those across bring one (17).
+//! Two portraits are wider than the 1200 × 1502 frame and state which
 //! side their extra width reaches to.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use poker_members::{CLUB, Character, Portrait, Reach};
 use running_evening::Expression::{self, *};
@@ -13,25 +13,35 @@ use running_evening::Expression::{self, *};
 /// bored and sincere, and two of their own."
 #[test]
 fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
-    let club = [
+    let common = BTreeSet::from(Expression::EVERYBODYS);
+    let mut taken = BTreeMap::new();
+    for member in everybody() {
+        let name = member.name;
+        let mut faces = BTreeSet::from([AtEase]);
+        faces.extend(member.portraits.others.iter().map(|(face, _)| *face));
+        assert!(common.is_subset(&faces), "{name}");
+        assert_eq!(faces.len(), common.len() + 2, "{name}");
+        for &face in faces.difference(&common) {
+            assert!(taken.insert(face, name).is_none(), "{name} shares {face:?}");
+        }
+    }
+
+    // Keep the original assignments even if the club changes the order of its members.
+    for (name, own) in [
         ("Lucian", [MortallyWounded, StruckByInspiration]),
         ("Petronella", [TakingAim, FarAway]),
         ("Hedvig", [Examining, FlatStare]),
         ("Casimir", [SalesmansRegret, LittleBow]),
         ("Caldra", [Coveting, Outbid]),
-    ];
-    assert_eq!(everybody().count(), club.len());
-    for (member, (name, own)) in everybody().zip(club) {
-        assert_eq!(member.name, name);
-        let others = member.portraits.others.iter();
-        let theirs: BTreeSet<Expression> = others.map(|(face, _)| *face).collect();
-        let all = Expression::EVERYBODYS.into_iter().chain(own);
-        assert_eq!(theirs, all.filter(|it| *it != AtEase).collect(), "{name}");
+    ] {
+        for face in own {
+            assert_eq!(taken[&face], name, "{face:?}");
+        }
     }
 }
 
-/// 89 portraits in all: 18 for each of the four members at the sides (17 faces plus sincere toward
-/// the table) and 17 for Hedvig across. Every picture is a valid WebP, and no picture stands for
+/// 18 for each member at the sides (17 faces plus sincere toward the table) and 17 across.
+/// Every picture is a valid WebP, and no picture stands for
 /// two faces or two members.
 #[test]
 fn every_face_has_a_picture_of_its_own() {
@@ -56,13 +66,17 @@ fn every_face_has_a_picture_of_its_own() {
             .chain([theirs.at_ease, theirs.thinking, theirs.dozed_off])
             .chain(theirs.sincere_toward_table)
     });
-    let images: Vec<_> = all.map(webp_image_data).collect();
-    assert_eq!(images.len(), 89);
-    assert_eq!(images.into_iter().collect::<BTreeSet<_>>().len(), 89);
+    let mut images = BTreeSet::new();
+    for picture in all {
+        assert!(
+            images.insert(webp_image_data(picture)),
+            "a repeated picture"
+        );
+    }
 }
 
 /// Round 5 (`art/rounds/05-overhaul/README.md`), issue #180 and issue #213: every portrait is
-/// 1502 px tall, 87 of them are 1200 × 1502, Petronella's worried is 1349 × 1502 keeping its left
+/// 1502 px tall and normally 1200 px wide. Petronella's worried is 1349 × 1502 keeping its left
 /// edge (reaching right), and Hedvig's examining is 1502 × 1502 reaching left.
 #[test]
 fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
