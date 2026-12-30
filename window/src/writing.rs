@@ -33,8 +33,8 @@ use crate::scrolling;
 use crate::tonight::{Door, InTheHall, Page};
 
 /// The boxes of the two fields.
-pub const NAME: (f32, f32, f32, f32) = (776.0, 396.0, 1086.0, 80.0);
-pub const WORDS: (f32, f32, f32, f32) = (776.0, 548.0, 1086.0, 856.0);
+pub const NAME: (f32, f32, f32, f32) = (719.0, 396.0, 1086.0, 80.0);
+pub const WORDS: (f32, f32, f32, f32) = (719.0, 548.0, 1086.0, 856.0);
 
 /// How the owner's words are set, in lines as high as the board's.
 const TYPED: Type = set(48.0, 600, WHITE).line(68.0);

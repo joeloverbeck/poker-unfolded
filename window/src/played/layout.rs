@@ -701,6 +701,15 @@ impl Played {
         self.app.world().resource::<Art>().unpacked(seat).len()
     }
 
+    /// Where the hall's background lies before the window clips it.
+    #[cfg(test)]
+    pub fn hall_area(&mut self) -> Rect {
+        let hall = self.app.world().resource::<Art>().hall.clone();
+        let areas = self.image_areas(&[hall], true);
+        assert_eq!(areas.len(), 1, "expected one landing: {areas:?}");
+        areas[0]
+    }
+
     /// Where the room lies in physical pixels, excluding any miniature picture of the table.
     #[cfg(test)]
     pub fn room_area(&mut self) -> Rect {

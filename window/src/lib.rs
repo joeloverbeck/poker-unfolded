@@ -1,7 +1,7 @@
 //! The painted card room of `art/rounds/05-overhaul` as a native window, with everything at the table
 //! in the places of that round. The cards, the chips and the boxes there still have the look of
-//! `art/rounds/01-table`, direction G. Before it comes the club's hall of `art/rounds/02-evening`,
-//! direction M. The page of a seat in the hall is direction AA of `art/rounds/04-lineup`.
+//! `art/rounds/01-table`, direction G. The hall opens on the painted landing of round 5 with the
+//! sheet of `art/rounds/02-evening`, direction M, and the seat pages of `art/rounds/04-lineup`, AA.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of

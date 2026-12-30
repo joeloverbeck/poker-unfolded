@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use bevy::math::Vec2;
+use bevy::math::{Rect, Vec2};
 use poker_files::{Draft, Folder};
 use running_evening::{
     Answer, Asks, Expression, Introduction, LONGEST_LINE, LONGEST_NAME, Line, News, Refused, Seats,
@@ -210,6 +210,61 @@ impl Played {
 }
 
 // ---- The sheet ----
+
+/// Round 5 leaves the signboard and the open door just to the right of the sheet.
+#[test]
+fn the_landing_fills_the_window_from_the_upper_left() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    let landing = hall.hall_area();
+    assert_eq!(landing.min, Vec2::ZERO);
+    // 104% of the 3072 × 1728 board, rounded to the nearest pixel.
+    assert!(
+        landing.size().abs_diff_eq(Vec2::new(3195.0, 1797.0), 1.0),
+        "{landing:?}"
+    );
+    for page in ["your page", "first page"] {
+        hall.chooses(page);
+        assert_eq!(
+            hall.area_of("hall sheet"),
+            Rect::new(38.0, 123.0, 1900.0, 1605.0)
+        );
+    }
+}
+
+#[test]
+fn the_clubs_name_fills_the_painted_signboard() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    let name = hall.place_of("The Side Pot").expect("the club's name");
+    // The lettering on selected-hall.jpg spans x=1955 to 2484, above the door.
+    assert!(
+        name.center().abs_diff_eq(Vec2::new(2220.0, 192.0), 6.0),
+        "{name:?}"
+    );
+    assert!((520.0..540.0).contains(&name.width()), "{name:?}");
+    assert_eq!(hall.size_of("The Side Pot"), 96.0);
+}
+
+#[test]
+fn sit_down_is_below_the_door_and_not_tonight_at_the_upper_right() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), dorn_late);
+    hall.writes("your name", "Robin");
+    // Measured on the two landing boards, including the edge of each button.
+    let sit = hall.area_of("sit down");
+    assert_eq!(sit, Rect::new(1980.0, 1516.0, 2640.0, 1668.0));
+    let title = hall.place_of("Sit down").unwrap();
+    let note = hall.place_of("the first hand waits for Dorn").unwrap();
+    assert!(title.max.y <= note.min.y && sit.contains(note.max));
+    assert!((title.min.x - 2038.0).abs() <= 2.0 && title.min.x == note.min.x);
+    let leave = hall.area_of("not tonight");
+    assert!(
+        leave.center().abs_diff_eq(Vec2::new(2928.0, 75.0), 2.0),
+        "{leave:?}"
+    );
+    assert!(leave.contains(hall.place_of("Not tonight").unwrap().center()));
+}
 
 #[test]
 fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {

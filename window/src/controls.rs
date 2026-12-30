@@ -334,7 +334,7 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
     };
     let press = pressed(name, Press::ToTheSheet { after });
     let node = at(BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
-    large(parent, node, &CORAL_BUTTON, title, &note, press);
+    large(parent, node, 28.0, &CORAL_BUTTON, title, &note, press);
 }
 
 // ---- While the owner decides nothing ----

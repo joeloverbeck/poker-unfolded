@@ -52,7 +52,7 @@ fn the_second_is_slow(seat: Seat, call: u32) -> Option<(Duration, Result<(), Tur
 impl Played {
     /// What stands under the faces, from the left to the right.
     fn under_the_faces(&mut self) -> Vec<String> {
-        let mut lines = self.lines_on(Rect::new(776.0, 526.0, 1890.0, 606.0));
+        let mut lines = self.lines_on(Rect::new(719.0, 526.0, 1833.0, 606.0));
         let place = |of: &Rect| (of.min.x.round() as i32, of.min.y.round() as i32);
         lines.sort_by_key(|(area, _)| place(area));
         lines.into_iter().map(|(_, words)| words).collect()
@@ -60,7 +60,7 @@ impl Played {
 
     /// The list at the left, from its top down, without the owner.
     fn list(&mut self) -> Vec<String> {
-        let list = Rect::new(152.0, 500.0, 740.0, 1100.0);
+        let list = Rect::new(95.0, 500.0, 683.0, 1100.0);
         let mut names = self.lines_on(list);
         names.sort_by(|one, other| one.0.min.y.total_cmp(&other.0.min.y));
         names.into_iter().map(|(_, name)| name).collect()
@@ -91,7 +91,7 @@ fn a_seats_page_shows_everybody_who_takes_it() {
     let area = hall.area_of("second face");
     assert_eq!(
         (area.min.x, area.min.y, area.width()),
-        (968.0, 380.0, 144.0)
+        (911.0, 380.0, 144.0)
     );
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
 
@@ -309,7 +309,7 @@ fn a_seventh_face_is_reached_by_scrolling() {
     hall.chooses("first page");
     assert!(!hall.on_show("faces scrollbar"), "six fit");
     let last = hall.area_of("sixth face");
-    assert!(last.max.x <= 1852.0, "{last:?}");
+    assert!(last.max.x <= 1795.0, "{last:?}");
     let under = [
         "Bram",
         "tonight",
@@ -337,7 +337,7 @@ fn a_seventh_face_is_reached_by_scrolling() {
     let end = hall.scrolled("faces");
     assert!(end > 0.0);
     let last = hall.area_of("seventh face");
-    assert!(last.min.x >= 784.0 && last.max.x <= 1852.0, "{last:?}");
+    assert!(last.min.x >= 727.0 && last.max.x <= 1795.0, "{last:?}");
     hall.chooses("seventh face");
     assert_eq!(hall.page(), Page::Of(Seat::B, 6));
     assert_eq!(hall.framed(), ["seventh face"]);
@@ -361,7 +361,7 @@ fn a_seventh_face_is_reached_by_scrolling() {
     hall.chooses("first page");
     assert_eq!(hall.page(), Page::Of(Seat::B, 0));
     let first = hall.area_of("first face");
-    assert!(first.min.x >= 784.0 && first.max.x <= 1852.0, "{first:?}");
+    assert!(first.min.x >= 727.0 && first.max.x <= 1795.0, "{first:?}");
     hall.turn_the_wheel("faces", 1.0);
     hall.chooses("seventh face");
 
@@ -372,7 +372,7 @@ fn a_seventh_face_is_reached_by_scrolling() {
     hall.chooses("first page");
     assert_eq!(hall.page(), Page::Of(Seat::B, 6));
     let last = hall.area_of("seventh face");
-    assert!(last.min.x >= 784.0 && last.max.x <= 1852.0, "{last:?}");
+    assert!(last.min.x >= 727.0 && last.max.x <= 1795.0, "{last:?}");
     assert_eq!(hall.scrolled("introduction"), 0.0);
 }
 
