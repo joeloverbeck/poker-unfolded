@@ -217,7 +217,7 @@ _Avoid_: Advice, coaching, hint
 _Avoid_: Hand, range
 
 **Threat**:
-A **made hand** that a possible **holding** would give a rival on the present **board**, and that beats the **member**’s **best five**. It is never a statement about the cards anyone has. A **danger** is a next card, and a threat needs none. **Help** shows threats by kind, each with every holding that gives a rival one. A kind is one category of the order of hands, and the member’s own **made hand** with a higher **kicker** is a kind apart from any other in its category.
+A **made hand** that a possible **holding** would give a rival on the present **board**, and that beats the **member**’s **best five**. It is never a statement about the cards anyone has. A **danger** is a next card, and a threat needs none. **Help** marks every row of the order of hands that has a threat, and shows some of them by kind, each with every holding that gives a rival one. A kind is one category of the order of hands, and the member’s own **made hand** with a higher **kicker** is a kind apart from any other in its category.
 _Avoid_: Beating hand, better hand
 
 **Improvement**:

@@ -9,8 +9,9 @@
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,
-//! `next_card` those of what a card to come could do, `holdings` how a plate draws the holdings and which
-//! kicker each line of them beats, `choices` their decision, `between_hands` the
+//! `next_card` those of what a card to come could do, `holdings` how a plate draws the holdings, in
+//! which words it sums up pairs and which kicker each line of them beats, `rows` what each row of the order
+//! of hands says of a rival's cards, `choices` their decision, `between_hands` the
 //! sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
 //! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not
 //! said. The words that all of them build with are here.
@@ -25,6 +26,7 @@ mod happening;
 mod holdings;
 mod next_card;
 mod record;
+mod rows;
 mod settled;
 mod talk;
 mod winners;
@@ -51,8 +53,9 @@ pub use happening::{
     after_the_latest, betting_is_over, closing_stacks, happened, pot_sources, pots, situation,
     this_hand, unmatched,
 };
-pub use holdings::{PAIRS_AS_CARDS, Row};
+pub use holdings::{Row, Way, WayShows};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
+pub use rows::{RowMark, RowMarks, row_marks};
 pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ranks};
 pub use talk::{
     face, line_waits, looks_for_words, manner, not_said, read_first, sentences, with_words,

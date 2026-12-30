@@ -86,7 +86,7 @@ fn hurts(danger: &Danger) -> Plate {
     let Shown {
         picture,
         said_of_kickers,
-    } = shown(threat);
+    } = shown(threat, None);
     let card = one_of(&danger.next);
     let (name, reason) = if let Some(said) = said_of_kickers {
         let mut reason = in_lines(&format!("with {card} on the board,"));

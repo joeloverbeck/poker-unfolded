@@ -1,6 +1,8 @@
 //! What cards that nobody has shown could still do. Nothing here is known, so nothing here is
 //! counted or weighed: a possibility is named, together with the made hand it leads to.
 
+use std::collections::BTreeMap;
+
 use crate::best_five::{BestFive, Category, Difference, HandName};
 use crate::cards::{Card, Rank, Suit, deck};
 
@@ -163,6 +165,29 @@ impl Rivals {
     pub(super) fn best_five(&self, holding: [Card; 2]) -> BestFive {
         let [one, other] = holding.map(|card| kind_of(card, self.flush_suit));
         self.makes[one * KINDS + other].expect("two unseen cards")
+    }
+
+    /// Whether some two cards that make this category beat the member with it. None where no two make it.
+    pub(super) fn could_win_with(&self, category: Category) -> Option<bool> {
+        let such = self.outcomes.iter();
+        let such = such.filter(|it| it.best_five.category == category);
+        such.map(|it| it.stronger).max()
+    }
+
+    /// Every pair, and whether each two cards of its rank beat the member.
+    pub(super) fn pairs(&self) -> BTreeMap<Rank, bool> {
+        let mut pairs = BTreeMap::new();
+        for Outcome {
+            cards, stronger, ..
+        } in &self.outcomes
+        {
+            if let [one, other] = cards.map(|card| card.rank)
+                && one == other
+            {
+                *pairs.entry(one).or_insert(true) &= *stronger;
+            }
+        }
+        pairs
     }
 
     /// Every holding that beats the member, each with what the cards that it stands for make, the

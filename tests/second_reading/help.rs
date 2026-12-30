@@ -3,12 +3,14 @@
 //! The strengths are this reading's own. That an entry names the least that a holding or a card
 //! makes, and may name one again below what it makes, comes from the game's documentation of
 //! `RivalHand` and `Improvement`, because the rules do not say. A danger here is a next card that would
-//! let a rival win who does not beat the member now. Which of them help shows, which improvement, what
-//! the "but" says and in what order is issue #134's, and is chosen here from cards and holdings that
-//! this reading groups by itself. What the names cover comes from the game's documentation of
+//! let a rival win who does not beat the member now. Which improvement help shows, what the "but" says
+//! and in what order is issue #134's, and which danger hurts most is issue #216's. Both are chosen here
+//! from cards and holdings that this reading groups by itself. What the names cover comes from the game's documentation of
 //! `NextCard`. Which ranks a made hand is called by comes from `HandName`. That a card decides only
 //! between two made hands of one name, and when some holdings make more than is said of them, comes
-//! from `Reason`. What a kind of hand is, which kinds are shown and in what order is issue #133's.
+//! from `Reason`. What a kind of hand is, which kinds are shown while a card can come and in what order
+//! is issue #133's. Which kinds are shown after that, and what each row of the order of hands would be in
+//! a rival's hand, is issue #216's.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,9 +18,9 @@ use std::num::NonZero;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use poker_unfolded::{
-    Action, But, Card, Category, Choice, Danger, Evening, Help, Holding, MadeHand, NextCard,
-    NextCardHelps, NextExample, Part, Reason, Seat, StagedMember, StagedTable, Standing,
-    Submission, Suit, ThreatKind, Unseen,
+    Action, But, Card, Category, Choice, Danger, Evening, Help, Holding, InARivalsHand, MadeHand,
+    NextCard, NextCardHelps, NextExample, Part, Rank, Reason, Seat, StagedMember, StagedTable,
+    Standing, Submission, Suit, ThreatKind, Unseen,
 };
 
 use crate::chance::{Chance, every_card};
@@ -144,6 +146,7 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card], folded: bool) {
         .as_ref()
         .expect("somebody could still win");
     compare_threats(shown, &mine, &holdings, folded || board.len() == 5);
+    compare_rows(made, &mine, &holdings);
 
     assert_eq!(made.improved_by.is_none(), board.len() == 5);
     for next in unseen.iter().filter(|_| board.len() < 5) {
@@ -166,8 +169,9 @@ fn compare(made: &MadeHand, own: [Card; 2], board: &[Card], folded: bool) {
 }
 
 /// The kinds of hand that help shows, against those that the holdings make. A kind is a category, or
-/// the member's own made hand with a better side card. The strongest four are shown once no next
-/// card can change anything for the member, and before that the strongest and the weakest.
+/// the member's own made hand with a better side card. "On the river and after a fold, the panels show
+/// the strongest kind and the three kinds just above the owner's hand [...]. With four kinds or fewer they
+/// show all." Before that they show the strongest and the one just above.
 fn compare_threats(
     shown: &[ThreatKind],
     mine: &Strength,
@@ -181,11 +185,12 @@ fn compare_threats(
     let mut kinds: Vec<(u32, bool)> = beating.iter().map(|(_, it)| kind(it)).collect();
     kinds.sort_by(|one, other| other.cmp(one));
     kinds.dedup();
-    if nothing_to_come {
-        kinds.truncate(4);
-    } else if let [strongest, .., weakest] = kinds[..] {
-        kinds = vec![strongest, weakest];
-    }
+    // All of these beat the member, so the ones just above their hand are the last.
+    let just_above = if nothing_to_come { 3 } else { 1 };
+    let all = kinds.len();
+    let kinds = kinds.into_iter().enumerate();
+    let kinds = kinds.filter(|(place, _)| *place == 0 || all - place <= just_above);
+    let kinds: Vec<(u32, bool)> = kinds.map(|(_, kind)| kind).collect();
     let said = shown.iter().map(|threat| {
         let others = threat.holdings.iter();
         let mut others = others.map(|it| it.first_difference.is_none());
@@ -247,6 +252,39 @@ fn compare_threats(
         let beaten: Vec<_> = beaten.into_iter().rev().collect();
         assert_eq!(said.collect::<Vec<(u32, BTreeSet<u32>)>>(), beaten);
     }
+}
+
+/// What every row of the order of hands would be in a rival's hand: a threat where "some possible holding
+/// gives a rival this kind of hand, and it beats the owner", none where "some possible holding gives it, and
+/// the owner would win", and impossible where "no possible holding gives it". A tie beats nobody. And which
+/// pairs a rival could hold, and whether every one of a rank beats the member.
+fn compare_rows(made: &MadeHand, mine: &Strength, holdings: &[([Card; 2], Strength)]) {
+    let rows = made.in_a_rivals_hand.as_ref();
+    let rows = rows.expect("somebody could still win");
+    assert_eq!(rows.len(), 9);
+    for (of, said) in rows {
+        let of = category(*of);
+        let has_it = || holdings.iter().filter(|(_, theirs)| theirs.0 == of);
+        let expected = if has_it().count() == 0 {
+            InARivalsHand::Impossible
+        } else if has_it().all(|(_, theirs)| theirs <= mine) {
+            InARivalsHand::NoThreat
+        } else {
+            InARivalsHand::Threat
+        };
+        assert_eq!(*said, expected, "{of} beside {mine:?}");
+    }
+
+    let mut pairs: BTreeMap<Rank, Vec<bool>> = BTreeMap::new();
+    for ([one, other], theirs) in holdings {
+        if one.rank == other.rank {
+            pairs.entry(one.rank).or_default().push(theirs > mine);
+        }
+    }
+    let pairs = pairs.into_iter();
+    let pairs = pairs.map(|(rank, beat)| (rank, beat.into_iter().all(|it| it)));
+    let said = made.pairs_of_a_rival.as_ref();
+    assert_eq!(said, Some(&pairs.collect()), "beside {mine:?}");
 }
 
 /// Every two of the unseen cards, and how strong they are with the board.
@@ -484,7 +522,7 @@ fn width(name: Unseen) -> u8 {
     }
 }
 
-/// Every danger there is, each with whom it would let win, the one that hurts most first.
+/// Every danger there is, each with whom it would let win, the strongest first.
 fn every_danger(own: [Card; 2], board: &[Card], all: &[Dealt]) -> Vec<(Found, Vec<[Card; 2]>)> {
     let mut found = Vec::new();
     for of_one_rank in all.chunk_by(|one, other| one.card.rank == other.card.rank) {
@@ -606,7 +644,7 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     }
 
     let dangers = every_danger(own, board, &all);
-    let mine: Vec<_> = dangers.iter().map(|(it, _)| same(it)).collect();
+    let mine: Vec<_> = widest_first(&dangers).into_iter().map(same).collect();
     let theirs = listed.iter().map(|it| (&it.next, said(&it.threat)));
     let theirs: Vec<_> = theirs
         .map(|(next, made)| (next.name, next.cards.clone(), made))
@@ -616,6 +654,14 @@ fn compare_next_cards(made: &MadeHand, own: [Card; 2], board: &[Card]) {
     }
     assert_eq!(theirs.len(), mine.len(), "{}", at(&"the list"));
     compare_choice(shown, &dangers, &all, &at(shown));
+}
+
+/// The dangers with the one that hurts most first. It "is the widest one: a whole suit before a rank, a
+/// rank before one exact card. Among equals the order is as today".
+fn widest_first(dangers: &[(Found, Vec<[Card; 2]>)]) -> Vec<&Found> {
+    let mut dangers: Vec<&Found> = dangers.iter().map(|(it, _)| it).collect();
+    dangers.sort_by_key(|it| (width(it.name), it.key.clone()));
+    dangers
 }
 
 fn same(found: &Found) -> (Unseen, Vec<Card>, Made) {
@@ -783,7 +829,7 @@ fn compare_choice(
             danger.name == helps.name || danger.cards.iter().all(|card| helps.cards.contains(card));
         same(danger) == same(said) && of_the_same
     };
-    let hurts = dangers.iter().map(|(it, _)| it).find(|it| !is_said(it));
+    let hurts = widest_first(dangers).into_iter().find(|it| !is_said(it));
     let named = |danger: &Danger| {
         let NextCard { name, cards, .. } = &danger.next;
         (*name, cards.clone(), said(&danger.threat))

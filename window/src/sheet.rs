@@ -2,11 +2,12 @@
 
 use bevy::prelude::*;
 use poker_unfolded::Help;
-use poker_words::{self as say, Side};
+use poker_words::{self as say, RowMark, RowMarks, Side};
 
-use crate::art::{Art, GOLD, LILAC, NAVY, PALE_BLUE, WHITE};
+use crate::art::{self, Art, GOLD, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::cards::{self, edge};
 use crate::climb::Climb;
+use crate::marks;
 use crate::named::Control;
 use crate::paint::{
     self, Parent, STILL, Type, at, centred, covering, fitted_words, paragraph, placed, set, veil,
@@ -29,10 +30,11 @@ pub fn help_button(parent: &mut Parent) {
 }
 
 /// The sheet, in the arrangement of alternative T of `art/rounds/03-help` and the look of
-/// `art/rounds/05-overhaul`: your hand across its head, and below it the order of hands between what could
-/// beat you and what the next card could do. Once no next card can change anything, what could beat you is
-/// on both sides. Beneath it the owner's two cards and the five shared ones stay in sight. The veil behind
-/// it takes every press, so nothing on the table can be pressed through it.
+/// `art/rounds/05-overhaul`, with the rows marked as in `art/rounds/07-warnings`: your hand across its head,
+/// and below it the order of hands between what could beat you and what the next card could do. Once no next
+/// card can change anything, what could beat you is on both sides. Beneath it the owner's two cards and the
+/// five shared ones stay in sight. The veil behind it takes every press, so nothing on the table can be
+/// pressed through it.
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
     parent.spawn(veil()).with_children(|veil| {
@@ -44,10 +46,20 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
         pieces::tag(veil, Piece::BlueTag, close, "Close  \u{d7}")
             .insert(pressed("close help", Press::CloseHelp));
         your_hand(veil, art, table);
-        let [left, right] = say::sides(help);
-        order_of_hands(veil, art, help, &right);
-        side(veil, art, table, Beside::Left, &left);
-        side(veil, art, table, Beside::Right, &right);
+        let sides = say::sides(help);
+        let marks = say::row_marks(help, &sides);
+        let [left, right] = &sides;
+        order_of_hands(veil, art, help, right, marks.as_ref());
+        side(veil, art, table, Beside::Left, left);
+        side(veil, art, table, Beside::Right, right);
+        // The panels' pointers end at the rows, and the discs lie over them.
+        if let Some(marks) = &marks {
+            let from_the_top = help
+                .order_of_hands
+                .strongest_first
+                .map(|it| marks.rows[&it]);
+            marks::discs(veil, &from_the_top);
+        }
     });
 }
 
@@ -229,26 +241,68 @@ fn pots(table: &Table) -> Vec<String> {
 
 // ---- The order of hands ----
 
-/// The nine categories, a plate for each, where the owner's hand stands among them, and where the next
-/// card could take it, which the right side says.
-fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
-    let title = set(24.0, 900, GOLD).spaced(3.0);
-    words(parent, 1190.0, 347.0, title, "ORDER OF HANDS");
-    let (first, said) = (set(26.0, 700, LILAC), "strongest first");
-    words(parent, 1889.0 - first.width_of(said), 347.0, first, said);
+/// Where the pattern of a row begins, clear of a disc, and where the names do.
+const LETTERING: f32 = 1212.0;
+const NAMES: f32 = 1410.0;
+
+/// The nine categories, where the owner's hand stands among them, and where the next card could take it,
+/// which the right side says. Each has a plate, which is red where such a hand could beat the owner, but for
+/// those that nobody can have, whose lettering is faint.
+fn order_of_hands(
+    parent: &mut Parent,
+    art: &Art,
+    help: &Help,
+    right: &Side,
+    marks: Option<&RowMarks>,
+) {
+    let (title, begins) = (set(24.0, 900, GOLD).spaced(3.0), 1190.0);
+    let heading = "ORDER OF HANDS";
+    words(parent, begins, 347.0, title, heading);
+    match marks {
+        Some(marks) => marks::key(parent, marks, begins + title.width_of(heading)),
+        None => {
+            let (first, said) = (set(26.0, 700, LILAC), "strongest first");
+            words(parent, 1889.0 - first.width_of(said), 347.0, first, said);
+        }
+    }
     let order = &help.order_of_hands;
     for (place, category) in order.strongest_first.into_iter().enumerate() {
         let row = row(place);
-        let piece = match order.current == Some(category) {
-            true => Piece::GoldRow,
-            false => Piece::Row,
+        let mark = marks.map(|marks| marks.rows[&category]);
+        let is_own = order.current == Some(category);
+        // The definition is white where a hand of the row could beat the owner.
+        let (piece, ground, ink) = match mark {
+            Some(RowMark::CouldBeat) if is_own => (Some(Piece::GoldRow), art::ROW, WHITE),
+            _ if is_own => (Some(Piece::GoldRow), art::ROW, LILAC),
+            Some(RowMark::CouldBeat) => (Some(Piece::RedRow), art::RED_ROW, WHITE),
+            Some(RowMark::Impossible) => (None, art::SHEET, LILAC),
+            Some(RowMark::CouldNotBeat | RowMark::Plain) | None => {
+                (Some(Piece::Row), art::ROW, LILAC)
+            }
         };
-        parent.spawn((covering(row), painted(piece)));
-        cards::pattern(parent, art, category, 1204.0, row.center().y);
+        if let Some(piece) = piece {
+            parent.spawn((covering(row), painted(piece)));
+        }
+        cards::pattern(
+            parent,
+            art,
+            category,
+            Vec2::new(LETTERING, row.center().y),
+            ground,
+        );
         let (name, definition) = say::category(category);
-        words(parent, 1404.0, row.min.y + 4.5, set(36.0, 900, WHITE), name);
-        let defined = set(22.0, 600, LILAC);
-        words(parent, 1404.0, row.min.y + 48.0, defined, definition);
+        let set_name = set(36.0, 900, WHITE);
+        words(parent, NAMES, row.min.y + 4.5, set_name, name);
+        words(
+            parent,
+            NAMES,
+            row.min.y + 48.0,
+            set(22.0, 600, ink),
+            definition,
+        );
+        if piece.is_none() {
+            marks::veil(parent, row);
+        }
     }
     if let Some(climb) = Climb::of(order, right) {
         climb.draw(parent);
@@ -261,7 +315,8 @@ fn order_of_hands(parent: &mut Parent, art: &Art, help: &Help, right: &Side) {
         pieces::tag(
             parent,
             Piece::GoldTag,
-            (1192.0, top, 212.0, 41.0),
+            // It ends where the names begin, and so 14 to the left of where the boards of round 7 have it.
+            (NAMES - 212.0, top, 212.0, 41.0),
             "your hand now",
         );
     }

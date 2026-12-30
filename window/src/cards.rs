@@ -81,6 +81,9 @@ fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
 
 pub struct Deck {
     front: Handle<Image>,
+    /// As it looks from above.
+    back: Handle<Image>,
+    /// As the two of a rival lie on the table.
     backs: [Handle<Image>; 2],
     pips: BTreeMap<Suit, Handle<Image>>,
     figures: BTreeMap<Card, Figure>,
@@ -95,6 +98,7 @@ impl Deck {
         }
         Self {
             front: part!("front"),
+            back: part!("back"),
             backs: [part!("back-left"), part!("back-right")],
             pips: BTreeMap::from([
                 (Suit::Clubs, part!("club")),
@@ -110,7 +114,7 @@ impl Deck {
     fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
         self.pips
             .values()
-            .chain([&self.front])
+            .chain([&self.front, &self.back])
             .chain(&self.backs)
             .chain(self.figures.values().map(|figure| &figure.image))
     }
@@ -131,7 +135,7 @@ impl Art {
     pub fn is_card_back(&self, image: &Handle<Image>) -> bool {
         self.deck
             .as_ref()
-            .is_some_and(|deck| deck.backs.contains(image))
+            .is_some_and(|deck| deck.backs.contains(image) || deck.back == *image)
     }
 
     #[cfg(any(test, feature = "undrawn"))]
@@ -357,9 +361,15 @@ enum InAPattern {
     Suited,
 }
 
-/// Five small cards that show what makes a kind of hand, in the middle of a row that begins here. Those of
+/// Five small cards that show what makes a kind of hand, on a row of this colour, from here on. Those of
 /// five ranks in a row climb from left to right.
-pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, middle: f32) {
+pub fn pattern(
+    parent: &mut Parent,
+    art: &Art,
+    category: Category,
+    Vec2 { x, y: middle }: Vec2,
+    row: Color,
+) {
     use InAPattern::{Any, First, Rank, Second, Suited};
     const TILE: Vec2 = Vec2::new(30.0, 32.0);
     let cards = match category {
@@ -383,7 +393,7 @@ pub fn pattern(parent: &mut Parent, art: &Art, category: Category, x: f32, middl
         let (fill, line) = match card {
             First => (GOLD, NAVY),
             Second => (SECOND_RANK, NAVY),
-            Any => (Color::NONE, art::over(art::ROW, WHITE, 0.6)),
+            Any => (Color::NONE, art::over(row, WHITE, 0.6)),
             Rank | Suited => (PAPER, NAVY),
         };
         let mut tile = parent.spawn(shape(
@@ -406,7 +416,7 @@ pub const CARD: &str = "card on a plate";
 pub const NEXT_CARD: &str = "card to come on a plate";
 pub const TILE: &str = "tile on a plate";
 pub const LARGE_TILE: &str = "large tile on a plate";
-pub const PAIR_TILE: &str = "tile of a pair on a plate";
+pub const BACK: &str = "back of a card on a plate";
 pub const STRUCK: &str = "a suit that does not count";
 pub const TO_COME_AROUND: &str = "edge of a card to come";
 
@@ -429,8 +439,6 @@ pub enum Form {
     Tile,
     /// A tile of a row that has the panel to itself.
     LargeTile,
-    /// A tile of a pair of tiles.
-    PairTile,
 }
 
 impl Form {
@@ -441,7 +449,6 @@ impl Form {
             Form::ToCome => Vec2::new(WHOLE.x + 2.0 * AROUND, WHOLE.y + 2.0 * AROUND),
             Form::Tile => Vec2::splat(65.0),
             Form::LargeTile => Vec2::splat(78.0),
-            Form::PairTile => Vec2::splat(70.0),
         }
     }
 
@@ -451,20 +458,21 @@ impl Form {
             Form::ToCome => NEXT_CARD,
             Form::Tile => TILE,
             Form::LargeTile => LARGE_TILE,
-            Form::PairTile => PAIR_TILE,
         }
     }
 }
 
 /// A card or a tile in its place, at its full size.
+#[derive(Clone)]
 pub struct PlacedCard {
-    pub shows: Unseen,
+    /// None of one that lies on its face, which can be any card.
+    pub shows: Option<Unseen>,
     /// The suits that do not count, of a card of any suit.
     pub struck: Vec<Suit>,
     pub form: Form,
     pub at: Vec2,
-    /// How much of its right and of its foot lies under another.
-    pub covered: Vec2,
+    /// How much of its right lies under another.
+    pub covered: f32,
 }
 
 impl PlacedCard {
@@ -479,10 +487,25 @@ impl PlacedCard {
             place = place.inflate(-scale * AROUND);
         }
         let wide = place.width();
+        let under_it = shadow(4.0, 7.0, Color::BLACK.with_alpha(0.45));
+        let Some(shows) = self.shows else {
+            let place = Node {
+                border_radius: BorderRadius::all(px(0.09 * wide)),
+                ..covering(place)
+            };
+            picture.spawn((
+                place,
+                ImageNode::new(art.deck().back.clone()),
+                BoxShadow(vec![under_it]),
+                Pickable::IGNORE,
+                Control(BACK),
+            ));
+            return;
+        };
         let covered = scale * self.covered;
         let place = Node {
             flex_direction: FlexDirection::Column,
-            padding: UiRect::right(px(covered.x)).with_bottom(px(covered.y)),
+            padding: UiRect::right(px(covered)),
             // Sansita's Q and J descend below the other ranks.
             row_gap: px(0.08 * wide),
             ..centred(covering(place))
@@ -492,11 +515,10 @@ impl PlacedCard {
             true => picture.spawn(paper(art, place, 0.09 * wide, PLAIN)),
             false => picture.spawn(shape(place, 0.14 * wide, PAPER, 0.045 * wide, art::FRAME)),
         };
-        let under_it = shadow(4.0, 7.0, Color::BLACK.with_alpha(0.45));
         // Even a ten and its suit must fit in the uncovered part of a pair.
-        let marks = (wide - covered.y).min(wide - 0.5 * covered.x);
+        let marks = wide - 0.5 * covered;
         face.insert((BoxShadow(vec![under_it]), Control(self.form.name())))
-            .with_children(|face| match (self.shows, is_card) {
+            .with_children(|face| match (shows, is_card) {
                 (Unseen::Rank(rank), true) => {
                     face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));
                     four_suits(face, art, 0.31 * marks, &self.struck);

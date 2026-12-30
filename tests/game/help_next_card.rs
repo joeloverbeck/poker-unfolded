@@ -1,9 +1,11 @@
 //! What help says the next card could do: the card that hurts the member most, the card that helps
 //! most, and every danger that the first of them is chosen from.
 //!
-//! Which cards are chosen is issue #134's. "The widest card" there means "a whole suit before a rank,
-//! and a rank before one exact card". What each hand makes is author-derived from "High-hand order" in
-//! the rules, by hand and before the program ran.
+//! Which cards are chosen is issue #134's, but for the order of what hurts. That is issue #216's: "The
+//! next card that hurts most is the widest one: a whole suit before a rank, and a rank before one exact
+//! card. Among equals the order is as today: the highest row, the strongest made hand, the lowest card."
+//! What each hand makes is author-derived from "High-hand order" in the rules, by hand and before the
+//! program ran.
 
 use poker_unfolded::{
     BettingRound, But, Card, Category, Danger, FirstDifference, Help, Holding, HoldingsThatBeat,
@@ -341,33 +343,65 @@ fn no_next_card_does_anything_to_a_royal_flush() {
     assert_eq!(dangers(&help), []);
 }
 
-/// "The highest row", before "the widest card", and "where both are in one row, the rival's is" on
-/// top. 10♠ 9♠ on 8♠ 7♠ 2♦ is ten high. The jack of spades makes J 10 9 8 7 of spades and the six 10 9 8
-/// 7 6, a lower one. Of the rivals behind a ten-high, six and five of spades make 8 7 6 5 4 with the four,
-/// and six and four the same with the five. The four is the lower.
+/// "A rank before one exact card." 10♠ 9♠ on 8♠ 7♠ 2♦ is ten high. The four of spades would give the six
+/// and five of spades a straight flush, the highest row, but it is one exact card. Whoever has two spades
+/// with one above the ten beats A now already, and two lower ones never do. Of the ranks a nine makes 10 9
+/// 8 7 6 for a ten and a six, the highest straight that is a danger: a jack and a ten beat A now already.
+/// What helps is still chosen by the row first: the jack of spades makes J 10 9 8 7 of spades.
 #[test]
-fn a_straight_flush_of_one_card_comes_before_a_flush_of_a_suit() {
-    let of_spades = |cards: [&str; 2]| {
-        let [one, other] = cards.map(|it| Unseen::Card(card(it)));
-        Holding::Two(one, other)
-    };
+fn a_rank_hurts_more_than_the_card_of_a_straight_flush() {
     assert_eq!(
         shown("T♠ 9♠", "8♠ 7♠ 2♦ K♥ K♣", Flop),
         [
-            NextExample::Hurts(Danger {
-                next: next::<1, 0>(Unseen::Card(card("4♠")), "4♠", ""),
-                threat: threat(StraightFlush, &[Eight], &[of_spades(["6♠", "5♠"])]),
-                own: Flush,
-                above: None,
-            }),
             NextExample::Helps(NextCardHelps {
                 next: next::<1, 0>(Unseen::Card(card("J♠")), "J♠", ""),
                 makes: name(StraightFlush, &[Jack]),
                 everyone_can_use: false,
                 but: None,
             }),
+            NextExample::Hurts(Danger {
+                next: next::<3, 0>(Unseen::Rank(Nine), "9♣ 9♦ 9♥", ""),
+                threat: threat(Straight, &[Ten], &[both(Ten, Six)]),
+                own: OnePair,
+                above: None,
+            }),
         ]
     );
+}
+
+/// The ticket's last hand. K♠ 6♠ on 8♥ J♥ A♠ is ace high. "Hurts most: any heart, for two hearts. Today
+/// it is the nine of hearts alone, for a straight flush." The list has that danger too, after the hearts
+/// and after every rank.
+#[test]
+fn any_heart_hurts_more_than_the_nine_of_hearts() {
+    let help = help_on(&a_holding("K♠ 6♠", "8♥ J♥ A♠ 2♦ 2♣"), Seat::A, Flop);
+    let hearts = "2♥ 3♥ 4♥ 5♥ 6♥ 7♥ 9♥ T♥ Q♥ K♥ A♥";
+    let (hurts, _) = hurts_and_helps(made(&help).next_cards.clone().expect("a card to come"));
+    let hurts = hurts.expect("a danger");
+    assert_eq!(
+        hurts.next,
+        next::<11, 0>(Unseen::Suit(Suit::Hearts), hearts, "")
+    );
+    assert_eq!(hurts.threat.makes, name(Flush, &[]));
+    assert_eq!(
+        hurts.threat.holdings,
+        [HoldingsThatBeat {
+            first_difference: None,
+            holdings: vec![two_of(Suit::Hearts)],
+        }]
+    );
+    assert_eq!(dangers(&help)[0], hurts);
+    let width = |danger: &Danger| match danger.next.name {
+        Unseen::Suit(_) => 0,
+        Unseen::Rank(_) => 1,
+        Unseen::Card(_) => 2,
+    };
+    assert!(dangers(&help).is_sorted_by_key(width));
+    let nine = dangers(&help)
+        .iter()
+        .find(|it| it.next.name == Unseen::Card(card("9♥")));
+    let nine = nine.expect("the nine of hearts is a danger all the same");
+    assert_eq!(nine.threat.makes.category, StraightFlush);
 }
 
 /// 8♥ 7♥ on K♥ 9♥ 4♥ are a flush, K 9 8 7 4. A heart above the four comes in for it, and the three and

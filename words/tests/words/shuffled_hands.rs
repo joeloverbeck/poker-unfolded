@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{
     Action, BetweenHands, Choice, Evening, Event, Help, Holding, Moment, NextExample, PotName,
-    Seat, Seed, Status, Submission, SubmissionBetweenHands, ThreatKind, Unseen, View,
+    Rank, Seat, Seed, Status, Submission, SubmissionBetweenHands, ThreatKind, Unseen, View,
 };
 use poker_words as words;
-use words::{Example, Plate, Row, Side, ToCome};
+use words::{Example, Plate, Row, Side, ToCome, Way, WayShows};
 
 use super::support::{EVERYONE, named_by_a_but, named_in, opening, plain, view_of};
 
@@ -131,20 +131,45 @@ fn check_plates(view: &View, help: &Help) {
         }
     }
     assert_eq!(examples.len(), threats.len(), "at {:?}", view.moment);
+    let made = help.made_hand.as_ref();
+    let pairs = made.and_then(|made| made.pairs_of_a_rival.as_ref());
     for (example, threat) in examples.into_iter().zip(threats) {
-        check_a_rivals(example, threat);
+        check_a_rivals(example, threat, pairs);
         assert!(example.reason.len() <= 2, "{example:?}");
+        if example
+            .reason
+            .join(" ")
+            .contains("beside the one on the board")
+        {
+            let on_it = |rank| help.board.iter().filter(|card| card.rank == rank).count();
+            let of_a_pair = help.board.iter().filter(|card| on_it(card.rank) == 2);
+            assert_eq!(of_a_pair.count(), 2, "{example:?} on {:?}", help.board);
+        }
     }
 }
 
-fn check_a_rivals(example: &Example, threat: &ThreatKind) {
+/// The rank of every pair that a rival could hold now, and whether it would beat the owner.
+type Pairs = BTreeMap<Rank, bool>;
+
+fn check_a_rivals(example: &Example, threat: &ThreatKind, pairs: Option<&Pairs>) {
     let sorted = |mut holdings: Vec<String>| {
         holdings.sort_unstable();
         holdings
     };
-    let drawn = example.picture.iter().flat_map(drawn);
-    let given = threat.holdings.iter().flat_map(|it| &it.holdings);
-    let given = given.map(|it| match *it {
+    let given = || threat.holdings.iter().flat_map(|it| &it.holdings);
+    let summed_up = |way: &Way| {
+        let pairs = pairs.expect("only a plate about now sums up pairs");
+        let alike = given().filter_map(|it| match *it {
+            Holding::Two(Unseen::Rank(one), Unseen::Rank(other)) if one == other => Some(one),
+            _ => None,
+        });
+        summed_up(way, pairs, alike.collect())
+    };
+    let drawn = example
+        .picture
+        .iter()
+        .flat_map(|row| drawn(row, &summed_up));
+    let given = given().map(|it| match *it {
         Holding::One(one) => format!("{:?}", [one]),
         Holding::Two(one, other) => two(one, other),
     });
@@ -192,7 +217,7 @@ fn check_next_card(help: &Help) {
     for (plate, given) in plates.iter().zip(given) {
         let (example, next) = match (plate, given) {
             (Plate::Rival(example), NextExample::Hurts(danger)) => {
-                check_a_rivals(example, &danger.threat);
+                check_a_rivals(example, &danger.threat, None);
                 assert!(example.but.is_none(), "{example:?}");
                 (example, &danger.next)
             }
@@ -234,11 +259,51 @@ fn two(one: Unseen, other: Unseen) -> String {
     two.join(" and ")
 }
 
+/// Pairs that stand as one picture. Issue #216: "What the words say is true for every pair that a rival could
+/// hold, also for one that makes more than the panel's name." Gives those of the plate that it stands for.
+fn summed_up(way: &Way, pairs: &Pairs, on_the_plate: Vec<Rank>) -> Vec<String> {
+    let from = match way.shows {
+        WayShows::Alike(Some(Unseen::Rank(from))) => from,
+        WayShows::Alike(None) => Rank::Two,
+        _ => panic!("no pairs as one: {way:?}"),
+    };
+    let meant: Vec<bool> = pairs.range(from..).map(|(_, beats)| *beats).collect();
+    assert!(meant.iter().all(|beats| *beats), "{way:?} of {pairs:?}");
+    match &*way.says {
+        "any pair" => assert_eq!(way.shows, WayShows::Alike(None)),
+        "this pair" => assert_eq!(meant.len(), 1, "{way:?} of {pairs:?}"),
+        says => {
+            assert!(says.starts_with("a pair, ") && says.ends_with(" or higher"));
+            assert!(meant.len() > 1, "{way:?} of {pairs:?}");
+        }
+    }
+    let stands_for = on_the_plate.into_iter().filter(|it| *it >= from);
+    let stands_for = stands_for.map(|it| two(Unseen::Rank(it), Unseen::Rank(it)));
+    stands_for.collect()
+}
+
 /// Each holding that a row stands for.
-fn drawn(row: &Row) -> Vec<String> {
+fn drawn(row: &Row, summed_up: &impl Fn(&Way) -> Vec<String>) -> Vec<String> {
+    let ones = |cards: &[Unseen]| -> Vec<String> {
+        let ones = cards.iter().map(|one| format!("{:?}", [one]));
+        ones.collect()
+    };
+    let of_pairs = |pairs: &[[Unseen; 2]]| -> Vec<String> {
+        let pairs = pairs.iter().map(|[one, other]| two(*one, *other));
+        pairs.collect()
+    };
     match row {
-        Row::Ones(cards) => cards.iter().map(|one| format!("{:?}", [one])).collect(),
-        Row::Pairs(pairs) => pairs.iter().map(|[one, other]| two(*one, *other)).collect(),
+        Row::Ways(ways) => {
+            let each = ways.iter().map(|way| match &way.shows {
+                WayShows::Alike(_) => summed_up(way),
+                WayShows::Ones(cards) => ones(cards),
+                WayShows::Pairs(pairs) => of_pairs(pairs),
+                WayShows::TwoOf(cards) => cards.iter().map(|one| two(*one, *one)).collect(),
+            });
+            each.flatten().collect()
+        }
+        Row::Ones(cards) => ones(cards),
+        Row::Pairs(pairs) => of_pairs(pairs),
         Row::AnyTwo(cards) => {
             let pairs = cards.iter().enumerate();
             let pairs = pairs.flat_map(|(place, one)| {

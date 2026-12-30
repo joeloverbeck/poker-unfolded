@@ -1,6 +1,7 @@
 //! The painted boards of `art/rounds/05-overhaul`: every plate, label, button, field and panel in
-//! the look of that round. One piece fits a box of any size. Its corners keep their shape, its sides
-//! grow in one direction and its middle in both, as the page of the round measures them.
+//! the look of that round, and the red row of `art/rounds/07-warnings`. One piece fits a box of any
+//! size. Its corners keep their shape, its sides grow in one direction and its middle in both, as the
+//! pages of the rounds measure them.
 //!
 //! [`painted`] says which piece a box is. Once the box is laid out, [`fit`] cuts the piece to its
 //! size. The engine draws all nine parts of it as one shape, so nothing shows where they meet.
@@ -27,6 +28,8 @@ pub enum Piece {
     /// The same with a gold line: the owner, whoever's page is open on the landing, and a deal that
     /// the owner has chosen and can still take back.
     GoldRow,
+    /// A kind of hand that could beat the owner. Nobody presses it, and it is darker than coral.
+    RedRow,
     ClosedButton,
     CoralButton,
     CreamButton,
@@ -132,6 +135,14 @@ impl Piece {
             Piece::YourPlate => plate(painting!("plate-yours"), Some(GOLD_LINE)),
             Piece::Paper => button(painting!("paper"), None),
             Piece::Row | Piece::GoldRow => row(painting!("row")),
+            // It is the plum button in another colour, with the same corners.
+            Piece::RedRow => Painting {
+                scale: Some(0.4),
+                ..button(
+                    include_bytes!("../../art/rounds/07-warnings/elements/row-red.png"),
+                    None,
+                )
+            },
             Piece::ClosedButton => button(painting!("button-closed"), None),
             Piece::CoralButton => button(painting!("button-coral"), Some(CORAL)),
             Piece::CreamButton => button(painting!("button-cream"), None),

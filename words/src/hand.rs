@@ -253,24 +253,25 @@ pub fn sides(help: &Help) -> [Side; 2] {
     match (&help.private_cards, &help.made_hand) {
         (None, _) => [Side::Empty, Side::Empty],
         (Some(own), None) => next_card::from_the_board(own).map(Side::BoardCouldGive),
-        (Some(_), Some(made)) => now_and_next(made, help.standing == Standing::Folded),
+        (Some(_), Some(made)) => now_and_next(help, made),
     }
 }
 
 /// What could beat the owner now, and beside it what the next card could do while there is one that
 /// can change something for them.
-fn now_and_next(made: &MadeHand, folded: bool) -> [Side; 2] {
+fn now_and_next(help: &Help, made: &MadeHand) -> [Side; 2] {
     let Some(threats) = &made.threat_kinds else {
         return [Side::Empty, Side::Empty];
     };
+    let folded = help.standing == Standing::Folded;
     let whom = if folded { "your cards" } else { "you" };
     let side = |plates| Side::CouldBeat { plates, folded };
     match &made.next_cards {
         Some(next) => {
-            let left = could_beat::on_the_left(made, threats, whom);
+            let left = could_beat::on_the_left(&help.board, made, threats, whom);
             [side(left), Side::NextCard(next_card::plates(made, next))]
         }
-        None => could_beat::across(made, threats, whom).map(side),
+        None => could_beat::across(&help.board, made, threats, whom).map(side),
     }
 }
 

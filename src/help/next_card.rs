@@ -101,8 +101,12 @@ pub(super) fn outlook(
     let deal = Deal::new(best_five, own, board, now);
     let dangers = deal.dangers();
     let helps = deal.helps_most();
+    // A "but" tells the strongest hand that the card could give a rival, and what hurts most is the
+    // widest card.
     let but = helps.as_ref().and_then(|helps| common(helps, &dangers));
-    let every = || dangers.iter().map(|found| &found.danger);
+    let mut widest_first: Vec<&Found> = dangers.iter().collect();
+    widest_first.sort_by_key(|found| found.danger.next.width());
+    let every = || widest_first.iter().map(|found| &found.danger);
     let already_said = |danger: &Danger| {
         let (Some(helps), Some(but)) = (&helps, but) else {
             return false;
@@ -191,7 +195,7 @@ impl NextCard {
     }
 }
 
-/// What one possible card or danger is chosen by, the best first: the highest row, the widest card,
+/// The order of possible cards and of dangers, the strongest first: the highest row, the widest card,
 /// the strongest made hand and the lowest card.
 type Choice = (Reverse<Category>, u8, Reverse<Vec<Rank>>, Card);
 
@@ -377,7 +381,7 @@ impl<'a> Deal<'a> {
 
     // ---- What hurts ----
 
-    /// Every danger, the one that hurts most first.
+    /// Every danger, the strongest first.
     fn dangers(&self) -> Vec<Found> {
         let mut found: Vec<Found> = Vec::new();
         for of_one_rank in self.next.chunk_by(|a, b| a.card.rank == b.card.rank) {
