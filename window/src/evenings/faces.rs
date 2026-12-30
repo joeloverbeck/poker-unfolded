@@ -392,13 +392,19 @@ const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
     }
 }
 
-/// Direction W (`art/rounds/04-lineup/README.md#what-the-selection-settles`) on today's 3072 × 1728
-/// table, keeping head, shoulders and lower edge in the exact same places for the 1200 × 1502
-/// painted frame (62 source pixels of headroom at the top).
+/// A 1200 × 1502 portrait from its left edge, top and width.
+const fn portrait_rect(left: f32, top: f32, width: f32) -> Rect {
+    Rect {
+        min: Vec2::new(left, top),
+        max: Vec2::new(left + width, top + width * (1502.0 / 1200.0)),
+    }
+}
+
+/// The three places of `art/rounds/05-overhaul/README.md#places`.
 const SELECTED_PLACES: [(Seat, Rect); 3] = [
-    (Seat::B, painted_rect(-70.0, 140.0, 850.0)),
-    (Seat::C, painted_rect(1176.0, 30.0, 720.0)),
-    (Seat::D, painted_rect(2292.0, 140.0, 850.0)),
+    (Seat::B, portrait_rect(-70.0, 98.0, 850.0)),
+    (Seat::C, portrait_rect(1176.0, 186.0, 720.0)),
+    (Seat::D, portrait_rect(2292.0, 98.0, 850.0)),
 ];
 
 /// Asserts that `actual` matches `expected` within `tolerance` pixels on every edge.
@@ -412,24 +418,24 @@ fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &st
     );
 }
 
-/// Checks the room wall against `expected_wall` and the three table portraits in physical pixels
-/// against the painted places scaled to that wall. At 3072 × 1728 (scale 1), Taffy rounds
+/// Checks the room against `expected_room` and the three table portraits in physical pixels
+/// against the places of round 5 scaled to that room. At 3072 × 1728 (scale 1), Taffy rounds
 /// fractional coordinates (from 1502/1200) to whole physical pixels (at most 1 px per edge).
-fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32, context: &str) {
-    let wall = hand.wall_area();
-    assert_rect_within(wall, expected_wall, tolerance, &format!("wall {context}"));
-    let scale = wall.width() / crate::paint::STILL.x;
-    assert!(scale > 0.0, "{context}: wall has no size: {wall:?}");
+fn assert_table_portraits(hand: &mut Played, expected_room: Rect, tolerance: f32, context: &str) {
+    let room = hand.room_area();
+    assert_rect_within(room, expected_room, tolerance, &format!("room {context}"));
+    let scale = room.width() / crate::paint::STILL.x;
+    assert!(scale > 0.0, "{context}: the room has no size: {room:?}");
     assert!(
-        (wall.height() / crate::paint::STILL.y - scale).abs() < 1e-3,
-        "{context}: wall keeps 16:9 proportions: {wall:?}"
+        (room.height() / crate::paint::STILL.y - scale).abs() < 1e-3,
+        "{context}: the room keeps 16:9 proportions: {room:?}"
     );
     for (seat, expected) in SELECTED_PLACES {
         let areas = hand.portrait_areas(seat);
         assert_eq!(areas.len(), 1, "{context} {seat:?}: {areas:?}");
         let expected_physical = Rect {
-            min: wall.min + expected.min * scale,
-            max: wall.min + expected.max * scale,
+            min: room.min + expected.min * scale,
+            max: room.min + expected.max * scale,
         };
         assert_rect_within(
             areas[0],
@@ -440,14 +446,29 @@ fn assert_table_portraits(hand: &mut Played, expected_wall: Rect, tolerance: f32
     }
 }
 
-/// Issue #148 & #180: the three painted portraits keep head, shoulders and lower edge at direction
-/// W's places on today's table.
+/// Issue #182: "All three members at the place and size of round 5."
 #[test]
-fn the_three_portraits_stand_at_direction_w_places() {
+fn the_three_portraits_stand_at_the_places_of_round_5() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
 
     let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
     assert_table_portraits(&mut hand, full_still, 1.0, "on the selected still");
+}
+
+/// Issue #182: "From back to front: the room, the portraits, the table's edge and felt, then
+/// everything else. No portrait's lower edge can be seen."
+#[test]
+fn the_table_lies_over_the_lower_edge_of_every_portrait() {
+    let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
+    for deals in [false, true] {
+        if deals {
+            hand.watch();
+        }
+        assert_eq!(hand.first_drawn(), ["room", "B", "C", "D", "table"]);
+        for (seat, _) in SELECTED_PLACES {
+            assert!(hand.ends_behind_the_table(seat), "{seat:?}");
+        }
+    }
 }
 
 /// Issue #148 & #180: the three portraits keep their proportions at every size, shape and display
@@ -471,18 +492,16 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
         let fits = (width / crate::paint::STILL.x).min(height / crate::paint::STILL.y);
         let expected_size = crate::paint::STILL * fits * scale_factor;
         let expected_origin = (Vec2::new(width, height) * scale_factor - expected_size) / 2.0;
-        let expected_wall = Rect::from_corners(expected_origin, expected_origin + expected_size);
+        let expected_room = Rect::from_corners(expected_origin, expected_origin + expected_size);
         let label = format!("{width}x{height}@{scale_factor}");
-        assert_table_portraits(&mut hand, expected_wall, 1.0, &label);
+        assert_table_portraits(&mut hand, expected_room, 1.0, &label);
     }
 }
 
-/// Issue #148: speech balloons stay in their round-1 places and point toward each speaker,
-/// leaving the side portraits with less horizontal overlap than before.
-///
-/// Issue #154: the one at the owner's left stands 12 further right, clear of Petronella's hair.
+/// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
+/// can be read on." Which places no face reaches into was measured on all 85 portraits.
 #[test]
-fn balloons_stay_in_place_beside_the_three_portraits() {
+fn balloons_stand_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
     let everybody_speaks: Says = |question| {
         matches!(question.asks, Asks::Decide(_)).then(|| Line {
@@ -497,7 +516,7 @@ fn balloons_stay_in_place_beside_the_three_portraits() {
     let mut hand = Played::evening(all_bring_pictures(hand));
     // C decides first, then D, and B after the owner's call.
     for (seat, expected_balloon, points_left) in [
-        (Seat::C, Rect::new(730.0, 170.0, 1370.0, 610.0), false),
+        (Seat::C, Rect::new(644.0, 170.0, 1284.0, 610.0), false),
         (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0), false),
         (Seat::B, Rect::new(602.0, 230.0, 1242.0, 670.0), true),
     ] {

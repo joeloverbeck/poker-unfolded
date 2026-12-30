@@ -1,6 +1,6 @@
 //! Leaving: the pill at the top right of the room, and the question before an evening ends.
 //!
-//! The still's "Leave after this hand" pill says that the owner means to go once the hand is
+//! The pill "Leave after this hand" says that the owner means to go once the hand is
 //! over, and a second press takes it back. That asks nothing, and nothing more is needed.
 //!
 //! To leave between hands or before the first of them, or to close the window at any time, ends the
@@ -20,10 +20,10 @@ use crate::named::Control;
 use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape, veil};
 use crate::play::{Press, Table, pressed};
 
-/// The still's pill.
-const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
+/// At the right end of the upper edge.
+const LEAVE: (f32, f32, f32, f32) = (2640.0, 28.0, 390.0, 62.0);
 /// Left of "Look back", in the same look.
-const END: (f32, f32, f32, f32) = (2104.0, 44.0, 250.0, 60.0);
+const END: (f32, f32, f32, f32) = (1964.0, 28.0, 260.0, 62.0);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
     if table.is_arriving() && !table.has_ended() {
@@ -50,15 +50,15 @@ pub fn pills(parent: &mut Parent, table: &Table) {
         // Gold, as what the owner has chosen.
         true => parent.spawn(shape(
             node,
-            30.0,
+            height / 2.0,
             art::over(art::WALL, NAVY, 0.8),
             3.0,
             GOLD,
         )),
-        false => parent.spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4))),
+        false => parent.spawn(glass(node, height / 2.0, (art::WALL, 0.8), (2.0, 0.4))),
     };
     let ink = if press.is_some() { WHITE } else { GREY_LILAC };
-    pill.with_children(|pill| placed(pill, set(25.0, 700, ink), text));
+    pill.with_children(|pill| placed(pill, set(27.0, 700, ink), text));
     if let Some(press) = press {
         pill.insert(pressed("leave", press));
     }
@@ -83,9 +83,9 @@ fn out(
 ) {
     let node = centred(at(x, y, width, height));
     parent
-        .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
+        .spawn(glass(node, height / 2.0, (art::WALL, 0.8), (2.0, 0.4)))
         .insert(pressed(name, press))
-        .with_children(|pill| placed(pill, set(25.0, 700, WHITE), text));
+        .with_children(|pill| placed(pill, set(27.0, 700, WHITE), text));
 }
 
 /// The question whether the evening ends for everyone, over all that is on show.

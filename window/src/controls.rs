@@ -6,6 +6,11 @@
 //! and a press on them still goes to the game, which refuses it. So a press that comes twice,
 //! late or out of turn is answered where the owner is looking. While a line waits to be read all
 //! three are closed, and whose line it is stands above them. The amount can still be set.
+//!
+//! All of it stands at the right of the strip of cards, where `art/rounds/05-overhaul` has it: from
+//! the top down the line that says what was done last, the field for words, the buttons, and the
+//! amounts or why something is closed. While the owner looks back a panel takes the place of all of
+//! it: see `look_back`.
 
 use bevy::prelude::*;
 use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status};
@@ -16,56 +21,57 @@ use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, WHITE,
 };
 use crate::paint::{
-    CORAL_BUTTON, Parent, Type, at, centred, glass, glow, large, paragraph, paragraph_width,
-    placed, set, shape, text, two_line_paragraph_scale, words,
+    CORAL_BUTTON, Parent, Type, at, centred, fitted_words, glass, glow, large, paragraph,
+    paragraph_width, placed, set, shape, text, two_line_paragraph_scale,
 };
 use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
-use crate::talk;
+use crate::talk::{self, Talk};
 use crate::tonight::MEMBERS;
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
-pub const FIELD: (f32, f32, f32, f32) = (2302.0, 1650.0, 150.0, 58.0);
+pub const FIELD: (f32, f32, f32, f32) = (2622.0, 1650.0, 140.0, 58.0);
 
-pub fn controls(parent: &mut Parent, table: &Table) {
+/// The left edge of everything here, and how wide it is.
+const AREA: (f32, f32) = (2204.0, 836.0);
+
+/// Where the words here begin, and how wide they may be.
+const WORDS: (f32, f32) = (2212.0, 820.0);
+
+/// The upper edge of the buttons, and how high they are.
+const BUTTONS: (f32, f32) = (1506.0, 132.0);
+
+/// Where the action area ends, as the strip of cards does.
+const ENDS: f32 = 1714.0;
+
+pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
+    if table.looking_back().is_some() {
+        return;
+    }
+    let view = table.view();
+    let read_first = talk::read_first(table);
+    let line_waits = read_first.is_some();
+    let not_said = talk.not_said.as_ref().map(|it| &it.why);
+    let refused = not_said.or(table.refusal.as_ref().filter(|_| !line_waits));
+    match (refused, read_first) {
+        (Some(why), _) => line(parent, LINE, why, CORAL_WORDS),
+        (None, Some(why)) => line(parent, LINE, &say::after_the_latest(view, &why), WHITE),
+        (None, None) => line(
+            parent,
+            LINE,
+            &and_who_thinks(table, situation(table)),
+            WHITE,
+        ),
+    }
     if table.is_arriving() {
         arriving(parent, table);
         return;
     }
-    let view = table.view();
-    let looking_back = table.looking_back().is_some();
-    if table.hand_is_over() && !looking_back {
+    if table.hand_is_over() {
         to_the_sheet(parent, table);
         return;
     }
-    let read_first = talk::read_first(table);
-    let line_waits = read_first.is_some();
-    let (line, ink) = match (read_first, &table.refusal) {
-        (Some(why), _) => (say::after_the_latest(view, &why), WHITE),
-        // A refusal belongs to the live moment, and waits there.
-        (None, Some(why)) if !looking_back => (why.clone(), CORAL_WORDS),
-        _ => (situation(table), WHITE),
-    };
-    let full = set(32.0, 700, ink);
-    let full_gold = set(32.0, 900, GOLD);
-    let measured = paragraph_width(full, full_gold, &line);
-    let scale = if measured > 950.0 {
-        950.0 / measured
-    } else {
-        1.0
-    };
-    let bold = full.scaled(scale).own_line();
-    let gold = full_gold.scaled(scale).own_line();
-    let top = 1448.0 + 0.5 * (full.line - bold.line);
-    let place = Node {
-        position_type: PositionType::Absolute,
-        left: px(2068.0),
-        top: px(top),
-        ..default()
-    };
-    paragraph(parent, place, bold, gold, &line).insert(TextLayout::no_wrap());
-
     match (table.choices(), view.decision) {
         (Some(choices), Some(decision)) => {
             let to_decide = ToDecide {
@@ -80,27 +86,59 @@ pub fn controls(parent: &mut Parent, table: &Table) {
     }
 }
 
-/// Before the first hand: whom it waits for, who has dozed off, why somebody is unable to come, and
-/// the way to call that one again. Each member's button has a place of its own, so none moves under
-/// the pointer. Whoever has dozed off is woken at their plate.
-fn arriving(parent: &mut Parent, table: &Table) {
+/// The line above the field, beside the button "So far": its left end, its middle and its width.
+const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
+
+/// A line that says what was done last: in one row, or in two where one would be small.
+pub fn line(parent: &mut Parent, (x, middle, width): (f32, f32, f32), words: &str, ink: Color) {
+    let (large, gold) = (set(32.0, 700, ink), set(32.0, 900, GOLD));
+    let scale = (width / paragraph_width(large, gold, words)).min(1.0);
+    if scale * large.size >= 27.0 {
+        let (one, gold) = (large.scaled(scale).own_line(), gold.scaled(scale));
+        let row = Node {
+            position_type: PositionType::Absolute,
+            left: px(x),
+            top: px(middle - 7.0 - 0.5 * one.line),
+            ..default()
+        };
+        paragraph(parent, row, one, gold, words).insert(TextLayout::no_wrap());
+        return;
+    }
+    let (two, gold) = (set(26.0, 700, ink).line(30.0), set(26.0, 900, GOLD));
+    // A little less than the box, so that wrapping never adds a third row.
+    let scale = two_line_paragraph_scale(two, gold, width - 14.0, words);
+    let two = two.scaled(scale).line(two.line * scale);
+    let rows = Node {
+        height: Val::Auto,
+        ..at(x, middle + 3.0 - two.line, width, 0.0)
+    };
+    paragraph(parent, rows, two, gold.scaled(scale), words);
+}
+
+/// This sentence, and who looks for something to say if it does not tell that already.
+fn and_who_thinks(table: &Table, sentence: String) -> String {
+    match table.looks_for_words() {
+        Some((_, thinking)) if !sentence.contains(&thinking) => format!("{sentence} {thinking}"),
+        _ => sentence,
+    }
+}
+
+/// Who has not sat down before the first hand, or has dozed off since, and how far they have come.
+fn not_ready(table: &Table) -> Vec<(Seat, String, Arrival)> {
     let members = MEMBERS.into_iter().filter_map(|seat| {
         let awake = table.dozing(seat).is_none() && !table.comes_back(seat);
         let arrival = table.arrival(seat);
         let arrival = arrival.filter(|it| *it != Arrival::Seated || !awake)?;
         Some((seat, say::name(table.view(), seat), arrival))
     });
-    let members: Vec<(Seat, String, Arrival)> = members.collect();
-    let names: Vec<String> = members.iter().map(|(_, name, _)| name.clone()).collect();
-    let line = match the_talk(table) {
-        Some((stops_for, _)) => stops_for,
-        None => say::before_the_first_hand(&names),
-    };
-    // Keep the line within the 950 px column above what follows so long names stay on one line.
-    let full = set(32.0, 700, WHITE);
-    let bold = full.fitted_to(950.0, &line).own_line();
-    let top = 1448.0 + 0.5 * (full.line - bold.line);
-    words(parent, 2068.0, top, bold, line);
+    members.collect()
+}
+
+/// Before the first hand: who has dozed off, why somebody is unable to come, and the way to call
+/// that one again. Each member's button has a place of its own, so none moves under the pointer.
+/// Whoever has dozed off is woken at their plate.
+fn arriving(parent: &mut Parent, table: &Table) {
+    let members = not_ready(table);
     let mut whys = Vec::new();
     let mut absent = Vec::new();
     for (seat, name, arrival) in &members {
@@ -125,16 +163,13 @@ fn arriving(parent: &mut Parent, table: &Table) {
         let quiet = set(26.0, 600, LILAC).line(36.0);
         let place = Node {
             height: Val::Auto,
-            ..at(2068.0, 1504.0, 950.0, 0.0)
+            ..at(WORDS.0, BUTTONS.0, WORDS.1, 0.0)
         };
         text(parent, place, quiet, waits_for);
         return;
     }
     let which = LongText::Settled;
-    let (shows, bar) = (
-        (2068.0, 1500.0, 950.0, 102.0),
-        (3026.0, 1500.0, 12.0, 102.0),
-    );
+    let (shows, bar) = that_scrolls(column(BUTTONS.0, 102.0));
     scrolling::column(parent, table, which, shows, bar, |column| {
         for why in &whys {
             text(
@@ -147,23 +182,25 @@ fn arriving(parent: &mut Parent, table: &Table) {
     });
     for (seat, name) in absent {
         let place = MEMBERS.iter().position(|it| *it == seat).unwrap_or(0);
-        let node = centred(at(2064.0 + 324.0 * place as f32, 1614.0, 308.0, 92.0));
+        let left = AREA.0 + 284.0 * place as f32;
+        let node = centred(at(left, 1622.0, 268.0, ENDS - 1622.0));
         let title = format!("Call {name} again");
         parent
             .spawn(shape(node, 30.0, WHITE, 4.0, NAVY))
             .insert(pressed("call again", Press::CallAgain(seat)))
-            .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted_to(260.0, &title), title));
+            .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted_to(224.0, &title), title));
     }
 }
 
 /// The last thing that was done, and then whose decision it is or what play waits for.
 fn situation(table: &Table) -> String {
     let view = table.view();
-    if table.looking_back().is_some() {
-        return say::situation(view);
-    }
     if let Some((stops_for, _)) = the_talk(table) {
         return say::after_the_latest(view, &stops_for);
+    }
+    if table.is_arriving() {
+        let names = not_ready(table).into_iter().map(|(_, name, _)| name);
+        return say::before_the_first_hand(&names.collect::<Vec<_>>());
     }
     if let Some((seat, _)) = table.waits_for()
         && let Some(dozing) = table.dozing(seat)
@@ -175,7 +212,7 @@ fn situation(table: &Table) -> String {
 
 /// What has been settled up to now, in order: chips that went back, and each pot with why it went
 /// where it did. That stays to be read while the members see to their chips for the next hand.
-fn settling(view: &poker_unfolded::View) -> Vec<String> {
+pub fn settling(view: &poker_unfolded::View) -> Vec<String> {
     let mut settled = Vec::new();
     for event in &view.history {
         match event {
@@ -189,13 +226,24 @@ fn settling(view: &poker_unfolded::View) -> Vec<String> {
     settled
 }
 
-/// Why the pots went where they did, from `y` on. A pot between three or four hands can need more
-/// lines than its `height` shows.
-fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): (f32, f32)) {
+/// A column of words from `y` on, with its scrollbar.
+const fn column(y: f32, height: f32) -> scrolling::Area {
+    (WORDS.0, y, AREA.0 + AREA.1 - WORDS.0, height)
+}
+
+/// Where the words of such a column show, and its scrollbar at the right end of it.
+fn that_scrolls((x, y, width, height): scrolling::Area) -> (scrolling::Area, scrolling::Area) {
+    let bar = 12.0;
+    let shows = (x, y, width - 2.0 * bar, height);
+    (shows, (x + width - bar, y, bar, height))
+}
+
+/// Why the pots went where they did. A pot between three or four hands can need more lines than its
+/// place shows.
+pub fn settled(parent: &mut Parent, table: &Table, settled: &[String], place: scrolling::Area) {
     let line = LongText::Settled.line();
     let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
-    let bar = (3026.0, y, 12.0, height);
-    let shows = (2068.0, y, 950.0, height);
+    let (shows, bar) = that_scrolls(place);
     scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
         for (index, one) in settled.iter().enumerate() {
             let apart = Node {
@@ -213,7 +261,12 @@ fn settled(parent: &mut Parent, table: &Table, settled: &[String], (y, height): 
 fn to_the_sheet(parent: &mut Parent, table: &Table) {
     let view = table.view();
     // Three whole lines.
-    settled(parent, table, &settling(view), (1454.0, 102.0));
+    settled(
+        parent,
+        table,
+        &settling(view),
+        column(BUTTONS.0 - 2.0, 102.0),
+    );
     let after = view.moment.hand;
     let what = match table.has_ended() {
         true => "everyone\u{2019}s totals",
@@ -227,7 +280,7 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
         }
     };
     let press = pressed(name, Press::ToTheSheet { after });
-    let node = at(2064.0, 1574.0, 952.0, 132.0);
+    let node = at(AREA.0, 1608.0, AREA.1, ENDS - 1608.0);
     large(parent, node, &CORAL_BUTTON, title, &note, press);
 }
 
@@ -238,16 +291,15 @@ fn watching(parent: &mut Parent, table: &Table) {
     let pots = settling(view);
     if !pots.is_empty() {
         // The next pot comes by itself, so all of them stay.
-        let waits = table.looking_back().is_none() && waits_for_so_far(table);
+        let waits = waits_for_so_far(table);
         let height = if waits { 136.0 } else { 208.0 };
-        settled(parent, table, &pots, (1500.0, height));
+        settled(parent, table, &pots, column(BUTTONS.0, height));
         if waits {
             under(parent, AFTER_SO_FAR);
         }
         return;
     }
     let own = &view.members[&YOU];
-    let looking_back = table.looking_back().is_some();
     // An action shown as placed belongs to this betting round. A new round starts afresh.
     let last = table.placed().filter(|last| {
         let since = view.history[last.decision.position..].iter();
@@ -266,22 +318,17 @@ fn watching(parent: &mut Parent, table: &Table) {
         Status::In => None,
     };
     if let Some(done) = done {
-        let x = match last {
-            Some(last) => {
-                already_placed(parent, 2064.0, &last);
-                2436.0
-            }
-            None => 2068.0,
-        };
+        let text = format!("{done} {}", by_itself(table));
+        if let Some(last) = last {
+            already_placed(parent, &last);
+            under(parent, &text);
+            return;
+        }
         let place = Node {
             height: Val::Auto,
-            ..at(x, 1504.0, 3030.0 - x, 0.0)
+            ..at(WORDS.0, BUTTONS.0, WORDS.1, 0.0)
         };
         let (set_, gold) = (set(26.0, 600, LILAC).line(36.0), set(26.0, 900, GOLD));
-        let text = match looking_back {
-            true => done,
-            false => format!("{done} {}", by_itself(table)),
-        };
         paragraph(parent, place, set_, gold, &text);
         return;
     }
@@ -303,7 +350,7 @@ fn watching(parent: &mut Parent, table: &Table) {
     for (place, title, action) in not_now {
         match &last {
             Some(last) if ButtonPlace::of(last.action) == place => {
-                already_placed(parent, place.place().0, last);
+                already_placed(parent, last);
             }
             _ => {
                 // The decision on show is someone else's, or nobody's.
@@ -312,10 +359,6 @@ fn watching(parent: &mut Parent, table: &Table) {
                 button(parent, place.place(), &closed(), (title, "not now"), press);
             }
         }
-    }
-    if looking_back {
-        under(parent, LOOKING_BACK);
-        return;
     }
     let why = match view.big_blind {
         Some(_) => "This is not your decision.",
@@ -363,20 +406,16 @@ fn the_talk(table: &Table) -> Option<(String, &'static str)> {
     Some((thinking, "Play goes on by itself."))
 }
 
-/// Under the buttons while the owner looks back at an earlier moment.
-const LOOKING_BACK: &str =
-    "You are looking back at an earlier moment. Nothing you press here is placed.";
-
 /// The button of an action that the game has taken. It still submits that action for that
 /// decision, so the game can say that it counts once.
-fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
-    let (_, width) = ButtonPlace::of(last.action).place();
+fn already_placed(parent: &mut Parent, last: &Placed) {
+    let place = ButtonPlace::of(last.action).place();
     let look = Look {
         fill: NAVY,
         stroke: 4.0,
         line: GOLD,
         title: WHITE,
-        note: set(28.0, 800, GOLD),
+        note: note(800, GOLD),
         glows: false,
     };
     let (title, note) = match last.action {
@@ -394,7 +433,7 @@ fn already_placed(parent: &mut Parent, x: f32, last: &Placed) {
         action: last.action,
     };
     let press = pressed("placed", press);
-    button(parent, (x, width), &look, (&title, &note), press);
+    button(parent, place, &look, (&title, &note), press);
 }
 
 // ---- At the owner's decision ----
@@ -424,10 +463,10 @@ impl ToDecide<'_> {
         }
     }
 
-    /// While a line waits, and at an earlier moment, nothing pressed is placed. The buttons say what
-    /// they say otherwise, in the look of a closed one.
+    /// While a line waits nothing pressed is placed. The buttons say what they say otherwise, in the
+    /// look of a closed one.
     fn look(&self, look: Look) -> Look {
-        match self.line_waits || self.table.looking_back().is_some() {
+        match self.line_waits {
             true => closed(),
             false => look,
         }
@@ -439,7 +478,7 @@ impl ToDecide<'_> {
             stroke: 4.0,
             line: NAVY,
             title: NAVY,
-            note: set(28.0, 700, FOLDED),
+            note: note(700, FOLDED),
             glows: false,
         };
         let keep = format!("keep {}", self.choices.fold.left);
@@ -459,7 +498,7 @@ impl ToDecide<'_> {
             stroke: 4.0,
             line: WHITE,
             title: WHITE,
-            note: set(28.0, 800, WHITE),
+            note: note(800, WHITE),
             glows: true,
         };
         let coral = self.look(coral);
@@ -483,10 +522,6 @@ impl ToDecide<'_> {
             self.no_raise(parent);
             return;
         };
-        if self.table.looking_back().is_some() {
-            self.sizes_then(parent, wager, sizes);
-            return;
-        }
         // The still draws an open raise nowhere: coral acts, so it has the coral line, and only
         // the call is filled.
         let open = Look {
@@ -494,7 +529,7 @@ impl ToDecide<'_> {
             stroke: 4.0,
             line: CORAL,
             title: WHITE,
-            note: set(28.0, 800, WHITE),
+            note: note(800, WHITE),
             glows: false,
         };
         let open = self.look(open);
@@ -546,15 +581,15 @@ impl ToDecide<'_> {
         pill(
             parent,
             "least",
-            2064.0,
-            160.0,
+            2390.0,
+            154.0,
             &format!("Least {least}"),
             edge(least),
         );
         pill(
             parent,
             "less",
-            2234.0,
+            2554.0,
             58.0,
             "\u{2212}",
             step(now.checked_sub(1)),
@@ -566,39 +601,26 @@ impl ToDecide<'_> {
             3.0,
             GOLD,
         ));
-        pill(parent, "more", 2462.0, 58.0, "+", step(now.checked_add(1)));
+        pill(parent, "more", 2772.0, 58.0, "+", step(now.checked_add(1)));
         pill(
             parent,
             "most",
-            2530.0,
-            178.0,
+            2840.0,
+            200.0,
             &format!("Most {most}"),
             edge(most),
         );
-        words(parent, 2724.0, y + 12.0, set(25.0, 700, LILAC), told);
-    }
-
-    /// A bet or a raise as it was offered at an earlier moment: its range, and nothing to size.
-    fn sizes_then(&self, parent: &mut Parent, wager: Wager, sizes: poker_unfolded::Sizes) {
-        let (name, title) = match wager {
-            Wager::Bet => ("bet", "Bet"),
-            Wager::Raise => ("raise", "Raise"),
-        };
-        let (least, most) = (sizes.least.total, sizes.most.total);
-        let note = format!("to {least}\u{2013}{most}");
-        let press = Press::Wager {
-            decision: self.decision,
-            wager,
-        };
-        let press = pressed(name, press);
-        button(
-            parent,
-            ButtonPlace::Wager.place(),
-            &closed(),
-            (title, &note),
-            press,
-        );
-        under(parent, LOOKING_BACK);
+        // Left of them, in at most two lines.
+        let width = 2390.0 - 14.0 - AREA.0;
+        let small = set(23.0, 700, LILAC).line(28.0);
+        let scale = small.two_line_scale(width - 8.0, &told);
+        let node = centred(at(AREA.0, y, width, height));
+        parent
+            .spawn((node, Pickable::IGNORE))
+            .with_children(|beside| {
+                let set = small.scaled(scale).line(small.line * scale);
+                text(beside, Node::default(), set, &told);
+            });
     }
 
     /// A raise that the rules close, with the reason, or with what a call for the whole stack
@@ -664,9 +686,9 @@ impl ButtonPlace {
     /// Its left edge and its width.
     fn place(self) -> (f32, f32) {
         match self {
-            ButtonPlace::Fold => (2064.0, 270.0),
-            ButtonPlace::Middle => (2350.0, 350.0),
-            ButtonPlace::Wager => (2716.0, 300.0),
+            ButtonPlace::Fold => (2390.0, 190.0),
+            ButtonPlace::Middle => (2590.0, 214.0),
+            ButtonPlace::Wager => (2814.0, 226.0),
         }
     }
 
@@ -689,6 +711,11 @@ struct Look {
     glows: bool,
 }
 
+/// How the line under a button's title is set.
+const fn note(weight: u16, ink: Color) -> Type {
+    set(24.0, weight, ink)
+}
+
 fn closed() -> Look {
     let under = art::mixed(NEAR_EDGE, NAVY, 0.6);
     Look {
@@ -696,7 +723,7 @@ fn closed() -> Look {
         stroke: 3.0,
         line: art::over(under, WHITE, 0.33),
         title: GREY_LILAC,
-        note: set(28.0, 700, GREY_LILAC),
+        note: note(700, GREY_LILAC),
         glows: false,
     }
 }
@@ -705,13 +732,13 @@ fn closed() -> Look {
 fn under(parent: &mut Parent, text: &str) {
     let full = set(25.0, 600, LILAC).line(32.0);
     let full_gold = set(25.0, 900, GOLD);
-    // Fit to 930 px inside the 950 px wrapping box so greedy wrapping never adds a third line.
-    let scale = two_line_paragraph_scale(full, full_gold, 930.0, text);
+    // A little less than the box, so that wrapping never adds a third line.
+    let scale = two_line_paragraph_scale(full, full_gold, WORDS.1 - 20.0, text);
     let set_ = full.scaled(scale).line(32.0 * scale);
     let gold = full_gold.scaled(scale);
     let place = Node {
         height: Val::Auto,
-        ..at(2068.0, 1652.0, 950.0, 0.0)
+        ..at(WORDS.0, 1650.0, WORDS.1, 0.0)
     };
     paragraph(parent, place, set_, gold, text);
 }
@@ -727,7 +754,7 @@ fn button(
         true => vec![glow(28.0, CORAL)],
         false => Vec::new(),
     };
-    let node = at(x, 1504.0, width, 136.0);
+    let node = at(x, BUTTONS.0, width, BUTTONS.1);
     parent
         .spawn((
             shape(node, 30.0, look.fill, look.stroke, look.line),
@@ -735,14 +762,11 @@ fn button(
         ))
         .insert(press)
         .with_children(|button| {
-            let inset = 32.0 - look.stroke;
-            words(
-                button,
-                inset,
-                8.0 - look.stroke,
-                set(56.0, 900, look.title),
-                title,
-            );
-            words(button, inset + 2.0, 84.0 - look.stroke, look.note, note);
+            let (x, room) = (22.0, width - 2.0 * 22.0);
+            let (large, inset) = (set(46.0, 900, look.title), Vec2::splat(look.stroke));
+            let [above, below] =
+                [Vec2::new(x, 15.0), Vec2::new(x + 1.0, 78.0)].map(|it| it - inset);
+            fitted_words(button, above.x, above.y, room, large, title);
+            fitted_words(button, below.x, below.y, room, look.note, note);
         });
 }

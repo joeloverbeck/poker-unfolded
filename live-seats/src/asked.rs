@@ -276,13 +276,12 @@ fn the_table(question: &Question) -> String {
         }
         if view.settlement.is_none() {
             let _ = write!(text, "In the middle: {}", view.pot.total());
-            let pots = say::pots(view).map(|pots| pots.replace(" \u{b7}\n", ", "));
-            let pots = pots.map(|pots| pots.replace(" \u{b7} ", ", "));
-            let _ = writeln!(
-                text,
-                "{}",
-                pots.map_or(String::new(), |it| format!(" ({it})"))
-            );
+            let pots = say::pots(view).join(", ");
+            let pots = match pots.is_empty() {
+                true => pots,
+                false => format!(" ({pots})"),
+            };
+            let _ = writeln!(text, "{pots}");
         }
     }
     // From the member at their left on, and they themselves last.

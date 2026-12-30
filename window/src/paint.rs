@@ -230,6 +230,25 @@ pub fn covering(area: Rect) -> Node {
 
 /// One line of words, from its top left corner.
 pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<String>) {
+    line_of(parent, x, y, set, words);
+}
+
+/// The same on the painted room or table, with a shadow under it.
+pub fn shaded_words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<String>) {
+    let shadow = TextShadow {
+        offset: Vec2::new(0.0, (set.size / 20.0).max(2.0)),
+        color: Color::BLACK.with_alpha(0.6),
+    };
+    line_of(parent, x, y, set, words).insert(shadow);
+}
+
+fn line_of<'a>(
+    parent: &'a mut Parent,
+    x: f32,
+    y: f32,
+    set: Type,
+    words: impl Into<String>,
+) -> EntityCommands<'a> {
     parent.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -241,7 +260,7 @@ pub fn words(parent: &mut Parent, x: f32, y: f32, set: Type, words: impl Into<St
         TextLayout::no_wrap(),
         set.font(),
         Pickable::IGNORE,
-    ));
+    ))
 }
 
 /// One line of words fitted to `width` and vertically centred in `full`'s line height.
@@ -368,17 +387,6 @@ pub fn glass(
     shape(node, radius, fill, stroke, line)
 }
 
-/// A place on the felt where a card is still to come.
-pub fn empty_place(node: Node, radius: f32) -> impl Bundle {
-    let (dark, pale) = (
-        Color::srgb_u8(0x08, 0x3b, 0x40),
-        Color::srgb_u8(0xd6, 0xff, 0xf7),
-    );
-    let fill = art::over(art::FELT, dark, 0.33);
-    let line = art::over(art::mixed(art::FELT, dark, 0.33), pale, 0.4);
-    shape(node, radius, fill, 4.0, line)
-}
-
 /// A node whose one line of words stands in its middle.
 pub fn centred(node: Node) -> Node {
     Node {
@@ -416,7 +424,8 @@ pub const CORAL_BUTTON: Look = Look {
     glows: true,
 };
 
-/// A button with a line under its title that says what it does.
+/// A button with a line under its title that says what it does. Both are as large as its height
+/// allows.
 pub fn large(
     parent: &mut Parent,
     node: Node,
@@ -433,6 +442,18 @@ pub fn large(
         Val::Px(width) => Some((width - 8.0 - 56.0).max(0.0)),
         _ => None,
     };
+    let (full_title, full_note) = (
+        set(52.0, 900, look.title).line(62.0),
+        set(28.0, 700, look.note),
+    );
+    let full_note = full_note.line(40.0);
+    let height = match node.height {
+        Val::Px(height) => height - 8.0 - 2.0 * 6.0,
+        _ => f32::INFINITY,
+    };
+    let scale = (height / (full_title.line + full_note.line)).min(1.0);
+    let [full_title, full_note] =
+        [full_title, full_note].map(|set| set.scaled(scale).line(set.line * scale));
     let column = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -446,8 +467,7 @@ pub fn large(
         ))
         .insert(press)
         .with_children(|button| {
-            placed(button, set(52.0, 900, look.title).line(62.0), title);
-            let full_note = set(28.0, 700, look.note).line(40.0);
+            placed(button, full_title, title);
             match inner {
                 Some(width) => {
                     let target = (width - 12.0).max(0.0);
@@ -502,7 +522,7 @@ pub fn glow(blur: f32, colour: Color) -> ShadowStyle {
 pub struct Face {
     pub width: f32,
     pub height: f32,
-    radius: f32,
+    pub radius: f32,
     rank: (f32, Vec2),
     small_pip: Option<(f32, Vec2)>,
     pip: (f32, Vec2),
@@ -510,25 +530,37 @@ pub struct Face {
 }
 
 pub const ON_THE_BOARD: Face = Face {
-    width: 170.0,
-    height: 238.0,
-    radius: 20.0,
-    rank: (96.0, Vec2::new(18.0, -12.0)),
-    small_pip: Some((44.0, Vec2::new(22.0, 106.0))),
-    pip: (94.0, Vec2::new(64.0, 130.0)),
+    width: 193.0,
+    height: 270.0,
+    radius: 22.0,
+    rank: (109.0, Vec2::new(20.0, -14.0)),
+    small_pip: Some((50.0, Vec2::new(25.0, 120.0))),
+    pip: (107.0, Vec2::new(73.0, 147.0)),
     drop: 12.0,
 };
 
 pub const YOURS: Face = Face {
-    width: 230.0,
-    height: 322.0,
-    radius: 26.0,
-    rank: (126.0, Vec2::new(22.0, -16.0)),
-    small_pip: Some((58.0, Vec2::new(28.0, 138.0))),
-    pip: (126.0, Vec2::new(90.0, 180.0)),
+    width: 240.0,
+    height: 336.0,
+    radius: 27.0,
+    rank: (131.0, Vec2::new(23.0, -17.0)),
+    small_pip: Some((60.0, Vec2::new(29.0, 144.0))),
+    pip: (131.0, Vec2::new(94.0, 188.0)),
     drop: 14.0,
 };
 
+/// One of the best five beside the owner's two cards.
+pub const BESIDE_YOURS: Face = Face {
+    width: 84.0,
+    height: 118.0,
+    radius: 13.0,
+    rank: (51.0, Vec2::new(9.0, -9.0)),
+    small_pip: None,
+    pip: (42.0, Vec2::new(35.0, 65.0)),
+    drop: 0.0,
+};
+
+/// A small card on the sheet of Help.
 pub const SMALL: Face = Face {
     width: 76.0,
     height: 106.0,
@@ -539,14 +571,14 @@ pub const SMALL: Face = Face {
     drop: 0.0,
 };
 
-/// A rival's revealed card: the small card at the size of the card backs.
+/// A card that a rival has shown. Covered, it is as large.
 pub const SHOWN: Face = Face {
-    width: 90.0,
-    height: 126.0,
-    radius: 14.0,
-    rank: (54.0, Vec2::new(10.0, -9.0)),
+    width: 107.0,
+    height: 150.0,
+    radius: 16.0,
+    rank: (64.0, Vec2::new(12.0, -11.0)),
     small_pip: None,
-    pip: (45.0, Vec2::new(38.0, 69.0)),
+    pip: (54.0, Vec2::new(45.0, 82.0)),
     drop: 0.0,
 };
 
@@ -638,33 +670,41 @@ pub fn scrolled(from: f32, hidden: f32, unit: MouseScrollUnit, turned: f32, line
 
 // ---- Chips ----
 
-/// How far a chip stands above the one under it.
-const RISE: f32 = 16.0;
-
 /// The most chips in one stack.
 const TALLEST: usize = 4;
 
-/// A stack of chips that stands for an amount, from the place of its lowest chip up. The
-/// number beside it is the amount. The stack only grows with it: the largest chips that fit
-/// the amount, four at most.
-pub fn chips(parent: &mut Parent, art: &Art, x: f32, y: f32, amount: u32) {
-    for (index, chip) in stack_for(art, amount).into_iter().take(TALLEST).enumerate() {
-        let y = y - RISE * index as f32;
-        picture(parent, at(x, y, 96.0, 72.0), chip);
+/// A stack of these chips from its lower edge up.
+fn stack(
+    parent: &mut Parent,
+    (x, y): (f32, f32),
+    width: f32,
+    chips: impl IntoIterator<Item = Handle<Image>>,
+) {
+    let height = 0.75 * width;
+    for (index, chip) in chips.into_iter().enumerate() {
+        // The picture is empty for a seventh of its height below the chip. Each chip stands a sixth
+        // of its width above the one under it.
+        let top = y - 0.86 * height - width / 6.0 * index as f32;
+        picture(parent, at(x, top, width, height), chip);
     }
 }
 
-/// The pot's chips, in the two overlapping stacks of the still.
-pub fn pot_chips(parent: &mut Parent, art: &Art, amount: u32) {
-    let chips = stack_for(art, amount);
-    for (index, chip) in chips.into_iter().take(2 * TALLEST - 1).enumerate() {
-        let (x, y) = if index < TALLEST {
-            (2050.0, 1276.0 - RISE * index as f32)
-        } else {
-            (2136.0, 1290.0 - RISE * (index - TALLEST) as f32)
-        };
-        picture(parent, at(x, y, 96.0, 72.0), chip);
-    }
+/// A stack of chips that stands for an amount, from its left end and its lower edge on. The
+/// number beside it is the amount. The stack only grows with it: the largest chips that fit
+/// the amount, four at most. It stays below the plate of whoever it lies before.
+pub fn chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
+    let chips = stack_for(art, amount).into_iter().take(TALLEST);
+    stack(parent, (x + 8.0, y), 88.0, chips);
+}
+
+/// The pot's chips. The largest are nearest to the number at their right, and those for which that
+/// stack has no more room stand left of it.
+pub fn pot_chips(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: u32) {
+    let mut chips = stack_for(art, amount);
+    let others = chips.split_off(chips.len().min(TALLEST));
+    let others = others.into_iter().take(TALLEST - 1);
+    stack(parent, (x + 4.0, y), 104.0, others);
+    stack(parent, (x + 112.0, y + 4.0), 104.0, chips);
 }
 
 fn stack_for(art: &Art, mut amount: u32) -> Vec<Handle<Image>> {

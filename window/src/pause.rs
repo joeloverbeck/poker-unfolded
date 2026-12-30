@@ -1,4 +1,4 @@
-//! Pause, the still's pill at the top right. While the table is paused nothing moves on: no
+//! Pause, a pill at the top right. While the table is paused nothing moves on: no
 //! public event, no action, no balloon and no reply. What the owner has set, typed and is
 //! reading waits as it was, and Resume brings it back. The sheet between two hands has the same
 //! pill, which holds a deal that waits as well.
@@ -9,8 +9,8 @@ use crate::art::{self, LILAC, NAVY, WHITE};
 use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape, veil as veiled};
 use crate::play::{Press, Table, pressed};
 
-/// Where the still draws the Pause pill.
-const PILL: (f32, f32, f32, f32) = (2576.0, 44.0, 136.0, 60.0);
+/// Where the pill stands at the table.
+const PILL: (f32, f32, f32, f32) = (2476.0, 28.0, 148.0, 62.0);
 
 /// On the sheet it stands at the right end of the line "After hand N", clear of the result.
 const ON_THE_SHEET: (f32, f32, f32, f32) = (2871.0, 46.0, 136.0, 48.0);

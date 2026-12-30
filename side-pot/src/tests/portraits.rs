@@ -1,7 +1,8 @@
 //! Issue #180: all 85 painted portraits of the five real members unpack as WebP images in the
 //! owner's program, keep head and shoulders at the same place across faces, and let Petronella's
 //! "worried" and Hedvig's "examining" reach further to their side at the table, in the small
-//! picture of the table and on the sheet between hands.
+//! picture of the table and on the sheet between hands. At the table the edge of it hides the lower
+//! edge of every portrait, and no balloon lies over anybody.
 
 use std::sync::Mutex;
 
@@ -24,9 +25,18 @@ const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
     }
 }
 
-const TABLE_B: Rect = painted_rect(-70.0, 140.0, 850.0);
-const TABLE_C: Rect = painted_rect(1176.0, 30.0, 720.0);
-const TABLE_D: Rect = painted_rect(2292.0, 140.0, 850.0);
+/// A portrait in the painted card room, where round 5 has it.
+const fn at_the_table(left: f32, top: f32, width: f32) -> Rect {
+    let height = width * (1502.0 / 1200.0);
+    Rect {
+        min: Vec2::new(left, top),
+        max: Vec2::new(left + width, top + height),
+    }
+}
+
+const TABLE_B: Rect = at_the_table(-70.0, 98.0, 850.0);
+const TABLE_C: Rect = at_the_table(1176.0, 186.0, 720.0);
+const TABLE_D: Rect = at_the_table(2292.0, 98.0, 850.0);
 
 fn sheet_row_rect(row: usize) -> Rect {
     let row_top = 1077.0 + 152.0 * row as f32;
@@ -251,6 +261,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 }
                 let size = worn[0];
                 if !on_sheet {
+                    let hidden = owner.window.ends_behind_the_table(seat);
+                    assert!(hidden, "the lower edge of {names:?} {seat:?} shows");
                     if size == PETRONELLA_WORRIED && seat == Seat::B {
                         assert_rect_within(
                             areas[0],
@@ -298,6 +310,14 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                         &format!("sheet {names:?} {seat:?}"),
                     );
                 }
+            }
+
+            if !on_sheet && owner.window.on_show("balloon") {
+                let covered = owner.window.covered_by_the_balloon();
+                assert!(
+                    covered.is_empty(),
+                    "a balloon at {names:?} lies on {covered:?}"
+                );
             }
 
             let remaining: usize = FACES.lock().unwrap().values().map(Vec::len).sum();

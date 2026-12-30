@@ -1,4 +1,4 @@
-//! Help: the control on the near edge, and the sheet that it opens over the table.
+//! Help: the control beside the owner's plate, and the sheet that it opens over the table.
 
 use bevy::prelude::*;
 use poker_unfolded::Help;
@@ -20,16 +20,16 @@ use crate::rows::{self, row, row_of};
 use crate::scrolling::{self, InHelp, LongText, whole};
 
 pub fn help_button(parent: &mut Parent) {
-    let node = at(1062.0, 1574.0, 244.0, 82.0);
+    let node = at(382.0, 1370.0, 154.0, 74.0);
     parent
-        .spawn(shape(node, 41.0, NAVY, 4.0, GOLD))
+        .spawn(shape(node, 37.0, NAVY, 4.0, GOLD))
         .insert(pressed("help", Press::OpenHelp))
         .with_children(|button| {
-            let disc = centred(at(12.0, 9.0, 56.0, 56.0));
+            let disc = centred(at(9.0, 10.0, 46.0, 46.0));
             button
-                .spawn(shape(disc, 28.0, GOLD, 0.0, GOLD))
-                .with_children(|disc| placed(disc, set(40.0, 900, NAVY), "?"));
-            words(button, 88.0, 11.0, set(40.0, 900, WHITE), "Help");
+                .spawn(shape(disc, 23.0, GOLD, 0.0, GOLD))
+                .with_children(|disc| placed(disc, set(34.0, 900, NAVY), "?"));
+            words(button, 63.0, 12.0, set(31.0, 900, WHITE), "Help");
         });
 }
 

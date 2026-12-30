@@ -22,19 +22,19 @@ use crate::plates::{
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
-    ("board 1", 1071.0, 1166.0),
-    ("board 2", 1261.0, 1166.0),
-    ("board 3", 1451.0, 1166.0),
-    ("board 4", 1641.0, 1166.0),
-    ("board 5", 1831.0, 1166.0),
-    ("yours 1", 100.0, 1384.0),
-    ("yours 2", 346.0, 1384.0),
-    ("Bram 1", 610.0, 1092.0),
-    ("Bram 2", 708.0, 1092.0),
-    ("Calla 1", 1366.0, 884.0),
-    ("Calla 2", 1464.0, 884.0),
-    ("Dorn 1", 2408.0, 1080.0),
-    ("Dorn 2", 2506.0, 1080.0),
+    ("board 1", 1124.0, 1444.0),
+    ("board 2", 1332.0, 1444.0),
+    ("board 3", 1540.0, 1444.0),
+    ("board 4", 1748.0, 1444.0),
+    ("board 5", 1956.0, 1444.0),
+    ("yours 1", 560.0, 1378.0),
+    ("yours 2", 814.0, 1378.0),
+    ("Bram 1", 460.0, 1201.0),
+    ("Bram 2", 577.0, 1201.0),
+    ("Calla 1", 1367.0, 1131.0),
+    ("Calla 2", 1484.0, 1131.0),
+    ("Dorn 1", 2528.0, 1196.0),
+    ("Dorn 2", 2645.0, 1196.0),
 ];
 
 /// Where a box lies, and whether it is on show.
@@ -108,6 +108,14 @@ struct LaidBox {
 /// picture of the table.
 fn is_full_size(place: &UiGlobalTransform) -> bool {
     place.to_scale_angle_translation().0.x >= 0.9
+}
+
+/// How much of a line's height the letters leave empty, above and as much below.
+fn above_letters(font: &TextFont) -> f32 {
+    match font.font_size {
+        FontSize::Px(size) => 0.18 * size,
+        _ => 0.0,
+    }
 }
 
 /// Whether what a node holds can be scrolled into view, down or to the right.
@@ -203,12 +211,8 @@ impl Played {
             }
             let inside = boxes.get(world, parent.0).ok();
             let inside = inside.filter(|(_, colour, _)| colour.0.alpha() > 0.5);
-            // The letters leave some of a line's height empty, above and below.
             let mut letters = text_area(node, info, place);
-            let empty = match font.font_size {
-                FontSize::Px(size) => 0.18 * size,
-                _ => 0.0,
-            };
+            let empty = above_letters(font);
             letters.min.y += empty;
             letters.max.y -= empty;
             lines.push(Line {
@@ -447,10 +451,13 @@ impl Played {
     /// The sizes of the type in which every text ending with these words is set, smallest first.
     pub fn sizes_of(&mut self, words: &str) -> Vec<f32> {
         let world = self.app.world_mut();
-        let mut texts = world.query::<(&Text, &TextFont)>();
+        let mut texts = world.query::<(AnyOf<(&Text, &TextSpan)>, &TextFont)>();
         let mut sizes: Vec<f32> = texts
             .iter(world)
-            .filter(|(text, _)| text.0.ends_with(words))
+            .filter(|((text, span), _)| {
+                text.is_some_and(|it| it.0.ends_with(words))
+                    || span.is_some_and(|it| it.0.ends_with(words))
+            })
             .map(|(_, font)| match font.font_size {
                 FontSize::Px(size) => size,
                 other => panic!("no size in pixels: {other:?}"),
@@ -548,6 +555,72 @@ impl Played {
         framed.map(|(control, _)| control.0).collect()
     }
 
+    /// Where the dealer button lies on the table.
+    #[cfg(test)]
+    pub fn dealer_button(&mut self) -> Rect {
+        let button = self.app.world().resource::<Art>().button.clone();
+        let areas = self.image_areas(&[button], true);
+        let [area] = areas[..] else {
+            panic!("expected one dealer button: {areas:?}");
+        };
+        area
+    }
+
+    /// Where this card lies, or where it would.
+    #[cfg(test)]
+    pub fn card(&self, name: &str) -> Rect {
+        let (_, x, y) = CARDS.into_iter().find(|it| it.0 == name).expect("a card");
+        let face = match name.split_once(' ').expect("a number").0 {
+            "board" => paint::ON_THE_BOARD,
+            "yours" => paint::YOURS,
+            _ => paint::SHOWN,
+        };
+        Rect::new(x, y, x + face.width, y + face.height)
+    }
+
+    /// What is drawn over the owner's two cards and the five shared ones, or over their places.
+    #[cfg(test)]
+    pub fn on_the_strip(&mut self) -> Vec<String> {
+        let strip = CARDS.map(|it| it.0).into_iter();
+        let strip = strip.filter(|it| it.starts_with("board") || it.starts_with("yours"));
+        let strip: Vec<Rect> = strip.map(|it| self.card(it)).collect();
+        let world = self.app.world_mut();
+        let table = world.resource::<Art>().table.clone();
+        let mut all = world.query::<(
+            Laid,
+            &ComputedStackIndex,
+            Option<&ImageNode>,
+            Option<(&Text, &TextFont)>,
+            Option<&BackgroundColor>,
+        )>();
+        let is_table = |image: Option<&ImageNode>| image.is_some_and(|it| it.image == table);
+        let table = all.iter(world).find(|it| is_table(it.2));
+        let table = table.expect("the table").1.0;
+        let mut over = Vec::new();
+        for ((node, place, seen), order, image, text, fill) in all.iter(world) {
+            let fills = fill.is_some_and(|it| it.0.alpha() > 0.0);
+            let draws = image.is_some() || text.is_some() || fills;
+            if order.0 <= table || !seen.get() || !draws || node.is_empty() {
+                continue;
+            }
+            let mut area = area(node, place);
+            if let Some((_, font)) = text {
+                let empty = above_letters(font);
+                (area.min.y, area.max.y) = (area.min.y + empty, area.max.y - empty);
+            }
+            let covers = |card: &Rect| {
+                let whole = card.inflate(4.0);
+                let its_own = whole.contains(area.min) && whole.contains(area.max);
+                !its_own && !card.intersect(area).inflate(-0.5).is_empty()
+            };
+            if strip.iter().any(covers) {
+                let what = text.map_or("a box or a picture", |it| &it.0.0);
+                over.push(format!("{what:?} at {area:?}"));
+            }
+        }
+        over
+    }
+
     /// How many dealer buttons lie on the table.
     pub fn buttons(&mut self) -> usize {
         let world = self.app.world_mut();
@@ -575,7 +648,7 @@ impl Played {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
         let room = [
-            &art.wall,
+            &art.room,
             &art.hall,
             &art.table,
             &art.button,
@@ -628,13 +701,117 @@ impl Played {
         self.app.world().resource::<Art>().unpacked(seat).len()
     }
 
-    /// Where the room's wall lies in physical pixels, excluding any miniature picture of the table.
+    /// Where the room lies in physical pixels, excluding any miniature picture of the table.
     #[cfg(test)]
-    pub fn wall_area(&mut self) -> Rect {
-        let wall = self.app.world().resource::<Art>().wall.clone();
-        let areas = self.image_areas(&[wall], true);
-        assert_eq!(areas.len(), 1, "expected one full-size wall: {areas:?}");
+    pub fn room_area(&mut self) -> Rect {
+        let room = self.app.world().resource::<Art>().room.clone();
+        let areas = self.image_areas(&[room], true);
+        assert_eq!(areas.len(), 1, "expected one full-size room: {areas:?}");
         areas[0]
+    }
+
+    /// The pictures at full size from the back to the front, up to the table: the room, whose
+    /// portrait it is, and the table. Nothing else may lie under it.
+    pub fn first_drawn(&mut self) -> Vec<String> {
+        let world = self.app.world_mut();
+        let art = world.resource::<Art>();
+        let mut known = vec![(art.room.clone(), "room".to_owned())];
+        for seat in [Seat::B, Seat::C, Seat::D] {
+            let theirs = art.unpacked(seat).into_iter();
+            known.extend(theirs.map(|it| (it, format!("{seat:?}"))));
+        }
+        let table = art.table.clone();
+        let mut drawn = world.query::<(&ComputedStackIndex, Laid, Has<Text>, Option<&ImageNode>)>();
+        let mut drawn: Vec<_> = drawn
+            .iter(world)
+            .filter(|(_, (node, place, seen), is_text, image)| {
+                let shows = seen.get() && !node.is_empty() && is_full_size(place);
+                shows && (*is_text || image.is_some())
+            })
+            .map(|(order, _, _, image)| (order.0, image.map(|it| it.image.clone())))
+            .collect();
+        drawn.sort_by_key(|it| it.0);
+        let mut names = Vec::new();
+        for (_, image) in drawn {
+            if image.as_ref() == Some(&table) {
+                names.push("table".to_owned());
+                break;
+            }
+            let name = known.iter().find(|(it, _)| Some(it) == image.as_ref());
+            names.push(name.map_or("something else".to_owned(), |it| it.1.clone()));
+        }
+        names
+    }
+
+    /// Whether the table's picture hides the lowest row of pixels of the portrait at this place,
+    /// all along it.
+    pub fn ends_behind_the_table(&mut self, seat: Seat) -> bool {
+        let areas = self.portrait_areas(seat);
+        let [portrait] = areas[..] else {
+            panic!("one portrait of {seat:?}: {areas:?}");
+        };
+        let world = self.app.world();
+        let picture = &world.resource::<Art>().table;
+        let table = world.resource::<Assets<Image>>().get(picture);
+        let table = table.expect("the table");
+        assert_eq!(table.size().as_vec2(), STILL);
+        let row = portrait.max.y as u32 - 1;
+        let from = portrait.min.x.max(0.0) as u32;
+        let to = portrait.max.x.min(STILL.x) as u32;
+        (from..to).all(|x| {
+            let pixel = table.get_color_at(x, row).expect("a pixel");
+            pixel.alpha() == 1.0
+        })
+    }
+
+    /// How much of the balloon on show lies over a portrait: whose it is, and how many of its
+    /// pixels, of a window of the still's size.
+    #[cfg(feature = "undrawn")]
+    pub fn covered_by_the_balloon(&mut self) -> Vec<(Seat, usize)> {
+        let art = self.app.world().resource::<Art>();
+        let picture = art.balloon.clone();
+        let world = self.app.world_mut();
+        let mut images = world.query::<(&ImageNode, Laid)>();
+        let balloon = images
+            .iter(world)
+            .find(|(image, laid)| image.image == picture && laid.2.get());
+        let (image, (node, place, _)) = balloon.expect("a balloon");
+        let (balloon, flipped) = (area(node, place), image.flip_x);
+        let mut covered = Vec::new();
+        for seat in [Seat::B, Seat::C, Seat::D] {
+            let worn = self.app.world().resource::<Art>().unpacked(seat);
+            for face in worn {
+                let areas = self.image_areas(std::slice::from_ref(&face), true);
+                let Some(portrait) = areas.first().copied() else {
+                    continue;
+                };
+                let images = self.app.world().resource::<Assets<Image>>();
+                let shows = |image: &Handle<Image>, area: Rect, flipped: bool, at: Vec2| {
+                    let image = images.get(image).expect("its pixels");
+                    let mut part = (at - area.min) / area.size();
+                    if flipped {
+                        part.x = 1.0 - part.x;
+                    }
+                    let pixel = (part * image.size().as_vec2()).as_uvec2();
+                    let colour = image.get_color_at(pixel.x, pixel.y);
+                    colour.expect("a pixel").alpha() > 0.5
+                };
+                let both = balloon.intersect(portrait);
+                let (columns, rows) = (both.width() as usize, both.height() as usize);
+                let count = (0..columns * rows)
+                    .map(|it| {
+                        both.min + Vec2::new((it % columns) as f32, (it / columns) as f32) + 0.5
+                    })
+                    .filter(|&at| {
+                        shows(&picture, balloon, flipped, at) && shows(&face, portrait, false, at)
+                    })
+                    .count();
+                if count > 0 {
+                    covered.push((seat, count));
+                }
+            }
+        }
+        covered
     }
 
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
@@ -780,28 +957,20 @@ impl Played {
             .collect()
     }
 
-    /// Where the chip lies on the plate beside this name, in the still's pixels.
-    pub fn chip_beside(&mut self, name: &str) -> Rect {
-        let places = self.places_of(&[name]);
-        assert_eq!(places.len(), 1, "expected one {name:?} on show: {places:?}");
-        let label = places[0].0;
-        let world = self.app.world_mut();
-        let chip = world.resource::<Art>().chips.cream.clone();
-        let mut images = world.query::<(&ImageNode, Laid)>();
-        let mut found = images
-            .iter(world)
-            .filter(|(image, (_, place, seen))| {
-                image.image == chip && seen.get() && is_full_size(place)
-            })
-            .map(|(_, (node, place, _))| area(node, place))
-            .filter(|chip| {
-                (chip.center().y - label.center().y).abs() < 42.0
-                    && chip.min.x > label.min.x
-                    && chip.min.x - label.min.x < 460.0
-            });
-        let chip = found.next().expect("a chip beside the name");
-        assert!(found.next().is_none(), "more than one chip beside {name}");
-        chip
+    /// Where the number of chips stands on the plate with this name.
+    pub fn stack_beside(&mut self, name: &str) -> Rect {
+        let name = self.place_of(name).expect("the name on a plate");
+        let on_the_plate = |(_, it, words): &(Entity, Rect, String)| {
+            words.parse::<u32>().is_ok()
+                && (it.center().y - name.center().y).abs() < 10.0
+                && (0.0..crate::table::PLATE.x).contains(&(it.max.x - name.min.x))
+        };
+        let mut numbers = self.full_size_texts();
+        numbers.retain(on_the_plate);
+        let [(_, stack, _)] = numbers[..] else {
+            panic!("expected one number beside the name: {numbers:?}");
+        };
+        stack
     }
 
     /// Those of these texts that are on show, as often as they are, from the left to the right.

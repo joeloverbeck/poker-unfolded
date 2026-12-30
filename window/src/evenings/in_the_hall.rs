@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use bevy::math::{Rect, Vec2};
+use bevy::math::Vec2;
 use poker_files::{Draft, Folder};
 use running_evening::{
     Answer, Asks, Expression, Introduction, LONGEST_LINE, LONGEST_NAME, Line, News, Refused, Seats,
@@ -477,7 +477,7 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     assert!(hall.says("Taking a seat"));
     let plate = hall.widths_of(name);
     assert!(
-        plate.len() == 1 && plate[0] < 388.0,
+        plate.len() == 1 && plate[0] < 350.0,
         "{plate:?} on the plate"
     );
 }
@@ -530,7 +530,7 @@ fn sit_down_note_stays_inside_its_button_with_long_names() {
 }
 
 /// Issue #167: `coming` plates keep Petronella at full 48 px and fit wide/all-caps 24-letter names
-/// cleanly inside their 460 px plates.
+/// cleanly inside their 440 px plates.
 #[test]
 fn coming_plate_fits_wide_and_all_caps_names() {
     let names = [
@@ -546,7 +546,7 @@ fn coming_plate_fits_wide_and_all_caps_names() {
     for name in names {
         let widths = table.widths_of(name);
         assert!(
-            widths.len() == 1 && widths[0] < 388.0,
+            widths.len() == 1 && widths[0] < 350.0,
             "{name} plate widths {widths:?}"
         );
     }
@@ -566,7 +566,7 @@ pub fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
 }
 
 /// Plays on from sitting down until the owner's decision on the flop, where all three rivals sit
-/// with chips on their plates.
+/// with their chips on their plates.
 fn play_to_the_flop(table: &mut Played) {
     while table.table().is_arriving()
         || table.table().view().board.is_empty()
@@ -592,27 +592,15 @@ fn long_names_stay_clear_of_the_chips_on_their_plates() {
     assert!(table.says("Hand 1"));
     for name in names {
         let label = table.place_of(name).expect("the name on the plate");
-        let chip = table.chip_beside(name);
-        let size = table.size_of(name);
-        let gap = chip.min.x - label.max.x;
-        assert!(
-            label.max.x < chip.min.x,
-            "{name} ({}..{}, size {size}) reaches its chip at {}",
-            label.min.x,
-            label.max.x,
-            chip.min.x
-        );
-        // Fits as large as it can be, keeping a modest gap before the chip rather than over-shrinking.
-        assert!(
-            gap <= 18.0,
-            "{name} left {gap} px before its chip (size {size})"
-        );
+        let stack = table.stack_beside(name);
+        let gap = stack.min.x - label.max.x;
+        assert!(gap > 0.0, "{name} ({label:?}) reaches its chips {stack:?}");
+        // As large as it can be, and not smaller than that.
+        if name.chars().count() == LONGEST_NAME {
+            assert!(gap <= 24.0, "{name} left {gap} px before its chips");
+        }
     }
-    let petronella = table.size_of("Petronella");
-    assert!(
-        (43.0..48.0).contains(&petronella),
-        "Petronella size {petronella}"
-    );
+    assert_eq!(table.size_of("Petronella"), 48.0);
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
     // Wide mixed-case, all-caps, and widest-glyph 24-letter names also stay clear of their chips.
@@ -628,20 +616,13 @@ fn long_names_stay_clear_of_the_chips_on_their_plates() {
     play_to_the_flop(&mut table);
     for name in wide {
         let label = table.place_of(name).expect("the name on the plate");
-        let chip = table.chip_beside(name);
-        let size = table.size_of(name);
-        assert!(
-            label.max.x < chip.min.x,
-            "{name} ({}..{}, size {size}) reaches its chip at {}",
-            label.min.x,
-            label.max.x,
-            chip.min.x
-        );
+        let stack = table.stack_beside(name);
+        assert!(label.max.x < stack.min.x, "{name} {label:?} {stack:?}");
     }
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
     // Shorter club names and narrow longer names stay at their full size of 48, while an all-caps
-    // 24-letter name shrinks to clear its chip.
+    // 24-letter name shrinks to clear its chips.
     for group in [
         ["Lucian", "Hedvig", "Casimir"],
         ["Caldra", "BARTHOLOMEW FEATHERSTONE", "Lillianna"],
@@ -651,8 +632,8 @@ fn long_names_stay_clear_of_the_chips_on_their_plates() {
         play_to_the_flop(&mut table);
         for name in group {
             let label = table.place_of(name).expect("the name on the plate");
-            let chip = table.chip_beside(name);
-            assert!(label.max.x < chip.min.x, "{name}");
+            let stack = table.stack_beside(name);
+            assert!(label.max.x < stack.min.x, "{name}");
             if name.chars().count() < LONGEST_NAME {
                 assert_eq!(table.size_of(name), 48.0, "{name}");
             }
@@ -702,13 +683,14 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
                 line.max.y < below.min.y,
                 "{line:?} lies on what stands below it ({below:?})"
             );
-            assert!(line.max.x <= 3022.0, "{line:?} leaves its place");
+            let so_far = table.area_of("open so far");
+            assert!(line.max.x < so_far.min.x, "{line:?} leaves its place");
             assert_eq!(table.unreadable(), NOTHING_WRONG);
         }
     }
 
-    // Two names of 24 letters stay on one line in the same place, and the_talk in arriving stays
-    // in place for the widest 24-letter name too.
+    // Two names of 24 letters stay in the same place, and so does whoever thinks of something to say
+    // before the first hand, with the widest 24-letter name too.
     fn two_late(seat: Seat, _: u32) -> Come {
         let takes = if seat == Seat::B { 0 } else { 30 };
         Some((takes * SECOND, Ok(())))
@@ -727,13 +709,9 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
         table.until_due();
     }
     let thinking = "WWWWWWWWWWWWWWWWWWWWWWWW is thinking of something to say\u{2026}";
-    let arriving_line = table
-        .lines_on(Rect::new(2068.0, 1440.0, 3072.0, 1500.0))
-        .into_iter()
-        .find(|(_, words)| words == thinking)
-        .expect("thinking line in arriving")
-        .0;
-    assert!(arriving_line.max.x <= 3022.0, "{arriving_line:?}");
+    let line = table.place_of(thinking).expect("who thinks");
+    let so_far = table.area_of("open so far");
+    assert!(line.max.x < so_far.min.x, "{line:?} leaves its place");
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
     let waits_two =
@@ -746,32 +724,36 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
         .place_of(poker_words::WHILE_THEY_COME)
         .expect("meanwhile");
     assert!(line.max.y < below.min.y, "{line:?} lies on {below:?}");
-    assert!(line.max.x <= 3022.0, "{line:?} leaves its place");
+    assert!(line.max.x < so_far.min.x, "{line:?} leaves its place");
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 
-    // Shorter club names keep size 32.
+    // Shorter club names keep a size of 26, in two rows.
     let place = a_folder();
     let mut table = seated_with(place.path(), at_once, ["Petronella", "Hedvig", "Caldra"]);
     assert_eq!(
         table.size_of("The first hand waits for Petronella, Hedvig and Caldra."),
-        32.0
+        26.0
     );
     assert_eq!(table.unreadable(), NOTHING_WRONG);
 }
 
 /// Issue #164: "… is thinking of something to say…" and "… is thinking of an answer…" stay above the
-/// field where one writes even with the widest 24-letter names, while shorter club names stay at 24.
+/// field where one writes even with the widest 24-letter names, while shorter club names stay large.
 #[test]
 fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
     let above_the_field = |table: &mut Played, expected: &str| {
         let field = table.area_of("reply");
-        let (area, _) = table
-            .lines_on(Rect::new(1400.0, 1590.0, 2020.0, 1644.0))
-            .into_iter()
-            .find(|(_, words)| words == expected)
-            .unwrap_or_else(|| panic!("no {expected:?} above the field"));
+        let so_far = table.area_of("open so far");
+        let words = table.words();
+        let line = words.iter().find(|words| words.ends_with(expected));
+        let line = line.unwrap_or_else(|| panic!("no {expected:?} in {words:#?}"));
+        let area = table.place_of(line).expect("its place");
+        assert!(
+            area.min.y > so_far.min.y - 6.0,
+            "{area:?} is above its place"
+        );
         assert!(area.max.y < field.min.y, "{area:?} meets {field:?}");
-        assert!(area.max.x < 2000.0, "{area:?} is wider than the field");
+        assert!(area.max.x < so_far.min.x, "{area:?} meets {so_far:?}");
         assert_eq!(table.unreadable(), NOTHING_WRONG);
     };
 
@@ -842,7 +824,7 @@ fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
     table.so_far_can_be_read();
     table.can_all_be_read();
 
-    // Shorter club names stay at full size 24 above the field.
+    // Shorter club names stay at full size above the field.
     for short in [
         ["Lucian", "Hedvig", "Casimir"],
         ["Caldra", "Hedvig", "Casimir"],
@@ -860,7 +842,8 @@ fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
                 };
                 if idx == checked {
                     above_the_field(&mut table, &line);
-                    assert_eq!(table.sizes_of(&line), [24.0, 32.0], "{line}");
+                    let size = table.size_of(&line);
+                    assert!(size >= 26.0, "{line} at {size}");
                     checked += 1;
                 }
             }

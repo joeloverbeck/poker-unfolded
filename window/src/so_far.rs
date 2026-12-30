@@ -1,7 +1,7 @@
 //! "So far": everything that was done and said this evening, in the order it happened, on one board.
 //!
 //! At the table a button opens it. It covers the member at the right while it is open, and nothing
-//! comes on show meanwhile. The place to say something stays where it is, on the near edge. Between
+//! comes on show meanwhile. The place to say something stays where it is, over the buttons. Between
 //! two hands the same list stands on the sheet, with the line that waits to be read at its end and the
 //! place to answer it below.
 //!
@@ -17,6 +17,7 @@ use running_evening::{Entry, HandSoFar, Said};
 use crate::art::{
     self, CORAL, CORAL_WORDS, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, NEAR_EDGE, WHITE,
 };
+use crate::look_back;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, glass, placed, set, shape, text, words};
 use crate::play::{Press, Table, pressed};
@@ -41,9 +42,9 @@ struct Written {
 }
 
 impl Written {
-    fn at_the_table() -> Self {
+    fn at_the_table(panel: f32) -> Self {
         Written {
-            width: PANEL.2 - 2.0 * 28.0 - 20.0,
+            width: panel - 2.0 * 28.0 - 20.0,
             name: set(28.0, 800, GOLD).line(37.0),
             done: set(28.0, 600, LILAC).line(37.0),
             manner: set(24.0, 600, GREY_LILAC).line(37.0),
@@ -206,50 +207,34 @@ fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
     });
 }
 
-/// Why the owner's words were not said, or else who looks for something to say.
-fn why_not_said(
-    parent: &mut Parent,
-    table: &Table,
-    talk: &Talk,
-    (x, y, width): (f32, f32, f32),
-    size: f32,
-) {
+/// Why the owner's words were not said on the sheet.
+fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32) {
     if let Some(not_said) = &talk.not_said {
         words(parent, x, y, set(size, 700, CORAL_WORDS), &*not_said.why);
-    } else if let Some((_, thinking)) = table.looks_for_words().filter(|_| !table.at_the_sheet()) {
-        let full = set(size, 600, GREY_LILAC);
-        let set_ = full.fitted_to(width, &thinking).own_line();
-        let top = y + 0.5 * (full.line - set_.line);
-        words(parent, x, top, set_, thinking);
     }
 }
 
 // ---- At the table ----
 
-/// The panel at the table: over the member at the right, under the pills, and clear of the pot and
-/// of a balloon beside that member.
-const PANEL: (f32, f32, f32, f32) = (2448.0, 124.0, 592.0, 1220.0);
+/// The panel at the table: over the member at the right and their chips, and clear of the pot.
+const PANEL: (f32, f32, f32, f32) = (2204.0, 296.0, 836.0, 1026.0);
 
-/// The button that opens and closes it, below it and above the line that says what was done last.
-const BUTTON: (f32, f32, f32, f32) = (2826.0, 1364.0, 190.0, 64.0);
+/// The button that opens and closes it, below it and beside the line that says what was done last.
+const BUTTON: (f32, f32, f32, f32) = (2880.0, 1346.0, 160.0, 58.0);
 
-/// Where the owner writes at the table, on the near edge, and the line above it. While they look back
-/// what is said waits, so there is nothing to answer.
-pub fn place_to_write(parent: &mut Parent, table: &Table, talk: &Talk) {
+/// The box in which the owner writes at the table, over the buttons.
+pub const FIELD: (f32, f32, f32, f32) = (2204.0, 1412.0, 836.0, 86.0);
+
+/// Where the owner writes at the table. While they look back what is said waits, so there is nothing
+/// to answer.
+pub fn place_to_write(parent: &mut Parent, table: &Table) {
     if table.looking_back().is_some() {
-        let waits = set(26.0, 600, GREY_LILAC).line(36.0);
-        let node = Node {
-            height: Val::Auto,
-            ..at(1424.0, 1604.0, 580.0, 0.0)
-        };
-        let why = "What is said waits until you are back at the live moment.";
-        text(parent, node, waits, why);
         return;
     }
-    why_not_said(parent, table, talk, (1442.0, 1602.0, 556.0), 24.0);
-    let field = at(1420.0, 1644.0, 580.0, 48.0);
+    let (x, y, width, height) = FIELD;
     let line = art::over(art::mixed(NEAR_EDGE, NAVY, 0.9), WHITE, 0.2);
-    parent.spawn(shape(field, 24.0, DEEP_NAVY, 2.0, line));
+    let field = at(x, y, width, height);
+    parent.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
 }
 
 /// The button "So far", and the panel while it is open.
@@ -258,7 +243,10 @@ pub fn at_the_table(parent: &mut Parent, table: &Table) {
         true => ("close so far", Press::CloseSoFar, "Close"),
         false => ("open so far", Press::OpenSoFar, "So far"),
     };
-    let (x, y, width, height) = BUTTON;
+    let (mut x, mut y, width, height) = BUTTON;
+    if table.looking_back().is_some() {
+        (x, y) = look_back::SO_FAR;
+    }
     let node = centred(at(x, y, width, height));
     parent
         .spawn(glass(node, height / 2.0, (art::WALL, 0.8), (2.0, 0.4)))
@@ -270,7 +258,13 @@ pub fn at_the_table(parent: &mut Parent, table: &Table) {
 }
 
 fn panel(parent: &mut Parent, table: &Table) {
-    let (x, y, width, height) = PANEL;
+    let (mut x, y, mut width, height) = PANEL;
+    // A line that the member at the right has said can still be read beside it. Nothing new comes on
+    // show while it is open, so it keeps this width.
+    if let Some(balloon) = talk::balloon_ends(table).filter(|it| *it > x) {
+        let taken = balloon + 12.0 - x;
+        (x, width) = (x + taken, width - taken);
+    }
     let edge = art::over(NAVY, WHITE, 0.2);
     parent
         .spawn(shape(at(x, y, width, height), 30.0, DEEP_NAVY, 3.0, edge))
@@ -292,7 +286,7 @@ fn panel(parent: &mut Parent, table: &Table) {
             words(panel, 176.0, 20.0, set(24.0, 600, GREY_LILAC), up_to);
 
             let hands = so_far(table);
-            let written = Written::at_the_table();
+            let written = Written::at_the_table(width);
             let shows = (25.0, 70.0, written.width, height - 70.0 - 24.0);
             let bar = (width - 34.0, 70.0, 12.0, shows.3);
             scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
@@ -319,7 +313,7 @@ pub const RIGHT: (f32, f32) = (1813.0, 1194.0);
 const WORDS: (f32, f32) = (1853.0, 1090.0);
 
 /// The box behind the reply field on the sheet, where it can be used.
-const FIELD: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
+const FIELD_ON_THE_SHEET: (f32, f32, f32, f32) = (1837.0, 1232.0, 1147.0, 75.0);
 
 /// The same list between two hands, from the heading down to the field, with the line that waits at
 /// its end. Once the evening is over it stands lower, without a field, and only if anything was done
@@ -337,13 +331,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     };
     let (left, width) = RIGHT;
     words(sheet, left, top, set(30.0, 900, MINT), "SO FAR");
-    why_not_said(
-        sheet,
-        table,
-        talk,
-        (left + 160.0, top + 1.0, width - 160.0),
-        28.0,
-    );
+    why_not_said(sheet, talk, (left + 160.0, top + 1.0), 28.0);
     let edge = art::over(NAVY, WHITE, 0.2);
     let panel = at(left, top + 41.0, width, bottom - top - 41.0);
     sheet.spawn(shape(panel, 30.0, DEEP_NAVY, 3.0, edge));
@@ -351,7 +339,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows_from = top + 68.0;
     let mut shows_to = bottom - 24.0;
     if !over {
-        let (x, y, width, height) = FIELD;
+        let (x, y, width, height) = FIELD_ON_THE_SHEET;
         let line = art::over(DEEP_NAVY, WHITE, 0.3);
         let field = at(x, y, width, height);
         sheet.spawn(shape(field, height / 2.0, DEEP_NAVY, 3.0, line));
@@ -405,7 +393,7 @@ fn fit_header(
 /// The line that waits to be read, in a box that ends at `bottom`, whatever is scrolled above it.
 /// Next always stands in the same place. It says where the box begins.
 fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) -> f32 {
-    let (x, _, width, _) = FIELD;
+    let (x, _, width, _) = FIELD_ON_THE_SHEET;
     let set_ = set(46.0, 800, NAVY).line(60.0);
     // Room for Next at the right, and for a scrollbar between the two.
     let wraps = width - 24.0 - 12.0 - 40.0 - 212.0 - 30.0;

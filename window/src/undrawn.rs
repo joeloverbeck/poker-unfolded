@@ -48,6 +48,16 @@ impl Undrawn {
         self.0.offered()
     }
 
+    /// Whether the table's edge hides the lower edge of the portrait at this place.
+    pub fn ends_behind_the_table(&mut self, seat: Seat) -> bool {
+        self.0.ends_behind_the_table(seat)
+    }
+
+    /// Whose portraits the balloon on show lies over, and over how many of their pixels.
+    pub fn covered_by_the_balloon(&mut self) -> Vec<(Seat, usize)> {
+        self.0.covered_by_the_balloon()
+    }
+
     /// Whether a named part of the window is on show.
     pub fn on_show(&mut self, name: &str) -> bool {
         self.0.on_show(name)

@@ -1,6 +1,7 @@
-//! The illustrated table of `art/rounds/01-table`, direction G, as a native window, with the club's
-//! hall of `art/rounds/02-evening`, direction M, before it. The page of a seat in the hall is
-//! direction AA of `art/rounds/04-lineup`.
+//! The painted card room of `art/rounds/05-overhaul` as a native window, with everything at the table
+//! in the places of that round. The cards, the chips and the boxes there still have the look of
+//! `art/rounds/01-table`, direction G. Before it comes the club's hall of `art/rounds/02-evening`,
+//! direction M. The page of a seat in the hall is direction AA of `art/rounds/04-lineup`.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
@@ -409,8 +410,9 @@ fn draw(
             Layer::Table => {
                 table::table(parent, &art, &table);
                 sheet::help_button(parent);
-                so_far::place_to_write(parent, &table, &talk);
-                controls::controls(parent, &table);
+                controls::controls(parent, &table, &talk);
+                // Over the glow of the buttons under it.
+                so_far::place_to_write(parent, &table);
                 talk::balloon(parent, &art, &table);
                 look_back::panel(parent, &table);
                 so_far::at_the_table(parent, &table);
