@@ -49,4 +49,16 @@ impl HandSoFar {
         }
         HandSoFar { view, entries }
     }
+
+    /// Whoever is still there leaves with their whole stack, which ends the evening.
+    pub(crate) fn everybody_leaves(&mut self) {
+        let members = self.view.members.iter();
+        let taken_away = members
+            .map(|(seat, member)| (*seat, member.stack))
+            .collect();
+        self.entries.push(Entry::Done {
+            event: Event::Left { taken_away },
+            words: None,
+        });
+    }
 }

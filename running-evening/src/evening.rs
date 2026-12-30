@@ -670,19 +670,37 @@ impl RunningEvening {
     /// beginning of the evening. It tells nothing that has not been on show, and leaves out the
     /// line that the owner has not read yet.
     pub fn so_far(&self, moment: Moment) -> Vec<HandSoFar> {
-        let latest = moment.min(self.view.moment);
+        // Once everybody has left, nothing waits any more to come on show.
+        let everybody_left = self.evening.is_over() && moment >= self.view.moment;
+        let latest = match everybody_left {
+            true => self.last_view().moment,
+            false => moment.min(self.view.moment),
+        };
         let hands = (1..=latest.hand).filter_map(|hand| {
             let events = self.public.iter().filter(|it| it.hand == hand);
-            let until = latest.min(Moment {
-                hand,
-                position: events.count(),
-            });
+            let position = events.count();
+            let until = match hand == latest.hand {
+                true => latest,
+                false => Moment { hand, position },
+            };
             let view = self.evening.view_at(self.you, until)?;
             let lines = self.said.iter().filter(|it| it.at.hand == hand);
             let lines = lines.filter(|it| it.at <= until && Some(it.number) != self.unread);
             Some(HandSoFar::of(view, lines))
         });
-        hands.collect()
+        let mut hands: Vec<HandSoFar> = hands.collect();
+        if everybody_left && let Some(last) = hands.last_mut() {
+            last.everybody_leaves();
+        }
+        hands
+    }
+
+    /// The last that the owner can know from their seat, on show or not. They have no view of the
+    /// departure that ends the evening, because it is theirs too.
+    fn last_view(&self) -> View {
+        let next = |view: &View| self.evening.view_at(self.you, after(view.moment));
+        let views = std::iter::successors(Some(self.view.clone()), next);
+        views.last().expect("the view on show")
     }
 
     /// The line on show that the owner has not read yet.

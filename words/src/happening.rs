@@ -247,7 +247,7 @@ pub fn pot_sources(view: &View) -> String {
         (0, 0) => "nothing in yet".to_owned(),
         (0, now) => format!("{now} this round"),
         (earlier, 0) => format!("{earlier} {when}"),
-        // The still's words, and shorter ones where they would run into the history.
+        // The still's words, and shorter ones where there would be no room for them.
         (earlier, now) if view.round <= BettingRound::Flop => {
             format!("{earlier} {when} + {now} now")
         }

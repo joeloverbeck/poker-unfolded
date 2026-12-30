@@ -117,15 +117,17 @@ fn arriving(parent: &mut Parent, table: &Table) {
         }
     }
     if whys.is_empty() {
-        if members.is_empty() {
-            return; // Everybody sits here.
-        }
+        let waits_for = match waits_for_so_far(table) {
+            true => AFTER_SO_FAR,
+            false if members.is_empty() => return, // Everybody sits here.
+            false => say::WHILE_THEY_COME,
+        };
         let quiet = set(26.0, 600, LILAC).line(36.0);
         let place = Node {
             height: Val::Auto,
             ..at(2068.0, 1504.0, 950.0, 0.0)
         };
-        text(parent, place, quiet, say::WHILE_THEY_COME);
+        text(parent, place, quiet, waits_for);
         return;
     }
     let which = LongText::Settled;
@@ -233,10 +235,15 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    let so_far = settling(view);
-    if !so_far.is_empty() {
+    let pots = settling(view);
+    if !pots.is_empty() {
         // The next pot comes by itself, so all of them stay.
-        settled(parent, table, &so_far, (1500.0, 208.0));
+        let waits = table.looking_back().is_none() && waits_for_so_far(table);
+        let height = if waits { 136.0 } else { 208.0 };
+        settled(parent, table, &pots, (1500.0, height));
+        if waits {
+            under(parent, AFTER_SO_FAR);
+        }
         return;
     }
     let own = &view.members[&YOU];
@@ -326,14 +333,21 @@ fn by_itself(table: &Table) -> String {
     {
         return say::play_waits(table.view(), seat, &dozing);
     }
+    if waits_for_so_far(table) {
+        return AFTER_SO_FAR.to_owned();
+    }
     match the_talk(table) {
-        Some((_, goes_on)) if table.unread().is_some() => goes_on.to_owned(),
-        // Nothing comes on show meanwhile.
-        _ if table.so_far_open => "Play goes on once you close \u{201c}So far\u{201d}.".to_owned(),
         Some((_, goes_on)) => goes_on.to_owned(),
         None => "Play goes on by itself.".to_owned(),
     }
 }
+
+/// Whether play would go on by itself if "So far" were not open over it.
+fn waits_for_so_far(table: &Table) -> bool {
+    table.so_far_open && table.unread().is_none()
+}
+
+const AFTER_SO_FAR: &str = "Play goes on once you close \u{201c}So far\u{201d}.";
 
 /// What play stops for while the talk holds it up, and how it goes on.
 fn the_talk(table: &Table) -> Option<(String, &'static str)> {

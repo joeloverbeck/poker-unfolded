@@ -869,10 +869,10 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
         }
         let line = hand.place_of(expected).expect("Petronella unmatched line");
         hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far board");
+        let so_far = hand.area_of("so far panel");
         assert!(
             line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches the board ({so_far:?})"
+            "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
@@ -891,7 +891,7 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
         assert_eq!(hand.size_of(expected), 24.0);
         let line = hand.place_of(expected).expect("Caldra unmatched line");
         hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far board");
+        let so_far = hand.area_of("so far panel");
         assert!(line.max.x < so_far.min.x);
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }
@@ -910,10 +910,10 @@ fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
         }
         let line = hand.place_of(&expected).expect("24-letter unmatched line");
         hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far board");
+        let so_far = hand.area_of("so far panel");
         assert!(
             line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches the board ({so_far:?})"
+            "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }

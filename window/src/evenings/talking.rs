@@ -97,7 +97,7 @@ impl Played {
         }
     }
 
-    fn can_all_be_read(&mut self) {
+    pub fn can_all_be_read(&mut self) {
         assert_eq!(self.unreadable(), Vec::<String>::new());
     }
 }
@@ -1936,21 +1936,9 @@ fn so_far_at_the_table_keeps_long_names_clear_of_words() {
             }
         }
         hand.clicks(Press::OpenSoFar, 1);
-        let column = hand.area_of("so far");
         let entries = hand.texts_in("so far");
         assert!(!entries.is_empty(), "it has the lines that were read");
-        for (i, (area, text)) in entries.iter().enumerate() {
-            assert!(
-                area.min.x >= column.min.x - 1.0 && area.max.x <= column.max.x + 1.0,
-                "{text:?} ({area:?}) leaves the column ({column:?})"
-            );
-            for (other_area, other_text) in &entries[i + 1..] {
-                assert!(
-                    area.intersect(*other_area).inflate(-0.5).is_empty(),
-                    "{text:?} ({area:?}) overlaps {other_text:?} ({other_area:?})"
-                );
-            }
-        }
+        hand.so_far_can_be_read();
         for name in names {
             assert!(
                 entries.iter().any(|(_, text)| text.contains(name)),

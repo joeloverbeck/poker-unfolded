@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use bevy::math::{Rect, Vec2};
 use poker_files::{Draft, Folder};
 use running_evening::{
-    Answer, Asks, Expression, Introduction, LONGEST_NAME, Line, News, Refused, Seats, TurnedAway,
-    Wake,
+    Answer, Asks, Expression, Introduction, LONGEST_LINE, LONGEST_NAME, Line, News, Refused, Seats,
+    TurnedAway, Wake,
 };
 use tempfile::TempDir;
 
@@ -554,7 +554,7 @@ fn coming_plate_fits_wide_and_all_caps_names() {
 }
 
 /// Sits down at the table with these three rivals.
-fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
+pub fn seated_with(place: &Path, comes: Comes, names: [&str; 3]) -> Played {
     let (mut evening, _) = tonight(place, comes, |_| None);
     for (seat, name) in names.into_iter().enumerate() {
         evening.members[seat][0].introduction = Introduction::new(name, "Tall.").unwrap();
@@ -828,7 +828,19 @@ fn thinking_above_the_reply_field_is_no_wider_than_it_with_longest_name() {
     let said = quoted(&format!("Evening, {}.", names[0]));
     assert!(table.lines_in("so far").ends_with(&[to_the_first, said]));
     table.so_far_can_be_read();
-    table.can_be_read_beside_so_far();
+    table.can_all_be_read();
+
+    // The longest line too, before the first hand.
+    let longest = "W".repeat(LONGEST_LINE);
+    table.fill("reply", &longest);
+    table.enter();
+    table.next();
+    table.clicks(Press::OpenSoFar, 1);
+    assert!(table.says("Before the first hand"));
+    let said = table.lines_in("so far");
+    assert_eq!(said.last(), Some(&quoted(&longest)));
+    table.so_far_can_be_read();
+    table.can_all_be_read();
 
     // Shorter club names stay at full size 24 above the field.
     for short in [

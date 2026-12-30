@@ -279,7 +279,7 @@ pub enum Press {
     Amount(u32),
     OpenHelp,
     CloseHelp,
-    /// Opens and closes the board with everything done and said so far, at the table.
+    /// Opens and closes "So far" at the table.
     OpenSoFar,
     CloseSoFar,
     Pause,
@@ -518,9 +518,8 @@ impl Table {
         let trouble = self.record_trouble().cloned();
         // What the owner has just done comes first.
         self.keep_the_record(now);
-        let frozen = self.frozen();
         // Under "So far" the table is in reach, and yet nothing new comes on show.
-        let held = frozen || self.so_far_open;
+        let held = self.frozen() || self.so_far_open;
         let it = self.underway_mut();
         let unread = |evening: &RunningEvening| evening.unread().map(|line| line.number);
         let shows = |evening: &RunningEvening| {
@@ -555,8 +554,8 @@ impl Table {
             self.running_mut().on = None;
         }
         self.keep_the_record(now);
-        // What only the table shows is drawn once it is in reach again.
-        self.record_trouble() != trouble.as_ref() || after != before && !frozen
+        // What only the table shows is drawn once it is in reach again, or "So far" is closed.
+        self.record_trouble() != trouble.as_ref() || after != before && !held
     }
 
     // ---- The record ----

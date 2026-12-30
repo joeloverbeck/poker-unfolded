@@ -90,7 +90,7 @@ impl LongText {
     /// The least height of the part of its scrollbar that moves.
     const fn thumb(self) -> f32 {
         match self {
-            // Three or four of them do.
+            // Three or four lines show.
             LongText::NotWoken(_) => 32.0,
             _ => 64.0,
         }
@@ -102,7 +102,7 @@ impl LongText {
         match self {
             // It lies on white.
             LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
-            // As on direction M.
+            // As on direction M, at the table too.
             LongText::SoFar | LongText::SoFarOnTheSheet => [dark, MINT],
             _ => [dark, LILAC],
         }

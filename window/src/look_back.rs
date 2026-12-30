@@ -33,7 +33,7 @@ pub fn pill(parent: &mut Parent, table: &Table) {
         .with_children(|pill| placed(pill, set(27.0, 700, WHITE), text));
 }
 
-/// Below the player at the right, beside the button "So far" and clear of its board.
+/// Below the member at the right, beside the button "So far" and clear of the list it opens.
 const PANEL: (f32, f32, f32, f32) = (2420.0, 1358.0, 390.0, 76.0);
 
 /// Which moment is on show while the owner looks back, with the arrows to an earlier and a later

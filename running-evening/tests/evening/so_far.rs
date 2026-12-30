@@ -5,11 +5,12 @@
 
 use poker_unfolded::{Action, Event, Moment, Seat, Seed};
 use running_evening::{
-    Asks, Entry, Expression, HandSoFar, Line, Question, RunningEvening, To, WaitsFor,
+    Afterwards, Asks, Entry, Expression, HandSoFar, Line, Question, RunningEvening, To, WaitsFor,
 };
 
 use crate::support::{
-    Scripted, act, all_in, calls, dealt, diagnostic_deal, seconds, sit_down, the_hall, until,
+    Scripted, act, all_in, calls, dealt, diagnostic_deal, seconds, sit_down, the_hall, to_the_end,
+    until, until_you,
 };
 
 fn line(words: &str) -> Option<Line> {
@@ -38,6 +39,11 @@ fn told(entry: &Entry) -> String {
         Event::Showdown { .. } => "the cards are shown".to_owned(),
         Event::PotAwarded(_) => "the pot is awarded".to_owned(),
         Event::Rebought { seat, .. } => format!("{seat:?} buys in"),
+        Event::ToppedUp { seat, .. } => format!("{seat:?} tops up"),
+        Event::Left { taken_away } => {
+            let left: Vec<_> = taken_away.keys().map(|seat| format!("{seat:?}")).collect();
+            format!("{} left", left.join(" and "))
+        }
         other => panic!("not in these hands: {other:?}"),
     };
     match words {
@@ -165,4 +171,57 @@ fn it_begins_before_the_first_hand_and_goes_on_after_a_hand() {
     let after = &so_far[end.expect("the end of the hand") + 1..];
     let name = after[0].1.chars().next().expect("a seat");
     assert_eq!(after, [(1, format!("{name} buys in: \"Again.\""))]);
+}
+
+/// What stands in it below the end of the last hand.
+fn after_the_hand(evening: &RunningEvening) -> Vec<String> {
+    let so_far = now_so_far(evening).into_iter().map(|(_, it)| it);
+    let so_far: Vec<String> = so_far.collect();
+    let end = so_far.iter().rposition(|it| it == "the hand ended");
+    so_far[end.expect("the end of the hand") + 1..].to_vec()
+}
+
+/// Departures are public too, the one that ends the evening included, which the owner no longer sees
+/// from their seat. The last two leave together.
+#[test]
+fn it_ends_with_the_last_departure() {
+    let mut evening = dealt(diagnostic_deal());
+    let mut seats = Scripted::new(4.0, calls);
+    seats.means = |_| Some(Afterwards::Leave);
+    let mut now = seconds(0.0);
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    until_you(&mut evening, &mut seats, &mut now);
+    assert!(evening.ending().is_some());
+    assert_eq!(
+        after_the_hand(&evening),
+        ["B left", "C left", "A and D left"]
+    );
+    // An earlier moment knows nothing of what came later.
+    let mut earlier = evening.view().moment;
+    earlier.position -= 1;
+    let earlier = all(&evening.so_far(earlier));
+    assert_eq!(earlier.last(), Some(&(1, "B left".to_owned())));
+}
+
+/// The owner ends the evening for everyone. After a hand all of them leave, with what they have just
+/// topped up. In the middle of a hand nothing public happens any more.
+#[test]
+fn it_ends_when_the_owner_ends_the_evening() {
+    for in_the_middle in [true, false] {
+        let mut evening = dealt(diagnostic_deal());
+        let mut seats = Scripted::new(4.0, calls);
+        seats.means = |view| (view.seat == Seat::C).then_some(Afterwards::TopUp);
+        let mut now = seconds(0.0);
+        until_you(&mut evening, &mut seats, &mut now);
+        if in_the_middle {
+            let before = now_so_far(&evening);
+            evening.end();
+            assert_eq!(now_so_far(&evening), before);
+            continue;
+        }
+        to_the_end(&mut evening, &mut seats, &mut now, calls);
+        evening.end();
+        let after = after_the_hand(&evening);
+        assert_eq!(after, ["C tops up", "A and B and C and D left"]);
+    }
 }

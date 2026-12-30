@@ -5,6 +5,7 @@
 
 use running_evening::{Asks, Expression, LONGEST_LINE, LONGEST_NAME, Line, To};
 
+use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::talking::{quoted, who_say};
 use super::*;
 
@@ -43,10 +44,6 @@ impl Played {
     fn opens_so_far(&mut self) {
         self.clicks(Press::OpenSoFar, 1);
         assert!(self.on_show("so far"));
-    }
-
-    pub fn can_be_read_beside_so_far(&mut self) {
-        assert_eq!(self.unreadable(), Vec::<String>::new());
     }
 
     /// Every line of "So far", which is open for that alone at the table. No click opens it here, so
@@ -118,8 +115,8 @@ fn everything_done_and_said_is_on_one_board() {
     assert!(lines[end.expect("the end of the hand") - 1].starts_with("The pot, 8, goes to"));
 }
 
-/// Whoever did or said something stands out in gold, the owner too, whom the window calls "You"
-/// whatever name they sat down with.
+/// "The boxes keep today's look": whoever did or said something stands out in gold, the owner too,
+/// whom the window calls "You" whatever name they sat down with.
 #[test]
 fn who_did_something_stands_out() {
     use crate::art::GOLD;
@@ -145,6 +142,68 @@ fn who_did_something_stands_out() {
 #[test]
 fn nothing_comes_while_so_far_is_open() {
     nothing_comes_between(Press::OpenSoFar, Press::CloseSoFar);
+}
+
+/// Nor does an answer that has arrived move the mark of whoever decides, or the line above the
+/// buttons, before the owner can see that answer.
+#[test]
+fn an_answer_changes_nothing_while_so_far_is_open() {
+    let mut hand = who_say(calla_and_bram);
+    while !hand.waits_to_be_read() {
+        hand.until_due();
+    }
+    hand.read();
+    assert!(hand.says("Bram is thinking of an answer\u{2026}"));
+    hand.opens_so_far();
+    let words = hand.words();
+    for _ in 0..20 {
+        hand.later(SECOND);
+        assert_eq!(hand.words(), words);
+    }
+    hand.clicks(Press::CloseSoFar, 1);
+    assert!(hand.waits_to_be_read(), "Bram's answer");
+}
+
+/// Whatever play was about to do by itself waits for the owner to close it, and the window says so.
+#[test]
+fn the_window_says_that_play_waits_for_so_far_to_close() {
+    let goes_on = "Play goes on once you close \u{201c}So far\u{201d}.";
+    let place = a_folder();
+    let mut table = seated_with(place.path(), at_once, ["Lucian", "Hedvig", "Casimir"]);
+    while table.table().looks_for_words().is_none() {
+        table.until_due();
+    }
+    table.opens_so_far();
+    for _ in 0..20 {
+        table.later(SECOND);
+        assert!(table.says("Before the first hand") && table.says(goes_on));
+    }
+    table.can_all_be_read();
+    table.clicks(Press::CloseSoFar, 1);
+    assert!(!table.says(goes_on));
+    while table.table().view().moment.position == 0 {
+        table.until_due();
+    }
+
+    // While the pots go to whoever won them.
+    let mut hand = known(slowly);
+    hand.watch();
+    hand.act(Action::Fold);
+    hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
+    assert!(hand.says("The hand is over.") && !hand.says("Continue"));
+    hand.opens_so_far();
+    hand.later(60 * SECOND);
+    assert!(hand.says(goes_on) && !hand.says("Continue"));
+    // Only the cards of the member it covers lie under it.
+    let covered = format!("runs into a box at {:?}", hand.area_of("so far panel"));
+    let unreadable = hand.unreadable();
+    assert!(
+        unreadable.iter().all(|it| it.ends_with(&covered)),
+        "{unreadable:#?}"
+    );
+    hand.clicks(Press::CloseSoFar, 1);
+    hand.later(2 * SECOND);
+    assert!(hand.says("Continue"));
 }
 
 /// "Speaking or acting closes it, and play goes on." So does reading on, which brings new words on
@@ -265,7 +324,7 @@ fn looking_back_ends_so_far_with_the_moment_on_show() {
     assert!(hand.says("Calla calls 2. Dorn decides."));
     hand.opens_so_far();
     assert_eq!(hand.lines_in("so far"), now[..now.len() - 1]);
-    hand.can_be_read_beside_so_far();
+    hand.can_all_be_read();
     hand.clicks(Press::Earlier, 1);
     assert_eq!(hand.lines_in("so far"), now[..2], "the two blinds");
     hand.clicks(Press::Later, 1);
@@ -331,7 +390,7 @@ fn the_longest_lines_and_names_fit_in_so_far() {
                 // What waits stays beside the open board, also what the member under it says.
                 hand.opens_so_far();
                 if hand.table().view().settlement.is_none() {
-                    hand.can_be_read_beside_so_far();
+                    hand.can_all_be_read();
                     seen += 1;
                 }
                 hand.read();
@@ -353,11 +412,11 @@ fn the_longest_lines_and_names_fit_in_so_far() {
         hand.until_due();
     }
     hand.so_far_can_be_read();
-    hand.can_be_read_beside_so_far();
+    hand.can_all_be_read();
     hand.presses(Press::AskToEnd);
     hand.presses(Press::EndIt);
     assert!(hand.says("THE EVENING IS OVER"));
     hand.so_far_can_be_read();
-    hand.can_be_read_beside_so_far();
+    hand.can_all_be_read();
     assert!(hand.on_show("so far scrollbar"));
 }

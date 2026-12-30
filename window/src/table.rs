@@ -544,7 +544,7 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     number(parent, 2242.0, 1220.0 + lower, size, total);
     words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
     if let Some(unmatched) = say::unmatched(view) {
-        // It ends before the panel for looking back at x = 2420, and the board "So far".
+        // It ends before the panel for looking back at x = 2420, and "So far".
         fitted_words(parent, 2060.0, 1404.0, 348.0, small, unmatched);
     }
 }

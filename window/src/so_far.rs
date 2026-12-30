@@ -1,6 +1,6 @@
 //! "So far": everything that was done and said this evening, in the order it happened, on one board.
 //!
-//! At the table a button opens it. It covers the player at the right while it is open, and nothing
+//! At the table a button opens it. It covers the member at the right while it is open, and nothing
 //! comes on show meanwhile. The place to say something stays where it is, on the near edge. Between
 //! two hands the same list stands on the sheet, with the line that waits to be read at its end and the
 //! place to answer it below.
@@ -43,7 +43,7 @@ struct Written {
 impl Written {
     fn at_the_table() -> Self {
         Written {
-            width: BOARD.2 - 2.0 * 28.0 - 20.0,
+            width: PANEL.2 - 2.0 * 28.0 - 20.0,
             name: set(28.0, 800, GOLD).line(37.0),
             done: set(28.0, 600, LILAC).line(37.0),
             manner: set(24.0, 600, GREY_LILAC).line(37.0),
@@ -226,9 +226,9 @@ fn why_not_said(
 
 // ---- At the table ----
 
-/// The board at the table: over the player at the right, under the pills, and clear of the pot and
-/// of a balloon beside that player.
-const BOARD: (f32, f32, f32, f32) = (2448.0, 124.0, 592.0, 1220.0);
+/// The panel at the table: over the member at the right, under the pills, and clear of the pot and
+/// of a balloon beside that member.
+const PANEL: (f32, f32, f32, f32) = (2448.0, 124.0, 592.0, 1220.0);
 
 /// The button that opens and closes it, below it and above the line that says what was done last.
 const BUTTON: (f32, f32, f32, f32) = (2826.0, 1364.0, 190.0, 64.0);
@@ -252,7 +252,7 @@ pub fn place_to_write(parent: &mut Parent, table: &Table, talk: &Talk) {
     parent.spawn(shape(field, 24.0, DEEP_NAVY, 2.0, line));
 }
 
-/// The button "So far", and the board while it is open.
+/// The button "So far", and the panel while it is open.
 pub fn at_the_table(parent: &mut Parent, table: &Table) {
     let (name, press, title) = match table.so_far_open {
         true => ("close so far", Press::CloseSoFar, "Close"),
@@ -265,20 +265,20 @@ pub fn at_the_table(parent: &mut Parent, table: &Table) {
         .insert(pressed(name, press))
         .with_children(|pill| placed(pill, set(27.0, 700, WHITE), title));
     if table.so_far_open {
-        board(parent, table);
+        panel(parent, table);
     }
 }
 
-fn board(parent: &mut Parent, table: &Table) {
-    let (x, y, width, height) = BOARD;
+fn panel(parent: &mut Parent, table: &Table) {
+    let (x, y, width, height) = PANEL;
     let edge = art::over(NAVY, WHITE, 0.2);
     parent
         .spawn(shape(at(x, y, width, height), 30.0, DEEP_NAVY, 3.0, edge))
         // Nothing that it covers can be pressed through it.
-        .insert((Control("so far board"), Pickable::default()))
-        .with_children(|board| {
+        .insert((Control("so far panel"), Pickable::default()))
+        .with_children(|panel| {
             let heading = set(24.0, 900, MINT).spaced(3.0);
-            words(board, 25.0, 20.0, heading, "SO FAR");
+            words(panel, 25.0, 20.0, heading, "SO FAR");
             let moment = table.view().moment;
             let up_to = match table.looking_back() {
                 Some(_) => format!(
@@ -289,13 +289,13 @@ fn board(parent: &mut Parent, table: &Table) {
                 None if moment.hand == 1 => "Hand 1".to_owned(),
                 None => format!("Hand {} \u{b7} all evening above", moment.hand),
             };
-            words(board, 176.0, 20.0, set(24.0, 600, GREY_LILAC), up_to);
+            words(panel, 176.0, 20.0, set(24.0, 600, GREY_LILAC), up_to);
 
             let hands = so_far(table);
             let written = Written::at_the_table();
             let shows = (25.0, 70.0, written.width, height - 70.0 - 24.0);
             let bar = (width - 34.0, 70.0, 12.0, shows.3);
-            scrolling::column(board, table, LongText::SoFar, shows, bar, |column| {
+            scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
                 if is_empty(&hands) {
                     text(
                         column,
