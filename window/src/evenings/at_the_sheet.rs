@@ -376,7 +376,7 @@ fn the_picture_opens_the_table_and_back_returns() {
     assert!(hand.on_show("back") && !hand.on_show("continue") && !hand.on_show("leave"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
     hand.presses(Press::Earlier);
-    assert!(hand.says("LOOKING BACK") && !hand.on_show("back"));
+    assert!(hand.says("Looking back") && !hand.on_show("back"));
     hand.presses(Press::BackToNow);
     hand.presses(Press::OpenHelp);
     hand.presses(Press::CloseHelp);

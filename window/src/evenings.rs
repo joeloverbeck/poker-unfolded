@@ -21,6 +21,7 @@ use crate::played::Played;
 mod another_member;
 mod at_the_sheet;
 mod at_the_table;
+mod boards;
 mod faces;
 mod in_help;
 mod in_one_frame;

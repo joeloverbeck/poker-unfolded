@@ -67,15 +67,18 @@ fn a_member_is_woken_at_the_table() {
                  evening.";
     assert!(hand.says("Dozed off") && hand.says(waits) && hand.on_show("wake"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    hand.is_painted("while somebody sleeps");
 
     hand.clicks(Press::Wake(Seat::C), 1);
     assert!(hand.says("Waking\u{2026}") && hand.on_show("waking") && !hand.on_show("wake"));
     assert!(hand.says("Calla is being woken."));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    hand.is_painted("while somebody is woken");
     hand.later(3 * SECOND);
     assert!(hand.says(WHY) && hand.says(REMEDY) && hand.on_show("not woken scrollbar"));
     assert!(hand.says("Dozed off") && hand.on_show("wake"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    hand.is_painted("once nobody has opened");
     hand.later(3600 * SECOND);
     assert!(hand.on_show("wake"), "nothing is tried by itself");
 
@@ -84,6 +87,7 @@ fn a_member_is_woken_at_the_table() {
     hand.until_it_says("Coming back");
     assert!(!hand.on_show("wake") && !hand.on_show("end the evening"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
+    hand.is_painted("while somebody comes back");
     hand.until_it_says("Deciding");
     while hand.table().choices().is_none() {
         hand.until_due();

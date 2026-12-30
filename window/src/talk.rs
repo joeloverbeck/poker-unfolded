@@ -5,8 +5,9 @@
 //! again. Nothing expires and nothing is replaced while it is on show. At the owner's decision it
 //! closes their actions until then ([`read_first`]).
 //!
-//! The balloon joins short sentences from the front while all of it fits in three lines of the
-//! small type, and counts balloons (or shows only "waiting" when one balloon holds the whole line).
+//! The balloon is light paper with a pointer to whoever speaks. It joins short sentences from the
+//! front while all of it fits in three lines of the small type, and counts balloons (or shows only
+//! "waiting" when one balloon holds the whole line).
 //! The running evening knows what was said and which line waits, and [`Table`] which of its balloons
 //! the owner has come to. The line is read with its last balloon, or at once by a reply. On the sheet
 //! between hands the whole line stands.
@@ -20,9 +21,11 @@ use poker_unfolded::Seat;
 use poker_words::{self as say, YOU};
 
 use crate::arrivals;
-use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
+use crate::art::{self, CORAL, NAVY, ON_PAPER, WHITE};
 use crate::named::Control;
+use crate::outlined::{self, Paint};
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
+use crate::pieces::{Piece, painted, painted_at};
 use crate::play::{Latest, Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
@@ -378,9 +381,9 @@ fn set_balloon(words: &str) -> (BalloonType, Vec<String>) {
     }
 }
 
-/// Where a speaker's balloon stands: the top left corner of the picture, and whether its tail
-/// points left. Each is beside its speaker and clear of every face that anybody at the table wears
-/// while they speak, Petronella's hair and Hedvig's raised hand included.
+/// Where a speaker's balloon stands: its top left corner, and whether its pointer points left. Each
+/// is beside its speaker and clear of every face that anybody at the table wears while they speak,
+/// Petronella's hair and Hedvig's raised hand included.
 fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     match seat {
         Seat::B => (602.0, 250.0, true),
@@ -425,8 +428,21 @@ pub fn on_show(table: &Table) -> Option<OnShow> {
     })
 }
 
-/// How large the balloon's picture is.
+/// How large the balloon is with its pointer.
 const BALLOON: Vec2 = Vec2::new(640.0, 420.0);
+
+/// Its paper. The pointer takes the rest of the width at one side, and of the height.
+const BALLOONS_PAPER: Vec2 = Vec2::new(622.0, 352.0);
+
+/// The pointer of a balloon beside somebody at the right. It begins behind the paper.
+const POINTER: [Vec2; 3] = [
+    Vec2::new(536.0, 330.0),
+    Vec2::new(607.0, 330.0),
+    Vec2::new(634.0, 408.0),
+];
+
+/// What a test calls the pointer.
+pub const POINTS: &str = "pointer";
 
 /// The right end of the balloon on show.
 pub fn balloon_ends(table: &Table) -> Option<f32> {
@@ -435,7 +451,7 @@ pub fn balloon_ends(table: &Table) -> Option<f32> {
 }
 
 /// The balloon on show, its speaker, its place in the line, how the line is said, and Next.
-pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
+pub fn balloon(parent: &mut Parent, table: &Table) {
     let Some(line) = on_show(table) else {
         return;
     };
@@ -445,17 +461,26 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
     parent
         .spawn((place, Control("balloon"), Pickable::IGNORE))
         .with_children(|balloon| {
-            balloon.spawn((
-                at(0.0, 20.0, BALLOON.x, BALLOON.y),
-                ImageNode {
-                    image: art.balloon.clone(),
-                    flip_x: tail_left,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-            // The body of the picture: its tail takes 18 of the 640 on one side.
-            let left = if tail_left { 18.0 } else { 0.0 };
+            let corner = |it: Vec2| match tail_left {
+                true => Vec2::new(x + BALLOON.x - it.x, y + it.y),
+                false => Vec2::new(x, y) + it,
+            };
+            let pointer = POINTER.map(corner).to_vec();
+            let paint = Paint {
+                stroke: 4.0,
+                edge: art::FRAME,
+                ..Paint::plain(art::PAPER)
+            };
+            let (_, mut pointer) =
+                outlined::shape(balloon, Vec2::new(x, y - 20.0), pointer, &paint);
+            pointer.insert(Control(POINTS));
+            let left = if tail_left {
+                BALLOON.x - BALLOONS_PAPER.x
+            } else {
+                0.0
+            };
+            let paper = at(left, 20.0, BALLOONS_PAPER.x, BALLOONS_PAPER.y);
+            balloon.spawn((paper, painted(Piece::Paper)));
             // Grow with the speaker's name up to the balloon body's width, then fit inside it.
             let tab = Node {
                 width: Val::Auto,
@@ -468,7 +493,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
                 .fitted_to(488.0, &line.name)
                 .own_line();
             balloon
-                .spawn(shape(tab, 28.0, CORAL, 4.0, NAVY))
+                .spawn((tab, painted(Piece::PlumTag)))
                 .with_children(|tab| {
                     placed(tab, name, &*line.name);
                 });
@@ -492,7 +517,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
             // Room to the left of Next (which stands at left + 384): 320 px keeps a 14 px gap.
             // Short manners sit on one line beside Next; longer ones wrap onto two inside the
             // balloon's white body, nudging the balloon count up to make room.
-            let small = set(26.0, 700, GREY_LILAC);
+            let small = set(26.0, 700, ON_PAPER);
             let one_line = small.fitted_to(320.0, &line.manner).own_line();
             let two_lines = one_line.size < 22.0;
             let counts = if two_lines { 262.0 } else { 278.0 };
@@ -512,7 +537,7 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
             } else {
                 fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
             }
-            next(balloon, left + 384.0, 282.0, line.shown);
+            next_on_paper(balloon, left + 384.0, 282.0, line.shown);
         });
 }
 
@@ -523,8 +548,8 @@ fn counted(balloon: &mut Parent, x: f32, y: f32, set: Type, (index, count): (usi
     let dots = if (2..=4).contains(&count) { count } else { 0 };
     for dot in 0..dots {
         let colour = match dot == index {
-            true => CORAL,
-            false => Color::srgb_u8(0xd6, 0xd0, 0xe8),
+            true => ON_PAPER,
+            false => art::mixed(art::PAPER, ON_PAPER, 0.3),
         };
         let node = at(x + 30.0 * dot as f32, y + 8.0, DOT_SIZE, DOT_SIZE);
         balloon.spawn(shape(node, DOT_SIZE / 2.0, colour, 0.0, colour));
@@ -558,30 +583,38 @@ pub fn quoted(column: &mut Parent, set: Type, words: &str) {
     ));
 }
 
-/// Next, with the key that does the same beside its name.
+/// Next on the sheet between hands.
 pub fn next(parent: &mut Parent, x: f32, y: f32, shown: Shown) {
-    let next = Node {
+    parent
+        .spawn(shape(place_of_next(x, y), 30.0, CORAL, 4.0, NAVY))
+        .insert(pressed("next", Press::Next(shown)))
+        .with_children(|next| next_and_its_key(next, art::over(CORAL, WHITE, 0.2), 32.0));
+}
+
+/// The same on the balloon.
+fn next_on_paper(balloon: &mut Parent, x: f32, y: f32, shown: Shown) {
+    balloon
+        .spawn((place_of_next(x, y), painted_at(Piece::CoralButton, 0.42)))
+        .insert(pressed("next", Press::Next(shown)))
+        .with_children(|next| next_and_its_key(next, Color::NONE, 30.0));
+}
+
+fn place_of_next(x: f32, y: f32) -> Node {
+    Node {
         column_gap: px(10),
         ..centred(at(x, y, 212.0, 60.0))
-    };
-    parent
-        .spawn(shape(next, 30.0, CORAL, 4.0, NAVY))
-        .insert(pressed("next", Press::Next(shown)))
-        .with_children(|next| {
-            let key = centred(Node {
-                padding: UiRect::axes(px(8), px(2)),
-                ..default()
-            });
-            next.spawn(shape(
-                key,
-                8.0,
-                crate::art::over(CORAL, WHITE, 0.2),
-                2.0,
-                WHITE,
-            ))
-            .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
-            placed(next, set(32.0, 900, WHITE), "Next \u{203a}");
-        });
+    }
+}
+
+/// The key that does the same as Next, beside its name.
+fn next_and_its_key(next: &mut Parent, fill: Color, size: f32) {
+    let key = centred(Node {
+        padding: UiRect::axes(px(8), px(2)),
+        ..default()
+    });
+    next.spawn(shape(key, 8.0, fill, 2.0, WHITE))
+        .with_children(|key| placed(key, set(20.0, 900, WHITE), "Space"));
+    placed(next, set(size, 900, WHITE), "Next \u{203a}");
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! The painted landing, room, table, cards and clay chips of `art/rounds/05-overhaul`, and the
-//! balloon and hand patterns of `art/rounds/01-table`. The pictures, typefaces and colours are
-//! built into the program, so that it opens from any folder.
+//! hand patterns of `art/rounds/01-table`. The pictures, typefaces and colours are built into the
+//! program, so that it opens from any folder. The painted boards are in [`pieces`](crate::pieces).
 
 use std::collections::BTreeMap;
 
@@ -15,8 +15,6 @@ pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
 pub const PLATE: Color = Color::srgb_u8(0x2b, 0x22, 0x50);
 /// What acts.
 pub const CORAL: Color = Color::srgb_u8(0xff, 0x6b, 0x5e);
-/// What only speaks.
-pub const PLUM: Color = Color::srgb_u8(0x4a, 0x2d, 0x57);
 /// The panel of a hand that a rival could hold, from its top left to its bottom right, and its edge.
 pub const RIVALS: [Color; 2] = [
     Color::srgb_u8(0x6e, 0x18, 0x36),
@@ -39,13 +37,21 @@ pub const LILAC: Color = Color::srgb_u8(0xd9, 0xcd, 0xf0);
 pub const GREY_LILAC: Color = Color::srgb_u8(0x8f, 0x88, 0xad);
 pub const FOLDED: Color = Color::srgb_u8(0x5d, 0x58, 0x78);
 pub const MINT: Color = Color::srgb_u8(0xbf, 0xf3, 0xea);
+/// What the boards say in small words, on the felt and between two entries.
+pub const PALE_BLUE: Color = Color::srgb_u8(0xd0, 0xdc, 0xf7);
+/// The words on a closed button.
+pub const ON_CLOSED: Color = Color::srgb_u8(0xcf, 0xce, 0xd6);
+/// Light paper in the middle, and the dark line around its frame.
+pub const PAPER: Color = Color::srgb_u8(0xfc, 0xf6, 0xe7);
+pub const FRAME: Color = Color::srgb_u8(0x2f, 0x22, 0x1b);
+/// Small words on light paper.
+pub const ON_PAPER: Color = Color::srgb_u8(0x52, 0x46, 0x38);
 /// What shows beside the room when the window has another shape.
 pub const GROUND: Color = Color::srgb_u8(0x23, 0x16, 0x33);
 
 // What lies under the see-through shapes, for `over`.
 // Each is what its part of the painted room or table comes to on average.
 pub const WALL: Color = Color::srgb_u8(0x52, 0x44, 0x40);
-pub const RAIL: Color = Color::srgb_u8(0x99, 0x69, 0x3a);
 pub const FELT: Color = Color::srgb_u8(0x27, 0x4b, 0x67);
 /// The felt along the near edge, where the strip of cards and the buttons lie.
 pub const NEAR_EDGE: Color = Color::srgb_u8(0x16, 0x35, 0x50);
@@ -70,6 +76,9 @@ pub fn mixed(ground: Color, colour: Color, alpha: f32) -> Color {
 /// The family used for reading and writing.
 pub const FACE: &str = "Nunito";
 pub(crate) const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.ttf");
+/// The club's lettering, for names of hands, headings and the ranks on the cards.
+pub const LETTERING: &str = "Sansita";
+pub(crate) const LETTERING_FACE: &[u8] = include_bytes!("../../art/fonts/Sansita-ExtraBold.ttf");
 
 #[derive(Resource)]
 #[cfg_attr(test, derive(Default))]
@@ -88,8 +97,6 @@ pub struct Art {
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
     pub button: Option<Handle<Image>>,
-    /// The still's speech balloon, with its tail to the lower right.
-    pub balloon: Handle<Image>,
     pub piles: crate::chips::Piles,
     pub deck: Option<crate::cards::Deck>,
     /// The patterns in the order of hands that need no suit, strongest first.
@@ -126,8 +133,7 @@ impl Art {
     pub fn add(app: &mut App) {
         let mut fonts = app.world_mut().resource_mut::<Assets<Font>>();
         let face = fonts.add(Font::from_bytes(TYPEFACE.to_vec()));
-        let sansita = include_bytes!("../../art/fonts/Sansita-ExtraBold.ttf");
-        let sansita = fonts.add(Font::from_bytes(sansita.to_vec()));
+        let sansita = fonts.add(Font::from_bytes(LETTERING_FACE.to_vec()));
         let mut images = app.world_mut().resource_mut::<Assets<Image>>();
         let images = &mut *images;
         let art = Art {
@@ -142,7 +148,6 @@ impl Art {
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             button: None,
-            balloon: element!(images, "f-balloon"),
             piles: default(),
             deck: None,
             patterns: [
@@ -209,6 +214,14 @@ pub(crate) fn picture_with_size(
     bytes: &[u8],
     name: &str,
 ) -> (Handle<Image>, UVec2) {
+    let mut image = read(bytes, name);
+    let size = image.size();
+    add_smaller_copies(&mut image);
+    (images.add(image), size)
+}
+
+/// Unpacks a built-in picture.
+pub(crate) fn read(bytes: &[u8], name: &str) -> Image {
     let kind = if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         ImageType::Extension("webp")
     } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -216,7 +229,7 @@ pub(crate) fn picture_with_size(
     } else {
         ImageType::Extension("png")
     };
-    let mut image = Image::from_buffer(
+    Image::from_buffer(
         bytes,
         kind,
         CompressedImageFormats::NONE,
@@ -224,15 +237,12 @@ pub(crate) fn picture_with_size(
         ImageSampler::linear(),
         RenderAssetUsages::default(),
     )
-    .unwrap_or_else(|error| panic!("the built-in picture {name} cannot be read: {error}"));
-    let size = image.size();
-    add_smaller_copies(&mut image);
-    (images.add(image), size)
+    .unwrap_or_else(|error| panic!("the built-in picture {name} cannot be read: {error}"))
 }
 
 /// Adds the picture at half its size, a quarter, and so on, so that one drawn much smaller
 /// than its file, such as a suit on a small card, keeps smooth edges.
-fn add_smaller_copies(image: &mut Image) {
+pub(crate) fn add_smaller_copies(image: &mut Image) {
     let (mut width, mut height) = (image.width() as usize, image.height() as usize);
     let Some(data) = &mut image.data else {
         return;

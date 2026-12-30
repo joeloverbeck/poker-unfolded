@@ -5,6 +5,8 @@
 //! its place for as long as the owner has that field, also before the first hand and once a hand is
 //! over. What else is told or offered in the row of the buttons stands beside it. The field grows
 //! upwards with its words. The line above it rises with it, and the buttons stay where they are.
+//! Every button and amount is a painted board: coral goes on with play, plum only says something,
+//! the amount in gold is the owner's own, and what is closed is grey.
 //!
 //! The other three stay where they are for the whole hand. At the owner's decision each one submits
 //! its action, a closed raise too. While someone else decides they show which action was placed,
@@ -22,15 +24,13 @@ use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
 
-use crate::art::{
-    self, CORAL, CORAL_WORDS, DEEP_NAVY, FOLDED, GOLD, GREY_LILAC, LILAC, NAVY, NEAR_EDGE, PLUM,
-    WHITE,
-};
+use crate::art::{CORAL_WORDS, GOLD, LILAC, NAVY, ON_CLOSED, WHITE};
 use crate::named::Control;
 use crate::paint::{
-    self, CORAL_BUTTON, Parent, Type, at, centred, fitted_words, glow, large, paragraph,
-    paragraph_width, placed, set, shape, text, two_line_paragraph_scale,
+    Parent, TitleAndNote, Type, at, centred, fitted_words, paragraph, paragraph_width, placed, set,
+    text, two_line_paragraph_scale,
 };
+use crate::pieces::{Piece, painted, painted_at, tag};
 use crate::play::{Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
@@ -115,7 +115,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
 const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// The line above the field, as far up as the field has grown. There it would lie on the cards of the
-/// member at the right, so it has a ground of its own then, which reaches down behind the field.
+/// member at the right, so it has a board of its own then, which reaches down behind the field.
 fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str, ink: Color) {
     let grown = field.grown();
     if grown == 0.0 {
@@ -123,16 +123,16 @@ fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str, ink: Colo
         return;
     }
     let (x, y, width, height) = so_far::FIELD;
-    let (left, top, edge) = (x - 14.0, LINE.1 - 40.0 - grown, 3.0);
-    let ground = at(left, top, width + 28.0, y + height - top);
-    let line = art::over(NAVY, WHITE, 0.2);
+    let (left, top) = (x - 18.0, LINE.1 - 44.0 - grown);
+    // It ends behind the field, and only its upper part shows.
+    let ground = at(left, top, width + 36.0, y + 0.5 * height - grown - top);
     parent
-        .spawn(shape(ground, height / 2.0, NAVY, edge, line))
+        .spawn((ground, painted_at(Piece::Sheet, 0.3)))
         // Nothing that it covers can be pressed through it.
         .insert((Control("over the field"), Pickable::default()))
         .with_children(|ground| {
             let (x, middle, width) = LINE;
-            let line = (x - left - edge, middle - grown - top - edge, width);
+            let line = (x - left, middle - grown - top, width);
             last_done(ground, line, words, ink);
         });
 }
@@ -225,12 +225,9 @@ fn arriving(parent: &mut Parent, table: &Table) {
     let (shows, bar) = that_scrolls(column(BUTTONS.0, 136.0));
     scrolling::column(parent, table, which, shows, bar, |column| {
         for why in &whys {
-            text(
-                column,
-                whole(),
-                set(26.0, 600, LILAC).line(which.line()),
-                why,
-            );
+            // The longest name is wider than the column.
+            let small = set(26.0, 600, LILAC).fitted_words_to(shows.2, why);
+            text(column, whole(), small.line(which.line()), why);
         }
     });
     for (seat, name) in absent {
@@ -239,7 +236,7 @@ fn arriving(parent: &mut Parent, table: &Table) {
         let node = centred(at(left, UNDER, 268.0, ENDS - UNDER));
         let title = format!("Call {name} again");
         parent
-            .spawn(shape(node, 30.0, WHITE, 4.0, NAVY))
+            .spawn((node, painted(Piece::CreamButton)))
             .insert(pressed("call again", Press::CallAgain(seat)))
             .with_children(|it| placed(it, set(32.0, 900, NAVY).fitted_to(224.0, &title), title));
     }
@@ -295,7 +292,7 @@ fn that_scrolls((x, y, width, height): scrolling::Area) -> (scrolling::Area, scr
 /// between three or four hands went where it did can need more lines than this place shows.
 pub fn settled(parent: &mut Parent, table: &Table, settled: &[String], place: scrolling::Area) {
     let line = LongText::Settled.line();
-    let (set_, gold) = (set(26.0, 600, LILAC).line(line), set(26.0, 900, GOLD));
+    let set_ = set(26.0, 600, LILAC).line(line);
     let (shows, bar) = that_scrolls(place);
     scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
         for (index, one) in settled.iter().enumerate() {
@@ -303,7 +300,9 @@ pub fn settled(parent: &mut Parent, table: &Table, settled: &[String], place: sc
                 margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
                 ..whole()
             };
-            paragraph(column, apart, set_, gold, one);
+            // The longest name is wider than the column.
+            let small = set_.fitted_words_to(shows.2, one);
+            paragraph(column, apart, small, set(small.size, 900, GOLD), one);
         }
     });
 }
@@ -334,7 +333,14 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
     };
     let press = pressed(name, Press::ToTheSheet { after });
     let node = at(BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
-    large(parent, node, 28.0, &CORAL_BUTTON, title, &note, press);
+    let words = TitleAndNote::in_a(&node, (32.0, 10.0));
+    let mut column = words.column(node);
+    // The painted button is thicker below.
+    column.padding.bottom = px(6);
+    parent
+        .spawn((column, painted_at(Piece::WideCoral, 0.5)))
+        .insert(press)
+        .with_children(|button| words.set(button, (WHITE, title), (WHITE, &note)));
 }
 
 // ---- While the owner decides nothing ----
@@ -463,13 +469,11 @@ fn the_talk(table: &Table) -> Option<(String, &'static str)> {
 /// decision, so the game can say that it counts once.
 fn already_placed(parent: &mut Parent, last: &Placed) {
     let place = ButtonPlace::of(last.action).place();
+    // Gold, as what the owner has chosen.
     let look = Look {
-        fill: NAVY,
-        stroke: 4.0,
-        line: GOLD,
+        piece: Piece::ClosedButton,
         title: WHITE,
         note: note(800, GOLD),
-        glows: false,
     };
     let (title, note) = match last.action {
         Action::Fold => ("Fold".to_owned(), "placed".to_owned()),
@@ -526,17 +530,9 @@ impl ToDecide<'_> {
     }
 
     fn draw(&self, parent: &mut Parent) {
-        let fold = Look {
-            fill: WHITE,
-            stroke: 4.0,
-            line: NAVY,
-            title: NAVY,
-            note: note(700, FOLDED),
-            glows: false,
-        };
         let keep = format!("keep {}", self.choices.fold.left);
         let press = pressed("fold", self.act(Action::Fold));
-        let fold = self.look(fold);
+        let fold = self.look(light());
         button(
             parent,
             ButtonPlace::Fold.place(),
@@ -546,15 +542,11 @@ impl ToDecide<'_> {
         );
 
         // One of the two is always open: a member owes something or owes nothing.
-        let coral = Look {
-            fill: CORAL,
-            stroke: 4.0,
-            line: WHITE,
+        let coral = self.look(Look {
+            piece: Piece::CoralButton,
             title: WHITE,
             note: note(800, WHITE),
-            glows: true,
-        };
-        let coral = self.look(coral);
+        });
         let place = ButtonPlace::Middle.place();
         if let Choice::Offered(call) = &self.choices.call {
             let title = format!("Call {}", call.cost.to_add);
@@ -575,17 +567,7 @@ impl ToDecide<'_> {
             self.no_raise(parent);
             return;
         };
-        // Coral acts, so it has the coral line, and only
-        // the call is filled.
-        let open = Look {
-            fill: NAVY,
-            stroke: 4.0,
-            line: CORAL,
-            title: WHITE,
-            note: note(800, WHITE),
-            glows: false,
-        };
-        let open = self.look(open);
+        let open = self.look(light());
         let (name, title) = match wager {
             Wager::Bet => ("bet", "Bet"),
             Wager::Raise => ("raise", "Raise"),
@@ -623,12 +605,12 @@ impl ToDecide<'_> {
         let now = self.table.total().unwrap_or(least);
         let step = |to: Option<u32>| Press::Amount(to.unwrap_or(now).clamp(least, most));
         let (y, height) = (FIELD.1, FIELD.3);
-        let pill = |parent: &mut Parent, name, x, width, text: &str, press| {
+        let amount = |parent: &mut Parent, name, x, width, text: &str, press| {
             let area = (x, y, width, height);
-            paint::pill(parent, NEAR_EDGE, area, (WHITE, text)).insert(pressed(name, press));
+            tag(parent, Piece::BlueTag, area, (WHITE, text)).insert(pressed(name, press));
         };
         let edge = |total: u32| Press::Amount(total);
-        pill(
+        amount(
             parent,
             "least",
             FOLD,
@@ -636,7 +618,7 @@ impl ToDecide<'_> {
             &format!("Least {least}"),
             edge(least),
         );
-        pill(
+        amount(
             parent,
             "less",
             2554.0,
@@ -644,15 +626,13 @@ impl ToDecide<'_> {
             "\u{2212}",
             step(now.checked_sub(1)),
         );
-        parent.spawn(shape(
+        parent.spawn((
             at(FIELD.0, y, FIELD.2, height),
-            12.0,
-            DEEP_NAVY,
-            3.0,
-            GOLD,
+            painted(Piece::GoldTag),
+            Control("amount board"),
         ));
-        pill(parent, "more", 2772.0, 58.0, "+", step(now.checked_add(1)));
-        pill(
+        amount(parent, "more", 2772.0, 58.0, "+", step(now.checked_add(1)));
+        amount(
             parent,
             "most",
             2840.0,
@@ -723,12 +703,9 @@ fn say_button(parent: &mut Parent, open: bool) {
         return;
     }
     let look = Look {
-        fill: PLUM,
-        stroke: 4.0,
-        line: LILAC,
+        piece: Piece::PlumButton,
         title: WHITE,
         note: note(800, WHITE),
-        glows: false,
     };
     button(parent, SAY, &look, words, pressed("say", Press::Say));
 }
@@ -772,12 +749,9 @@ impl ButtonPlace {
 
 /// The look of one of the buttons.
 struct Look {
-    fill: Color,
-    stroke: f32,
-    line: Color,
+    piece: Piece,
     title: Color,
     note: Type,
-    glows: bool,
 }
 
 /// How the line under a button's title is set.
@@ -786,14 +760,19 @@ const fn note(weight: u16, ink: Color) -> Type {
 }
 
 fn closed() -> Look {
-    let under = art::mixed(NEAR_EDGE, NAVY, 0.6);
     Look {
-        fill: art::over(NEAR_EDGE, NAVY, 0.6),
-        stroke: 3.0,
-        line: art::over(under, WHITE, 0.33),
-        title: GREY_LILAC,
-        note: note(700, GREY_LILAC),
-        glows: false,
+        piece: Piece::ClosedButton,
+        title: ON_CLOSED,
+        note: note(700, ON_CLOSED),
+    }
+}
+
+/// What the owner can do besides what goes on with play.
+fn light() -> Look {
+    Look {
+        piece: Piece::CreamButton,
+        title: NAVY,
+        note: note(700, NAVY),
     }
 }
 
@@ -819,23 +798,14 @@ fn button(
     (title, note): (&str, &str),
     press: impl Bundle,
 ) {
-    let glow = match look.glows {
-        true => vec![glow(28.0, CORAL)],
-        false => Vec::new(),
-    };
-    let node = at(x, BUTTONS.0, width, BUTTONS.1);
     parent
-        .spawn((
-            shape(node, 30.0, look.fill, look.stroke, look.line),
-            BoxShadow(glow),
-        ))
+        .spawn((at(x, BUTTONS.0, width, BUTTONS.1), painted(look.piece)))
         .insert(press)
         .with_children(|button| {
-            let (x, room) = (22.0, width - 2.0 * 22.0);
-            let (large, inset) = (set(46.0, 900, look.title), Vec2::splat(look.stroke));
-            let [above, below] =
-                [Vec2::new(x, 15.0), Vec2::new(x + 1.0, 78.0)].map(|it| it - inset);
-            fitted_words(button, above.x, above.y, room, large, title);
-            fitted_words(button, below.x, below.y, room, look.note, note);
+            // Clear of the line that is painted around them.
+            let (x, room) = (25.0, width - 2.0 * 25.0);
+            let large = set(42.0, 900, look.title);
+            fitted_words(button, x, 19.0, room, large, title);
+            fitted_words(button, x + 1.0, 74.0, room, look.note, note);
         });
 }

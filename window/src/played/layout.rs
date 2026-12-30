@@ -17,6 +17,7 @@ use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, PAIR_TILE, TILE};
 use crate::named::{Control, Covers};
 use crate::outlined::Outline;
 use crate::paint::STILL;
+use crate::pieces::{Painted, Piece};
 use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
@@ -88,6 +89,20 @@ pub struct LaidLine {
     pub text: String,
 }
 
+/// A painted piece on show.
+#[cfg(test)]
+#[derive(Debug)]
+pub struct LaidPiece {
+    pub piece: Piece,
+    pub area: Rect,
+    /// What a test calls the box, if anything.
+    pub name: Option<&'static str>,
+    /// What stands on it.
+    pub words: Vec<String>,
+    /// How large one of its corners is drawn, in the still's pixels.
+    pub corner: Vec2,
+}
+
 /// Words on show, and what they lie in or on.
 struct Line {
     words: String,
@@ -120,6 +135,18 @@ fn above_letters(font: &TextFont) -> f32 {
 /// Whether what a node holds can be scrolled into view, down or to the right.
 fn that_scrolls(node: &Node) -> bool {
     [node.overflow.x, node.overflow.y].contains(&OverflowAxis::Scroll)
+}
+
+/// Whether this place lies inside an outline whose corners all point outwards.
+#[cfg(feature = "undrawn")]
+fn inside_of(outline: &[Vec2], place: Vec2) -> bool {
+    let next = outline.iter().cycle().skip(1);
+    let mut sides = outline
+        .iter()
+        .zip(next)
+        .map(|(from, to)| (to - from).perp_dot(place - from) >= 0.0);
+    let first = sides.next();
+    sides.all(|side| Some(side) == first)
 }
 
 /// Where a node lies in physical pixels, taking any `UiTransform` scale into account.
@@ -177,7 +204,12 @@ impl Played {
             &ChildOf,
             &ComputedStackIndex,
         )>();
-        let mut boxes = world.query::<(Laid, &BackgroundColor, &ComputedStackIndex)>();
+        let mut boxes = world.query::<(
+            Laid,
+            Option<&BackgroundColor>,
+            Has<Painted>,
+            &ComputedStackIndex,
+        )>();
         let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
         let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
         let area = |(node, place, _): Laid| area(node, place);
@@ -208,7 +240,9 @@ impl Played {
                 continue;
             }
             let inside = boxes.get(world, parent.0).ok();
-            let inside = inside.filter(|(_, colour, _)| colour.0.alpha() > 0.5);
+            let inside = inside.filter(|(_, colour, painted, _)| {
+                *painted || colour.is_some_and(|it| it.0.alpha() > 0.5)
+            });
             let mut letters = text_area(node, info, place);
             let empty = above_letters(font);
             letters.min.y += empty;
@@ -216,7 +250,7 @@ impl Played {
             lines.push(Line {
                 words: text.0.clone(),
                 area: letters,
-                inside: inside.map(|(laid, _, order)| LaidBox {
+                inside: inside.map(|(laid, .., order)| LaidBox {
                     area: area(laid),
                     order: order.0,
                 }),
@@ -440,6 +474,119 @@ impl Played {
         let control = controls.iter(world).find(|(it, ..)| it.0 == name);
         let (_, node, place) = control.expect("the control");
         area(node, place)
+    }
+
+    /// The painted pieces on show, from the back to the front.
+    #[cfg(test)]
+    pub fn boards(&mut self) -> Vec<LaidPiece> {
+        let world = self.app.world_mut();
+        let mut painted = world.query::<(
+            Entity,
+            &Painted,
+            &ImageNode,
+            Laid,
+            &ComputedStackIndex,
+            Option<&Control>,
+        )>();
+        let mut found: Vec<_> = painted
+            .iter(world)
+            .filter(|(_, _, _, (node, place, seen), ..)| {
+                seen.get() && is_full_size(place) && !node.is_empty()
+            })
+            .map(|(it, painted, image, (node, place, _), order, control)| {
+                let NodeImageMode::Sliced(slicer) = &image.image_mode else {
+                    panic!("{painted:?} is not cut to its size");
+                };
+                // The engine leaves the padding of a box unpainted otherwise.
+                assert_eq!(image.visual_box, VisualBox::BorderBox, "{painted:?}");
+                // The engine cuts a box that it measures as the still does, in any window.
+                let corner = slicer.border.min_inset * slicer.max_corner_scale;
+                let laid = LaidPiece {
+                    piece: painted.piece,
+                    area: area(node, place),
+                    name: control.map(|it| it.0),
+                    words: Vec::new(),
+                    corner,
+                };
+                (order.0, it, laid)
+            })
+            .collect();
+        found.sort_by_key(|(order, ..)| *order);
+        let texts = world.query_filtered::<(Entity, &ChildOf), With<Text>>();
+        let on: Vec<(Entity, Entity)> = texts
+            .iter_manual(world)
+            .map(|(text, on)| (text, on.0))
+            .collect();
+        let mut boards = Vec::new();
+        for (_, board, mut laid) in found {
+            let texts = on.iter().filter(|(_, it)| *it == board);
+            laid.words = self.read_whole(texts.map(|it| it.0).collect());
+            boards.push(laid);
+        }
+        boards
+    }
+
+    /// The piece that these words stand on.
+    #[cfg(test)]
+    pub fn board_of(&mut self, words: &str) -> Piece {
+        let boards = self.boards();
+        let board = boards
+            .iter()
+            .find(|it| it.words.iter().any(|it| it == words));
+        board
+            .unwrap_or_else(|| panic!("{words:?} stands on no board: {boards:#?}"))
+            .piece
+    }
+
+    /// Every box on show, but for a card or the place of one, that has a colour of its own in place of
+    /// a painted board. A key, a rule and a scrollbar are smaller than a box for words.
+    #[cfg(test)]
+    pub fn without_a_board(&mut self) -> Vec<Rect> {
+        let cards = CARDS.map(|(name, ..)| self.card(name).inflate(2.0));
+        let world = self.app.world_mut();
+        let mut boxes =
+            world.query_filtered::<(Laid, &BackgroundColor, &BorderColor), Without<ImageNode>>();
+        boxes
+            .iter(world)
+            .filter(|((node, place, seen), fill, edge)| {
+                let edged = node.border().min_inset.x > 0.0 && edge.left.alpha() > 0.0;
+                seen.get() && is_full_size(place) && (fill.0.alpha() > 0.0 || edged)
+            })
+            .map(|((node, place, _), ..)| area(node, place))
+            .filter(|it| it.width() >= 40.0 && it.height() >= 40.0 && it.size() != STILL)
+            .filter(|it| {
+                !cards
+                    .iter()
+                    .any(|card| card.contains(it.min) && card.contains(it.max))
+            })
+            .collect()
+    }
+
+    /// The family of the typeface that these words are set in.
+    #[cfg(test)]
+    pub fn typeface_of(&mut self, words: &str) -> String {
+        let texts = self.full_size_texts().into_iter();
+        let mut texts = texts.filter(|(.., text)| text == words);
+        let (text, ..) = texts.next().unwrap_or_else(|| panic!("no {words:?}"));
+        match &self
+            .app
+            .world()
+            .get::<TextFont>(text)
+            .expect("its font")
+            .font
+        {
+            FontSource::Family(family) => family.to_string(),
+            other => panic!("no family: {other:?}"),
+        }
+    }
+
+    /// The colour of what is typed into this field.
+    #[cfg(test)]
+    pub fn ink_in(&mut self, field: &str) -> Color {
+        let world = self.app.world_mut();
+        let mut fields = world.query::<(&Control, &TextColor)>();
+        let ink = fields.iter(world).find(|(it, _)| it.0 == field);
+        ink.expect("the field").1.0
     }
 
     /// The size of the type in which a text ends with these words.
@@ -673,7 +820,8 @@ impl Played {
             .chain(art.card_pictures())
             .cloned()
             .collect();
-        let mut images = world.query::<(&ImageNode, Laid, Option<&CalculatedClip>)>();
+        let mut images =
+            world.query_filtered::<(&ImageNode, Laid, Option<&CalculatedClip>), Without<Painted>>();
         let there = images.iter(world).filter(|(image, laid, clip)| {
             let (node, at, seen) = laid;
             let area = physical_area(node, at);
@@ -792,15 +940,18 @@ impl Played {
     /// pixels, of a window of the still's size.
     #[cfg(feature = "undrawn")]
     pub fn covered_by_the_balloon(&mut self) -> Vec<(Seat, usize)> {
-        let art = self.app.world().resource::<Art>();
-        let picture = art.balloon.clone();
+        let around = self.area_of("balloon");
         let world = self.app.world_mut();
-        let mut images = world.query::<(&ImageNode, Laid)>();
-        let balloon = images
-            .iter(world)
-            .find(|(image, laid)| image.image == picture && laid.2.get());
-        let (image, (node, place, _)) = balloon.expect("a balloon");
-        let (balloon, flipped) = (area(node, place), image.flip_x);
+        let mut boards = world.query::<(&Painted, Laid)>();
+        let on_it = |(painted, (node, place, seen)): (&Painted, Laid)| {
+            let board = area(node, place);
+            let is_part = [Piece::Paper, Piece::PlumTag].contains(&painted.piece);
+            (is_part && seen.get() && around.contains(board.center())).then_some(board)
+        };
+        let boards: Vec<Rect> = boards.iter(world).filter_map(on_it).collect();
+        assert_eq!(boards.len(), 2, "its paper and the name of whoever speaks");
+        let pointer = self.outlines_of(crate::talk::POINTS).pop();
+        let pointer = pointer.expect("its pointer");
         let mut covered = Vec::new();
         for seat in [Seat::B, Seat::C, Seat::D] {
             let worn = self.app.world().resource::<Art>().unpacked(seat);
@@ -810,24 +961,23 @@ impl Played {
                     continue;
                 };
                 let images = self.app.world().resource::<Assets<Image>>();
-                let shows = |image: &Handle<Image>, area: Rect, flipped: bool, at: Vec2| {
+                let shows = |image: &Handle<Image>, area: Rect, at: Vec2| {
                     let image = images.get(image).expect("its pixels");
-                    let mut part = (at - area.min) / area.size();
-                    if flipped {
-                        part.x = 1.0 - part.x;
-                    }
+                    let part = (at - area.min) / area.size();
                     let pixel = (part * image.size().as_vec2()).as_uvec2();
                     let colour = image.get_color_at(pixel.x, pixel.y);
                     colour.expect("a pixel").alpha() > 0.5
                 };
-                let both = balloon.intersect(portrait);
+                let both = around.intersect(portrait);
                 let (columns, rows) = (both.width() as usize, both.height() as usize);
                 let count = (0..columns * rows)
                     .map(|it| {
                         both.min + Vec2::new((it % columns) as f32, (it / columns) as f32) + 0.5
                     })
                     .filter(|&at| {
-                        shows(&picture, balloon, flipped, at) && shows(&face, portrait, false, at)
+                        let lies =
+                            boards.iter().any(|it| it.contains(at)) || inside_of(&pointer, at);
+                        lies && shows(&face, portrait, at)
                     })
                     .count();
                 if count > 0 {
@@ -844,19 +994,18 @@ impl Played {
         self.image_areas(&handles, true)
     }
 
-    /// Whether the speech balloon on show has its tail pointing left (`flip_x`).
+    /// Whether the pointer of the balloon on show stands out at its left side.
     #[cfg(test)]
     pub fn balloon_points_left(&mut self) -> bool {
-        let world = self.app.world_mut();
-        let balloon = world.resource::<Art>().balloon.clone();
-        let mut images = world.query::<(&ImageNode, &InheritedVisibility)>();
-        let mut found = images
-            .iter(world)
-            .filter(|(image, seen)| image.image == balloon && seen.get())
-            .map(|(image, _)| image.flip_x);
-        let points_left = found.next().expect("a speech balloon is on show");
-        assert!(found.next().is_none(), "more than one speech balloon");
-        points_left
+        let balloon = self.area_of("balloon");
+        let pointers = self.outlines_of(crate::talk::POINTS);
+        let [pointer] = &pointers[..] else {
+            panic!("one balloon has one pointer: {pointers:?}");
+        };
+        let tip = pointer
+            .iter()
+            .max_by(|one, other| one.y.total_cmp(&other.y));
+        tip.expect("its corners").x < balloon.center().x
     }
 
     /// How many balloon-count dots are drawn inside the speech balloon on show.

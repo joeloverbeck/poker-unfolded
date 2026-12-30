@@ -71,7 +71,7 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
                         row(sheet, art, table, index, (*seat, standing), looks);
                     }
                     result(sheet, table);
-                    pause::pill(sheet, table);
+                    pause::on_the_sheet(sheet);
                     go_on(sheet, table, evening);
                 }
             }

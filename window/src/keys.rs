@@ -31,7 +31,7 @@ use running_evening::LONGEST_LINE;
 
 use crate::Amount;
 use crate::arrivals::Keyed;
-use crate::art::{self, GREY_LILAC, WHITE};
+use crate::art::{self, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
@@ -93,7 +93,7 @@ impl Place {
     }
 }
 
-/// The type of what the owner writes.
+/// The type of what the owner writes on a dark board. On light paper it is dark.
 pub const TYPED: Type = set(32.0, 600, WHITE).line(ReplyField::ROW);
 
 /// What the reply field says while it is empty.
@@ -202,15 +202,31 @@ pub fn put_the_field(
         ),
         Without<Placeholder>,
     >,
-    mut placeholder: Single<&mut Node, With<Placeholder>>,
+    inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
+    placeholder: Single<(&mut Node, &mut TextColor), (With<Placeholder>, Without<Reply>)>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
     let (mut text, laid, mut node, mut visibility, mut reply) = field.into_inner();
+    let (mut ink, mut caret) = inks.into_inner();
+    let (mut invitation, mut its_ink) = placeholder.into_inner();
+    let on_paper = place == Place::Table && talk.typed.has_words;
+    let (wanted, selected) = match on_paper {
+        true => (NAVY, art::mixed(art::PAPER, NAVY, 0.25)),
+        false => (WHITE, art::FOLDED),
+    };
+    if ink.0 != wanted {
+        ink.0 = wanted;
+        (caret.color, caret.selection_color) = (wanted, selected);
+    }
     if reply.place != place {
-        **placeholder = Node {
+        *invitation = Node {
             display: place.invites(text.value().to_string().is_empty()),
             ..place.node(ReplyField::default())
+        };
+        its_ink.0 = match place {
+            Place::Sheet => GREY_LILAC,
+            Place::Table | Place::Nowhere => LILAC,
         };
         // Out of sight it keeps its width, and with that the rows of its words.
         *visibility = match place {

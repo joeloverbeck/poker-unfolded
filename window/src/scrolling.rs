@@ -10,7 +10,7 @@ use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use bevy::window::RequestRedraw;
 use poker_unfolded::Seat;
 
-use crate::art::{self, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
+use crate::art::{self, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{self, Parent, at};
 use crate::play::{Shown, THE_END, Table};
@@ -102,8 +102,9 @@ impl LongText {
         match self {
             // It lies on white.
             LongText::Line(_) => [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC],
-            // As on direction M, at the table too.
-            LongText::SoFar | LongText::SoFarOnTheSheet => [dark, MINT],
+            LongText::SoFar => [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD],
+            // As on direction M.
+            LongText::SoFarOnTheSheet => [dark, MINT],
             _ => [dark, LILAC],
         }
     }
