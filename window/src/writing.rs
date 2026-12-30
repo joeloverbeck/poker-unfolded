@@ -105,7 +105,7 @@ pub fn fields(parent: &mut Parent) {
             let bar = (x + width - 40.0, y + 32.0, 12.0, LINES * TYPED.line - 8.0);
             let name = Control("your introduction scrollbar");
             let down = (column, ControlOrientation::Vertical);
-            scrolling::bar(page, down, bar, 64.0, scrolling::ON_PAPER, name);
+            scrolling::bar(page, down, bar, 64.0, scrolling::BAR_ON_PAPER, name);
         });
 }
 
@@ -136,7 +136,7 @@ fn field(name: &'static str, writes: Writes) -> impl Bundle {
         },
         TextCursorStyle {
             color: CARET,
-            selection_color: art::mixed(art::PAPER, NAVY, 0.25),
+            selection_color: art::SELECTED_ON_PAPER,
             ..default()
         },
         if words { TYPED.font() } else { NAMED.font() },

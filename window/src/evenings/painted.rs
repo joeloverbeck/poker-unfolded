@@ -460,6 +460,21 @@ fn the_longest_words_fit_on_the_landing_and_between_hands() {
         hall.chooses(page);
         hall.is_painted_and_read(page);
         assert!(hall.on_show("faces scrollbar") && hall.on_show("introduction scrollbar"));
+        // Whoever is asked and whoever stays away share one button.
+        if page == "second face" {
+            for asked in ["second face", "first face"] {
+                hall.chooses(asked);
+                let button = hall.area_of("ask tonight");
+                let mut on_it = hall.lines_on(button);
+                on_it.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+                let [(ask, _), (other, _)] = &on_it[..] else {
+                    panic!("{on_it:?}");
+                };
+                assert!(ask.max.x + 20.0 <= other.min.x, "{on_it:?}");
+                assert!(other.max.x <= button.max.x - 30.0, "{on_it:?} {button:?}");
+                hall.chooses("ask tonight");
+            }
+        }
         // What scrolls is no part of what is checked above.
         let names = hall.texts_in("faces");
         for (index, (area, name)) in names.iter().enumerate() {

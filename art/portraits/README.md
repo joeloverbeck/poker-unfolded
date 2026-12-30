@@ -39,8 +39,8 @@ Two portraits are wider because an arm reached past the edge. Both keep the 1502
 | The seats at the sides | 850 × 1064 | Head and shoulders above the table rail. |
 | A member's page in the hall | 453 × 567 behind an opening of 330 × 314 | Head and shoulders, cut from the same place as before. |
 | A face in the seat's row in the hall | 225 × 282 behind an opening of 144 × 144 | The head, cut from the same place as before. |
-| A row in the hall | 234 × 293 behind an opening of 150 × 150 | The head, cut from the same place as before. |
-| A row on the sheet between hands | 160 × 200 behind an opening of 116 × 116 | The head, cut from the same place as before, also for wide portraits. |
+| A row in the hall | 215 × 269 behind an opening of 138 × 138 | The head, cut from the same place as before. |
+| A row on the sheet between hands | 149 × 187 behind an opening of 108 × 108 | The head, cut from the same place as before, also for wide portraits. |
 
 So a face has to work by the head alone. A raised hand helps only close to the chin.
 

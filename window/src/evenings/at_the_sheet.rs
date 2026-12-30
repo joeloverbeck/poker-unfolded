@@ -804,7 +804,7 @@ fn deal_button_note_stays_inside_its_button_with_long_names() {
 }
 
 /// Issue #167: on the sheet between hands, member names stay clear of the chips column (for
-/// 3-digit and 4-digit stacks), and `Wake` / `Waking …` buttons stay inside their pills for
+/// 3-digit and 4-digit stacks), and `Wake` / `Waking …` stay inside their buttons for
 /// Petronella and 24-letter wide/all-caps names.
 #[test]
 fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
@@ -816,7 +816,7 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
         (question.seat == Seat::B && speaks && question.session == 1).then_some(SECOND)
     };
 
-    // Case 1: Live cast with Petronella at full 48 px in her row, and Wake / Waking pills clear.
+    // Case 1: Live cast with Petronella at full 50 px in her row, and Wake / Waking buttons clear.
     {
         let members = Answers::of(slowly, |_| None).who_doze(seat_b_dozes, |_, _| None);
         let mut hand = first_dealt_with(
@@ -828,7 +828,7 @@ fn sheet_rows_and_wake_buttons_stay_clear_with_long_names() {
         while !hand.says("DOZED OFF") {
             hand.until_due();
         }
-        assert!(hand.sizes_of("Petronella").contains(&48.0));
+        assert!(hand.sizes_of("Petronella").contains(&50.0));
         let name = hand.place_of("Petronella").expect("Petronella row name");
         let chips = hand.place_of("206").expect("Petronella chips");
         assert!(name.max.x < chips.min.x, "{name:?} meets {chips:?}");

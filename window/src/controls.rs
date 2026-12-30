@@ -327,11 +327,11 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
         }
     };
     let press = pressed(name, Press::ToTheSheet { after });
-    let node = at(BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
+    let place = (BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
     large(
         parent,
         Piece::WideCoral,
-        (node, 32.0),
+        (place, 32.0),
         (title, &note),
         press,
     );

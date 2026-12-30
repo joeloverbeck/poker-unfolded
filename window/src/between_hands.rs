@@ -8,7 +8,7 @@ use poker_unfolded::{Choice, Seat, View};
 use poker_words::{self as say, YOU};
 use running_evening::{Doing, Dozing, Ending, RunningEvening, Standing, State};
 
-use crate::art::{Art, BEHIND_A_FACE, GOLD, GREY_LILAC, LILAC, NAVY, SHEET, WHITE};
+use crate::art::{Art, BEHIND_A_FACE, GOLD, LILAC, NAVY, ON_CLOSED, SHEET, WHITE};
 use crate::named::{Control, Covers};
 use crate::paint::{
     Parent, STILL, Type, at, centred, fitted_words, heading, paragraph, picture, placed, set,
@@ -256,7 +256,7 @@ fn person<'a>(
     } else {
         Piece::Row
     };
-    let ink = |colour| if who.gone { GREY_LILAC } else { colour };
+    let ink = |colour| if who.gone { ON_CLOSED } else { colour };
     let mut row = parent.spawn((node, painted(piece)));
     row.with_children(|row| {
         face(row, &who);
@@ -266,7 +266,7 @@ fn person<'a>(
             .width_of(&figures[0].text);
         // Keep clear of column 0 (right-aligned at COLUMNS[0]) for any stack width, leaving room
         // even for a 4-digit stack in another row.
-        let room = (COLUMNS[0] - 157.0 - chips_width - 24.0).clamp(0.0, 390.0);
+        let room = (COLUMNS[0] - x - chips_width - 24.0).clamp(0.0, 390.0);
         fitted_words(row, x, 12.0, room, heading(50.0, ink(WHITE), name), name);
         words(row, x, 76.0, set(28.0, 600, LILAC), small);
         for (right, it) in COLUMNS.into_iter().zip(figures) {
@@ -544,5 +544,5 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
 
 fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: impl Bundle) {
     let (x, width) = RIGHT;
-    large(parent, piece, (at(x, y, width, BUTTON), 58.0), words, press);
+    large(parent, piece, ((x, y, width, BUTTON), 58.0), words, press);
 }

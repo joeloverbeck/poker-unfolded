@@ -50,6 +50,8 @@ pub const BEHIND_A_FACE: Color = Color::srgb_u8(0x5e, 0x48, 0x62);
 /// The dark middle of a painted sheet, and a thin rule on it.
 pub const SHEET: Color = Color::srgb_u8(0x1c, 0x22, 0x38);
 pub const RULE: Color = Color::srgb_u8(0x53, 0x56, 0x69);
+/// What is selected on light paper.
+pub const SELECTED_ON_PAPER: Color = Color::srgb_u8(0xc4, 0xbe, 0xba);
 /// Small words on light paper.
 pub const ON_PAPER: Color = Color::srgb_u8(0x52, 0x46, 0x38);
 /// What shows beside the room when the window has another shape.

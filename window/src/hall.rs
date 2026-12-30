@@ -21,7 +21,7 @@ use crate::paint::{
     Parent, STILL, Type, at, centred, fitted_words, heading, picture, placed, set, shadow, shape,
     text, words,
 };
-use crate::pieces::{Piece, button, large, mark, painted, painted_at};
+use crate::pieces::{Piece, THICKER_BELOW, button, large, mark, painted, painted_at};
 use crate::play::{Press, Table, pressed};
 use crate::portraits::{self, Worn};
 use crate::scrolling::{self, LongText, whole};
@@ -39,7 +39,7 @@ const ROW_TO_ROW: f32 = 204.0;
 /// Where the words over the rows begin.
 const TITLE: f32 = ROWS.0 + 11.0;
 
-/// Where the page that is open begins, just right of the rule that parts it from the list.
+/// Where the page that is open begins, with the rule that parts it from the list.
 const PAGE: f32 = SHEET.0 + 684.0;
 
 /// What stands on a page: its left edge and its width. A scrollbar takes the last of it.
@@ -106,8 +106,8 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
         Err(why) => (Piece::ClosedButton, say::not_yet(&why).to_owned()),
     };
     let press = pressed("sit down", Press::SitDown);
-    let node = at(1980.0, 1516.0, 660.0, 152.0);
-    large(parent, piece, (node, 58.0), ("Sit down", &note), press);
+    let place = (1980.0, 1516.0, 660.0, 152.0);
+    large(parent, piece, (place, 58.0), ("Sit down", &note), press);
 }
 
 // ---- The sheet ----
@@ -535,19 +535,18 @@ fn ask_button(parent: &mut Parent, (seat, member): Who, asked: &str, instead_of:
     let button = Node {
         align_items: AlignItems::Center,
         justify_content: JustifyContent::SpaceBetween,
-        // The painted button is thicker below.
         padding: UiRect {
             left: px(38),
             right: px(46),
-            bottom: px(6),
+            bottom: THICKER_BELOW,
             ..default()
         },
         ..at(x, 1424.0, width, 96.0)
     };
     let (ask, other) = (say::ask_tonight(asked), say::another_evening(instead_of));
-    // Two long names are set smaller, and the button's own words are always the larger.
-    let title = set(40.0, 900, NAVY).fitted_name(560.0, &ask);
-    let room = width - 108.0 - title.width_of_name(&ask);
+    // Long names are set smaller. The name of whoever would come gets the more room.
+    let title = set(40.0, 900, NAVY).fitted_to(560.0, &ask);
+    let room = width - 108.0 - title.width_of(&ask);
     let note = set(30.0, 700, NAVY).fitted(room, &other);
     parent
         .spawn((button, painted_at(Piece::WideCream, 0.4)))

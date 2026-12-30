@@ -12,7 +12,7 @@ use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
 use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
-use crate::paint::{Parent, TitleAndNote, at, centred, placed, set};
+use crate::paint::{Parent, at, centred, placed, set, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -24,7 +24,8 @@ pub enum Piece {
     Paper,
     /// Somebody in a list.
     Row,
-    /// The same with a gold line: the owner, and whoever's page is open on the landing.
+    /// The same with a gold line: the owner, whoever's page is open on the landing, and a deal that
+    /// the owner has chosen and can still take back.
     GoldRow,
     ClosedButton,
     CoralButton,
@@ -218,24 +219,58 @@ pub fn button<'a>(
     button
 }
 
+/// How much lower a painted button is than what is written on it.
+pub const THICKER_BELOW: Val = Val::Px(6.0);
+
 /// A large button that begins its words so far from its ends, with a line under its title that says
 /// what it does. Both are as large as its height allows.
 pub fn large(
     parent: &mut Parent,
     piece: Piece,
-    (node, inset): (Node, f32),
+    ((x, y, width, height), inset): ((f32, f32, f32, f32), f32),
     (title, note): (&str, &str),
     press: impl Bundle,
 ) {
-    let words = TitleAndNote::in_a(&node, (inset, 10.0));
-    let mut column = words.column(node);
-    // The painted button is thicker below.
-    column.padding.bottom = px(6);
-    let ink = piece.ink();
+    let button = Node {
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::Center,
+        padding: UiRect {
+            left: px(inset),
+            right: px(inset),
+            bottom: THICKER_BELOW,
+            ..default()
+        },
+        ..at(x, y, width, height)
+    };
+    let [title_set, note_set] = [
+        set(52.0, 900, piece.ink()).line(62.0),
+        set(28.0, 700, piece.ink()).line(40.0),
+    ];
+    let scale = ((height - 28.0) / (title_set.line + note_set.line)).min(1.0);
+    let [title_set, note_set] = [title_set, note_set].map(|it| it.scaled_with_its_line(scale));
+    let room = width - 2.0 * inset - 20.0;
+    let one_line = note_set.fitted_to(room, note);
     parent
-        .spawn((column, painted_at(piece, 0.5)))
+        .spawn((button, painted_at(piece, 0.5)))
         .insert(press)
-        .with_children(|button| words.set(button, (ink, title), (ink, note)));
+        .with_children(|button| {
+            placed(button, title_set, title);
+            if one_line.size == note_set.size {
+                placed(button, one_line, note);
+            } else if one_line.size >= 20.0 {
+                placed(button, one_line.own_line(), note);
+            } else {
+                // Two lines keep very long waiting lists readable inside the button.
+                let small = set(24.0, 700, piece.ink());
+                let scale = small.two_line_scale(room, note);
+                let two_lines = small.scaled(scale).line(29.0 * scale);
+                let whole = Node {
+                    width: percent(100),
+                    ..default()
+                };
+                text(button, whole, two_lines, note);
+            }
+        });
 }
 
 /// The board of what stands over everything else, such as the question before the evening ends.

@@ -16,9 +16,9 @@ use crate::paint::{self, Parent, at};
 use crate::play::{Shown, THE_END, Table};
 
 /// The colours of a scrollbar on light paper: what lies still, and what moves.
-pub const ON_PAPER: [Color; 2] = [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC];
-/// The same on a painted sheet.
-const ON_A_SHEET: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
+pub const BAR_ON_PAPER: [Color; 2] = [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LILAC];
+/// The same on a dark painted board.
+const BAR_ON_A_BOARD: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
 
 /// What can be longer than its place, all of it text but for the faces. The table keeps how far each
 /// is scrolled.
@@ -104,11 +104,9 @@ impl LongText {
     /// The colours of its scrollbar: what lies still, and what moves.
     fn bar(self) -> [Color; 2] {
         match self {
-            LongText::Line(_) => ON_PAPER,
-            LongText::Help(_) | LongText::Settled | LongText::NotWoken(_) => {
-                [art::over(NAVY, WHITE, 0.12), LILAC]
-            }
-            _ => ON_A_SHEET,
+            LongText::Line(_) => BAR_ON_PAPER,
+            LongText::Help(_) | LongText::Settled => [art::over(NAVY, WHITE, 0.12), LILAC],
+            _ => BAR_ON_A_BOARD,
         }
     }
 

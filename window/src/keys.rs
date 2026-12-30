@@ -211,7 +211,7 @@ pub fn put_the_field(
     let (mut ink, mut caret) = inks.into_inner();
     let on_paper = place != Place::Nowhere && talk.typed.has_words;
     let (wanted, selected) = match on_paper {
-        true => (NAVY, art::mixed(art::PAPER, NAVY, 0.25)),
+        true => (NAVY, art::SELECTED_ON_PAPER),
         false => (WHITE, art::FOLDED),
     };
     if ink.0 != wanted {

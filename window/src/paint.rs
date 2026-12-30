@@ -184,11 +184,6 @@ impl Type {
         self.fitted(HEAVY * width, name)
     }
 
-    /// How wide [`Self::fitted_name`] takes a line of these words to be.
-    pub fn width_of_name(self, name: &str) -> f32 {
-        0.5 * self.size * name.chars().count() as f32 / HEAVY
-    }
-
     pub fn font(self) -> impl Bundle {
         (
             TextFont {
@@ -469,83 +464,6 @@ pub fn placed(parent: &mut Parent, set: Type, words: impl Into<String>) {
         set.font(),
         Pickable::IGNORE,
     ));
-}
-
-/// How a title and the line under it stand in a large button.
-pub struct TitleAndNote {
-    inset: f32,
-    /// How wide the button is between these insets, where it has a width of its own.
-    width: Option<f32>,
-    height: f32,
-}
-
-impl TitleAndNote {
-    /// For a button of this size, that far from its ends, and from its upper and lower edge.
-    pub fn in_a(node: &Node, (inset, above): (f32, f32)) -> Self {
-        let width = match node.width {
-            Val::Px(width) => Some((width - 8.0 - 2.0 * inset).max(0.0)),
-            _ => None,
-        };
-        let height = match node.height {
-            Val::Px(height) => height - 8.0 - 2.0 * above,
-            _ => f32::INFINITY,
-        };
-        TitleAndNote {
-            inset,
-            width,
-            height,
-        }
-    }
-
-    /// The button's own box, which puts one under the other.
-    pub fn column(&self, node: Node) -> Node {
-        Node {
-            flex_direction: FlexDirection::Column,
-            justify_content: JustifyContent::Center,
-            padding: UiRect::horizontal(px(self.inset)),
-            ..node
-        }
-    }
-
-    pub fn set(
-        &self,
-        button: &mut Parent,
-        (title_ink, title): (Color, &str),
-        (note_ink, note): (Color, &str),
-    ) {
-        let (full_title, full_note) = (
-            set(52.0, 900, title_ink).line(62.0),
-            set(28.0, 700, note_ink).line(40.0),
-        );
-        let scale = (self.height / (full_title.line + full_note.line)).min(1.0);
-        let [full_title, full_note] =
-            [full_title, full_note].map(|set| set.scaled_with_its_line(scale));
-        placed(button, full_title, title);
-        let Some(width) = self.width else {
-            placed(button, full_note, note);
-            return;
-        };
-        let target = (width - 12.0).max(0.0);
-        let one_line = full_note.fitted_to(target, note);
-        if one_line.size >= 20.0 {
-            let fitted = if one_line.size < full_note.size {
-                one_line.own_line()
-            } else {
-                one_line
-            };
-            placed(button, fitted, note);
-        } else {
-            // Two lines keep very long waiting lists readable inside the button.
-            let base = set(24.0, 700, note_ink);
-            let scale = base.two_line_scale(target, note);
-            let two = base.scaled(scale).line(29.0 * scale);
-            let box_ = Node {
-                width: percent(100),
-                ..default()
-            };
-            text(button, box_, two, note);
-        }
-    }
 }
 
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {
