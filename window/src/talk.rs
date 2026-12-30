@@ -23,7 +23,7 @@ use crate::arrivals;
 use crate::art::{Art, CORAL, GREY_LILAC, NAVY, WHITE};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
-use crate::play::{Press, Shown, Table, pressed};
+use crate::play::{Latest, Press, Shown, Table, pressed};
 use crate::scrolling::{self, LongText};
 
 /// Which words the presses are for, and what the owner could not say.
@@ -42,6 +42,9 @@ pub struct NotSaid {
     pub words: String,
     /// The reason, as the window says it.
     pub why: String,
+    /// What was on show then. At the table the line that has the reason says something else once that
+    /// has changed.
+    pub then: Latest,
 }
 
 impl Talk {
@@ -335,13 +338,12 @@ fn set_balloon(words: &str) -> (BalloonType, Vec<String>) {
 }
 
 /// Where a speaker's balloon stands: the top left corner of the picture, and whether its tail
-/// points left. The still draws Dorn's alone; the others are placed beside their faces in the
-/// same way, clear of every face's eyes and of every control. The one at the left is clear of
-/// Petronella's hair, too.
+/// points left. Each is beside its speaker and clear of every face that anybody at the table wears
+/// while they speak, Petronella's hair and Hedvig's raised hand included.
 fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     match seat {
         Seat::B => (602.0, 250.0, true),
-        Seat::C => (730.0, 190.0, false),
+        Seat::C => (644.0, 190.0, false),
         _ => (1800.0, 236.0, false),
     }
 }
@@ -382,6 +384,15 @@ pub fn on_show(table: &Table) -> Option<OnShow> {
     })
 }
 
+/// How large the balloon's picture is.
+const BALLOON: Vec2 = Vec2::new(640.0, 420.0);
+
+/// The right end of the balloon on show.
+pub fn balloon_ends(table: &Table) -> Option<f32> {
+    let speaker = on_show(table)?.speaker;
+    Some(balloon_place(speaker).0 + BALLOON.x)
+}
+
 /// The balloon on show, its speaker, its place in the line, how the line is said, and Next.
 pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
     let Some(line) = on_show(table) else {
@@ -389,12 +400,12 @@ pub fn balloon(parent: &mut Parent, art: &Art, table: &Table) {
     };
     let (x, y, tail_left) = balloon_place(line.speaker);
     // The speaker's tab stands 20 above the picture, and belongs to the balloon.
-    let place = at(x, y - 20.0, 640.0, 440.0);
+    let place = at(x, y - 20.0, BALLOON.x, BALLOON.y + 20.0);
     parent
         .spawn((place, Control("balloon"), Pickable::IGNORE))
         .with_children(|balloon| {
             balloon.spawn((
-                at(0.0, 20.0, 640.0, 420.0),
+                at(0.0, 20.0, BALLOON.x, BALLOON.y),
                 ImageNode {
                     image: art.balloon.clone(),
                     flip_x: tail_left,

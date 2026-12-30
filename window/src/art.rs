@@ -1,6 +1,7 @@
-//! The chosen look of `art/rounds/01-table`, direction G, with the hall of `art/rounds/02-evening`,
-//! direction M: the pictures, the typeface and the colours, all built into the program, so that it
-//! opens from any folder.
+//! The chosen look: the painted room and table of `art/rounds/05-overhaul`, the cards, the chips and
+//! the balloon of `art/rounds/01-table`, direction G, and the hall of `art/rounds/02-evening`,
+//! direction M. The pictures, the typeface and the colours are all built into the program, so that
+//! it opens from any folder.
 
 use std::collections::BTreeMap;
 
@@ -38,14 +39,16 @@ pub const LILAC: Color = Color::srgb_u8(0xd9, 0xcd, 0xf0);
 pub const GREY_LILAC: Color = Color::srgb_u8(0x8f, 0x88, 0xad);
 pub const FOLDED: Color = Color::srgb_u8(0x5d, 0x58, 0x78);
 pub const MINT: Color = Color::srgb_u8(0xbf, 0xf3, 0xea);
-/// What shows beside the table when the window has another shape.
+/// What shows beside the room when the window has another shape.
 pub const GROUND: Color = Color::srgb_u8(0x23, 0x16, 0x33);
 
 // What lies under the see-through shapes, for `over`.
-pub const WALL: Color = Color::srgb_u8(0x3c, 0x24, 0x38);
-pub const RAIL: Color = Color::srgb_u8(0xeb, 0xb4, 0x69);
-pub const FELT: Color = Color::srgb_u8(0x26, 0xa2, 0x97);
-pub const NEAR_EDGE: Color = Color::srgb_u8(0x10, 0x0b, 0x26);
+// Each is what its part of the painted room or table comes to on average.
+pub const WALL: Color = Color::srgb_u8(0x52, 0x44, 0x40);
+pub const RAIL: Color = Color::srgb_u8(0x99, 0x69, 0x3a);
+pub const FELT: Color = Color::srgb_u8(0x27, 0x4b, 0x67);
+/// The felt along the near edge, where the strip of cards and the buttons lie.
+pub const NEAR_EDGE: Color = Color::srgb_u8(0x16, 0x35, 0x50);
 
 /// `colour` as see-through as it takes to look on `ground` as the still draws it at `alpha`.
 /// The still was mixed from the colours' stored values. The graphics card mixes their light,
@@ -82,9 +85,11 @@ pub(crate) const TYPEFACE: &[u8] = include_bytes!("../../art/fonts/Nunito-wght.t
 pub struct Art {
     /// Kept so that the typeface stays loaded.
     _face: Handle<Font>,
-    pub wall: Handle<Image>,
+    pub room: Handle<Image>,
     /// The club's hall, with the table behind a lit door.
     pub hall: Handle<Image>,
+    /// The edge and the felt of the table once more, clear above the edge, so that they cover the
+    /// lower edge of the portraits.
     pub table: Handle<Image>,
     /// The pictures that members brought along, from the first time that each was worn: whose seat
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
@@ -135,9 +140,9 @@ impl Art {
         let images = &mut *images;
         let art = Art {
             _face: face,
-            wall: element!(images, "f-wall"),
+            room: element!(images, "05-overhaul", "room"),
             hall: element!(images, "02-evening", "hall"),
-            table: element!(images, "f-table"),
+            table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             card_back: element!(images, "b-card-back"),
             button: element!(images, "b-button"),

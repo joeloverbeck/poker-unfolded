@@ -243,6 +243,9 @@ impl Shown {
     };
 }
 
+/// The latest that was done, and what waits to be read.
+pub type Latest = (Moment, Option<Shown>);
+
 /// Past the end of everything done and said. The layout brings it back to the end, and keeps it there
 /// when that grows.
 pub const THE_END: f32 = 100_000.0;
@@ -285,7 +288,7 @@ pub enum Press {
     Pause,
     Resume,
     /// Shows the moment before the one on show, read-only: "Look back" from the live moment,
-    /// and the earlier arrow from there.
+    /// and "Earlier" from there.
     Earlier,
     Later,
     /// Shows the live moment again, as it was left.
@@ -683,6 +686,10 @@ impl Table {
             line,
             balloon: (!self.at_the_sheet()).then_some(balloon),
         })
+    }
+
+    pub fn latest(&self) -> Latest {
+        (self.live_view().moment, self.shown())
     }
 
     /// The owner has read what stands on show and goes on, to the next balloon or from the whole

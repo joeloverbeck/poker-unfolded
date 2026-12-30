@@ -35,7 +35,7 @@ pub fn who_is_here(members: &[Arrival]) -> String {
     capital(&parts.join(", "))
 }
 
-/// How far somebody has come, in a word or two for a tag. Whoever sits at the table has none.
+/// How far somebody has come, in a word or two for a label. Whoever sits at the table has none.
 pub fn arrival(arrival: &Arrival) -> Option<&'static str> {
     Some(match arrival {
         Arrival::OnTheWay => "On the way",

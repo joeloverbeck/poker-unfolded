@@ -194,7 +194,11 @@ fn the_window_says_that_play_waits_for_so_far_to_close() {
     hand.opens_so_far();
     hand.later(60 * SECOND);
     assert!(hand.says(goes_on) && !hand.says("Continue"));
-    // Only the cards of the member it covers lie under it.
+    // Only the cards of the member it covers lie under it, and they lie there whole.
+    let panel = hand.area_of("so far panel");
+    for card in ["Dorn 1", "Dorn 2"].map(|it| hand.card(it)) {
+        assert_eq!(panel.intersect(card), card, "sticks out of {panel:?}");
+    }
     let covered = format!("runs into a box at {:?}", hand.area_of("so far panel"));
     let unreadable = hand.unreadable();
     assert!(

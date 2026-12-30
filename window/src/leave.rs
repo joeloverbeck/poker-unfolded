@@ -1,6 +1,6 @@
 //! Leaving: the pill at the top right of the room, and the question before an evening ends.
 //!
-//! The still's "Leave after this hand" pill says that the owner means to go once the hand is
+//! The pill "Leave after this hand" says that the owner means to go once the hand is
 //! over, and a second press takes it back. That asks nothing, and nothing more is needed.
 //!
 //! To leave between hands or before the first of them, or to close the window at any time, ends the
@@ -17,17 +17,18 @@ use crate::Pressing;
 use crate::art::{self, CORAL, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
 use crate::by_itself::Clock;
 use crate::named::Control;
-use crate::paint::{Parent, at, centred, glass, paragraph, placed, set, shape, veil};
+use crate::paint::{self, Parent, UPPER_EDGE, at, centred, paragraph, placed, set, shape, veil};
 use crate::play::{Press, Table, pressed};
 
-/// The still's pill.
-const LEAVE: (f32, f32, f32, f32) = (2728.0, 44.0, 300.0, 60.0);
+/// At the right end of the upper edge.
+const LEAVE: (f32, f32, f32, f32) = (2640.0, UPPER_EDGE.0, 390.0, UPPER_EDGE.1);
 /// Left of "Look back", in the same look.
-const END: (f32, f32, f32, f32) = (2104.0, 44.0, 250.0, 60.0);
+const END: (f32, f32, f32, f32) = (1964.0, UPPER_EDGE.0, 260.0, UPPER_EDGE.1);
 
 pub fn pills(parent: &mut Parent, table: &Table) {
     if table.is_arriving() && !table.has_ended() {
-        out(parent, LEAVE, "leave", Press::AskToEnd, "Leave");
+        paint::pill(parent, art::WALL, LEAVE, (WHITE, "Leave"))
+            .insert(pressed("leave", Press::AskToEnd));
         return;
     }
     if table.hand_is_over() {
@@ -44,48 +45,22 @@ pub fn pills(parent: &mut Parent, table: &Table) {
         true => "Leaving after this hand",
         false => "Leave after this hand",
     };
-    let (x, y, width, height) = LEAVE;
-    let node = centred(at(x, y, width, height));
-    let mut pill = match leaving {
-        // Gold, as what the owner has chosen.
-        true => parent.spawn(shape(
-            node,
-            30.0,
-            art::over(art::WALL, NAVY, 0.8),
-            3.0,
-            GOLD,
-        )),
-        false => parent.spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4))),
-    };
     let ink = if press.is_some() { WHITE } else { GREY_LILAC };
-    pill.with_children(|pill| placed(pill, set(25.0, 700, ink), text));
+    let mut pill = paint::pill(parent, art::WALL, LEAVE, (ink, text));
+    if leaving {
+        // Gold, as what the owner has chosen.
+        let (x, y, width, height) = LEAVE;
+        let node = centred(at(x, y, width, height));
+        let fill = art::over(art::WALL, NAVY, 0.8);
+        pill.insert(shape(node, height / 2.0, fill, 3.0, GOLD));
+    }
     if let Some(press) = press {
         pill.insert(pressed("leave", press));
     }
     if table.is_held_up() {
-        out(
-            parent,
-            END,
-            "end the evening",
-            Press::AskToEnd,
-            "End the evening",
-        );
+        paint::pill(parent, art::WALL, END, (WHITE, "End the evening"))
+            .insert(pressed("end the evening", Press::AskToEnd));
     }
-}
-
-/// The same pill for one way out, at this place.
-fn out(
-    parent: &mut Parent,
-    (x, y, width, height): (f32, f32, f32, f32),
-    name: &'static str,
-    press: Press,
-    text: &str,
-) {
-    let node = centred(at(x, y, width, height));
-    parent
-        .spawn(glass(node, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
-        .insert(pressed(name, press))
-        .with_children(|pill| placed(pill, set(25.0, 700, WHITE), text));
 }
 
 /// The question whether the evening ends for everyone, over all that is on show.

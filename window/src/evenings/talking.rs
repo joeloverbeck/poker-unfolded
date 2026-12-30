@@ -510,6 +510,37 @@ fn a_new_line_takes_the_place_of_a_refused_press() {
     assert_eq!(hand.table().amount, "3");
 }
 
+/// Why words were not said and why a press placed nothing stand on one line above the field, so the
+/// later of them stands there. Both make way for what is done next, and the words stay in the field.
+#[test]
+fn the_line_above_the_field_says_what_came_last() {
+    let mut hand = who_say(|_| None);
+    hand.watch();
+    let words = "write to me at a@b.example";
+    let [not_said, not_placed] = ["Not said", "Not placed"];
+    hand.fill("reply", words);
+    hand.enter();
+    hand.next();
+    assert!(hand.says(not_said));
+
+    hand.fill("amount", "3");
+    hand.next();
+    hand.click("raise");
+    hand.next();
+    assert!(hand.says(not_placed) && !hand.says(not_said));
+
+    hand.click("reply");
+    hand.enter();
+    hand.next();
+    assert!(hand.says(not_said) && !hand.says(not_placed));
+
+    hand.click("call");
+    hand.next();
+    assert!(hand.says("You call"), "{:#?}", hand.words());
+    assert!(!hand.says(not_said) && !hand.says(not_placed));
+    assert_eq!(hand.typed_in("reply"), words);
+}
+
 /// A reply reads all of a line. A move reads none of it, and is closed until
 /// the last balloon has been read.
 #[test]

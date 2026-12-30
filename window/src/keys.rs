@@ -32,6 +32,7 @@ use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::scrolling;
+use crate::so_far;
 use crate::talk::{NotSaid, Talk};
 
 /// The reply field, and where it stands.
@@ -41,7 +42,7 @@ pub struct Reply(Place);
 /// Where the owner can say something.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Place {
-    /// In the still's field, on the near edge.
+    /// At the right of the strip of cards, over the buttons.
     Table,
     /// Under the talk between two hands.
     Sheet,
@@ -65,7 +66,10 @@ impl Place {
         match self {
             Place::Sheet => (1872.0, 1247.0, 1078.0, set(32.0, 600, WHITE).line(44.0)),
             Place::Table | Place::Nowhere => {
-                (1442.0, 1651.0, 540.0, set(25.0, 600, WHITE).line(34.0))
+                let (x, y, width, height) = so_far::FIELD;
+                let typed = set(32.0, 600, WHITE).line(44.0);
+                let top = y + (height - typed.line) / 2.0;
+                (x + 44.0, top, width - 88.0, typed)
             }
         }
     }
@@ -238,9 +242,12 @@ fn send(
                     writing.words.clear();
                 }
                 Err(why) => {
+                    // The later of the two is on show.
+                    table.refusal = None;
                     talk.not_said = Some(NotSaid {
                         words: writing.words.clone(),
                         why: poker_words::not_said(why),
+                        then: table.latest(),
                     });
                 }
             }

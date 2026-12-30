@@ -19,6 +19,7 @@ use crate::played::Played;
 
 mod another_member;
 mod at_the_sheet;
+mod at_the_table;
 mod faces;
 mod in_help;
 mod in_one_frame;
@@ -469,8 +470,8 @@ fn pressed(down: i32, up: i32) -> Played {
 
 /// Spec #85, story 57: "each pot's eligible members, the first card that decided it or the exact
 /// tie". The worked stacks, all-in before the flop, make three pots. Each is awarded by itself,
-/// and why it went where it did stays below the one before. While they lie on the table, the line
-/// that names all three keeps clear of Dorn's cards.
+/// and why it went where it did stays below the one before. While they lie on the table, all three
+/// are named over the number of the whole pot.
 #[test]
 fn every_pot_stays_to_be_read() {
     let mut hand = three_pots(Answers::of(all_in, |_| None));
@@ -480,7 +481,8 @@ fn every_pot_stays_to_be_read() {
     let mut all_three = 0;
     while !hand.table().hand_is_over() {
         assert_eq!(hand.unreadable(), Vec::<String>::new());
-        all_three += hand.times("main 128 \u{b7} side 204 \u{b7}\nside 200");
+        let named = ["main 128", "side 204", "side 200"];
+        all_three += usize::from(named.map(|pot| hand.times(pot)) == [1; 3]);
         let there = pots.map(|pot| hand.says(pot));
         to_read.push(there);
         if there == [true, true, false] && read.is_none() {
@@ -632,7 +634,7 @@ fn a_long_explanation_scrolls_and_keeps_its_place() {
     assert_eq!(hand.scrolled("settled"), read);
 }
 
-/// Issue #167: the action-area status line stays on one line above Fold/Call/Raise (preserving
+/// Issue #167: the line that says what was done last stays in its place over the field (preserving
 /// gold chip numbers) for Petronella and 24-letter names, and `under()` stays inside the window
 /// even with three 24-letter names in a multi-pot all-in.
 #[test]
@@ -645,17 +647,19 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         let line = hand
             .place_of(expected)
             .unwrap_or_else(|| panic!("missing status {expected:?} in {:#?}", hand.words()));
-        let fold = if hand.on_show("fold") {
-            hand.area_of("fold")
-        } else {
-            hand.area_of("fold, not now")
-        };
+        let [field, so_far] = ["reply", "open so far"].map(|it| hand.area_of(it));
         assert!(
-            line.max.y < fold.min.y,
-            "{expected:?} ({line:?}) reaches Fold ({fold:?})"
+            line.max.y < field.min.y,
+            "{expected:?} ({line:?}) reaches the field ({field:?})"
         );
-        assert!(line.max.x <= 3022.0, "{expected:?} ({line:?}) too wide");
-        assert!(line.height() < 50.0, "{expected:?} wrapped ({line:?})");
+        assert!(
+            line.max.x < so_far.min.x,
+            "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
+        );
+        assert!(
+            line.height() < 66.0,
+            "{expected:?} takes more than two rows ({line:?})"
+        );
         let spans = hand.span_colours_of(expected);
         for number in gold_numbers {
             assert!(

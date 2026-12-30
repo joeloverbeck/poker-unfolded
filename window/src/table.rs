@@ -1,8 +1,11 @@
-//! The table itself: the room, the members in their places, the board and the pot.
+//! The table itself: the room, the members in their places, the board and the pot, where
+//! `art/rounds/05-overhaul` has them. The members sit behind the table's edge, with their name plates
+//! on it and their cards and chips before them on the felt. The owner's two cards and the five shared
+//! ones lie in one strip along the near edge, which nothing at the table covers.
 //!
-//! Once a pot is awarded, what stands on it follows direction M of `art/rounds/02-evening`: who won
-//! what above the board, the winning cards edged in gold, the chips before their winner, and the
-//! winning hand named where the owner's own stood. Nothing is cleared away.
+//! Once a pot is awarded, it is said above the shared cards who won what, the winning cards are edged
+//! in gold, the chips lie before their winner, and the winning hand is named where the owner's own
+//! stood. Nothing is cleared away.
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
@@ -20,30 +23,26 @@ use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, CORAL, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, MINT, NAVY, WHITE};
 use crate::named::Control;
+use crate::outlined;
 use crate::paint::{
-    self, Parent, at, centred, edge, empty_place, fitted_words, glass, picture, placed, set, shape,
-    text, words,
+    self, Parent, UPPER_EDGE, at, centred, covering, edge, fitted_words, glass, picture, placed,
+    set, shaded_words, shape, text, words,
 };
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
 use crate::scrolling::{self, LongText, whole};
 
-/// The room and whoever sits in it, behind the table. On today's room and table, head, shoulders
-/// and lower edge stay at direction W of `art/rounds/04-lineup` for the painted 1200 × 1502 frame.
+/// The room and whoever sits in it, behind the table, which covers the lower edge of every portrait.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
     let whole = || at(0.0, 0.0, paint::STILL.x, paint::STILL.y);
-    picture(parent, whole(), art.wall.clone());
+    picture(parent, whole(), art.room.clone());
     for (seat, (left, top, width)) in [
-        (Seat::B, (-70.0, 140.0, 850.0)),
-        (Seat::C, (1176.0, 30.0, 720.0)),
-        (Seat::D, (2292.0, 140.0, 850.0)),
+        (Seat::B, (-70.0, 98.0, 850.0)),
+        (Seat::C, (1176.0, 186.0, 720.0)),
+        (Seat::D, (2292.0, 98.0, 850.0)),
     ] {
         if let Some(portrait) = portraits::portrait(table, art, seat) {
-            picture(
-                parent,
-                portrait.place_earlier(left, top, width),
-                portrait.image,
-            );
+            picture(parent, portrait.place(left, top, width), portrait.image);
         }
     }
     picture(parent, whole(), art.table.clone());
@@ -115,98 +114,140 @@ impl Won {
 
 fn title(parent: &mut Parent, table: &Table) {
     let (view, label) = (table.view(), table.label());
-    words(parent, 64.0, 36.0, set(48.0, 900, WHITE), "The Side Pot");
+    shaded_words(parent, 44.0, 24.0, set(48.0, 900, WHITE), "The Side Pot");
     let hand = match table.is_arriving() {
         true => "before the first hand".to_owned(),
         false => format!("Hand {}", view.moment.hand),
     };
     let blinds = &view.blinds;
     let blinds = format!("Blinds {} / {} \u{b7} {hand}", blinds.small, blinds.big);
-    words(parent, 66.0, 100.0, set(28.0, 600, LILAC), blinds);
-    // The still has no such label. It takes the shape of the still's pills.
+    shaded_words(parent, 46.0, 86.0, set(28.0, 600, WHITE), blinds);
+    // The boards have no such label. It takes the shape of the pills at the right.
     let pill = Node {
         width: Val::Auto,
         min_width: px(226),
         padding: UiRect::horizontal(px(28)),
-        ..centred(at(386.0, 40.0, 0.0, 60.0))
+        ..centred(at(376.0, UPPER_EDGE.0, 0.0, UPPER_EDGE.1))
     };
     parent
-        .spawn(glass(pill, 30.0, (art::WALL, 0.8), (2.0, 0.4)))
+        .spawn(glass(
+            pill,
+            0.5 * UPPER_EDGE.1,
+            (art::WALL, 0.8),
+            (2.0, 0.4),
+        ))
         .with_children(|pill| placed(pill, set(27.0, 700, WHITE), label.pill));
-    words(parent, 66.0, 140.0, set(24.0, 600, LILAC), &*label.line);
+    shaded_words(parent, 46.0, 124.0, set(24.0, 600, WHITE), &*label.line);
 }
 
-/// The dealer button beside whoever has it. The still draws it at Dorn's place alone. The others
-/// are as near to their plates, clear of every card and chip.
+/// The dealer button beside whoever has it. The boards draw it at the right alone, between the
+/// plate and the cards. At the other seats it lies there too, and the owner's lies on the upper edge
+/// of their plate, clear of the label.
 fn button(parent: &mut Parent, art: &Art, seat: Seat) {
     let (x, y) = match seat {
-        Seat::A => (600.0, 1286.0),
-        Seat::B => (690.0, 990.0),
-        Seat::C => (1252.0, 902.0),
-        Seat::D => (2290.0, 1010.0),
+        Seat::A => (290.0, 1284.0),
+        Seat::B => (372.0, 1206.0),
+        Seat::C => (1279.0, 1165.0),
+        Seat::D => (2378.0, 1204.0),
     };
-    picture(parent, at(x, y, 92.0, 92.0), art.button.clone());
-    words(parent, x + 30.0, y + 14.0, set(46.0, 900, NAVY), "D");
+    let size = 76.0;
+    picture(parent, at(x, y, size, size), art.button.clone());
+    let node = centred(at(x, y, size, size));
+    parent
+        .spawn((node, Pickable::IGNORE))
+        .with_children(|button| placed(button, set(38.0, 900, NAVY), "D"));
 }
 
 /// Where a rival's things lie.
 struct Place {
     seat: Seat,
+    /// The top left corner of their plate.
     plate: Vec2,
-    mark: Vec2,
+    /// Their two cards, covered or shown.
     cards: [Vec2; 2],
-    /// The lowest chip of the commitment.
+    /// Where a pile of chips stands: its left end, and its lower edge.
     chips: Vec2,
-    committed: Vec2,
-    /// The line with their chips from the whole hand, under the chips of this round.
-    this_hand: Vec2,
 }
 
-/// Bram's and Calla's places are the still's. It shows Dorn folded, with nothing before him, so
-/// his cards and chips have places of their own, under his plate and clear of the button.
+impl Place {
+    /// Where their plate lies.
+    fn on_the_edge(&self) -> (f32, f32, f32, f32) {
+        (self.plate.x, self.plate.y, PLATE.x, PLATE.y)
+    }
+
+    /// How it is with whoever sits here once they have dozed off. The picture on the sheet has none
+    /// of it, because their row there has.
+    fn dozing(&self, table: &Table) -> Option<Dozing> {
+        table.dozing(self.seat).filter(|_| !table.at_the_sheet())
+    }
+}
+
 const RIVALS: [Place; 3] = [
     Place {
         seat: Seat::B,
-        plate: Vec2::new(150.0, 944.0),
-        mark: Vec2::new(300.0, 1014.0),
-        cards: [Vec2::new(610.0, 1092.0), Vec2::new(708.0, 1092.0)],
-        chips: Vec2::new(838.0, 1142.0),
-        committed: Vec2::new(948.0, 1112.0),
-        this_hand: Vec2::new(838.0, 1200.0),
+        plate: Vec2::new(160.0, 1104.0),
+        cards: [Vec2::new(460.0, 1201.0), Vec2::new(577.0, 1201.0)],
+        chips: Vec2::new(720.0, 1326.0),
     },
     Place {
         seat: Seat::C,
-        plate: Vec2::new(1306.0, 768.0),
-        mark: Vec2::new(1580.0, 836.0),
-        cards: [Vec2::new(1366.0, 884.0), Vec2::new(1464.0, 884.0)],
-        chips: Vec2::new(1596.0, 938.0),
-        committed: Vec2::new(1706.0, 910.0),
-        this_hand: Vec2::new(1596.0, 996.0),
+        plate: Vec2::new(1316.0, 1034.0),
+        cards: [Vec2::new(1367.0, 1131.0), Vec2::new(1484.0, 1131.0)],
+        chips: Vec2::new(1620.0, 1262.0),
     },
     Place {
         seat: Seat::D,
-        plate: Vec2::new(2462.0, 944.0),
-        mark: Vec2::new(2500.0, 1014.0),
-        cards: [Vec2::new(2408.0, 1080.0), Vec2::new(2506.0, 1080.0)],
-        chips: Vec2::new(2636.0, 1130.0),
-        committed: Vec2::new(2746.0, 1100.0),
-        this_hand: Vec2::new(2636.0, 1184.0),
+        plate: Vec2::new(2472.0, 1104.0),
+        cards: [Vec2::new(2528.0, 1196.0), Vec2::new(2645.0, 1196.0)],
+        chips: Vec2::new(2768.0, 1284.0),
     },
 ];
 
+/// How wide and how high a rival's plate is.
+pub const PLATE: Vec2 = Vec2::new(440.0, 86.0);
+
+/// The owner's plate, and where their label stands above it.
+const YOUR_PLATE: (f32, f32, f32, f32) = (36.0, 1364.0, 330.0, 86.0);
+const YOUR_LABEL: Vec2 = Vec2::new(56.0, 1312.0);
+
+/// The owner's two cards: the left edge of each, and their top.
+const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
+
+/// The left end of the owner's chips, over the shared cards, and their lower edge.
+const YOUR_CHIPS: (f32, f32) = (1004.0, 1366.0);
+
+/// How far the words on a plate stay away from its ends.
+const PLATE_ENDS: f32 = 46.0;
+
+/// A plate with a name and, once they have sat down, the chips behind it, which end at its right.
+/// The name takes the room that they leave.
+fn plate(
+    parent: &mut Parent,
+    (x, y, width, height): (f32, f32, f32, f32),
+    (stroke, line): (f32, Color),
+    (name, ink): (&str, Color),
+    stack: Option<Chips>,
+) {
+    let fill = art::over(art::RAIL, NAVY, 0.94);
+    let node = at(x, y, width, height);
+    parent.spawn(shape(node, height / 2.0, fill, stroke, line));
+    let room = width - 2.0 * PLATE_ENDS;
+    let large = set(48.0, 800, ink);
+    let top = y + 0.5 * (height - large.line);
+    let stack = stack.map(|stack| stack.to_string()).unwrap_or_default();
+    let gold = set(48.0, 900, GOLD);
+    let taken = gold.width_of(&stack);
+    if !stack.is_empty() {
+        words(parent, x + PLATE_ENDS + room - taken, top, gold, stack);
+    }
+    let gap = if taken > 0.0 { 20.0 } else { 0.0 };
+    fitted_words(parent, x + PLATE_ENDS, top, room - taken - gap, large, name);
+}
+
 /// The plate of somebody who has not sat down: their name, and how far they have come.
 fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
-    let Vec2 { x, y } = place.plate;
-    let fill = art::over(art::RAIL, NAVY, 0.94);
-    parent.spawn(shape(at(x, y, 460.0, 84.0), 42.0, fill, 3.0, GREY_LILAC));
-    fitted_words(
-        parent,
-        x + 36.0,
-        y + 8.0,
-        384.0,
-        set(48.0, 800, GREY_LILAC),
-        member.name.clone(),
-    );
+    let who = (&*member.name, GREY_LILAC);
+    plate(parent, place.on_the_edge(), (3.0, GREY_LILAC), who, None);
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -215,51 +256,38 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
         Some(Arrival::UnableToCome(_)) => (CORAL, WHITE),
         _ => (GREY_LILAC, NAVY),
     };
-    tags(parent, place.mark, |tags| {
-        tag(tags, text, fill, ink, 0.0);
-        wake(tags, table, place.seat);
+    labels(parent, table, place, |labels| {
+        label(labels, text, fill, ink, 0.0)
     });
 }
 
-/// The way to wake whoever sits here, beside the tag that they have dozed off, or that they have
+/// The way to wake whoever sits here, beside the label that they have dozed off, or that they have
 /// folded or are all-in, which whoever is out of the hand keeps. An attempt that runs
-/// is on show in its place, and one that has failed says why above the plate. The picture on the
-/// sheet has none of it, because their row there has.
-fn wake(tags: &mut Parent, table: &Table, seat: Seat) {
-    let Some(dozing) = table.dozing(seat).filter(|_| !table.at_the_sheet()) else {
-        return;
-    };
+/// is on show in its place, and one that has failed says why above the plate.
+fn wake(labels: &mut Parent, dozing: &Dozing, seat: Seat) {
     match dozing {
         Dozing::BeingWoken => {
-            pill(tags, "Waking\u{2026}", GREY_LILAC, GREY_LILAC).insert(Control("waking"))
+            pill(labels, "Waking\u{2026}", GREY_LILAC, GREY_LILAC).insert(Control("waking"))
         }
-        _ => pill(tags, "Wake", GOLD, WHITE).insert(pressed("wake", Press::Wake(seat))),
+        _ => pill(labels, "Wake", GOLD, WHITE).insert(pressed("wake", Press::Wake(seat))),
     };
 }
 
-fn pill<'a>(tags: &'a mut Parent, text: &str, line: Color, ink: Color) -> EntityCommands<'a> {
-    let node = Node {
-        height: px(52),
-        padding: UiRect::horizontal(px(24)),
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
-        ..default()
-    };
-    let mut pill = tags.spawn(shape(node, 26.0, NAVY, 3.0, line));
-    pill.with_children(|pill| placed(pill, set(28.0, 900, ink), text));
+fn pill<'a>(labels: &'a mut Parent, text: &str, line: Color, ink: Color) -> EntityCommands<'a> {
+    let mut pill = labels.spawn(shape(of_a_label(), 0.5 * LABEL, NAVY, 3.0, line));
+    pill.with_children(|pill| placed(pill, set(26.0, 900, ink), text));
     pill
 }
 
-/// Why whoever sits here could not be woken, above their plate.
+/// Why whoever sits here could not be woken, above their label.
 fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
-    let dozing = table.dozing(place.seat).filter(|_| !table.at_the_sheet());
-    let Some(Dozing::NotWoken(why)) = dozing else {
+    let Some(Dozing::NotWoken(why)) = place.dozing(table) else {
         return;
     };
     let which = LongText::NotWoken(place.seat);
-    let Vec2 { x, y } = place.plate - Vec2::new(0.0, 130.0);
+    let Vec2 { x, y } = place.plate - Vec2::new(0.0, ABOVE_THE_PLATE + 128.0);
     let sign = shape(
-        at(x, y, 460.0, 120.0),
+        at(x, y, PLATE.x, 120.0),
         24.0,
         art::over(art::RAIL, NAVY, 0.94),
         3.0,
@@ -267,8 +295,8 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     );
     parent.spawn(sign);
     let (shows, bar) = (
-        (x + 22.0, y + 15.0, 400.0, 3.0 * which.line()),
-        (x + 432.0, y + 15.0, 12.0, 3.0 * which.line()),
+        (x + 22.0, y + 15.0, PLATE.x - 60.0, 3.0 * which.line()),
+        (x + PLATE.x - 28.0, y + 15.0, 12.0, 3.0 * which.line()),
     );
     scrolling::column(parent, table, which, shows, bar, |column| {
         let set = set(24.0, 700, WHITE).line(which.line());
@@ -286,30 +314,13 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     let is_next = is_next.is_some_and(|it| it.seat == place.seat);
     // Nobody is asked to decide before the talk is over.
     let deciding = is_next && !table.stops_for_the_talk();
-    let Vec2 { x, y } = place.plate;
-    let (stroke, line) = match (chips, deciding) {
+    let edge = match (chips, deciding) {
         (Some(_), _) => (4.0, GOLD),
         (None, true) => (4.0, CORAL),
         (None, false) => (3.0, WHITE),
     };
-    parent.spawn(shape(
-        at(x, y, 460.0, 84.0),
-        42.0,
-        art::over(art::RAIL, NAVY, 0.94),
-        stroke,
-        line,
-    ));
-    // Keep the name clear of the chip at x + 264, with the same 12 px gap that separates the chip
-    // from the stack. A shrunk name takes its own line height, centred in the full line's band, so
-    // its box stays clear of any tag below the plate.
-    let large = set(48.0, 800, WHITE);
-    let name = large.fitted_to(216.0, &member.name).own_line();
-    let top = y + 8.0 + 0.5 * (large.line - name.line);
-    words(parent, x + 36.0, top, name, member.name.clone());
-    let chip = art.chips.cream.clone();
-    picture(parent, at(x + 264.0, y + 22.0, 60.0, 45.0), chip);
-    let stack = member.stack.to_string();
-    words(parent, x + 336.0, y + 8.0, set(48.0, 900, GOLD), stack);
+    let who = (&*member.name, WHITE);
+    plate(parent, place.on_the_edge(), edge, who, Some(member.stack));
     let sleeps = table.dozing(place.seat).is_some();
     let on_the_plate = match waited_for {
         _ if sleeps && !is_out(member) => Some(("Dozed off", GREY_LILAC, NAVY)),
@@ -324,12 +335,9 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         }
         _ => None,
     };
-    tags(parent, place.mark, |tags| {
-        match on_the_plate {
-            Some((text, fill, ink)) => tag(tags, text, fill, ink, 0.0),
-            None => mark(tags, member, deciding, "Deciding", CORAL, WHITE),
-        }
-        wake(tags, table, place.seat);
+    labels(parent, table, place, |labels| match on_the_plate {
+        Some((text, fill, ink)) => label(labels, text, fill, ink, 0.0),
+        None => mark(labels, member, deciding, "Deciding", CORAL, WHITE),
     });
     not_woken(parent, table, place);
 
@@ -337,31 +345,24 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         revealed(parent, art, member, place, won);
     } else if member.holds_concealed_cards && member.status != Status::Folded {
         for Vec2 { x, y } in place.cards {
-            picture(parent, at(x, y, 90.0, 126.0), art.card_back.clone());
+            let card = at(x, y, paint::SHOWN.width, paint::SHOWN.height);
+            picture(parent, card, art.card_back.clone());
         }
     }
-    if member.commitment > 0 {
-        let Vec2 { x, y } = place.chips;
-        paint::chips(parent, art, x, y, member.commitment);
-        let Vec2 { x, y } = place.committed;
-        // Four figures as large would reach the board from Bram's place.
-        let size = if member.commitment < 1000 { 60.0 } else { 44.0 };
-        number(parent, x, y, size, member.commitment);
-    }
-    if let Some(chips) = chips {
-        let Vec2 { x, y } = place.chips;
-        paint::chips(parent, art, x, y, *chips);
-        let Vec2 { x, y } = place.committed;
-        let size = if *chips < 1000 { 54.0 } else { 40.0 };
-        number(parent, x - 8.0, y + 4.0, size, format!("+{chips}"));
+    let Vec2 { x, y } = place.chips;
+    let (before_them, number_of) = match chips {
+        Some(won) => (*won, format!("+{won}")),
+        None => (member.commitment, member.commitment.to_string()),
+    };
+    if before_them > 0 {
+        paint::chips(parent, art, (x, y), before_them);
+        // Up to the owner's chips, and up to the edge of the window.
+        number(parent, (x + 120.0, y - 32.0), 152.0, 60.0, number_of);
     }
     if let Some(this_hand) = say::this_hand(member.commitment, member.contribution) {
-        // Where the chips of this round would stand, when there are none.
-        let Vec2 { x, y } = match (member.commitment, chips) {
-            (0, None) => place.chips + Vec2::new(0.0, 6.0),
-            _ => place.this_hand,
-        };
-        words(parent, x, y, set(24.0, 600, MINT), this_hand);
+        // Under the chips of this round, or in their place when there are none.
+        let y = if before_them > 0 { y + 4.0 } else { y - 40.0 };
+        fitted_words(parent, x, y, 166.0, set(24.0, 600, MINT), this_hand);
     }
 }
 
@@ -384,9 +385,9 @@ fn is_out(member: &Member) -> bool {
     }
 }
 
-/// The tag under a plate: folded, all-in, or whose decision it is.
+/// The label on a plate: folded, all-in, or whose decision it is.
 fn mark(
-    tags: &mut Parent,
+    labels: &mut Parent,
     member: &Member,
     deciding: bool,
     decides: &str,
@@ -400,81 +401,109 @@ fn mark(
         Status::In if deciding => (decides, fill, ink, 0.0),
         Status::In => return,
     };
-    tag(tags, text, fill, ink, spacing);
+    label(labels, text, fill, ink, spacing);
 }
 
-/// What stands beside each other from `place` on, under a plate.
-fn tags(parent: &mut Parent, place: Vec2, fill: impl FnOnce(&mut Parent)) {
-    let row = Node {
-        width: Val::Auto,
-        column_gap: px(12),
-        ..at(place.x, place.y, 0.0, 52.0)
+/// How high a label is, and how far it stands out above the plate that it sits on.
+const LABEL: f32 = 48.0;
+const ABOVE_THE_PLATE: f32 = 32.0;
+
+/// The labels on the upper edge of a rival's plate: how it is with them, and beside that the way to
+/// wake them if they sleep.
+fn labels(parent: &mut Parent, table: &Table, place: &Place, how_it_is: impl FnOnce(&mut Parent)) {
+    let dozing = place.dozing(table);
+    // One alone stands a little left of the middle, and two take the whole plate between its ends.
+    let (left, spread) = match dozing {
+        Some(_) => (26.0, JustifyContent::SpaceBetween),
+        None => (112.0, JustifyContent::Start),
     };
-    parent.spawn((row, Pickable::IGNORE)).with_children(fill);
+    let Vec2 { x, y } = place.plate;
+    let row = Node {
+        justify_content: spread,
+        ..at(x + left, y - ABOVE_THE_PLATE, PLATE.x - left - 26.0, LABEL)
+    };
+    parent
+        .spawn((row, Pickable::IGNORE))
+        .with_children(|labels| {
+            how_it_is(labels);
+            if let Some(dozing) = &dozing {
+                wake(labels, dozing, place.seat);
+            }
+        });
 }
 
-fn tag(tags: &mut Parent, text: &str, fill: Color, ink: Color, spacing: f32) {
-    let tag = Node {
-        height: px(52),
-        padding: UiRect::horizontal(px(21)),
+fn of_a_label() -> Node {
+    Node {
+        height: px(LABEL),
+        padding: UiRect::horizontal(px(20)),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         ..default()
-    };
-    tags.spawn(shape(tag, 26.0, fill, 4.0, NAVY))
-        .with_children(|tag| placed(tag, set(28.0, 900, ink).spaced(spacing), text));
+    }
 }
 
-/// A number of chips on the felt.
-fn number(parent: &mut Parent, x: f32, y: f32, size: f32, chips: impl ToString) {
-    parent.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(x),
-            top: px(y),
-            ..default()
-        },
-        Text::new(chips.to_string()),
-        TextLayout::no_wrap(),
-        set(size, 900, WHITE).font(),
-        TextShadow {
-            offset: Vec2::new(0.0, size / 20.0),
-            color: Color::BLACK.with_alpha(0.5),
-        },
-        Pickable::IGNORE,
-    ));
+fn label(labels: &mut Parent, text: &str, fill: Color, ink: Color, spacing: f32) {
+    let set = set(26.0, 900, ink).spaced(spacing);
+    labels
+        .spawn(shape(of_a_label(), 0.5 * LABEL, fill, 4.0, NAVY))
+        .with_children(|label| placed(label, set, text));
 }
 
-/// Who won what, in the felt between Calla's cards and the board. It is as large as the longest
-/// line and the number of lines allow.
+/// A number of chips on the felt, whose digits stand in the middle of this height, as large as this
+/// width allows.
+fn number(
+    parent: &mut Parent,
+    (x, middle): (f32, f32),
+    width: f32,
+    size: f32,
+    chips: impl ToString,
+) {
+    let chips = chips.to_string();
+    let set = set(size, 900, WHITE).fitted_to(width, &chips).own_line();
+    // The digits stand on the baseline, so their middle lies a little under that of the line.
+    let top = middle - 0.5 * set.line - 0.02 * set.size;
+    shaded_words(parent, x, top, set, chips);
+}
+
+/// Who won what, over the shared cards, where the pot lay. While there is another pot to win it lies
+/// there still, and the lines end before it. They are as large as the longest and their number allow.
 fn winners(parent: &mut Parent, view: &View) {
     let lines: Vec<String> = say::winners(view)
         .iter()
         .map(|line| say::plain(line))
         .collect();
-    let Some(longest) = lines.iter().max_by_key(|line| line.chars().count()) else {
+    let (top, bottom) = (1352.0, 1436.0);
+    let right = match view.settlement {
+        Some(_) => STRIP_ENDS,
+        None => POT.0 - 20.0,
+    };
+    let line = (bottom - top) / lines.len().max(1) as f32;
+    let tallest = set((0.93 * line).min(60.0), 900, WHITE);
+    let fitted = lines
+        .iter()
+        .map(|words| tallest.fitted_to(right - BOARD.0, words));
+    let Some(smallest) = fitted.min_by(|one, other| one.size.total_cmp(&other.size)) else {
         return;
     };
-    let (_, _, width, height) = WINNERS;
-    let tallest = (0.78 * height / lines.len() as f32).min(60.0);
-    // The longest line leaves some felt at both ends.
-    let largest = set(tallest, 900, WHITE).fitted(0.92 * width, longest);
-    let (x, y, ..) = WINNERS;
-    let column = Node {
-        flex_direction: FlexDirection::Column,
-        ..centred(at(x, y, width, height))
-    };
-    parent
-        .spawn((column, Pickable::IGNORE))
-        .with_children(|column| {
-            for line in &lines {
-                placed(column, largest, line);
-            }
-        });
+    let set = smallest.own_line();
+    let height = set.line.min(line);
+    for (index, text) in lines.iter().enumerate() {
+        let from_the_end = (lines.len() - index) as f32;
+        words(
+            parent,
+            BOARD.0,
+            bottom - height * from_the_end,
+            set.line(height),
+            text,
+        );
+    }
 }
 
-/// Where the winners are named.
-const WINNERS: (f32, f32, f32, f32) = (1101.0, 1036.0, 870.0, 124.0);
+/// The five shared cards: the left edge of the first, their top, and the way from one to the next.
+const BOARD: (f32, f32, f32) = (1124.0, 1444.0, 208.0);
+
+/// The right end of the last of them.
+const STRIP_ENDS: f32 = BOARD.0 + 4.0 * BOARD.2 + paint::ON_THE_BOARD.width;
 
 fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
     let yours = help.made_hand.as_ref().map(|made| &made.best_five);
@@ -483,16 +512,15 @@ fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
         Some(hand) => hand.winners.values().collect(),
         None => yours.filter(|_| !won.by_folds()).into_iter().collect(),
     };
-    for (index, x) in [1071.0, 1261.0, 1451.0, 1641.0, 1831.0]
-        .into_iter()
-        .enumerate()
-    {
+    let (left, y, step) = BOARD;
+    for index in 0..5 {
+        let x = left + step * index as f32;
         let Some(card) = view.board.get(index) else {
-            parent.spawn(empty_place(at(x, 1166.0, 170.0, 238.0), 20.0));
+            empty_place(parent, x, y, &paint::ON_THE_BOARD);
             continue;
         };
         let edge = playing(fives.iter().copied(), *card, (4.0, 8.0), 22.0);
-        paint::card(parent, art, x, 1166.0, &paint::ON_THE_BOARD, *card, edge);
+        paint::card(parent, art, x, y, &paint::ON_THE_BOARD, *card, edge);
     }
 }
 
@@ -518,34 +546,37 @@ fn playing<'a>(
     }
 }
 
+/// The left end of the pot's chips and their lower edge.
+const POT: (f32, f32) = (1790.0, 1382.0);
+
+/// The pot over the last two shared cards: its chips, and beside them how many they are. Above the
+/// number stands each pot by itself once there are several, and under the chips where they came from
+/// and what nobody has matched.
 fn pot(parent: &mut Parent, art: &Art, view: &View) {
     // It has gone to whoever won it.
     if view.settlement.is_some() {
         return;
     }
-    // More than one pot is named beside the label. Two lines of them begin higher, for Dorn's cards
-    // leave no room at the right and the number of chips none below.
-    let small = set(24.0, 600, MINT);
-    let pots = say::pots(view).unwrap_or_default();
-    let higher = small.line * pots.matches('\n').count() as f32;
-    let label = set(30.0, 900, MINT).spaced(3.0);
-    words(parent, 2060.0, 1176.0 - higher, label, "POT");
-    if !pots.is_empty() {
-        words(parent, 2150.0, 1181.0 - higher, small, pots);
-    }
+    let (x, y) = POT;
     let total = view.pot.total();
-    paint::pot_chips(parent, art, total);
-    // Four figures as large would reach under the board "So far".
-    let (size, lower) = if total < 1000 {
-        (92.0, 0.0)
-    } else {
-        (72.0, 13.0)
-    };
-    number(parent, 2242.0, 1220.0 + lower, size, total);
-    words(parent, 2060.0, 1372.0, small, say::pot_sources(view));
-    if let Some(unmatched) = say::unmatched(view) {
-        // It ends before the panel for looking back at x = 2420, and "So far".
-        fitted_words(parent, 2060.0, 1404.0, 348.0, small, unmatched);
+    paint::pot_chips(parent, art, POT, total);
+    // Up to the line of the action area.
+    let (right_of_it, room) = (x + 240.0, STRIP_ENDS + 48.0 - (x + 240.0));
+    number(parent, (right_of_it, y - 28.0), room, 74.0, total);
+    let small = set(24.0, 600, MINT).line(27.0);
+    let pots = say::pots(view);
+    let mut above = y - 70.0;
+    for pot in pots.iter().rev() {
+        above -= small.line;
+        fitted_words(parent, right_of_it, above, room, small, pot);
+    }
+    let label = set(24.0, 900, MINT).spaced(3.0).line(small.line);
+    words(parent, right_of_it, above - small.line, label, "POT");
+
+    let under = [Some(say::pot_sources(view)), say::unmatched(view)];
+    for (index, line) in under.into_iter().flatten().enumerate() {
+        let y = y + 7.0 + small.line * index as f32;
+        fitted_words(parent, x, y, right_of_it + room - x, small, line);
     }
 }
 
@@ -553,54 +584,23 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let view = table.view();
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
-    let tag = Vec2::new(100.0, 1232.0);
-    tags(parent, tag, |tags| {
-        mark(tags, member, deciding, "Your decision", GOLD, NAVY);
-    });
-    let plate = at(100.0, 1296.0, 476.0, 72.0);
-    parent.spawn(shape(
-        plate,
-        36.0,
-        art::over(art::FELT, NAVY, 0.94),
-        4.0,
-        GOLD,
-    ));
-    words(parent, 134.0, 1302.0, set(44.0, 800, WHITE), "You");
-    let chip = art.chips.cream.clone();
-    picture(parent, at(256.0, 1312.0, 58.0, 44.0), chip);
-    let stack = member.stack.to_string();
-    words(parent, 328.0, 1300.0, set(46.0, 900, GOLD), stack);
-    let mint = set(26.0, 600, MINT);
-    let this_hand = say::this_hand(member.commitment, member.contribution);
-    if let Some(chips) = won.chips.get(&YOU) {
-        paint::chips(parent, art, 1404.0, 1436.0, *chips);
-        let chips = format!("+{chips}");
-        let x = 1530.0 + 35.0 * chips.len() as f32;
-        number(parent, 1514.0, 1416.0, 60.0, chips);
-        if let Some(this_hand) = this_hand {
-            words(parent, x, 1440.0, mint, format!("yours: {this_hand}"));
-        }
-    } else if member.commitment > 0 {
-        let earlier = this_hand.map(|this_hand| format!(" \u{b7} {this_hand}"));
-        let earlier = earlier.unwrap_or_default();
-        paint::chips(parent, art, 1404.0, 1436.0, member.commitment);
-        number(parent, 1514.0, 1416.0, 60.0, member.commitment);
-        let digits = member.commitment.to_string().len() as f32;
-        let x = 1526.0 + 35.0 * digits;
-        words(
-            parent,
-            x,
-            1440.0,
-            mint,
-            format!("yours, this round{earlier}"),
-        );
-    } else if let Some(this_hand) = this_hand {
-        words(parent, 1404.0, 1440.0, mint, format!("yours: {this_hand}"));
-    }
+    let row = at(YOUR_LABEL.x, YOUR_LABEL.y, 0.0, LABEL);
+    parent
+        .spawn((row, Pickable::IGNORE))
+        .with_children(|labels| mark(labels, member, deciding, "Your decision", GOLD, NAVY));
+    plate(
+        parent,
+        YOUR_PLATE,
+        (4.0, GOLD),
+        ("You", WHITE),
+        Some(member.stack),
+    );
+    your_chips(parent, art, member, won);
 
     let made = help.made_hand.as_ref().map(|made| &made.best_five);
     let folded = member.status == Status::Folded && !won.chips.is_empty();
-    for (index, x) in [100.0, 346.0].into_iter().enumerate() {
+    let (left_edges, y) = YOUR_CARDS;
+    for (index, x) in left_edges.into_iter().enumerate() {
         match view.private_cards {
             Some(cards) => {
                 let edge = match (&won.hand, made) {
@@ -611,19 +611,17 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                     // Before the flop both are all there is of a hand.
                     (None, None) => edge(5.0, GOLD),
                 };
-                paint::card(parent, art, x, 1384.0, &paint::YOURS, cards[index], edge);
+                paint::card(parent, art, x, y, &paint::YOURS, cards[index], edge);
                 if folded {
                     let dimmed = art::over(art::FELT, DEEP_NAVY, 0.7).with_alpha(0.6);
-                    let card = at(x, 1384.0, 230.0, 322.0);
-                    parent.spawn(shape(card, 26.0, dimmed, 0.0, Color::NONE));
+                    let card = at(x, y, paint::YOURS.width, paint::YOURS.height);
+                    parent.spawn(shape(card, paint::YOURS.radius, dimmed, 0.0, Color::NONE));
                 }
             }
-            None => {
-                parent.spawn(empty_place(at(x, 1384.0, 230.0, 322.0), 26.0));
-            }
+            None => empty_place(parent, x, y, &paint::YOURS),
         }
     }
-    // The hand that won, once a hand has.
+    // Left of them, the hand that won, once a hand has.
     let (name, line, five) = match &won.hand {
         Some(hand) => (hand.name.clone(), hand.line.clone(), Some(&hand.best_five)),
         None if table.is_arriving() => {
@@ -632,11 +630,10 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         }
         None => (say::hand_name(help), say::hand_line(help), made),
     };
-    // Up to the chips and the place to write on the right.
-    let name_set = set(62.0, 900, WHITE).fitted(745.0, &name);
-    let line_set = set(30.0, 600, MINT).fitted(745.0, &line);
-    words(parent, 620.0, 1425.0, name_set, name);
-    words(parent, 622.0, 1505.0, line_set, line);
+    let (left, room) = (44.0, 488.0);
+    let name_set = set(60.0, 900, WHITE);
+    fitted_words(parent, left, 1452.0, room, name_set, name);
+    fitted_words(parent, left, 1526.0, room, set(27.0, 600, MINT), line);
     match five {
         Some(five) => {
             let making = say::making(five);
@@ -646,19 +643,54 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
                 } else {
                     edge(3.0, NAVY)
                 };
-                let x = 620.0 + 86.0 * index as f32;
-                paint::card(parent, art, x, 1560.0, &paint::SMALL, card, edge);
+                let x = left + 92.0 * index as f32;
+                paint::card(parent, art, x, 1572.0, &paint::BESIDE_YOURS, card, edge);
             }
         }
         None if help.private_cards.is_some() => {
             let words = "A hand of five starts on the flop.";
-            let set = set(25.0, 600, LILAC).line(34.0);
-            let place = Node {
-                height: Val::Auto,
-                ..at(622.0, 1580.0, 400.0, 0.0)
-            };
-            paint::paragraph(parent, place, set, set, words);
+            let set = set(25.0, 600, LILAC);
+            fitted_words(parent, left, 1580.0, room, set, words);
         }
         None => {}
     }
+}
+
+/// The owner's chips over the shared cards: those of this round or what they have won, and what they
+/// have put in this hand.
+fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
+    let (x, y) = YOUR_CHIPS;
+    let beside = (x + 118.0, y - 38.0);
+    let room = POT.0 - 20.0 - beside.0;
+    let mint = set(24.0, 600, MINT);
+    let this_hand = say::this_hand(member.commitment, member.contribution);
+    if let Some(chips) = won.chips.get(&YOU) {
+        paint::chips(parent, art, (x, y), *chips);
+        let chips = format!("+{chips}");
+        let taken = set(60.0, 900, WHITE).width_of(&chips);
+        number(parent, beside, room, 60.0, chips);
+        if let Some(this_hand) = this_hand {
+            // Under them it is said who won.
+            let x = beside.0 + taken + 16.0;
+            words(parent, x, y - 50.0, mint, format!("yours: {this_hand}"));
+        }
+    } else if member.commitment > 0 {
+        paint::chips(parent, art, (x, y), member.commitment);
+        number(parent, beside, room, 60.0, member.commitment);
+        let earlier = this_hand.map(|this_hand| format!(" \u{b7} {this_hand}"));
+        let earlier = earlier.unwrap_or_default();
+        let whose = format!("yours, this round{earlier}");
+        fitted_words(parent, beside.0, y - 6.0, room, mint, whose);
+    } else if let Some(this_hand) = this_hand {
+        words(parent, x, y - 50.0, mint, format!("yours: {this_hand}"));
+    }
+}
+
+/// A place on the felt where a card of this size is still to come.
+fn empty_place(parent: &mut Parent, x: f32, y: f32, face: &paint::Face) {
+    let area = Rect::new(x, y, x + face.width, y + face.height);
+    let shade = art::over(art::NEAR_EDGE, NAVY, 0.25);
+    parent.spawn(shape(covering(area), face.radius, shade, 0.0, Color::NONE));
+    let line = art::mixed(art::NEAR_EDGE, WHITE, 0.55);
+    outlined::dashes(parent, area, face.radius, 4.0, line);
 }

@@ -156,7 +156,7 @@ pub struct Bar {
     way: ControlOrientation,
 }
 
-type Area = (f32, f32, f32, f32);
+pub type Area = (f32, f32, f32, f32);
 
 /// What stands in a column keeps its height, and is not squeezed into what shows of it.
 pub fn whole() -> Node {

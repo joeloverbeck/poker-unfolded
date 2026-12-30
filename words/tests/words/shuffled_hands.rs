@@ -80,6 +80,7 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
     said.extend(back.map(|it| ("came back", it)));
     let awarded = help.awarded.iter().map(|pot| words::awarded(view, pot));
     said.extend(awarded.map(|it| ("awarded", it)));
+    said.extend(words::pots(view).into_iter().map(|it| ("pots", it)));
     said.extend(words::winners(view).into_iter().map(|it| ("winners", it)));
     said.extend(words::result(view).into_iter().map(|it| ("result", it)));
     if let Some(hand) = words::winning_hand(view) {
@@ -87,7 +88,6 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
         said.push(("winning line", hand.line));
     }
     let optional = [
-        ("pots", words::pots(view)),
         ("unmatched", words::unmatched(view)),
         ("closing stacks", words::closing_stacks(view)),
         ("every chip", words::every_chip(view, &opening(evening))),
