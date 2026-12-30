@@ -254,8 +254,8 @@ fn compare_threats(
     }
 }
 
-/// What every row of the order of hands would be in a rival's hand: dangerous where "some possible holding
-/// gives a rival this kind of hand, and it beats the owner", safe where "some possible holding gives it, and
+/// What every row of the order of hands would be in a rival's hand: a threat where "some possible holding
+/// gives a rival this kind of hand, and it beats the owner", none where "some possible holding gives it, and
 /// the owner would win", and impossible where "no possible holding gives it". A tie beats nobody. And which
 /// pairs a rival could hold, and whether every one of a rank beats the member.
 fn compare_rows(made: &MadeHand, mine: &Strength, holdings: &[([Card; 2], Strength)]) {

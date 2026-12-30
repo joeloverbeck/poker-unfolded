@@ -269,8 +269,11 @@ fn order_of_hands(
     for (place, category) in order.strongest_first.into_iter().enumerate() {
         let row = row(place);
         let mark = marks.map(|marks| marks.rows[&category]);
+        let is_own = order.current == Some(category);
+        // The definition is white where a hand of the row could beat the owner.
         let (piece, ground, ink) = match mark {
-            _ if order.current == Some(category) => (Some(Piece::GoldRow), art::ROW, LILAC),
+            Some(RowMark::CouldBeat) if is_own => (Some(Piece::GoldRow), art::ROW, WHITE),
+            _ if is_own => (Some(Piece::GoldRow), art::ROW, LILAC),
             Some(RowMark::CouldBeat) => (Some(Piece::RedRow), art::RED_ROW, WHITE),
             Some(RowMark::Impossible) => (None, art::SHEET, LILAC),
             Some(RowMark::CouldNotBeat | RowMark::Plain) | None => {
@@ -312,7 +315,7 @@ fn order_of_hands(
         pieces::tag(
             parent,
             Piece::GoldTag,
-            // It ends where the names begin.
+            // It ends where the names begin, and so 14 to the left of where the boards of round 7 have it.
             (NAMES - 212.0, top, 212.0, 41.0),
             "your hand now",
         );

@@ -7,9 +7,10 @@ use crate::best_five::{BestFive, Category, HandName};
 
 use super::possibilities::{FirstDifference, Holding, Reason, Rivals};
 
-/// The most kinds that help shows while a next card can still change something for the member, and once
-/// none can.
-const MOST: [usize; 2] = [2, 4];
+/// The most kinds that help shows while a next card can still change something for the member.
+const MOST_BEFORE_A_CARD: usize = 2;
+/// The same once no card can.
+const MOST_AT_THE_END: usize = 4;
 
 /// One kind of hand that beats the member's best five, with every holding that gives a rival one.
 ///
@@ -49,8 +50,7 @@ pub enum InARivalsHand {
 
 /// Every category with what it would be in a rival's hand.
 pub(super) fn categories(rivals: &Rivals) -> BTreeMap<Category, InARivalsHand> {
-    // Whether they beat the member, for all that make it: true is the most that can be said.
-    let of = |category| match rivals.with(category).max() {
+    let of = |category| match rivals.could_win_with(category) {
         Some(true) => InARivalsHand::Threat,
         Some(false) => InARivalsHand::NoThreat,
         None => InARivalsHand::Impossible,
@@ -72,8 +72,10 @@ struct Kind {
 /// member's hand. That is one while a next card can still change something for them, and otherwise three.
 pub(super) fn shown(best_five: &BestFive, rivals: &Rivals, next_card: bool) -> Vec<ThreatKind> {
     let mut kinds = kinds(best_five, rivals);
-    let [before, after] = MOST;
-    let most = if next_card { before } else { after };
+    let most = match next_card {
+        true => MOST_BEFORE_A_CARD,
+        false => MOST_AT_THE_END,
+    };
     if kinds.len() > most {
         kinds.drain(1..=kinds.len() - most);
     }

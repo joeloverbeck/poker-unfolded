@@ -76,7 +76,8 @@ fn marks(view: &View) -> Option<RowMarks> {
 /// that say nothing and those that are impossible.
 fn marked(evening: &Evening, cards: usize) -> [Vec<Category>; 4] {
     let marks = marks(&view_with_a_board_of(evening, cards)).expect("rows that are marked");
-    assert_eq!(marks.key, ["could beat you", "you\u{2019}d win"]);
+    let key = (marks.could_beat, marks.could_not_beat);
+    assert_eq!(key, ("could beat you", "you\u{2019}d win"));
     assert_eq!(marks.rows.len(), 9);
     let all = [
         RowMark::CouldBeat,
@@ -147,7 +148,8 @@ fn every_row_says_what_it_would_be_for_a_rival_now() {
 fn after_a_fold_the_key_speaks_of_your_cards() {
     let evening = at_88_then(DEAL, &[Action::Fold]);
     let marks = marks(&view_after_your_fold(&evening)).expect("rows that are marked");
-    assert_eq!(marks.key, ["could beat your cards", "couldn\u{2019}t"]);
+    let key = (marks.could_beat, marks.could_not_beat);
+    assert_eq!(key, ("could beat your cards", "couldn\u{2019}t"));
     let could_beat = marks.rows.iter().filter(|it| *it.1 == RowMark::CouldBeat);
     let could_beat: Vec<Category> = could_beat.map(|it| *it.0).collect();
     let kinds = [Category::OnePair, Category::TwoPair, Category::ThreeOfAKind];

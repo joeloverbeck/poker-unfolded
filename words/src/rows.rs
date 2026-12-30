@@ -26,8 +26,10 @@ pub enum RowMark {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowMarks {
     pub rows: BTreeMap<Category, RowMark>,
-    /// What the marks of [`RowMark::CouldBeat`] and of [`RowMark::CouldNotBeat`] mean, in a few words.
-    pub key: [&'static str; 2],
+    /// What [`RowMark::CouldBeat`] means, in a few words for the key above the rows.
+    pub could_beat: &'static str,
+    /// The same for [`RowMark::CouldNotBeat`].
+    pub could_not_beat: &'static str,
 }
 
 /// How the rows are marked beside these two sides of Help. They are only where a side says what could beat
@@ -46,12 +48,14 @@ pub fn row_marks(help: &Help, sides: &[Side; 2]) -> Option<RowMarks> {
         InARivalsHand::Impossible if to_come.contains(&category) => RowMark::Plain,
         InARivalsHand::Impossible => RowMark::Impossible,
     };
+    let (could_beat, could_not_beat) = match folded {
+        true => ("could beat your cards", "couldn\u{2019}t"),
+        false => ("could beat you", "you\u{2019}d win"),
+    };
     Some(RowMarks {
         rows: now.iter().map(|(of, now)| (*of, mark(*of, *now))).collect(),
-        key: match folded {
-            true => ["could beat your cards", "couldn\u{2019}t"],
-            false => ["could beat you", "you\u{2019}d win"],
-        },
+        could_beat,
+        could_not_beat,
     })
 }
 

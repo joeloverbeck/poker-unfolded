@@ -167,11 +167,11 @@ impl Rivals {
         self.makes[one * KINDS + other].expect("two unseen cards")
     }
 
-    /// Whether each two cards that make this category beat the member with it.
-    pub(super) fn with(&self, category: Category) -> impl Iterator<Item = bool> {
+    /// Whether some two cards that make this category beat the member with it. None where no two make it.
+    pub(super) fn could_win_with(&self, category: Category) -> Option<bool> {
         let such = self.outcomes.iter();
-        let such = such.filter(move |it| it.best_five.category == category);
-        such.map(|it| it.stronger)
+        let such = such.filter(|it| it.best_five.category == category);
+        such.map(|it| it.stronger).max()
     }
 
     /// Every pair, and whether each two cards of its rank beat the member.

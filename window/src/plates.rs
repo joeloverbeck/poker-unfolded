@@ -11,7 +11,7 @@ use std::iter::zip;
 
 use bevy::prelude::*;
 use poker_unfolded::{OrderOfHands, Suit, Unseen};
-use poker_words::{Example, ForARival, Plate, Row, ToCome, Way};
+use poker_words::{Example, ForARival, Plate, Row, ToCome, Way, WayShows};
 
 use crate::art::{Art, GOLD, PLUM, PLUM_EDGE, WHITE, YOURS, YOURS_EDGE};
 use crate::cards::{Form, PlacedCard};
@@ -454,7 +454,7 @@ const CAPTION_WIDTH: f32 = 140.0;
 /// The room of the words over a way, and between them and its cards.
 const OVER_A_WAY: f32 = 38.0;
 const BELOW_THE_WORDS: f32 = 9.0;
-/// The most single cards of a way that stand in one line. More of them take two.
+/// The most single cards of a way that stand in one line. More of them take another.
 const OF_A_WAY_IN_A_LINE: usize = 3;
 const PLUS: Type = set(60.0, 900, WHITE);
 const OR: Type = set(36.0, 700, WHITE);
@@ -686,23 +686,9 @@ fn group_of(row: &Row, alone: bool, width: f32) -> Group {
     let tile = if alone { Form::LargeTile } else { Form::Tile };
     let cards = match row {
         Row::Ways(ways) => return side_by_side(ways, alone, width),
-        Row::Alike(card) => return joined(*card),
-        // Two whole cards side by side are one holding, so cards that each do it alone are tiles unless
-        // there is only one.
-        Row::Ones(ones) => match &ones[..] {
-            [one] if alone => beside(&[*one], Form::Card),
-            many if alone => tiles(many, tile, IN_A_LINE),
-            many => beside(many, tile),
-        },
-        Row::Pairs(all) => match &all[..] {
-            [two] => beside(two, Form::Card),
-            few => pairs(few),
-        },
-        Row::TwoOf(cards) => {
-            let one = tile.size().x + TILES_APART;
-            let in_a_line = ((width + TILES_APART) / one).floor().max(1.0);
-            tiles(cards, tile, (in_a_line as usize).min(IN_A_LINE))
-        }
+        Row::Ones(ones) if alone => each_alone(ones, tile, IN_A_LINE),
+        Row::Ones(ones) => beside(ones, tile),
+        Row::Pairs(all) => pairs(all),
         Row::AnyTwo(cards) => beside(cards, tile),
         Row::Beside(card, lines) => {
             let mut others = match &lines[..] {
@@ -723,19 +709,33 @@ fn group_of(row: &Row, alone: bool, width: f32) -> Group {
     Group::of(cards)
 }
 
+/// Cards that each do it alone. Two whole cards side by side are one holding, so they are tiles unless there
+/// is only one.
+fn each_alone(cards: &[Unseen], tile: Form, in_a_line: usize) -> Vec<PlacedCard> {
+    match cards {
+        [one] => beside(&[*one], Form::Card),
+        many => tiles(many, tile, in_a_line),
+    }
+}
+
 /// Ways to one hand, each under its words, with "or" between them. Their cards stand around one middle.
 fn side_by_side(ways: &[Way], alone: bool, width: f32) -> Group {
-    let alone = alone && ways.len() == 1;
+    let tile = match alone && ways.len() == 1 {
+        true => Form::LargeTile,
+        false => Form::Tile,
+    };
     // Pairs that have a tile each take what the others leave.
-    let takes_the_rest = |way: &Way| matches!(way.shows, Row::TwoOf(_));
+    let takes_the_rest = |way: &Way| matches!(way.shows, WayShows::TwoOf(_));
     let of = |way: &Way, width| {
         let cards = match &way.shows {
-            Row::Ones(ones) => Group::of(match &ones[..] {
-                [_] => beside(ones, Form::Card),
-                many if many.len() <= OF_A_WAY_IN_A_LINE => beside(many, Form::Tile),
-                many => tiles(many, Form::Tile, many.len().div_ceil(2)),
-            }),
-            shows => group_of(shows, alone, width),
+            WayShows::Ones(ones) => Group::of(each_alone(ones, tile, OF_A_WAY_IN_A_LINE)),
+            WayShows::Pairs(all) => Group::of(pairs(all)),
+            WayShows::TwoOf(cards) => {
+                let fit: f32 = (width + TILES_APART) / (tile.size().x + TILES_APART);
+                let in_a_line = (fit.max(1.0) as usize).min(IN_A_LINE);
+                Group::of(tiles(cards, tile, in_a_line))
+            }
+            WayShows::Alike(card) => joined(*card),
         };
         let wide = cards.size.x.max(CAPTION.width_of(&way.says));
         (wide, cards)
@@ -826,8 +826,11 @@ fn tiles(cards: &[Unseen], form: Form, in_a_line: usize) -> Vec<PlacedCard> {
     under(lines.map(|line| beside(line, form)))
 }
 
-/// Pairs of cards side by side. The second card of each covers a part of the first.
+/// Pairs of cards side by side. The second card of each covers a part of the first, but for the only pair.
 fn pairs(pairs: &[[Unseen; 2]]) -> Vec<PlacedCard> {
+    if let [two] = pairs {
+        return beside(two, Form::Card);
+    }
     let wide = Form::Card.size().x;
     let cards = pairs.iter().enumerate().flat_map(|(place, pair)| {
         let first = (wide + SECOND_CARD + PAIRS_APART) * place as f32;

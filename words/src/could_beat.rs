@@ -2,9 +2,9 @@
 //! they show is the game's choice. What is said of one is made here, but for the kickers, which
 //! `holdings` tells as it draws the holdings. `next_card` has the plates of what a card to come could do.
 
-use poker_unfolded::{Category, HandName, Holding, MadeHand, Suit, ThreatKind, Unseen};
+use poker_unfolded::{Card, Category, HandName, Holding, MadeHand, Suit, ThreatKind, Unseen};
 
-use super::holdings::{PAIRS_AS_CARDS, Row, Shown, Way, shown};
+use super::holdings::{PAIRS_AS_CARDS, Row, Shown, Way, WayShows, shown};
 use super::{
     all_of, any_of, called, capital, category, holding, kind, one_of_suit, plural, singular, suit,
     with_article,
@@ -71,8 +71,13 @@ impl Example {
 
 /// The plates of both sides once no next card can change anything for the owner: up to four, read
 /// across from the strongest. `whom` is who they would beat.
-pub(super) fn across(made: &MadeHand, threats: &[ThreatKind], whom: &str) -> [Vec<Plate>; 2] {
-    let plate = |place: usize| threats.get(place).map(|it| rival(made, it));
+pub(super) fn across(
+    board: &[Card],
+    made: &MadeHand,
+    threats: &[ThreatKind],
+    whom: &str,
+) -> [Vec<Plate>; 2] {
+    let plate = |place: usize| threats.get(place).map(|it| rival(board, made, it));
     let or_plain = |plates: [Option<Plate>; 2], said: String| {
         let plates: Vec<Plate> = plates.into_iter().flatten().collect();
         match plates.is_empty() {
@@ -91,10 +96,15 @@ pub(super) fn across(made: &MadeHand, threats: &[ThreatKind], whom: &str) -> [Ve
 }
 
 /// The plates of the left side while a next card can still change something, the strongest first.
-pub(super) fn on_the_left(made: &MadeHand, threats: &[ThreatKind], whom: &str) -> Vec<Plate> {
+pub(super) fn on_the_left(
+    board: &[Card],
+    made: &MadeHand,
+    threats: &[ThreatKind],
+    whom: &str,
+) -> Vec<Plate> {
     match threats {
         [] => vec![Plate::Plain(nothing(whom))],
-        _ => threats.iter().map(|it| rival(made, it)).collect(),
+        _ => threats.iter().map(|it| rival(board, made, it)).collect(),
     }
 }
 
@@ -102,7 +112,7 @@ fn nothing(whom: &str) -> String {
     format!("Nothing that a rival could hold would beat {whom} now.")
 }
 
-fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
+fn rival(board: &[Card], made: &MadeHand, threat: &ThreatKind) -> Plate {
     let Shown {
         picture,
         said_of_kickers,
@@ -112,7 +122,7 @@ fn rival(made: &MadeHand, threat: &ThreatKind) -> Plate {
         Some(said) => (like_yours(&made.best_five.name(), at_least), said),
         None => (
             name(&threat.makes, at_least),
-            reason(made, threat, &picture).into(),
+            reason(board, made, threat, &picture).into(),
         ),
     };
     Plate::Rival(Example {
@@ -159,7 +169,7 @@ pub(super) fn like_yours(own: &HandName, at_least: bool) -> String {
 // ---- The reason ----
 
 /// What the holdings would do with the board, for a kind that is not the owner's own made hand.
-fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] {
+fn reason(board: &[Card], made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] {
     let holdings: Vec<Holding> = threat
         .holdings
         .iter()
@@ -167,16 +177,20 @@ fn reason(made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] 
         .collect();
     let they = they(&holdings, picture);
     let ranks = &threat.makes.ranks;
-    let matches_one = |it: &Holding| matches!(it, Holding::One(_));
+    let is_one_card = |it: &Holding| matches!(it, Holding::One(_));
     let is_alike = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     // One card that is enough and two alike do it each in its own way.
-    let is_both = holdings.iter().any(matches_one) && holdings.iter().any(is_alike);
+    let in_both_ways = holdings.iter().any(is_one_card) && holdings.iter().any(is_alike);
+    // Two others make both pairs themselves, and need none from the board.
+    let with_the_boards_pair = has_one_pair(board) && !holdings.iter().any(is_two_ranks);
     let (one, other): (String, String) = match (threat.makes.category, &holdings[..]) {
-        (Category::OnePair, _) if is_both => (
+        (Category::OnePair, _) if in_both_ways => (
             "one would match a card on the board,".to_owned(),
             "a pair needs no match".to_owned(),
         ),
-        (Category::TwoPair, _) if is_both => beside_the_boards_pair(&they),
+        (Category::TwoPair, _) if in_both_ways && with_the_boards_pair => {
+            beside_the_boards_pair(&they)
+        }
         (Category::HighCard, _) => {
             let yours = singular(made.best_five.cards[0].rank);
             (
@@ -278,6 +292,16 @@ fn beside_the_boards_pair(they: &str) -> (String, String) {
     )
 }
 
+/// Whether two cards on the board are alike, and no other two.
+fn has_one_pair(board: &[Card]) -> bool {
+    let cards = board.iter().enumerate();
+    let pairs = cards.flat_map(|(place, card)| {
+        let below = board[place + 1..].iter();
+        below.filter(|other| other.rank == card.rank)
+    });
+    pairs.count() == 1
+}
+
 fn is_two_ranks(holding: &Holding) -> bool {
     matches!(holding, Holding::Two(one, other) if one != other)
 }
@@ -298,7 +322,7 @@ fn they(holdings: &[Holding], picture: &[Row]) -> String {
         (_, [Row::Ways(ways)]) => match &ways[..] {
             [
                 Way {
-                    shows: Row::Alike(_),
+                    shows: WayShows::Alike(_),
                     ..
                 },
             ] => "any such pair".to_owned(),

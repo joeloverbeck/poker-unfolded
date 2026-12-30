@@ -8,6 +8,8 @@ use poker_words::{self as say, Example, Plate, RowMark, Side, ToCome};
 
 use super::*;
 use crate::answers::calls;
+use crate::cards::BACK;
+use crate::marks::{EQUALS, FAINT, GREEN_DISC, RED_DISC};
 use crate::outlined::Paint;
 use crate::pieces::Piece;
 use crate::played::{LaidCard, LaidPlate};
@@ -39,9 +41,6 @@ const HEADINGS: [&str; 6] = [
 
 /// What a plate calls a card that is still to come.
 const TO_COME: &str = "card to come on a plate";
-
-/// A card on a plate that lies on its face.
-const BACK: &str = "back of a card on a plate";
 
 /// Everything that a plate in the window says, from its top down. What stands over the ways of one is not
 /// among it.
@@ -300,11 +299,6 @@ fn around(outline: &[Vec2]) -> Rect {
     )
 }
 
-/// The discs of round 7, and the veil over a row that nobody can have.
-const RED_DISC: &str = "disc of a hand that could beat you";
-const GREEN_DISC: &str = "disc of a hand that you would beat";
-const FAINT: &str = "veil over a row";
-
 impl Played {
     /// Fails unless every row of the order of hands has the plate and the disc of what `words/` says of it.
     /// Issue #216: a red plate and a disc with "!", a blue plate and one with a tick, or no plate and faint
@@ -355,7 +349,8 @@ impl Played {
         let on_rows = [RowMark::CouldBeat, RowMark::CouldNotBeat].map(of);
         // One of each is in the key.
         assert_eq!(discs.each_ref().map(Vec::len), on_rows.map(|it| it + 1));
-        for (said, discs) in marks.key.into_iter().zip(&discs) {
+        let key = [marks.could_beat, marks.could_not_beat];
+        for (said, discs) in key.into_iter().zip(&discs) {
             let words = self.place_of(said).unwrap_or_else(|| panic!("no {said:?}"));
             let explains = discs.iter().any(|it| {
                 let beside = words.min.x - it.max.x;
@@ -1026,8 +1021,8 @@ fn two_ways_to_one_hand_stand_side_by_side() {
         let [one, other] = two[..] else {
             panic!("two cards: {two:?}");
         };
-        assert_eq!(hand.how_many("sign between two cards alike"), 1);
-        let sign = hand.area_of("sign between two cards alike");
+        assert_eq!(hand.how_many(EQUALS), 1);
+        let sign = hand.area_of(EQUALS);
         let between = 0.5 * (one.max.x + other.min.x);
         assert!(
             (sign.center().x - between).abs() <= 1.0,

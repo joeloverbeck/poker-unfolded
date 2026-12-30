@@ -57,12 +57,12 @@ pub fn key(parent: &mut Parent, marks: &RowMarks, title_ends: f32) {
     let full = set(26.0, 700, LILAC);
     let disc = 2.0 * IN_THE_KEY + BESIDE_A_DISC;
     let room = end - title_ends - AFTER_THE_TITLE - APART - 2.0 * disc;
-    let long: f32 = marks.key.iter().map(|it| full.width_of(it)).sum();
+    let (could_beat, could_not) = (marks.could_beat, marks.could_not_beat);
+    let long = full.width_of(could_beat) + full.width_of(could_not);
     let smaller = (room / long).min(1.0);
     let set = full.scaled(smaller);
     // The line of smaller words is lower, so that all stand on one middle.
     let top = TOP + 0.5 * (full.size - set.size) * full.line / full.size;
-    let [could_beat, could_not] = marks.key;
     let from = end - set.width_of(could_not);
     words(parent, from, top, set, could_not);
     let middle = from - BESIDE_A_DISC - IN_THE_KEY;

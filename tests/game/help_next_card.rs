@@ -3,8 +3,9 @@
 //!
 //! Which cards are chosen is issue #134's, but for the order of what hurts. That is issue #216's: "The
 //! next card that hurts most is the widest one: a whole suit before a rank, and a rank before one exact
-//! card. Among equals the order is as today: the highest row, the strongest made hand, the lowest card." What each hand makes is author-derived from "High-hand order" in
-//! the rules, by hand and before the program ran.
+//! card. Among equals the order is as today: the highest row, the strongest made hand, the lowest card."
+//! What each hand makes is author-derived from "High-hand order" in the rules, by hand and before the
+//! program ran.
 
 use poker_unfolded::{
     BettingRound, But, Card, Category, Danger, FirstDifference, Help, Holding, HoldingsThatBeat,
