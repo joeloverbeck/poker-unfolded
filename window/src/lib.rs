@@ -152,7 +152,9 @@ fn set_up(app: &mut App, table: Table) {
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Pressing>();
-    app.add_systems(PreUpdate, pressed.after(PickingSystems::Hover));
+    // An action can clear the reply field. Let Bevy finish handling composition first.
+    let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
+    app.add_systems(PreUpdate, press.after(PickingSystems::Hover));
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
@@ -282,6 +284,8 @@ fn amount_field(parent: &mut paint::Parent) {
 #[derive(Resource, Default)]
 struct Pressing {
     down: HashMap<PointerId, Vec<Press>>,
+    /// Space can share a frame with the click that came before it.
+    space: Option<play::Shown>,
     /// What the window last showed as a whole, and when it changed from something else to that.
     scene: Option<Scene>,
     changed: Option<Duration>,
@@ -326,10 +330,13 @@ fn pressed(
     mut inputs: MessageReader<PointerInput>,
     hovered: Res<HoverMap>,
     controls: Query<&Press>,
-    mut pressing: ResMut<Pressing>,
-    clock: Res<Clock>,
+    (mut pressing, clock): (ResMut<Pressing>, Res<Clock>),
     mut table: ResMut<Table>,
-    (talk, mut on_its_way): (Res<Talk>, ResMut<keys::ReplyOnItsWay>),
+    (mut talk, mut on_its_way): (ResMut<Talk>, ResMut<keys::ReplyOnItsWay>),
+    (mut writing, mut reply): (
+        ResMut<keys::Writing>,
+        Single<&mut EditableText, With<keys::Reply>>,
+    ),
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
@@ -371,6 +378,11 @@ fn pressed(
                             Press::Next(shown) if !table.frozen() => table.read(shown),
                             Press::Next(_) => {}
                             Press::Say => *on_its_way = keys::ReplyOnItsWay::WithSay,
+                            Press::Place {
+                                decision, button, ..
+                            } if talk.typed.has_words => {
+                                writing.act(decision, button, &mut table, &mut talk, &mut reply);
+                            }
                             press => {
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
@@ -383,6 +395,11 @@ fn pressed(
             }
             _ => {}
         }
+    }
+    // The click must face the line that was waiting when it came. Space reads
+    // that same balloon afterwards, if the click has not answered it already.
+    if let Some(shown) = pressing.space.take() {
+        table.read(shown);
     }
 }
 

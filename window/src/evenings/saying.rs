@@ -276,16 +276,115 @@ fn the_field_on_the_sheet_grows_upwards_with_its_words() {
     }
 }
 
+/// #191: a press on any action takes the words and clears the field.
+#[test]
+fn each_action_takes_the_words_on_its_button() {
+    for action in [
+        Action::Fold,
+        Action::Call,
+        Action::Raise { to: 40 },
+        Action::Check,
+        Action::Bet { to: 20 },
+    ] {
+        let mut hand = known(slowly);
+        hand.watch();
+        if matches!(action, Action::Check | Action::Bet { .. }) {
+            hand.act(Action::Call);
+            hand.watch();
+        }
+        hand.writes("reply", "Not this time, Dorn.");
+        assert_eq!(hand.times("“"), 3);
+        hand.act(action);
+        assert_eq!(hand.typed_in("reply"), "", "{action:?}");
+        let evening = hand.table().evening().unwrap();
+        let [said] = evening.said() else {
+            panic!("one line with {action:?}")
+        };
+        assert_eq!(said.words, "Not this time, Dorn.");
+        assert!(said.with_action && said.at == evening.view().moment);
+        assert!(
+            matches!(evening.view().history.last(), Some(Event::Acted { action: placed, .. }) if *placed == action)
+        );
+    }
+}
+
+#[test]
+fn a_new_line_or_a_refusal_leaves_the_words_and_decision_intact() {
+    let mut hand = who_say(super::talking::dorn_tells);
+    hand.writes("reply", "Here goes.");
+    hand.listen();
+    let before = hand.table().view().clone();
+    let refused = |hand: &mut Played, action, words: &str, why| {
+        hand.click(action);
+        hand.next();
+        assert_eq!(hand.table().view(), &before);
+        assert_eq!(hand.typed_in("reply"), words);
+        assert!(hand.says(why), "{:?}", hand.words());
+        assert!(hand.on_show("balloon"));
+        assert_eq!(hand.table().evening().unwrap().said().len(), 1);
+    };
+    refused(
+        &mut hand,
+        "fold",
+        "Here goes.",
+        "Dorn’s line waits. Read it first",
+    );
+    hand.writes("reply", "");
+    hand.writes("reply", "nobody@example.org");
+    refused(&mut hand, "fold", "nobody@example.org", "Not said");
+    hand.writes("amount", "");
+    refused(&mut hand, "raise", "nobody@example.org", "Not said");
+    hand.writes("reply", "Here goes.");
+    hand.writes("amount", "3");
+    refused(&mut hand, "raise", "Here goes.", "Not placed");
+    hand.act(Action::Raise { to: 40 });
+    assert!(!hand.on_show("balloon"));
+    assert!(hand.talk_has("Here goes."));
+}
+
+#[test]
+fn a_press_out_of_turn_cannot_take_the_draft_or_the_line() {
+    let mut hand = who_say(calla_asks);
+    hand.writes("reply", "Well?");
+    hand.listen();
+    hand.click("fold, not now");
+    hand.next();
+    assert!(hand.on_show("balloon"));
+    assert_eq!(hand.typed_in("reply"), "Well?");
+    assert_eq!(hand.table().evening().unwrap().said().len(), 1);
+}
+
+#[test]
+fn writing_a_reply_opens_the_actions_and_marks_them() {
+    let mut hand = who_say(super::talking::dorn_tells);
+    hand.listen();
+    assert!(hand.says("Answer Dorn"));
+    hand.writes("reply", "   ");
+    assert!(hand.buttons_are_closed());
+    assert_eq!(hand.times("“"), 0);
+    hand.writes("reply", "Not this time, Dorn.");
+    assert!(!hand.buttons_are_closed());
+    assert_eq!(hand.times("“"), 3);
+    hand.can_all_be_read();
+    hand.click("fold");
+    hand.click("fold");
+    hand.next();
+    assert!(!hand.on_show("balloon"));
+    assert_eq!(hand.times("“"), 0);
+    assert_eq!(hand.typed_in("reply"), "");
+    assert_eq!(hand.table().evening().unwrap().said().len(), 2);
+    assert!(hand.talk_has("Not this time, Dorn."));
+}
+
 /// "Before the first hand and on the sheet between hands words are said alone, and what is in the
-/// field stays there through “Continue”, “Deal” and “Top up”." An action leaves it there too, "as
-/// today".
+/// field stays there through “Continue”, “Deal” and “Top up”."
 #[test]
 fn what_is_in_the_field_stays_through_everything_but_saying_it() {
     let mut hand = known(slowly);
     hand.watch();
-    hand.writes("reply", LONG);
     hand.act(Action::Call);
     hand.play_to_the_end(calls);
+    hand.writes("reply", LONG);
     hand.all_words_show();
     let stays = |hand: &mut Played, after: &str| {
         hand.next();
@@ -354,7 +453,9 @@ fn words_wait_while_the_owner_looks_back_and_for_a_press_that_comes_too_soon() {
     assert_eq!(hand.typed_in("reply"), "Too soon");
 
     // Back from the sheet "Say" counts only once the owner can have seen it.
+    hand.writes("reply", "");
     hand.plays_up_to_the_sheet(calls);
+    hand.writes("reply", "Too soon");
     hand.clicks(Press::ToTheTable { after: 1 }, 1);
     hand.presses_say();
     assert!(!hand.talk_has("Too soon"));
@@ -442,6 +543,7 @@ fn the_field_fits_its_words_in_every_frame() {
     hand.presses(Press::Earlier);
     hand.fits_in_every_frame(Press::BackToNow);
     hand.play_to_the_end(calls);
+    hand.writes("reply", LONG);
     hand.fits_in_every_frame(Press::ToTheSheet { after: 1 });
     hand.later(crate::JUST_NOW);
     hand.fits_in_every_frame(Press::ToTheTable { after: 1 });

@@ -124,8 +124,8 @@ pub enum WaitsFor {
     Reading,
     /// Something to say from this member, who may also say nothing.
     Words(Seat),
-    /// The owner's own decision, which only [`RunningEvening::submit`] answers. A line that waits
-    /// is read first, and until then the evening waits for [`WaitsFor::Reading`].
+    /// The owner's own decision. While a line waits this is [`WaitsFor::Reading`] instead,
+    /// and the owner can still act with words.
     YourDecision,
     /// The hand is over and the owner has no chips. They buy in again or leave.
     YourBuyIn,
@@ -135,10 +135,19 @@ pub enum WaitsFor {
     Nothing,
 }
 
+/// What the owner has written and the line, if any, they saw when they began.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Draft<'a> {
+    pub words: &'a str,
+    pub began_at: Option<u32>,
+}
+
 /// Why an action of the owner's does not count. It changed nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotPlaced {
-    /// The line on show is still to be read. The owner reads it or replies to it, and then acts.
+    /// The words cannot be said, so the action cannot go with them.
+    Unsayable(Unsayable),
+    /// The line on show is still to be read or answered.
     LineWaits,
     /// The game does not allow it.
     ByTheGame(Refusal),
@@ -337,6 +346,11 @@ impl RunningEvening {
             }
             self.sessions.begin(self.now, seats);
         }
+        // A slow frame can bring the deadline and a late reply together. Close only
+        // the optional question before taking answers. A decision still waits.
+        if self.speaks() == Some(State::DozedOff) {
+            self.withdraw();
+        }
         self.tell_what_is_withdrawn(seats);
         // An answer comes before the news, so that it counts if its session has been replaced or
         // has ended since.
@@ -366,7 +380,7 @@ impl RunningEvening {
             self.hear(last);
             self.unread = None;
         }
-        // Whoever finds nothing to say in all that time has said nothing.
+        // Three refusals can also end the chance to speak.
         if self.speaks() == Some(State::DozedOff) {
             self.withdraw();
             self.tell_what_is_withdrawn(seats);
@@ -729,6 +743,15 @@ impl RunningEvening {
     /// that member has dozed off or left—whoever has been silent longest and has not dozed off.
     pub fn say(&mut self, words: &str, read: Option<u32>) -> Result<(), Unsayable> {
         talk::may_be_said(words)?;
+        let said = self.owner_line(words, false);
+        self.notes.said(&said);
+        if let Some(line) = read {
+            self.read(line);
+        }
+        Ok(())
+    }
+
+    fn owner_line(&mut self, words: &str, with_action: bool) -> Said {
         let others = || self.others().map(|(seat, member)| (seat, &member.name[..]));
         let named = talk::named(words, others());
         let available: Vec<Seat> = self
@@ -746,19 +769,17 @@ impl RunningEvening {
             coming: self.coming.is_some(),
         });
         let to = To::for_seats(&named);
-        self.is_said(Said {
+        let said = Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
-            with_action: false,
+            with_action,
             by: self.you,
             to,
             words: words.to_owned(),
             expression: None,
-        });
-        if let Some(line) = read {
-            self.read(line);
-        }
-        Ok(())
+        };
+        self.said.push(said.clone());
+        said
     }
 
     /// The member who looks for something to say.
@@ -790,19 +811,48 @@ impl RunningEvening {
         self.evening.preview(self.yours(decision, action))
     }
 
-    /// The owner's action for the decision they were shown, which comes on show at once. The
-    /// game accepts it once, and a refusal changes nothing. While a line waits to be read, the
-    /// decision that is open takes no action. Once the owner acts, nobody looks for something to
-    /// say any more.
+    /// A silent action ends the talk. The owner must read any waiting line first.
     pub fn submit(&mut self, decision: Moment, action: Action) -> Result<Cost, NotPlaced> {
-        self.up_to_date()?;
-        let is_open = self.view.decision.is_some_and(|it| it.moment == decision);
-        if is_open && self.unread.is_some() {
+        self.submit_with_words(decision, action, Draft::default())
+    }
+
+    /// What stands in the way before the action itself is judged, even for an incomplete wager.
+    pub fn check_action_words(&self, decision: Moment, draft: Draft<'_>) -> Result<(), NotPlaced> {
+        let words = draft.words.trim();
+        if !words.is_empty() {
+            talk::may_be_said(words).map_err(NotPlaced::Unsayable)?;
+        }
+        let is_open = self
+            .view
+            .decision
+            .is_some_and(|it| it.seat == self.you && it.moment == decision);
+        if is_open && self.unread.is_some() && (words.is_empty() || self.unread != draft.began_at) {
             return Err(NotPlaced::LineWaits);
         }
+        Ok(())
+    }
+
+    /// The action and the words come on show together, once. The words can answer the line
+    /// that was on show when the owner began to write. A refusal changes nothing.
+    pub fn submit_with_words(
+        &mut self,
+        decision: Moment,
+        action: Action,
+        draft: Draft<'_>,
+    ) -> Result<Cost, NotPlaced> {
+        self.check_action_words(decision, draft)?;
+        self.up_to_date()?;
         let cost = self.play(self.yours(decision, action))?;
-        self.stop_talking();
-        self.show_next();
+        let words = draft.words.trim();
+        if words.is_empty() {
+            self.stop_talking();
+            self.show_next();
+        } else {
+            if self.speaks().is_some() {
+                self.withdraw_interrupted();
+            }
+            self.show_next_with(Some(words));
+        }
         Ok(cost)
     }
 
@@ -1088,6 +1138,10 @@ impl RunningEvening {
 
     /// Shows the moment after the one on show, if there is one, and says whether it did.
     fn show_next(&mut self) -> bool {
+        self.show_next_with(None)
+    }
+
+    fn show_next_with(&mut self, owner_words: Option<&str>) -> bool {
         let Some(view) = self.next_view() else {
             return false;
         };
@@ -1109,14 +1163,20 @@ impl RunningEvening {
         }
         // The first hand is dealt, so nobody is on the way any more.
         self.arrivals = None;
-        let with_action = self.coming.take_if(|it| it.with_event).map(|coming| {
+        let with_action = if let Some(words) = owner_words {
+            let said = self.owner_line(words, true);
+            self.unread = None;
+            Some(said)
+        } else if let Some(coming) = self.coming.take_if(|it| it.with_event) {
             debug_assert!(matches!(
                 self.view.history.last(),
                 Some(Event::Acted { seat, .. } | Event::Rebought { seat, .. })
                     if *seat == coming.by
             ));
-            self.accept_coming(coming)
-        });
+            Some(self.accept_coming(coming))
+        } else {
+            None
+        };
         self.notes.happened(&self.view, with_action);
         if let Some(coming) = self.coming.take() {
             self.hear(coming);
@@ -1168,11 +1228,6 @@ impl RunningEvening {
     fn hear(&mut self, coming: Coming) {
         let said = self.accept_coming(coming);
         self.notes.said(&said);
-    }
-
-    fn is_said(&mut self, said: Said) {
-        self.notes.said(&said);
-        self.said.push(said);
     }
 
     /// The owner goes on with the game, so nobody else speaks. An answer that has come and is still
@@ -1603,9 +1658,21 @@ impl RunningEvening {
     /// The next member to be asked for something to say. Nobody is whose decision comes next: they
     /// can say it with that.
     fn speaks_next(&self) -> Option<Seat> {
-        let latest = self.evening.view(self.you)?;
-        // Nobody knows yet who that is while the first hand has not been dealt.
-        let decides = latest.decision.filter(|_| !self.is_arriving());
+        // A decision beyond a new card is too late to answer an action of the owner's.
+        // Only a decision already on show can serve as that reply.
+        let answering_action = self
+            .said
+            .iter()
+            .rev()
+            .take_while(|line| line.at == self.view.moment)
+            .any(|line| line.by == self.you && line.with_action);
+        let decides = if self.is_arriving() {
+            None
+        } else if answering_action {
+            self.view.decision
+        } else {
+            self.evening.view(self.you)?.decision
+        };
         let decides = decides.map(|decision| decision.seat);
         let there = |seat| self.view.members.contains_key(&seat) && self.sessions.is_awake(seat);
         let may = |seat| Some(seat) != decides && there(seat);

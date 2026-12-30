@@ -222,7 +222,7 @@ fn a_line_is_read_before_the_owner_acts() {
     };
     let is_read = |hand: &mut Played| !hand.on_show("balloon") && hand.talk_has(words);
 
-    let first = "Dorn\u{2019}s line waits. Read it first, then choose.";
+    let first = "Dorn\u{2019}s line waits. Read it, or answer.";
     let mut hand = at_your_turn();
     hand.fill("amount", "40");
     hand.next();
@@ -511,7 +511,8 @@ fn a_new_line_takes_the_place_of_a_refused_press() {
 }
 
 /// Why words were not said and why a press placed nothing stand on one line above the field, so the
-/// later of them stands there. Both make way for what is done next, and the words stay in the field.
+/// later of them stands there. Unsayable words come first even on an illegal raise. A successful
+/// action clears both the reason and the words.
 #[test]
 fn the_line_above_the_field_says_what_came_last() {
     let mut hand = who_say(|_| None);
@@ -527,21 +528,29 @@ fn the_line_above_the_field_says_what_came_last() {
     hand.next();
     hand.click("raise");
     hand.next();
+    assert!(hand.says(not_said) && !hand.says(not_placed));
+    hand.writes("reply", "Here goes.");
+    hand.click("raise");
+    hand.next();
     assert!(hand.says(not_placed) && !hand.says(not_said));
 
-    hand.click("reply");
+    hand.writes("reply", words);
     hand.enter();
     hand.next();
     assert!(hand.says(not_said) && !hand.says(not_placed));
 
     hand.click("call");
     hand.next();
+    assert!(!hand.says("You call") && hand.says(not_said));
+    assert_eq!(hand.typed_in("reply"), words);
+    hand.writes("reply", "Here goes.");
+    hand.act(Action::Call);
     assert!(hand.says("You call"), "{:#?}", hand.words());
     assert!(!hand.says(not_said) && !hand.says(not_placed));
-    assert_eq!(hand.typed_in("reply"), words);
+    assert_eq!(hand.typed_in("reply"), "");
 }
 
-/// A reply reads all of a line. A move reads none of it, and is closed until
+/// A reply reads all of a line. A silent move reads none of it, and is closed until
 /// the last balloon has been read.
 #[test]
 fn a_reply_reads_every_balloon_and_a_move_none() {

@@ -49,7 +49,7 @@ mod standing;
 mod talk;
 mod waking;
 
-pub use evening::{NotPlaced, RunningEvening, WaitsFor};
+pub use evening::{Draft, NotPlaced, RunningEvening, WaitsFor};
 pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
 pub use noted::{CameBack, Concealed, Noted, Seen};

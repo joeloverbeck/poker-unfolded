@@ -101,10 +101,7 @@ fn play_waits_while_the_record_cannot_be_written() {
     let [to_read, full] = record(place.path());
     let there_is_room = fill_up(&to_read);
     let decision = hand.table().view().decision.unwrap().moment;
-    hand.presses(Press::Act {
-        decision,
-        action: Action::Call,
-    });
+    hand.presses(Press::act(decision, Action::Call));
     assert!(
         hand.says(PAUSED) && hand.says(NO_ROOM),
         "{:#?}",
@@ -182,7 +179,7 @@ fn an_evening_can_end_without_its_record() {
     let there_is_room = fill_up(&to_read);
     let decision = hand.table().view().decision.unwrap().moment;
     let action = Action::Fold;
-    hand.presses(Press::Act { decision, action });
+    hand.presses(Press::act(decision, action));
     hand.chooses("end the evening");
     assert!(hand.says("End the evening for everyone?"));
     hand.presses(Press::EndIt);

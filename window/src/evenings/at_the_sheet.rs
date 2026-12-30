@@ -99,8 +99,9 @@ fn the_sheet_says_how_everyone_stands() {
         Seat::D => Some(Afterwards::Leave),
         _ => None,
     });
-    hand.fill("reply", "Well played");
-    hand.plays_up_to_the_sheet(calls);
+    hand.play_to_the_end(calls);
+    hand.writes("reply", "Well played");
+    hand.presses(Press::ToTheSheet { after: 1 });
     hand.later(3 * SECOND);
     let heading = ["AFTER HAND 1", "Bram won 8 with three of a kind"];
     let columns = ["chips", "this hand", "tonight"];
@@ -679,10 +680,7 @@ fn a_press_counts_only_at_its_own_sheet() {
                 return;
             }
             match table.view().decision.filter(|_| table.choices().is_some()) {
-                Some(decision) => table.press(Press::Act {
-                    decision: decision.moment,
-                    action: Action::Fold,
-                }),
+                Some(decision) => table.press(Press::act(decision.moment, Action::Fold)),
                 None => {
                     table.pass(table.due().expect("something is due"));
                 }

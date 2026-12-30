@@ -74,6 +74,22 @@ impl Undrawn {
         self.0.next();
     }
 
+    /// Presses Enter in the field that has the keyboard.
+    pub fn enter(&mut self) {
+        self.0.enter();
+        self.0.next();
+    }
+
+    /// Whether all three actions at the owner's decision look closed.
+    pub fn buttons_are_closed(&mut self) -> bool {
+        self.0.buttons_are_closed()
+    }
+
+    /// The lines of a scrolling column in reading order.
+    pub fn lines_in(&mut self, column: &str) -> Vec<String> {
+        self.0.lines_in(column)
+    }
+
     /// The pixel size of each portrait on show that whoever sits here brought along.
     pub fn wears(&mut self, seat: Seat) -> Vec<UVec2> {
         self.0.wears(seat)

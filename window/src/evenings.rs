@@ -763,7 +763,7 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
             Answers::of(slowly, |_| None).who_say(speaks_before_you),
         );
         let read_first = format!(
-            "{} calls 2. {}\u{2019}s line waits. Read it first, then choose.",
+            "{} calls 2. {}\u{2019}s line waits. Read it, or answer.",
             WIDE_NAMES[0], WIDE_NAMES[0]
         );
         while !hand.says(&read_first) {

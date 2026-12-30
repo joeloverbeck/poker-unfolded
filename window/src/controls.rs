@@ -12,7 +12,8 @@
 //! its action, a closed raise too. While someone else decides they show which action was placed,
 //! and a press on them still goes to the game, which refuses it. So a press that comes twice,
 //! late or out of turn is answered where the owner is looking. While a line waits to be read these
-//! three are closed, and whose line it is stands above them. The amount can still be set.
+//! three are closed until the owner writes an answer. Then a quote marks each action that can
+//! take the words along. The amount can still be set.
 //!
 //! All of it stands at the right of the strip of cards, where `art/rounds/05-overhaul` has it: from
 //! the top down the line that says what was done last, the field for words, the buttons, and the
@@ -31,7 +32,7 @@ use crate::paint::{
     two_line_paragraph_scale,
 };
 use crate::pieces::{Piece, large, painted, painted_at, tag};
-use crate::play::{Placed, Press, Table, Wager, pressed};
+use crate::play::{ActionButton, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
 use crate::talk::{self, ReplyField, Talk};
@@ -75,7 +76,8 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     }
     let view = table.view();
     let field = talk.reply_field(table);
-    let read_first = talk::read_first(table);
+    let read_first = talk::waiting_speaker(table)
+        .map(|name| format!("{name}’s line waits. Read it, or answer."));
     let line_waits = read_first.is_some();
     // Why something was not done or not said, until something else is done or said.
     let not_said = talk.not_said.as_ref();
@@ -103,7 +105,8 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
                 table,
                 choices,
                 decision: decision.moment,
-                line_waits,
+                must_read_first: line_waits && !field.has_words,
+                with_words: field.has_words,
             };
             to_decide.draw(parent);
         }
@@ -408,7 +411,7 @@ fn watching(parent: &mut Parent, table: &Table) {
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
-                let press = pressed(place.not_now(), Press::Act { decision, action });
+                let press = pressed(place.not_now(), Press::act(decision, action));
                 button(parent, place.place(), &closed(), (title, "not now"), press);
             }
         }
@@ -465,6 +468,7 @@ fn already_placed(parent: &mut Parent, last: &Placed) {
     let place = ButtonPlace::of(last.action).place();
     // Gold, as what the owner has chosen.
     let look = Look {
+        quoted: false,
         piece: Piece::ClosedButton,
         title: WHITE,
         note: note(800, GOLD),
@@ -479,10 +483,7 @@ fn already_placed(parent: &mut Parent, last: &Placed) {
         Action::Bet { to } => ("Bet".to_owned(), format!("to {to} \u{b7} placed")),
         Action::Raise { to } => ("Raise".to_owned(), format!("to {to} \u{b7} placed")),
     };
-    let press = Press::Act {
-        decision: last.decision,
-        action: last.action,
-    };
+    let press = Press::act(last.decision, last.action);
     let press = pressed("placed", press);
     button(parent, place, &look, (&title, &note), press);
 }
@@ -494,32 +495,35 @@ struct ToDecide<'a> {
     choices: &'a Choices,
     decision: Moment,
     /// Whether a line is to be read first.
-    line_waits: bool,
+    must_read_first: bool,
+    with_words: bool,
 }
 
 impl ToDecide<'_> {
     fn act(&self, action: Action) -> Press {
-        self.unless_a_line_waits(Press::Act {
-            decision: self.decision,
-            action,
-        })
+        self.press(ActionButton::Fixed(action))
     }
 
-    /// A button that is drawn while a line waits does nothing, also if the line has been read by
-    /// the time that the press on it is looked at.
-    fn unless_a_line_waits(&self, press: Press) -> Press {
-        match self.line_waits {
+    /// A press made before reading a line cannot turn into a press made afterwards.
+    fn press(&self, button: ActionButton) -> Press {
+        match self.must_read_first {
             true => Press::ReadFirst,
-            false => press,
+            false => Press::Place {
+                decision: self.decision,
+                button,
+                waiting: self.table.unread().map(|line| line.number),
+            },
         }
     }
 
-    /// While a line waits nothing pressed is placed. The buttons say what they say otherwise, in the
-    /// look of a closed one.
+    /// A waiting line closes silent actions.
     fn look(&self, look: Look) -> Look {
-        match self.line_waits {
+        match self.must_read_first {
             true => closed(),
-            false => look,
+            false => Look {
+                quoted: self.with_words,
+                ..look
+            },
         }
     }
 
@@ -537,6 +541,7 @@ impl ToDecide<'_> {
 
         // One of the two is always open: a member owes something or owes nothing.
         let coral = self.look(Look {
+            quoted: false,
             piece: Piece::CoralButton,
             title: WHITE,
             note: note(800, WHITE),
@@ -582,10 +587,7 @@ impl ToDecide<'_> {
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let press = self.unless_a_line_waits(Press::Wager {
-            decision: self.decision,
-            wager,
-        });
+        let press = self.press(ActionButton::Wager(wager));
         let press = pressed(name, press);
         button(
             parent,
@@ -697,6 +699,7 @@ fn say_button(parent: &mut Parent, open: bool) {
         return;
     }
     let look = Look {
+        quoted: false,
         piece: Piece::PlumButton,
         title: WHITE,
         note: note(800, WHITE),
@@ -743,6 +746,7 @@ impl ButtonPlace {
 
 /// The look of one of the buttons.
 struct Look {
+    quoted: bool,
     piece: Piece,
     title: Color,
     note: Type,
@@ -755,6 +759,7 @@ const fn note(weight: u16, ink: Color) -> Type {
 
 fn closed() -> Look {
     Look {
+        quoted: false,
         piece: Piece::ClosedButton,
         title: ON_CLOSED,
         note: note(700, ON_CLOSED),
@@ -764,6 +769,7 @@ fn closed() -> Look {
 /// What the owner can do besides what goes on with play.
 fn light() -> Look {
     Look {
+        quoted: false,
         piece: Piece::CreamButton,
         title: NAVY,
         note: note(700, NAVY),
@@ -799,7 +805,14 @@ fn button(
             // Clear of the line that is painted around them.
             let (x, room) = (25.0, width - 2.0 * 25.0);
             let large = set(42.0, 900, look.title);
-            fitted_words(button, x, 19.0, room, large, title);
+            let title_room = if look.quoted {
+                let mark = set(46.0, 900, look.title.with_alpha(0.65));
+                fitted_words(button, width - 46.0, 13.0, 24.0, mark, "“");
+                room - 24.0
+            } else {
+                room
+            };
+            fitted_words(button, x, 19.0, title_room, large, title);
             fitted_words(button, x + 1.0, 74.0, room, look.note, note);
         });
 }

@@ -169,7 +169,7 @@ The least a raise must add to the **target** in the current **betting round**, u
 _Avoid_: Minimum raise
 
 **Closed**:
-Said of an action the rules bar a **member** from taking at their **decision**, as opposed to the actions offered. Their **view** still names it, with the rule that closes it. While a **line** waits to be read at the owner's **decision**, every action of theirs is closed until they have read it.
+Said of an action the rules bar a **member** from taking at their **decision**, as opposed to the actions offered. Their **view** still names it, with the rule that closes it. While a **line** waits at the owner's **decision**, the offered actions are closed until the owner reads the line or writes an answer. If the line came while they were writing, they must read it before acting with those words.
 _Avoid_: Disabled, unavailable, locked
 
 ### Pots and settlement
