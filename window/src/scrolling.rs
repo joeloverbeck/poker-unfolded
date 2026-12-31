@@ -1,6 +1,5 @@
 //! A column that scrolls when it holds more than shows, with a scrollbar beside it only then. The
-//! wheel and the scrollbar move it, and it keeps its place while the table is drawn again. The row
-//! of faces in the hall does all of that sideways, with its scrollbar under it.
+//! wheel and the scrollbar move it, and it keeps its place while the table is drawn again.
 
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::picking::events::PointerScroll;
@@ -20,8 +19,7 @@ pub const BAR_ON_PAPER: [Color; 2] = [Color::srgb_u8(0xe4, 0xdf, 0xf0), GREY_LIL
 /// The same on a dark painted board.
 const BAR_ON_A_BOARD: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
 
-/// What can be longer than its place, all of it text but for the faces. The table keeps how far each
-/// is scrolled.
+/// What can be longer than its place. The table keeps how far each is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LongText {
     /// A part of the Help sheet.
@@ -39,8 +37,6 @@ pub enum LongText {
     Line(Shown),
     /// A member's introduction, on their page in the hall.
     Introduction,
-    /// The faces of everybody who takes a seat, in a row on its page in the hall.
-    Faces,
     /// What leaves this computer, in the hall.
     Leaves,
     /// Why a member is unable to come, on their page in the hall.
@@ -60,8 +56,7 @@ pub enum InHelp {
 }
 
 impl LongText {
-    /// The height of a line, or the way from one face to the next. It is also how far one notch of
-    /// the wheel moves it.
+    /// The height of a line, which is also how far one notch of the wheel moves it.
     pub const fn line(self) -> f32 {
         match self {
             LongText::Help(InHelp::YourHand) => 35.0,
@@ -71,19 +66,10 @@ impl LongText {
             LongText::SoFar => 40.0,
             LongText::SoFarOnTheSheet => 60.0,
             LongText::Line(_) => 46.0,
-            LongText::Introduction => 58.0,
-            LongText::Faces => 184.0,
-            LongText::Leaves => 40.0,
+            LongText::Introduction => 52.0,
+            LongText::Leaves => 42.0,
             LongText::Absence => 44.0,
             LongText::NotWoken(_) => 30.0,
-        }
-    }
-
-    /// Which way it scrolls.
-    const fn way(self) -> ControlOrientation {
-        match self {
-            LongText::Faces => ControlOrientation::Horizontal,
-            _ => ControlOrientation::Vertical,
         }
     }
 
@@ -121,7 +107,6 @@ impl LongText {
             LongText::SoFar | LongText::SoFarOnTheSheet => ["so far", "so far scrollbar"],
             LongText::Line(_) => ["line", "line scrollbar"],
             LongText::Introduction => ["introduction", "introduction scrollbar"],
-            LongText::Faces => ["faces", "faces scrollbar"],
             LongText::Leaves => ["what leaves", "what leaves scrollbar"],
             LongText::Absence => ["absence", "absence scrollbar"],
             LongText::NotWoken(_) => ["not woken", "not woken scrollbar"],
@@ -136,27 +121,9 @@ pub struct Column {
     laid: Option<f32>,
 }
 
-/// The part of a place or a size that lies this way.
-fn along(way: ControlOrientation, of: Vec2) -> f32 {
-    match way {
-        ControlOrientation::Horizontal => of.x,
-        ControlOrientation::Vertical => of.y,
-    }
-}
-
-fn along_mut(way: ControlOrientation, of: &mut Vec2) -> &mut f32 {
-    match way {
-        ControlOrientation::Horizontal => &mut of.x,
-        ControlOrientation::Vertical => &mut of.y,
-    }
-}
-
 /// The scrollbar beside a column.
 #[derive(Component)]
-pub struct Bar {
-    column: Entity,
-    way: ControlOrientation,
-}
+pub struct Bar(Entity);
 
 pub type Area = (f32, f32, f32, f32);
 
@@ -177,18 +144,12 @@ pub fn column(
     bar: Area,
     fill: impl FnOnce(&mut Parent),
 ) {
-    let way = which.way();
-    let (flex_direction, overflow) = match way {
-        ControlOrientation::Horizontal => (FlexDirection::Row, Overflow::scroll_x()),
-        ControlOrientation::Vertical => (FlexDirection::Column, Overflow::scroll_y()),
-    };
     let shows = Node {
-        flex_direction,
-        overflow,
+        flex_direction: FlexDirection::Column,
+        overflow: Overflow::scroll_y(),
         ..at(x, y, width, height)
     };
-    let mut place = Vec2::ZERO;
-    *along_mut(which.way(), &mut place) = table.reading.place(which);
+    let place = Vec2::new(0.0, table.reading.place(which));
     let [name, bar_name] = which.names();
     let column = parent
         .spawn((
@@ -202,7 +163,7 @@ pub fn column(
         .id();
     self::bar(
         parent,
-        (column, way),
+        column,
         bar,
         which.thumb(),
         which.bar(),
@@ -210,17 +171,17 @@ pub fn column(
     );
 }
 
-/// Draws the scrollbar of a column that goes this way: where it stands, the least length of the part
-/// that moves, the colours of what lies still and of what moves, and what a test calls it.
+/// Draws the scrollbar of a column: where it stands, the least height of the part that moves, the
+/// colours of what lies still and of what moves, and what a test calls it.
 pub fn bar(
     parent: &mut Parent,
-    (column, way): (Entity, ControlOrientation),
+    column: Entity,
     (x, y, width, height): Area,
     thumb: f32,
     [still, moves]: [Color; 2],
     name: Control,
 ) {
-    let rounded = BorderRadius::all(px(width.min(height) / 2.0));
+    let rounded = BorderRadius::all(px(width / 2.0));
     let track = Node {
         border_radius: rounded,
         ..at(x, y, width, height)
@@ -229,9 +190,9 @@ pub fn bar(
         .spawn((
             track,
             BackgroundColor(still),
-            Scrollbar::new(column, way, thumb),
+            Scrollbar::new(column, ControlOrientation::Vertical, thumb),
             name,
-            Bar { column, way },
+            Bar(column),
             Visibility::Hidden,
         ))
         .with_children(|track| {
@@ -269,15 +230,15 @@ fn keep_the_place(
 ) {
     for (mut place, node, column) in &mut columns {
         let which = column.which;
-        let (now, kept) = (along(which.way(), place.0), table.reading.place(which));
+        let (now, kept) = (place.y, table.reading.place(which));
         match column.laid {
             // Moved since it was laid out: the owner scrolled it.
             Some(laid) if laid != now => {
                 let reading = &mut table.bypass_change_detection().reading;
-                let at_the_end = which.grows() && now >= along(which.way(), paint::hidden(node));
+                let at_the_end = which.grows() && now >= paint::hidden(node);
                 *reading.place_mut(which) = if at_the_end { THE_END } else { now };
             }
-            _ if now != kept => *along_mut(which.way(), &mut place.0) = kept,
+            _ if now != kept => place.y = kept,
             _ => {}
         }
     }
@@ -294,12 +255,12 @@ fn laid_out(
     for (mut place, node, mut column) in &mut columns {
         let which = column.which;
         let kept = table.reading.place(which);
-        let hidden = along(which.way(), paint::hidden(node));
+        let hidden = paint::hidden(node);
         if which.grows() && kept > hidden {
             // It is laid out at its end, and the scrollbar takes hold of it there.
-            *along_mut(which.way(), &mut place.0) = hidden;
+            place.y = hidden;
         }
-        let now = along(which.way(), place.0);
+        let now = place.y;
         column.laid = Some(now);
         if now != kept && kept <= hidden {
             redraw.write(RequestRedraw);
@@ -315,15 +276,7 @@ fn scroll(
     let Ok((mut position, node, column)) = columns.get_mut(turned.entity) else {
         return;
     };
-    let which = column.which;
-    let by = match which.way() {
-        // A wheel that only turns up and down moves it too.
-        ControlOrientation::Horizontal if turned.x != 0.0 => turned.x,
-        _ => turned.y,
-    };
-    let hidden = along(which.way(), paint::hidden(node));
-    let place = along_mut(which.way(), &mut position.0);
-    *place = paint::scrolled(*place, hidden, turned.unit, by, which.line());
+    position.y = paint::scrolled(position.y, node, &turned, column.which.line());
 }
 
 /// Shows a scrollbar only while its column holds more than shows. It is known once the column
@@ -335,8 +288,8 @@ pub fn show_the_scrollbar(
 ) {
     for (mut seen, bar) in &mut bars {
         let more = columns
-            .get(bar.column)
-            .is_ok_and(|node| along(bar.way, node.content_size() - node.size()) > 1.0);
+            .get(bar.0)
+            .is_ok_and(|node| node.content_size().y - node.size().y > 1.0);
         let wanted = match more {
             true => Visibility::Inherited,
             false => Visibility::Hidden,

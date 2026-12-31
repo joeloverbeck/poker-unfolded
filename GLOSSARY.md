@@ -18,6 +18,10 @@ _Avoid_: Player, slot
 The three characters who sit down with the owner for one **evening**, one at each other **seat**. The club draws it, never the same one twice in a row, and the owner can change it before sitting down. A seat that somebody leaves stays empty for the rest of the evening.
 _Avoid_: Trio, roster, party
 
+**Wall**:
+Where everybody in the club hangs in the hall, in a row for each **seat**. There the owner reads about a **member** and settles the **lineup** before sitting down.
+_Avoid_: Gallery, roster
+
 **Shared past**:
 What two recurring characters have been through together, if anything. They can know each other without a shared past. Where they have one, it belongs to that pair, and each knows it from their own side. It comes to the table only when both sit there.
 _Avoid_: Backstory, lore

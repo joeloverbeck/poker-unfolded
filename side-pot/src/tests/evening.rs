@@ -20,6 +20,7 @@ fn knowing_somebody_without_a_shared_past() {
                 "You are Ida.",
                 "\n## Mo\nShe trusts him.\n## Bea\nShe likes her laugh.",
                 CLUB.seats[0][0].portraits,
+                1,
             )],
             &[Character::new(
                 "Mo",
@@ -28,6 +29,7 @@ fn knowing_somebody_without_a_shared_past() {
                 "You are Mo.",
                 "\n## Ida\nHe owes her.\n## Bea\nHe likes her jokes.",
                 CLUB.seats[1][0].portraits,
+                2,
             )],
             &[Character::new(
                 "Bea",
@@ -36,6 +38,7 @@ fn knowing_somebody_without_a_shared_past() {
                 "You are Bea.",
                 "\n## Mo\nShe teases him.\n## Ida\nShe admires her.",
                 CLUB.seats[2][0].portraits,
+                3,
             )],
         ],
         pairs: &[

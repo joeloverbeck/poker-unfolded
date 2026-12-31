@@ -145,6 +145,7 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -
                 .expect("the members\u{2019} own tests hold it to the limits"),
             played_by: played_by(client).to_owned(),
             portraits: Some(portraits(it)),
+            frame: it.frame,
         });
         expected.collect()
     });

@@ -116,11 +116,13 @@ fn ways(mut arguments: impl Iterator<Item = String>) -> (Ways, Vec<String>) {
 
 /// Every seed is drawn when it is needed, so no two evenings are the same.
 fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
-    let members = INTRODUCTIONS.map(|(name, words)| {
+    let members = [0, 1, 2].map(|at| {
+        let (name, words) = INTRODUCTIONS[at];
         vec![Expected {
             introduction: Introduction::new(name, words).expect("it is within the limits"),
             played_by: "Played by a script.".to_owned(),
             portraits: None,
+            frame: at + 1,
         }]
     });
     let members_by_script = ScriptedMembers::new(Seed::fresh()?.number());

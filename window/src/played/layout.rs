@@ -577,6 +577,8 @@ impl Played {
         let may_be_plain = [
             "portrait",
             "face tile",
+            "tonight",
+            "open",
             "round corners",
             TILE,
             LARGE_TILE,
@@ -696,16 +698,6 @@ impl Played {
         widths
     }
 
-    /// How strongly each picture of this member in the hall shows, 1 being the whole of it.
-    pub fn shows_in_the_hall(&mut self, seat: Seat) -> Vec<f32> {
-        let world = self.app.world_mut();
-        let theirs = world.resource::<Art>().unpacked(seat);
-        let mut images = world.query::<&ImageNode>();
-        let faces = images.iter(world);
-        let faces = faces.filter(|it| theirs.contains(&it.image));
-        faces.map(|it| it.color.alpha()).collect()
-    }
-
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
@@ -724,20 +716,34 @@ impl Played {
         gold.map(|(card, ..)| card).collect()
     }
 
-    /// The faces on the page of a seat that stand in a gold frame.
-    pub fn framed(&mut self) -> Vec<&'static str> {
+    /// What has this line around it on the wall, by the names of the portraits and the mirror, row by
+    /// row: the gold one of "tonight" or the pale one of what is "open".
+    pub fn lined(&mut self, line: &str) -> Vec<&'static str> {
         let world = self.app.world_mut();
-        let faces = world.query::<(&Control, &Children)>();
-        let tiles = world.query::<(&Node, &BorderColor)>();
-        let world = &*world;
-        let in_a_frame = |tile: Entity| {
-            let tile = tiles.get_manual(world, tile);
-            tile.is_ok_and(|(node, edge)| node.border.left == px(6) && edge.left == GOLD)
+        let mut lines = world.query::<(&Control, &ChildOf)>();
+        let mut names = world.query::<&Control>();
+        let lines = lines.iter(world).filter(|(it, _)| it.0 == line);
+        let on: Vec<Entity> = lines.map(|(_, on)| on.0).collect();
+        let names = on.into_iter().map(|on| names.get(world, on));
+        let names = names.map(|it| it.expect("a portrait or the mirror").0);
+        let mut names: Vec<_> = names.collect();
+        names.sort_by_key(|name| {
+            let place = self.area_of(name).min.round().as_ivec2();
+            (place.y, place.x)
+        });
+        names
+    }
+
+    /// Which of the eight frames, counted from 1, hangs around this portrait.
+    #[cfg(test)]
+    pub fn frame_of(&mut self, portrait: &str) -> usize {
+        let place = self.area_of(portrait);
+        let frames = self.app.world().resource::<Art>().frames.clone();
+        let hangs_there = |frame: &Handle<Image>| {
+            let areas = self.image_areas(std::slice::from_ref(frame), true);
+            areas.iter().any(|it| place.contains(it.center()))
         };
-        let faces = faces.iter_manual(world);
-        let faces = faces.filter(|(control, _)| control.0.ends_with(" face"));
-        let framed = faces.filter(|(_, tile)| in_a_frame(tile[0]));
-        framed.map(|(control, _)| control.0).collect()
+        1 + frames.iter().position(hangs_there).expect("a frame")
     }
 
     /// Where chips lie on the table, from left to right.
@@ -902,13 +908,15 @@ impl Played {
     }
 
     /// How many pictures show in this place, whatever they are of. The room does not count, and
-    /// neither does the table with the cards and the chips on it: they are there whoever comes.
+    /// neither do the wall with its frames and the table with the cards and the chips on it: they are
+    /// there whoever comes.
     pub fn pictures_in(&mut self, place: Rect) -> usize {
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
-        let room = [&art.room, &art.dim_room, &art.hall, &art.table];
+        let room = [&art.room, &art.dim_room, &art.wall, &art.table];
         let around: Vec<_> = room
             .into_iter()
+            .chain(&art.frames)
             .chain(&art.button)
             .chain(art.piles.pictures())
             .chain(art.card_pictures())
@@ -960,9 +968,9 @@ impl Played {
     /// Where the hall's background lies before the window clips it.
     #[cfg(test)]
     pub fn hall_area(&mut self) -> Rect {
-        let hall = self.app.world().resource::<Art>().hall.clone();
-        let areas = self.image_areas(&[hall], true);
-        assert_eq!(areas.len(), 1, "expected one landing: {areas:?}");
+        let wall = self.app.world().resource::<Art>().wall.clone();
+        let areas = self.image_areas(&[wall], true);
+        assert_eq!(areas.len(), 1, "expected one wall: {areas:?}");
         areas[0]
     }
 

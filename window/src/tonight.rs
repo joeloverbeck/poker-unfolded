@@ -25,6 +25,9 @@ use crate::recording::Recording;
 /// The members' seats, clockwise from the owner's left.
 pub const MEMBERS: [Seat; 3] = [Seat::B, Seat::C, Seat::D];
 
+/// So many can hang side by side in the row of one seat.
+pub const PLACES: usize = 8;
+
 /// Gives the seed that shuffles the next hand, or nothing if it could not get one.
 pub type Seeds = Box<dyn FnMut() -> Option<Seed> + Send + Sync>;
 
@@ -39,6 +42,9 @@ pub struct Expected {
     pub played_by: String,
     /// The pictures of their faces. Without any, their place has none.
     pub portraits: Option<Portraits>,
+    /// The frame that is theirs on the wall, from 1 to 8 as `art/rounds/06-wall/elements/frames`
+    /// counts them.
+    pub frame: usize,
 }
 
 /// What the window says of an evening with one lineup.
@@ -77,22 +83,12 @@ pub type Draws = Box<dyn Fn() -> Lineup + Send + Sync>;
 /// Hears once with whom the owner has sat down.
 pub type SitsDown = Box<dyn FnOnce(Lineup) + Send + Sync>;
 
-/// Which page of the sheet is open.
+/// Which page is open on the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Yours,
-    /// A seat's, at the member with this place among everybody who takes it.
+    /// That of the member with this place among everybody who takes the seat.
     Of(Seat, usize),
-}
-
-impl Page {
-    /// Whose place at the table it is about, if it is not the owner's own.
-    pub fn seat(self) -> Option<Seat> {
-        match self {
-            Page::Yours => None,
-            Page::Of(seat, _) => Some(seat),
-        }
-    }
 }
 
 /// How the owner leaves the hall.
@@ -281,6 +277,16 @@ impl InTheHall {
         self.members.get(&seat).map_or(&[], Vec::as_slice)
     }
 
+    /// Those of them who hang on the wall, where a row has eight places. While the door is closed
+    /// nobody does.
+    pub fn on_the_wall(&self, seat: Seat) -> &[Expected] {
+        let there = match self.door {
+            Door::Open => self.everybody(seat),
+            _ => &[],
+        };
+        &there[..there.len().min(PLACES)]
+    }
+
     /// Who comes tonight, by their place among everybody who takes this seat.
     pub fn tonight(&self, seat: Seat) -> usize {
         let hall = self.open.as_ref();
@@ -301,12 +307,6 @@ impl InTheHall {
     pub fn arrival(&self, seat: Seat) -> Arrival {
         let hall = self.open.as_ref();
         hall.map_or(Arrival::OnTheWay, |(hall, _)| hall.arrival(seat))
-    }
-
-    /// The pictures that whoever comes to this seat tonight brings along.
-    pub fn portraits(&self, seat: Seat) -> Option<&Portraits> {
-        let there = self.everybody(seat);
-        there.get(self.tonight(seat))?.portraits.as_ref()
     }
 
     /// The owner asks this member to come tonight instead of whoever would have.

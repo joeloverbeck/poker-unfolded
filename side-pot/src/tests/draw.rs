@@ -173,14 +173,11 @@ fn the_last_lineup_is_the_one_that_the_owner_sat_down_with() {
     let drawn = ["Lucian", "Hedvig", "Casimir"];
     let mut owner = opens(an_evening(&club, chance_of(&club, drawn)));
     owner.waits_until_it_says("Everybody is here");
-    assert_eq!(owner.on_the_list(), drawn);
-    for page in ["first page", "third page"] {
-        owner.window.click(page);
-        owner.window.click("second face");
-        owner.window.click("ask tonight");
+    assert_eq!(owner.who_comes(), drawn);
+    for name in ["Petronella", "Caldra"] {
+        owner.asks(name);
     }
-    owner.window.click("your page");
-    assert_eq!(owner.on_the_list(), last, "the owner may have them again");
+    assert_eq!(owner.who_comes(), last, "the owner may have them again");
     owner.sits_down();
     let note = owner.note().expect("a note");
     assert!(note.ends_with("\nLast evening: Petronella, Hedvig and Caldra\n"));
@@ -207,7 +204,7 @@ fn the_note_holds_what_the_members_were_told_and_nothing_else() {
         let mut owner = opens(an_evening(&club, chance));
         let note = owner.note();
         owner.waits_until_it_says("Everybody is here");
-        let names = owner.on_the_list();
+        let names = owner.who_comes();
         assert_eq!(owner.note(), note, "looking in changes nothing");
         owner.sits_down();
         let kept = owner.note().expect("a note");
@@ -241,15 +238,10 @@ fn whoever_does_not_sit_down_leaves_the_note_as_it_is() {
         let mut owner = opens(an_evening(&club, 1));
         owner.waits_until_it_says("Everybody is here");
         owner.window.fill("your name", "Robin");
-        owner.window.click("first page");
         // Somebody was asked instead, which counts for as little.
-        for face in ["first face", "second face"] {
-            owner.window.click(face);
-            if owner.window.on_show("ask tonight") {
-                owner.window.click("ask tonight");
-                break;
-            }
-        }
+        let [left, ..] = owner.who_comes();
+        let mut others = CLUB.seats[0].iter().map(|it| it.name);
+        owner.asks(others.find(|it| *it != left).expect("somebody else"));
         owner.window.click("not tonight");
         assert_eq!(owner.note(), there);
     }

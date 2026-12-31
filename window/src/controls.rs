@@ -334,7 +334,7 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
     large(
         parent,
         Piece::WideCoral,
-        (place, 32.0),
+        (place, 32.0, 1.0),
         (title, &note),
         press,
     );

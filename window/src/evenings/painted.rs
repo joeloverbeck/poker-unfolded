@@ -9,12 +9,13 @@ use running_evening::{
     TurnedAway, Wake,
 };
 
-use super::another_member::seven_at_the_left;
+use super::another_member::eight_at_the_left;
 use super::in_the_hall::{a_folder, nobody_at_first, tonight};
 use super::talking::who_say;
 use super::*;
 use crate::art::{GOLD, NAVY, WHITE};
 use crate::pieces::Piece;
+use bevy::math::Rect;
 
 /// Dorn says something to the owner as he acts before them.
 fn dorn_asks(question: &Question) -> Option<Line> {
@@ -201,8 +202,8 @@ fn one_of_each(seat: Seat, call: u32) -> Option<(Duration, Result<(), TurnedAway
     }
 }
 
-/// "On the landing: the sheet, the list, the row of faces, both fields of the owner's page, the
-/// labels, all buttons, and every notice."
+/// "In the boards of round 5": the board, both fields of the owner's page, the labels, all buttons, and
+/// every notice.
 #[test]
 fn every_box_on_the_landing_is_a_painted_board() {
     let place = a_folder();
@@ -215,7 +216,7 @@ fn every_box_on_the_landing_is_a_painted_board() {
     hall.writes("your introduction", &"Tall. ".repeat(LONGEST_INTRODUCTION));
     hall.is_painted_and_read("with too long an introduction");
     hall.writes("your introduction", "Tall.");
-    for page in ["first page", "second page", "third page"] {
+    for page in ["left 1", "across 1", "right 1"] {
         hall.chooses(page);
         hall.is_painted_and_read(page);
     }
@@ -226,11 +227,10 @@ fn every_box_on_the_landing_is_a_painted_board() {
     second.is_painted_and_read("while another evening is on");
 
     let place = a_folder();
-    let mut hall = Played::in_the_hall(seven_at_the_left(place.path(), one_of_each).0);
-    hall.chooses("first page");
-    hall.chooses("fourth face");
-    assert!(hall.on_show("faces scrollbar") && hall.on_show("ask tonight"));
-    hall.is_painted_and_read("with seven for one seat");
+    let mut hall = Played::in_the_hall(eight_at_the_left(place.path(), one_of_each).0);
+    hall.chooses("left 4");
+    assert!(hall.on_show("ask tonight"));
+    hall.is_painted_and_read("with eight for one seat");
 }
 
 /// Round 5 draws both fields as light paper.
@@ -246,24 +246,6 @@ fn the_owner_writes_on_paper_on_the_landing() {
         assert_eq!(board.piece, Piece::Paper, "{field}");
         assert!(board.area.contains(written.min) && board.area.contains(written.max));
         assert_eq!(hall.ink_in(field), NAVY, "{field}");
-    }
-}
-
-/// The gold line stands on the row whose page is open, as on both boards of the landing.
-#[test]
-fn the_open_row_on_the_landing_has_a_gold_line() {
-    let place = a_folder();
-    let mut hall = Played::in_the_hall(tonight(place.path(), one_of_each, |_| None).0);
-    let rows = ["your page", "first page", "second page", "third page"];
-    for open in rows {
-        hall.chooses(open);
-        let boards = hall.pieces();
-        for row in rows {
-            let board = boards.iter().find(|it| it.name == Some(row));
-            let piece = board.expect("the row").piece;
-            assert_eq!(piece == Piece::GoldRow, row == open, "{row} at {open}");
-            assert!([Piece::Row, Piece::GoldRow].contains(&piece));
-        }
     }
 }
 
@@ -290,17 +272,18 @@ fn names_and_headings_on_the_landing_are_in_the_clubs_lettering() {
         let (mut evening, _) = tonight(place.path(), one_of_each, |_| None);
         evening.members[0][0].introduction = Introduction::new(name, "Tall.").unwrap();
         let mut hall = Played::in_the_hall(evening);
-        hall.chooses("first page");
+        hall.chooses("left 1");
         assert_eq!(hall.typeface_of(name), lettering);
         for heading in [
             "You",
+            "The Side Pot",
             "One is here, one is on the way, one can\u{2019}t come",
         ] {
             assert_eq!(hall.typeface_of(heading), "Sansita", "{heading}");
         }
         for read in [
             "Tall.",
-            "TONIGHT",
+            "AT YOUR LEFT",
             "INTRODUCTION",
             "HERE",
             "Sit down",
@@ -505,12 +488,12 @@ fn names_and_headings_between_hands_are_in_the_clubs_lettering() {
     assert_eq!(hand.typeface_of(won.expect("who won")), "Sansita");
 }
 
-/// "The longest name, an introduction of 600 characters and seven people for one seat still fit or
-/// scroll with a bar in sight."
+/// "The longest name and the longest introduction fit under a portrait, on the page, on the label and on
+/// the buttons", or scroll with a bar in sight. "A test has eight people at one seat."
 #[test]
 fn the_longest_words_fit_on_the_landing_and_between_hands() {
     let place = a_folder();
-    let (mut evening, _) = seven_at_the_left(place.path(), one_of_each);
+    let (mut evening, _) = eight_at_the_left(place.path(), one_of_each);
     let longest: String = "Tall, and never late. ".repeat(40);
     let longest: String = longest.chars().take(LONGEST_INTRODUCTION).collect();
     for (member, name) in evening.members[0].iter_mut().zip(WIDE_NAMES) {
@@ -529,30 +512,21 @@ fn the_longest_words_fit_on_the_landing_and_between_hands() {
     hall.writes("your introduction", &"W".repeat(LONGEST_INTRODUCTION));
     assert_eq!(hall.cut_at_the_left("your introduction"), 0.0);
     hall.writes("your introduction", &longest);
-    for page in ["first page", "second face"] {
-        hall.chooses(page);
-        hall.is_painted_and_read(page);
-        assert!(hall.on_show("faces scrollbar") && hall.on_show("introduction scrollbar"));
-        // Whoever is asked and whoever stays away share one button.
-        if page == "second face" {
-            for asked in ["second face", "first face"] {
-                hall.chooses(asked);
-                let button = hall.area_of("ask tonight");
-                let mut on_it = hall.lines_on(button);
-                on_it.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
-                let [(ask, _), (other, _)] = &on_it[..] else {
-                    panic!("{on_it:?}");
-                };
-                assert!(ask.max.x + 20.0 <= other.min.x, "{on_it:?}");
-                assert!(other.max.x <= button.max.x - 30.0, "{on_it:?} {button:?}");
-                hall.chooses("ask tonight");
-            }
-        }
-        // What scrolls is no part of what is checked above.
-        let names = hall.texts_in("faces");
+    // Whoever is asked and whoever stays away stand side by side.
+    for asked in ["left 2", "left 3", "left 1"] {
+        hall.chooses(asked);
+        hall.is_painted_and_read(asked);
+        assert!(hall.on_show("introduction scrollbar"));
+        let button = hall.area_of("ask tonight");
+        let beside = Rect::new(button.max.x, button.min.y, 2960.0, button.max.y);
+        let beside = hall.lines_on(beside);
+        assert!(!beside.is_empty() && beside.iter().all(|it| it.0.max.x <= 2960.0));
+        hall.chooses("ask tonight");
+        hall.is_painted_and_read(asked);
+        let names = hall.lines_at_the_left();
         for (index, (area, name)) in names.iter().enumerate() {
             for (there, other) in &names[index + 1..] {
-                // "Tonight" stands close under a name of two lines, but none of their letters meet.
+                // A label stands close under a name of two lines, but none of their letters meet.
                 let apart = area.intersect(*there).inflate(-4.0).is_empty();
                 assert!(apart, "{name:?} {area:?} runs into {other:?} {there:?}");
             }

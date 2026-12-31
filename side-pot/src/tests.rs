@@ -280,6 +280,17 @@ fn opens_with(how: Opening, members: Club) -> Owner {
     }
 }
 
+/// What the window calls the portrait of this member: the row of their seat, and the place that the
+/// club's list gives them there.
+fn on_the_wall(name: &str) -> String {
+    let mut rows = ["left", "across", "right"].iter().zip(CLUB.seats);
+    let portrait = rows.find_map(|(row, there)| {
+        let place = there.iter().position(|it| it.name == name)?;
+        Some(format!("{row} {}", place + 1))
+    });
+    portrait.expect("a member of the club")
+}
+
 impl Owner {
     fn says(&mut self, words: &str) -> bool {
         self.window.words().iter().any(|it| it.contains(words))
@@ -292,19 +303,26 @@ impl Owner {
         }
     }
 
-    /// Who comes tonight, by the list in the hall, while the owner's own page is open.
-    fn on_the_list(&mut self) -> Names {
-        let words = self.window.words();
-        let listed = CLUB.seats.map(|there| {
-            let names = there.iter().map(|it| it.name);
-            names
-                .filter(|it| words.iter().any(|line| line == it))
-                .collect()
-        });
-        listed.map(|it: Vec<_>| match it[..] {
-            [name] => name,
-            _ => panic!("one member for each seat, and not {it:?}"),
+    /// Who comes tonight, by the gold lines on the wall.
+    fn who_comes(&mut self) -> Names {
+        let lined = self.window.comes_tonight();
+        assert_eq!(lined.len(), 3, "one for each seat: {lined:?}");
+        CLUB.seats.map(|there| {
+            let mut names = there.iter().map(|it| it.name);
+            let comes = names.find(|it| lined.contains(&&*on_the_wall(it)));
+            comes.expect("one member for each seat")
         })
+    }
+
+    /// Opens the page of this member, as a press on their portrait does.
+    fn reads_about(&mut self, name: &str) {
+        self.window.click(&on_the_wall(name));
+    }
+
+    /// Has this member come to their seat tonight instead of whoever would have.
+    fn asks(&mut self, name: &str) {
+        self.reads_about(name);
+        self.window.click("ask tonight");
     }
 
     /// Whoever was late comes now.

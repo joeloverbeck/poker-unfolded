@@ -25,8 +25,8 @@ pub enum Piece {
     Paper,
     /// Somebody in a list.
     Row,
-    /// The same with a gold line: the owner, whoever's page is open on the landing, and a deal that
-    /// the owner has chosen and can still take back.
+    /// The same with a gold line: the owner, and a deal that the owner has chosen and can still take
+    /// back.
     GoldRow,
     /// A kind of hand that could beat the owner. Nobody presses it, and it is darker than coral.
     RedRow,
@@ -240,11 +240,12 @@ pub fn button<'a>(
 pub const THICKER_BELOW: Val = Val::Px(6.0);
 
 /// A large button that begins its words so far from its ends, with a line under its title that says
-/// what it does. Both are as large as its height allows.
+/// what it does. Both are as large as its height allows, up to so many times their usual size. Where
+/// the button is high enough, a long note takes two lines before it is set smaller.
 pub fn large(
     parent: &mut Parent,
     piece: Piece,
-    ((x, y, width, height), inset): ((f32, f32, f32, f32), f32),
+    ((x, y, width, height), inset, at_most): ((f32, f32, f32, f32), f32, f32),
     (title, note): (&str, &str),
     press: impl Bundle,
 ) {
@@ -263,10 +264,14 @@ pub fn large(
         set(52.0, 900, piece.ink()).line(62.0),
         set(28.0, 700, piece.ink()).line(40.0),
     ];
-    let scale = ((height - 28.0) / (title_set.line + note_set.line)).min(1.0);
+    let scale = ((height - 28.0) / (title_set.line + note_set.line)).min(at_most);
     let [title_set, note_set] = [title_set, note_set].map(|it| it.scaled_with_its_line(scale));
     let room = width - 2.0 * inset - 20.0;
     let one_line = note_set.fitted_to(room, note);
+    let whole = Node {
+        width: percent(100),
+        ..default()
+    };
     parent
         .spawn((button, painted_at(piece, 0.5)))
         .insert(press)
@@ -274,6 +279,9 @@ pub fn large(
             placed(button, title_set, title);
             if one_line.size == note_set.size {
                 placed(button, one_line, note);
+            } else if title_set.line + 2.0 * note_set.line <= height - 28.0 {
+                let scale = note_set.two_line_scale(room, note);
+                text(button, whole, note_set.scaled_with_its_line(scale), note);
             } else if one_line.size >= 20.0 {
                 placed(button, one_line.own_line(), note);
             } else {
@@ -281,10 +289,6 @@ pub fn large(
                 let small = set(24.0, 700, piece.ink());
                 let scale = small.two_line_scale(room, note);
                 let two_lines = small.scaled(scale).line(29.0 * scale);
-                let whole = Node {
-                    width: percent(100),
-                    ..default()
-                };
                 text(button, whole, two_lines, note);
             }
         });

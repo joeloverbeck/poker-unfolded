@@ -203,28 +203,26 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         owner.waits_until_it_says("Everybody is here");
 
         // Hall: every member's face at ease is 1200 × 1502 and cropped identically to before.
-        for (row, page, seat) in [
-            (1, "first page", Seat::B),
-            (2, "second page", Seat::C),
-            (3, "third page", Seat::D),
-        ] {
-            owner.window.click(page);
+        for (row, seat) in [Seat::B, Seat::C, Seat::D].into_iter().enumerate() {
+            owner.reads_about(names[row]);
             let worn = owner.window.wears(seat);
             assert!(
                 !worn.is_empty() && worn.iter().all(|&size| size == STANDARD),
                 "hall {names:?} {seat:?}: {worn:?}"
             );
             let areas = owner.window.portrait_areas(seat);
-            // A thumbnail for each member of this seat, the row and the open page.
-            let expected_count = CLUB.seats[row - 1].len() + 2;
-            assert_eq!(areas.len(), expected_count, "hall areas {seat:?}");
-            let row_top = 319.0 + 204.0 * row as f32;
-            let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
-            let expected_page = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
-            assert!(
-                areas.iter().any(|&a| rect_within(a, expected_row, 1.0)),
-                "hall row {seat:?}: {areas:?} vs {expected_row:?}"
-            );
+            // Everybody who takes this seat on the wall, and the open page.
+            let there = CLUB.seats[row].len();
+            assert_eq!(areas.len(), there + 1, "hall areas {seat:?}");
+            for place in 0..there {
+                let (left, top) = (70.0 + 232.0 * place as f32, 202.0 + 416.0 * row as f32);
+                let framed = at_the_table(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
+                assert!(
+                    areas.iter().any(|&a| rect_within(a, framed, 1.0)),
+                    "on the wall {seat:?}: {areas:?} vs {framed:?}"
+                );
+            }
+            let expected_page = at_the_table(2036.0 - 31.9, 290.0 - 17.6, 353.8);
             assert_rect_within(
                 *areas.last().unwrap(),
                 expected_page,
@@ -398,7 +396,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
-        // All the cycled member's portraits plus every seat-mate's face at ease in the hall.
+        // All the cycled member's portraits, and the face at ease of everybody else in the row.
         for (index, seat, portraits) in [(0, Seat::B, 18), (1, Seat::C, 17), (2, Seat::D, 18)] {
             if seat == Seat::C && names[0] != "Petronella" {
                 continue; // Only the first evening cycles through Hedvig's faces.

@@ -123,6 +123,9 @@ pub struct Character {
     brief: &'static str,
     company: &'static str,
     pub portraits: Portraits,
+    /// The frame that is theirs on the wall of the club, from 1 to 8 as
+    /// `art/rounds/06-wall/elements/frames` counts them.
+    pub frame: usize,
 }
 
 impl Character {
@@ -134,7 +137,9 @@ impl Character {
         brief: &'static str,
         company: &'static str,
         portraits: Portraits,
+        frame: usize,
     ) -> Self {
+        assert!(1 <= frame && frame <= 8, "there are eight frames");
         Self {
             name,
             introduction,
@@ -142,35 +147,36 @@ impl Character {
             brief,
             company,
             portraits,
+            frame,
         }
     }
 }
 
 macro_rules! character {
     (
-        side, $name:literal, $member:literal,
+        side, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
     ) => {
         character!(
-            @build $name, $member, $first $first_file, $second $second_file,
+            @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             Some(portraits!(@ $member "sincere-table"))
             $(, reaches: [$($wide => $side),*])?
         )
     };
     (
-        across, $name:literal, $member:literal,
+        across, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
     ) => {
         character!(
-            @build $name, $member, $first $first_file, $second $second_file,
+            @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             None
             $(, reaches: [$($wide => $side),*])?
         )
     };
     (
-        @build $name:literal, $member:literal,
+        @build $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal,
         $sincere_table:expr
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
@@ -183,6 +189,7 @@ macro_rules! character {
             include_str!(concat!("../", $member, "/company.md")),
             portraits!($member, $first $first_file, $second $second_file, $sincere_table)
                 $($(.with_reach($wide, Reach::$side))*)?,
+            $frame,
         )
     };
 }
@@ -207,6 +214,7 @@ const SEATS: [&[Character]; 3] = [
             side,
             "Lucian",
             "lucian",
+            frame 4,
             MortallyWounded "mortally-wounded",
             StruckByInspiration "struck-by-inspiration"
         ),
@@ -214,6 +222,7 @@ const SEATS: [&[Character]; 3] = [
             side,
             "Petronella",
             "petronella",
+            frame 6,
             TakingAim "taking-aim",
             FarAway "far-away",
             reaches: [Face::With(Worried) => Right]
@@ -223,6 +232,7 @@ const SEATS: [&[Character]; 3] = [
         across,
         "Hedvig",
         "hedvig",
+        frame 5,
         Examining "examining",
         FlatStare "flat-stare",
         reaches: [Face::With(Examining) => Left]
@@ -232,6 +242,7 @@ const SEATS: [&[Character]; 3] = [
             side,
             "Casimir",
             "casimir",
+            frame 1,
             SalesmansRegret "salesmans-regret",
             LittleBow "little-bow"
         ),
@@ -239,6 +250,7 @@ const SEATS: [&[Character]; 3] = [
             side,
             "Caldra",
             "caldra",
+            frame 3,
             Coveting "coveting",
             Outbid "outbid"
         ),

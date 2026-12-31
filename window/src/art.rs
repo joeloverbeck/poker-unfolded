@@ -1,6 +1,6 @@
-//! The painted landing, room, table, cards and clay chips of `art/rounds/05-overhaul`. The pictures,
-//! typefaces and colours are built into the program, so that it opens from any folder. The painted
-//! boards are in [`pieces`](crate::pieces).
+//! The painted room, table, cards and clay chips of `art/rounds/05-overhaul`, and the wall with its
+//! frames of `art/rounds/06-wall`. The pictures, typefaces and colours are built into the program, so
+//! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces).
 
 use std::collections::BTreeMap;
 
@@ -37,7 +37,7 @@ pub const ON_CLOSED: Color = Color::srgb_u8(0xcf, 0xce, 0xd6);
 /// Light paper in the middle, and the dark line around its frame.
 pub const PAPER: Color = Color::srgb_u8(0xfc, 0xf6, 0xe7);
 pub const FRAME: Color = Color::srgb_u8(0x2f, 0x22, 0x1b);
-/// What lies behind a face in a list or on a page.
+/// What lies behind a face between hands.
 pub const BEHIND_A_FACE: Color = Color::srgb_u8(0x5e, 0x48, 0x62);
 /// The dark middle of a painted sheet, and a thin rule on it.
 pub const SHEET: Color = Color::srgb_u8(0x1c, 0x22, 0x38);
@@ -92,8 +92,10 @@ pub struct Art {
     pub room: Handle<Image>,
     /// The room behind the sheet between hands, dark and out of focus.
     pub dim_room: Handle<Image>,
-    /// The landing outside the card room.
-    pub hall: Handle<Image>,
+    /// The wall of the hall, where the members hang, with its sign and its mirror.
+    pub wall: Handle<Image>,
+    /// The frames that they hang in, from the first to the eighth.
+    pub frames: [Handle<Image>; 8],
     /// The edge and the felt of the table once more, clear above the edge, so that they cover the
     /// lower edge of the portraits.
     pub table: Handle<Image>,
@@ -136,11 +138,21 @@ impl Art {
             sansita,
             room,
             dim_room: images.add(dim_room),
-            hall: picture(
+            wall: picture(
                 images,
-                include_bytes!("../../art/rounds/05-overhaul/elements/landing.jpg"),
-                "landing",
+                include_bytes!("../../art/rounds/06-wall/elements/wall.jpg"),
+                "wall",
             ),
+            frames: [
+                element!(images, "06-wall", "frames/frame-1"),
+                element!(images, "06-wall", "frames/frame-2"),
+                element!(images, "06-wall", "frames/frame-3"),
+                element!(images, "06-wall", "frames/frame-4"),
+                element!(images, "06-wall", "frames/frame-5"),
+                element!(images, "06-wall", "frames/frame-6"),
+                element!(images, "06-wall", "frames/frame-7"),
+                element!(images, "06-wall", "frames/frame-8"),
+            ],
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             button: None,

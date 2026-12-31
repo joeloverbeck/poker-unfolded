@@ -544,5 +544,6 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
 
 fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: impl Bundle) {
     let (x, width) = RIGHT;
-    large(parent, piece, ((x, y, width, BUTTON), 58.0), words, press);
+    let place = ((x, y, width, BUTTON), 58.0, 1.0);
+    large(parent, piece, place, words, press);
 }
