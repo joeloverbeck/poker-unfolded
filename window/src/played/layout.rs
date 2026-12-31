@@ -746,31 +746,16 @@ impl Played {
         1 + frames.iter().position(hangs_there).expect("a frame")
     }
 
-    /// Where chips lie on the table, from left to right.
+    /// Where chips lie on the table, from left to right. The small one beside the number of this betting
+    /// round is a sign, and no pile.
     #[cfg(test)]
     pub fn piles(&mut self) -> Vec<Rect> {
         let art = self.app.world().resource::<Art>();
         let pictures: Vec<_> = art.piles.pictures().cloned().collect();
         let mut piles = self.image_areas(&pictures, true);
+        piles.retain(|it| it.width() > 100.0);
         piles.sort_by(|one, other| one.min.x.total_cmp(&other.min.x));
         piles
-    }
-
-    /// Where the dealer button lies on the table.
-    #[cfg(test)]
-    pub fn dealer_button(&mut self) -> Rect {
-        let button = self
-            .app
-            .world()
-            .resource::<Art>()
-            .button
-            .clone()
-            .expect("a button");
-        let areas = self.image_areas(&[button], true);
-        let [area] = areas[..] else {
-            panic!("expected one dealer button: {areas:?}");
-        };
-        area
     }
 
     /// Where this card lies, or where it would.
@@ -868,17 +853,6 @@ impl Played {
         (over, within.collect())
     }
 
-    /// How many dealer buttons lie on the table.
-    pub fn buttons(&mut self) -> usize {
-        let world = self.app.world_mut();
-        let button = world.resource::<Art>().button.clone();
-        let mut images = world.query::<&ImageNode>();
-        images
-            .iter(world)
-            .filter(|it| Some(&it.image) == button.as_ref())
-            .count()
-    }
-
     /// The size of each picture on show that whoever sits here brought along.
     pub fn wears(&mut self, seat: Seat) -> Vec<UVec2> {
         let world = self.app.world_mut();
@@ -917,7 +891,6 @@ impl Played {
         let around: Vec<_> = room
             .into_iter()
             .chain(&art.frames)
-            .chain(&art.button)
             .chain(art.piles.pictures())
             .chain(art.card_pictures())
             .cloned()

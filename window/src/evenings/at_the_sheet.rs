@@ -4,6 +4,7 @@ use running_evening::Asks;
 
 use super::faces::all_bring_pictures;
 use super::*;
+use crate::pieces::Piece;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -431,7 +432,15 @@ fn the_button_can_lie_at_an_empty_place() {
         (Seat::B, (Some(Seat::C), Some(Seat::D)))
     );
     assert_eq!((hand.wears(Seat::B).len(), hand.times("Bram")), (0, 0));
-    assert_eq!(hand.buttons(), 1);
+    // The deck lies there alone.
+    let decks = hand.areas_of("deck");
+    assert_eq!(decks.len(), 1);
+    let (x, y) = (decks[0].min.x.round(), decks[0].min.y.round());
+    assert_eq!((x, y), (118.0, 1102.0));
+    let names = hand.pieces().into_iter();
+    let names = names.filter(|it| it.piece == Piece::Plate && it.area.min.y < 1200.0);
+    let left: Vec<f32> = names.map(|it| it.area.min.x.round()).collect();
+    assert_eq!(left, [1316.0, 2472.0]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
 

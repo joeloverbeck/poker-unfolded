@@ -7,6 +7,7 @@ use bevy::math::Rect;
 
 use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::*;
+use crate::pieces::Piece;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -120,47 +121,365 @@ fn the_near_edge_goes_from_the_hand_to_the_buttons() {
     assert!((help.center().y - you.center().y).abs() < 5.0);
 }
 
-/// "The dealer button lies beside whoever has it, for each of the four seats."
+/// Where each plate lies: yours, and those at your left, across and at your right. Yours makes room for
+/// the deck while you deal. The numbers are those of round 8, "Places".
+fn plates(you_deal: bool) -> [Rect; 4] {
+    let yours = match you_deal {
+        true => Rect::new(96.0, 1364.0, 366.0, 1450.0),
+        false => Rect::new(36.0, 1364.0, 366.0, 1450.0),
+    };
+    let rival = |x, y| Rect::new(x, y, x + 440.0, y + 86.0);
+    [
+        yours,
+        rival(160.0, 1104.0),
+        rival(1316.0, 1034.0),
+        rival(2472.0, 1104.0),
+    ]
+}
+
+fn assert_stands_at(what: Rect, (x, y): (f32, f32), called: &str) {
+    let off = what.min.distance(bevy::math::Vec2::new(x, y));
+    assert!(off < 1.0, "{called}: {what:?} is {off} off {x}, {y}");
+}
+
+fn assert_centred(what: Rect, on: Rect, called: &str) {
+    let off = (what.center().x - on.center().x).abs();
+    assert!(off < 1.0, "{called}: {what:?} is {off} off {on:?}");
+}
+
+/// Issue #230: "The deck lies at the dealer's plate, the owner's included, whose plate is shorter then."
 #[test]
-fn the_dealer_button_lies_beside_whoever_has_it() {
-    let names = ["You", "Bram", "Calla", "Dorn"];
-    for (seat, name) in [Seat::A, Seat::B, Seat::C, Seat::D].into_iter().zip(names) {
+fn the_deck_lies_at_the_plate_of_whoever_deals() {
+    let places = [
+        (Seat::A, (34.0, 1354.0)),
+        (Seat::B, (118.0, 1102.0)),
+        (Seat::C, (1274.0, 1032.0)),
+        (Seat::D, (2888.0, 1102.0)),
+    ];
+    for (index, (seat, (x, y))) in places.into_iter().enumerate() {
         let table = StagedTable::for_a_new_evening(super::names(), Seat::A, seat);
         let members = Answers::of(slowly, |_| None);
         let mut hand = at_the_table(table, staged_hand::cards(), members);
         hand.watch();
-        let button = hand.dealer_button();
-        let far = |hand: &mut Played, name: &str| {
-            let (words, width) = (hand.found(name), if name == "You" { 330.0 } else { 440.0 });
-            let left = bevy::math::Vec2::new(words.min.x - 46.0, words.center().y);
-            let plate = Rect::new(left.x, left.y - 43.0, left.x + width, left.y + 43.0);
-            distance(button, plate)
+        let [deck] = hand.areas_of("deck")[..] else {
+            panic!("one deck at {seat:?}");
         };
-        let its = far(&mut hand, name);
-        for other in names.into_iter().filter(|it| *it != name) {
-            let other = far(&mut hand, other);
-            assert!(its < 60.0 && its < other, "{name}: {its}, {other}");
+        assert_stands_at(deck, (x, y), "the deck");
+        // The cards in it are 62 wide and lie a little apart.
+        assert!((62.0..80.0).contains(&deck.width()), "{seat:?}: {deck:?}");
+        let plates = plates(seat == Seat::A);
+        for (other, plate) in plates.into_iter().enumerate() {
+            let there = distance(deck, plate) == 0.0;
+            assert_eq!(there, other == index, "{seat:?}: {deck:?} {plate:?}");
         }
-        for card in ["Bram 1", "Calla 1", "Dorn 1", "yours 1"] {
-            let card = hand.card(card);
-            assert!(distance(button, card) > 0.0, "{name}: {button:?} {card:?}");
+        let pieces = hand.pieces();
+        let yours = pieces.iter().find(|it| it.piece == Piece::YourPlate);
+        assert_eq!(yours.expect("your plate").area, plates[0], "{seat:?}");
+        hand.is_clear("the deck at each plate");
+    }
+}
+
+/// Calla folds before the flop, Bram on the turn, and Dorn bets on the river.
+fn folds_one_by_one(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.seat, view.target) {
+        (0, Seat::C, _) | (4, Seat::B, 10) => Action::Fold,
+        (5, Seat::D, 0) => Action::Bet { to: 20 },
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// The owner bets on the turn and folds on the river.
+fn bets_and_folds(view: &View) -> Action {
+    match (view.board.len(), view.target) {
+        (4, 0) => Action::Bet { to: 10 },
+        (5, 20) => Action::Fold,
+        _ => calls(view),
+    }
+}
+
+/// Issue #230: "Folded cards, two for each member, and one burned card for the flop, the turn and the
+/// river each lie face down and crosswise under the deck. Nobody can tell which is whose, and nothing in
+/// the picture knows which cards they are." The rivals hold other cards the second time.
+#[test]
+fn folded_and_burned_cards_lie_crosswise_under_the_deck() {
+    let board = "J♠ 8♠ 6♣ K♦ 4♠";
+    let evenings = [
+        ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"],
+        ["A♣ 9♦", "A♠ Q♠", "J♥ J♦", "K♣ K♥"],
+    ]
+    .map(|dealt_to| {
+        let mut hand = dealt(cards(dealt_to, board), folds_one_by_one);
+        let mut seen = Vec::new();
+        while !hand.table().hand_is_over() {
+            let out = hand.areas_of("card under the deck");
+            let covered = hand.areas_of("covered card");
+            seen.push((hand.position(), out, covered, hand.words()));
+            hand.is_clear("cards under the deck");
+            hand.goes_on(bets_and_folds);
         }
-        let decides = hand.found("Your decision");
-        assert!(distance(button, decides) > 0.0, "{name}: {button:?}");
-        hand.is_clear(name);
+        (seen, hand)
+    });
+    let [(seen, mut hand), (other, _)] = evenings;
+    assert_eq!(seen, other);
+
+    let mut counts: Vec<usize> = seen.iter().map(|(_, out, ..)| out.len()).collect();
+    counts.dedup();
+    // Calla's two, the flop's, the turn's, Bram's two, the river's, and yours.
+    assert_eq!(counts, [0, 2, 3, 4, 6, 7, 9]);
+
+    let deck = hand.area_of("deck");
+    let all = hand.areas_of("card under the deck");
+    assert_eq!(all.len(), 9);
+    for (index, card) in all.iter().enumerate() {
+        assert!(card.width() > card.height(), "{card:?} lies crosswise");
+        assert!(!card.intersect(deck).is_empty(), "{card:?} {deck:?}");
+        assert!(!all[..index].contains(card), "{card:?} hides another");
+    }
+    let above = hand.depths_of("deck");
+    let below = hand.depths_of("card under the deck");
+    assert!(below.iter().all(|it| *it < above[0]), "{below:?} {above:?}");
+}
+
+/// Issue #230: the same while the owner looks back.
+#[test]
+fn looking_back_shows_what_lay_under_the_deck_then() {
+    let mut hand = known(folds_one_by_one);
+    let mut lay = BTreeMap::new();
+    while hand.table().view().board.len() < 5 || hand.table().choices().is_none() {
+        lay.insert(hand.position(), hand.how_many("card under the deck"));
+        hand.goes_on(bets_and_folds);
+    }
+    let mut seen = Vec::new();
+    while hand.table().view().moment.position > 0 {
+        hand.presses(Press::Earlier);
+        let then = hand.table().view().moment.position;
+        let out = hand.how_many("card under the deck");
+        assert_eq!(out, lay[&then], "moment {then}");
+        seen.push(out);
+    }
+    seen.dedup();
+    assert_eq!(seen, [6, 4, 3, 2, 0]);
+}
+
+/// Issue #230: "A rival who is in the hand has two cards face down beside their name, on the side of the
+/// pot. Whoever has folded has none there."
+#[test]
+fn a_rivals_two_cards_stand_beside_their_name() {
+    let mut hand = known(folds_one_by_one);
+    // The middle of the two at your left, across and at your right.
+    let places = [(672.0, 1147.0), (1828.0, 1077.0), (2400.0, 1147.0)];
+    let stand = |hand: &mut Played, which: &[usize]| {
+        let mut cards = hand.areas_of("covered card");
+        cards.sort_by(|one, other| one.min.x.total_cmp(&other.min.x));
+        assert_eq!(cards.len(), 2 * which.len(), "{cards:?}");
+        for (pair, which) in cards.chunks(2).zip(which) {
+            let (x, y) = places[*which];
+            let both = pair[0].union(pair[1]);
+            let middle = both.center();
+            assert!((middle.x - x).abs() < 1.0 && (middle.y - y).abs() < 1.0);
+            let plate = plates(false)[which + 1];
+            assert!(both.intersect(plate).is_empty(), "{both:?} {plate:?}");
+            assert!(distance(both, plate) < 30.0, "{both:?} {plate:?}");
+        }
+    };
+    // They are dealt after the blinds.
+    hand.watch_for(|event| matches!(event, Event::BlindPosted { amount: 2, .. }));
+    stand(&mut hand, &[0, 1, 2]);
+    hand.watch();
+    stand(&mut hand, &[0, 2]);
+    while hand.table().view().board.len() < 5 {
+        hand.goes_on(bets_and_folds);
+    }
+    stand(&mut hand, &[2]);
+    // Whoever wins because everybody else folded shows nothing.
+    hand.play_to_the_end(bets_and_folds);
+    stand(&mut hand, &[2]);
+}
+
+impl Played {
+    /// The number of this betting round on show at each plate, from yours on around the table: what it
+    /// says, and where it stands.
+    fn in_this_round(&mut self, plates: [Rect; 4]) -> [Option<(String, Rect)>; 4] {
+        let pieces = self.pieces().into_iter();
+        let numbers = pieces.filter(|it| it.name == Some("in this round"));
+        let mut there = [None, None, None, None];
+        for number in numbers {
+            let near = |plate: &Rect| distance(number.area, *plate) < 10.0;
+            let whose = plates.iter().position(near).expect("a plate beside it");
+            let said = (number.words.concat(), number.area);
+            assert!(there[whose].replace(said).is_none(), "two at {whose}");
+        }
+        there
+    }
+
+    fn amounts(&mut self) -> [Option<u32>; 4] {
+        let there = self.in_this_round(plates(false));
+        there.map(|it| it.map(|(words, _)| words.parse().expect("a number")))
+    }
+}
+
+/// Dorn raises before the flop, and Bram bets on the flop and on the river.
+fn bets_on_the_river(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.seat, view.target) {
+        (0, Seat::D, 2) => Action::Raise { to: 14 },
+        (3 | 5, Seat::B, 0) => Action::Bet { to: 20 },
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// Issue #230: "Each rival's number for this betting round hangs from the middle of their plate, and the
+/// owner's stands above theirs. It is there only while they have something in, and goes when the round
+/// ends." And: "No chips lie in front of a member during a hand, and the texts beside them are gone."
+#[test]
+fn a_number_says_what_each_member_has_in_this_round() {
+    let mut hand = known(bets_on_the_river);
+    assert_eq!(hand.amounts(), [None; 4], "before the blinds");
+    hand.watch();
+    let plates = plates(false);
+    let there = hand.in_this_round(plates);
+    let said = there.each_ref().map(|it| it.as_ref().map(|it| &*it.0));
+    // You posted 1 and Bram 2. Calla called that, and Dorn raised.
+    assert_eq!(said, [Some("1"), Some("2"), Some("2"), Some("14")]);
+    for (index, (_, number)) in there.into_iter().flatten().enumerate().skip(1) {
+        let plate = plates[index];
+        assert_centred(number, plate, "a rival's number");
+        assert_eq!((number.width(), number.height()), (150.0, 58.0));
+        assert_stands_at(number, (number.min.x, plate.min.y + 68.0), "a number");
+    }
+
+    let mut seen = Vec::new();
+    while !hand.table().hand_is_over() {
+        let amounts = hand.amounts();
+        if seen.last() != Some(&amounts) {
+            seen.push(amounts);
+        }
+        // Only the two piles of the pot lie on the felt until it is won.
+        if hand.table().view().settlement.is_none() {
+            assert_eq!(hand.piles().len(), 2);
+            assert!(!hand.says("yours"), "{:?}", hand.words());
+        }
+        hand.is_clear("the numbers of a round");
+        hand.goes_on(calls);
+    }
+    let round = |last: [u32; 4]| last.map(|it| (it > 0).then_some(it));
+    let expected = [
+        [1, 2, 2, 14],
+        [14, 2, 2, 14],
+        [14, 14, 2, 14],
+        [14, 14, 14, 14],
+        // The flop
+        [0, 0, 0, 0],
+        [0, 20, 0, 0],
+        [0, 20, 20, 0],
+        [0, 20, 20, 20],
+        [20, 20, 20, 20],
+        // The turn, on which everybody checks, and the river
+        [0, 0, 0, 0],
+        [0, 20, 0, 0],
+        [0, 20, 20, 0],
+        [0, 20, 20, 20],
+        [20, 20, 20, 20],
+        // The cards are shown.
+        [0, 0, 0, 0],
+    ];
+    assert_eq!(seen, expected.map(round));
+}
+
+/// Dorn raises before the flop, and Bram raises on whoever calls that.
+fn raises_again(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.seat, view.target) {
+        (0, Seat::D, 2) => Action::Raise { to: 14 },
+        (0, Seat::B, 14) => Action::Raise { to: 50 },
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// Issue #230: "'Your decision' and the owner's number are centred together above the plate, and each alone
+/// when only one is there."
+#[test]
+fn your_number_and_your_label_are_centred_together() {
+    for button in [Seat::A, Seat::D] {
+        let table = StagedTable::for_a_new_evening(super::names(), Seat::A, button);
+        let members = Answers::of(raises_again, |_| None);
+        let mut hand = at_the_table(table, staged_hand::cards(), members);
+        let plates = plates(button == Seat::A);
+        let above = |hand: &mut Played, label: Option<&str>| {
+            let number = hand.in_this_round(plates)[0].take().map(|it| it.1);
+            let pieces = hand.pieces();
+            let label = label.map(|label| {
+                let it = pieces.iter().find(|it| it.words == [label]);
+                it.unwrap_or_else(|| panic!("no {label:?}")).area
+            });
+            for it in label.iter().chain(&number) {
+                assert!(it.min.y >= 1300.0 && it.max.y <= 1358.0, "{it:?}");
+            }
+            (label, number)
+        };
+        // Both: at one seat you have posted a blind, and at the other you have called.
+        let has_none_in = |hand: &Played| hand.table().view().members[&Seat::A].commitment == 0;
+        while hand.table().choices().is_none() || has_none_in(&hand) {
+            hand.goes_on(calls);
+        }
+        let (Some(label), Some(number)) = above(&mut hand, Some("Your decision")) else {
+            panic!("both at {button:?}");
+        };
+        assert!((number.min.x - label.max.x - 14.0).abs() < 1.0);
+        assert_centred(label.union(number), plates[0], "both");
+        hand.is_clear("your number beside your label");
+        // The number alone, while somebody else decides.
+        hand.act(Action::Call);
+        let (None, Some(number)) = above(&mut hand, None) else {
+            panic!("the number alone at {button:?}");
+        };
+        assert_eq!((number.width(), number.height()), (140.0, 58.0));
+        assert_centred(number, plates[0], "the number alone");
+        // The label alone, at the first decision on the flop.
+        while hand.table().view().board.is_empty() || hand.table().choices().is_none() {
+            hand.goes_on(calls);
+        }
+        let (Some(label), None) = above(&mut hand, Some("Your decision")) else {
+            panic!("the label alone at {button:?}");
+        };
+        assert_centred(label, plates[0], "the label alone");
+        // And the same for the labels of whoever decides no more.
+        hand.act(Action::Bet { to: 150 });
+        let (Some(label), Some(number)) = above(&mut hand, Some("ALL-IN")) else {
+            panic!("all-in at {button:?}");
+        };
+        assert_centred(label.union(number), plates[0], "all-in");
+        hand.is_clear("your number beside ALL-IN");
     }
 }
 
 /// "Labels sit on the upper edge of a name plate, with 'Wake' beside 'Dozed off'. The words are
-/// today's."
+/// today's." Issue #230: "'ALL-IN', 'FOLDED' and every other label that stands on a plate's upper edge
+/// are centred there."
 #[test]
-fn labels_sit_on_the_upper_edge_of_a_plate() {
-    let on_the_plate = |hand: &mut Played, label: &str, name: &str| {
-        let [label, name] = [label, name].map(|it| hand.found(it));
-        let above = name.center().y - label.center().y;
-        assert!((40.0..75.0).contains(&above), "{label:?} {name:?}");
-        assert!(label.min.x > name.min.x - 46.0 && label.max.x < name.min.x + 394.0);
-        label
+fn labels_sit_in_the_middle_of_the_upper_edge_of_a_plate() {
+    let on_the_plate = |hand: &mut Played, labels: &[&str], plate: usize| {
+        let plate = plates(false)[plate];
+        let pieces = hand.pieces();
+        let areas: Vec<Rect> = labels
+            .iter()
+            .map(|label| {
+                let here = pieces.iter().find(|it| {
+                    it.words == [*label] && (it.area.center().x - plate.center().x).abs() < 220.0
+                });
+                here.unwrap_or_else(|| panic!("no {label:?} at {plate:?}"))
+                    .area
+            })
+            .collect();
+        for label in &areas {
+            assert_eq!((label.min.y, label.height()), (plate.min.y - 32.0, 48.0));
+        }
+        let all = areas.iter().copied().reduce(|one, other| one.union(other));
+        let all = all.expect("a label");
+        assert_centred(all, plate, &format!("{labels:?}"));
+        assert!(all.min.x > plate.min.x && all.max.x < plate.max.x);
+        areas
     };
     let ends = |question: &Question| {
         let decides = matches!(question.asks, running_evening::Asks::Decide(_));
@@ -171,98 +490,78 @@ fn labels_sit_on_the_upper_edge_of_a_plate() {
     while !hand.says("Deciding") {
         hand.until_due();
     }
-    on_the_plate(&mut hand, "Deciding", "Calla");
+    on_the_plate(&mut hand, &["Deciding"], 2);
     while !hand.on_show("wake") {
         hand.until_due();
     }
-    let dozed = on_the_plate(&mut hand, "Dozed off", "Calla");
-    let wake = on_the_plate(&mut hand, "Wake", "Calla");
-    assert!(dozed.max.x < wake.min.x && dozed.center().y == wake.center().y);
+    let labels = on_the_plate(&mut hand, &["Dozed off", "Wake"], 2);
+    assert!((labels[1].min.x - labels[0].max.x - 14.0).abs() < 1.0);
     hand.is_clear("dozed off");
     hand.presses(Press::Wake(Seat::C));
-    on_the_plate(&mut hand, "Waking\u{2026}", "Calla");
+    on_the_plate(&mut hand, &["Dozed off", "Waking\u{2026}"], 2);
     hand.is_clear("being woken");
 
-    let mut hand = known(slowly);
+    let plays = |question: &Question, _: u32| {
+        let plays = |view: &View| match view.seat {
+            Seat::B => most(view),
+            _ => Action::Fold,
+        };
+        vec![(SECOND, reply(question, plays))]
+    };
+    let mut hand = known(plays);
     hand.watch();
-    on_the_plate(&mut hand, "Your decision", "You");
+    hand.act(Action::Call);
+    while !hand.says("ALL-IN") {
+        hand.until_due();
+    }
+    on_the_plate(&mut hand, &["ALL-IN"], 1);
+    on_the_plate(&mut hand, &["FOLDED"], 2);
+    on_the_plate(&mut hand, &["FOLDED"], 3);
 }
 
-/// "The chips of this round, the owner's own among them, the pot with what it came from [...] can all
-/// be read, each beside what it belongs to."
+/// "The pot with what it came from" can be read.
 #[test]
-fn chips_lie_beside_whose_they_are() {
+fn the_pot_says_what_it_came_from() {
     let mut hand = known(raises);
     hand.watch();
-    // Beside the cards of whoever put them in.
-    for (chips, cards, before) in [("14", "Dorn 2", None), ("2", "Calla 2", Some("Bram 2"))] {
-        let places = hand.all_places_of(chips);
-        let beside = |cards: Rect| {
-            let is_near = |it: &&Rect| {
-                let gap = it.min.x - cards.max.x;
-                (0.0..200.0).contains(&gap) && (cards.min.y..cards.max.y).contains(&it.center().y)
-            };
-            places.iter().filter(is_near).count()
-        };
-        for cards in std::iter::once(cards).chain(before) {
-            assert_eq!(
-                beside(hand.card(cards)),
-                1,
-                "{chips} at {cards}: {places:?}"
-            );
-        }
-    }
-    let yours = hand.found("yours, this round");
-    let number = hand.all_places_of("1");
-    let above = number.iter().find(|it| distance(**it, yours) < 20.0);
-    assert!(
-        above.is_some_and(|it| it.center().y < yours.min.y),
-        "{number:?}"
-    );
-
     let [pot, total] = ["POT", "19"].map(|it| hand.found(it));
     let from = hand.found("19 this round");
     let unmatched = hand.found("12 of it Dorn\u{2019}s, unmatched");
     assert!(pot.center().y < total.min.y && total.min.x == pot.min.x);
     assert!(from.min.y > total.min.y && unmatched.min.y > from.min.y);
-    hand.is_clear("the chips of this round");
+    hand.is_clear("the pot");
 }
 
-/// Issue #186. On either side of every cut, the owner's raise shows its exact
-/// total beside one of the six heights on the felt. The others have put in 2 each.
+/// Issue #186. On either side of every cut, the pot shows its exact total beside a pile of one of the six
+/// heights. The others have put in 2 each.
 #[test]
 fn clay_piles_grow_after_each_limit() {
-    for (to, height) in [
-        (10, 51),
-        (11, 59),
-        (20, 59),
-        (21, 67),
-        (40, 67),
-        (41, 75),
-        (80, 75),
-        (81, 84),
-        (160, 84),
-        (161, 92),
+    for (total, height) in [
+        (10, 55),
+        (11, 63),
+        (20, 63),
+        (21, 72),
+        (40, 72),
+        (41, 81),
+        (80, 81),
+        (81, 90),
+        (160, 90),
+        (161, 99),
     ] {
         let mut hand = known(slowly);
         hand.watch();
-        hand.act(Action::Raise { to });
+        hand.act(Action::Raise { to: total - 6 });
         let piles = hand.piles();
-        let [left, yours, across, pot, small, right] = piles[..] else {
-            panic!("four bets and two piles in the pot at {to}: {piles:?}");
+        let [pot, small] = piles[..] else {
+            panic!("the two piles of the pot at {total}: {piles:?}");
         };
-        assert_eq!(yours.width(), 104.0);
-        assert!(
-            (yours.height() - height as f32).abs() <= 1.0,
-            "{to}: {yours:?}"
-        );
-        hand.amount_beside(yours, &to.to_string());
-        for rival in [left, across, right] {
-            hand.amount_beside(rival, "2");
-        }
         assert_eq!((pot.width(), small.width()), (112.0, 112.0));
         assert_eq!(pot.max.x, small.min.x);
-        hand.amount_beside(small, &(to + 6).to_string());
+        assert!(
+            (pot.height() - height as f32).abs() <= 1.0,
+            "{total}: {pot:?}"
+        );
+        hand.amount_beside(small, &total.to_string());
         hand.is_clear("after the raise");
     }
 }
@@ -280,19 +579,12 @@ fn chips_that_go_back_are_separate_from_bets_and_wins() {
         hand.goes_on(most);
         hand.watch_for(|event| matches!(event, Event::Returned(_)));
         let piles = hand.piles();
-        let [left, back, yours, across, pot, small, right] = piles[..] else {
-            panic!("four bets, the return and the pot: {piles:?}");
+        let [back, pot, small] = piles[..] else {
+            panic!("the return and the pot: {piles:?}");
         };
         hand.amount_beside(back, "39");
         assert!(distance(hand.found(&format!("back to {back_to}")), back) < 30.0);
-        for (pile, amount) in [
-            (left, "32"),
-            (yours, "161"),
-            (across, "100"),
-            (right, "161"),
-        ] {
-            hand.amount_beside(pile, amount);
-        }
+        assert_eq!(hand.amounts(), [161, 32, 100, 161].map(Some));
         assert!(pot.height() > small.height());
         hand.amount_beside(small, "454");
         hand.is_clear("the return");
@@ -408,22 +700,6 @@ fn the_twelve_adventurers_stand_on_their_cards() {
             assert!((figure.height() - height * card.height()).abs() <= 1.0);
             assert!((card.max.x - figure.max.x - 0.031 * card.width()).abs() <= 1.0);
             assert!((card.max.y - figure.max.y - 0.035 * card.height()).abs() <= 1.0);
-        }
-    }
-}
-
-/// Measured on selected-table.jpg. The backs taper away from us, one pair
-/// beside each seat. Only the two face-up cards at that seat stand upright.
-#[test]
-fn the_six_covered_cards_lie_on_the_felt() {
-    let mut hand = known(slowly);
-    hand.watch();
-    let button = hand.dealer_button();
-    for (x, y) in [(385.0, 1249.0), (1295.0, 1184.0), (2425.0, 1195.0)] {
-        for left in [x, x + 140.0] {
-            let place = Rect::new(left, y, left + 130.0, y + 85.0);
-            assert_eq!(hand.pictures_on(place), [place]);
-            assert!(distance(place, button) > 0.0);
         }
     }
 }

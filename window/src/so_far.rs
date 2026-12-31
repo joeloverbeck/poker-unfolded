@@ -279,9 +279,8 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
 fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (mut x, y, mut width, height) = PANEL;
     let height = height - field.grown();
-    // A line that the member at the right has said can still be read beside it, and so can the
-    // dealer button between the two. Nothing new comes on show while it is open, so it keeps this
-    // width.
+    // A line that the member at the right has said can still be read beside it. Nothing new comes on
+    // show while it is open, so it keeps this width.
     if let Some(balloon) = talk::balloon_ends(table).filter(|it| *it > x) {
         let taken = balloon + 80.0 - x;
         (x, width) = (x + taken, width - taken);

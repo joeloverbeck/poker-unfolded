@@ -1341,7 +1341,7 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     ]);
     // Nobody has a face at the table before they sit there, and nothing lies on it.
     let faces = |table: &mut Played| [Seat::B, Seat::C, Seat::D].map(|it| table.wears(it).len());
-    assert_eq!((faces(&mut table), table.buttons()), ([0, 0, 0], 0));
+    assert_eq!((faces(&mut table), table.how_many("deck")), ([0, 0, 0], 0));
     assert_eq!(table.unreadable(), NOTHING_WRONG);
     assert!(!table.on_show("your name") && !table.on_show("your introduction"));
     // Bram and Calla have nothing to say. The owner has the time to say something.
@@ -1375,7 +1375,7 @@ fn the_owner_sits_down_early_and_the_first_hand_waits_for_the_last() {
     assert_eq!(posted.collect::<Vec<_>>(), [1, 2]);
     let chips: u32 = view.members.values().map(|it| it.stack).sum();
     assert_eq!(view.pot.total() + chips, 800);
-    assert_eq!((faces(&mut table), table.buttons()), ([1, 1, 1], 1));
+    assert_eq!((faces(&mut table), table.how_many("deck")), ([1, 1, 1], 1));
 }
 
 /// Bram greets the owner by name. The first hand waits until that is read.

@@ -28,6 +28,9 @@ const PILES: [&[u8]; 6] = [
     painting!("chips/6"),
 ];
 
+/// The painting of a single chip.
+const LONE: usize = 0;
+
 fn size(amount: Chips) -> usize {
     match amount {
         ..=10 => 0,
@@ -92,16 +95,14 @@ impl Piles {
     }
 }
 
-/// Bring out the button at the first deal, and each size of pile when first needed.
+/// Bring out the lone chip at the first deal, and each size of pile when first needed.
 pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
     if !table.is_changed() || table.hall().is_some() || table.is_arriving() {
         return;
     }
-    art.button
-        .get_or_insert_with(|| art::picture(&mut images, painting!("ui/dealer"), "dealer"));
+    art.piles.unpack(&mut images, LONE);
     let view = table.view();
-    let bets = view.members.values().map(|member| member.commitment);
-    for amount in bets.chain(say::won(view).into_values()).filter(|&n| n > 0) {
+    for amount in say::won(view).into_values().filter(|&n| n > 0) {
         art.piles.unpack(&mut images, size(amount));
     }
     if let Some(back) = going_back(view) {
@@ -121,6 +122,29 @@ pub fn going_back(view: &View) -> Option<Return> {
         _ => None,
     }
 }
+
+/// A single chip beside a number, as a sign that it counts chips.
+pub fn sign(parent: &mut Parent, art: &Art) {
+    let chip = art.piles.0[LONE].as_ref();
+    let image = ImageNode {
+        image_mode: NodeImageMode::Stretch,
+        ..ImageNode::new(
+            chip.expect("the lone chip is out at the deal")
+                .image
+                .clone(),
+        )
+    };
+    let node = Node {
+        width: px(SIGN),
+        height: px(0.58 * SIGN),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    parent.spawn((node, image, Pickable::IGNORE));
+}
+
+/// How wide that is.
+pub const SIGN: f32 = 48.0;
 
 pub fn pile(parent: &mut Parent, art: &Art, place: (f32, f32), amount: Chips) {
     art.piles.draw(parent, place, 104.0, size(amount));

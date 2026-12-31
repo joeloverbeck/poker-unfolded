@@ -103,7 +103,6 @@ pub struct Art {
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
-    pub button: Option<Handle<Image>>,
     pub piles: crate::chips::Piles,
     pub deck: Option<crate::cards::Deck>,
 }
@@ -155,7 +154,6 @@ impl Art {
             ],
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
-            button: None,
             piles: default(),
             deck: None,
         };

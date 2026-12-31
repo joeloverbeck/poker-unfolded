@@ -39,6 +39,7 @@ mod cards;
 mod chips;
 mod climb;
 mod controls;
+mod deck;
 #[cfg(test)]
 mod evenings;
 mod hall;

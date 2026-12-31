@@ -81,10 +81,7 @@ fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
 
 pub struct Deck {
     front: Handle<Image>,
-    /// As it looks from above.
     back: Handle<Image>,
-    /// As the two of a rival lie on the table.
-    backs: [Handle<Image>; 2],
     pips: BTreeMap<Suit, Handle<Image>>,
     figures: BTreeMap<Card, Figure>,
 }
@@ -99,7 +96,6 @@ impl Deck {
         Self {
             front: part!("front"),
             back: part!("back"),
-            backs: [part!("back-left"), part!("back-right")],
             pips: BTreeMap::from([
                 (Suit::Clubs, part!("club")),
                 (Suit::Diamonds, part!("diamond")),
@@ -115,7 +111,6 @@ impl Deck {
         self.pips
             .values()
             .chain([&self.front, &self.back])
-            .chain(&self.backs)
             .chain(self.figures.values().map(|figure| &figure.image))
     }
 }
@@ -133,9 +128,7 @@ impl Art {
 
     #[cfg(any(test, feature = "undrawn"))]
     pub fn is_card_back(&self, image: &Handle<Image>) -> bool {
-        self.deck
-            .as_ref()
-            .is_some_and(|deck| deck.backs.contains(image) || deck.back == *image)
+        self.deck.as_ref().is_some_and(|deck| deck.back == *image)
     }
 
     #[cfg(any(test, feature = "undrawn"))]
@@ -153,21 +146,69 @@ fn ink(suit: Suit) -> Color {
     }
 }
 
-/// The two projections of back.png, made once for the fixed view. There is
-/// deliberately no card argument. These are the same pictures at every seat.
-pub fn covered(parent: &mut Parent, art: &Art, Vec2 { x, y }: Vec2) {
-    for (back, left) in art.deck().backs.iter().zip([x, x + 140.0]) {
-        let place = at(left, y, 130.0, 85.0);
-        parent.spawn((
-            Node {
-                border_radius: BorderRadius::all(px(5)),
-                ..place
-            },
-            ImageNode::new(back.clone()),
-            BoxShadow(vec![shadow(5.0, 8.0, Color::BLACK.with_alpha(0.5))]),
-            Pickable::IGNORE,
-        ));
+/// How high a card's back is, of its width.
+pub const BACK_HEIGHT: f32 = 1.4;
+
+/// A card face down with its middle here, so wide, and turned clockwise by so many degrees. There is
+/// deliberately no card argument, here or in what draws several. Every back is the same picture.
+pub fn back<'a>(
+    parent: &'a mut Parent,
+    art: &Art,
+    middle: Vec2,
+    width: f32,
+    turned: f32,
+) -> EntityCommands<'a> {
+    let size = Vec2::new(width, width * BACK_HEIGHT);
+    let corner = middle - 0.5 * size;
+    let turn = Rot2::degrees(turned);
+    // The shadow turns with the card, and still falls straight down.
+    let down = turn.inverse() * Vec2::new(0.0, 4.0);
+    let shadow = ShadowStyle {
+        x_offset: px(down.x),
+        y_offset: px(down.y),
+        ..shadow(0.0, 8.0, Color::BLACK.with_alpha(0.5))
+    };
+    parent.spawn((
+        whole_back(art, corner, width),
+        UiTransform::from_rotation(turn),
+        BoxShadow(vec![shadow]),
+    ))
+}
+
+/// The two cards of a rival side by side, a little turned away from each other.
+pub fn covered(parent: &mut Parent, art: &Art, middle: Vec2) {
+    const WIDTH: f32 = 70.0;
+    for side in [-1.0, 1.0] {
+        let middle = middle + Vec2::new(0.32 * WIDTH * side, 0.0);
+        back(parent, art, middle, WIDTH, 9.0 * side).insert(Control("covered card"));
     }
+}
+
+/// One card of a deck, seen from above. A thin dark line parts it from the one below, and only the lowest
+/// throws a shadow on the table.
+pub fn in_the_deck(deck: &mut Parent, art: &Art, corner: Vec2, width: f32, lowest: bool) {
+    let mut card = deck.spawn(whole_back(art, corner, width));
+    if lowest {
+        card.insert(BoxShadow(vec![shadow(
+            5.0,
+            10.0,
+            Color::BLACK.with_alpha(0.6),
+        )]));
+    } else {
+        let line = Color::srgba_u8(60, 30, 20, 140);
+        card.insert(Outline::new(px(1), px(0), line));
+    }
+}
+
+fn whole_back(art: &Art, corner: Vec2, width: f32) -> impl Bundle {
+    (
+        Node {
+            border_radius: BorderRadius::all(px(0.08 * width)),
+            ..at(corner.x, corner.y, width, width * BACK_HEIGHT)
+        },
+        ImageNode::new(art.deck().back.clone()),
+        Pickable::IGNORE,
+    )
 }
 
 /// Face-up cards on the table and on the sheet. The cards on Help's panels
