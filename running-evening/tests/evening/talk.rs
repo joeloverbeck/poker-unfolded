@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, Seed};
 use running_evening::{
-    Afterwards, Answer, Asks, Draft, Expression, Line, NotPlaced, Noted, Question, Refused, Reply,
-    RunningEvening, Seen, State, To, Unsayable, WaitsFor,
+    Afterwards, Answer, Asks, Draft, Expression, Invitation, Line, NotPlaced, Noted, Question,
+    Refused, Reply, RunningEvening, Seen, State, To, Unsayable, WaitsFor,
 };
 
 use crate::support::{
@@ -491,7 +491,7 @@ fn a_listener_who_decides_next_can_answer_with_the_decision() {
         (seats.last().seat, seats.last().asks),
         (Seat::D, Asks::Speak)
     );
-    assert_eq!(seats.last().may_be_from, Some(Seat::A));
+    assert_eq!(seats.last().may_be_from(), Some(Seat::A));
 }
 
 /// With the button at C, A checks the big blind. D decides first on the flop, but the
@@ -689,21 +689,21 @@ fn whoever_is_spoken_to_may_answer() {
 /// or mentioned. Only a separate invitation to speak can name the person who mentioned them.
 #[test]
 fn mentions_fit_around_the_next_decision() {
-    let cases: [(Says, Option<Seat>); 3] = [
+    let cases: [(Says, Invitation); 3] = [
         (
             |q| (q.number == 1).then(|| line(To::Member(Seat::D), "Dorn, BRAM's here.")),
-            Some(Seat::C),
+            Invitation::MentionedBy(Seat::C),
         ),
         (
             |q| (q.number == 1).then(|| line(To::Member(Seat::B), "Bram, Dorn is here.")),
-            None,
+            Invitation::SpokenTo,
         ),
         (
             |q| (q.number == 1).then(|| line(To::Table, "Dorn, Bram and Calla. You too.")),
-            Some(Seat::C),
+            Invitation::MentionedBy(Seat::C),
         ),
     ];
-    for (says, mentioned_by) in cases {
+    for (says, invitation) in cases {
         let mut evening = evening(Seat::D, 1);
         let mut seats = Scripted::new(4.0, calls);
         seats.says = says;
@@ -712,8 +712,8 @@ fn mentions_fit_around_the_next_decision() {
             questions(&seats),
             [(Seat::C, "decide"), (Seat::B, "speak"), (Seat::D, "decide")]
         );
-        assert_eq!(seats.asked[1].mentioned_by, mentioned_by);
-        assert_eq!(seats.last().mentioned_by, None);
+        assert_eq!(seats.asked[1].invitation, Some(invitation));
+        assert_eq!(seats.last().invitation, None);
     }
 }
 
@@ -1055,7 +1055,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A)),
             "latest line {label} goes to D, not silent-longest B"
@@ -1088,7 +1088,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A))
         );
@@ -1108,7 +1108,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None)
         );
@@ -1121,7 +1121,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, Some(Seat::A))
         );
@@ -1159,7 +1159,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None),
             "line only {label} falls back to silent longest"
@@ -1184,7 +1184,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A))
         );
@@ -1204,7 +1204,7 @@ fn latest_line_decides_who_answers_an_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None)
         );
@@ -1230,7 +1230,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None),
             "D dozed off -> silent longest B"
@@ -1258,7 +1258,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None),
             "D dozed off after owner's line -> silent longest B"
@@ -1305,7 +1305,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::C, Asks::Speak, None),
             "D left -> silent longest C"
@@ -1366,7 +1366,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None),
             "C was dozed off (silent) when owner spoke -> silent longest B"
@@ -1399,7 +1399,7 @@ fn when_first_named_is_asleep_second_becomes_asked_first() {
         (
             seats.last().seat,
             seats.last().asks,
-            seats.last().may_be_from
+            seats.last().may_be_from()
         ),
         (Seat::C, Asks::Speak, Some(Seat::A))
     );
@@ -1420,7 +1420,7 @@ fn waking_preserves_may_be_from_on_reasked_speak() {
         (
             seats.last().seat,
             seats.last().asks,
-            seats.last().may_be_from
+            seats.last().may_be_from()
         ),
         (Seat::D, Asks::Speak, Some(Seat::A))
     );
@@ -1433,11 +1433,11 @@ fn waking_preserves_may_be_from_on_reasked_speak() {
     until(&mut evening, &mut seats, &mut now, |_, seats| {
         seats.last().seat == Seat::D && seats.last().asks == Asks::ComeBack
     });
-    assert_eq!(seats.last().may_be_from, None);
+    assert_eq!(seats.last().may_be_from(), None);
     until(&mut evening, &mut seats, &mut now, |_, seats| {
         seats.last().seat == Seat::D && seats.last().asks == Asks::Speak
     });
-    assert_eq!(seats.last().may_be_from, Some(Seat::A));
+    assert_eq!(seats.last().may_be_from(), Some(Seat::A));
 }
 
 /// Issue #142: when a member's open `Speak` is interrupted and they wake while newer listeners
@@ -1579,7 +1579,7 @@ fn wake_to_come_back(
     until(evening, seats, now, |_, seats| {
         seats.last().seat == seat && seats.last().asks == Asks::ComeBack
     });
-    assert_eq!(seats.last().may_be_from, None);
+    assert_eq!(seats.last().may_be_from(), None);
 }
 
 /// Issue #142: when the owner follows "Good evening." with an unnamed "How are things?" while
@@ -1600,7 +1600,7 @@ fn waking_keeps_may_be_from_for_newer_unnamed_line() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, None)
         );
@@ -1624,7 +1624,7 @@ fn waking_keeps_may_be_from_for_newer_unnamed_line() {
                 && seats.last().asks == Asks::Speak
         });
         assert_eq!(
-            seats.last().may_be_from,
+            seats.last().may_be_from(),
             Some(Seat::A),
             "wake_bram={wake_bram}"
         );
@@ -1659,7 +1659,7 @@ fn named_line_supersedes_may_be_from_when_speaking_member_wakes() {
         (
             seats.last().seat,
             seats.last().asks,
-            seats.last().may_be_from
+            seats.last().may_be_from()
         ),
         (Seat::B, Asks::Speak, Some(Seat::A))
     );
@@ -1675,7 +1675,7 @@ fn named_line_supersedes_may_be_from_when_speaking_member_wakes() {
             && seats.last().seat == Seat::B
             && seats.last().asks == Asks::Speak
     });
-    assert_eq!(seats.last().may_be_from, None);
+    assert_eq!(seats.last().may_be_from(), None);
 }
 
 /// Issue #142: the memory of who was first asked after the owner's latest line stays separate from
@@ -1702,7 +1702,7 @@ fn owners_latest_line_memory_survives_play_and_a_new_hand() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::B, Asks::Speak, Some(Seat::A))
         );
@@ -1763,7 +1763,7 @@ fn waking_on_decide_keeps_or_supersedes_may_be_from() {
         evening.pass(now, &mut seats);
         assert_eq!(seats.last().seat, Seat::B);
         assert!(matches!(seats.last().asks, Asks::Decide(_)));
-        assert_eq!(seats.last().may_be_from, Some(Seat::A));
+        assert_eq!(seats.last().may_be_from(), Some(Seat::A));
         (evening, seats, now)
     };
 
@@ -1788,7 +1788,7 @@ fn waking_on_decide_keeps_or_supersedes_may_be_from() {
             until(&mut evening, &mut seats, &mut now, |_, seats| {
                 seats.last().seat == Seat::B && seats.last().asks == Asks::ComeBack
             });
-            assert_eq!(seats.last().may_be_from, None);
+            assert_eq!(seats.last().may_be_from(), None);
         } else {
             wake_to_come_back(&mut evening, &mut seats, &mut now, Seat::B);
         }
@@ -1800,7 +1800,7 @@ fn waking_on_decide_keeps_or_supersedes_may_be_from() {
                 && seats.last().seat == Seat::B
                 && matches!(seats.last().asks, Asks::Decide(_))
         });
-        assert_eq!(seats.last().may_be_from, expected);
+        assert_eq!(seats.last().may_be_from(), expected);
     }
 }
 
@@ -1838,7 +1838,7 @@ fn waking_on_buy_in_keeps_or_supersedes_may_be_from() {
         until(&mut evening, &mut seats, &mut now, |_, seats| {
             seats.last().seat == Seat::C && matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
         });
-        assert_eq!(seats.last().may_be_from, Some(Seat::A));
+        assert_eq!(seats.last().may_be_from(), Some(Seat::A));
         (evening, seats, now)
     };
 
@@ -1857,7 +1857,7 @@ fn waking_on_buy_in_keeps_or_supersedes_may_be_from() {
                 && seats.last().seat == Seat::C
                 && matches!(seats.last().asks, Asks::BuyInOrLeave { .. })
         });
-        assert_eq!(seats.last().may_be_from, expected, "named={named_line}");
+        assert_eq!(seats.last().may_be_from(), expected, "named={named_line}");
     }
 }
 
@@ -1891,7 +1891,7 @@ fn inferred_listener_who_decides_next_keeps_may_be_from() {
     evening.pass(now, &mut seats);
     assert_eq!(seats.last().seat, Seat::B);
     assert!(matches!(seats.last().asks, Asks::Decide(_)));
-    assert_eq!(seats.last().may_be_from, Some(Seat::A));
+    assert_eq!(seats.last().may_be_from(), Some(Seat::A));
 }
 
 /// Issue #123: "There is no time limit. Actions, new cards and a new hand change nothing."
@@ -1928,7 +1928,7 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A)),
             "after an action"
@@ -1951,7 +1951,7 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A)),
             "after new cards"
@@ -1973,7 +1973,7 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
             (
                 seats.last().seat,
                 seats.last().asks,
-                seats.last().may_be_from
+                seats.last().may_be_from()
             ),
             (Seat::D, Asks::Speak, Some(Seat::A)),
             "after a new hand"
@@ -2047,13 +2047,16 @@ fn a_new_mention_while_someone_thinks_keeps_its_chance() {
     assert_eq!(evening.looks_for_words(), Some(Seat::C));
     evening.pass(now + seconds(8.0), &mut seats);
     assert_eq!(evening.looks_for_words(), Some(Seat::B));
-    assert_eq!(seats.last().mentioned_by, Some(Seat::A));
+    assert_eq!(
+        seats.last().invitation,
+        Some(Invitation::MentionedBy(Seat::A))
+    );
     evening.pass(now + seconds(12.0), &mut seats);
     assert_eq!(evening.looks_for_words(), None);
     evening.say("Well?", None).unwrap();
     evening.pass(now + seconds(12.0), &mut seats);
     assert_eq!(
-        (seats.last().seat, seats.last().may_be_from),
+        (seats.last().seat, seats.last().may_be_from()),
         (Seat::C, Some(Seat::A))
     );
 }

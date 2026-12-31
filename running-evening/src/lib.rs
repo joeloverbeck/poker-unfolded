@@ -60,5 +60,5 @@ pub use seats::{
 };
 pub use so_far::{Entry, HandSoFar};
 pub use standing::{Doing, Ending, Standing};
-pub use talk::{Expression, Face, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
+pub use talk::{Expression, Face, Invitation, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
 pub use waking::Dozing;

@@ -15,8 +15,8 @@ use poker_unfolded::{
 };
 use poker_words as say;
 use running_evening::{
-    Afterwards, Asks, Happened, Introduction, LONGEST_LINE, Question, Recalls, Refused, Said,
-    Unsayable,
+    Afterwards, Asks, Happened, Introduction, Invitation, LONGEST_LINE, Question, Recalls, Refused,
+    Said, Unsayable,
 };
 
 use crate::tools::{AFTER_THE_HAND, ANSWER, WAIT};
@@ -404,7 +404,7 @@ fn asks(question: &Question, said: &[Said], names: &BTreeMap<Seat, String>) -> S
         .iter()
         .any(|it| it.to.includes(view.seat) && it.by != view.seat);
     let may_be = (!to_you)
-        .then_some(question.may_be_from)
+        .then_some(question.may_be_from())
         .flatten()
         .map(|speaker| named(names, speaker));
     let mut text = "\nWHAT YOU ARE ASKED\n".to_owned();
@@ -462,19 +462,24 @@ fn asks(question: &Question, said: &[Said], names: &BTreeMap<Seat, String>) -> S
             }
         }
         Asks::Speak => {
-            match (to_you, may_be, question.mentioned_by) {
-                (true, _, _) => text += "You have been spoken to, and can answer if you like.",
-                (false, Some(who), _) => {
+            // A current invitation survives a wake and takes precedence over earlier exchanges
+            // in the lines delivered with this question.
+            match (question.invitation, to_you) {
+                (Some(Invitation::MentionedBy(by)), _) => {
+                    let who = named(names, by);
+                    let _ = write!(text, "{who} mentioned you, and you can answer if you like.");
+                }
+                (Some(Invitation::SpokenTo), _) | (_, true) => {
+                    text += "You have been spoken to, and can answer if you like."
+                }
+                (Some(Invitation::MayBeFrom(by)), false) => {
+                    let who = named(names, by);
                     let _ = write!(
                         text,
                         "What {who} said may be meant for you, and you can answer if you like."
                     );
                 }
-                (false, None, Some(by)) => {
-                    let who = named(names, by);
-                    let _ = write!(text, "{who} mentioned you, and you can answer if you like.");
-                }
-                (false, None, None) => text += "You can say something if you like.",
+                _ => text += "You can say something if you like.",
             }
             let _ = write!(
                 text,

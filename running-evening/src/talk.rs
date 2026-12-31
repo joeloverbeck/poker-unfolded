@@ -180,17 +180,22 @@ enum AfterOwner {
 
 /// Why a member has a chance to answer, apart from the turn everybody gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Why {
+pub enum Invitation {
+    /// Somebody spoke directly to this member.
     SpokenTo,
+    /// An unnamed line by this speaker may be meant for this member.
     MayBeFrom(Seat),
+    /// This speaker mentioned the member in a line said to somebody else.
     MentionedBy(Seat),
+    /// An unnamed line fell to the member who has been silent longest.
+    SilentLongest,
 }
 
 /// One member in line to answer what was said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Listener {
     seat: Seat,
-    why: Why,
+    why: Invitation,
     /// Whether the open question is giving them this chance right now.
     asked: bool,
 }
@@ -207,7 +212,7 @@ struct Chance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Asking {
     seat: Seat,
-    why: Option<Why>,
+    why: Option<Invitation>,
 }
 
 /// Chances to speak that expire when play resumes or an exchange reaches its limit.
@@ -303,12 +308,12 @@ impl Floor {
                 .copied()
                 .min_by_key(|seat| line.said.iter().rposition(|said| said.by == *seat))
         };
-        let (answers, may_be_from) = if !line.replies.spoken_to.is_empty() {
-            (line.replies.spoken_to, None)
+        let (answers, why) = if !line.replies.spoken_to.is_empty() {
+            (line.replies.spoken_to, Invitation::SpokenTo)
         } else if let Some(seat) = inferred() {
-            (vec![seat], Some(line.you))
+            (vec![seat], Invitation::MayBeFrom(line.you))
         } else {
-            (silent().into_iter().collect(), None)
+            (silent().into_iter().collect(), Invitation::SilentLongest)
         };
         self.after_owner = (!answers.is_empty()).then(|| AfterOwner::Pending(answers.clone()));
         if answers.is_empty() {
@@ -332,7 +337,7 @@ impl Floor {
             .retain(|it| !answers.contains(&it.seat));
         let listeners = answers.iter().copied().map(|seat| Listener {
             seat,
-            why: may_be_from.map_or(Why::SpokenTo, Why::MayBeFrom),
+            why,
             asked: false,
         });
         self.exchange.listeners.splice(0..0, listeners);
@@ -341,7 +346,7 @@ impl Floor {
 
     /// Gives this member the open question (`Speak`, `Decide`, or `BuyInOrLeave`), keeping track of
     /// its chance until it finishes or is interrupted. Returns why they may answer a line.
-    pub(crate) fn ask(&mut self, seat: Seat) -> Option<Why> {
+    pub(crate) fn ask(&mut self, seat: Seat) -> Option<Invitation> {
         debug_assert!(self.exchange.asking.is_none());
         let mut why = None;
         if let Some(listener) = self
@@ -424,7 +429,10 @@ impl Floor {
                 .find(|it| it.seat == seat && !it.asked)
                 .map(|it| it.why),
         };
-        matches!(why, Some(Why::SpokenTo | Why::MayBeFrom(_)))
+        matches!(
+            why,
+            Some(Invitation::SpokenTo | Invitation::MayBeFrom(_) | Invitation::SilentLongest)
+        )
     }
 
     /// Nobody says any more for now.
@@ -453,18 +461,18 @@ impl Floor {
         let waiting = &mut self.exchange.listeners;
         for seat in replies.spoken_to {
             if let Some(existing) = waiting.iter_mut().find(|it| it.seat == seat) {
-                existing.why = Why::SpokenTo;
+                existing.why = Invitation::SpokenTo;
             } else {
                 waiting.push(Listener {
                     seat,
-                    why: Why::SpokenTo,
+                    why: Invitation::SpokenTo,
                     asked: false,
                 });
             }
         }
         // A direct question takes precedence even over a mention still waiting from an
         // earlier line. Keep the order within each group.
-        waiting.sort_by_key(|it| matches!(it.why, Why::MentionedBy(_)));
+        waiting.sort_by_key(|it| matches!(it.why, Invitation::MentionedBy(_)));
         self.mentions(by, replies.mentioned);
     }
 
@@ -476,7 +484,7 @@ impl Floor {
             if !waiting.iter().any(|it| it.seat == seat) {
                 waiting.push(Listener {
                     seat,
-                    why: Why::MentionedBy(by),
+                    why: Invitation::MentionedBy(by),
                     asked: false,
                 });
             }
@@ -532,9 +540,9 @@ pub(crate) fn member_replies<'a>(
     replies(spoken_to, hits)
 }
 
-fn replies(spoken_to: Vec<Seat>, hits: Vec<(usize, usize, Seat)>) -> Replies {
+fn replies(spoken_to: Vec<Seat>, hits: Vec<NameHit>) -> Replies {
     let mut mentioned = Vec::new();
-    for (_, _, seat) in hits {
+    for NameHit { seat, .. } in hits {
         if !spoken_to.contains(&seat) && !mentioned.contains(&seat) {
             mentioned.push(seat);
         }
@@ -545,11 +553,15 @@ fn replies(spoken_to: Vec<Seat>, hits: Vec<(usize, usize, Seat)>) -> Replies {
     }
 }
 
+/// A whole name and its byte positions in the lowercased words.
+struct NameHit {
+    start: usize,
+    end: usize,
+    seat: Seat,
+}
+
 /// Whole names in the order in which they occur in the lowercased words.
-fn name_hits<'a>(
-    words: &str,
-    members: impl Iterator<Item = (Seat, &'a str)>,
-) -> Vec<(usize, usize, Seat)> {
+fn name_hits<'a>(words: &str, members: impl Iterator<Item = (Seat, &'a str)>) -> Vec<NameHit> {
     let mut hits = Vec::new();
     for (seat, name) in members {
         let name = name.to_lowercase();
@@ -563,10 +575,10 @@ fn name_hits<'a>(
             if goes_on(before.chars().next_back()) || goes_on(after.chars().next()) {
                 continue;
             }
-            hits.push((start, end, seat));
+            hits.push(NameHit { start, end, seat });
         }
     }
-    hits.sort_by_key(|&(start, _, seat)| (start, seat));
+    hits.sort_by_key(|hit| (hit.start, hit.seat));
     hits
 }
 
@@ -580,8 +592,8 @@ pub(crate) fn owner_replies<'a>(
     let words = words.to_lowercase();
     let hits = name_hits(&words, members);
     let mut is_called = vec![false; hits.len()];
-    for (index, &(start, end, _)) in hits.iter().enumerate() {
-        if sets_apart_before(&words[..start]) && sets_apart_after(&words[end..]) {
+    for (index, hit) in hits.iter().enumerate() {
+        if sets_apart_before(&words[..hit.start]) && sets_apart_after(&words[hit.end..]) {
             is_called[index] = true;
         }
     }
@@ -590,17 +602,17 @@ pub(crate) fn owner_replies<'a>(
     while start_idx < hits.len() {
         let mut end_idx = start_idx;
         while end_idx + 1 < hits.len() {
-            let prev_end = hits[end_idx].1;
-            let next_start = hits[end_idx + 1].0;
+            let prev_end = hits[end_idx].end;
+            let next_start = hits[end_idx + 1].start;
             if prev_end <= next_start && is_conjunction(&words[prev_end..next_start]) {
                 end_idx += 1;
             } else {
                 break;
             }
         }
-        if end_idx > start_idx && sets_apart_before(&words[..hits[start_idx].0]) {
-            let last =
-                (start_idx + 1..=end_idx).rfind(|&index| sets_apart_after(&words[hits[index].1..]));
+        if end_idx > start_idx && sets_apart_before(&words[..hits[start_idx].start]) {
+            let last = (start_idx + 1..=end_idx)
+                .rfind(|&index| sets_apart_after(&words[hits[index].end..]));
             if let Some(last) = last {
                 is_called[start_idx..=last].fill(true);
             }
@@ -610,9 +622,9 @@ pub(crate) fn owner_replies<'a>(
 
     let any_called = is_called.iter().any(|&called| called);
     let mut chosen = Vec::new();
-    for (&(_, _, seat), &called) in hits.iter().zip(&is_called) {
-        if (!any_called || called) && !chosen.contains(&seat) {
-            chosen.push(seat);
+    for (hit, &called) in hits.iter().zip(&is_called) {
+        if (!any_called || called) && !chosen.contains(&hit.seat) {
+            chosen.push(hit.seat);
         }
     }
     replies(chosen, hits)

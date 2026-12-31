@@ -7,7 +7,7 @@ use std::time::Duration;
 use poker_unfolded::{Action, BetweenHands, Card, Event, Moment, Refusal, Seat, View};
 
 use crate::introduction::Introduction;
-use crate::talk::{Line, Said, Unsayable};
+use crate::talk::{Invitation, Line, Said, Unsayable};
 
 /// What one member is asked. There is one open question at a time, but for those to take a seat or to
 /// come back to it: everybody who is here gets one at once.
@@ -43,12 +43,19 @@ pub struct Question {
     pub introductions: BTreeMap<Seat, Introduction>,
     /// What a fresh session has to know of itself, with the first question that it gets.
     pub recalls: Option<Recalls>,
-    /// If this member is asked because a line without a name may be meant for them (from the line
-    /// on show or the latest line), who said it. The line itself stays to the table.
-    pub may_be_from: Option<Seat>,
-    /// Who mentioned this member by name, if that is why they are asked to speak. A decision
-    /// already gives them their chance and carries no such invitation.
-    pub mentioned_by: Option<Seat>,
+    /// Why this member is invited to answer a line. It can already have been delivered,
+    /// and other lines in `said` may belong to a previous exchange.
+    pub invitation: Option<Invitation>,
+}
+
+impl Question {
+    /// Who said an unnamed line that may be meant for this member. It stays to the table.
+    pub fn may_be_from(&self) -> Option<Seat> {
+        match self.invitation {
+            Some(Invitation::MayBeFrom(by)) => Some(by),
+            _ => None,
+        }
+    }
 }
 
 /// What only this member knows of the evening so far, for a fresh session of theirs. The rest is in

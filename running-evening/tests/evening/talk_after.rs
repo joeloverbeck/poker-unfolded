@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, StagedDeal};
 use running_evening::{
-    Afterwards, Asks, Doing, Expression, Line, Question, Reply, RunningEvening, To, WaitsFor,
+    Afterwards, Asks, Doing, Expression, Invitation, Line, Question, Reply, RunningEvening, To,
+    WaitsFor,
 };
 
 use crate::support::{
@@ -165,7 +166,7 @@ fn mentions_bring_forward_or_renew_a_chance_after_the_hand() {
             return None;
         }
         let (to, words) = match question.seat {
-            Seat::B if question.mentioned_by.is_none() => (To::Member(Seat::A), "Dorn heard that!"),
+            Seat::B if question.said.is_empty() => (To::Member(Seat::A), "Dorn heard that!"),
             Seat::D => (To::Table, "Only Bram could say that."),
             Seat::B => (To::Table, "Of course."),
             _ => (To::Table, "Bram and Dorn, really?"),
@@ -184,9 +185,17 @@ fn mentions_bring_forward_or_renew_a_chance_after_the_hand() {
         .asked
         .iter()
         .filter(|q| q.asks == Asks::Speak)
-        .map(|q| q.mentioned_by)
+        .map(|q| q.invitation)
         .collect();
-    assert_eq!(reasons, [None, Some(Seat::B), Some(Seat::D), None]);
+    assert_eq!(
+        reasons,
+        [
+            None,
+            Some(Invitation::MentionedBy(Seat::B)),
+            Some(Invitation::MentionedBy(Seat::D)),
+            None
+        ]
+    );
 }
 
 /// "Members who always answer each other still get back to play after two more lines, and after

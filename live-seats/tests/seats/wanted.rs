@@ -247,8 +247,7 @@ fn speak_question(seat: Seat, number: u32) -> Question {
         going_home: [].into(),
         introductions: BTreeMap::new(),
         recalls: None,
-        may_be_from: None,
-        mentioned_by: None,
+        invitation: None,
     }
 }
 

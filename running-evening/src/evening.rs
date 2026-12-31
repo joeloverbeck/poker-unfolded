@@ -15,7 +15,9 @@ use crate::seats::{
 };
 use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
-use crate::talk::{self, Expression, Face, Floor, Line, OwnerLine, Said, To, Unsayable, Why};
+use crate::talk::{
+    self, Expression, Face, Floor, Invitation, Line, OwnerLine, Said, To, Unsayable,
+};
 use crate::waking::{Became, Dozing, Sessions};
 
 /// How long an action stays on show, at the least, before the next public event follows.
@@ -1778,12 +1780,8 @@ impl RunningEvening {
                     cards: self.cards_so_far(seat),
                     afterwards: self.meant.get(&seat).copied(),
                 }),
-                may_be_from: match why {
-                    Some(Why::MayBeFrom(by)) => Some(by),
-                    _ => None,
-                },
-                mentioned_by: match (asks, why) {
-                    (Asks::Speak, Some(Why::MentionedBy(by))) => Some(by),
+                invitation: match (asks, why) {
+                    (Asks::Speak, _) | (_, Some(Invitation::MayBeFrom(_))) => why,
                     _ => None,
                 },
             },
