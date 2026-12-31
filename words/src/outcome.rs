@@ -62,16 +62,16 @@ fn decided(stronger_five: &BestFive, difference: Difference) -> Between {
 
 /// How far hands that tie are equal, and who gets an odd chip of theirs.
 fn tie(view: &View, tied: &[(Seat, ShownHand)], is_first: bool) -> Between {
-    let five = tied[0].1.best_five;
-    let on_the_table = |(_, hand): &(Seat, ShownHand)| {
-        let mut cards = hand.best_five.cards.iter();
-        cards.all(|card| view.board.contains(card))
-    };
-    let all_on_the_table = tied.iter().all(on_the_table);
-    let last = five.last_to_decide().filter(|_| !all_on_the_table);
+    // Hands that tie are all as good as the five on the board, or none is.
+    let ShownHand {
+        best_five: five,
+        board_alone,
+        ..
+    } = tied[0].1;
+    let last = five.last_to_decide().filter(|_| !board_alone);
     let said = match last {
         _ if !is_first => "Also equal".to_owned(),
-        _ if all_on_the_table => {
+        _ if board_alone => {
             let whom = match tied.iter().any(|(seat, _)| *seat == YOU) {
                 true => "You",
                 false => "They",
@@ -95,8 +95,8 @@ fn tie(view: &View, tied: &[(Seat, ShownHand)], is_first: bool) -> Between {
     }
 }
 
-/// "The odd chip goes to you, first after the dealer". Each pot has its own, so where two of them have one,
-/// they are named.
+/// "The odd chip goes to you, first after the dealer". Each pot has its own, so where there are several, it says
+/// of which: whoever is first after the dealer may not have been able to win that one.
 fn odd_chips(view: &View, tied: &[(Seat, ShownHand)]) -> Option<String> {
     let pots = view.history.iter().rev().filter_map(|event| match event {
         Event::PotAwarded(pot) => Some(pot),
@@ -110,33 +110,28 @@ fn odd_chips(view: &View, tied: &[(Seat, ShownHand)]) -> Option<String> {
         let more: Vec<String> = more.map(|award| who(view, award.seat)).collect();
         (shares && !more.is_empty()).then_some((pot.pot.name, more))
     });
-    let odd: Vec<_> = odd.collect();
-    let goes = |more: &[String]| match more.len() {
-        1 => "The odd chip goes to",
-        _ => "The odd chips go to",
+    let names = || {
+        let awarded = pots.iter().map(|pot| pot.pot.name);
+        awarded.chain(view.pots.iter().map(|pot| pot.name))
     };
-    let said = match &odd[..] {
-        [] => return None,
-        [(_, more)] => format!("{} {}", goes(more), all_of(more)),
-        [_, _, ..] => {
-            let names = || {
-                pots.iter()
-                    .map(|pot| pot.pot.name)
-                    .chain(view.pots.iter().map(|it| it.name))
-            };
-            let each = odd.iter().enumerate().map(|(place, (name, more))| {
-                let (name, to) = (pot_name(*name, names()), all_of(more));
-                match (place, more.len()) {
-                    (0, 1) => format!("The odd chip of {name} goes to {to}"),
-                    (0, _) => format!("The odd chips of {name} go to {to}"),
-                    (_, 1) => format!("that of {name} to {to}"),
-                    _ => format!("those of {name} to {to}"),
-                }
-            });
-            let mut each: Vec<String> = each.collect();
-            let last = each.pop().expect("two or more");
-            format!("{}, and {last}", each.join(", "))
+    let each = odd.enumerate().map(|(place, (name, more))| {
+        let of = match names().count() {
+            1 => String::new(),
+            _ => format!(" of {}", pot_name(name, names())),
+        };
+        let to = all_of(&more);
+        match (place, more.len()) {
+            (0, 1) => format!("The odd chip{of} goes to {to}"),
+            (0, _) => format!("The odd chips{of} go to {to}"),
+            (_, 1) => format!("that{of} to {to}"),
+            _ => format!("those{of} to {to}"),
         }
+    });
+    let mut each: Vec<String> = each.collect();
+    let last = each.pop()?;
+    let said = match each.is_empty() {
+        true => last,
+        false => format!("{}, and {last}", each.join(", ")),
     };
     Some(format!("{said}, first after the dealer"))
 }
@@ -154,14 +149,4 @@ pub fn folded_when(round: BettingRound) -> String {
         "on "
     };
     format!("folded {on}{}", round_name(round))
-}
-
-/// "+201", "−200" and "0".
-pub fn net(net: i64) -> String {
-    let sign = match net {
-        1.. => "+",
-        0 => "",
-        _ => "\u{2212}",
-    };
-    format!("{sign}{}", net.unsigned_abs())
 }

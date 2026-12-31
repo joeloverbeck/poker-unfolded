@@ -2,6 +2,7 @@
 
 use std::cmp::Reverse;
 
+use super::five_on_the_board;
 use crate::best_five::{BestFive, Difference};
 use crate::decision::Action;
 use crate::settlement::Award;
@@ -32,7 +33,10 @@ pub struct StillIn {
 /// A hand among those that were shown, on the complete board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShownHand {
+    /// The five on the board where they are as good as any.
     pub best_five: BestFive,
+    /// Whether they are, so that this member needs neither of their own cards.
+    pub board_alone: bool,
     /// What decides between this hand and the next one. Nothing when the two tie, and for the last hand.
     pub over_the_next: Option<Difference>,
 }
@@ -87,8 +91,11 @@ impl Outcome {
 
 impl ShownHand {
     fn of(member: &Member, view: &View) -> Option<ShownHand> {
+        let every = BestFive::every(member.revealed_cards?, &view.board);
+        let on_the_board = five_on_the_board(&every, &view.board);
         Some(ShownHand {
-            best_five: BestFive::of(member.revealed_cards?, &view.board)?,
+            best_five: *on_the_board.or(every.first())?,
+            board_alone: on_the_board.is_some(),
             over_the_next: None,
         })
     }

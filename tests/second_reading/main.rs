@@ -23,9 +23,10 @@
 //! The reviewer of the first version of the game wrote it from `docs/rules/house-rules.md`. It
 //! was then arranged into these files without a change to its rulings. `Hand::can_still_play` in
 //! [`rules`] was added later, from the text of the same rules. Where the rules are
-//! silent, three parts follow the game's documentation, and each says so in its place:
+//! silent, four parts follow the game's documentation, and each says so in its place:
 //! `Hand::can_still_add` in [`rules`], which was added later, how help names a holding or a card
-//! in [`help`], and there too what a made hand is called and what a reason holds. Which
+//! in [`help`], there too what a made hand is called and what a reason holds, and in [`evenings`] the
+//! order of those who folded. Which
 //! next cards and which kinds of hand help shows is said in issues #133, #134 and #216.
 //!
 //! When an accepted rule changes, change this reading from the text of the rule and never from

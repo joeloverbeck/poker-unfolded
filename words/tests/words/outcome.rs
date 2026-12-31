@@ -43,7 +43,7 @@ fn nets(evening: &Evening) -> Vec<(Seat, String)> {
     let shown = shown.map(|it| (it.seat, it.net.expect("every pot has gone")));
     let folded = outcome.folded.iter().map(|it| (it.seat, it.net));
     let nets = shown.chain(folded);
-    nets.map(|(seat, net)| (seat, words::net(net))).collect()
+    nets.map(|(seat, net)| (seat, words::change(net))).collect()
 }
 
 const TAKES_IT_ALL: Action = Action::Raise { to: 200 };
@@ -123,7 +123,7 @@ fn a_tie_says_how_far_it_goes_and_who_gets_the_odd_chip() {
     assert_eq!(words::between(view, &outcome)[0].said, equal);
 }
 
-/// Key, "Settlement": Bram's three sixes beat both others, who have aces and sixes with the king of the table. A
+/// Key, "Settlement": Bram's three sixes beat both others, who have aces and sixes with the king of the board. A
 /// split without an odd chip says nothing of one.
 #[test]
 fn a_tie_below_the_best_hand_has_a_label_of_its_own() {
@@ -186,6 +186,22 @@ fn the_five_on_the_table_can_be_everybodys() {
     assert_eq!(said(&evening), [expected]);
 }
 
+/// The same where somebody holds a card as good as one of those: it makes no difference which of the two they play.
+/// Their row then has the five on the table too, as the label says.
+#[test]
+fn a_card_as_good_as_one_on_the_table_changes_nothing_about_that() {
+    let five = "A♥ A♠ K♦ K♣ Q♠";
+    let members = [(Seat::A, 20, "Q♦ 2♣"), (Seat::B, 20, "5♦ 4♥")];
+    let mut evening = seated(Seat::A, &members, five);
+    play(&mut evening, &[Action::Call]);
+    play(&mut evening, &[Action::Check; 7]);
+    assert_eq!(said(&evening), ["You both play the five on the table"]);
+    for shown in outcome(&evening).still_in {
+        let cards = shown.hand.expect("shown").best_five.cards;
+        assert_eq!(cards.map(words::mark).join(" "), five);
+    }
+}
+
 /// Spec #229: "Two odd chips name both." Dorn has the button and folds once all four have 2 in, and the 8 leave 2
 /// chips, for the first two after Dorn.
 #[test]
@@ -216,6 +232,27 @@ fn two_pots_can_each_have_an_odd_chip() {
     play(&mut evening, &[Action::Check; 6]);
     let expected = "You all play the five on the table. The odd chips of the main pot go to you and Bram, and that of \
                     the side pot to you, first after the dealer";
+    assert_eq!(said(&evening), [expected, "Also equal"]);
+}
+
+/// Where there are two pots, the only odd chip belongs to one of them. Author-derived: you are all-in with 6, Dorn
+/// folds with 11 in, and the others put in 20. The main pot of 24 leaves nothing for three, and the side pot of 33
+/// leaves 1 for Bram and Calla. You sit first after the dealer, and could not win it.
+#[test]
+fn an_odd_chip_names_its_pot_where_there_are_two() {
+    let mut evening = table_of([6, 200, 200, 200], UNUSED, ROYAL_FLUSH);
+    let actions = [
+        Action::Raise { to: 6 },
+        Action::Raise { to: 11 },
+        Action::Call,
+        Action::Raise { to: 20 },
+        Action::Call,
+        Action::Fold,
+    ];
+    play(&mut evening, &actions);
+    play(&mut evening, &[Action::Check; 6]);
+    let expected = "You all play the five on the table. The odd chip of the side pot goes to Bram, first after the \
+                    dealer";
     assert_eq!(said(&evening), [expected, "Also equal"]);
 }
 

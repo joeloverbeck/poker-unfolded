@@ -225,10 +225,18 @@ fn text_area(node: &ComputedNode, info: &TextLayoutInfo, place: &UiGlobalTransfo
 }
 
 impl Played {
+    /// How high the topmost sheet or veil lies. What is lower is out of sight.
+    fn cover(&mut self) -> Option<u32> {
+        let world = self.app.world_mut();
+        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
+        covers.iter(world).map(|cover| cover.0).max()
+    }
+
     /// Every line of words on show that does not scroll, and every box that words are written in,
     /// with the backs of the cards, which have none. What the small picture of the table says is
     /// left out, and what lies under a sheet or a veil.
     fn written(&mut self) -> (Vec<Line>, Vec<LaidBox>) {
+        let covered_up_to = self.cover();
         let world = self.app.world_mut();
         let mut images = world.query::<(&ImageNode, Laid, &ComputedStackIndex)>();
         let mut texts = world.query::<(
@@ -245,8 +253,6 @@ impl Played {
             Has<Painted>,
             &ComputedStackIndex,
         )>();
-        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
-        let covered_up_to = covers.iter(world).map(|cover| cover.0).max();
         let area = |(node, place, _): Laid| area(node, place);
         // What lies in a column that scrolls can be brought into view.
         let panels = world.query::<(&Node, Option<&ChildOf>)>();
@@ -903,7 +909,8 @@ impl Played {
         rows
     }
 
-    /// The cards in those rows from left to right, with their edges as in [`LaidRow::cards`].
+    /// The cards in those rows from left to right, with their edges as in [`LaidRow::cards`]. Those on the table
+    /// lie under the page.
     #[cfg(test)]
     fn cards_in_the_rows(&mut self) -> Vec<(Rect, String)> {
         use poker_unfolded::Suit;
@@ -912,13 +919,11 @@ impl Played {
             &cards::OF_THREE_HANDS,
             &cards::OF_FOUR_HANDS,
         ];
+        let cover = self.cover();
         let world = self.app.world_mut();
         let art = world.resource::<Art>();
         let suits = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
         let suits = suits.map(|suit| (art.pip(suit), ["♣", "♦", "♥", "♠"][suit as usize]));
-        // Those on the table lie under the page.
-        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
-        let cover = covers.iter(world).map(|it| it.0).max();
         let mut shapes = world.query::<(Entity, &BorderColor, Laid, &ComputedStackIndex)>();
         let mut images = world.query::<(&ImageNode, &ChildOf)>();
         let cards = shapes
@@ -965,10 +970,9 @@ impl Played {
     /// those in Help over it.
     #[cfg(test)]
     fn round_faces(&mut self, in_help: bool) -> Vec<(Rect, String)> {
+        let cover = self.cover();
         let world = self.app.world_mut();
         let you = world.resource::<Art>().you.clone();
-        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
-        let cover = covers.iter(world).map(|it| it.0).max();
         let mut controls = world.query::<(Entity, &Control, Laid, &ComputedStackIndex)>();
         let faces = controls.iter(world).filter(|it| {
             it.1.0 == "round face" && cover.is_some_and(|cover| it.3.0 > cover) == in_help

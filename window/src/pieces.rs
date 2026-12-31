@@ -25,8 +25,8 @@ pub enum Piece {
     Paper,
     /// Somebody in a list, or words that stand on their own.
     Row,
-    /// The same with a gold line: the owner, and a deal that the owner has chosen and can still take
-    /// back.
+    /// The same with a gold line: the owner, a deal that the owner has chosen and can still take back, and in
+    /// Help after a hand whoever won a pot.
     GoldRow,
     /// A kind of hand that could beat the owner. Nobody presses it, and it is darker than coral.
     RedRow,

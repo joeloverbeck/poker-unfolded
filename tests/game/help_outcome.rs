@@ -59,6 +59,7 @@ fn the_shown_hands_rank_with_what_decides_between_them() {
         (
             Seat::A,
             ShownHand {
+                board_alone: false,
                 best_five: best_five(Category::TwoPair, "A♥ A♠ 5♠ 5♥ J♣"),
                 over_the_next: Some(two_pair_over_a_pair),
             },
@@ -66,6 +67,7 @@ fn the_shown_hands_rank_with_what_decides_between_them() {
         (
             Seat::B,
             ShownHand {
+                board_alone: false,
                 best_five: best_five(Category::OnePair, "A♥ A♠ J♥ T♠ 5♥"),
                 over_the_next: None,
             },
@@ -173,7 +175,8 @@ fn two_rivals_rank_against_each_other_after_a_fold() {
 
 /// "From the moment [...] that everybody else has folded", with "the winner, the pot and who folded when".
 ///
-/// A has put in the small blind, and C and D nothing. B also gets back the chip that nobody matched.
+/// Author-derived: A has put in the small blind, and C and D nothing. B also gets back the chip that nobody
+/// matched.
 #[test]
 fn when_everybody_else_folds_there_is_a_winner_without_a_hand() {
     let hand = everyone_folds_to_b();
@@ -230,6 +233,7 @@ fn hands_that_tie_have_nothing_between_them() {
         .collect();
     let seats = [Seat::A, Seat::B, Seat::C, Seat::D];
     assert_eq!(alike, seats.map(|seat| (seat, None)));
+    assert!(hands(&now).iter().all(|(_, hand)| hand.board_alone));
     assert_eq!(nets(&now), seats.map(|seat| (seat, Some(0))));
 
     // Key, "Settlement": A and C have aces and sixes with the king of the board, below the three sixes of B.
@@ -239,6 +243,7 @@ fn hands_that_tie_have_nothing_between_them() {
         panic!("{hands:?}");
     };
     assert!(sixes.over_the_next.is_some());
+    assert_eq!([sixes, a, c].map(|hand| hand.board_alone), [false; 3]);
     assert_eq!((a.over_the_next, c.over_the_next), (None, None));
 }
 

@@ -602,16 +602,14 @@ pub fn has_won(view: &View, seat: Seat) -> bool {
 
 /// The pots with their chips, and those in the middle with their amounts and the faces beside them.
 pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
-    let pots = &art.pots;
-    for on_show in &pots.on_show {
-        let (name, painted) = match (on_show.is_a_pan(), &on_show.holds) {
-            (false, Some(_)) => ("pot", &pots.pot),
-            (false, None) => ("won pot", &pots.pot),
-            (true, Some(_)) => ("pan", &pots.pan),
-            (true, None) => ("won pan", &pots.pan),
+    for on_show in &art.pots.on_show {
+        let name = match (on_show.is_a_pan(), &on_show.holds) {
+            (false, Some(_)) => "pot",
+            (false, None) => "won pot",
+            (true, Some(_)) => "pan",
+            (true, None) => "won pan",
         };
-        let painted = painted.as_ref().expect("its pictures, unpacked");
-        vessel(parent, name, painted, on_show);
+        vessel(parent, art, name, on_show);
         for (seat, area) in on_show.faces() {
             let worn = portraits::portrait(table, art, seat);
             portraits::round(parent, table, art, seat, worn, area);
@@ -621,14 +619,12 @@ pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
 
 /// The same on Help's page after a hand: what everybody has won, with its amount.
 pub fn in_help(parent: &mut Parent, art: &Art, table: &Table) {
-    let pots = &art.pots;
-    for on_show in &pots.in_help {
-        let (name, painted) = match on_show.is_a_pan() {
-            false => ("pot in help", &pots.pot),
-            true => ("pan in help", &pots.pan),
+    for on_show in &art.pots.in_help {
+        let name = match on_show.is_a_pan() {
+            false => "pot in help",
+            true => "pan in help",
         };
-        let painted = painted.as_ref().expect("its pictures, unpacked");
-        vessel(parent, name, painted, on_show);
+        vessel(parent, art, name, on_show);
         for (seat, area) in on_show.faces() {
             let worn = portraits::in_help(table, art, seat);
             portraits::round(parent, table, art, seat, worn, area);
@@ -636,7 +632,12 @@ pub fn in_help(parent: &mut Parent, art: &Art, table: &Table) {
     }
 }
 
-fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &OnShow) {
+fn vessel(parent: &mut Parent, art: &Art, name: &'static str, on_show: &OnShow) {
+    let painted = match on_show.is_a_pan() {
+        false => &art.pots.pot,
+        true => &art.pots.pan,
+    };
+    let painted = painted.as_ref().expect("its pictures, unpacked");
     let OnShow { vessel, place, .. } = on_show;
     let (area, picture) = (vessel.area(place), vessel.picture(place));
     let size = area.size();

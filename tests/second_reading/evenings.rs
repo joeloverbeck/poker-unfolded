@@ -215,7 +215,8 @@ impl Playing {
     }
 
     /// What help says of the hand once it is over: how the shown hands rank, who folded when, and what
-    /// everybody gained or lost, which is their stack now less the one they began with.
+    /// everybody gained or lost, which is their stack now less the one they began with. That whoever folded last
+    /// comes first follows the game's documentation.
     fn compare_outcome(
         &self,
         mut view: View,
@@ -251,6 +252,8 @@ impl Playing {
         assert_eq!(ranked.len(), shown.len());
         for (strength_here, hand) in &ranked {
             assert_eq!(category(hand.best_five.category), strength_here.0);
+            let board_alone = strength(&self.deal.board) == **strength_here;
+            assert_eq!(hand.board_alone, board_alone);
         }
         for pair in ranked.windows(2) {
             let [(better, hand), (worse, next)] = pair else {

@@ -341,18 +341,14 @@ fn shown(
     }
 }
 
-/// What somebody gained or lost, which ends here and has its middle at this height.
-fn gained(parent: &mut Parent, set: Type, ends: f32, middle: f32, room: f32, net: i64) {
-    let said = say::net(net);
+/// What somebody gained or lost, which ends here and has its middle at this height. It gives where that begins.
+fn gained(parent: &mut Parent, set: Type, ends: f32, middle: f32, room: f32, net: i64) -> f32 {
+    let said = say::change(net);
     let colour = if net > 0 { GOLD } else { set.colour };
     let set = Type { colour, ..set }.fitted_to(room, &said).own_line();
-    words(
-        parent,
-        ends - set.width_of(&said),
-        middle - 0.5 * set.line,
-        set,
-        said,
-    );
+    let begins = ends - set.width_of(&said);
+    words(parent, begins, middle - 0.5 * set.line, set, said);
+    begins
 }
 
 const fn label_words(size: f32) -> Type {
@@ -418,12 +414,10 @@ fn folded_below(parent: &mut Parent, art: &Art, table: &Table, outcome: &Outcome
             (40.0, 60.0)
         };
         let (ends, middle) = (area.max.x - 40.0, area.center().y);
-        let net = say::net(folded.net);
         let net_set = set(net_size, 900, faint(WHITE));
-        gained(parent, net_set, ends, middle, 0.35 * width, folded.net);
+        let net_begins = gained(parent, net_set, ends, middle, 0.35 * width, folded.net);
         let words_begin = left + face + 54.0;
-        let taken = net_set.fitted_to(0.35 * width, &net).width_of(&net);
-        let room = ends - taken - 20.0 - words_begin;
+        let room = net_begins - 20.0 - words_begin;
         let (name, when) = (name(table, folded.seat), say::folded_when(folded.round));
         let name_set = set(large, 800, faint(WHITE));
         fitted_words(parent, words_begin, middle - 54.0, room, name_set, name);
@@ -542,7 +536,11 @@ fn folded_beneath(parent: &mut Parent, art: &Art, table: &Table, folded: &Folded
         set(30.0, 600, faint(PALE_BLUE)),
         &say::folded_when(folded.round),
     );
-    line(428.0, set(72.0, 900, faint(WHITE)), &say::net(folded.net));
+    line(
+        428.0,
+        set(72.0, 900, faint(WHITE)),
+        &say::change(folded.net),
+    );
 }
 
 // ---- Faces ----

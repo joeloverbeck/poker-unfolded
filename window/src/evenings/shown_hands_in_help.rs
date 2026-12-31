@@ -538,24 +538,35 @@ fn everybody_can_fold_to_you() {
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }
 
-/// The names are as long as they can be, with four hands shown, with two, and with none.
+fn dorn_folds(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match view.seat {
+        Seat::D => Action::Fold,
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// The names are as long as they can be, with four hands shown, with three, with two, and with none.
 #[test]
 fn the_longest_names_fit_on_every_page() {
     let deal = || cards(["8♠ 7♠", "K♦ J♣", "K♠ Q♣", "A♥ 9♥"], "K♥ 8♥ 3♠ 5♦ 2♥");
     type Plays = fn(&View) -> Action;
-    let kinds: [(&str, Sends, Plays); 3] = [
-        ("four hands", all_in, most),
-        ("two hands", folds_to_bram, calls),
-        ("no hand", folds_to_calla, folds_to_the_second_bet),
+    let kinds: [(usize, Sends, Plays); 4] = [
+        (4, all_in, most),
+        (3, dorn_folds, calls),
+        (2, folds_to_bram, calls),
+        (0, folds_to_calla, folds_to_the_second_bet),
     ];
-    for (when, sends, plays) in kinds {
+    for (hands, sends, plays) in kinds {
+        let when = &*format!("{hands} hands");
         for turn in 0..3 {
             let mut names = WIDE_NAMES;
             names.rotate_left(turn);
             let mut hand = first_dealt_with(names, deal(), Answers::of(sends, |_| None));
             hand.play_to_the_end(plays);
             let rows = hand.opens_the_page();
-            assert_eq!(rows.len(), 4);
+            let shown = rows.iter().filter(|it| !it.cards.is_empty()).count();
+            assert_eq!((rows.len(), shown), (4, hands));
             for row in &rows {
                 row.holds_everything(when);
             }

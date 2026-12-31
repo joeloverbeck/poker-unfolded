@@ -76,11 +76,11 @@ fn everything(view: &View, help: &Help) -> Vec<(&'static str, String)> {
         for member in &outcome.still_in {
             let title = member.hand.map(|hand| words::title(&hand.best_five));
             said.extend(title.map(|it| ("title", it)));
-            said.extend(member.net.map(|net| ("net", words::net(net))));
+            said.extend(member.net.map(|net| ("net", words::change(net))));
         }
         for folded in &outcome.folded {
             said.push(("folded when", words::folded_when(folded.round)));
-            said.push(("net", words::net(folded.net)));
+            said.push(("net", words::change(folded.net)));
         }
     }
     said.extend(words::pots(view).into_iter().map(|it| ("pots", it)));

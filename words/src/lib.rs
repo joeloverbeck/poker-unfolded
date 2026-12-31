@@ -12,9 +12,9 @@
 //! `next_card` those of what a card to come could do, `holdings` how a plate draws the holdings, in
 //! which words it sums up pairs and which kicker each line of them beats, `rows` what each row of the order
 //! of hands says of a rival's cards, `outcome` what Help says once a hand has come out, `choices` their
-//! decision, `between_hands` the sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
-//! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not
-//! said. The words that all of them build with are here.
+//! decision, `between_hands` the sheet, `dozing` whoever has to be woken, `record` the private record while it
+//! cannot be written, and `talk` how a line was said and in which sentences, whom the talk waits for and why
+//! words were not said. The words that all of them build with are here.
 
 mod arriving;
 mod between_hands;
@@ -51,7 +51,7 @@ pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_o
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{after_the_latest, betting_is_over, closing_stacks, happened, pots, situation};
 pub use holdings::{Row, Way, WayShows};
-pub use outcome::{Between, EVERYONE_ELSE_FOLDED, between, folded_when, net, title};
+pub use outcome::{Between, EVERYONE_ELSE_FOLDED, between, folded_when, title};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use rows::{RowMark, RowMarks, row_marks};
 pub use talk::{
