@@ -35,6 +35,9 @@ pub const TONIGHT: Color = Color::srgb_u8(0xff, 0xdc, 0x70);
 /// What lies behind a face here.
 pub const BEHIND_A_PORTRAIT: Color = Color::srgb_u8(0x6a, 0x4b, 0x78);
 
+/// How wide the pale line is that goes around whatever has its page open, there and on the board.
+pub const PALE_LINE: f32 = 7.0;
+
 /// Words as the round sets them, with its distance from one line to the next.
 pub const fn written(size: f32, weight: u16, colour: Color) -> Type {
     set(size, weight, colour).line(1.3 * size)
@@ -58,7 +61,7 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
                 lettered(88.0, gold, "The Side Pot").font(),
                 TextShadow {
                     offset: Vec2::new(0.0, 4.0),
-                    color: Color::srgb_u8(0x1c, 0x14, 0x20),
+                    color: wall::DARK,
                 },
                 Pickable::IGNORE,
             ));
@@ -232,7 +235,7 @@ fn page_of(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall, (sea
     let (member, comes) = (&there[open], hall.tonight(seat));
     let name = member.introduction.name();
     // The pale line goes around the picture. Places inside it count from its inner corner.
-    let line = 7.0;
+    let line = PALE_LINE;
     let portrait = Node {
         overflow: Overflow::clip(),
         ..at(
@@ -322,7 +325,8 @@ fn ask(parent: &mut Parent, (seat, member): Who, asked: &str, instead_of: &str) 
 /// wider than `room`.
 fn two_lines(parent: &mut Parent, set: Type, room: f32, words: &str) {
     let set = set.scaled(set.two_line_scale(room, words));
-    let width = set.two_line_width(words).ceil() + 1.0;
+    let (.., width) = set.two_lines(words);
+    let width = width.ceil() + 1.0;
     let place = Node {
         max_width: px(width.min(room)),
         ..default()

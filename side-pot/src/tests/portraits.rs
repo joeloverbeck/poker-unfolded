@@ -19,11 +19,11 @@ const PETRONELLA_WORRIED: UVec2 = UVec2::new(1349, 1502);
 const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
 
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
-    at_the_table(left, old_top - width * (62.0 / 1200.0), width)
+    portrait_at(left, old_top - width * (62.0 / 1200.0), width)
 }
 
-/// A portrait in the painted card room, where round 5 has it.
-const fn at_the_table(left: f32, top: f32, width: f32) -> Rect {
+/// A portrait of this width from here on, clipped or not.
+const fn portrait_at(left: f32, top: f32, width: f32) -> Rect {
     let height = width * (1502.0 / 1200.0);
     Rect {
         min: Vec2::new(left, top),
@@ -31,9 +31,9 @@ const fn at_the_table(left: f32, top: f32, width: f32) -> Rect {
     }
 }
 
-const TABLE_B: Rect = at_the_table(-70.0, 98.0, 850.0);
-const TABLE_C: Rect = at_the_table(1176.0, 186.0, 720.0);
-const TABLE_D: Rect = at_the_table(2292.0, 98.0, 850.0);
+const TABLE_B: Rect = portrait_at(-70.0, 98.0, 850.0);
+const TABLE_C: Rect = portrait_at(1176.0, 186.0, 720.0);
+const TABLE_D: Rect = portrait_at(2292.0, 98.0, 850.0);
 
 fn sheet_row_rect(row: usize) -> Rect {
     let row_top = 1077.0 + 152.0 * row as f32;
@@ -202,7 +202,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         let mut owner = opens_for(names);
         owner.waits_until_it_says("Everybody is here");
 
-        // Hall: every member's face at ease is 1200 × 1502 and cropped identically to before.
+        // Hall: every member's face at ease is 1200 × 1502, and stands where round 6 has it.
         for (row, seat) in [Seat::B, Seat::C, Seat::D].into_iter().enumerate() {
             owner.reads_about(names[row]);
             let worn = owner.window.wears(seat);
@@ -216,13 +216,14 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             assert_eq!(areas.len(), there + 1, "hall areas {seat:?}");
             for place in 0..there {
                 let (left, top) = (70.0 + 232.0 * place as f32, 202.0 + 416.0 * row as f32);
-                let framed = at_the_table(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
+                // The opening begins 18 inside the frame, and the picture reaches beyond it.
+                let framed = portrait_at(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
                 assert!(
                     areas.iter().any(|&a| rect_within(a, framed, 1.0)),
                     "on the wall {seat:?}: {areas:?} vs {framed:?}"
                 );
             }
-            let expected_page = at_the_table(2036.0 - 31.9, 290.0 - 17.6, 353.8);
+            let expected_page = portrait_at(2036.0 - 31.9, 290.0 - 17.6, 353.8);
             assert_rect_within(
                 *areas.last().unwrap(),
                 expected_page,

@@ -765,7 +765,7 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
         "expected both wide-right (B) and wide-left (C) on the sheet: {saw_on_sheet:?}"
     );
 
-    // In the hall too, a wide portrait keeps the standard head crop inside every clipped opening.
+    // In the hall too, a wide portrait is cut like the others inside every clipped opening.
     let place = a_folder();
     let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
     tonight.members[0][0].portraits = Some(Portraits {

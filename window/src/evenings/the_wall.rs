@@ -17,8 +17,8 @@ const fn measured(left: f32, top: f32, width: f32, height: f32) -> Rect {
     }
 }
 
-/// "The rows, frames, headings, board, mirror, sign and buttons stand at the measured places of round
-/// 6." "Two members make two portraits, and no empty frame hangs beside them."
+/// "The rows, the frames, the headings, the board, the mirror, the sign and the buttons stand at the
+/// measured places." "Two members make two portraits, and no empty frame hangs beside them."
 #[test]
 fn everything_stands_where_round_6_measured_it() {
     let place = a_folder();
@@ -146,44 +146,57 @@ fn what_leaves_and_both_ways_on_stand_on_every_page() {
 /// "It holds at the other window sizes and shapes that the window's tests use."
 #[test]
 fn the_wall_keeps_its_places_at_other_window_sizes_and_shapes() {
-    let place = a_folder();
-    let mut hall = Played::in_the_hall(eight_at_the_left(place.path(), at_once).0);
-    hall.chooses("left 8");
-    let named = [
+    const EVERYWHERE: [&str; 6] = [
         "frame",
         "board",
         "notice",
         "your page",
         "sit down",
-        "ask tonight",
         "not tonight",
     ];
-    let places = named.map(|name| hall.areas_of(name));
-    assert_eq!(places[0].len(), 10);
-    for (width, height, scale_factor) in [
-        (1920.0, 1080.0, 1.0),
-        (1280.0, 720.0, 1.0),
-        (2560.0, 1080.0, 1.0),
-        (3440.0, 1440.0, 1.0),
-        (1600.0, 1200.0, 1.0),
-        (1024.0, 1024.0, 1.0),
-        (900.0, 1600.0, 1.0),
-        (1920.0, 1080.0, 2.0),
-        (1280.0, 800.0, 1.5),
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(eight_at_the_left(place.path(), at_once).0);
+    for (page, on_the_page) in [
+        ("left 8", ["portrait", "introduction", "ask tonight"]),
+        ("your page", ["your name", "your introduction", "open"]),
     ] {
-        hall.resize(width, height, scale_factor);
-        let fits = scale_factor * (width / STILL.x).min(height / STILL.y);
-        let wall = hall.hall_area();
-        let around = 0.5 * (scale_factor * Vec2::new(width, height) - fits * STILL);
-        assert!(wall.min.abs_diff_eq(around, 1.0), "{wall:?}");
-        // Each box is rounded to a pixel of this window, and so is the one that it lies in.
-        let near = |one: Vec2, other: Vec2| (fits * one).abs_diff_eq(fits * other, 2.0);
-        for (name, places) in named.iter().zip(&places) {
-            for (there, place) in hall.areas_of(name).into_iter().zip(places) {
-                let from = wall.min / fits;
-                assert!(
-                    near(there.min - from, place.min) && near(there.max - from, place.max),
-                    "{name} at {width} by {height}: {there:?} and not {place:?}"
+        hall.resize(STILL.x, STILL.y, 1.0);
+        hall.chooses(page);
+        let named = EVERYWHERE.into_iter().chain(on_the_page);
+        let places: Vec<_> = named.map(|name| (name, hall.areas_of(name))).collect();
+        assert!(places.iter().all(|(_, areas)| !areas.is_empty()));
+        for (width, height, scale_factor) in [
+            (1920.0, 1080.0, 1.0),
+            (1280.0, 720.0, 1.0),
+            (2560.0, 1080.0, 1.0),
+            (3440.0, 1440.0, 1.0),
+            (1600.0, 1200.0, 1.0),
+            (1024.0, 1024.0, 1.0),
+            (900.0, 1600.0, 1.0),
+            (1920.0, 1080.0, 2.0),
+            (1280.0, 800.0, 1.5),
+        ] {
+            hall.resize(width, height, scale_factor);
+            let fits = scale_factor * (width / STILL.x).min(height / STILL.y);
+            let wall = hall.hall_area();
+            let around = 0.5 * (scale_factor * Vec2::new(width, height) - fits * STILL);
+            assert!(wall.min.abs_diff_eq(around, 1.0), "{wall:?}");
+            // Each box is rounded to a pixel of this window, and so is the one that it lies in.
+            let near = |one: Vec2, other: Vec2| (fits * one).abs_diff_eq(fits * other, 2.0);
+            for (name, places) in &places {
+                for (there, place) in hall.areas_of(name).into_iter().zip(places) {
+                    let from = wall.min / fits;
+                    assert!(
+                        near(there.min - from, place.min) && near(there.max - from, place.max),
+                        "{name} at {width} by {height}: {there:?} and not {place:?}"
+                    );
+                }
+            }
+            if around.abs_diff_eq(Vec2::ZERO, 0.5) {
+                assert_eq!(
+                    hall.unreadable(),
+                    Vec::<String>::new(),
+                    "{width} by {height}"
                 );
             }
         }

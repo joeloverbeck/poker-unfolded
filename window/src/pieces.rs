@@ -23,7 +23,7 @@ pub enum Piece {
     YourPlate,
     /// Light paper, for what is said and written.
     Paper,
-    /// Somebody in a list.
+    /// Somebody in a list, or words that stand on their own.
     Row,
     /// The same with a gold line: the owner, and a deal that the owner has chosen and can still take
     /// back.

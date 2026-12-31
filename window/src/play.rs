@@ -857,7 +857,11 @@ impl Table {
                     hall.page = page;
                     self.reading.turns_the_page();
                 }
-                Press::AskInstead(seat, member) => hall.ask_instead(seat, member),
+                Press::AskInstead(seat, member) => {
+                    hall.ask_instead(seat, member);
+                    // It names whoever comes now, from its first line on.
+                    self.reading.leaves = 0.0;
+                }
                 Press::CallAgain(seat) => hall.call_again(seat),
                 Press::SitDown => {
                     let ready = hall.can_sit_down() && hall.go(WayOut::SitDown);

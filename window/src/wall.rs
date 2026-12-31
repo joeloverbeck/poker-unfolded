@@ -13,7 +13,7 @@ use poker_words as say;
 use running_evening::Arrival;
 
 use crate::art::Art;
-use crate::hall::{BEHIND_A_PORTRAIT, HEADING, PALE, SOFT, TONIGHT, lettered, written};
+use crate::hall::{BEHIND_A_PORTRAIT, HEADING, PALE, PALE_LINE, SOFT, TONIGHT, lettered, written};
 use crate::named::Control;
 use crate::paint::{
     Parent, Type, at, centred, fitted_shaded_words, picture, placed, shaded, shaded_words, shape,
@@ -67,7 +67,7 @@ const IN_THE_PORTRAIT: Vec2 = Vec2::new(0.5 * (TO_THE_NEXT - FRAME.x), 24.0);
 
 /// The nail and what is drawn around things in the study.
 const NAIL: Color = Color::srgb_u8(0x8a, 0x70, 0x46);
-const DARK: Color = Color::srgb_u8(0x1c, 0x14, 0x20);
+pub const DARK: Color = Color::srgb_u8(0x1c, 0x14, 0x20);
 
 pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
     for (seat, top, names) in ROWS {
@@ -185,7 +185,7 @@ fn lines(parent: &mut Parent, tonight: bool, open: bool) {
     }
     if open {
         let (gap, radius) = if tonight { (17.0, 16.0) } else { (8.0, 12.0) };
-        around(gap, radius, (7.0, PALE), "open");
+        around(gap, radius, (PALE_LINE, PALE), "open");
     }
 }
 
@@ -216,8 +216,7 @@ fn two_lines(parent: &mut Parent, set: Type, name: String) {
 }
 
 /// How a name is set in a `width`: in `large`, on one line, while that leaves it at `least` so large.
-/// A longer one has two lines in `small`, divided at the space that leaves the longer of them
-/// shortest. It is divided in its middle where it has no space, and where the words are so long that
+/// A longer one has two lines in `small`, divided at a space. It is divided in its middle where it has no space, and where the words are so long that
 /// they would be too small to read.
 fn in_two_lines(
     name: &str,
@@ -230,21 +229,20 @@ fn in_two_lines(
     if one_line.size >= least {
         return (one_line, name.to_owned());
     }
-    let long = |line: &str| line.chars().count();
     let size = |lines: &str| {
         let sizes = lines.lines().map(|it| small.fitted_to(width, it).size);
         sizes.fold(small.size, f32::min)
     };
-    let middle = name.char_indices().nth(long(name) / 2);
+    let middle = name.char_indices().nth(name.chars().count() / 2);
     let (first, second) = name.split_at(middle.map_or(0, |(at, _)| at));
     let in_its_middle = format!("{first}-\n{second}");
-    let words = name.match_indices(' ').map(|(at, _)| name.split_at(at));
-    let words = words.map(|(first, second)| (first, second.trim_start()));
-    let words = words.min_by_key(|(first, second)| long(first).max(long(second)));
-    let words = words.map(|(first, second)| format!("{first}\n{second}"));
+    let (first, second, _) = small.two_lines(name);
+    let at_a_space = format!("{first}\n{second}");
     let readable = TOO_SMALL.min(size(&in_its_middle));
-    let words = words.filter(|it| size(it) >= readable);
-    let two_lines = words.unwrap_or(in_its_middle);
+    let two_lines = match !second.is_empty() && size(&at_a_space) >= readable {
+        true => at_a_space,
+        false => in_its_middle,
+    };
     let size = size(&two_lines);
     (Type { size, ..small }, two_lines)
 }
@@ -301,7 +299,7 @@ pub fn mirror(parent: &mut Parent, hall: &InTheHall) {
             if hall.page == Page::Yours {
                 let line = at(0.0, 0.0, width + 2.0 * x, height + 2.0 * y);
                 mirror
-                    .spawn(shape(line, 14.0, Color::NONE, 7.0, PALE))
+                    .spawn(shape(line, 14.0, Color::NONE, PALE_LINE, PALE))
                     .insert(Control("open"));
             }
             let place = (x + width + 32.0, 66.0);

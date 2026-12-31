@@ -159,9 +159,9 @@ fn a_second_window_has_the_club_draw_when_its_turn_comes() {
     assert_eq!(*drawn.lock().unwrap(), 1, "once for the evening");
 }
 
-/// "'Ask … tonight' puts that member in the place of whoever would have come to that seat. The first
-/// one can be asked back in the same way." The gold line and the label move along, and "whoever stays
-/// isn't started again".
+/// "'Ask … tonight' puts that member in the place of whoever would have come to that seat [...]. The
+/// first one can be asked back until the owner sits down." The gold line and the label move along, and
+/// "whoever stays isn't started again".
 #[test]
 fn whoever_is_asked_comes_tonight_and_the_other_can_be_asked_back() {
     let place = a_folder();
@@ -194,6 +194,30 @@ fn whoever_is_asked_comes_tonight_and_the_other_can_be_asked_back() {
     assert_eq!(hall.lined("tonight"), ["left 1", "across 1", "right 1"]);
     assert_eq!(hall.at_the_left(), ["Bram", "HERE", "Edda", "Fitch"]);
     hall.says_each(&["Everybody is here", "Who comes is known by [0, 0, 0]."]);
+}
+
+/// What leaves this computer names "whoever comes at that moment", in its first line. The owner may have
+/// read on to its end before they ask somebody.
+#[test]
+fn what_leaves_shows_the_new_names_once_somebody_is_asked() {
+    let place = a_folder();
+    let (mut evening, _) = three_at_the_left(place.path(), at_once, |_| None);
+    evening.notice = Box::new(|lineup| Notice {
+        leaves: format!(
+            "Who comes is known by {lineup:?}.{}",
+            " And so on.".repeat(60)
+        ),
+        label: Label {
+            pill: "Test evening",
+            line: "a test".into(),
+        },
+    });
+    let mut hall = Played::in_the_hall(evening);
+    hall.chooses("left 2");
+    hall.turn_the_wheel("what leaves", 9.0);
+    assert!(hall.scrolled("what leaves") > 0.0);
+    hall.chooses("ask tonight");
+    assert_eq!(hall.scrolled("what leaves"), 0.0);
 }
 
 /// "Somebody can be asked in place of a member who can't come. That member keeps the reason and
@@ -278,9 +302,9 @@ pub fn eight_at_the_left(place: &Path, comes: Comes) -> (Tonight, Called) {
     (tonight, called)
 }
 
-/// "A row shows everybody at that seat, up to eight." Each of them can be read about and asked. "Where
-/// an introduction doesn't fit it scrolls with its bar in sight", above the button, and it keeps its
-/// place while somebody arrives.
+/// "A row shows everybody at that seat, up to eight." Each of them can be read about and asked. "The
+/// whole introduction can be read. Where it doesn't fit, it scrolls with its bar in sight and isn't made
+/// smaller." It keeps its place above the button while somebody arrives.
 #[test]
 fn eight_people_hang_in_one_row_and_the_last_can_be_asked() {
     fn dorn_is_late(seat: Seat, _: u32) -> Option<(Duration, Result<(), TurnedAway>)> {

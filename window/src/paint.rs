@@ -167,8 +167,9 @@ impl Type {
         })
     }
 
-    /// How wide `words` are in two lines that part where the wider of the two is the narrowest.
-    pub fn two_line_width(self, words: &str) -> f32 {
+    /// The two lines of `words` of which the wider is the narrowest, and how wide that one is. They
+    /// part at a space. Without one the second is empty.
+    pub fn two_lines(self, words: &str) -> (&str, &str, f32) {
         with_face(self, |face| {
             narrowest_pair(words, |first, second| {
                 (face.width(first), face.width(second))
@@ -246,22 +247,27 @@ fn two_line_fit(width: f32, words: &str, measure_pair: impl Fn(&str, &str) -> (f
     if single <= width || single == 0.0 {
         return 1.0;
     }
-    let widest = narrowest_pair(words, measure_pair);
+    let (.., widest) = narrowest_pair(words, measure_pair);
     if widest <= width { 1.0 } else { width / widest }
 }
 
-/// How wide the wider of two lines of `words` is, where they part so that it is the narrowest.
-fn narrowest_pair(words: &str, measure_pair: impl Fn(&str, &str) -> (f32, f32)) -> f32 {
-    let (mut widest, _) = measure_pair(words, "");
+/// What [`Type::two_lines`] says, by this measure.
+fn narrowest_pair(
+    words: &str,
+    measure_pair: impl Fn(&str, &str) -> (f32, f32),
+) -> (&str, &str, f32) {
+    let mut narrowest = (words, "", measure_pair(words, "").0);
     for (at, _) in words.match_indices(' ') {
         let first = words[..at].trim_end_matches(' ');
         let second = words[at + 1..].trim_start_matches(' ');
         if !first.is_empty() && !second.is_empty() {
             let (w1, w2) = measure_pair(first, second);
-            widest = widest.min(w1.max(w2));
+            if w1.max(w2) < narrowest.2 {
+                narrowest = (first, second, w1.max(w2));
+            }
         }
     }
-    widest
+    narrowest
 }
 
 /// A box at a place.

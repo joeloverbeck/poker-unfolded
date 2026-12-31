@@ -94,7 +94,7 @@ fn the_first_hand_waits_for_whoever_is_not_there() {
 }
 
 /// Issue #153: 'The seat reads "Sits at your left tonight." for whoever comes and "Would sit at your
-/// left." for the others', and the page of a seat begins with its place.
+/// left." for the others', and each row on the wall is headed by its place.
 #[test]
 fn a_seat_is_told_from_the_owners_side() {
     let seats = [Seat::B, Seat::C, Seat::D];
