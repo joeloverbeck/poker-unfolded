@@ -17,7 +17,7 @@ fn dorn_folds(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, plays))]
 }
 
-fn seconds(seconds: f32) -> Duration {
+pub fn seconds(seconds: f32) -> Duration {
     Duration::from_millis((1000.0 * seconds).round() as u64)
 }
 
@@ -44,7 +44,7 @@ const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
 
 impl Played {
     /// Goes on to so long after what moves has begun.
-    fn on_to(&mut self, time: Duration) {
+    pub fn on_to(&mut self, time: Duration) {
         self.stop_within(time);
         self.next();
     }
@@ -69,7 +69,7 @@ fn at_rest() -> Played {
     hand
 }
 
-fn near(one: Vec2, other: Vec2) -> bool {
+pub fn near(one: Vec2, other: Vec2) -> bool {
     one.distance(other) < 0.5
 }
 

@@ -45,7 +45,7 @@ use crate::tonight::Tonight;
 
 /// How far the clock goes on from one frame to the next while something moves. The movement stands where it
 /// would with more frames, and these are fewer to lay out.
-const FRAME: Duration = Duration::from_millis(40);
+const FRAME: Duration = Duration::from_millis(150);
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
@@ -92,7 +92,7 @@ impl Played {
     #[cfg(test)]
     pub fn moves(&self) -> bool {
         let moving = self.app.world().resource::<Moving>();
-        moving.moved_for(self.now()).is_some()
+        moving.moved_for().is_some()
     }
 
     /// Has the frames stop once what moves then has moved for so long. The next ones go on from there.
@@ -315,7 +315,7 @@ impl Played {
         let mut still = 0;
         while self.frame() {
             let moving = self.app.world().resource::<Moving>();
-            let Some(moved_for) = moving.moved_for(self.now()) else {
+            let Some(moved_for) = moving.moved_for() else {
                 still += 1;
                 assert!(still < TOO_MANY, "the window asks for frame after frame");
                 continue;
@@ -325,7 +325,8 @@ impl Played {
                 self.stop = None;
                 return;
             }
-            self.pass(left.map_or(FRAME, |left| left.min(FRAME)));
+            let rests = moving.still_moves_for().unwrap_or(FRAME);
+            self.pass(left.map_or(rests, |left| left.min(rests)).min(FRAME));
         }
     }
 

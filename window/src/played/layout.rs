@@ -544,6 +544,34 @@ impl Played {
         named.map(|(_, depth)| depth.0).collect()
     }
 
+    /// Every word and every picture in the window, with where it is, on show or not.
+    #[cfg(test)]
+    pub fn everything(&mut self) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &ComputedNode, &UiGlobalTransform)>();
+        let mut images = world.query::<(
+            &ImageNode,
+            Option<&Painted>,
+            &ComputedNode,
+            &UiGlobalTransform,
+        )>();
+        let texts = texts.iter(world).map(|(text, node, place)| {
+            let words = &text.0;
+            format!("{words:?} {:?} {place:?}", node.size())
+        });
+        let images = images.iter(world).map(|(image, painted, node, place)| {
+            // The pieces are cut to size in no fixed order.
+            let picture = match painted {
+                Some(painted) => format!("{:?}", painted.piece),
+                None => format!("{:?}", image.image.id()),
+            };
+            format!("{picture} {:?} {place:?}", node.size())
+        });
+        let mut everything: Vec<_> = texts.chain(images).collect();
+        everything.sort();
+        everything
+    }
+
     /// The painted pieces on show, from the back to the front.
     #[cfg(test)]
     pub fn pieces(&mut self) -> Vec<LaidPiece> {
@@ -776,6 +804,31 @@ impl Played {
             shapes.iter().any(|&(at, gold)| gold && lies(at))
         });
         gold.map(|(card, ..)| card).collect()
+    }
+
+    /// How wide the line is that shows around this card, and how strongly a light in the colour of gold shines
+    /// around it, or `None` where it doesn't lie face up.
+    #[cfg(test)]
+    pub fn gold_around(&mut self, name: &str) -> Option<(f32, f32)> {
+        let middle = self.card(name).center();
+        let world = self.app.world_mut();
+        let mut cards = world.query::<(
+            &ComputedNode,
+            &UiGlobalTransform,
+            &bevy::ui::Outline,
+            &BoxShadow,
+        )>();
+        let mut cards = cards.iter(world);
+        let lies = |(node, place, ..): &(&ComputedNode, &UiGlobalTransform, _, _)| {
+            area(node, place).center().distance(middle) < 1.0
+        };
+        let (_, _, line, around) = cards.find(lies)?;
+        let Val::Px(width) = line.width else {
+            panic!("{line:?}");
+        };
+        let gold = around.iter().map(|it| it.color.to_srgba());
+        let gold = gold.filter(|it| it.red > 0.5).map(|it| it.alpha);
+        Some((width * line.color.alpha(), gold.sum()))
     }
 
     /// What has this line around it on the wall, by the names of the portraits and the mirror, row by

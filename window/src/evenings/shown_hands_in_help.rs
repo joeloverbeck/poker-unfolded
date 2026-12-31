@@ -218,6 +218,8 @@ fn nothing_stands_there_before_the_moment_on_show_has_it() {
         assert_eq!(hand.opens_the_page(), [], "the hand goes on");
         assert!(hand.on_show(ORDINARY));
         hand.presses(Press::CloseHelp);
+        // Help opens as soon as something has come on show.
+        hand.stop_within(Duration::ZERO);
         hand.goes_on(folds_on_the_turn);
     }
     // For Dorn, Calla, Bram and you: the pots, and what each gained or lost. You know it once you have folded.
@@ -244,6 +246,7 @@ fn nothing_stands_there_before_the_moment_on_show_has_it() {
     assert_eq!(page(&mut hand), shown);
     let mut seen = vec![shown.to_vec()];
     while !hand.table().hand_is_over() {
+        hand.stop_within(Duration::ZERO);
         hand.goes_on(calls);
         let now = page(&mut hand);
         if seen.last() != Some(&now) {
