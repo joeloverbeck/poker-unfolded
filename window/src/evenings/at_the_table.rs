@@ -1,5 +1,5 @@
-//! The table in the painted card room: everything stands where `art/rounds/05-overhaul` has it, and
-//! can be read there in every situation.
+//! The table in the painted card room: everything stands where `art/rounds/05-overhaul` or, after it,
+//! `art/rounds/08-pot-and-movement` has it, and can be read there in every situation.
 //!
 //! The quotes are from issue #182 unless otherwise marked.
 
@@ -300,9 +300,9 @@ fn a_rivals_two_cards_stand_beside_their_name() {
 impl Played {
     /// The number of this betting round on show at each plate, from yours on around the table: what it
     /// says, and where it stands.
-    fn in_this_round(&mut self, plates: [Rect; 4]) -> [Option<(String, Rect)>; 4] {
+    fn commitments(&mut self, plates: [Rect; 4]) -> [Option<(String, Rect)>; 4] {
         let pieces = self.pieces().into_iter();
-        let numbers = pieces.filter(|it| it.name == Some("in this round"));
+        let numbers = pieces.filter(|it| it.name == Some("commitment"));
         let mut there = [None, None, None, None];
         for number in numbers {
             let near = |plate: &Rect| distance(number.area, *plate) < 10.0;
@@ -314,7 +314,7 @@ impl Played {
     }
 
     fn amounts(&mut self) -> [Option<u32>; 4] {
-        let there = self.in_this_round(plates(false));
+        let there = self.commitments(plates(false));
         there.map(|it| it.map(|(words, _)| words.parse().expect("a number")))
     }
 }
@@ -338,7 +338,7 @@ fn a_number_says_what_each_member_has_in_this_round() {
     assert_eq!(hand.amounts(), [None; 4], "before the blinds");
     hand.watch();
     let plates = plates(false);
-    let there = hand.in_this_round(plates);
+    let there = hand.commitments(plates);
     let said = there.each_ref().map(|it| it.as_ref().map(|it| &*it.0));
     // You posted 1 and Bram 2. Calla called that, and Dorn raised.
     assert_eq!(said, [Some("1"), Some("2"), Some("2"), Some("14")]);
@@ -407,7 +407,7 @@ fn your_number_and_your_label_are_centred_together() {
         let mut hand = at_the_table(table, staged_hand::cards(), members);
         let plates = plates(button == Seat::A);
         let above = |hand: &mut Played, label: Option<&str>| {
-            let number = hand.in_this_round(plates)[0].take().map(|it| it.1);
+            let number = hand.commitments(plates)[0].take().map(|it| it.1);
             let pieces = hand.pieces();
             let label = label.map(|label| {
                 let it = pieces.iter().find(|it| it.words == [label]);

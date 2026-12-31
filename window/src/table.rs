@@ -206,9 +206,9 @@ pub const PLATE: Vec2 = Vec2::new(440.0, 86.0);
 const YOUR_PLATE: (f32, f32, f32, f32) = (36.0, 1364.0, 330.0, 86.0);
 const YOUR_PLATE_WHILE_DEALING: (f32, f32, f32, f32) = (96.0, 1364.0, 270.0, 86.0);
 
-/// Above the owner's plate their label and their number stand on one line: its top, how wide it may get,
-/// and how wide the number.
-const ABOVE_YOURS: (f32, f32, f32) = (1300.0, 402.0, 182.0);
+/// Above the owner's plate their label and their commitment stand on one line: its top, and how wide it
+/// may get.
+const ABOVE_YOURS: (f32, f32) = (1300.0, 402.0);
 
 /// The owner's two cards: the left edge of each, and their top.
 const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
@@ -226,14 +226,11 @@ fn plate(
     parent: &mut Parent,
     piece: Piece,
     (x, y, width, height): (f32, f32, f32, f32),
+    ends: f32,
     (name, ink): (&str, Color),
     stack: Option<Chips>,
 ) {
     parent.spawn((at(x, y, width, height), painted(piece)));
-    let ends = match width < YOUR_PLATE.2 {
-        true => SHORT_PLATE_ENDS,
-        false => PLATE_ENDS,
-    };
     let room = width - 2.0 * ends;
     let large = set(48.0, 800, ink);
     let top = y + 0.5 * (height - large.line);
@@ -254,7 +251,14 @@ fn plate(
 /// The plate of somebody who has not sat down: their name, and how far they have come.
 fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     let who = (&*member.name, GREY_LILAC);
-    plate(parent, Piece::Plate, place.on_the_edge(), who, None);
+    plate(
+        parent,
+        Piece::Plate,
+        place.on_the_edge(),
+        PLATE_ENDS,
+        who,
+        None,
+    );
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -308,7 +312,14 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     // Nobody is asked to decide before the talk is over.
     let deciding = is_next && !table.stops_for_the_talk();
     let (who, stack) = ((&*member.name, WHITE), Some(member.stack));
-    plate(parent, Piece::Plate, place.on_the_edge(), who, stack);
+    plate(
+        parent,
+        Piece::Plate,
+        place.on_the_edge(),
+        PLATE_ENDS,
+        who,
+        stack,
+    );
     let sleeps = table.dozing(place.seat).is_some();
     let on_the_plate = match waited_for {
         _ if sleeps && !is_out(member) => Some((NOT_PLAYING, "Dozed off")),
@@ -324,12 +335,12 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         None => mark(labels, member, deciding, (BUSY, "Deciding")),
     });
     not_woken(parent, table, place);
-    if let Some(chips) = in_this_round(table.view(), member) {
+    if let Some(chips) = commitment_on_show(table.view(), member) {
         let Vec2 { x, y } = place.plate;
         let under = centred(at(x, y + UNDER_THE_PLATE, PLATE.x, NUMBER));
         parent
             .spawn((under, Pickable::IGNORE))
-            .with_children(|under| put_in(under, art, (150.0, 300.0), chips));
+            .with_children(|under| commitment(under, art, (150.0, 300.0), chips));
     }
 
     if member.revealed_cards.is_some() {
@@ -353,24 +364,24 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
             format!("+{chips}"),
         );
     }
-    if let Some(this_hand) = say::this_hand(member.commitment, member.contribution) {
+    if let Some(this_hand) = say::this_hand(member.contribution) {
         // Under the chips that they have won, or in their place.
         let y = if chips.is_some() { y + 4.0 } else { y - 40.0 };
         fitted_words(parent, x, y, 166.0, set(24.0, 600, PALE_BLUE), this_hand);
     }
 }
 
-/// What a member has put in during this betting round. The game keeps it until the first pot is awarded,
-/// but no round goes on once the cards are shown.
-fn in_this_round(view: &View, member: &Member) -> Option<Chips> {
+/// A member's commitment, if there is one to show. The game keeps it until the first pot is awarded, but
+/// no betting round goes on once the cards are shown.
+fn commitment_on_show(view: &View, member: &Member) -> Option<Chips> {
     let shown = |event: &Event| matches!(event, Event::Showdown { .. });
     let goes_on = !view.history.iter().any(shown);
     (goes_on && member.commitment > 0).then_some(member.commitment)
 }
 
-/// A number of chips on a label with a chip beside it. The label is at least so wide, and gets wider up
-/// to so much before the digits get smaller.
-fn put_in(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Chips) {
+/// The label with a commitment and a chip beside it. It is at least so wide, and gets wider up to so much
+/// before the digits get smaller.
+fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Chips) {
     const GAP: f32 = 9.0;
     const ENDS: f32 = 8.0;
     let chips = chips.to_string();
@@ -381,13 +392,11 @@ fn put_in(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Chip
         min_width: px(least),
         padding: UiRect::horizontal(px(ENDS)),
         column_gap: px(GAP),
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
         flex_shrink: 0.0,
-        ..default()
+        ..of_a_label()
     };
     parent
-        .spawn((label, painted(Piece::BlueTag), Control("in this round")))
+        .spawn((label, painted(Piece::BlueTag), Control("commitment")))
         .with_children(|label| {
             chips::sign(label, art);
             placed(label, set, chips);
@@ -437,7 +446,7 @@ const LABEL: f32 = 48.0;
 const ABOVE_THE_PLATE: f32 = 32.0;
 const BETWEEN_LABELS: f32 = 14.0;
 
-/// How high the number of this betting round is, and how far below the top of a rival's plate it hangs.
+/// How high the label with a commitment is, and how far below the top of a rival's plate it hangs.
 const NUMBER: f32 = 58.0;
 const UNDER_THE_PLATE: f32 = 68.0;
 
@@ -648,11 +657,11 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let view = table.view();
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
-    let place = match view.button == YOU && !table.is_arriving() {
-        true => YOUR_PLATE_WHILE_DEALING,
-        false => YOUR_PLATE,
+    let (place, ends) = match view.button == YOU && !table.is_arriving() {
+        true => (YOUR_PLATE_WHILE_DEALING, SHORT_PLATE_ENDS),
+        false => (YOUR_PLATE, PLATE_ENDS),
     };
-    let (top, room, most) = ABOVE_YOURS;
+    let (top, room) = ABOVE_YOURS;
     let left = place.0 + 0.5 * (place.2 - room);
     let row = Node {
         column_gap: px(BETWEEN_LABELS),
@@ -662,12 +671,12 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         .spawn((row, Pickable::IGNORE))
         .with_children(|above| {
             mark(above, member, deciding, (YOURS, "Your decision"));
-            if let Some(chips) = in_this_round(view, member) {
-                put_in(above, art, (140.0, most), chips);
+            if let Some(chips) = commitment_on_show(view, member) {
+                commitment(above, art, (140.0, 182.0), chips);
             }
         });
     let (who, stack) = (("You", WHITE), Some(member.stack));
-    plate(parent, Piece::YourPlate, place, who, stack);
+    plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_chips(parent, art, member, won);
     your_cards(parent, art, view, help, won);
     your_hand(parent, art, table, help, won);
@@ -746,7 +755,7 @@ fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
     let beside = (x + 118.0, y - 38.0);
     let room = POT.0 - 20.0 - beside.0;
     let small = set(24.0, 600, PALE_BLUE);
-    let this_hand = say::this_hand(member.commitment, member.contribution);
+    let this_hand = say::this_hand(member.contribution);
     if let Some(chips) = won.chips.get(&YOU) {
         chips::pile(parent, art, (x, y), *chips);
         let chips = format!("+{chips}");

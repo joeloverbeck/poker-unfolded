@@ -31,7 +31,7 @@ pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets
     if !table.is_changed() || table.hall().is_some() || (table.is_arriving() && !table.help_open) {
         return;
     }
-    let deck = art.deck.get_or_insert_with(|| Deck::new(&mut images));
+    let deck = art.cards.get_or_insert_with(|| Pictures::new(&mut images));
     let view = table.view();
     for &card in view.private_cards.iter().flatten().chain(&view.board) {
         if let Some((bytes, height)) = adventurer(card) {
@@ -79,14 +79,15 @@ fn adventurer(card: Card) -> Option<(&'static [u8], f32)> {
     })
 }
 
-pub struct Deck {
+/// The pictures that every card is put together from.
+pub struct Pictures {
     front: Handle<Image>,
     back: Handle<Image>,
     pips: BTreeMap<Suit, Handle<Image>>,
     figures: BTreeMap<Card, Figure>,
 }
 
-impl Deck {
+impl Pictures {
     fn new(images: &mut Assets<Image>) -> Self {
         macro_rules! part {
             ($name:literal) => {
@@ -107,7 +108,7 @@ impl Deck {
     }
 
     #[cfg(any(test, feature = "undrawn"))]
-    fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+    fn all(&self) -> impl Iterator<Item = &Handle<Image>> {
         self.pips
             .values()
             .chain([&self.front, &self.back])
@@ -116,24 +117,24 @@ impl Deck {
 }
 
 impl Art {
-    fn deck(&self) -> &Deck {
-        self.deck
+    fn cards(&self) -> &Pictures {
+        self.cards
             .as_ref()
             .expect("the deck is out before a card is drawn")
     }
 
     fn pip(&self, suit: Suit) -> Handle<Image> {
-        self.deck().pips[&suit].clone()
+        self.cards().pips[&suit].clone()
     }
 
     #[cfg(any(test, feature = "undrawn"))]
     pub fn is_card_back(&self, image: &Handle<Image>) -> bool {
-        self.deck.as_ref().is_some_and(|deck| deck.back == *image)
+        self.cards.as_ref().is_some_and(|it| it.back == *image)
     }
 
     #[cfg(any(test, feature = "undrawn"))]
     pub fn card_pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
-        self.deck.iter().flat_map(Deck::pictures)
+        self.cards.iter().flat_map(Pictures::all)
     }
 }
 
@@ -206,7 +207,7 @@ fn whole_back(art: &Art, corner: Vec2, width: f32) -> impl Bundle {
             border_radius: BorderRadius::all(px(0.08 * width)),
             ..at(corner.x, corner.y, width, width * BACK_HEIGHT)
         },
-        ImageNode::new(art.deck().back.clone()),
+        ImageNode::new(art.cards().back.clone()),
         Pickable::IGNORE,
     )
 }
@@ -290,7 +291,7 @@ fn paper(art: &Art, place: Node, radius: f32, edge: Edge) -> impl Bundle {
     let map = ImageNode {
         image_mode: NodeImageMode::Stretch,
         visual_box: bevy::ui::VisualBox::PaddingBox,
-        ..ImageNode::new(art.deck().front.clone())
+        ..ImageNode::new(art.cards().front.clone())
     };
     (
         shape(
@@ -326,7 +327,7 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
         shadows.push(shadow(8.0, face.drop, Color::BLACK.with_alpha(0.47)));
     }
     let (w, h) = (face.width, face.height);
-    let figure = art.deck().figures.get(&card).filter(|_| face.illustrated);
+    let figure = art.cards().figures.get(&card).filter(|_| face.illustrated);
     let place = at(x, y, w, h);
     // Let the gold run mostly outside the map, clear of the figures' hands and feet.
     let inset = (edge.width * 0.4).min(w * 0.02);
@@ -536,7 +537,7 @@ impl PlacedCard {
             };
             picture.spawn((
                 place,
-                ImageNode::new(art.deck().back.clone()),
+                ImageNode::new(art.cards().back.clone()),
                 BoxShadow(vec![under_it]),
                 Pickable::IGNORE,
                 Control(BACK),

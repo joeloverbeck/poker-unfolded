@@ -277,9 +277,9 @@ pub fn unmatched(view: &View) -> Option<String> {
     Some(format!("{} of it {whose}, unmatched", unmatched.amount))
 }
 
-/// A member's chips from the whole hand, when that is more than what lies before them.
-pub fn this_hand(commitment: Chips, contribution: Chips) -> Option<String> {
-    (contribution > commitment).then(|| format!("{contribution} this hand"))
+/// A member's chips from the whole hand, if they have put in any.
+pub fn this_hand(contribution: Chips) -> Option<String> {
+    (contribution > 0).then(|| format!("{contribution} this hand"))
 }
 
 /// Everyone's stack once the last pot is awarded.
