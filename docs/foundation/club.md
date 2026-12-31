@@ -24,7 +24,7 @@ Let the money matter to the fiction. For example, a courier hoping to buy a sadd
 
 The first open question is whether the owner can think through a real decision and still enjoy the company at the pace of independent clients. A useful first play test would put the owner at the intended table for a short run of hands, with a choice worth thinking about, a close comparison and a later reaction to something that actually happened. The intended table is the illustrated one. The owner plays nowhere else, and a text or terminal table is no stand-in, even for an interim test. Let the owner end the evening. Check separately whether the rules were right, the explanation made sense, and the conversations felt personal without interrupting thought. A staged hard case can test the explanation if ordinary deals miss it.
 
-The owner has come back after a break without being asked. Grow the cast further, one character at a time. After each three newcomers, stop for the owner to play with them and decide whether to go on. Memory between evenings waits.
+The owner has come back after a break without being asked. Grow the cast by [all twelve newcomers](https://github.com/joeloverbeck/poker-unfolded/issues/204), one character at a time. After each three, stop for the owner to play with them and judge them. Memory between evenings waits.
 
 Can the owner pick up without reconstructing the session, recognize a regular by their decisions and conversation, and see an earned callback without a stranger knowing a secret? Start with authored character briefs, actual results and a few witnessed events. Compare any heavier approach against that experience. Stop and reassess if waiting, setup or reading becomes the main activity.
 

@@ -117,7 +117,8 @@ fn an_action_and_the_words_that_came_with_it_read_as_one_sentence() {
 /// little bow. Hedvig has an examining look and a flat stare. Lucian can be mortally wounded or
 /// struck by inspiration." Issue #152: "Petronella has taking aim and far away. Caldra has coveting
 /// and outbid." Issue #208: Leopold has his eyes on the exits, counting, and both ears straight up,
-/// not joking now.
+/// not joking now. Issue #226: Gottlieb is licking the pencil, or in delighted outrage at being
+/// defied.
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -146,6 +147,8 @@ fn every_face_has_its_own_word() {
         (Expression::Outbid, "outbid"),
         (Expression::EyesOnTheExits, "eyes on the exits"),
         (Expression::BothEarsUp, "both ears up"),
+        (Expression::LickingThePencil, "licking the pencil"),
+        (Expression::DelightedOutrage, "delighted outrage"),
     ];
     for (face, word) in faces {
         assert_eq!(manner(Seat::B, To::Table, Some(face)), word);
