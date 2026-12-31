@@ -1,4 +1,4 @@
-//! The pot in the middle of the table and the pan of each side pot beside it, as in
+//! The main pot in the middle of the table and the pan of each side pot beside it, as in
 //! `art/rounds/08-pot-and-movement`. Every bet is in them at once, and the amount of each stands on it. The
 //! faces beside a pan are those who can win it. The main pot has none.
 //!
@@ -21,7 +21,7 @@ use crate::play::Table;
 use crate::portraits;
 use crate::vessel::{PAN, POT, Painted, Place, Vessel, painting};
 
-/// Where the pot, the pans and their faces stand.
+/// Where the main pot, the pans and their faces stand.
 struct Places {
     pot: Place,
     pans: &'static [Place],
@@ -41,7 +41,7 @@ const fn place(left: f32, foot: f32, width: f32) -> Place {
     Place { left, foot, width }
 }
 
-/// The pot alone, with one side pot, and with two. Four members never make more.
+/// The main pot alone, with one side pot, and with two. Four members never make more.
 const PLACES: [Places; 3] = [
     Places {
         pot: place(1340.0, 1420.0, 392.0),
@@ -74,10 +74,10 @@ const BESIDE_ONE: Faces = Faces {
 };
 
 /// The number of the member across ends here. Chips that would cover it are tossed in once more.
-const HIGHEST: f32 = 1162.0;
+const NUMBER_ENDS: f32 = 1162.0;
 
 impl Places {
-    /// The places in a hand that has had so many pots at once.
+    /// The places when so many pots stand on the table.
     fn of(pots: usize) -> &'static Places {
         &PLACES[pots.clamp(1, PLACES.len()) - 1]
     }
@@ -89,6 +89,13 @@ impl Places {
             Some(side) => (&PAN, &self.pans[side]),
         }
     }
+}
+
+/// How high chips may lie in this pot, counted from the main pot, while it stands here. Once another one goes,
+/// it may stand larger with the same chips, and they must not cover the number then either.
+fn highest(index: usize, place: &Place) -> f32 {
+    let (_, largest) = Places::of(index + 1).stands(index);
+    place.foot - (largest.foot - NUMBER_ENDS) * place.width / largest.width
 }
 
 /// Where the chips of each member leave, beside their number.
@@ -107,8 +114,7 @@ fn shown(index: usize, amount: Chips) -> usize {
     const MOST: f64 = 90.0;
     let half = if index == 0 { 1.0 } else { 0.5 };
     let chips = 3.0 * f64::from(amount).powf(0.55);
-    let chips = (half * chips.min(MOST)).round();
-    chips.min(f64::from(amount)) as usize
+    (half * chips.min(MOST).min(f64::from(amount))).round() as usize
 }
 
 /// What lies in the pot or in a pan, and who can win it.
@@ -118,9 +124,9 @@ struct Held {
     eligible: Vec<Seat>,
 }
 
-/// What the main pot and each side pot hold, and in which of them the unmatched chips lie, if there are any.
-/// Before this moment they lay in that one.
-fn held(view: &View, unmatched_lay: Option<usize>) -> (Vec<Held>, Option<usize>) {
+/// What the main pot and each side pot hold, and how many unmatched chips have a pan of their own after them.
+/// `had_a_pan` says that of the moment before.
+fn held(view: &View, had_a_pan: Option<Chips>) -> (Vec<Held>, Option<Chips>) {
     let pots = view.pots.iter().map(|pot| Held {
         amount: pot.amount,
         eligible: pot.eligible.clone(),
@@ -130,37 +136,42 @@ fn held(view: &View, unmatched_lay: Option<usize>) -> (Vec<Held>, Option<usize>)
         return (held, None);
     };
     let can_play = |seat: &Seat| unmatched.eligible.contains(seat);
-    let last = held.len().saturating_sub(1);
-    let lie = match held.last() {
-        // Nobody else can play for them any more.
-        Some(_) if unmatched.eligible == [unmatched.seat] => unmatched_lay.unwrap_or(last),
-        Some(pot) if !pot.eligible.iter().all(can_play) => held.len(),
-        _ => last,
+    let have_a_pan = match held.last() {
+        None => false,
+        // Nobody else can play for them any more, so they stay where they are. When some of them have just been
+        // matched, the pan that they had is the last pot now.
+        Some(_) if unmatched.eligible == [unmatched.seat] => had_a_pan == Some(unmatched.amount),
+        Some(last) => !last.eligible.iter().all(can_play),
     };
-    match held.get_mut(lie) {
-        Some(pot) => pot.amount += unmatched.amount,
-        None => held.push(Held {
+    match held.last_mut() {
+        Some(last) if !have_a_pan => last.amount += unmatched.amount,
+        _ => held.push(Held {
             amount: unmatched.amount,
             eligible: unmatched.eligible.clone(),
         }),
     }
-    (held, Some(lie))
+    (held, have_a_pan.then_some(unmatched.amount))
 }
 
 /// The pots after an event of the hand, from the main pot up, and how their chips lie then.
 struct After {
     event: Event,
     held: Vec<Held>,
-    unmatched: Option<usize>,
-    /// As many pots as the hand has had at once so far. When one goes, the others keep their places.
-    most: usize,
+    /// So many unmatched chips lie in the last pan and have it to themselves.
+    have_a_pan: Option<Chips>,
+    /// They stand in the places of so many pots. While one after the other goes to its winner, those that are
+    /// left keep their places.
+    places: usize,
     piles: Vec<Vec<Chip>>,
 }
 
 impl After {
     fn new(event: &Event, view: &View, before: Option<&After>) -> After {
-        let (held, unmatched) = held(view, before.and_then(|it| it.unmatched));
-        let most = held.len().max(before.map_or(0, |it| it.most));
+        let (held, have_a_pan) = held(view, before.and_then(|it| it.have_a_pan));
+        let places = match (event, before) {
+            (Event::PotAwarded(_), Some(before)) => before.places,
+            _ => held.len(),
+        };
         let from = match event {
             Event::BlindPosted { seat, .. } | Event::Acted { seat, .. } => Some(leaves(*seat)),
             _ => None,
@@ -168,21 +179,21 @@ impl After {
         // Nothing else may make a difference to a fall, least of all the cards or how they were shuffled.
         let Moment { hand, position } = view.moment;
         let number = u64::from(hand) << 48 ^ (position as u64) << 32;
-        let piles = held.iter().enumerate().map(|(index, held)| {
-            let lay = before.and_then(|it| it.piles.get(index));
-            let lay = lay.map_or(&[][..], |it| it);
-            let chips = shown(index, held.amount);
+        let lay = before.map_or(Vec::new(), |it| it.lay(held.len(), have_a_pan.is_some()));
+        let piles = held.iter().enumerate().map(|(index, pot)| {
+            let lay = lay.get(index).copied().unwrap_or_default();
+            let chips = shown(index, pot.amount);
             let Some(from) = from.filter(|_| chips > lay.len()) else {
                 return without_the_highest(lay, lay.len().saturating_sub(chips));
             };
-            let (vessel, place) = Places::of(most).stands(index);
+            let (vessel, place) = Places::of(places).stands(index);
             let throw = Throw {
                 into: &vessel.inside,
                 seen: vessel.seen(place),
                 from,
                 chips: chips - lay.len(),
-                number: number ^ (index as u64) << 44 ^ u64::from(held.amount),
-                highest: HIGHEST,
+                number: number ^ (index as u64) << 44 ^ u64::from(pot.amount),
+                highest: highest(index, place),
             };
             fall::after(lay, &throw)
         });
@@ -190,10 +201,22 @@ impl After {
         After {
             event: event.clone(),
             held,
-            unmatched,
-            most,
+            have_a_pan,
+            places,
             piles,
         }
+    }
+
+    /// How the chips of so many pots lay before, from the main pot up.
+    fn lay(&self, pots: usize, have_a_pan: bool) -> Vec<&[Chip]> {
+        let mut lay: Vec<&[Chip]> = self.piles.iter().map(|it| &**it).collect();
+        // Unmatched chips that still have their pan stay in it, and a new side pot comes before it.
+        if have_a_pan && self.have_a_pan.is_some() {
+            let pan = lay.pop().unwrap_or_default();
+            lay.resize(pots - 1, &[]);
+            lay.push(pan);
+        }
+        lay
     }
 }
 
@@ -315,14 +338,14 @@ pub fn fill(
     pots.pot.get_or_insert_with(|| POT.unpacked(images));
     let chip_face = || art::picture(images, painting!("chip-face"), "the face of a chip");
     let face = pots.face.get_or_insert_with(chip_face).clone();
-    let (held, most, piles) = match pots.of_the_moment(&table) {
-        Some(after) => (after.held.clone(), after.most, after.piles.clone()),
+    let (held, places, piles) = match pots.of_the_moment(&table) {
+        Some(after) => (after.held.clone(), after.places, after.piles.clone()),
         None => default(),
     };
     // The main pot stands there before anything lies in it.
     let count = held.len().max(1);
     let (mut held, mut piles) = (held.into_iter(), piles.into_iter());
-    let places = Places::of(most);
+    let places = Places::of(places);
     let mut were = std::mem::take(&mut pots.on_show).into_iter();
     for index in 0..count {
         let (vessel, place) = places.stands(index);

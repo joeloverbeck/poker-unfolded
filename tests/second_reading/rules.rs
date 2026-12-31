@@ -344,13 +344,18 @@ impl Hand {
     }
 
     /// Who can still play for the chips that only one member put in: that member, and everyone whom the rules
-    /// still ask to match them or fold.
+    /// still ask to match them or fold, if all their chips come to more than "the largest opposing contribution".
+    /// Up to there the chips are matched already.
     pub fn can_still_play(&self, put_in_by: Seat) -> Vec<Seat> {
         let funded = self.funded();
+        let opposing = self.members.iter().filter(|(seat, _)| **seat != put_in_by);
+        let largest = opposing.map(|(_, member)| member.contribution).max();
         let mut seats: Vec<Seat> = self.members.keys().copied().collect();
         seats.retain(|seat| {
-            let owes = self.members[seat].commitment < self.target_for(*seat);
-            *seat == put_in_by || (funded.contains(seat) && owes)
+            let member = &self.members[seat];
+            let owes = member.commitment < self.target_for(*seat);
+            let reaches = Some(member.contribution + member.stack) > largest;
+            *seat == put_in_by || (funded.contains(seat) && owes && reaches)
         });
         seats
     }

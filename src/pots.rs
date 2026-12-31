@@ -32,7 +32,7 @@ pub struct Unmatched {
     pub seat: Seat,
     pub amount: Chips,
     /// Who can still play for them, clockwise from seat A: the member who put them in, and every rival who
-    /// has chips left to match them with.
+    /// has enough chips left to match at least one of them.
     pub eligible: Vec<Seat>,
 }
 

@@ -5,9 +5,9 @@
 //! It counts as [`chip`](crate::chip) does, from the middle of the rim. What is said of the pot here holds for a
 //! pan too.
 //!
-//! Some chips jump over the rim onto the table. Some come to rest on the rim, where only the unseen ring over it
-//! holds them, or so high that they would cover the number of the member across. They are picked up and
-//! tossed in once more, as anybody at the table would. None is left on the table.
+//! Some chips miss the pot, or jump over the rim onto the table. Some come to rest on the rim, where only the
+//! unseen ring over it holds them, or so high that they would cover the number of the member across. They are
+//! picked up and tossed in once more, as anybody at the table would. None is left on the table.
 
 use std::f32::consts::{PI, TAU};
 
@@ -27,7 +27,7 @@ pub struct Inside {
 impl Inside {
     /// Whether a chip with its middle here has left the pot, over its rim or, once in many falls, through its
     /// floor.
-    fn is_left(&self, at: Vector) -> bool {
+    fn has_left(&self, at: Vector) -> bool {
         at.x.hypot(at.z) > self.rim + 0.9 || at.y < -self.depth
     }
 
@@ -36,7 +36,7 @@ impl Inside {
         self.rim - RADIUS
     }
 
-    /// This share of that way.
+    /// This share of the way from the middle to there.
     fn part(&self, share: f32) -> f32 {
         share * self.over()
     }
@@ -101,7 +101,7 @@ pub struct Throw {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Is {
-    /// It meets nothing on its way until then, and until it is over the pot.
+    /// It meets nothing on its way until then, and until it is over the pot or has missed it.
     Flying {
         until: f32,
     },
@@ -322,7 +322,7 @@ impl Fall {
                 Is::Flying { until } if at.y < -inside.depth && time >= until => {
                     chip.is = Is::OnTheTable;
                 }
-                Is::InThePot if inside.is_left(at) => {
+                Is::InThePot if inside.has_left(at) => {
                     chip.is = Is::OnTheTable;
                     chip.landed = None;
                     chip.still_for = 0.0;
@@ -389,7 +389,7 @@ impl Fall {
         for index in 0..self.chips.len() {
             let chip = &self.chips[index];
             let is_wrong = match chip.is {
-                // By then it has missed the pot.
+                // None is left in the air.
                 Is::Flying { .. } => is_over,
                 Is::OnTheTable => is_over || (chip.landed.is_some() && chip.still_for > STILL_FOR),
                 Is::InThePot => is_over && self.lies_wrong(chip, highest),
@@ -410,7 +410,7 @@ impl Fall {
     /// Whether this chip has just left the pot, lies too high, or stands on the rim against the unseen ring.
     fn lies_wrong(&self, chip: &Falling, highest: f32) -> bool {
         let lies = self.lies(chip);
-        self.inside.is_left(vector(lies.at))
+        self.inside.has_left(vector(lies.at))
             || lies.reach(&self.seen).min.y < highest
             || self.leans_on_the_ring(chip)
     }

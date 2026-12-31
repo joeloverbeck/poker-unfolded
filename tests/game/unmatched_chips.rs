@@ -1,5 +1,6 @@
-//! Who can still play for the chips that nobody has matched yet. The hands and the amounts are those of
-//! issues #229 and #232.
+//! Who can still play for the chips that nobody has matched yet. The first hand and its amounts are those of
+//! issues #229 and #232. What the other hands lead to is author-derived from "Ending the
+//! hand" in the rules: what goes back is the "excess above the largest opposing contribution".
 
 use poker_unfolded::{Action, Event, Pot, Return, Seat, Unmatched, View};
 
@@ -94,5 +95,29 @@ fn a_blind_can_be_too_short_to_play_for_the_other_one() {
         let posted = view(&evening, D);
         assert_eq!(pots(&posted), [(2, vec![A, B, C, D])]);
         assert_eq!(posted.unmatched, unmatched(B, 1, &can_play), "{stack}");
+    }
+}
+
+/// Issue #232: "The game says who can still play for the chips that nobody has matched yet." Calla has matched 60
+/// of the 100, and all that A has is 30. A can still call, but not for any of the other 40.
+#[test]
+fn a_stack_that_ends_below_what_is_matched_cannot_play_for_the_rest() {
+    use Seat::{A, B, C, D};
+    for (stack, can_play) in [(30, vec![B]), (60, vec![B]), (61, vec![A, B])] {
+        let members = [
+            (A, stack, "8♠ 7♠"),
+            (B, 200, "Q♥ Q♦"),
+            (C, 60, "A♦ 8♣"),
+            (D, 200, "7♣ 2♠"),
+        ];
+        // C deals, so D and A post the blinds.
+        let mut evening = staged(C, &members, BOARD);
+        act(&mut evening, B, Action::Raise { to: 100 });
+        assert_eq!(view(&evening, A).unmatched, unmatched(B, 98, &[A, B, C, D]));
+        act(&mut evening, C, Action::Call);
+        act(&mut evening, D, Action::Fold);
+        assert_eq!(deciding(&evening), Some(A));
+        let yours = view(&evening, A);
+        assert_eq!(yours.unmatched, unmatched(B, 40, &can_play), "{stack}");
     }
 }

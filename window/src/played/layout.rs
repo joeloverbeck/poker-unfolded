@@ -773,13 +773,13 @@ impl Played {
         piles
     }
 
-    /// The pot on the table, if it is there.
+    /// The main pot on the table, if it is there.
     #[cfg(test)]
     pub fn pot(&mut self) -> Option<LaidPot> {
         self.pots().into_iter().next()
     }
 
-    /// Every pot on show: the one on the table, and that in the picture of it on the sheet.
+    /// Every main pot on show: the one on the table, and that in the picture of it on the sheet.
     #[cfg(test)]
     pub fn pots(&mut self) -> Vec<LaidPot> {
         let mut pots = self.pots_called("pot");
@@ -972,8 +972,8 @@ impl Played {
     }
 
     /// How many visible portraits of `seat` on show right now use this exact built-in picture.
-    /// At the table that is 1; on the sheet between hands it is 2 (the row tile and the small
-    /// picture of the table).
+    /// At the table that is 1, and one more beside each side pot that they can win; on the sheet between
+    /// hands it is 2 (the row tile and the small picture of the table).
     pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
         let world = self.app.world_mut();
         let Some((handle, _)) = world.resource::<Art>().worn(seat, bytes) else {

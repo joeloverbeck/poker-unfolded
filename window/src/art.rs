@@ -38,7 +38,7 @@ pub const ON_CLOSED: Color = Color::srgb_u8(0xcf, 0xce, 0xd6);
 /// Light paper in the middle, and the dark line around its frame.
 pub const PAPER: Color = Color::srgb_u8(0xfc, 0xf6, 0xe7);
 pub const FRAME: Color = Color::srgb_u8(0x2f, 0x22, 0x1b);
-/// What lies behind a face between hands.
+/// What lies behind a face between hands and beside a side pot.
 pub const BEHIND_A_FACE: Color = Color::srgb_u8(0x5e, 0x48, 0x62);
 /// The dark middle of a painted sheet, and a thin rule on it.
 pub const SHEET: Color = Color::srgb_u8(0x1c, 0x22, 0x38);

@@ -1,9 +1,10 @@
 //! The table itself: the room, the members in their places and the board, where
 //! `art/rounds/05-overhaul` has them. The members sit behind the table's edge, with their name plates
 //! on it. As in `art/rounds/08-pot-and-movement` their two cards stand beside the plate, on the side of
-//! the [`pot`](crate::pot) in the middle, which has the pan of each side pot beside it, and under the plate
-//! hangs what they have put in during this betting round. Whoever deals has the [`deck`](crate::deck). The owner's two cards
-//! and the five shared ones lie in one strip along the near edge, which nothing at the table covers.
+//! the main [`pot`](crate::pot) in the middle, which has the pan of each side pot beside it, and under the
+//! plate hangs what they have put in during this betting round. Whoever deals has the
+//! [`deck`](crate::deck). The owner's two cards and the five shared ones lie in one strip along the near
+//! edge, which nothing at the table covers.
 //!
 //! Once a pot is awarded, it is said above the shared cards who won what, the winning cards are edged
 //! in gold, the chips lie before their winner, and the winning hand is named where the owner's own

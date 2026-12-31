@@ -19,7 +19,8 @@
 //! improves a made hand it compares the category alone.
 //!
 //! The reviewer of the first version of the game wrote it from `docs/rules/house-rules.md`. It
-//! was then arranged into these files without a change to its rulings. Where the rules are
+//! was then arranged into these files without a change to its rulings. `Hand::can_still_play` in
+//! [`rules`] was added later, from the text of the same rules. Where the rules are
 //! silent, three parts follow the game's documentation, and each says so in its place:
 //! `Hand::can_still_add` in [`rules`], which was added later, how help names a holding or a card
 //! in [`help`], and there too what a made hand is called and what a reason holds. Which

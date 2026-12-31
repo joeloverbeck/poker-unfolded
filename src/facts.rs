@@ -252,7 +252,13 @@ impl PublicFacts {
     /// The unmatched chips with the members who can still play for them.
     pub(crate) fn still_to_match(&self) -> Option<Unmatched> {
         let Return { seat, amount } = self.unmatched()?;
-        let mut eligible = self.can_still_match(seat);
+        let matched = self.members[&seat].contribution - amount;
+        let mut eligible = self.has_to_answer(seat);
+        // A short stack may end below what others have matched already.
+        eligible.retain(|rival| {
+            let rival = &self.members[rival];
+            rival.contribution + rival.stack > matched
+        });
         eligible.push(seat);
         eligible.sort_unstable();
         Some(Unmatched {
@@ -262,9 +268,9 @@ impl PublicFacts {
         })
     }
 
-    /// The rivals who can still put in what this member has in, clockwise from them: those with chips left
+    /// The rivals who still have to answer what this member has in, clockwise from them: those with chips left
     /// and less in.
-    fn can_still_match(&self, seat: Seat) -> Vec<Seat> {
+    fn has_to_answer(&self, seat: Seat) -> Vec<Seat> {
         let most = self.members[&seat].contribution;
         let mut rivals = seat.clockwise().to_vec();
         rivals.retain(|rival| {
@@ -422,7 +428,7 @@ impl PublicFacts {
             WholeStackCall {
                 can_win,
                 // Whoever has chips left and less in than the caller has to answer the target.
-                can_still_add: called.can_still_match(seat),
+                can_still_add: called.has_to_answer(seat),
                 returned: called.unmatched().filter(|_| settled),
             }
         });
