@@ -5,7 +5,7 @@ use crate::decision::{
     Action, Betting, Call, Choice, Choices, ClosedBy, Cost, Outstanding, Preview, Refusal, Sizes,
     WholeStackCall,
 };
-use crate::pots::{self, Pot, Return};
+use crate::pots::{self, Pot, Return, Unmatched};
 use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Seat};
 use crate::view::{Event, Member, PotTotal, Status, TargetSetter, Wager};
@@ -249,6 +249,31 @@ impl PublicFacts {
         pots::unmatched(&self.members)
     }
 
+    /// The unmatched chips with the members who can still play for them.
+    pub(crate) fn still_to_match(&self) -> Option<Unmatched> {
+        let Return { seat, amount } = self.unmatched()?;
+        let mut eligible = self.can_still_match(seat);
+        eligible.push(seat);
+        eligible.sort_unstable();
+        Some(Unmatched {
+            seat,
+            amount,
+            eligible,
+        })
+    }
+
+    /// The rivals who can still put in what this member has in, clockwise from them: those with chips left
+    /// and less in.
+    fn can_still_match(&self, seat: Seat) -> Vec<Seat> {
+        let most = self.members[&seat].contribution;
+        let mut rivals = seat.clockwise().to_vec();
+        rivals.retain(|rival| {
+            let rival = self.members.get(rival);
+            rival.is_some_and(|it| it.status == Status::In && it.contribution < most)
+        });
+        rivals
+    }
+
     /// The members who have not folded.
     pub(crate) fn still_in(&self) -> impl Iterator<Item = (Seat, &Member)> {
         self.members
@@ -394,17 +419,10 @@ impl PublicFacts {
             let settled = called.to_act().is_none();
             let mut can_win = called.pots();
             can_win.retain(|pot| pot.eligible.contains(&seat));
-            // Whoever has chips left and less in than the caller has to answer the target.
-            let at_stake = called.members[&seat].contribution;
-            let mut can_still_add = seat.clockwise().to_vec();
-            can_still_add.retain(|other| {
-                called.members.get(other).is_some_and(|member| {
-                    member.status == Status::In && member.contribution < at_stake
-                })
-            });
             WholeStackCall {
                 can_win,
-                can_still_add,
+                // Whoever has chips left and less in than the caller has to answer the target.
+                can_still_add: called.can_still_match(seat),
                 returned: called.unmatched().filter(|_| settled),
             }
         });

@@ -1,7 +1,7 @@
 //! The painted room, table, cards and clay chips of `art/rounds/05-overhaul`, and the wall with its
 //! frames of `art/rounds/06-wall`. The pictures, typefaces and colours are built into the program, so
-//! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces), and the pot with the
-//! chips in it is in [`pot`](crate::pot).
+//! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces), and the pot, the
+//! pans of the side pots and the chips in them are in [`pot`](crate::pot).
 
 use std::collections::BTreeMap;
 
@@ -105,7 +105,9 @@ pub struct Art {
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
     pub piles: crate::chips::Piles,
-    pub pot: crate::pot::Pot,
+    pub pots: crate::pot::Pots,
+    /// The owner behind two cards and under a hat, from the first side pot on.
+    pub you: Option<Handle<Image>>,
     pub cards: Option<crate::cards::Pictures>,
 }
 
@@ -157,7 +159,8 @@ impl Art {
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             piles: default(),
-            pot: default(),
+            pots: default(),
+            you: None,
             cards: None,
         };
         app.insert_resource(art);
@@ -251,6 +254,20 @@ fn blurred_and_turned(light: &[Vec3], width: usize) -> Vec<Vec3> {
     (0..width)
         .flat_map(|x| rows.clone().map(move |row| mixed(row, x)))
         .collect()
+}
+
+/// The pixels of a picture that is unpacked.
+pub(crate) fn pixels(picture: &mut Image) -> &mut [[u8; 4]] {
+    let bytes = picture.data.as_mut().expect("its pixels");
+    bytes.as_chunks_mut().0
+}
+
+/// The faintest pixels around what round 8 painted are nearly white, and would show as specks on what lies
+/// behind it.
+pub(crate) fn clear_the_fringe(picture: &mut Image) {
+    for pixel in pixels(picture).iter_mut().filter(|it| it[3] < 64) {
+        *pixel = [0; 4];
+    }
 }
 
 /// Unpacks a built-in picture.

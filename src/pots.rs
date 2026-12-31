@@ -25,6 +25,17 @@ pub enum PotName {
     Side(usize),
 }
 
+/// Chips in the middle that one member has put in and nobody has matched. They go back unless a rival
+/// matches them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unmatched {
+    pub seat: Seat,
+    pub amount: Chips,
+    /// Who can still play for them, clockwise from seat A: the member who put them in, and every rival who
+    /// has chips left to match them with.
+    pub eligible: Vec<Seat>,
+}
+
 /// Chips that go back to a member because no rival matched them. Never an award.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Return {

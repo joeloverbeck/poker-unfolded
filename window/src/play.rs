@@ -485,7 +485,7 @@ impl Table {
     }
 
     /// What the owner knew at an earlier moment of the hand on show.
-    fn view_then(&self, moment: Moment) -> Option<View> {
+    pub fn view_then(&self, moment: Moment) -> Option<View> {
         self.underway().evening.view_then(moment)
     }
 

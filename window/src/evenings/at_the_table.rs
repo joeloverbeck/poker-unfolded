@@ -3,12 +3,13 @@
 //!
 //! The quotes are from issue #182 unless otherwise marked.
 
-use bevy::math::Rect;
+use bevy::math::{Rect, Vec2};
 
 use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::*;
 use crate::chip::Chip;
 use crate::pieces::Piece;
+use crate::played::LaidPot;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
@@ -536,6 +537,14 @@ fn with_dorn_at(stack: u32, deal: StagedDeal, sends: Sends) -> Played {
     at_the_table(table, deal, Answers::of(sends, |_| None))
 }
 
+/// How deep the floor of the pot and of a pan is under the rim, and how far the rim is from the middle.
+const POT: (f32, f32) = (3.85, 9.03);
+const PAN: (f32, f32) = (4.2, 5.76);
+
+fn lies_in(chip: &Chip, (deep, wide): (f32, f32)) -> bool {
+    chip.at.y > -deep && chip.at.x.hypot(chip.at.z) < wide + 1.0
+}
+
 /// Issue #231: "The pot has everything that is in the middle, this round's bets included, and one number."
 /// It "shows as many chips as the spec works out: 81 at 401, never more than 90, never more than the
 /// amount." And: "With 1, 3, 401, 1000 and 2400 in the pot no chip lies outside, and none covers a member's
@@ -565,9 +574,7 @@ fn the_pot_has_every_bet_and_shows_its_chips() {
         for (chip, lies) in &pot.chips {
             let inside = chip.min.x > pot.area.min.x && chip.max.x < pot.area.max.x;
             assert!(inside && chip.max.y < pot.area.max.y, "{chip:?} at {total}");
-            // The floor of the pot is 3.85 under its rim, which is 9.03 wide on every side.
-            let inside = lies.at.y > -3.85 && lies.at.x.hypot(lies.at.z) < 10.0;
-            assert!(inside, "{lies:?} at {total}");
+            assert!(lies_in(lies, POT), "{lies:?} at {total}");
             for (_, number) in numbers.iter().flatten() {
                 assert!(number.intersect(*chip).is_empty(), "{chip:?} at {total}");
             }
@@ -582,6 +589,148 @@ fn the_pot_has_every_bet_and_shows_its_chips() {
         }
         hand.is_clear("the pot");
     }
+}
+
+/// The hand of `selected-table.jpg` in round 8. Dorn is all-in with 60 before the flop. Bram bets 30 on the flop
+/// and 50 on the turn, and everybody else calls.
+pub fn as_on_the_board(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.seat, view.target) {
+        (0, Seat::D, _) => most(view),
+        (3, Seat::B, 0) => Action::Bet { to: 30 },
+        (4, Seat::B, 0) => Action::Bet { to: 50 },
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// The hand of `moment-two-side-pots.jpg`, with the amounts of issue #232. Bram raises to 100 before the flop,
+/// which takes all of Calla's chips and more than the 40 that Dorn has. On the flop he bets 60 more.
+fn bets_beyond_two(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.seat, view.target) {
+        (0, Seat::B, 2) => Action::Raise { to: 100 },
+        (3, Seat::B, 0) => Action::Bet { to: 60 },
+        _ => calls(view),
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+/// A hand in which you and the others have these chips, from you on around the table.
+fn with_stacks(button: Seat, stacks: [u32; 4], sends: Sends) -> Played {
+    let table = table_with(button, stacks);
+    at_the_table(table, staged_hand::cards(), Answers::of(sends, |_| None))
+}
+
+pub fn table_with(button: Seat, stacks: [u32; 4]) -> StagedTable {
+    let mut table = staged_hand::table();
+    table.button = button;
+    for (member, stack) in table.members.values_mut().zip(stacks) {
+        member.stack = stack;
+    }
+    table
+}
+
+/// A pot or a pan stands with its left edge and its foot here, and is so wide.
+fn assert_place(pot: &LaidPot, (left, foot, width): (f32, f32, f32)) {
+    let Rect { min, max } = pot.area;
+    let off = [min.x - left, max.y - foot, max.x - min.x - width];
+    assert!(off.iter().all(|it| it.abs() < 1.0), "{:?}", pot.area);
+}
+
+/// These faces stand beside a pan: the left edge of the first, their top, how wide each is, and how far it is
+/// from one to the next.
+fn assert_faces(pan: &LaidPot, whose: &[&str], (left, top, width, step): (f32, f32, f32, f32)) {
+    let shown: Vec<&str> = pan.faces.iter().map(|it| &*it.1).collect();
+    assert_eq!(shown, whose);
+    for (index, (face, _)) in pan.faces.iter().enumerate() {
+        let middle = Vec2::new(left + step * index as f32, top) + 0.5 * width;
+        assert!(face.center().distance(middle) < 1.0, "{face:?}");
+        // There is a line around it.
+        assert!((width..width + 6.0).contains(&face.width()), "{face:?}");
+    }
+}
+
+/// Issue #232: "One side pot, and two, stand where the boards have them. The main pot has no faces." The places
+/// are those of round 8.
+#[test]
+fn a_side_pot_stands_beside_the_pot_with_the_faces_of_those_who_can_win_it() {
+    let mut hand = with_stacks(Seat::A, [235, 310, 260, 60], as_on_the_board);
+    while hand.table().view().board.len() < 4 || hand.table().choices().is_none() {
+        hand.goes_on(calls);
+    }
+    let pot = hand.pot().expect("the pot");
+    assert_eq!((&*pot.number, pot.faces.len()), ("240", 0));
+    assert_place(&pot, (1124.0, 1416.0, 385.0));
+    let [pan] = &hand.pans()[..] else {
+        panic!("one side pot");
+    };
+    assert_eq!((&*pan.number, pan.chips.len()), ("190", 27));
+    assert_place(pan, (1560.0, 1416.0, 330.0));
+    assert_faces(pan, &["B", "C", "you"], (1800.0, 1346.0, 62.0, 76.0));
+    for gone in ["main", "side 1", "unmatched"] {
+        assert!(!hand.says(gone), "{gone:?} in {:?}", hand.words());
+    }
+    hand.is_clear("one side pot");
+}
+
+/// Issue #232: "With somebody all-in for 40, somebody for 100, Petronella at 160 and the owner at 100, three pots
+/// stand at the owner's decision: 160, 180 with three faces and 60 with two." The last are the chips that nobody
+/// has matched. They "stay where they are until they go back".
+#[test]
+fn chips_that_somebody_all_in_cannot_win_lie_in_a_pan_of_their_own() {
+    let mut hand = with_stacks(Seat::C, [230, 300, 100, 40], bets_beyond_two);
+    while hand.table().view().board.is_empty() {
+        hand.goes_on(calls);
+    }
+    let check = |view: &View| match view.target {
+        0 => Action::Check,
+        _ => Action::Fold,
+    };
+    while hand.table().choices().is_none() || hand.table().view().target == 0 {
+        hand.goes_on(check);
+    }
+    let pot = hand.pot().expect("the pot");
+    assert_eq!((&*pot.number, pot.faces.len()), ("160", 0));
+    assert_place(&pot, (1124.0, 1416.0, 300.0));
+    let [first, second] = &hand.pans()[..] else {
+        panic!("two side pots");
+    };
+    assert_eq!((&*first.number, &*second.number), ("180", "60"));
+    assert_place(first, (1450.0, 1416.0, 240.0));
+    assert_faces(first, &["B", "C", "you"], (1622.0, 1364.0, 46.0, 56.0));
+    assert_place(second, (1824.0, 1416.0, 240.0));
+    assert_faces(second, &["B", "you"], (1996.0, 1364.0, 46.0, 56.0));
+    // Half as many as the 52 and the 28 of such a main pot.
+    assert_eq!((first.chips.len(), second.chips.len()), (26, 14));
+    hand.is_clear("two side pots");
+
+    // You fold.
+    hand.goes_on(check);
+    let shown = |hand: &mut Played| -> Vec<(String, Vec<String>)> {
+        let pans = hand.pans().into_iter();
+        let whose = |pan: LaidPot| pan.faces.into_iter().map(|it| it.1).collect();
+        pans.map(|pan| (pan.number.clone(), whose(pan))).collect()
+    };
+    let pans = |of: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> {
+        let whose = |it: &[&str]| it.iter().map(|it| it.to_string()).collect();
+        of.iter().map(|it| (it.0.to_owned(), whose(it.1))).collect()
+    };
+    assert_eq!(
+        shown(&mut hand),
+        pans(&[("180", &["B", "C"]), ("60", &["B"])])
+    );
+    while hand.table().view().unmatched.is_some() {
+        hand.until_due();
+    }
+    // The others stay where they are.
+    assert_eq!(shown(&mut hand), pans(&[("180", &["B", "C"])]));
+    assert_eq!(hand.pot().expect("the pot").area, pot.area);
+    hand.is_clear("the 60 go back");
+}
+
+/// The amounts on the pot and on the pans, from left to right.
+pub fn numbers(hand: &mut Played) -> Vec<String> {
+    let pots = hand.pot().into_iter().chain(hand.pans());
+    pots.map(|pot| pot.number).collect()
 }
 
 /// The chips of the pot on the table.
@@ -644,11 +793,11 @@ fn the_chips_of_each_hand_fall_in_their_own_way() {
     assert_ne!(first.1, fifth.1);
 }
 
-/// Issue #231: "What lay still after one event is where the next fall begins." You call with your 199 after
-/// Dorn has put in 398, and nine more chips come to the 81.
+/// Issue #231: "What lay still after one event is where the next fall begins." You call after Dorn has put in
+/// 398, and nine more chips come to the 81.
 #[test]
 fn chips_fall_on_those_that_lay_there() {
-    let mut hand = with_dorn_at(398, staged_hand::cards(), dorn_goes_all_in);
+    let mut hand = with_stacks(Seat::D, [398, 32, 100, 398], dorn_goes_all_in);
     hand.watch();
     let lay = pile(&mut hand);
     hand.act(Action::Call);
@@ -686,21 +835,22 @@ fn chips_that_go_back_are_separate_from_bets_and_wins() {
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
         hand.watch();
         hand.goes_on(most);
-        let mut lay = Vec::new();
+        let mut pans = Vec::new();
         while !matches!(hand.table().view().history.last(), Some(Event::Returned(_))) {
-            lay = pile(&mut hand);
+            pans = hand.pans();
             hand.until_due();
         }
-        // They are taken from the top, and the others stay as they lay.
-        let lies = pile(&mut hand);
-        assert_eq!((lay.len(), lies.len()), (90, 87));
+        // They lay in the last side pot. They are taken from the top, and the others stay as they lay.
+        let before = pans.pop().expect("two side pots");
+        let after = hand.pans().pop().expect("two side pots");
+        assert_eq!((&*before.number, &*after.number), ("161", "122"));
+        let [lay, lies] = [before, after]
+            .map(|pan| -> Vec<Chip> { pan.chips.into_iter().map(|it| it.1).collect() });
+        assert_eq!((lay.len(), lies.len()), (25, 21));
         let gone = lay.iter().filter(|it| !lies.contains(it));
         let lowest = gone.map(|it| it.at.y).fold(f32::MAX, f32::min);
         assert!(lies.iter().all(|it| lay.contains(it) && it.at.y <= lowest));
-        assert_eq!(hand.pot().expect("the pot").number, "454");
-        for pot in ["main 128", "side 204", "side 122"] {
-            assert!(hand.says(pot), "{:?}", hand.words());
-        }
+        assert_eq!(numbers(&mut hand), ["128", "204", "122"]);
         let piles = hand.piles();
         let [back] = piles[..] else {
             panic!("just the return: {piles:?}");
@@ -709,6 +859,14 @@ fn chips_that_go_back_are_separate_from_bets_and_wins() {
         assert!(distance(hand.found(&format!("back to {back_to}")), back) < 30.0);
         assert_eq!(hand.amounts(), [161, 32, 100, 161].map(Some));
         hand.is_clear("the return");
+
+        // What you have won stands there while others still play for the rest.
+        while hand.piles().is_empty() || hand.says("back to") {
+            hand.until_due();
+        }
+        assert_eq!(numbers(&mut hand), ["128", "204"]);
+        assert!(hand.size_of("+122") > 40.0);
+        hand.is_clear("the first award");
 
         hand.play_to_the_end(calls);
         let piles = hand.piles();
@@ -778,10 +936,24 @@ fn the_longest_names_and_the_largest_amounts_fit() {
                 .insert(seat, poker_unfolded::StagedMember { name, stack });
         }
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
+        let mut most_chips = 0;
         while !hand.table().hand_is_over() {
             hand.is_clear("all of 28886 chips");
+            let (pot, pans) = (hand.pot().into_iter(), hand.pans().into_iter());
+            for (pot, inside) in pot.map(|it| (it, POT)).chain(pans.map(|it| (it, PAN))) {
+                for (_, chip) in &pot.chips {
+                    assert!(lies_in(chip, inside), "{chip:?} of {}", pot.number);
+                }
+            }
+            // "A side pot shows half as many chips as a main pot of its size, at most 45."
+            most_chips = hand
+                .pans()
+                .iter()
+                .map(|it| it.chips.len())
+                .fold(most_chips, usize::max);
             hand.goes_on(most);
         }
+        assert_eq!(most_chips, 45);
         hand.is_clear("who won 28886 chips");
     }
 }

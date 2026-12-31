@@ -343,6 +343,18 @@ impl Hand {
         rivals
     }
 
+    /// Who can still play for the chips that only one member put in: that member, and everyone whom the rules
+    /// still ask to match them or fold.
+    pub fn can_still_play(&self, put_in_by: Seat) -> Vec<Seat> {
+        let funded = self.funded();
+        let mut seats: Vec<Seat> = self.members.keys().copied().collect();
+        seats.retain(|seat| {
+            let owes = self.members[seat].commitment < self.target_for(*seat);
+            *seat == put_in_by || (funded.contains(seat) && owes)
+        });
+        seats
+    }
+
     /// "Return each unmatched excess": gives back what nobody matched, once a round is over.
     pub fn give_back(&mut self) -> Option<(Seat, u32)> {
         let (seat, chips) = self.pots().1?;

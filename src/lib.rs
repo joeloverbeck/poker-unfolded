@@ -50,7 +50,7 @@ pub use help::{
     OrderOfHands, Part, PlaceOnBoard, PrivateCard, PrivateCards, Reason, RivalHand, ShownRival,
     Standing, ThreatKind, Unseen,
 };
-pub use pots::{Pot, PotName, Return};
+pub use pots::{Pot, PotName, Return, Unmatched};
 pub use seed::{NoFreshSeed, Seed};
 pub use settlement::{Award, AwardReason, AwardedPot, Comparison, Settlement};
 pub use staging::{NoNextHand, StagedDeal, StagedMember, StagedTable, StagingError};

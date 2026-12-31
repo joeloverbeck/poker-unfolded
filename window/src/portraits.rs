@@ -5,6 +5,8 @@
 //! plain and shows no face. Painted portraits use a 1200 × 1502 frame (adding 62 px of transparent
 //! headroom above the earlier 1200 × 1440 frame). A portrait that is wider than that keeps the same
 //! height and scale and reaches further to its declared [`Reach`] side.
+//!
+//! Beside a side pot the faces are small and round. The owner has one there too, a picture that shows no face.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,11 +15,13 @@ use poker_unfolded::Seat;
 use poker_words::YOU;
 use running_evening::{Expression, Face};
 
-use crate::art::Art;
-use crate::paint::at;
+use crate::art::{self, Art, BEHIND_A_FACE, WHITE};
+use crate::named::Control;
+use crate::paint::{Parent, centred, covering, heading, placed, shape};
 use crate::play::Table;
 use crate::talk::Talk;
 use crate::tonight::{Expected, MEMBERS};
+use crate::vessel::painting;
 
 /// The standard painted portrait canvas, in pixels.
 const STANDARD_WIDTH: f32 = 1200.0;
@@ -108,6 +112,10 @@ impl Worn {
     /// top at `top` and its width `width`. A wider portrait keeps the same height and scale and
     /// reaches further to its [`Reach`] side.
     pub fn place(&self, left: f32, top: f32, width: f32) -> Node {
+        covering(self.area(left, top, width))
+    }
+
+    fn area(&self, left: f32, top: f32, width: f32) -> Rect {
         let height = width * STANDARD_HEIGHT / STANDARD_WIDTH;
         let wide =
             width * (self.size.x as f32 * STANDARD_HEIGHT) / (self.size.y as f32 * STANDARD_WIDTH);
@@ -115,13 +123,19 @@ impl Worn {
             Reach::Right => left,
             Reach::Left => left - (wide - width),
         };
-        at(left, top, wide, height)
+        Rect::new(left, top, left + wide, top + height)
     }
 
-    /// Places this painted 1200 × 1502 portrait so that head, shoulders and lower edge keep the
-    /// position of the earlier 1200 × 1440 frame at `(left, old_top, width)`.
-    pub fn place_earlier(&self, left: f32, old_top: f32, width: f32) -> Node {
-        self.place(left, old_top - width * PAINTED_HEADROOM, width)
+    /// Places it on the tile of a row between hands, which is so wide.
+    pub fn on_a_tile(&self, tile: f32) -> Node {
+        covering(self.area_on_a_tile(tile))
+    }
+
+    /// Where the whole picture lies when a tile that is so wide shows the head. The tile was laid out for the
+    /// earlier 1200 × 1440 frame.
+    fn area_on_a_tile(&self, tile: f32) -> Rect {
+        let [left, top, width] = [-20.0, -18.0, 149.0].map(|it| it / 108.0 * tile);
+        self.area(left, top - width * PAINTED_HEADROOM, width)
     }
 }
 
@@ -156,6 +170,74 @@ pub fn portrait(table: &Table, art: &Art, seat: Seat) -> Option<Worn> {
 /// The picture of this member on the wall and on their page, whether they come tonight or not.
 pub fn at_ease(art: &Art, seat: Seat, member: &Expected) -> Option<Worn> {
     worn(art, seat, member.portraits.as_ref()?.at_ease)
+}
+
+/// The line around a round face, and what lies behind the owner's.
+const RING: Color = Color::srgb_u8(0x6b, 0x4a, 0x1c);
+const BEHIND_YOURS: Color = Color::srgb_u8(0xe3, 0xb6, 0x59);
+
+/// How large the owner's picture is.
+const YOURS: Vec2 = Vec2::new(1200.0, 1502.0);
+
+/// Unpacks the owner's picture, which hides their face, unless that has been done.
+pub fn unpack_yours(art: &mut Art, images: &mut Assets<Image>) {
+    art.you.get_or_insert_with(|| {
+        let bytes = painting!("you");
+        let mut you = art::read(bytes, "you");
+        art::clear_the_fringe(&mut you);
+        art::add_smaller_copies(&mut you);
+        images.add(you)
+    });
+}
+
+/// A round face on the table, cut as in the rows between hands: how this member looks at the moment on show,
+/// or the owner behind two cards. A member who brought no picture along has the first letter of their name.
+pub fn round(parent: &mut Parent, table: &Table, art: &Art, seat: Seat, area: Rect) {
+    let width = area.width();
+    let (fill, picture) = match seat {
+        YOU => {
+            let you = art.you.clone().expect("the owner's picture, unpacked");
+            let height = 1.38 * width * YOURS.y / YOURS.x;
+            // The middle of the cards.
+            let corner = Vec2::new(0.5 * width - 0.69 * width, 0.5 * width - 0.45 * height);
+            let drawn = Rect::from_corners(corner, corner + Vec2::new(1.38 * width, height));
+            (BEHIND_YOURS, Some((you, YOURS, drawn)))
+        }
+        _ => {
+            let worn = portrait(table, art, seat);
+            let drawn = worn.map(|it| {
+                let drawn = it.area_on_a_tile(width);
+                (it.image, it.size.as_vec2(), drawn)
+            });
+            (BEHIND_A_FACE, drawn)
+        }
+    };
+    let ring = 0.035 * width;
+    let node = centred(covering(area.inflate(ring)));
+    parent
+        .spawn(shape(node, 0.5 * width + ring, fill, ring, RING))
+        .insert(Control("round face"))
+        .with_children(|face| {
+            let Some((image, size, drawn)) = picture else {
+                let name = &table.view().members[&seat].name;
+                let letter: String = name.chars().take(1).collect();
+                placed(face, heading(0.66 * width, WHITE, &letter), letter);
+                return;
+            };
+            // The part of the picture that lies on the face. A clipped picture would keep its corners.
+            let by = size / drawn.size();
+            let shows = Rect::from_corners(-drawn.min * by, (Vec2::splat(width) - drawn.min) * by);
+            let image = ImageNode {
+                image_mode: NodeImageMode::Stretch,
+                rect: Some(shows),
+                ..ImageNode::new(image)
+            };
+            let round = Node {
+                border_radius: BorderRadius::all(percent(50)),
+                ..covering(Rect::from_corners(Vec2::ZERO, Vec2::splat(width)))
+            };
+            face.spawn((round, image, Pickable::IGNORE));
+        });
 }
 
 /// Unpacks each picture before the first time that it is drawn, which any change to the table or

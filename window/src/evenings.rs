@@ -474,8 +474,8 @@ fn pressed(down: i32, up: i32) -> Played {
 
 /// Spec #85, story 57: "each pot's eligible members, the first card that decided it or the exact
 /// tie". The worked stacks, all-in before the flop, make three pots. Each is awarded by itself,
-/// and why it went where it did stays below the one before. While they lie on the table, all three
-/// are named over the number of the whole pot.
+/// and why it went where it did stays below the one before. While they lie on the table, each has its
+/// own amount on it.
 #[test]
 fn every_pot_stays_to_be_read() {
     let mut hand = three_pots(Answers::of(all_in, |_| None));
@@ -485,8 +485,7 @@ fn every_pot_stays_to_be_read() {
     let mut all_three = 0;
     while !hand.table().hand_is_over() {
         assert_eq!(hand.unreadable(), Vec::<String>::new());
-        let named = ["main 128", "side 204", "side 200"];
-        all_three += usize::from(named.map(|pot| hand.times(pot)) == [1; 3]);
+        all_three += usize::from(at_the_table::numbers(&mut hand) == ["128", "204", "200"]);
         let there = pots.map(|pot| hand.says(pot));
         to_read.push(there);
         if there == [true, true, false] && read.is_none() {
@@ -853,76 +852,6 @@ fn controls_status_line_and_under_stay_in_their_places_with_long_names() {
         assert!(
             under.max.y < 1728.0,
             "{expected_under:?} leaves window: {under:?}"
-        );
-        assert_eq!(hand.unreadable(), Vec::<String>::new());
-    }
-}
-
-/// Issue #167: the pot's `unmatched` line stays clear of the board "So far" for Petronella (including
-/// 3-digit amounts) and 24-letter wide/all-caps names, while shorter club names stay at 24.
-#[test]
-fn pot_unmatched_line_stays_clear_of_so_far_with_long_names() {
-    use running_evening::LONGEST_NAME;
-
-    // Petronella raises all-in to 200 against a big blind of 2 -> "198 of it Petronella’s, unmatched".
-    {
-        let mut hand = first_dealt_with(
-            ["Caldra", "Petronella", "Lucian"],
-            staged_hand::cards(),
-            Answers::of(all_in, |_| None),
-        );
-        // C (Petronella) decides first preflop and goes all-in to 200.
-        let expected = "198 of it Petronella\u{2019}s, unmatched";
-        while !hand.says(expected) {
-            hand.until_due();
-        }
-        let line = hand.place_of(expected).expect("Petronella unmatched line");
-        hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far panel");
-        assert!(
-            line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
-        );
-        assert_eq!(hand.unreadable(), Vec::<String>::new());
-    }
-
-    // Caldra posting the big blind leaves "1 of it Caldra’s, unmatched" at full size 24.
-    {
-        let mut hand = first_dealt_with(
-            ["Caldra", "Petronella", "Lucian"],
-            staged_hand::cards(),
-            Answers::of(slowly, |_| None),
-        );
-        let expected = "1 of it Caldra\u{2019}s, unmatched";
-        while !hand.says(expected) {
-            hand.until_due();
-        }
-        assert_eq!(hand.size_of(expected), 24.0);
-        let line = hand.place_of(expected).expect("Caldra unmatched line");
-        hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far panel");
-        assert!(line.max.x < so_far.min.x);
-        assert_eq!(hand.unreadable(), Vec::<String>::new());
-    }
-
-    // 24-letter wide, all-caps, and mixed-case names with 3-digit unmatched amounts.
-    for name in WIDE_NAMES {
-        assert_eq!(name.chars().count(), LONGEST_NAME);
-        let mut hand = first_dealt_with(
-            ["Caldra", name, "Lucian"],
-            staged_hand::cards(),
-            Answers::of(all_in, |_| None),
-        );
-        let expected = format!("198 of it {name}\u{2019}s, unmatched");
-        while !hand.says(&expected) {
-            hand.until_due();
-        }
-        let line = hand.place_of(&expected).expect("24-letter unmatched line");
-        hand.clicks(Press::OpenSoFar, 1);
-        let so_far = hand.area_of("so far panel");
-        assert!(
-            line.max.x < so_far.min.x,
-            "{expected:?} ({line:?}) reaches \"So far\" ({so_far:?})"
         );
         assert_eq!(hand.unreadable(), Vec::<String>::new());
     }

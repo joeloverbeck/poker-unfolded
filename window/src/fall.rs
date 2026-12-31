@@ -1,8 +1,9 @@
-//! How chips fall into the pot, by the physics library Rapier. A fall is worked out at once, in steps of a
-//! fixed length, and it tells how the chips lie once everything is still or the time for it is up. It never
-//! knows a card.
+//! How chips fall into the pot or into the pan of a side pot, by the physics library Rapier. A fall is worked
+//! out at once, in steps of a fixed length, and it tells how the chips lie once everything is still or the time
+//! for it is up. It never knows a card.
 //!
-//! It counts as [`chip`](crate::chip) does, from the middle of the pot's rim.
+//! It counts as [`chip`](crate::chip) does, from the middle of the rim. What is said of the pot here holds for a
+//! pan too.
 //!
 //! Some chips jump over the rim onto the table. Some come to rest on the rim, where only the unseen ring over it
 //! holds them, or so high that they would cover the number of the member across. They are picked up and
@@ -14,17 +15,31 @@ use bevy::math::{Quat, Vec2, Vec3};
 use rapier3d::prelude::*;
 use unfolded_random::SeededRandom;
 
-use crate::chip::{Chip, HALF_THICK, RADIUS, SCALE, TOWARD, UP};
-use crate::pot::MIDDLE;
+use crate::chip::{Chip, HALF_THICK, RADIUS, Seen};
 
-/// How far the inside of the pot reaches at its rim and on its floor, and how deep that lies.
-const RIM: f32 = 9.03;
-const FLOOR: f32 = 7.7;
-const DEPTH: f32 = 3.85;
+/// How far the inside of a pot reaches at its rim and on its floor, and how deep that lies.
+pub struct Inside {
+    pub rim: f32,
+    pub floor: f32,
+    pub depth: f32,
+}
 
-/// Whether a chip with its middle here has left the pot, over its rim or, once in many falls, through its floor.
-fn is_outside(at: Vector) -> bool {
-    at.x.hypot(at.z) > RIM + 0.9 || at.y < -DEPTH
+impl Inside {
+    /// Whether a chip with its middle here has left the pot, over its rim or, once in many falls, through its
+    /// floor.
+    fn is_left(&self, at: Vector) -> bool {
+        at.x.hypot(at.z) > self.rim + 0.9 || at.y < -self.depth
+    }
+
+    /// As far from the middle as a whole chip is still over the pot. Everything is aimed nearer than that.
+    fn over(&self) -> f32 {
+        self.rim - RADIUS
+    }
+
+    /// This share of that way.
+    fn part(&self, share: f32) -> f32 {
+        share * self.over()
+    }
 }
 
 /// The height of the table under the pot.
@@ -70,8 +85,11 @@ const POT: Group = Group::GROUP_1;
 const CHIP: Group = Group::GROUP_2;
 const FELT: Group = Group::GROUP_3;
 
-/// Chips that somebody throws into the pot.
+/// Chips that somebody throws into a pot.
 pub struct Throw {
+    pub into: &'static Inside,
+    /// How it is seen on the still, where it stands.
+    pub seen: Seen,
     /// Where they leave, on the still.
     pub from: Vec2,
     pub chips: usize,
@@ -104,7 +122,7 @@ struct Falling {
 /// The chips in the pot once these have fallen on those that lay there. Those that lay there come first, in
 /// their order.
 pub fn after(lying: &[Chip], throw: &Throw) -> Vec<Chip> {
-    let mut fall = Fall::onto(lying, throw.number);
+    let mut fall = Fall::onto(lying, throw);
     let between = BETWEEN_CHIPS.min(BET / throw.chips.max(1) as f32);
     let mut thrown = 0;
     let mut still_for = 0.0;
@@ -131,6 +149,8 @@ pub fn after(lying: &[Chip], throw: &Throw) -> Vec<Chip> {
 }
 
 struct Fall {
+    inside: &'static Inside,
+    seen: Seen,
     world: PhysicsWorld,
     /// The unseen ring over the rim.
     ring: Vec<ColliderHandle>,
@@ -144,7 +164,8 @@ struct Fall {
 }
 
 impl Fall {
-    fn onto(lying: &[Chip], number: u64) -> Fall {
+    fn onto(lying: &[Chip], throw: &Throw) -> Fall {
+        let inside = throw.into;
         let mut world = PhysicsWorld::new();
         world.gravity = Vector::new(0.0, -GRAVITY, 0.0);
         world.integration_parameters.dt = STEP;
@@ -154,18 +175,20 @@ impl Fall {
             world.colliders.insert_with_parent(collider, around, bodies)
         };
         add(the_table());
-        add(the_floor());
+        add(the_floor(inside));
         let ring = (0..WALLS).map(|wall| {
-            let (lower, upper) = the_walls(wall);
+            let (lower, upper) = the_walls(inside, wall);
             add(lower);
             add(upper)
         });
         let ring = ring.collect();
         let mut fall = Fall {
+            inside,
+            seen: throw.seen,
             world,
             ring,
             chips: Vec::new(),
-            random: SeededRandom::new(number),
+            random: SeededRandom::new(throw.number),
             time: 0.0,
             steps: 0,
             picked_up: 0,
@@ -228,21 +251,23 @@ impl Fall {
     fn top(&self) -> f32 {
         let inside = self.chips.iter().filter(|chip| chip.is == Is::InThePot);
         let places = inside.map(|chip| self.world.bodies[chip.body].translation());
-        let near = places.filter(|at| at.x.hypot(at.z) < 5.0);
-        near.map(|at| at.y).fold(-DEPTH, f32::max)
+        let near = places.filter(|at| at.x.hypot(at.z) < self.inside.part(0.71));
+        near.map(|at| at.y).fold(-self.inside.depth, f32::max)
     }
 
     /// One more chip leaves from here on the still, a little over the table.
     fn throw(&mut self, from: Vec2) {
         let height = TABLE + 0.6;
-        let across = (from.x - MIDDLE.x) / SCALE;
-        let toward = ((from.y - MIDDLE.y) / SCALE + UP * height) / TOWARD;
+        let Seen { up, toward, .. } = self.seen;
+        let away = (from - self.seen.middle) / self.seen.scale;
+        let toward = (away.y + up * height) / toward;
         let takes = 0.56 + 0.09 * self.some();
         // The floor is seen best at the back. A heap has to be lower there than at the front, so that it
         // stays clear of the number of the member across.
-        let middle = (0.5 * self.top()).clamp(-1.5, 1.2);
-        let to = self.over_the_pot(middle, 5.2);
-        let from = Vector::new(across + self.about(3.0), height, toward + self.about(2.0));
+        let inside = self.inside;
+        let middle = (0.5 * self.top()).clamp(-inside.part(0.21), inside.part(0.17));
+        let to = self.over_the_pot(middle, inside.part(0.74));
+        let from = Vector::new(away.x + self.about(3.0), height, toward + self.about(2.0));
         let turns = Vector::new(self.about(22.0), self.about(8.0), self.about(22.0));
         let body = RigidBodyBuilder::dynamic()
             .translation(from)
@@ -279,6 +304,7 @@ impl Fall {
     fn come_down(&mut self) {
         let top = self.top();
         let time = self.time;
+        let inside = self.inside;
         let world = &mut self.world;
         for chip in self.chips.iter_mut().filter(|chip| !chip.held) {
             let body = &mut world.bodies[chip.body];
@@ -286,13 +312,17 @@ impl Fall {
             let away = at.x.hypot(at.z);
             let was = chip.is;
             match chip.is {
-                Is::Flying { until } if away < 7.0 && time >= until => {
+                Is::Flying { until } if away < inside.over() && time >= until => {
                     chip.is = Is::InThePot;
                     let speed = body.linvel();
                     let slower = Vector::new(KEPT * speed.x, speed.y, KEPT * speed.z);
                     body.set_linvel(slower, false);
                 }
-                Is::InThePot if is_outside(at) => {
+                // It has missed the pot, and lands beside it.
+                Is::Flying { until } if at.y < -inside.depth && time >= until => {
+                    chip.is = Is::OnTheTable;
+                }
+                Is::InThePot if inside.is_left(at) => {
                     chip.is = Is::OnTheTable;
                     chip.landed = None;
                     chip.still_for = 0.0;
@@ -380,7 +410,9 @@ impl Fall {
     /// Whether this chip has just left the pot, lies too high, or stands on the rim against the unseen ring.
     fn lies_wrong(&self, chip: &Falling, highest: f32) -> bool {
         let lies = self.lies(chip);
-        is_outside(vector(lies.at)) || lies.reach().min.y < highest || self.leans_on_the_ring(chip)
+        self.inside.is_left(vector(lies.at))
+            || lies.reach(&self.seen).min.y < highest
+            || self.leans_on_the_ring(chip)
     }
 
     fn leans_on_the_ring(&self, chip: &Falling) -> bool {
@@ -398,7 +430,7 @@ impl Fall {
     /// Tosses this chip from where it lies into the front of the pot, where the heap is seen lower.
     fn toss(&mut self, index: usize) {
         let takes = 0.5 + 0.08 * self.some();
-        let to = self.over_the_pot(2.5, 3.0);
+        let to = self.over_the_pot(self.inside.part(0.36), self.inside.part(0.43));
         let turns = Vector::new(self.about(16.0), self.about(6.0), self.about(16.0));
         let is = Is::Flying {
             until: self.time + 0.6 * takes,
@@ -463,29 +495,31 @@ fn the_table() -> ColliderBuilder {
 }
 
 /// The floor of the pot.
-fn the_floor() -> ColliderBuilder {
+fn the_floor(inside: &Inside) -> ColliderBuilder {
     let half = 1.5;
-    let floor = ColliderBuilder::cylinder(half, FLOOR + 2.0);
-    solid(floor.translation(Vector::new(0.0, -DEPTH - half, 0.0)), POT)
+    let floor = ColliderBuilder::cylinder(half, inside.floor + 2.0);
+    let under = Vector::new(0.0, -inside.depth - half, 0.0);
+    solid(floor.translation(under), POT)
 }
 
 /// One of the leaning walls around the pot, and the part of the unseen ring over it.
-fn the_walls(wall: usize) -> (ColliderBuilder, ColliderBuilder) {
+fn the_walls(inside: &Inside, wall: usize) -> (ColliderBuilder, ColliderBuilder) {
+    let Inside { rim, floor, depth } = *inside;
     let angle = wall as f32 / WALLS as f32 * TAU;
     let around = Rotation::from_rotation_y(-angle);
     let out = Vector::new(angle.cos(), 0.0, angle.sin());
     let up = Vector::new(0.0, 1.0, 0.0);
-    let wide = (PI / WALLS as f32).tan() * (RIM + 1.2);
-    let leaning = (RIM - FLOOR).atan2(DEPTH);
-    let high = 0.5 * (RIM - FLOOR).hypot(DEPTH) + 0.05;
+    let wide = (PI / WALLS as f32).tan() * (rim + 1.2);
+    let leaning = (rim - floor).atan2(depth);
+    let high = 0.5 * (rim - floor).hypot(depth) + 0.05;
     let half = 0.5 * THICK;
-    let middle = 0.5 * (RIM + FLOOR) + half * leaning.cos();
+    let middle = 0.5 * (rim + floor) + half * leaning.cos();
     let place = Pose::from_parts(
-        out * middle - up * (0.5 * DEPTH + half * leaning.sin()),
+        out * middle - up * (0.5 * depth + half * leaning.sin()),
         around * Rotation::from_rotation_z(-leaning),
     );
     let lower = ColliderBuilder::cuboid(half, high, wide).position(place);
-    let place = Pose::from_parts(out * (RIM + 1.0) + up * (0.5 * RING), around);
+    let place = Pose::from_parts(out * (rim + 1.0) + up * (0.5 * RING), around);
     let upper = ColliderBuilder::cuboid(0.8, 0.5 * RING, wide + 0.3).position(place);
     (solid(lower, POT), solid(upper, POT))
 }

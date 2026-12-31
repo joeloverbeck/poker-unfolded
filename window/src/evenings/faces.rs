@@ -7,8 +7,9 @@
 use std::sync::OnceLock;
 
 use bevy::prelude::{Rect, UVec2, Vec2};
-use running_evening::{Asks, Expression, Line, To};
+use running_evening::{Asks, Expression, Line, State, To};
 
+use super::at_the_table::{as_on_the_board, table_with};
 use super::in_the_hall::{a_folder, at_once, tonight};
 use super::*;
 use crate::answers::Says;
@@ -293,6 +294,29 @@ fn the_picture_of_a_face_stands_with_its_line() {
 
 fn square(x: f32, y: f32, side: f32) -> Rect {
     Rect::new(x, y, x + side, y + side)
+}
+
+/// Issue #232: The faces beside a side pot "are those of the moment on show". Calla thinks about Dorn's all-in,
+/// and calls.
+#[test]
+fn the_face_beside_a_side_pot_is_the_one_at_the_table() {
+    let table = table_with(Seat::A, [235, 310, 260, 60]);
+    let members = Answers::of(as_on_the_board, |_| None);
+    let mut hand = Played::evening(Underway {
+        portraits: [(Seat::C, pictures())].into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    while hand.pans().is_empty() {
+        hand.goes_on(calls);
+    }
+    // Once beside the pan, and once at her place.
+    assert_eq!(hand.table().waits_for(), Some((Seat::C, State::Thinking)));
+    assert_eq!(hand.wears(Seat::C), [THINKING; 2]);
+    hand.until_due();
+    assert_eq!(hand.wears(Seat::C), [AT_EASE; 2]);
+    let faces = hand.pans().remove(0).faces;
+    let shown: Vec<&str> = faces.iter().map(|it| &*it.1).collect();
+    assert_eq!(shown, ["B", "a portrait", "you"]);
 }
 
 /// Issue #173: "A member without pictures of their own [...] gets a plain place without a face." Their

@@ -3,7 +3,8 @@
 //! for itself:
 //!
 //! - who has the button and the blinds, who acts, what each action costs and which sizes are open;
-//! - the pots, their awards, what goes back, and which cards are shown;
+//! - the pots, their awards, what goes back, who can still play for chips that nobody has matched, and which
+//!   cards are shown;
 //! - what members buy or take away between hands, and when the evening ends;
 //! - which holdings beat a made hand and what they beat it with, which kinds of hand help shows of
 //!   them, also after a fold, what every row of the order of hands and every pair would be in a rival's

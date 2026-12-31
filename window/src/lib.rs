@@ -1,8 +1,8 @@
 //! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
 //! the table on the painted boards of that round, and in its places or in those of
-//! `art/rounds/08-pot-and-movement`, from which the pot and the chips in it come. The hall and the sheet
-//! between hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and the sheet keeps the
-//! arrangement of `art/rounds/02-evening`, direction M.
+//! `art/rounds/08-pot-and-movement`, from which the pot, the pans of the side pots and the chips in them come. The
+//! hall and the sheet between hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and
+//! the sheet keeps the arrangement of `art/rounds/02-evening`, direction M.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
 //! [`poker_words`], and sends their presses back to the game. It decides nothing by the rules of
@@ -11,8 +11,8 @@
 //!
 //! The modules follow what is on screen: [`hall`] for the hall, [`wall`] for the portraits that hang
 //! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
-//! the pot in the middle, with [`fall`] for how chips fall into it and [`chip`] for how one is drawn, [`deck`]
-//! for the dealer's deck, [`cards`] for every card on the table and the sheets, [`controls`] for the action area,
+//! the pot and the side pots, with [`vessel`] for what they are painted as, [`fall`] for how chips fall into them
+//! and [`chip`] for how one is drawn, [`deck`] for the dealer's deck, [`cards`] for every card on the table and the sheets, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
@@ -76,6 +76,7 @@ mod talk;
 mod tonight;
 #[cfg(feature = "undrawn")]
 pub mod undrawn;
+mod vessel;
 mod wall;
 mod writing;
 

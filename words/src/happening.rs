@@ -5,7 +5,7 @@ use poker_unfolded::{
     Seat, View,
 };
 
-use super::{all_of, capital, does, listed, name, pot_name, round_name, who, whose, with_article};
+use super::{all_of, capital, does, listed, name, pot_name, round_name, who, with_article};
 
 /// One entry of the public history.
 pub fn happened(view: &View, event: &Event) -> String {
@@ -244,16 +244,6 @@ pub fn pots(view: &View) -> Vec<String> {
         PotName::Side(_) => format!("side {}", pot.amount),
     });
     pots.collect()
-}
-
-/// The part of the pot that no rival has matched, which can still go back.
-pub fn unmatched(view: &View) -> Option<String> {
-    let unmatched = view.unmatched?;
-    let whose = match unmatched.seat == view.seat {
-        true => "yours".to_owned(),
-        false => whose(view, unmatched.seat),
-    };
-    Some(format!("{} of it {whose}, unmatched", unmatched.amount))
 }
 
 /// Everyone's stack once the last pot is awarded.

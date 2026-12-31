@@ -1,51 +1,95 @@
-//! The pot in the middle of the table, as in `art/rounds/08-pot-and-movement`: every bet is in it at once, and
-//! its amount stands on it. The chips lie as they came to rest after falling into it. A large amount has fewer
-//! chips than it says, so only the number tells it.
+//! The pot in the middle of the table and the pan of each side pot beside it, as in
+//! `art/rounds/08-pot-and-movement`. Every bet is in them at once, and the amount of each stands on it. The
+//! faces beside a pan are those who can win it. The main pot has none.
+//!
+//! The chips lie as they came to rest after falling in. A large amount has fewer chips than it says, so only the
+//! number tells it.
+//!
+//! The game says which pots there are, who can win each, and who can still play for the chips that nobody has
+//! matched. All that is decided here is where those chips lie.
 
 use bevy::prelude::*;
-use poker_unfolded::{Chips, Event, Seat, View};
+use poker_unfolded::{Chips, Event, Moment, Seat, View};
+use poker_words::YOU;
 
 use crate::art::{self, Art, WHITE};
-use crate::chip::{self, Chip, Opening, Paint, RADIUS};
+use crate::chip::{self, Chip, Paint, RADIUS};
 use crate::fall::{self, Throw};
 use crate::named::Control;
-use crate::paint::{Parent, at, centred, set, shaded, shadow};
+use crate::paint::{Parent, at, centred, covering, set, shaded, shadow};
 use crate::play::Table;
+use crate::portraits;
+use crate::vessel::{PAN, POT, Painted, Place, Vessel, painting};
 
-macro_rules! painting {
-    ($name:literal) => {
-        include_bytes!(concat!(
-            "../../art/rounds/08-pot-and-movement/elements/",
-            $name,
-            ".png"
-        ))
-    };
+/// Where the pot, the pans and their faces stand.
+struct Places {
+    pot: Place,
+    pans: &'static [Place],
+    faces: Faces,
 }
 
-/// How large the painting is, and the opening of the pot on it.
-const PAINTING: Vec2 = Vec2::new(1100.0, 642.0);
-const OPENING: Opening = Opening {
-    middle: Vec2::new(552.0, 254.0),
-    half: Vec2::new(411.0, 164.0),
-};
+/// Where the faces beside each pan stand: how far the first is from the left edge of the pan, their top, how wide
+/// each is, and how far it is from one to the next.
+struct Faces {
+    beside: f32,
+    top: f32,
+    width: f32,
+    step: f32,
+}
 
-/// Its left edge, its foot and its width.
-const PLACE: (f32, f32, f32) = (1340.0, 1420.0, 392.0);
+const fn place(left: f32, foot: f32, width: f32) -> Place {
+    Place { left, foot, width }
+}
 
-/// Where the pot is on the still. Chips can lie higher.
-pub const AREA: Rect = Rect {
-    min: Vec2::new(PLACE.0, PLACE.1 - PLACE.2 * PAINTING.y / PAINTING.x),
-    max: Vec2::new(PLACE.0 + PLACE.2, PLACE.1),
+/// The pot alone, with one side pot, and with two. Four members never make more.
+const PLACES: [Places; 3] = [
+    Places {
+        pot: place(1340.0, 1420.0, 392.0),
+        pans: &[],
+        faces: BESIDE_ONE,
+    },
+    Places {
+        pot: place(1124.0, 1416.0, 385.0),
+        pans: &[place(1560.0, 1416.0, 330.0)],
+        faces: BESIDE_ONE,
+    },
+    Places {
+        pot: place(1124.0, 1416.0, 300.0),
+        // The second leaves room for three faces beside the first, and stays there when one of them folds.
+        pans: &[place(1450.0, 1416.0, 240.0), place(1824.0, 1416.0, 240.0)],
+        faces: Faces {
+            beside: 172.0,
+            top: 1364.0,
+            width: 46.0,
+            step: 56.0,
+        },
+    },
+];
+
+const BESIDE_ONE: Faces = Faces {
+    beside: 240.0,
+    top: 1346.0,
+    width: 62.0,
+    step: 76.0,
 };
 
 /// The number of the member across ends here. Chips that would cover it are tossed in once more.
 const HIGHEST: f32 = 1162.0;
 
-/// The middle of the pot's rim on the still.
-pub const MIDDLE: Vec2 = Vec2::new(
-    AREA.min.x + OPENING.middle.x * PLACE.2 / PAINTING.x,
-    AREA.min.y + OPENING.middle.y * PLACE.2 / PAINTING.x,
-);
+impl Places {
+    /// The places in a hand that has had so many pots at once.
+    fn of(pots: usize) -> &'static Places {
+        &PLACES[pots.clamp(1, PLACES.len()) - 1]
+    }
+
+    /// What this pot is, counted from the main pot, and where it stands.
+    fn stands(&self, index: usize) -> (&'static Vessel, &Place) {
+        match index.checked_sub(1) {
+            None => (&POT, &self.pot),
+            Some(side) => (&PAN, &self.pans[side]),
+        }
+    }
+}
 
 /// Where the chips of each member leave, beside their number.
 fn leaves(seat: Seat) -> Vec2 {
@@ -57,175 +101,103 @@ fn leaves(seat: Seat) -> Vec2 {
     }
 }
 
-/// How many chips show an amount.
-fn shown(amount: Chips) -> usize {
+/// How many chips show the amount of this pot, counted from the main pot. A side pot has half as many as a main
+/// pot of its size.
+fn shown(index: usize, amount: Chips) -> usize {
     const MOST: f64 = 90.0;
-    let amount = f64::from(amount);
-    (3.0 * amount.powf(0.55)).round().min(MOST).min(amount) as usize
+    let half = if index == 0 { 1.0 } else { 0.5 };
+    let chips = 3.0 * f64::from(amount).powf(0.55);
+    let chips = (half * chips.min(MOST)).round();
+    chips.min(f64::from(amount)) as usize
 }
 
-/// The amount in the pot after an event that changed it, and whose chips came in, if any did.
-#[derive(Clone, Copy, PartialEq)]
-struct Change {
-    /// Which event of the hand it is.
-    event: usize,
-    from: Option<Seat>,
+/// What lies in the pot or in a pan, and who can win it.
+#[derive(Clone, Default)]
+struct Held {
     amount: Chips,
+    eligible: Vec<Seat>,
 }
 
-/// Every change of the pot in the hand so far.
-fn changes(view: &View) -> Vec<Change> {
-    let mut amount = 0;
-    let events = view.history.iter().enumerate();
-    let changes = events.filter_map(|(event, happened)| {
-        let from = match happened {
-            Event::BlindPosted {
-                seat,
-                amount: blind,
-                ..
-            } => {
-                amount += blind;
-                Some(*seat)
-            }
-            Event::Acted { seat, cost, .. } if cost.to_add > 0 => {
-                amount += cost.to_add;
-                Some(*seat)
-            }
-            Event::Returned(back) => {
-                amount -= back.amount;
-                None
-            }
-            Event::PotAwarded(awarded) => {
-                amount -= awarded.pot.amount;
-                None
-            }
-            _ => return None,
-        };
-        Some(Change {
-            event,
-            from,
-            amount,
-        })
+/// What the main pot and each side pot hold, and in which of them the unmatched chips lie, if there are any.
+/// Before this moment they lay in that one.
+fn held(view: &View, unmatched_lay: Option<usize>) -> (Vec<Held>, Option<usize>) {
+    let pots = view.pots.iter().map(|pot| Held {
+        amount: pot.amount,
+        eligible: pot.eligible.clone(),
     });
-    changes.collect()
+    let mut held: Vec<Held> = pots.collect();
+    let Some(unmatched) = &view.unmatched else {
+        return (held, None);
+    };
+    let can_play = |seat: &Seat| unmatched.eligible.contains(seat);
+    let last = held.len().saturating_sub(1);
+    let lie = match held.last() {
+        // Nobody else can play for them any more.
+        Some(_) if unmatched.eligible == [unmatched.seat] => unmatched_lay.unwrap_or(last),
+        Some(pot) if !pot.eligible.iter().all(can_play) => held.len(),
+        _ => last,
+    };
+    match held.get_mut(lie) {
+        Some(pot) => pot.amount += unmatched.amount,
+        None => held.push(Held {
+            amount: unmatched.amount,
+            eligible: unmatched.eligible.clone(),
+        }),
+    }
+    (held, Some(lie))
 }
 
-/// The pictures, and how the chips lay after every change of the hand on show.
-#[derive(Default)]
-pub struct Pot {
-    pictures: Option<Pictures>,
-    hand: u32,
-    piles: Vec<(Change, Vec<Chip>)>,
-    /// The chips of the moment on show, in the order in which they are drawn, and how each is painted.
-    on_show: Vec<(Chip, Handle<Paint>)>,
+/// The pots after an event of the hand, from the main pot up, and how their chips lie then.
+struct After {
+    event: Event,
+    held: Vec<Held>,
+    unmatched: Option<usize>,
+    /// As many pots as the hand has had at once so far. When one goes, the others keep their places.
+    most: usize,
+    piles: Vec<Vec<Chip>>,
 }
 
-#[derive(Clone)]
-struct Pictures {
-    pot: Handle<Image>,
-    /// What of the pot lies before the chips in it.
-    front: Handle<Image>,
-    face: Handle<Image>,
-}
-
-impl Pictures {
-    fn unpacked(images: &mut Assets<Image>) -> Pictures {
-        let mut pot = art::read(painting!("pot"), "pot");
-        clear_the_fringe(&mut pot);
-        let mut front = pot.clone();
-        cut_to_the_front(&mut front);
-        let mut add = |mut picture: Image| {
-            art::add_smaller_copies(&mut picture);
-            images.add(picture)
+impl After {
+    fn new(event: &Event, view: &View, before: Option<&After>) -> After {
+        let (held, unmatched) = held(view, before.and_then(|it| it.unmatched));
+        let most = held.len().max(before.map_or(0, |it| it.most));
+        let from = match event {
+            Event::BlindPosted { seat, .. } | Event::Acted { seat, .. } => Some(leaves(*seat)),
+            _ => None,
         };
-        Pictures {
-            pot: add(pot),
-            front: add(front),
-            face: art::picture(images, painting!("chip-face"), "the face of a chip"),
-        }
-    }
-}
-
-fn pixels(picture: &mut Image) -> &mut [[u8; 4]] {
-    let bytes = picture.data.as_mut().expect("its pixels");
-    bytes.as_chunks_mut().0
-}
-
-/// The faintest pixels around the painted pot are nearly white, and would show as specks on the felt.
-fn clear_the_fringe(pot: &mut Image) {
-    for pixel in pixels(pot).iter_mut().filter(|it| it[3] < 64) {
-        *pixel = [0; 4];
-    }
-}
-
-/// Leaves only what lies in front of the opening.
-fn cut_to_the_front(pot: &mut Image) {
-    let width = pot.width() as usize;
-    for (index, [.., alpha]) in pixels(pot).iter_mut().enumerate() {
-        let at = Vec2::new((index % width) as f32, (index / width) as f32) + 0.5;
-        let to = (at - OPENING.middle) / OPENING.half;
-        // How many pixels it lies outside the lower half of the rim.
-        let outside = (to.length() - 1.0) * OPENING.half.y;
-        let shows = if to.y < 0.0 {
-            0.0
-        } else {
-            (outside + 0.5).clamp(0.0, 1.0)
-        };
-        *alpha = (shows * f32::from(*alpha)).round() as u8;
-    }
-}
-
-impl Pot {
-    /// The pile of this moment. What is known of the hand already stays as it is.
-    fn pile(&mut self, view: &View) -> &[Chip] {
-        let hand = view.moment.hand;
-        if self.hand != hand {
-            self.hand = hand;
-            self.piles.clear();
-        }
-        let changes = changes(view);
-        for (index, change) in changes.iter().enumerate() {
-            if self.piles.get(index).is_some_and(|it| it.0 == *change) {
-                continue;
-            }
-            self.piles.truncate(index);
-            let lay = self.piles.last().map_or(&[][..], |it| &it.1);
-            self.piles.push((*change, change.pile(hand, lay)));
-        }
-        match changes.len() {
-            0 => &[],
-            count => &self.piles[count - 1].1,
-        }
-    }
-
-    #[cfg(any(test, feature = "undrawn"))]
-    pub fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
-        self.pictures.iter().flat_map(|it| [&it.pot, &it.front])
-    }
-}
-
-impl Change {
-    /// How the chips lie after it, if they lay so before.
-    fn pile(&self, hand: u32, lay: &[Chip]) -> Vec<Chip> {
-        let chips = shown(self.amount);
-        let Some(from) = self.from.filter(|_| chips > lay.len()) else {
-            return without_the_highest(lay, lay.len().saturating_sub(chips));
-        };
-        // Nothing else may make a difference, least of all the cards or how they were shuffled.
-        let number = u64::from(hand) << 48 ^ (self.event as u64) << 32 ^ u64::from(self.amount);
-        fall::after(
-            lay,
-            &Throw {
-                from: leaves(from),
+        // Nothing else may make a difference to a fall, least of all the cards or how they were shuffled.
+        let Moment { hand, position } = view.moment;
+        let number = u64::from(hand) << 48 ^ (position as u64) << 32;
+        let piles = held.iter().enumerate().map(|(index, held)| {
+            let lay = before.and_then(|it| it.piles.get(index));
+            let lay = lay.map_or(&[][..], |it| it);
+            let chips = shown(index, held.amount);
+            let Some(from) = from.filter(|_| chips > lay.len()) else {
+                return without_the_highest(lay, lay.len().saturating_sub(chips));
+            };
+            let (vessel, place) = Places::of(most).stands(index);
+            let throw = Throw {
+                into: &vessel.inside,
+                seen: vessel.seen(place),
+                from,
                 chips: chips - lay.len(),
-                number,
+                number: number ^ (index as u64) << 44 ^ u64::from(held.amount),
                 highest: HIGHEST,
-            },
-        )
+            };
+            fall::after(lay, &throw)
+        });
+        let piles = piles.collect();
+        After {
+            event: event.clone(),
+            held,
+            unmatched,
+            most,
+            piles,
+        }
     }
 }
 
-/// Chips that leave the pot are taken from the top.
+/// Chips that leave a pot are taken from the top.
 fn without_the_highest(lay: &[Chip], leave: usize) -> Vec<Chip> {
     let mut from_the_top: Vec<usize> = (0..lay.len()).collect();
     from_the_top.sort_by(|one, other| lay[*other].at.y.total_cmp(&lay[*one].at.y));
@@ -237,7 +209,98 @@ fn without_the_highest(lay: &[Chip], leave: usize) -> Vec<Chip> {
     stay.map(|(_, chip)| *chip).collect()
 }
 
-/// Lets the chips of the moment on show fall, before it is drawn.
+/// The pictures, and what lay in the pots after every event of the hand on show.
+#[derive(Default)]
+pub struct Pots {
+    pot: Option<Painted>,
+    /// From the first side pot on.
+    pan: Option<Painted>,
+    face: Option<Handle<Image>>,
+    hand: u32,
+    after: Vec<After>,
+    /// Those of the moment on show, from the main pot up.
+    on_show: Vec<OnShow>,
+}
+
+struct OnShow {
+    vessel: &'static Vessel,
+    place: Place,
+    /// Where the faces beside it stand. The main pot has none.
+    faces: Option<&'static Faces>,
+    held: Held,
+    /// Its chips in the order in which they are drawn, and how each is painted.
+    chips: Vec<(Chip, Handle<Paint>)>,
+}
+
+impl Pots {
+    /// The pots of the moment on show, if anything has happened in its hand. What is known of the hand already
+    /// stays as it is.
+    fn of_the_moment(&mut self, table: &Table) -> Option<&After> {
+        let view = table.view();
+        let hand = view.moment.hand;
+        if self.hand != hand {
+            self.hand = hand;
+            self.after.clear();
+        }
+        for (index, event) in view.history.iter().enumerate() {
+            if self.after.get(index).is_some_and(|it| it.event == *event) {
+                continue;
+            }
+            self.after.truncate(index);
+            let position = index + 1;
+            let then = table.view_then(Moment { hand, position });
+            let then = then.expect("a moment that was on show");
+            let after = After::new(event, &then, self.after.last());
+            self.after.push(after);
+        }
+        self.after.get(view.history.len().checked_sub(1)?)
+    }
+
+    /// Where the main pot begins on the still, and where the last pot that is still there ends with its faces.
+    pub fn ends(&self) -> (f32, f32) {
+        let begins = self.on_show.first().map(|it| it.place.left);
+        let ends = self.on_show.last().map(OnShow::ends);
+        begins.zip(ends).expect("the pot on show")
+    }
+
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
+        let painted = self.pot.iter().chain(&self.pan);
+        painted.flat_map(|it| [&it.whole, &it.front])
+    }
+}
+
+impl OnShow {
+    /// Who can win a side pot, from the owner's left around the table, with the owner last, and where the face of
+    /// each stands.
+    fn faces(&self) -> Vec<(Seat, Rect)> {
+        let Some(faces) = self.faces else {
+            return Vec::new();
+        };
+        let mut seats = self.held.eligible.clone();
+        seats.sort_by_key(|seat| *seat == YOU);
+        let Faces {
+            beside,
+            top,
+            width,
+            step,
+        } = *faces;
+        let place = |index: usize| {
+            let left = self.place.left + beside + step * index as f32;
+            Rect::new(left, top, left + width, top + width)
+        };
+        let faces = seats.into_iter().enumerate();
+        faces.map(|(index, seat)| (seat, place(index))).collect()
+    }
+
+    fn ends(&self) -> f32 {
+        let faces = self.faces();
+        let last = faces.last().map(|(_, area)| area.max.x);
+        last.unwrap_or(self.place.left + self.place.width)
+    }
+}
+
+/// Lets the chips of the moment on show fall, before they are drawn.
 pub fn fill(
     table: Res<Table>,
     mut art: ResMut<Art>,
@@ -247,32 +310,64 @@ pub fn fill(
     if !table.is_changed() || table.hall().is_some() || table.is_arriving() {
         return;
     }
-    let pot = &mut art.pot;
-    let pictures = pot
-        .pictures
-        .get_or_insert_with(|| Pictures::unpacked(&mut images));
-    let face = pictures.face.clone();
-    let pile = pot.pile(table.view()).to_vec();
-    if pot.on_show.len() == pile.len() && pot.on_show.iter().all(|(chip, _)| pile.contains(chip)) {
-        return;
-    }
-    let opening = Opening {
-        middle: MIDDLE,
-        half: OPENING.half * AREA.width() / PAINTING.x,
+    let images = &mut *images;
+    let pots = &mut art.pots;
+    pots.pot.get_or_insert_with(|| POT.unpacked(images));
+    let chip_face = || art::picture(images, painting!("chip-face"), "the face of a chip");
+    let face = pots.face.get_or_insert_with(chip_face).clone();
+    let (held, most, piles) = match pots.of_the_moment(&table) {
+        Some(after) => (after.held.clone(), after.most, after.piles.clone()),
+        None => default(),
     };
+    // The main pot stands there before anything lies in it.
+    let count = held.len().max(1);
+    let (mut held, mut piles) = (held.into_iter(), piles.into_iter());
+    let places = Places::of(most);
+    let mut were = std::mem::take(&mut pots.on_show).into_iter();
+    for index in 0..count {
+        let (vessel, place) = places.stands(index);
+        let pile = piles.next().unwrap_or_default();
+        let were = were.next().map(|it| it.chips).unwrap_or_default();
+        let same = were.len() == pile.len() && were.iter().all(|(chip, _)| pile.contains(chip));
+        let chips = match same {
+            true => were,
+            false => painted(vessel, &pile, &face, &mut paints),
+        };
+        pots.on_show.push(OnShow {
+            vessel,
+            place: *place,
+            faces: (index > 0).then_some(&places.faces),
+            held: held.next().unwrap_or_default(),
+            chips,
+        });
+    }
+    if count > 1 {
+        pots.pan.get_or_insert_with(|| PAN.unpacked(images));
+        portraits::unpack_yours(&mut art, images);
+    }
+}
+
+/// These chips in the order in which they are drawn, and how each is painted.
+fn painted(
+    vessel: &Vessel,
+    pile: &[Chip],
+    face: &Handle<Image>,
+    paints: &mut Assets<Paint>,
+) -> Vec<(Chip, Handle<Paint>)> {
     let painted = pile.iter().enumerate().map(|(index, chip)| {
         // No two emblems beside each other stand alike.
         let askew = ((index * 37 % 41) as f32 - 20.0) / 20.0 * 0.42;
-        let paint = Paint::of(chip, face.clone(), buried(chip, &pile), askew, &opening);
+        let buried = buried(chip, pile);
+        let paint = Paint::of(chip, face.clone(), buried, askew, vessel.as_painted());
         (*chip, paints.add(paint))
     });
-    let mut on_show: Vec<_> = painted.collect();
+    let mut painted: Vec<_> = painted.collect();
     let depth = |chip: &Chip| chip.at.y + 0.05 * chip.at.z;
-    on_show.sort_by(|(one, _), (other, _)| {
+    painted.sort_by(|(one, _), (other, _)| {
         let first = is_over_the_rim(one).cmp(&is_over_the_rim(other));
         first.then(depth(one).total_cmp(&depth(other)))
     });
-    pot.on_show = on_show;
+    painted
 }
 
 /// Whether the front of the pot leaves this chip uncovered.
@@ -291,61 +386,82 @@ fn buried(chip: &Chip, pile: &[Chip]) -> f32 {
     (0.085 * taken).min(0.30)
 }
 
-/// Whether the pot is still on the table. It is gone once all of it has gone to whoever won it.
+/// Whether there is still a pot on the table. The last one is gone once it has gone to whoever won it.
 pub fn is_there(view: &View) -> bool {
     view.settlement.is_none()
 }
 
-/// The pot with its chips and its amount.
-pub fn draw(parent: &mut Parent, art: &Art, view: &View) {
-    let Some(pictures) = art.pot.pictures.as_ref().filter(|_| is_there(view)) else {
+/// The pots with their chips, their amounts and the faces beside them.
+pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
+    if !is_there(table.view()) {
         return;
-    };
-    let (width, height) = (AREA.width(), AREA.height());
-    let whole = |picture: &Handle<Image>| {
+    }
+    let pots = &art.pots;
+    for on_show in &pots.on_show {
+        let (name, painted) = match on_show.faces {
+            None => ("pot", &pots.pot),
+            Some(_) => ("pan", &pots.pan),
+        };
+        let painted = painted.as_ref().expect("its pictures, unpacked");
+        vessel(parent, name, painted, on_show);
+        for (seat, area) in on_show.faces() {
+            portraits::round(parent, table, art, seat, area);
+        }
+    }
+}
+
+fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &OnShow) {
+    let OnShow { vessel, place, .. } = on_show;
+    let (area, picture) = (vessel.area(place), vessel.picture(place));
+    let size = area.size();
+    let seen = vessel.seen(place);
+    let whole = |painted: &Handle<Image>| {
         let image = ImageNode {
             image_mode: NodeImageMode::Stretch,
-            ..ImageNode::new(picture.clone())
+            ..ImageNode::new(painted.clone())
         };
-        (at(0.0, 0.0, width, height), image, Pickable::IGNORE)
+        (covering(picture), image, Pickable::IGNORE)
     };
-    let pot = at(AREA.min.x, AREA.min.y, width, height);
     parent
-        .spawn((pot, Control("pot"), Pickable::IGNORE))
+        .spawn((covering(area), Control(name), Pickable::IGNORE))
         .with_children(|pot| {
             // Its shadow on the table.
+            let half = Vec2::new(0.74 * vessel.number.middle, 0.31);
+            let middle = Vec2::new(vessel.number.middle, 0.67);
+            let under = Rect::from_center_half_size(middle * size, half * size);
             pot.spawn((
                 Node {
                     border_radius: BorderRadius::all(percent(50)),
-                    ..at(0.13 * width, 0.36 * height, 0.74 * width, 0.62 * height)
+                    ..covering(under)
                 },
                 BoxShadow(vec![shadow(12.0, 28.0, Color::BLACK.with_alpha(0.83))]),
                 Pickable::IGNORE,
             ));
-            pot.spawn(whole(&pictures.pot));
-            let chips = &art.pot.on_show;
+            pot.spawn(whole(&painted.whole));
+            let chips = &on_show.chips;
             let (inside, over) =
                 chips.split_at(chips.partition_point(|(chip, _)| !is_over_the_rim(chip)));
             for (chip, paint) in inside {
-                chip::draw(pot, AREA.min, chip, paint);
+                chip::draw(pot, area.min, &seen, chip, paint);
             }
-            pot.spawn(whole(&pictures.front));
+            pot.spawn(whole(&painted.front));
             for (chip, paint) in over {
-                chip::draw(pot, AREA.min, chip, paint);
+                chip::draw(pot, area.min, &seen, chip, paint);
             }
-            let amount = view.pot.total();
-            if amount > 0 {
-                number(pot, amount);
+            if on_show.held.amount > 0 {
+                number(pot, vessel, size, on_show.held.amount);
             }
         });
 }
 
-/// The amount on the front of the pot, as large as that allows.
-fn number(pot: &mut Parent, amount: Chips) {
-    let (width, height) = (AREA.width(), AREA.height());
+/// The amount on the front of a pot that is so large, as large as that allows.
+fn number(pot: &mut Parent, vessel: &Vessel, size: Vec2, amount: Chips) {
+    let (width, height) = (size.x, size.y);
+    let number = &vessel.number;
     let amount = amount.to_string();
-    let set = set(0.17 * width, 900, WHITE).fitted_to(0.62 * width, &amount);
-    let line = centred(at(0.0, 0.70 * height, width, 0.18 * width));
+    let set = set(0.17 * width, 900, WHITE).fitted_to(number.widest * width, &amount);
+    let across = 2.0 * number.middle * width;
+    let line = centred(at(0.0, number.top * height, across, number.line * width));
     pot.spawn((line, Pickable::IGNORE)).with_children(|line| {
         line.spawn((
             Text::new(amount),
