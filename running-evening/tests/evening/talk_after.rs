@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Seat, Seed, StagedDeal};
 use running_evening::{
-    Afterwards, Asks, Doing, Expression, Line, Question, Reply, RunningEvening, To, WaitsFor,
+    Afterwards, Asks, Doing, Expression, Invitation, Line, Question, Reply, RunningEvening, To,
+    WaitsFor,
 };
 
 use crate::support::{
@@ -154,6 +155,47 @@ fn whoever_is_spoken_to_comes_next() {
     let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
     assert_eq!(asked, [Seat::B, Seat::D, Seat::C]);
     assert_eq!(said, [Seat::B]);
+}
+
+/// #221: Bram mentions Dorn to the owner. Dorn gets his one chance ahead of Calla,
+/// then mentions Bram to the table. Bram has had his turn, so he gets another.
+#[test]
+fn mentions_bring_forward_or_renew_a_chance_after_the_hand() {
+    let says: Says = |question| {
+        if question.asks != Asks::Speak {
+            return None;
+        }
+        let (to, words) = match question.seat {
+            Seat::B if question.said.is_empty() => (To::Member(Seat::A), "Dorn heard that!"),
+            Seat::D => (To::Table, "Only Bram could say that."),
+            Seat::B => (To::Table, "Of course."),
+            _ => (To::Table, "Bram and Dorn, really?"),
+        };
+        Some(Line {
+            to,
+            words: words.into(),
+            expression: Expression::Amused,
+        })
+    };
+    let (mut evening, mut seats, mut now) = after_a_hand(won_by(Seat::B), calls, says);
+    let (asked, said) = goes_on(&mut evening, &mut seats, &mut now);
+    assert_eq!(asked, [Seat::B, Seat::D, Seat::B, Seat::C]);
+    assert_eq!(said, asked);
+    let reasons: Vec<_> = seats
+        .asked
+        .iter()
+        .filter(|q| q.asks == Asks::Speak)
+        .map(|q| q.invitation)
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            None,
+            Some(Invitation::MentionedBy(Seat::B)),
+            Some(Invitation::MentionedBy(Seat::D)),
+            None
+        ]
+    );
 }
 
 /// "Members who always answer each other still get back to play after two more lines, and after

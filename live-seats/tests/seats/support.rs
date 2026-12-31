@@ -255,7 +255,7 @@ impl Table {
             going_home: BTreeSet::new(),
             introductions: BTreeMap::new(),
             recalls: None,
-            may_be_from: None,
+            invitation: None,
         }
     }
 

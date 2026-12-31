@@ -15,7 +15,9 @@ use crate::seats::{
 };
 use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
-use crate::talk::{self, Expression, Face, Floor, Line, OwnerLine, Said, To, Unsayable};
+use crate::talk::{
+    self, Expression, Face, Floor, Invitation, Line, OwnerLine, Said, To, Unsayable,
+};
 use crate::waking::{Became, Dozing, Sessions};
 
 /// How long an action stays on show, at the least, before the next public event follows.
@@ -103,7 +105,7 @@ struct Told {
 struct Coming {
     by: Seat,
     asks: Asks,
-    /// Whether it answers somebody, who had spoken to them.
+    /// Whether it answers a line, including a mention.
     answers: bool,
     /// Whether it comes on show together with a public event of the game.
     with_event: bool,
@@ -324,7 +326,7 @@ impl RunningEvening {
 
     /// Lets time pass up to `now`. It takes the answers that have come, shows the next public
     /// event if that is due, and asks the next member once everything has been on show or, for
-    /// words, whoever has just been spoken to. It never answers for anyone.
+    /// words, whoever can answer a line. It never answers for anyone.
     pub fn pass(&mut self, now: Duration, seats: &mut dyn Seats) {
         self.now = self.now.max(now);
         self.go_on(seats);
@@ -736,7 +738,7 @@ impl RunningEvening {
     /// The owner says something, and everybody hears it. `read` is the line that was on show when
     /// they began to write, which they have read by now. Any other stays unread.
     ///
-    /// Whoever is called out by name may answer first, else whoever is named, in the order of their
+    /// Whoever is called out by name may answer first, then whoever is mentioned, in the order of their
     /// names. Without a name it is whoever said the line on show, else whoever the latest line
     /// points to (a member who spoke to the owner, to several including the owner, or to the whole
     /// table; or, after a line of the owner's own, whoever was asked first after it), else—or if
@@ -752,8 +754,11 @@ impl RunningEvening {
     }
 
     fn owner_line(&mut self, words: &str, with_action: bool) -> Said {
-        let others = || self.others().map(|(seat, member)| (seat, &member.name[..]));
-        let named = talk::named(words, others());
+        let others = self
+            .others()
+            .map(|(seat, member)| (seat, member.name.as_str()));
+        let replies = talk::owner_replies(words, others);
+        let to = To::for_seats(&replies.spoken_to);
         let available: Vec<Seat> = self
             .others()
             .map(|(seat, _)| seat)
@@ -762,13 +767,12 @@ impl RunningEvening {
         let unread_by = self.unread().map(|said| said.by);
         self.floor.owner_said(OwnerLine {
             you: self.you,
-            named: &named,
+            replies,
             unread_by,
             said: &self.said,
             available: &available,
             coming: self.coming.is_some(),
         });
-        let to = To::for_seats(&named);
         let said = Said {
             number: self.said.len() as u32 + 1,
             at: self.view.moment,
@@ -1197,18 +1201,15 @@ impl RunningEvening {
             self.announce_going(by);
         }
         let number = self.said.len() as u32 + 1;
-        let spoken_to: Vec<Seat> = line
-            .to
-            .seats()
-            .iter()
-            .copied()
-            .filter(|seat| *seat != self.you)
-            .collect();
+        let others = self
+            .others()
+            .filter(|(seat, _)| *seat != by)
+            .map(|(seat, member)| (seat, member.name.as_str()));
+        let replies = talk::member_replies(&line, self.you, others);
         match asks {
-            Asks::Decide(_) => self.floor.begins(&spoken_to),
-            // What somebody says as they arrive answers nobody, unless they were spoken to.
-            Asks::Speak if self.is_arriving() && !answers => self.floor.begins(&spoken_to),
-            _ => self.floor.follows(&spoken_to),
+            Asks::Decide(_) => self.floor.begins(by, replies),
+            Asks::Speak if self.is_arriving() && !answers => self.floor.begins(by, replies),
+            _ => self.floor.follows(by, replies),
         }
         let said = Said {
             number,
@@ -1685,8 +1686,8 @@ impl RunningEvening {
             .filter(|(seat, _)| self.sessions.is_awake(*seat))
     }
 
-    /// Whose answer comes next, whether or not they are awake. During a hand whoever has been
-    /// spoken to comes before play goes on. After it the talk comes last.
+    /// Whose answer comes next, whether or not they are awake. During a hand replies come
+    /// before play goes on. After it the talk comes last.
     fn next_to_answer(&self) -> Option<(Seat, Asks)> {
         if self.is_over() || self.unread.is_some() || self.coming.is_some() {
             return None;
@@ -1731,7 +1732,7 @@ impl RunningEvening {
         // What is still to come on show is told to nobody.
         let view = self.evening.view_at(seat, self.view.moment);
         let view = view.expect("whoever is asked is seated");
-        let may_be_from = match asks {
+        let why = match asks {
             // Taking a seat and coming back bring no line, so they spend no chance on the floor.
             Asks::TakeSeat | Asks::ComeBack => None,
             Asks::Decide(_) | Asks::BuyInOrLeave { .. } | Asks::Speak => self.floor.ask(seat),
@@ -1779,7 +1780,10 @@ impl RunningEvening {
                     cards: self.cards_so_far(seat),
                     afterwards: self.meant.get(&seat).copied(),
                 }),
-                may_be_from,
+                invitation: match (asks, why) {
+                    (Asks::Speak, _) | (_, Some(Invitation::MayBeFrom(_))) => why,
+                    _ => None,
+                },
             },
             asked_at: self.now,
             refused: 0,

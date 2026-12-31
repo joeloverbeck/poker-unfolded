@@ -242,6 +242,10 @@ fn members_are_told_whom_a_line_with_two_names_was_said_to() {
     let first = evening.unread().expect("Lucian answers").clone();
     assert_eq!(first.by, Seat::B);
     assert!(evening.read(first.number));
+    table.until(&mut evening, |evening, _| evening.unread().is_some());
+    let second = evening.unread().expect("Hedvig can answer too").clone();
+    assert_eq!(second.by, Seat::C);
+    assert!(evening.read(second.number));
     assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
 
     let lucian = table.clients.told("lucian-1");
@@ -254,6 +258,15 @@ fn members_are_told_whom_a_line_with_two_names_was_said_to() {
         "{lucian:#?}"
     );
     let hedvig = table.clients.told("hedvig-1");
+    assert!(
+        hedvig.iter().any(|it| {
+            it.contains("Ada, to Lucian Vale: \u{201c}Hedvig Storm frightens me, Lucian Vale.")
+                && it.contains(
+                    "Ada mentioned you, and you can answer if you like. To say nothing is as good.",
+                )
+        }),
+        "{hedvig:#?}"
+    );
     assert!(
         !hedvig
             .iter()
@@ -295,6 +308,45 @@ fn members_are_told_whom_a_line_with_two_names_was_said_to() {
         }),
         "{lucian:#?}"
     );
+}
+
+/// #221: Hedvig addressed Casimir on the last line of an exchange. He hears that
+/// line and Lucian's later mention together. Only the mention offers him a turn.
+#[test]
+fn an_earlier_address_cannot_hide_why_a_member_is_asked_now() {
+    let (mut table, mut evening) = at_your_first_decision(|told| {
+        let mut answer = calls(told)?;
+        let (words, to) = if told.contains("to you: \u{201c}Who heard?") {
+            ("Casimir Roth did.", "Ada")
+        } else if told.contains("to you: \u{201c}Your turn.") {
+            ("Ready?", "Casimir Roth")
+        } else if told.contains("to you: \u{201c}Lucian Vale, begin.") {
+            ("Your turn.", "Hedvig Storm")
+        } else {
+            return Some(answer);
+        };
+        answer["say"] = json!(words);
+        answer["to"] = json!(to);
+        answer["face"] = json!("at ease");
+        Some(answer)
+    });
+    evening.say("Lucian Vale, begin.", None).unwrap();
+    table.until(&mut evening, |e, _| {
+        e.unread().is_some_and(|it| it.by == Seat::C)
+    });
+    let last = evening.unread().unwrap().number;
+    evening.say("Who heard? Lucian Vale!", Some(last)).unwrap();
+    table.until(&mut evening, |e, _| e.unread().is_some());
+    assert!(evening.read(evening.unread().unwrap().number));
+    drain_words_for_seat(&mut table, &mut evening, Seat::D);
+    let told = table.clients.told("casimir-1");
+    let question = told.last().unwrap();
+    assert!(question.contains("to you: \u{201c}Ready?"));
+    assert!(
+        question.contains("Lucian Vale mentioned you, and you can answer if you like."),
+        "{question}"
+    );
+    assert!(!question.contains("You have been spoken to"));
 }
 
 /// Issue #117: after a live member says they go home, another member's goodbye to them counts and
@@ -615,6 +667,40 @@ fn waking_speak_keeps_may_be_meant_for_you_wording() {
         ),
         "{speak}"
     );
+}
+
+/// #221: Lucian is both mentioned and spoken to. He hears the lines on waking, and
+/// the invitation that follows still says he was spoken to.
+#[test]
+fn waking_keeps_a_direct_invitation_ahead_of_a_mention() {
+    let (mut table, mut evening) = at_your_first_decision(|told| {
+        let mut answer = calls(told)?;
+        if told.contains("to you: \u{201c}Lucian Vale is quiet, Hedvig Storm.") {
+            answer["say"] = json!("Lucian Vale, all well?");
+            answer["to"] = json!("Lucian Vale");
+            answer["face"] = json!("at ease");
+        }
+        Some(answer)
+    });
+    evening
+        .say("Lucian Vale is quiet, Hedvig Storm.", None)
+        .unwrap();
+    table.until(&mut evening, |e, _| e.unread().is_some());
+    table.clients.play(|_| None);
+    let before = table.clients.told("lucian-1").len();
+    assert!(evening.read(evening.unread().unwrap().number));
+    wait_until_told(&mut table, &mut evening, "lucian-1", before + 1);
+    table.loses(&mut evening, "lucian-1", Seat::B);
+    table.clients.play(calls);
+    assert!(evening.wake(Seat::B));
+    drain_words_for_seat(&mut table, &mut evening, Seat::B);
+    let told = table.clients.told("lucian-1");
+    let speak = told.last().unwrap();
+    assert!(
+        speak.contains("You have been spoken to, and can answer if you like."),
+        "{speak}"
+    );
+    assert!(!speak.contains("mentioned you"));
 }
 
 /// Issue #142: when Lucian declines "Good evening.", gets "What Ada said may be meant for you" on

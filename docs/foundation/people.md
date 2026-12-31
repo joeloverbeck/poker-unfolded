@@ -34,7 +34,7 @@ Show **one unacknowledged line** with its speaker and expression. It stays put w
 - Send a reply in their own words, which acknowledges the line. Starting to type is safe.
 - Act with words of their own, which answers the line too.
 
-The owner can say something at any time, alone or together with an action. Words and action are then one event for everybody, the other seats included. Whoever was spoken to can answer before play goes on.
+The owner can say something at any time, alone or together with an action. Words and action are then one event for everybody, the other seats included. Whoever was spoken to can answer before play goes on, and so can whoever was mentioned by name.
 
 At the owner's decision the line comes first. Until it is acknowledged, no poker action is taken without words, and the table says whose line waits. The owner can always acknowledge it, and doing so is never a poker action. An opponent who is only looking for something to say holds up no action.
 
