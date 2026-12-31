@@ -1,6 +1,6 @@
 # Leopold: the images
 
-The 18 painted portraits of Leopold, ordered on 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). He isn't in the club yet: his texts and his place at the table come with [issue #209](https://github.com/joeloverbeck/poker-unfolded/issues/209).
+The 18 painted portraits of Leopold, ordered on 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). His texts are in [`members/leopold/`](../../../members/leopold/brief.md).
 
 He sits at the right and looks across the table. The table hides everything below his badges.
 

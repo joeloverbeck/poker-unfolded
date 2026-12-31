@@ -101,6 +101,11 @@ impl Undrawn {
         self.0.lined("tonight")
     }
 
+    /// Whose page is open, by the portrait on the wall with the pale line, or "your page".
+    pub fn page_open(&mut self) -> Vec<&'static str> {
+        self.0.lined("open")
+    }
+
     /// What stands under the frame here, from the name down.
     pub fn under_frame(&mut self, place: &str) -> Vec<String> {
         let mut area = self.0.area_of(place);
