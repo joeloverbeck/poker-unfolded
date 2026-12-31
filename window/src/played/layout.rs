@@ -544,7 +544,7 @@ impl Played {
         named.map(|(_, depth)| depth.0).collect()
     }
 
-    /// Every word and every picture in the window, with where it is, on show or not.
+    /// Every word, picture, edge and shadow in the window, with where it is, on show or not.
     #[cfg(test)]
     pub fn everything(&mut self) -> Vec<String> {
         let world = self.app.world_mut();
@@ -555,6 +555,14 @@ impl Played {
             &ComputedNode,
             &UiGlobalTransform,
         )>();
+        let mut edges = world.query::<(
+            AnyOf<(&bevy::ui::Outline, &BorderColor, &BoxShadow)>,
+            &ComputedNode,
+            &UiGlobalTransform,
+        )>();
+        let edges = edges
+            .iter(world)
+            .map(|(edges, node, place)| format!("{edges:?} {:?} {place:?}", node.size()));
         let texts = texts.iter(world).map(|(text, node, place)| {
             let words = &text.0;
             format!("{words:?} {:?} {place:?}", node.size())
@@ -567,7 +575,7 @@ impl Played {
             };
             format!("{picture} {:?} {place:?}", node.size())
         });
-        let mut everything: Vec<_> = texts.chain(images).collect();
+        let mut everything: Vec<_> = texts.chain(images).chain(edges).collect();
         everything.sort();
         everything
     }

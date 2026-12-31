@@ -1,10 +1,11 @@
 //! What lies on the table: the cards, the deck and the pots with their chips. Each of them is kept from one
 //! picture to the next for as long as it lies there and looks the same, so that it can move. The plates, the
 //! words and everything else around them are drawn afresh. Of a card on its way it lays what can be seen by then,
-//! so nothing here knows a card while its back shows.
+//! so nothing that lies there knows its card while its back shows.
 
 use bevy::prelude::*;
 use poker_unfolded::{Card, Seat};
+use poker_words::YOU;
 
 use crate::art::Art;
 use crate::cards::{self, Edge, Face, Pose, Slant};
@@ -28,6 +29,16 @@ pub enum Is {
     Deck,
     /// From the farthest to the nearest.
     Pot(usize),
+}
+
+impl Is {
+    /// This one of the cards of whoever sits here.
+    pub fn held_by(seat: Seat, index: usize) -> Self {
+        match seat {
+            YOU => Is::Yours(index),
+            _ => Is::Rivals(seat, index),
+        }
+    }
 }
 
 /// How it lies there at rest, with all that can be seen of it.

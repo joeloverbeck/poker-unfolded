@@ -265,8 +265,9 @@ impl Stance {
             let light = Color::srgb_u8(0xff, 0xd6, 0x6e).with_alpha(0.5 * gilding.light);
             around.push(shadow(0.0, 0.7 * (edge.glow + 34.0 * gilding.light), light));
         }
-        if edge.glow > 0.0 && gilding.far > 0.0 {
-            around.push(glow(edge.glow * gilding.far, edge.colour));
+        let glows = gilding.from.glow.lerp(edge.glow, gilding.far);
+        if glows > 0.0 {
+            around.push(glow(glows, edge.colour));
         }
         // The small ones throw none once they lie.
         let strength = if face.drop > 0.0 { 1.0 } else { self.lifted };
@@ -438,18 +439,18 @@ pub const fn edge(width: f32, colour: Color) -> Edge {
     }
 }
 
-/// How far a gold edge has come: how wide it was before, how far it is from there, from 0 to 1, and how strongly
-/// it lights up meanwhile.
+/// How far a gold edge has come: how it was before, how far it is from there, from 0 to 1, and how strongly it
+/// lights up meanwhile.
 #[derive(Clone, Copy)]
 pub struct Gilding {
-    pub from: f32,
+    pub from: Edge,
     pub far: f32,
     pub light: f32,
 }
 
 impl Gilding {
     pub const DONE: Self = Gilding {
-        from: 0.0,
+        from: PLAIN,
         far: 1.0,
         light: 0.0,
     };
@@ -463,8 +464,8 @@ fn inset(face: &Face, edge: Edge) -> f32 {
 
 /// The line around a card, the part outside it and the part on it.
 pub fn line(face: &Face, edge: Edge, gilding: Gilding) -> (Outline, BorderColor) {
-    let width = gilding.from.lerp(edge.width, gilding.far) - inset(face, edge);
-    let strength = match gilding.from > 0.0 {
+    let width = gilding.from.width.lerp(edge.width, gilding.far) - inset(face, edge);
+    let strength = match gilding.from.width > 0.0 {
         true => 1.0,
         false => (1.15 * gilding.far).min(1.0),
     };

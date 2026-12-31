@@ -1,11 +1,12 @@
 //! The gold edges of the cards on the table: those of the best five that the owner has, or of what has won.
 
-use poker_unfolded::{BestFive, Card, Help, Status, View};
+use poker_unfolded::{BestFive, Card, Help, View};
 use poker_words::{self as say, YOU};
 
 use crate::art::GOLD;
 use crate::cards::{self, Edge, edge};
 use crate::lying::Is;
+use crate::table::you_folded;
 
 /// The cards with a gold edge, in the order in which the edges come: the rivals', then the board's and yours, each
 /// from left to right.
@@ -60,14 +61,14 @@ impl Gold {
         its.next().unwrap_or(cards::PLAIN)
     }
 
-    /// The edges that were not like this before, each with how wide it was then.
-    pub fn new_since(&self, before: &Gold) -> impl Iterator<Item = (Is, f32)> {
+    /// The edges that were not like this before, each with how it was then.
+    pub fn new_since(&self, before: &Gold) -> impl Iterator<Item = (Is, Edge)> {
         let edges = self
             .0
             .iter()
             .map(|(card, edge)| (*card, *edge, before.edge(*card)));
         let new = edges.filter(|(_, edge, before)| edge != before);
-        new.map(|(card, _, before)| (card, before.width))
+        new.map(|(card, _, before)| (card, before))
     }
 }
 
@@ -90,8 +91,4 @@ fn playing<'a>(
         Some(false) => edge(thin, GOLD),
         None => cards::PLAIN,
     }
-}
-
-pub fn you_folded(view: &View) -> bool {
-    view.members[&YOU].status == Status::Folded
 }

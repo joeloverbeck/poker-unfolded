@@ -315,7 +315,9 @@ impl Played {
         let mut still = 0;
         while self.frame() {
             let moving = self.app.world().resource::<Moving>();
-            let Some(moved_for) = moving.moved_for() else {
+            let (Some(moved_for), Some(at_rest_in)) =
+                (moving.moved_for(), moving.still_moves_for())
+            else {
                 still += 1;
                 assert!(still < TOO_MANY, "the window asks for frame after frame");
                 continue;
@@ -325,8 +327,7 @@ impl Played {
                 self.stop = None;
                 return;
             }
-            let rests = moving.still_moves_for().unwrap_or(FRAME);
-            self.pass(left.map_or(rests, |left| left.min(rests)).min(FRAME));
+            self.pass(left.unwrap_or(at_rest_in).min(at_rest_in).min(FRAME));
         }
     }
 

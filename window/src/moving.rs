@@ -18,7 +18,7 @@ use poker_words::YOU;
 
 use crate::arrivals::Keyed;
 use crate::by_itself::Clock;
-use crate::cards::{self, Gilding, Pose, Slant, Stance};
+use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
 use crate::deck;
 use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
@@ -44,9 +44,9 @@ pub struct Movement {
     ways: Vec<Way>,
     /// What was known before.
     before: Option<Box<Before>>,
-    /// The gold edges that come once every card lies where it belongs, one after the other, each with how wide it
-    /// was before.
-    edges: Vec<(Is, f32)>,
+    /// The gold edges that come once every card lies where it belongs, one after the other, each with how it was
+    /// before.
+    edges: Vec<(Is, Edge)>,
 }
 
 /// What the owner knew of their hand before the last event, and which cards had a gold edge.
@@ -112,7 +112,7 @@ const DEALT: Duration = ms(920);
 const DEALT_TO_YOU: Duration = ms(1100);
 const YOURS_TURN: (Duration, Duration) = (ms(462), ms(550));
 
-/// How long a burned card is on its way, and how long after it the first card for the board leaves the deck.
+/// How long a burned card is on its way, and how long after it has left the first card for the board does so.
 const BURNED: Duration = ms(600);
 const AFTER_A_BURNED_CARD: Duration = ms(550);
 
@@ -125,8 +125,8 @@ const FLOP_SPREADS: Duration = ms(1400);
 const FLOP: Duration = ms(2100);
 
 /// The turn and the river, from when each has left the deck. They wait a moment before they turn over.
-const STREET_ARRIVES: Duration = ms(950);
-const STREET_TURNS: Duration = ms(1050);
+const ONE_ARRIVES: Duration = ms(950);
+const ONE_TURNS: Duration = ms(1050);
 const TURN: Duration = ms(1600);
 const RIVER: Duration = ms(1950);
 
@@ -138,14 +138,6 @@ const SHOWN_TURNS: (Duration, Duration) = (ms(48), ms(760));
 /// So long after one another gold edges come, and so long each takes.
 const EDGES_APART: Duration = ms(90);
 const EDGE: Duration = ms(750);
-
-/// Which of the cards on the table is this one of whoever sits here.
-fn of(seat: Seat, index: usize) -> Is {
-    match seat {
-        YOU => Is::Yours(index),
-        _ => Is::Rivals(seat, index),
-    }
-}
 
 /// The two cards of whoever has folded. They are the last two that have come under the deck.
 fn folded(view: &View, seat: Seat) -> Vec<Way> {
@@ -173,7 +165,7 @@ fn dealt(view: &View) -> Vec<Way> {
     let ways = both.enumerate().map(|(count, (seat, index))| {
         let takes = if seat == YOU { DEALT_TO_YOU } else { DEALT };
         Way {
-            card: of(seat, index),
+            card: Is::held_by(seat, index),
             from: deck::top(view.button),
             path: Path::Dealt {
                 arrives: takes,
@@ -190,7 +182,7 @@ fn dealt(view: &View) -> Vec<Way> {
 }
 
 /// A burned card, and so many new ones for the board.
-fn street(view: &View, new: usize) -> Vec<Way> {
+fn to_the_board(view: &View, new: usize) -> Vec<Way> {
     let from = deck::top(view.button);
     let burned = Way {
         card: Is::UnderTheDeck(deck::under_the_deck(view).count() - 1),
@@ -231,13 +223,13 @@ fn street(view: &View, new: usize) -> Vec<Way> {
         card: Is::Board(lie - 1),
         from,
         path: Path::Dealt {
-            arrives: STREET_ARRIVES,
+            arrives: ONE_ARRIVES,
             spins: 70.0,
             spreads: None,
         },
         leaves: AFTER_A_BURNED_CARD,
         takes,
-        turns: Some((STREET_TURNS, takes - STREET_TURNS)),
+        turns: Some((ONE_TURNS, takes - ONE_TURNS)),
     };
     let mut ways = vec![burned];
     match lie {
@@ -279,7 +271,7 @@ impl Movement {
             Event::BlindPosted {
                 blind: Blind::Big, ..
             } => dealt(view),
-            Event::BoardDealt { cards, .. } => street(view, cards.len()),
+            Event::BoardDealt { cards, .. } => to_the_board(view, cards.len()),
             Event::Showdown { private_cards } => shown(private_cards.keys()),
             // The cards that have won it turn gold.
             Event::PotAwarded(_) => Vec::new(),
@@ -349,13 +341,14 @@ impl Movement {
         self.before.as_deref().filter(|_| comes)
     }
 
-    /// How far the edge of this card has come.
+    /// How far the edge of this card has come. While a card is on its way that changes it, it is as it was.
     fn gilding(&self, card: Is) -> Gilding {
-        let Some(index) = self.edges.iter().position(|it| it.0 == card) else {
+        let index = self.edges.iter().position(|it| it.0 == card);
+        let passed = self.time.checked_sub(self.cards_take());
+        let (Some(index), Some(passed)) = (index, passed) else {
             return Gilding::DONE;
         };
-        let begins = self.cards_take() + EDGES_APART * index as u32;
-        let part = part(self.time.saturating_sub(begins), EDGE);
+        let part = part(passed.saturating_sub(EDGES_APART * index as u32), EDGE);
         Gilding {
             from: self.edges[index].1,
             far: 1.0 - (1.0 - part).powi(4),
@@ -423,36 +416,41 @@ impl Pose {
 }
 
 impl Way {
-    /// What of the card is seen so long after the movement has begun.
-    fn seen(&self, time: Duration) -> Seen {
-        let passed = time.checked_sub(self.leaves);
-        match (&self.path, passed) {
-            (Path::Folded, _) => Seen::Lies,
-            (Path::Shown, None) => Seen::Back,
-            (_, None) => Seen::Nothing,
-            (Path::Burned { .. }, Some(passed)) if passed < self.takes / 2 => Seen::Back,
-            (Path::Burned { .. }, _) => Seen::Lies,
-            (_, Some(passed)) if passed >= self.takes => Seen::Lies,
-            (_, Some(passed)) if self.half_over().is_some_and(|it| passed >= it) => Seen::Face,
-            _ => Seen::Back,
+    /// From when on the card is seen how, counted from when it leaves. At each of these times it is drawn anew.
+    fn stages(&self) -> Vec<(Duration, Seen)> {
+        let leaves = Duration::ZERO;
+        match self.path {
+            // It lies among the others there all the while, and passes in front until it has arrived.
+            Path::Folded => vec![(leaves, Seen::Lies), (self.takes, Seen::Lies)],
+            Path::Burned { .. } => vec![(leaves, Seen::Back), (self.takes / 2, Seen::Lies)],
+            Path::Shown | Path::Dealt { .. } => {
+                // Halfway through its turn it is seen from its edge.
+                let turned = self.turns.map(|(begins, takes)| begins + takes / 2);
+                let mut stages = vec![(leaves, Seen::Back)];
+                stages.extend(turned.map(|it| (it, Seen::Face)));
+                stages.push((self.takes, Seen::Lies));
+                stages
+            }
         }
     }
 
-    /// How long after it has left it is seen from its edge.
-    fn half_over(&self) -> Option<Duration> {
-        self.turns.map(|(begins, takes)| begins + takes / 2)
+    /// What of the card is seen so long after the movement has begun.
+    fn seen(&self, time: Duration) -> Seen {
+        let Some(passed) = time.checked_sub(self.leaves) else {
+            return match self.path {
+                Path::Folded => Seen::Lies,
+                Path::Shown => Seen::Back,
+                Path::Burned { .. } | Path::Dealt { .. } => Seen::Nothing,
+            };
+        };
+        let so_far = self.stages().into_iter().take_while(|it| it.0 <= passed);
+        so_far.last().expect("it has left").1
     }
 
     /// When it has to be drawn in another way than before, counted from the beginning of the movement.
     fn changes(&self) -> impl Iterator<Item = Duration> + use<> {
-        let leaves = Some(Duration::ZERO);
-        let changes = match self.path {
-            Path::Folded => [None, None, Some(self.takes)],
-            Path::Burned { .. } => [leaves, Some(self.takes / 2), None],
-            Path::Shown | Path::Dealt { .. } => [leaves, self.half_over(), Some(self.takes)],
-        };
-        let begins = self.leaves;
-        changes.into_iter().flatten().map(move |it| begins + it)
+        let leaves = self.leaves;
+        self.stages().into_iter().map(move |it| leaves + it.0)
     }
 
     /// How the card is seen so long after the movement has begun, on its way to where it lies at rest.

@@ -39,8 +39,8 @@ fn after_dorns_fold(time: Duration, says: fn(&Question) -> Option<Line>) -> Play
     hand
 }
 
-const HANDS: [&str; 4] = ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"];
-const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
+pub const HANDS: [&str; 4] = ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"];
+pub const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
 
 impl Played {
     /// Goes on to so long after what moves has begun.

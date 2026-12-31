@@ -29,7 +29,7 @@ use crate::art::{self, Art, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::cards::{self, Pose, edge};
 use crate::chips;
 use crate::deck;
-use crate::gold::{Gold, you_folded};
+use crate::gold::Gold;
 use crate::lying::{Is, Laid, Looks};
 use crate::named::Control;
 use crate::outlined;
@@ -579,24 +579,27 @@ const BOARD: (f32, f32, f32) = (1124.0, 1444.0, 208.0);
 
 /// Where the card at this place on the board lies.
 pub fn on_the_board(index: usize) -> Pose {
+    cards::ON_THE_BOARD.pose(corner_on_the_board(index))
+}
+
+fn corner_on_the_board(index: usize) -> Vec2 {
     let (left, top, step) = BOARD;
-    cards::ON_THE_BOARD.pose(Vec2::new(left + step * index as f32, top))
+    Vec2::new(left + step * index as f32, top)
 }
 
 fn board(parent: &mut Parent, art: &Art, view: &View, gold: &Gold, laid: &mut Laid) {
-    let (left, y, step) = BOARD;
     for index in 0..5 {
         let is = Is::Board(index);
-        let x = left + step * index as f32;
+        let corner = corner_on_the_board(index);
         let card = view.board.get(index);
         if card.is_none() || laid.is_to_come(is) {
-            empty_place(parent, x, y, &cards::ON_THE_BOARD);
+            empty_place(parent, corner.x, corner.y, &cards::ON_THE_BOARD);
         }
         let Some(card) = card else {
             continue;
         };
         let looks = Looks::Card {
-            corner: Vec2::new(x, y),
+            corner,
             face: &cards::ON_THE_BOARD,
             card: *card,
             edge: gold.edge(is),
@@ -656,6 +659,10 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, gold: &Gold, 
     }
 }
 
+pub fn you_folded(view: &View) -> bool {
+    view.members[&YOU].status == Status::Folded
+}
+
 fn your_cards(parent: &mut Parent, art: &Art, view: &View, gold: &Gold, laid: &mut Laid) {
     let (left_edges, y) = YOUR_CARDS;
     for (index, x) in left_edges.into_iter().enumerate() {
@@ -700,13 +707,15 @@ fn your_fold(parent: &mut Parent, art: &Art, laid: &mut Laid) {
 /// Left of the owner's cards their hand, by what this help knows of it.
 fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
     let view = table.view();
+    if view.private_cards.is_some() && help.private_cards.is_none() {
+        // They are on their way.
+        return;
+    }
     let is_over = view.settlement.is_some();
     let line = match table.is_arriving() {
         true => "the first hand is still to come".to_owned(),
         // What the last card changed no longer matters.
         false if is_over => String::new(),
-        // Both blinds are posted, and the cards are on their way.
-        false if help.private_cards.is_none() && view.private_cards.is_some() => String::new(),
         false => say::hand_line(help),
     };
     let name = say::hand_name(help);

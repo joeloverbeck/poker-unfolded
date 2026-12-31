@@ -5,11 +5,8 @@ use bevy::input::ButtonState;
 use bevy::prelude::{Rect, Vec2};
 use poker_unfolded::StagedMember;
 
-use super::moving::{near, seconds};
+use super::moving::{BOARD, HANDS, near, seconds};
 use super::*;
-
-const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
-const HANDS: [&str; 4] = ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"];
 
 /// Where a card lies once it has been dealt: the first and the second of this member. Those of a rival lie
 /// 0.32 of their width of 70 to either side of the middles in round 8, "Places".
@@ -146,7 +143,7 @@ fn your_cards_are_not_known_before_they_turn_over_on_the_way() {
     );
 }
 
-/// The middle of each place on the board, as in round 8, "Places".
+/// The middle of each place on the board, as round 5 has them: from 1124 in steps of 208, and 193 wide.
 const ON_THE_BOARD: [Vec2; 5] = [
     Vec2::new(1220.5, 1579.0),
     Vec2::new(1428.5, 1579.0),
@@ -251,7 +248,7 @@ fn the_turn_and_the_river_arrive_and_then_turn_over() {
 /// Issue #236: "A burned card slides under the deck before the flop, the turn and the river." Round 8 has 0.6
 /// seconds for it.
 #[test]
-fn a_burned_card_goes_under_the_deck_before_each_street() {
+fn a_burned_card_goes_under_the_deck_before_the_flop_the_turn_and_the_river() {
     for (count, burned) in [(3, 1), (4, 2), (5, 3)] {
         let mut hand = come(BOARD, count, 0.0);
         let deck = hand.area_of("deck");
@@ -282,24 +279,26 @@ fn a_burned_card_goes_under_the_deck_before_each_street() {
 /// Issue #236: "While a card shows its back, nothing in the picture knows which card it is."
 #[test]
 fn no_card_of_the_board_is_known_before_it_turns_over() {
-    let others = ["Q♦ T♠ 2♣ K♦ 4♠", "J♠ 8♠ 6♣ A♥ 4♠", "J♠ 8♠ 6♣ K♦ A♠"];
-    // When the cards have turned halfway.
-    for ((count, half_over), other) in [(3, 1.66), (4, 1.875), (5, 2.05)].into_iter().zip(others) {
-        let [mut hand, mut other] = [BOARD, other].map(|board| come(board, count, 0.0));
+    // When the cards have turned halfway. The last king makes your nines the lower of three pairs.
+    let boards = [
+        (3, 1.66, [BOARD, "Q♦ T♠ 2♣ K♦ 4♠"]),
+        (4, 1.875, [BOARD, "J♠ 8♠ 6♣ A♥ 4♠"]),
+        (5, 2.05, [BOARD, "J♠ 8♠ 6♣ K♦ A♠"]),
+        (4, 1.875, ["A♥ 9♠ K♦ 3♠ 4♠", "A♥ 9♠ K♦ K♥ 4♠"]),
+    ];
+    for (count, half_over, boards) in boards {
+        let [mut hand, mut other] = boards.map(|board| come(board, count, 0.0));
         for time in [0.0, 0.5, 1.0, 1.5, half_over - 0.02] {
             for hand in [&mut hand, &mut other] {
                 hand.on_to(seconds(time));
             }
-            assert_eq!(
-                hand.everything(),
-                other.everything(),
-                "card {count}, {time} s"
-            );
+            let is_known = hand.everything() != other.everything();
+            assert!(!is_known, "{boards:?}, card {count}, {time} s");
         }
         for hand in [&mut hand, &mut other] {
             hand.on_to(seconds(half_over + 0.02));
         }
-        assert!(hand.everything() != other.everything(), "card {count}");
+        assert!(hand.everything() != other.everything(), "{boards:?}");
     }
 }
 
@@ -438,22 +437,24 @@ fn names_and_gold_wait_until_the_cards_lie_face_up() {
     );
 }
 
-/// The same for the first cards. What stands there before them is as it was.
+/// The same for the first cards. "No cards yet" goes as soon as they come.
 #[test]
 fn your_first_cards_turn_gold_once_all_are_dealt() {
     let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
     let mut hand = at_the_deal(table, cards(HANDS, BOARD), 0.0);
     for time in [0.0, 2.0, 3.29] {
         hand.on_to(seconds(time));
-        assert!(
-            hand.says("No cards yet") && !hand.says("both blinds are posted first"),
-            "{:?}",
-            hand.words()
-        );
+        for words in [
+            "No cards yet",
+            "both blinds are posted first",
+            "Ace and nine",
+        ] {
+            assert!(!hand.says(words), "{words} after {time} s");
+        }
         assert!(hand.gold().is_empty());
     }
     hand.next();
-    assert!(!hand.says("No cards yet"));
+    assert!(hand.says("Ace and nine"));
     assert_eq!(hand.gold(), ["yours 1", "yours 2"]);
 }
 
@@ -494,7 +495,7 @@ fn help_finishes_what_is_on_its_way() {
     }
 }
 
-/// Issue #235: "Any press finishes the movement and does what it would do anyway." The table is drawn again between
+/// Issue #235: "Any press of a button or key finishes what is moving and does what it does today." The table is drawn again between
 /// the two ends of a slow click.
 #[test]
 fn a_slow_click_counts_while_cards_are_on_their_way() {
