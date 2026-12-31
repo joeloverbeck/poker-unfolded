@@ -7,7 +7,7 @@ use std::fmt::Write;
 use jiff::Timestamp;
 use poker_files::Folder;
 use poker_members::Club;
-use poker_window::PLACES;
+use poker_window::{PLACES, WallMember};
 
 #[derive(Clone, Copy)]
 struct Visits {
@@ -42,16 +42,16 @@ fn read(folder: &Folder, club: Club) -> BTreeMap<&'static str, Visits> {
 
 /// The list for a seat is in joining order. Keep each member's place in that list even as
 /// their portrait moves, so their page, client and place at the table all name the same person.
-pub fn rows(folder: &Folder, club: Club) -> [Vec<(usize, u32)>; 3] {
+pub fn rows(folder: &Folder, club: Club) -> [Vec<WallMember>; 3] {
     let visits = read(folder, club);
     club.seats.map(|members| {
         let mut row: Vec<_> = (0..members.len()).rev().collect();
         row.sort_by_key(|&i| visits.get(members[i].name).map(|it| it.last));
         row.into_iter()
             .take(PLACES)
-            .map(|i| {
-                let count = visits.get(members[i].name).map_or(0, |it| it.count);
-                (i, count)
+            .map(|member| WallMember {
+                member,
+                evenings: visits.get(members[member].name).map_or(0, |it| it.count),
             })
             .collect()
     })

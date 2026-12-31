@@ -79,10 +79,16 @@ pub struct Tonight {
 /// Gives the notice of an evening with a lineup.
 pub type Notices = Box<dyn Fn(Lineup) -> Notice + Send + Sync>;
 
-/// The wall for this evening, in reading order. Each portrait names the member by their
-/// place in the club's list for that seat, with the number of evenings together.
+/// A member's place in the club's list for their seat stays the same as their portrait moves.
+#[derive(Clone, Copy)]
+pub struct WallMember {
+    pub member: usize,
+    pub evenings: u32,
+}
+
+/// The wall for this evening, in reading order.
 pub struct Wall {
-    pub rows: [Vec<(usize, u32)>; 3],
+    pub rows: [Vec<WallMember>; 3],
     /// Another lineup for these same faces, if there is one.
     pub again: Box<dyn Fn(Lineup) -> Option<Lineup> + Send + Sync>,
 }
@@ -309,9 +315,10 @@ impl InTheHall {
             let at = MEMBERS.iter().position(|&it| it == seat).expect("a seat");
             &wall.rows[at]
         });
-        (0..there.len().min(PLACES)).map(move |place| {
+        let places = row.map_or(there.len(), Vec::len).min(PLACES);
+        (0..places).map(move |place| {
             let (member, count) = match row {
-                Some(row) => (row[place].0, Some(row[place].1)),
+                Some(row) => (row[place].member, Some(row[place].evenings)),
                 None => (place, None),
             };
             (member, &there[member], count)

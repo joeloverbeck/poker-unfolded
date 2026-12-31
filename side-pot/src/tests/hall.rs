@@ -171,6 +171,14 @@ fn somebody_else_comes_in_place_of_a_new_member_who_cannot() {
     }
     owner.waits_until_it_says("everybody is here");
     assert_eq!(owner.who_comes(), LINEUPS[0]);
+    owner.window.click("sit down");
+    owner.plays_until(|it| it.window.on_show("continue"));
+    let counts = fs::read_to_string(club.path().join("together.txt")).unwrap();
+    let counted: Vec<_> = counts
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().0)
+        .collect();
+    assert_eq!(counted, ["Casimir", "Hedvig", "Lucian"]);
 }
 
 /// "Asking back and forth faster than a client starts leaves one client for the seat, that of the

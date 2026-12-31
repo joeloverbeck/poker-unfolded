@@ -1,9 +1,9 @@
-//! The wall of `art/rounds/06-wall`, on which the members hang: a row for each seat, and in it the
-//! portrait of everybody who takes that seat. The program hangs each in the frame that is theirs,
+//! The wall of `art/rounds/06-wall` has a row of up to eight portraits for each seat.
+//! The program hangs each in the frame that is theirs,
 //! with its nail, its cord and its shadow. The mirror under them is the owner's. It is painted on the
 //! wall already, as the sign is.
 //!
-//! Light gold around a portrait, with a label under it, says that somebody comes tonight. A pale line
+//! Light gold around a portrait and a label say that somebody comes tonight. A pale line
 //! goes around whatever has its page open on the board.
 
 use bevy::prelude::*;
@@ -73,11 +73,11 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
     for (seat, top, names) in ROWS {
         let heading = written(32.0, 800, HEADING).spaced(1.6);
         shaded_words(parent, LEFT, top, heading, say::place(seat).to_uppercase());
-        for (index, (id, member, count)) in hall.on_the_wall(seat).enumerate() {
+        for (index, (member_index, member, count)) in hall.on_the_wall(seat).enumerate() {
             let left = LEFT + TO_THE_NEXT * index as f32;
             let place = Vec2::new(left, top + TO_THE_FRAMES) - IN_THE_PORTRAIT;
-            let page = Page::Of(seat, id);
-            let comes = (id == hall.tonight(seat)).then(|| hall.arrival(seat));
+            let page = Page::Of(seat, member_index);
+            let comes = (member_index == hall.tonight(seat)).then(|| hall.arrival(seat));
             parent
                 .spawn(at(place.x, place.y, PORTRAIT.x, PORTRAIT.y))
                 .insert(pressed(names[index], Press::Open(page)))
@@ -275,17 +275,17 @@ fn label(parent: &mut Parent, arrival: &Arrival, counted: bool) {
         _ => Piece::GreenTag,
     };
     let top = IN_THE_PORTRAIT.y + FRAME.y + if counted { -52.0 } else { 58.0 };
-    let under_the_name = centred(at(0.0, top, PORTRAIT.x, 42.0));
+    let place = centred(at(0.0, top, PORTRAIT.x, 42.0));
     parent
-        .spawn((under_the_name, Pickable::IGNORE))
-        .with_children(|under| {
+        .spawn((place, Pickable::IGNORE))
+        .with_children(|place| {
             let tag = Node {
                 height: px(42),
                 padding: UiRect::horizontal(px(20)),
                 align_items: AlignItems::Center,
                 ..default()
             };
-            under.spawn((tag, painted(piece))).with_children(|tag| {
+            place.spawn((tag, painted(piece))).with_children(|tag| {
                 let set = written(23.0, 800, piece.ink()).spaced(0.9);
                 placed(tag, set, text.to_uppercase());
             });

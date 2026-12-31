@@ -53,12 +53,8 @@ fn a_ninth_guest_has_a_place_only_after_one_of_the_eight_has_played() {
     let mut owner = opens_with(an_evening(&club, 1), NINE);
     assert!(!owner.says("Ada"));
     assert_eq!(owner.window.under_frame("left 8")[0], "Bea");
-    owner.window.click("left 8");
-    owner.window.click("ask tonight");
-    assert_eq!(
-        owner.window.comes_tonight(),
-        ["left 8", "across 1", "right 1"]
-    );
+    owner.asks("Bea");
+    assert_eq!(owner.who_comes(), ["Bea", "Jo", "Kim"]);
     owner.sits_down();
     owner.plays_until(|it| it.window.on_show("continue"));
     drop(owner);
@@ -233,13 +229,9 @@ fn draw_again_is_offered_only_when_another_lineup_can_come() {
     let club = a_club_after(["Ada", "Jo", "Kim"]);
     let mut owner = opens_with(an_evening(&club, 1), TWO);
     assert!(!owner.window.on_show("draw again"));
-    owner.window.click("left 2");
-    owner.window.click("ask tonight");
+    owner.asks("Ada");
     assert!(owner.window.on_show("draw again"));
     owner.window.click("draw again");
-    assert_eq!(
-        owner.window.comes_tonight(),
-        ["left 1", "across 1", "right 1"]
-    );
+    assert_eq!(owner.who_comes(), ["Bea", "Jo", "Kim"]);
     assert!(!owner.window.on_show("draw again"));
 }

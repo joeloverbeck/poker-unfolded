@@ -177,9 +177,13 @@ impl Folder {
         self.replace(&self.last_evening_note_file(), note)
     }
 
+    fn evenings_together_file(&self) -> PathBuf {
+        self.0.join("together.txt")
+    }
+
     /// How many evenings the owner has had with each member, and when they last played together.
     pub fn evenings_together(&self) -> Result<Option<String>, Trouble> {
-        let file = self.0.join("together.txt");
+        let file = self.evenings_together_file();
         if let Ok(metadata) = file.symlink_metadata()
             && !metadata.is_file()
         {
@@ -189,7 +193,7 @@ impl Folder {
     }
 
     pub fn keep_evenings_together(&self, counts: &str) -> Result<(), Trouble> {
-        self.replace(&self.0.join("together.txt"), counts)
+        self.replace(&self.evenings_together_file(), counts)
     }
 
     fn replace(&self, file: &Path, text: &str) -> Result<(), Trouble> {

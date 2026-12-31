@@ -7,27 +7,28 @@ use bevy::math::{Rect, Vec2};
 use super::another_member::{eight_at_the_left, three_at_the_left};
 use super::in_the_hall::{a_folder, at_once, in_frame, nobody_at_first};
 use super::*;
-use crate::Wall;
 use crate::paint::STILL;
+use crate::{Wall, WallMember};
 
 #[test]
 fn counts_fit_below_every_name_even_for_whoever_comes_tonight() {
     let place = a_folder();
     let (mut tonight, _) = eight_at_the_left(place.path(), at_once);
     tonight.draws = Box::new(|| {
+        let guest = |member, evenings| WallMember { member, evenings };
         let rows = [
             vec![
-                (3, 0),
-                (4, 1),
-                (7, 6),
-                (0, 3),
-                (6, 12),
-                (1, 21),
-                (2, 87),
-                (5, 542),
+                guest(3, 0),
+                guest(4, 1),
+                guest(7, 6),
+                guest(0, 3),
+                guest(6, 12),
+                guest(1, 21),
+                guest(2, 87),
+                guest(5, 542),
             ],
-            vec![(0, 2)],
-            vec![(0, 3)],
+            vec![guest(0, 2)],
+            vec![guest(0, 3)],
         ];
         let again = Box::new(|_| Some([4, 0, 0]));
         ([3, 0, 0], Some(Wall { rows, again }))

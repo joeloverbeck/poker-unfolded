@@ -90,6 +90,7 @@ fn window_of(name: &str) -> String {
 // ---- The owner at their window ----
 
 struct Owner {
+    members: Club,
     window: Undrawn,
     clients: StandIns,
     rung: mpsc::Receiver<()>,
@@ -275,6 +276,7 @@ fn opens_with(how: Opening, members: Club) -> Owner {
         let _ = rings.lock().unwrap().send(());
     }));
     Owner {
+        members,
         window,
         clients,
         rung,
@@ -301,15 +303,21 @@ impl Owner {
         assert_eq!(lined.len(), 3, "one for each seat: {lined:?}");
         [0, 1, 2].map(|at| {
             let under = self.window.under_frame(lined[at]);
-            member_called(&under[0]).name
+            self.members.seats[at]
+                .iter()
+                .find(|it| it.name == under[0])
+                .expect("a member at this seat")
+                .name
         })
     }
 
     /// Opens the page of this member, as a press on their portrait does.
     fn reads_about(&mut self, name: &str) {
-        let rows = ["left", "across", "right"].into_iter().zip(CLUB.seats);
+        let rows = ["left", "across", "right"]
+            .into_iter()
+            .zip(self.members.seats);
         let places = rows.flat_map(|(row, there)| {
-            (1..=there.len().min(8)).map(move |place| format!("{row} {place}"))
+            (1..=there.len().min(poker_window::PLACES)).map(move |place| format!("{row} {place}"))
         });
         for place in places {
             if self.window.under_frame(&place)[0] == name {
