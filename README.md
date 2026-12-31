@@ -173,7 +173,7 @@ The wall says how many evenings you have played with each member. Those you have
 
 Once the first hand ends, the club counts one evening for each member dealt into it with you. Playing on adds nothing. Leaving before that hand ends, looking in without sitting down and playing with scripted members leave the count alone.
 
-Only you can read `together.txt`. Beside each member's name it keeps just the count and the date and time of your last evening together. It goes to no session. The club replaces the file as a whole, keeps the previous one as `together.txt.previous` and uses an empty `together.txt.lock`. If it cannot read a count, the wall says “not met yet”. If it cannot write the file, you can still play.
+Only you can read `together.txt`. Beside each member's name it keeps just the count and the time when the first hand of your last evening together ended, in UTC. It goes to no session. The club replaces the file as a whole, keeps the previous one as `together.txt.previous` and uses an empty `together.txt.lock`. If it cannot read a count, the wall says “not met yet”. If it cannot write the file, you can still play.
 
 To forget the counts, close the program and run this command. Your [last lineup](#the-note-on-your-last-evening) and the records below stay as they are.
 

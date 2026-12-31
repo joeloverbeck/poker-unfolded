@@ -90,9 +90,10 @@ fn newest_first_then_longest_away_even_on_the_same_date() {
     assert!(!file.exists());
     fs::write(
         &file,
-        "Petronella\t1\t2026-12-01T22:01:00\nLucian\t6\t2026-12-01T22:00:00\n\
-        Stranger\t3\t2026-12-01T22:00:00\nCaldra\t7\t2026-12-01T20:30:00\n\
-        Casimir\t4\t2026-12-01T20:30:0",
+        // The clocks went back between these first two meetings. Lucian was here earlier.
+        "Petronella\t1\t2026-10-25T02:10:00+01:00\nLucian\t6\t2026-10-25T02:50:00+02:00\n\
+        Stranger\t3\t2026-12-01T22:00:00Z\nCaldra\t7\t2026-12-01T20:30:00Z\n\
+        Casimir\t4\t2026-12-01T20:30:00Z",
     )
     .unwrap();
     let mut owner = opens(an_evening(&club, 2));
@@ -136,7 +137,7 @@ fn the_first_finished_hand_counts_once_for_whoever_played_it() {
         .split('\t')
         .next_back()
         .unwrap();
-    assert!(last.parse::<evening_record::DateTime>().is_ok());
+    assert!(last.ends_with('Z') && last.parse::<jiff::Timestamp>().is_ok());
     for who in ["Caldra", "Hedvig", "Lucian"] {
         assert_eq!(lines.next().unwrap().collect::<Vec<_>>(), [who, "1", last]);
     }
@@ -186,7 +187,7 @@ fn the_first_finished_hand_counts_once_for_whoever_played_it() {
 fn sitting_down_and_breaking_off_changes_only_the_last_lineup() {
     let club = a_club();
     let file = club.path().join("together.txt");
-    let before = "Hedvig\t3\t2026-11-30T21:40:00\n";
+    let before = "Hedvig\t3\t2026-11-30T21:40:00Z\n";
     fs::write(&file, before).unwrap();
     let mut owner = opens(an_evening(&club, 1));
     let names = owner.who_comes();

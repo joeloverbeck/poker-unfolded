@@ -26,6 +26,8 @@ unfolded-random = { git = "https://github.com/joeloverbeck/unfolded-tabletop", r
 bevy = { version = "=0.20.1", default-features = false }
 # Its clock names the folder of an evening's sessions, as it names the record's.
 evening-record = { path = "../evening-record" }
+# The order of evenings must survive a change of the clocks.
+jiff = { version = "1.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # The window without a display.

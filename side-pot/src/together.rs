@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use evening_record::DateTime;
+use jiff::Timestamp;
 use poker_files::Folder;
 use poker_members::Club;
 use poker_window::PLACES;
@@ -12,7 +12,7 @@ use poker_window::PLACES;
 #[derive(Clone, Copy)]
 struct Visits {
     count: u32,
-    last: DateTime,
+    last: Timestamp,
 }
 
 fn read(folder: &Folder, club: Club) -> BTreeMap<&'static str, Visits> {
@@ -32,8 +32,7 @@ fn read(folder: &Folder, club: Club) -> BTreeMap<&'static str, Visits> {
         };
         if let Some(member) = club.seats.into_iter().flatten().find(|it| it.name == name)
             && let Ok(count @ 1..) = count.parse()
-            && let Ok(last) = when.parse::<DateTime>()
-            && last.to_string() == when
+            && let Ok(last) = when.parse::<Timestamp>()
         {
             visits.insert(member.name, Visits { count, last });
         }
@@ -60,7 +59,7 @@ pub fn rows(folder: &Folder, club: Club) -> [Vec<(usize, u32)>; 3] {
 
 pub fn count(folder: &Folder, club: Club, played: &[&str]) {
     let mut visits = read(folder, club);
-    let last = evening_record::now();
+    let last = Timestamp::now();
     for &name in played {
         let count = visits.get(name).map_or(1, |it| it.count.saturating_add(1));
         visits.insert(name, Visits { count, last });
