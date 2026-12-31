@@ -382,14 +382,14 @@ pub struct Pots {
     hand: u32,
     after: Vec<After>,
     /// Those of the moment on show, from the farthest to the nearest.
-    on_show: Vec<Stands>,
+    on_show: Vec<OnShow>,
     /// Those on Help's page after a hand, while it is open.
-    in_help: Vec<Stands>,
+    in_help: Vec<OnShow>,
 }
 
 /// A pot or a pan as it stands on the table or in Help.
 #[derive(Clone, PartialEq)]
-pub struct Stands {
+pub struct OnShow {
     vessel: &'static Vessel,
     place: Place,
     /// What it holds, in the middle and in Help. At a winner it says nothing of that, and shines.
@@ -431,7 +431,7 @@ impl Pots {
     }
 }
 
-impl Stands {
+impl OnShow {
     /// Who can win a side pot, from the owner's left around the table, with the owner last, and where the face of
     /// each stands.
     fn faces(&self) -> Vec<(Seat, Rect)> {
@@ -465,7 +465,7 @@ impl Stands {
     }
 
     fn is_a_pan(&self) -> bool {
-        std::ptr::eq(self.vessel, &PAN)
+        *self.vessel == PAN
     }
 }
 
@@ -488,11 +488,9 @@ pub fn fill(
     were.append(&mut pots.in_help);
     // The same chips keep the way they are painted, wherever they stand.
     let mut chips_in = |vessel: &'static Vessel, pile: &[Chip]| {
-        let same = |it: &Stands| {
+        let same = |it: &OnShow| {
             let same = it.chips.len() == pile.len();
-            std::ptr::eq(it.vessel, vessel)
-                && same
-                && it.chips.iter().all(|it| pile.contains(&it.0))
+            *it.vessel == *vessel && same && it.chips.iter().all(|it| pile.contains(&it.0))
         };
         match were.iter().find(|it| same(it)) {
             Some(there) => there.chips.clone(),
@@ -503,7 +501,7 @@ pub fn fill(
     let after = pots.of_the_moment(&table);
     let lines = lines_of_the_headline(table.view());
     for (vessel, place, pile) in after.iter().flat_map(|it| it.at_the_winners(lines)) {
-        on_show.push(Stands {
+        on_show.push(OnShow {
             vessel,
             place,
             holds: None,
@@ -518,7 +516,7 @@ pub fn fill(
             let (vessel, place) = places.stands(index);
             let holds = after.and_then(|it| it.held.get(index)).cloned();
             let pile = after.and_then(|it| it.piles.get(index));
-            on_show.push(Stands {
+            on_show.push(OnShow {
                 vessel,
                 place: *place,
                 holds: Some(holds.unwrap_or_default()),
@@ -537,7 +535,7 @@ pub fn fill(
             let stands = outcome::stands(outcome, member.seat, &each.collect::<Vec<_>>());
             for (won, (place, faces)) in won.into_iter().zip(stands) {
                 let vessel = vessel_of(won.index);
-                in_help.push(Stands {
+                in_help.push(OnShow {
                     vessel,
                     place,
                     holds: Some(won.holds.clone()),
@@ -547,7 +545,7 @@ pub fn fill(
             }
         }
     }
-    if on_show.iter().chain(&in_help).any(Stands::is_a_pan) {
+    if on_show.iter().chain(&in_help).any(OnShow::is_a_pan) {
         pots.pan.get_or_insert_with(|| PAN.unpacked(images));
     }
     // Help's page has the owner's picture in their row too.
@@ -644,14 +642,14 @@ pub fn stand<'a>(
     parent: &'a mut Parent,
     art: &Art,
     name: &'static str,
-    on_show: &Stands,
+    on_show: &OnShow,
 ) -> EntityCommands<'a> {
     let painted = match on_show.is_a_pan() {
         false => &art.pots.pot,
         true => &art.pots.pan,
     };
     let painted = painted.as_ref().expect("its pictures, unpacked");
-    let Stands { vessel, place, .. } = on_show;
+    let OnShow { vessel, place, .. } = on_show;
     let (area, picture) = (vessel.area(place), vessel.picture(place));
     let size = area.size();
     let seen = vessel.seen(place);
@@ -701,8 +699,8 @@ pub fn stand<'a>(
 pub const LIGHT: &str = "light around a pot";
 
 /// The light around a pot that somebody has won, and around the chips that lie higher than its rim.
-fn shine(pot: &mut Parent, painted: &Painted, on_show: &Stands, from: Vec2) {
-    let Stands { vessel, place, .. } = on_show;
+fn shine(pot: &mut Parent, painted: &Painted, on_show: &OnShow, from: Vec2) {
+    let OnShow { vessel, place, .. } = on_show;
     let halo = ImageNode {
         image_mode: NodeImageMode::Stretch,
         ..ImageNode::new(painted.halo.clone())

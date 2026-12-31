@@ -9,8 +9,8 @@
 use std::f32::consts::PI;
 use std::time::Duration;
 
-use bevy::input::ButtonState;
-use bevy::picking::pointer::{PointerAction, PointerInput};
+use bevy::input::mouse::MouseButtonInput;
+use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{Ime, RequestRedraw};
 use poker_unfolded::{Action, Event, Moment, View};
@@ -95,13 +95,17 @@ impl Slide {
         let part = on_its_way.div_duration_f32(self.takes);
         let (there, lifted) = (in_and_out(part), (PI * part).sin());
         let there = Pose {
-            middle: self.from.middle.lerp(rest.middle, there) - Vec2::new(0.0, 38.0 * lifted),
+            middle: self.from.middle.lerp(rest.middle, there) - Vec2::new(0.0, RISES * lifted),
             width: self.from.width.lerp(rest.width, there),
-            turned: self.from.turned.lerp(rest.turned, there) - 26.0 * lifted,
+            turned: self.from.turned.lerp(rest.turned, there) - TURNS * lifted,
         };
         (there, lifted)
     }
 }
+
+/// How far a card rises on its way, in pixels of the still, and how many degrees it turns back meanwhile.
+const RISES: f32 = 38.0;
+const TURNS: f32 = 26.0;
 
 /// How far something has come after this part of its time, if it starts and stops gently.
 fn in_and_out(part: f32) -> f32 {
@@ -124,24 +128,26 @@ impl Moving {
 
 /// Finishes what moves at the press of any button or key. A key that is held down is pressed only once.
 pub fn finish_at_a_press(
-    mut pointers: MessageReader<PointerInput>,
+    mut buttons: MessageReader<MouseButtonInput>,
+    mut touches: MessageReader<TouchInput>,
     mut keys: MessageReader<Keyed>,
     mut composed: MessageReader<Ime>,
     mut moving: ResMut<Moving>,
     mut table: ResMut<Table>,
 ) {
-    let buttons = pointers.read();
-    let buttons = buttons.filter(|it| matches!(it.action, PointerAction::Press(_)));
+    let buttons = buttons.read().filter(|it| it.state.is_pressed());
+    let touches = touches.read();
+    let touches = touches.filter(|it| it.phase == TouchPhase::Started);
     let keys = keys.read().filter(|key| {
         let Keyed { input, made_up, .. } = key;
-        !made_up && !input.repeat && input.state == ButtonState::Pressed
+        !made_up && !input.repeat && input.state.is_pressed()
     });
     // An input method can keep the keys to itself, and tells only what it makes of them.
     let composed = composed.read().filter(|it| match it {
         Ime::Preedit { value, .. } | Ime::Commit { value, .. } => !value.is_empty(),
         _ => false,
     });
-    if buttons.count() + keys.count() + composed.count() > 0 {
+    if buttons.count() + touches.count() + keys.count() + composed.count() > 0 {
         moving.finish(&mut table);
     }
 }

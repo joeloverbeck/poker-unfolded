@@ -457,15 +457,15 @@ impl RunningEvening {
     }
 
     /// Whoever shows the evening moves something for the moment on show, until so long after it came. The next
-    /// event waits for that, and never comes sooner because of it. Nobody is asked any later. With no time at
-    /// all nothing moves any more.
+    /// event waits for that, and never comes sooner because of it. Whoever the moment on show asks is asked at
+    /// once all the same. With no time at all nothing moves any more.
     pub fn moves_for(&mut self, time: Duration) {
         self.moves = time;
     }
 
     /// How long the moment on show stays before the next.
     fn stays(&self) -> Duration {
-        stays(&self.view).max(self.moves)
+        stays_at_least(&self.view).max(self.moves)
     }
 
     /// While the evening is held nothing new comes on show and nobody new is asked. An answer that
@@ -2026,8 +2026,8 @@ fn after(moment: Moment) -> Moment {
     }
 }
 
-/// How long the moment on show stays at the least. A pot that is awarded turns other cards gold.
-fn stays(view: &View) -> Duration {
+/// How long the moment on show stays when nothing moves. A pot that is awarded turns other cards gold.
+fn stays_at_least(view: &View) -> Duration {
     match view.history.last() {
         Some(Event::BoardDealt { .. } | Event::Showdown { .. } | Event::PotAwarded(_)) => {
             CARDS_STAY

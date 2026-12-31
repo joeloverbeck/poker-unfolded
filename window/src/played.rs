@@ -57,7 +57,7 @@ pub struct Played {
     pointer: Vec2,
     /// What comes in the next frame, in this order.
     pub coming: Vec<WindowEvent>,
-    /// How long after the next movement has begun the clock stops within it.
+    /// How long something has to have moved for the clock to stop. It counts for what moves now or next.
     stop: Option<Duration>,
 }
 
@@ -73,7 +73,7 @@ impl Played {
         Self::at(Table::in_the_hall(tonight))
     }
 
-    /// Lets this much time pass at once, and then shows what the window shows.
+    /// Lets this much time pass at once, and then shows what the window shows. What moves then takes more time.
     pub fn later(&mut self, time: Duration) {
         self.pass(time);
         self.next();
@@ -106,7 +106,7 @@ impl Played {
         self.app.world_mut().resource_mut::<Table>().rings(bell);
     }
 
-    /// Lets time pass up to when the evening goes on by itself.
+    /// Lets time pass up to when the evening goes on by itself, and until what moves then has come to rest.
     pub fn until_due(&mut self) {
         let due = self.table().due().expect("something is due");
         self.later(due.saturating_sub(self.now()));

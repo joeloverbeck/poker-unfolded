@@ -10,7 +10,7 @@ use crate::cards::{self, Edge, Face, Pose};
 use crate::deck;
 use crate::named::Control;
 use crate::paint::Parent;
-use crate::pot::{self, Stands};
+use crate::pot::{self, OnShow};
 
 /// Which thing on the table it is. What there are several of is counted from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +42,7 @@ pub enum Looks {
     },
     /// The deck, by its upper left corner.
     Deck(Vec2),
-    Pot(Stands),
+    Pot(OnShow),
 }
 
 /// A thing that lies on the table.
@@ -59,7 +59,8 @@ impl Lies {
                 let name = match self.is {
                     Is::UnderTheDeck(_) => "card under the deck",
                     Is::Folded(_) => "folded card",
-                    _ => "covered card",
+                    Is::Rivals(..) => "covered card",
+                    _ => unreachable!("nothing else lies face down"),
                 };
                 let mut back = cards::back(parent, art, *pose);
                 back.insert(Control(name));
@@ -79,7 +80,7 @@ impl Lies {
                 drawn
             }
             Looks::Deck(corner) => deck::draw(parent, art, *corner),
-            Looks::Pot(stands) => pot::stand(parent, art, stands.name(), stands),
+            Looks::Pot(on_show) => pot::stand(parent, art, on_show.name(), on_show),
         };
         thing.insert(self.clone()).id()
     }
@@ -91,7 +92,7 @@ impl Lies {
 pub struct Laid<'a>(Vec<(Entity, &'a Lies)>);
 
 impl<'a> Laid<'a> {
-    pub fn lay_there(&mut self, thing: Entity, lies: &'a Lies) {
+    pub fn lay_before(&mut self, thing: Entity, lies: &'a Lies) {
         self.0.push((thing, lies));
     }
 

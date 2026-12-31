@@ -1,8 +1,9 @@
-//! What moves on the table, seen at moments within it and once it has come to rest.
+//! What moves on the table, seen on its way and once it has come to rest.
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::Key;
-use bevy::prelude::{KeyCode, Vec2};
+use bevy::prelude::{KeyCode, MouseButton, Vec2};
+use bevy::window::WindowEvent;
 use running_evening::{Expression, Line, To};
 
 use super::*;
@@ -186,6 +187,15 @@ fn any_press_finishes_what_moves_and_does_its_work() {
     let mut hand = dorn_folded(seconds(0.3));
     hand.click_at(Vec2::new(1536.0, 700.0));
     finishes(&mut hand, "a press on nothing");
+    assert_eq!(hand.picture(), rest);
+
+    // One of those at the side of the mouse.
+    let mut hand = dorn_folded(seconds(0.3));
+    hand.button(ButtonState::Pressed);
+    if let Some(WindowEvent::MouseButtonInput(input)) = hand.coming.last_mut() {
+        input.button = MouseButton::Back;
+    }
+    finishes(&mut hand, "another button");
     assert_eq!(hand.picture(), rest);
 
     let mut hand = dorn_folded(seconds(0.3));

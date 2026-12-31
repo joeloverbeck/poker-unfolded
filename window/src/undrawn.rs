@@ -20,12 +20,12 @@ impl Undrawn {
     }
 
     /// Lets this much time pass at once, and then shows what the window shows. No time at all is
-    /// what passes when an answer wakes the window.
+    /// what passes when an answer wakes the window. What moves then takes more time.
     pub fn later(&mut self, time: Duration) {
         self.0.later(time);
     }
 
-    /// Lets time pass up to when the evening goes on by itself.
+    /// Lets time pass up to when the evening goes on by itself, and until what moves then has come to rest.
     pub fn until_due(&mut self) {
         self.0.until_due();
     }

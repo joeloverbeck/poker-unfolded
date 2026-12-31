@@ -219,8 +219,8 @@ fn set_up(app: &mut App, table: Table) {
     scrolling::add(app);
 }
 
-/// What is redrawn whenever the table changes: under the fields the table, the sheet between hands
-/// and the hall, and the rest over them.
+/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the
+/// fields the table, the sheet between hands and the hall, and the rest over them.
 #[derive(Component)]
 enum Layer {
     Table,
@@ -343,8 +343,8 @@ const JUST_NOW: Duration = Duration::from_millis(400);
 
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
-/// A control counts as the same while it does the same, and not as the same entity: the table
-/// is drawn anew after every change, so a control can be replaced while the button is held down
+/// A control counts as the same while it does the same, and not as the same entity: all controls
+/// are drawn anew after every change, so one can be replaced while the button is held down
 /// on it, as when Space reads a balloon. Bevy's own click knows controls by entity, and would
 /// lose that one. A frame is given one click at most, and no move after it, so the pointer is where
 /// the button went down or up.
@@ -457,7 +457,7 @@ fn draw(
         let mut laid = Laid::default();
         for &child in children.into_iter().flatten() {
             match lie.get(child) {
-                Ok(lies) => laid.lay_there(child, lies),
+                Ok(lies) => laid.lay_before(child, lies),
                 Err(_) => commands.entity(child).despawn(),
             }
         }

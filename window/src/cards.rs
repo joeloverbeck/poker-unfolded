@@ -162,8 +162,10 @@ pub struct Pose {
     pub turned: f32,
 }
 
-/// A card face down. There is deliberately no card argument, here or in what draws several. Every back is the
-/// same picture.
+/// A card face down. There is deliberately no card argument, here or in [`Looks::Back`], through which the table
+/// lays them. Every back is the same picture.
+///
+/// [`Looks::Back`]: crate::lying::Looks::Back
 pub fn back<'a>(parent: &'a mut Parent, art: &Art, pose: Pose) -> EntityCommands<'a> {
     let exactly_there = LayoutConfig {
         use_rounding: false,
@@ -174,7 +176,7 @@ pub fn back<'a>(parent: &'a mut Parent, art: &Art, pose: Pose) -> EntityCommands
 
 impl Pose {
     /// How a card face down is laid out that is here, and its shadow. It is lifted off the table by so much,
-    /// from 0 to 1.
+    /// from 0 to 1. The higher it is, the farther down its shadow falls, and the softer.
     pub fn seen(&self, lifted: f32) -> (Node, UiTransform, BoxShadow) {
         let size = Vec2::new(self.width, self.width * BACK_HEIGHT);
         let turn = Rot2::degrees(self.turned);
