@@ -8,6 +8,15 @@ use running_evening::{
 
 use super::{all_of, capital};
 
+/// The line below a member's name on the wall.
+pub fn evenings_together(count: u32) -> String {
+    match count {
+        0 => "not met yet".to_owned(),
+        1 => "1 evening together".to_owned(),
+        _ => format!("{count} evenings together"),
+    }
+}
+
 /// The headline over the wall in the hall, such as "Two are here, one is on the way".
 pub fn who_is_here(members: &[Arrival]) -> String {
     let count = |is: fn(&Arrival) -> bool| members.iter().filter(|it| is(it)).count();

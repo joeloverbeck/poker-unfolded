@@ -9,11 +9,11 @@
 //! The matters are drawn when the owner sits down and not before, because until then they can ask
 //! somebody else.
 
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use poker_files::Folder;
 use poker_members::{Character, Club, Matter, Past};
-use poker_window::Lineup;
+use poker_window::{Lineup, Wall};
 use unfolded_random::SeededRandom;
 
 /// The first of each seat. Every evening was theirs before the note said who came.
@@ -39,19 +39,39 @@ struct Note {
 impl Draw {
     /// The draw for an evening of this club, by this number out of the source of chance. The note
     /// lies in the club's folder.
-    pub fn new(folder: Folder, club: Club, chance: u64) -> Self {
-        Draw {
+    pub fn new(folder: Folder, club: Club, chance: u64) -> Arc<Self> {
+        Arc::new(Draw {
             folder,
             club,
             chance: Mutex::new(SeededRandom::new(chance)),
             tonight: OnceLock::new(),
-        }
+        })
     }
 
     /// Who comes tonight: any lineup but the one that the owner last sat down with.
-    pub fn draws_lineup(&self) -> Lineup {
+    pub fn draws_lineup(self: &Arc<Self>) -> (Lineup, Wall) {
+        let rows = crate::together::rows(&self.folder, self.club);
         let last = self.note().lineup;
-        self.one_of(&lineups(self.club), |it| Some(*it) != last)
+        let [left, across, right] = &rows;
+        let mut shown = Vec::new();
+        for &(a, _) in left {
+            for &(b, _) in across {
+                for &(c, _) in right {
+                    shown.push([a, b, c]);
+                }
+            }
+        }
+        let drawn = self.one_of(&shown, |it| Some(*it) != last);
+        shown.retain(|it| Some(*it) != last);
+        let draw = Arc::clone(self);
+        let again = Box::new(move |current| {
+            let another = |it: &Lineup| *it != current;
+            shown
+                .iter()
+                .any(another)
+                .then(|| draw.one_of(&shown, another))
+        });
+        (drawn, Wall { rows, again })
     }
 
     /// Once the owner sits down, draw one matter per shared past, skip the one each pair had

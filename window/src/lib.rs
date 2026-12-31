@@ -97,7 +97,7 @@ use play::{Press, Scene, Table};
 pub use portraits::{Portrait, Portraits, Reach};
 use talk::Talk;
 use tonight::Page;
-pub use tonight::{Expected, Lineup, Notice, Tonight};
+pub use tonight::{Expected, Lineup, Notice, PLACES, Tonight, Wall};
 
 const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 

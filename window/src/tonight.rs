@@ -67,21 +67,33 @@ pub struct Tonight {
     /// Where the owner's introduction and the record of each evening are kept. Without one no
     /// evening can begin.
     pub folder: Option<Folder>,
-    /// Draws who comes tonight, until the owner asks somebody else. It is asked once, when this window
-    /// takes the turn for an evening and before anybody is called.
+    /// Draws who comes tonight and sets the wall once, when this window takes the turn for
+    /// an evening and before anybody is called.
     pub draws: Draws,
     /// Told once the owner has sat down, with whom, before any member is asked anything.
     pub sits_down: SitsDown,
+    /// Told once, when the first hand settles, which members played it with the owner.
+    pub first_hand: Option<FirstHand>,
 }
 
 /// Gives the notice of an evening with a lineup.
 pub type Notices = Box<dyn Fn(Lineup) -> Notice + Send + Sync>;
 
-/// Draws a lineup for an evening.
-pub type Draws = Box<dyn Fn() -> Lineup + Send + Sync>;
+/// The wall for this evening, in reading order. Each portrait names the member by their
+/// place in the club's list for that seat, with the number of evenings together.
+pub struct Wall {
+    pub rows: [Vec<(usize, u32)>; 3],
+    /// Another lineup for these same faces, if there is one.
+    pub again: Box<dyn Fn(Lineup) -> Option<Lineup> + Send + Sync>,
+}
+
+/// Draws a lineup when the hall opens. Scripted members have no count or order of their own.
+pub type Draws = Box<dyn Fn() -> (Lineup, Option<Wall>) + Send + Sync>;
 
 /// Hears once with whom the owner has sat down.
 pub type SitsDown = Box<dyn FnOnce(Lineup) + Send + Sync>;
+
+pub type FirstHand = Box<dyn FnOnce(&[&str]) + Send + Sync>;
 
 /// Which page is open on the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,7 +148,10 @@ pub struct InTheHall {
     seeds: Seeds,
     folder: Option<Folder>,
     draws: Draws,
+    wall: Option<Wall>,
+    another: Option<Lineup>,
     sits_down: SitsDown,
+    first_hand: Option<FirstHand>,
     /// Everybody who takes each seat.
     members: BTreeMap<Seat, Vec<Expected>>,
     notices: Notices,
@@ -166,13 +181,17 @@ impl InTheHall {
             folder,
             draws,
             sits_down,
+            first_hand,
         } = tonight;
         let mut hall = InTheHall {
             seats,
             seeds,
             folder,
             draws,
+            wall: None,
+            another: None,
             sits_down,
+            first_hand,
             members: MEMBERS.into_iter().zip(members).collect(),
             notice: notices([0; 3]),
             notices,
@@ -215,11 +234,13 @@ impl InTheHall {
                 });
                 let mut hall = Hall::open(YOU, introductions).with_expressions(own.collect());
                 // Nobody has been called yet, so only those who come ever are.
-                for (seat, drawn) in MEMBERS.into_iter().zip((self.draws)()) {
+                let (lineup, wall) = (self.draws)();
+                self.wall = wall;
+                for (seat, drawn) in MEMBERS.into_iter().zip(lineup) {
                     hall.ask_instead(seat, drawn);
                 }
                 self.open = Some((hall, on));
-                self.notice = (self.notices)(self.lineup());
+                self.lineup_changed();
                 self.read_what_was_kept();
                 Door::Open
             }
@@ -279,12 +300,22 @@ impl InTheHall {
 
     /// Those of them who hang on the wall, where a row has eight places. While the door is closed
     /// nobody does.
-    pub fn on_the_wall(&self, seat: Seat) -> &[Expected] {
+    pub fn on_the_wall(&self, seat: Seat) -> impl Iterator<Item = (usize, &Expected, Option<u32>)> {
         let there = match self.door {
             Door::Open => self.everybody(seat),
             _ => &[],
         };
-        &there[..there.len().min(PLACES)]
+        let row = self.wall.as_ref().map(|wall| {
+            let at = MEMBERS.iter().position(|&it| it == seat).expect("a seat");
+            &wall.rows[at]
+        });
+        (0..there.len().min(PLACES)).map(move |place| {
+            let (member, count) = match row {
+                Some(row) => (row[place].0, Some(row[place].1)),
+                None => (place, None),
+            };
+            (member, &there[member], count)
+        })
     }
 
     /// Who comes tonight, by their place among everybody who takes this seat.
@@ -295,6 +326,26 @@ impl InTheHall {
 
     fn lineup(&self) -> Lineup {
         MEMBERS.map(|seat| self.tonight(seat))
+    }
+
+    /// Have the next draw ready whenever the button is offered, without calling anybody yet.
+    fn lineup_changed(&mut self) {
+        let lineup = self.lineup();
+        self.notice = (self.notices)(lineup);
+        self.another = self.wall.as_ref().and_then(|wall| (wall.again)(lineup));
+    }
+
+    pub fn can_draw_again(&self) -> bool {
+        self.another.is_some()
+    }
+
+    pub fn draw_again(&mut self) {
+        if let (Some((hall, _)), Some(lineup)) = (&mut self.open, self.another) {
+            for (seat, member) in MEMBERS.into_iter().zip(lineup) {
+                hall.ask_instead(seat, member);
+            }
+            self.lineup_changed();
+        }
     }
 
     /// Each member who comes tonight with how far they have come, clockwise from the owner's left.
@@ -314,7 +365,7 @@ impl InTheHall {
         if let Some((hall, _)) = &mut self.open
             && hall.ask_instead(seat, member)
         {
-            self.notice = (self.notices)(self.lineup());
+            self.lineup_changed();
         }
     }
 
@@ -412,7 +463,9 @@ impl InTheHall {
         let played_by = members.iter();
         let played_by = played_by.map(|(&seat, member)| (seat, member.played_by.clone()));
         let played_by = played_by.collect();
-        let record = self.folder.map(|it| Recording::begins(it, played_by));
+        let record = self
+            .folder
+            .map(|it| Recording::begins(it, played_by, self.first_hand));
         let brought = members.into_iter();
         let brought = brought.map(|(seat, member)| (seat, member.portraits));
         (self.sits_down)(lineup);

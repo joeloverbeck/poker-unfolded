@@ -19,7 +19,7 @@ The three characters who sit down with the owner for one **evening**, one at eac
 _Avoid_: Trio, roster, party
 
 **Wall**:
-Where everybody in the club hangs in the hall, in a row for each **seat**. There the owner reads about a **member** and settles the **lineup** before sitting down.
+Where the club hangs up to eight portraits for each **seat** in the hall. The owner sees how many **evenings** they have played with each **member**, reads about them and settles the **lineup** before sitting down.
 _Avoid_: Gallery, roster
 
 **Shared past**:

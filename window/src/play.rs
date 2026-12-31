@@ -247,6 +247,7 @@ pub enum Press {
     Open(Page),
     /// Asks the member at this place among everybody who takes this seat to come tonight.
     AskInstead(Seat, usize),
+    DrawAgain,
     /// Calls a member once more who is unable to come. The table has it too, while they arrive.
     CallAgain(Seat),
     /// Tries to wake a member who has dozed off, once.
@@ -862,6 +863,10 @@ impl Table {
                     // It names whoever comes now, from its first line on.
                     self.reading.leaves = 0.0;
                 }
+                Press::DrawAgain => {
+                    hall.draw_again();
+                    self.reading.leaves = 0.0;
+                }
                 Press::CallAgain(seat) => hall.call_again(seat),
                 Press::SitDown => {
                     let ready = hall.can_sit_down() && hall.go(WayOut::SitDown);
@@ -988,6 +993,7 @@ impl Table {
             Press::ReadFirst
             | Press::Open(_)
             | Press::AskInstead(..)
+            | Press::DrawAgain
             | Press::SitDown
             | Press::NotTonight
             | Press::LeaveAfter { .. }

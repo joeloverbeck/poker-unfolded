@@ -40,7 +40,9 @@ target/play/the-side-pot confirm-no-charges codex
 
 Use your Claude subscription and your ChatGPT plan. Anything that bills by use is refused. Before you confirm, look at your accounts, because no client tells Poker how they are set. At claude.ai, under Settings and Usage, extra usage has to be off. At chatgpt.com, under Settings and Usage, the balance of credits has to be zero and automatic reload off. The confirmation holds for one version of a client, so you give it again when Poker moves to another.
 
-**Start** it from any folder with `target/play/the-side-pot`. The club has already drawn who comes tonight, and it is never the three of your last evening. Each other lineup has the same chance. On the wall of the hall you can [ask somebody else](#an-evening-with-scripted-members) until you sit down, last evening's three included. From then on you press only **Sit down**. The [hall](#an-evening-with-scripted-members) and the table work as described below. Claude Code waits in the hall, ready. Codex cannot wait without a first message, so for whoever it plays **Here** means that it has passed its checks, and it starts when you sit down. Before that nothing goes to a model.
+**Start** it from any folder with `target/play/the-side-pot`. The club draws three from the faces on the wall. It skips the lineup you last sat down with and gives each other lineup the same chance. You can [ask somebody else](#an-evening-with-scripted-members), even arrange last evening's three yourself. **Draw again** gives you a different lineup, still skipping last evening's. You can do either as often as you like until you press **Sit down**. When there is no other lineup to draw, the button stays out of sight.
+
+The [hall](#an-evening-with-scripted-members) and the table work as described below. Claude Code waits in the hall, ready. Codex cannot wait without a first message, so for whoever it plays **Here** means that it has passed its checks, and it starts when you sit down. Before that nothing goes to a model.
 
 **If somebody cannot come,** their page says why and what to do: the client is missing, is another version, has not passed its check, is not signed in, has no confirmation about charges, or never connected to the table. **Call again** makes one more attempt. Both clients can update themselves. Then the page says that Poker has to be checked with the new version first. That is the work of a development session, which also moves the pin, and afterwards you confirm again.
 
@@ -55,6 +57,7 @@ Use your Claude subscription and your ChatGPT plan. Anything that bills by use i
 - `clients/` holds the homes of the two clients with your sign-ins and their transcripts.
 - `sessions/` has a folder for each evening, with one for each session in it and a file with what the session was told first.
 - `last-evening.txt` is a small [note](#the-note-on-your-last-evening).
+- `together.txt` keeps the [count of evenings together](#evenings-together).
 
 The first two spoil the evening: they hold the members' cards, and their briefs with what they keep from you.
 
@@ -108,7 +111,7 @@ When the window is slow, several presses can reach it in one frame. It takes the
 cargo run --locked --release --package scripted-evening
 ```
 
-In the hall outside the card room everybody in the club hangs on the [wall](art/rounds/06-wall/selected-wall.jpg), in a row for each seat with room for eight. Each keeps their own frame from evening to evening. A gold line, a glow and a label mark the three who come tonight. The board beside the wall shows one page at a time, and a pale line goes around whoever it is about. It opens with yours, which the mirror below the wall brings back. There you write the name that the others call you by, of at most 24 characters, and an introduction of at most 600: how you look, and what they would know of you. They get exactly these words. Nothing is filled in but what you wrote here before. Without a name you cannot sit down, and the page says so. The introduction can stay empty. **What leaves this computer** stands beside the mirror, whichever page is open. Here it says that nothing does.
+In the hall outside the card room the members hang on the [wall](art/rounds/06-wall/selected-wall.jpg), in a row for each seat with room for eight. Each keeps their own frame from evening to evening. A gold line, a glow and a label mark the three who come tonight. The board beside the wall shows one page at a time, and a pale line goes around whoever it is about. It opens with yours, which the mirror below the wall brings back. There you write the name that the others call you by, of at most 24 characters, and an introduction of at most 600: how you look, and what they would know of you. They get exactly these words. Nothing is filled in but what you wrote here before. Without a name you cannot sit down, and the page says so. The introduction can stay empty. **What leaves this computer** stands beside the mirror, whichever page is open. Here it says that nothing does.
 
 Press a face to read about somebody. That opens their page with their portrait, their seat, who plays them and their own introduction, and invites nobody. On the page of somebody who does not come tonight, a button such as **Ask Petronella tonight** calls them in place of the one who would have come, whose name stands beside it. You can ask as often as you like until you sit down, also in place of somebody who cannot come. The other two stay as they are. Each seat of the scripted evening has one member, and none of the three has a portrait. So there each row holds one frame with the member's name in it, and no page has such a button.
 
@@ -162,6 +165,20 @@ To have the club forget it, close the program and run this. The next evening the
 
 ```sh
 rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/last-evening.txt{,.previous}
+```
+
+#### Evenings together
+
+The wall says how many evenings you have played with each member. Those you haven't met come first in their row, the newest first. The others follow, whoever has been away longest first. Only the first eight in each row hang on the wall. Nobody moves while you choose.
+
+Once the first hand ends, the club counts one evening for each member dealt into it with you. Playing on adds nothing. Leaving before that hand ends, looking in without sitting down and playing with scripted members leave the count alone.
+
+Only you can read `together.txt`. Beside each member's name it keeps just the count and the date and time of your last evening together. It goes to no session. The club replaces the file as a whole, keeps the previous one as `together.txt.previous` and uses an empty `together.txt.lock`. If it cannot read a count, the wall says “not met yet”. If it cannot write the file, you can still play.
+
+To forget the counts, close the program and run this command. Your [last lineup](#the-note-on-your-last-evening) and the records below stay as they are.
+
+```sh
+rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}"/poker-unfolded/together.txt{,.previous}
 ```
 
 #### The record of an evening

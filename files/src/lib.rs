@@ -1,11 +1,11 @@
 //! What the owner's evenings keep on this computer, in one private folder outside every checkout:
-//! how the owner introduces themselves, a note on their last evening, a folder for each evening, and
-//! a lock that says that an evening is on.
+//! how the owner introduces themselves, a note on their last evening, their count of evenings
+//! together, a folder for each evening, and a lock that says that an evening is on.
 //!
 //! The introduction is a plain text file, with the club name on its first line and the words after
-//! it. The note is another, and whoever keeps it knows what stands in it. Each is replaced as a
-//! whole, through the family's shared replacement, which keeps the one before and a lock file beside
-//! it. Nothing else is ever read.
+//! it. The note and count are two more, and whoever keeps them knows what stands in them. Each is
+//! replaced as a whole, through the family's shared replacement, which keeps the one before and a
+//! lock file beside it. Nothing else is ever read.
 //!
 //! What lies in the folder of an evening only grows: see [`Growing`].
 //!
@@ -175,6 +175,21 @@ impl Folder {
     /// Keeps this note in place of the one before.
     pub fn keep_last_evening_note(&self, note: &str) -> Result<(), Trouble> {
         self.replace(&self.last_evening_note_file(), note)
+    }
+
+    /// How many evenings the owner has had with each member, and when they last played together.
+    pub fn evenings_together(&self) -> Result<Option<String>, Trouble> {
+        let file = self.0.join("together.txt");
+        if let Ok(metadata) = file.symlink_metadata()
+            && !metadata.is_file()
+        {
+            return Err(Trouble::SomethingElse);
+        }
+        read(&file)
+    }
+
+    pub fn keep_evenings_together(&self, counts: &str) -> Result<(), Trouble> {
+        self.replace(&self.0.join("together.txt"), counts)
     }
 
     fn replace(&self, file: &Path, text: &str) -> Result<(), Trouble> {

@@ -113,7 +113,7 @@ fn a_press_on_a_face_opens_that_members_page_and_changes_nothing_else() {
 fn the_hall_opens_with_whoever_the_club_has_drawn() {
     let place = a_folder();
     let (mut tonight, called) = three_at_the_left(place.path(), at_once, |_| None);
-    tonight.draws = Box::new(|| [2, 0, 0]);
+    tonight.draws = Box::new(|| ([2, 0, 0], None));
     let mut hall = Played::in_the_hall(tonight);
     let drawn = [(Seat::B, 2), (Seat::C, 0), (Seat::D, 0)];
     assert_eq!(*called.lock().unwrap(), drawn, "nobody else is called");
@@ -143,7 +143,7 @@ fn a_second_window_has_the_club_draw_when_its_turn_comes() {
     let draws = Arc::clone(&drawn);
     second.draws = Box::new(move || {
         *draws.lock().unwrap() += 1;
-        [1, 0, 0]
+        ([1, 0, 0], None)
     });
     let mut second = Played::in_the_hall(second);
     second.gets_the_keyboard_back();

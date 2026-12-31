@@ -7,6 +7,7 @@
 
 mod draw;
 mod evening;
+mod evenings;
 mod hall;
 mod portraits;
 mod whole;
@@ -68,7 +69,9 @@ fn everybody() -> impl Iterator<Item = &'static Character> {
 fn how_often(club: &TempDir, chances: u64) -> BTreeMap<Names, u32> {
     let mut often: BTreeMap<_, _> = LINEUPS.iter().map(|&names| (names, 0)).collect();
     for chance in 1..=chances {
-        let drawn = Draw::new(Folder::at(club.path()), CLUB, chance).draws_lineup();
+        let drawn = Draw::new(Folder::at(club.path()), CLUB, chance)
+            .draws_lineup()
+            .0;
         let names = who_comes(CLUB, drawn).map(|it| it.name);
         *often.get_mut(&names).expect("a lineup") += 1;
     }
@@ -222,7 +225,7 @@ fn an_evening(club: &Arc<TempDir>, chance: u64) -> Opening<'_> {
 fn chance_of(club: &TempDir, names: Names) -> u64 {
     let draws = |chance: &u64| {
         let draw = Draw::new(Folder::at(club.path()), CLUB, *chance);
-        draw.draws_lineup() == places(names)
+        draw.draws_lineup().0 == places(names)
     };
     (1..200).find(draws).expect("it can come")
 }
@@ -280,17 +283,6 @@ fn opens_with(how: Opening, members: Club) -> Owner {
     }
 }
 
-/// What the window calls the portrait of this member: the row of their seat, and the place that the
-/// club's list gives them there.
-fn on_the_wall(name: &str) -> String {
-    let mut rows = ["left", "across", "right"].iter().zip(CLUB.seats);
-    let portrait = rows.find_map(|(row, there)| {
-        let place = there.iter().position(|it| it.name == name)?;
-        Some(format!("{row} {}", place + 1))
-    });
-    portrait.expect("a member of the club")
-}
-
 impl Owner {
     fn says(&mut self, words: &str) -> bool {
         self.window.words().iter().any(|it| it.contains(words))
@@ -307,16 +299,25 @@ impl Owner {
     fn who_comes(&mut self) -> Names {
         let lined = self.window.comes_tonight();
         assert_eq!(lined.len(), 3, "one for each seat: {lined:?}");
-        CLUB.seats.map(|there| {
-            let mut names = there.iter().map(|it| it.name);
-            let comes = names.find(|it| lined.contains(&&*on_the_wall(it)));
-            comes.expect("one member for each seat")
+        [0, 1, 2].map(|at| {
+            let under = self.window.under_frame(lined[at]);
+            member_called(&under[0]).name
         })
     }
 
     /// Opens the page of this member, as a press on their portrait does.
     fn reads_about(&mut self, name: &str) {
-        self.window.click(&on_the_wall(name));
+        let rows = ["left", "across", "right"].into_iter().zip(CLUB.seats);
+        let places = rows.flat_map(|(row, there)| {
+            (1..=there.len().min(8)).map(move |place| format!("{row} {place}"))
+        });
+        for place in places {
+            if self.window.under_frame(&place)[0] == name {
+                self.window.click(&place);
+                return;
+            }
+        }
+        panic!("no portrait of {name}");
     }
 
     /// Has this member come to their seat tonight instead of whoever would have.

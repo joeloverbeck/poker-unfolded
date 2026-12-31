@@ -101,6 +101,15 @@ impl Undrawn {
         self.0.lined("tonight")
     }
 
+    /// What stands under the frame here, from the name down.
+    pub fn under_frame(&mut self, place: &str) -> Vec<String> {
+        let mut area = self.0.area_of(place);
+        area.min.y = area.max.y - 100.0;
+        let mut lines = self.0.lines_on(area);
+        lines.sort_by(|a, b| a.0.min.y.total_cmp(&b.0.min.y));
+        lines.into_iter().map(|(_, words)| words).collect()
+    }
+
     /// How many visible portraits of `seat` on show right now use this exact built-in picture.
     pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
         self.0.wears_picture(seat, bytes)

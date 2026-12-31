@@ -73,11 +73,11 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
     for (seat, top, names) in ROWS {
         let heading = written(32.0, 800, HEADING).spaced(1.6);
         shaded_words(parent, LEFT, top, heading, say::place(seat).to_uppercase());
-        for (index, member) in hall.on_the_wall(seat).iter().enumerate() {
+        for (index, (id, member, count)) in hall.on_the_wall(seat).enumerate() {
             let left = LEFT + TO_THE_NEXT * index as f32;
             let place = Vec2::new(left, top + TO_THE_FRAMES) - IN_THE_PORTRAIT;
-            let page = Page::Of(seat, index);
-            let comes = (index == hall.tonight(seat)).then(|| hall.arrival(seat));
+            let page = Page::Of(seat, id);
+            let comes = (id == hall.tonight(seat)).then(|| hall.arrival(seat));
             parent
                 .spawn(at(place.x, place.y, PORTRAIT.x, PORTRAIT.y))
                 .insert(pressed(names[index], Press::Open(page)))
@@ -86,8 +86,11 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
                     lines(portrait, comes.is_some(), hall.page == page);
                     let lined = comes.is_some() || hall.page == page;
                     name(portrait, member.introduction.name(), lined);
+                    if let Some(count) = count {
+                        evenings(portrait, count);
+                    }
                     if let Some(arrival) = comes {
-                        label(portrait, &arrival);
+                        label(portrait, &arrival, count.is_some());
                     }
                 });
         }
@@ -247,8 +250,22 @@ fn in_two_lines(
     (Type { size, ..small }, two_lines)
 }
 
-/// The label that says how far a member has come.
-fn label(parent: &mut Parent, arrival: &Arrival) {
+fn evenings(parent: &mut Parent, count: u32) {
+    let words = say::evenings_together(count);
+    let set = if count == 0 {
+        written(28.0, 900, Color::srgb_u8(0xff, 0xb9, 0xa8))
+    } else {
+        written(26.0, 700, SOFT)
+    };
+    let set = set.fitted_to(PORTRAIT.x - 8.0, &words);
+    let top = IN_THE_PORTRAIT.y + FRAME.y + 54.0;
+    parent
+        .spawn((centred(at(0.0, top, PORTRAIT.x, 40.0)), Pickable::IGNORE))
+        .with_children(|place| two_lines(place, set, words));
+}
+
+/// Where the count has the line below the name, the label sits at the foot of the picture.
+fn label(parent: &mut Parent, arrival: &Arrival, counted: bool) {
     let Some(text) = say::arrival(arrival) else {
         return;
     };
@@ -257,7 +274,7 @@ fn label(parent: &mut Parent, arrival: &Arrival) {
         Arrival::OnTheWay => Piece::PlumTag,
         _ => Piece::GreenTag,
     };
-    let top = IN_THE_PORTRAIT.y + FRAME.y + 58.0;
+    let top = IN_THE_PORTRAIT.y + FRAME.y + if counted { -52.0 } else { 58.0 };
     let under_the_name = centred(at(0.0, top, PORTRAIT.x, 42.0));
     parent
         .spawn((under_the_name, Pickable::IGNORE))

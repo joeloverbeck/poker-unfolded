@@ -140,8 +140,9 @@ fn tonight(ways: Ways) -> Result<Tonight, NoFreshSeed> {
             },
         }),
         folder: Folder::of_the_owner(),
-        draws: Box::new(|| [0; 3]),
+        draws: Box::new(|| ([0; 3], None)),
         // Nothing is noted of an evening with scripted members.
         sits_down: Box::new(|_| ()),
+        first_hand: None,
     })
 }
