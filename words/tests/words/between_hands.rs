@@ -1,9 +1,13 @@
 //! What stands on the sheet between hands, and what is said of somebody who has left.
 
-use poker_unfolded::{Action, BetweenHands, Evening, Seat, Seed, SubmissionBetweenHands, View};
+use poker_unfolded::{
+    Action, BetweenHands, Blind, Evening, Event, Seat, Seed, SubmissionBetweenHands, View,
+};
 use poker_words as words;
 
-use super::support::{BOARD, DEAL, TO_THE_RIVER_BY_80, at_88_then, plain, play, table_of, view_of};
+use super::support::{
+    BOARD, DEAL, TO_THE_RIVER_BY_80, at_88_then, expect, plain, play, table_of, view_of,
+};
 
 fn result(view: &View) -> Vec<String> {
     words::result(view).iter().map(|line| plain(line)).collect()
@@ -47,6 +51,49 @@ fn the_result_of_a_hand_without_a_pot() {
     play(&mut evening, &[Action::Fold; 2]);
     let expected = ["Nobody called, so Calla got the big blind back"];
     assert_eq!(result(&view_of(&evening)), expected);
+}
+
+/// #253, author-derived from "The button and deal" in the house rules and the key's
+/// "Button movement". Heads-up the big blind gets the first card. A departure after
+/// a deal cannot change who got that card.
+#[test]
+fn the_deal_names_who_got_the_first_card_of_that_hand() {
+    fn deal(evening: &Evening) -> String {
+        let view = view_of(evening);
+        let big = view.history.iter().find(|event| {
+            matches!(
+                event,
+                Event::BlindPosted {
+                    blind: Blind::Big,
+                    ..
+                }
+            )
+        });
+        plain(&words::happened(
+            &view,
+            big.expect("the big blind was posted"),
+        ))
+    }
+
+    let mut evening = table_of([200; 4], DEAL, BOARD);
+    play(&mut evening, &[Action::Fold; 3]);
+    leaves(&mut evening, 1, Seat::B);
+    // Bram's place has the missing small blind, then the dead button.
+    evening.next_live_hand(Seed::recorded(2)).unwrap();
+    assert_eq!(deal(&evening), "Calla posts the big blind, 2.");
+    play(&mut evening, &[Action::Fold; 2]);
+    evening.next_live_hand(Seed::recorded(3)).unwrap();
+    expect(&deal(&evening), &["clockwise from Calla."]);
+    play(&mut evening, &[Action::Fold; 2]);
+    leaves(&mut evening, 3, Seat::D);
+    expect(&deal(&evening), &["clockwise from Calla."]);
+
+    // Calla and you take turns on the button.
+    evening.next_live_hand(Seed::recorded(4)).unwrap();
+    expect(&deal(&evening), &["clockwise from you."]);
+    play(&mut evening, &[Action::Fold]);
+    evening.next_live_hand(Seed::recorded(5)).unwrap();
+    expect(&deal(&evening), &["clockwise from Calla."]);
 }
 
 /// The columns "this hand" and "tonight" of direction M have a sign before every change.

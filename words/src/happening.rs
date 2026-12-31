@@ -20,12 +20,18 @@ pub fn happened(view: &View, event: &Event) -> String {
             blind: Blind::Big,
             amount,
         } => {
-            // The cards are dealt with the second blind. The game says so in the views alone.
+            // Count everyone dealt in, even when looking back after somebody left.
             let dealt = match view.small_blind {
-                Some(first) => format!(
-                    " Then two cards each, face down, one at a time clockwise from {}.",
-                    who(view, first)
-                ),
+                Some(small) => {
+                    let first = match view.members.len() + view.departed.len() {
+                        2 => *seat,
+                        _ => small,
+                    };
+                    format!(
+                        " Then two cards each, face down, one at a time clockwise from {}.",
+                        who(view, first)
+                    )
+                }
                 None => String::new(),
             };
             let posts = does(view, *seat, "post");

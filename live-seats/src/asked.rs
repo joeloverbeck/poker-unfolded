@@ -201,12 +201,12 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
         }
     };
 
-    let mut events = untold.since.iter().enumerate().peekable();
+    let mut events = untold.since.iter().peekable();
     let mut lines = untold.said.iter().peekable();
     while events.peek().is_some() || lines.peek().is_some() {
         let line_comes_first = match (events.peek(), lines.peek()) {
             (None, Some(_)) => true,
-            (Some(&(_, event)), Some(&said)) => said.at < event.at,
+            (Some(event), Some(said)) => said.at < event.at,
             _ => false,
         };
         if line_comes_first {
@@ -214,10 +214,10 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
             head(said.at, &mut text);
             let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
         } else {
-            let (index, happened) = events.next().expect("peeked");
+            let happened = events.next().expect("peeked");
             let with_it = lines.next_if(|said| said.at == happened.at && said.with_action);
             head(happened.at, &mut text);
-            let done = event_words(untold, index, happened, view, names);
+            let done = event_words(untold, happened, view, names);
             let entry = match with_it {
                 Some(said) => {
                     let manner = say::manner(said, view.seat, |seat| named(names, seat));
@@ -234,25 +234,13 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
 /// One event as the table saw it then.
 fn event_words(
     untold: &Untold,
-    index: usize,
     happened: &Happened,
     view: &View,
     names: &BTreeMap<Seat, String>,
 ) -> String {
     let then = match happened.at.hand == view.moment.hand {
         true => view.clone(),
-        false => {
-            let hand = happened.at.hand;
-            let of_the_hand = untold.since.iter().filter(|other| other.at.hand == hand);
-            let upto = untold.since[..=index].iter();
-            as_it_was(
-                view,
-                of_the_hand.map(|it| it.event.clone()).collect(),
-                upto.filter(|other| other.at.hand == hand)
-                    .map(|it| &it.event),
-                names,
-            )
-        }
+        false => as_it_was(view, &untold.since, happened.at, names),
     };
     say::plain(&say::happened(&then, &happened.event))
 }
@@ -275,30 +263,33 @@ fn spoken_alone(said: &Said, reader: Seat, names: &BTreeMap<Seat, String>) -> St
 
 /// As much of an earlier hand as its events need to be put into words: who sat there and who had
 /// posted.
-fn as_it_was<'a>(
-    now: &View,
-    history: Vec<Event>,
-    mut upto: impl Iterator<Item = &'a Event>,
-    names: &BTreeMap<Seat, String>,
-) -> View {
+fn as_it_was(now: &View, events: &[Happened], at: Moment, names: &BTreeMap<Seat, String>) -> View {
     let mut then = now.clone();
     then.pots.clear();
-    then.small_blind = upto.find_map(|event| match event {
-        Event::BlindPosted {
-            seat,
-            blind: Blind::Small,
-            ..
-        } => Some(*seat),
-        _ => None,
-    });
-    then.history = history;
-    let somebody = now.members[&now.seat].clone();
-    for (seat, name) in names {
-        then.members.entry(*seat).or_insert_with(|| {
-            let mut it = somebody.clone();
-            it.name.clone_from(name);
-            it
-        });
+    then.history.clear();
+    then.small_blind = None;
+    for it in events.iter().filter(|it| it.at.hand >= at.hand) {
+        if it.at.hand == at.hand {
+            then.history.push(it.event.clone());
+        }
+        match &it.event {
+            Event::BlindPosted {
+                seat,
+                blind: Blind::Small,
+                ..
+            } if it.at <= at => {
+                then.small_blind = Some(*seat);
+            }
+            // Everyone still here played that hand, as did those who left after it or a later hand.
+            Event::Left { taken_away } => {
+                for &seat in taken_away.keys() {
+                    let mut member = now.members[&now.seat].clone();
+                    member.name = named(names, seat);
+                    then.departed.insert(seat, member);
+                }
+            }
+            _ => {}
+        }
     }
     then
 }
