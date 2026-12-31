@@ -173,17 +173,17 @@ fn a_win_by_folds_names_no_hand() {
 #[test]
 fn a_tie_says_who_split_the_pot() {
     let dealt = ["A♣ 9♦", "A♦ 8♣", "7♣ 2♠", "6♥ 5♥"];
-    let mut evening = with_the_button_at(Seat::C, [200; 4], dealt, BOARD);
-    let before_the_flop = [
-        Action::Raise { to: 120 },
-        Action::Fold,
-        Action::Fold,
-        Action::Call,
-    ];
-    play(&mut evening, &before_the_flop);
-    play(&mut evening, &[Action::Check; 6]);
-    let headline = words::headline(&view_of(&evening));
-    assert_eq!(headline, ["You and Bram split 241"]);
+    let raise = Action::Raise { to: 120 };
+    let calla_deals = (Seat::C, [raise, Action::Fold, Action::Fold, Action::Call]);
+    // The first odd chip would be Bram's, and you still come first. Calla folds a big blind.
+    let you_deal = (Seat::A, [Action::Fold, raise, Action::Call, Action::Fold]);
+    for ((button, before_the_flop), amount) in [(calla_deals, 241), (you_deal, 242)] {
+        let mut evening = with_the_button_at(button, [200; 4], dealt, BOARD);
+        play(&mut evening, &before_the_flop);
+        play(&mut evening, &[Action::Check; 6]);
+        let headline = words::headline(&view_of(&evening));
+        assert_eq!(headline, [format!("You and Bram split {amount}")]);
+    }
 }
 
 /// Author-derived: the board alone is everyone's best five, so all four share.

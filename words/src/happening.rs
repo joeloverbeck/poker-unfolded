@@ -172,6 +172,7 @@ pub fn after_the_latest(view: &View, sentence: &str) -> String {
     }
 }
 
+/// The same while the hand is played or over.
 fn with_the_latest(view: &View, sentence: &str) -> String {
     match view.history.last() {
         Some(event) => format!("{} {sentence}", in_short(view, event)),

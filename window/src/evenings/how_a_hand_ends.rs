@@ -1,8 +1,9 @@
 //! The table once a hand is won: the pot at its winner, the headline, the cards that are shown, and what
 //! stands there of somebody who folded, who lost everything or whose chips nobody matched.
 //!
-//! The quotes are from issue #233 unless otherwise marked, and the places are those of
-//! `art/rounds/08-pot-and-movement`.
+//! The quotes are from issue #233 unless otherwise marked, and the places are those of the README of
+//! `art/rounds/08-pot-and-movement`. It gives the upper edge of each line of the headline, which is a quarter
+//! higher than its letters are large.
 
 use bevy::math::{Rect, Vec2};
 
@@ -113,7 +114,7 @@ fn two_pots_go_to_their_winners_one_after_the_other() {
     };
     assert_place(pan, (1396.0, 1270.0, 230.0));
     assert_place(pot, AT_THE_WINNER[3]);
-    // "Two of 56 at 1280 and 1354."
+    // Round 8: "two of 56 at 1280 and 1354".
     let lines = [
         ("Dorn wins 240 with a flush", 1315.0),
         ("Calla wins 190: queen beats jack", 1389.0),
@@ -286,7 +287,7 @@ fn a_pot_that_is_split_is_gone() {
     hand.is_clear("a split pot");
 }
 
-/// "One line of 112 at 1290, smaller where it would be wider than 1010."
+/// Round 8: "One line of 112 at 1290, smaller where it would be wider than 1010".
 #[test]
 fn the_headline_is_as_large_as_it_fits() {
     let mut hand = dealt(sixes_for(0), slowly);
@@ -308,13 +309,20 @@ fn the_headline_is_as_large_as_it_fits() {
 /// "The longest names fit in the headline, on two lines if they must."
 #[test]
 fn the_longest_names_fit_in_the_headline() {
-    for name in WIDE_NAMES {
-        let mut hand = first_dealt_with(
-            [name, "Calla", "Dorn"],
-            sixes_for(1),
-            Answers::of(slowly, |_| None),
-        );
+    // Where the member across wins, the pot stands over the two lines as on the board of two winners.
+    let over_two_lines = (1396.0, 1270.0, 230.0);
+    for (name, winner, place) in [
+        (WIDE_NAMES[0], 1, AT_THE_WINNER[1]),
+        (WIDE_NAMES[1], 1, AT_THE_WINNER[1]),
+        (WIDE_NAMES[2], 1, AT_THE_WINNER[1]),
+        (WIDE_NAMES[0], 2, over_two_lines),
+    ] {
+        let mut names = ["Bram", "Calla", "Dorn"];
+        names[winner - 1] = name;
+        let answers = Answers::of(slowly, |_| None);
+        let mut hand = first_dealt_with(names, sixes_for(winner), answers);
         hand.play_to_the_end(calls);
+        assert_place(&hand.won()[0], place);
         let lines = hand.lines_on(Rect::new(1124.0, 1270.0, 2149.0, 1440.0));
         let [first, second] = &lines[..] else {
             panic!("two lines: {lines:?}");
@@ -446,8 +454,19 @@ fn whoever_lost_everything_shows_that_they_bought_in() {
 /// where the boards have it.
 #[test]
 fn only_continue_stands_beside_say() {
-    let mut hand = three_pots(Answers::of(all_in, |_| None));
     let beside_say = Rect::new(2385.0, 1500.0, 3060.0, 1728.0);
+    // Everybody folds to your bet, and it goes back before the pot is won.
+    let mut hand = known(folds_to_your_bet);
+    let went_back = |event: &Event| matches!(event, Event::Returned(_));
+    while !hand.table().view().history.iter().any(went_back) {
+        hand.goes_on(bets_on_the_flop);
+    }
+    while !hand.table().hand_is_over() {
+        assert_eq!(hand.lines_on(beside_say), []);
+        hand.until_due();
+    }
+
+    let mut hand = three_pots(Answers::of(all_in, |_| None));
     hand.watch_for_the_showdown(most);
     while !hand.table().hand_is_over() {
         assert_eq!(hand.lines_on(beside_say), []);
@@ -506,7 +525,23 @@ fn the_five_cards_that_won_are_gold() {
     hand.play_to_the_end(calls);
     let five = ["board 1", "board 3", "board 4", "board 5", "Bram 1"];
     assert_eq!(hand.gold(), five);
+    // Your own five lost.
+    assert_eq!(hand.gold_in(YOUR_FIVE), 0);
+
+    let mut hand = dealt(sixes_for(0), slowly);
+    hand.play_to_the_end(calls);
+    assert_eq!(hand.gold_in(YOUR_FIVE), 3);
+    // What the last card changed is no longer said, as on the boards.
+    let name = hand.place_of("Three sixes").expect("your hand");
+    let below = Rect::new(0.0, name.max.y, 540.0, YOUR_FIVE.min.y);
+    assert_eq!(hand.lines_on(below), []);
 }
+
+/// Where the five cards of your hand begin, below its name.
+const YOUR_FIVE: Rect = Rect {
+    min: Vec2::new(40.0, 1565.0),
+    max: Vec2::new(500.0, 1580.0),
+};
 
 /// Author-derived: two straights to the ten share the pot. The owner has a nine of their own,
 /// and Calla needs the one on the board. House rules: no suit outranks another, so the pot is
@@ -529,31 +564,26 @@ fn the_cards_of_everyone_who_shares_a_pot_are_gold() {
 /// off it.
 #[test]
 fn a_win_by_folds_leaves_no_card_gold() {
-    let folds = |question: &Question, _: u32| {
-        let plays = |view: &View| match view.board.is_empty() {
-            true => calls(view),
-            false
-                if view.history.iter().any(|it| {
-                    matches!(
-                        it,
-                        Event::Acted {
-                            action: Action::Bet { .. },
-                            ..
-                        }
-                    )
-                }) =>
-            {
-                Action::Fold
-            }
-            false => Action::Check,
-        };
-        vec![(SECOND, reply(question, plays))]
-    };
-    let mut hand = known(folds);
-    hand.play_to_the_end(|view| match view.board.is_empty() {
-        true => Action::Call,
-        false => Action::Bet { to: 20 },
-    });
+    let mut hand = known(folds_to_your_bet);
+    hand.play_to_the_end(bets_on_the_flop);
     assert!(hand.says("You win 8"));
     assert_eq!(hand.gold(), Vec::<&str>::new());
+    assert_eq!(hand.gold_in(YOUR_FIVE), 0);
+}
+
+/// Everybody calls before the flop, and folds once you have bet on it.
+fn folds_to_your_bet(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match (view.board.len(), view.target) {
+        (0, _) => calls(view),
+        (_, 0) => Action::Check,
+        _ => Action::Fold,
+    };
+    vec![(SECOND, reply(question, plays))]
+}
+
+fn bets_on_the_flop(view: &View) -> Action {
+    match view.board.is_empty() {
+        true => calls(view),
+        false => Action::Bet { to: 20 },
+    }
 }

@@ -11,8 +11,6 @@
 //! The game says which pots there are, who can win each, and who can still play for the chips that nobody has
 //! matched. All that is decided here is where those chips lie.
 
-use std::collections::BTreeSet;
-
 use bevy::prelude::*;
 use poker_unfolded::{Chips, Event, Moment, Seat, View};
 use poker_words::YOU;
@@ -24,6 +22,7 @@ use crate::named::Control;
 use crate::paint::{Parent, at, centred, covering, set, shaded, shadow};
 use crate::play::Table;
 use crate::portraits;
+use crate::table::lines_of_the_headline;
 use crate::vessel::{GLOW, PAN, POT, Painted, Place, Vessel, painting};
 
 /// Where the main pot, the pans and their faces stand.
@@ -82,7 +81,8 @@ const BESIDE_ONE: Faces = Faces {
 /// beside it.
 struct AtTheWinner {
     pot: Place,
-    /// Its handle is a part of its width, so beside the pot it is as large as in the middle.
+    /// Its handle is a part of its width, so it is 0.85 times as wide as the pot, as in the middle and on the
+    /// board of two winners.
     pan: Place,
     beside: [Place; 2],
 }
@@ -112,7 +112,7 @@ static AT_THE_WINNER: [AtTheWinner; 4] = [
     },
 ];
 
-/// The pot or the pan of the member across once the headline below it has two lines.
+/// The pot or the pan of the member across where the headline below it has two lines.
 const ABOVE_TWO_LINES: Place = place(1396.0, 1270.0, 230.0);
 
 impl AtTheWinner {
@@ -236,8 +236,6 @@ struct After {
     piles: Vec<Vec<Chip>>,
     /// Those that have gone to whoever won them, in that order.
     won: Vec<Won>,
-    /// Everybody who has won or shares a pot up to now. The headline has a line for each of them.
-    winners: BTreeSet<Vec<Seat>>,
 }
 
 impl After {
@@ -274,10 +272,6 @@ impl After {
         });
         let piles = piles.collect();
         let mut won = before.map_or(Vec::new(), |it| it.won.clone());
-        let mut winners = before.map_or(BTreeSet::new(), |it| it.winners.clone());
-        if let Event::PotAwarded(pot) = event {
-            winners.insert(pot.awards.iter().map(|it| it.seat).collect());
-        }
         if let (Event::PotAwarded(pot), Some(before)) = (event, before)
             // The highest goes first. One that is split goes to nobody.
             && let ([only], Some((index, pile))) =
@@ -296,13 +290,15 @@ impl After {
             places,
             piles,
             won,
-            winners,
         }
     }
 
-    /// What stands at the winners.
-    fn at_the_winners(&self) -> impl Iterator<Item = (&'static Vessel, Place, &[Chip])> {
-        self.won.iter().map(|won| {
+    /// What stands at the winners, over a headline of so many lines.
+    fn at_the_winners(
+        &self,
+        lines: usize,
+    ) -> impl Iterator<Item = (&'static Vessel, Place, &[Chip])> {
+        self.won.iter().map(move |won| {
             let vessel = vessel_of(won.index);
             let lower = |other: &&Won| other.by == won.by && other.index < won.index;
             let after = self.won.iter().filter(lower).count();
@@ -310,8 +306,7 @@ impl After {
             let place = match after.checked_sub(1) {
                 Some(beside) => its.beside[beside],
                 None if won.index > 0 => its.pan,
-                // It is won last, so there is no line to come.
-                None if won.by == Seat::C && self.winners.len() > 1 => ABOVE_TWO_LINES,
+                None if won.by == Seat::C && lines > 1 => ABOVE_TWO_LINES,
                 None => its.pot,
             };
             (vessel, place, &won.pile[..])
@@ -457,7 +452,8 @@ pub fn fill(
     };
     let mut on_show = Vec::new();
     let after = pots.of_the_moment(&table);
-    for (vessel, place, pile) in after.iter().flat_map(|it| it.at_the_winners()) {
+    let lines = lines_of_the_headline(table.view());
+    for (vessel, place, pile) in after.iter().flat_map(|it| it.at_the_winners(lines)) {
         on_show.push(OnShow {
             vessel,
             place,
@@ -532,6 +528,14 @@ fn buried(chip: &Chip, pile: &[Chip]) -> f32 {
     (0.085 * taken).min(0.30)
 }
 
+/// Whether a pot stands at this member.
+pub fn is_at(view: &View, seat: Seat) -> bool {
+    view.history.iter().any(|event| match event {
+        Event::PotAwarded(pot) => matches!(&pot.awards[..], [only] if only.seat == seat),
+        _ => false,
+    })
+}
+
 /// The pots with their chips, and those in the middle with their amounts and the faces beside them.
 pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
     let pots = &art.pots;
@@ -566,7 +570,7 @@ fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &
         .spawn((covering(area), Control(name), Pickable::IGNORE))
         .with_children(|pot| {
             if on_show.holds.is_none() {
-                glow(pot, painted, on_show, area.min);
+                shine(pot, painted, on_show, area.min);
             }
             // Its shadow on the table.
             let half = Vec2::new(0.74 * vessel.number.middle, 0.31);
@@ -601,7 +605,7 @@ fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &
 pub const LIGHT: &str = "light around a pot";
 
 /// The light around a pot that somebody has won, and around the chips that lie higher than its rim.
-fn glow(pot: &mut Parent, painted: &Painted, on_show: &OnShow, from: Vec2) {
+fn shine(pot: &mut Parent, painted: &Painted, on_show: &OnShow, from: Vec2) {
     let OnShow { vessel, place, .. } = on_show;
     let halo = ImageNode {
         image_mode: NodeImageMode::Stretch,

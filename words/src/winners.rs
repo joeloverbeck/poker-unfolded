@@ -19,7 +19,8 @@ struct Win<'a> {
 
 /// The result of the hand once every pot has gone to whoever won it, a line for each win, from the main pot
 /// up: "You win 401", "Casimir wins 240 with a flush", "Hedvig wins 190: queen beats jack". Nothing before
-/// that. All of it is in one colour, so no number has asterisks.
+/// that. All of it is in one colour, so no number has asterisks. Those who share a pot stand in the order of
+/// their seats, from the owner on.
 pub fn headline(view: &View) -> Vec<String> {
     let Some(settlement) = &view.settlement else {
         return Vec::new();
@@ -30,7 +31,9 @@ pub fn headline(view: &View) -> Vec<String> {
     }
     let lines = wins.iter().map(|win| {
         let [only] = win.seats[..] else {
-            return format!("{} split {}", all_of(&names(view, win)), win.amount);
+            let mut seats = win.seats.clone();
+            seats.sort();
+            return format!("{} split {}", all_of(&names(view, &seats)), win.amount);
         };
         let wins = format!("{} {}", doing(view, only, "win"), win.amount);
         match (win.decided(), win.best_five()) {
@@ -129,14 +132,18 @@ impl Win<'_> {
     }
 }
 
-fn names(view: &View, win: &Win) -> Vec<String> {
-    win.seats.iter().map(|seat| who(view, *seat)).collect()
+fn names(view: &View, seats: &[Seat]) -> Vec<String> {
+    seats.iter().map(|seat| who(view, *seat)).collect()
 }
 
 fn said(view: &View, win: &Win) -> String {
     let won = match &win.seats[..] {
         [only] => format!("{} won *{}*", who(view, *only), win.amount),
-        _ => format!("{} split *{}*", all_of(&names(view, win)), win.amount),
+        _ => format!(
+            "{} split *{}*",
+            all_of(&names(view, &win.seats)),
+            win.amount
+        ),
     };
     let by_folds = |reason| matches!(reason, &AwardReason::EveryoneElseFolded);
     let with = match win.best_five() {

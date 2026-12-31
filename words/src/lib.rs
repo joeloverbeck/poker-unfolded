@@ -5,7 +5,7 @@
 //! Every sentence is made from a [`View`] or from [`Help`](poker_unfolded::Help), which hold
 //! only what their member may know at the moment on show. Nothing here works out a rule: a cost, a bound
 //! or a reason is the game's. A number of chips stands between asterisks, such as `*30*`, and is
-//! drawn in gold.
+//! drawn in gold. The headline at the end of a hand has none, because all of it is in one colour.
 //!
 //! `arriving` is the time before the first hand, `happening` the public record, `hand` the
 //! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,

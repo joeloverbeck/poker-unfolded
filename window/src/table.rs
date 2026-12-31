@@ -7,7 +7,7 @@
 //! edge, which nothing at the table covers.
 //!
 //! At the end the rivals' cards lie face up beside their names, each pot stands at whoever won it, and the
-//! cards that won it are edged in gold. Once the middle is empty, a headline there says the result. Nothing is
+//! cards that won the last one are edged in gold. Once the middle is empty, a headline there says the result. Nothing is
 //! cleared away.
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
@@ -87,7 +87,8 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
         }
     }
     let dealt = !table.is_arriving();
-    board(parent, art, view, help, won);
+    let yours = your_five(help, you_folded(view));
+    board(parent, art, view, yours, won);
     if dealt {
         pot::draw(parent, art, table);
     }
@@ -101,9 +102,9 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
 
 /// Each winner of the pot that was won last, with the five that won it. There is nobody where everyone else
 /// folded, and nothing before a pot is won.
-type Won = Option<BTreeMap<Seat, BestFive>>;
+type WonWith = Option<BTreeMap<Seat, BestFive>>;
 
-fn five_of(won: &Won, seat: Seat) -> Option<&BestFive> {
+fn five_of(won: &WonWith, seat: Seat) -> Option<&BestFive> {
     won.as_ref()?.get(&seat)
 }
 
@@ -275,7 +276,14 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     });
 }
 
-fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: &Place, won: &Won) {
+fn rival(
+    parent: &mut Parent,
+    art: &Art,
+    table: &Table,
+    member: &Member,
+    place: &Place,
+    won: &WonWith,
+) {
     let looks = table.looks_for_words().map(|it| (it.0, State::Thinking));
     let waited_for = table.waits_for().or(looks);
     let waited_for = waited_for.filter(|(seat, _)| *seat == place.seat);
@@ -294,10 +302,11 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         stack,
     );
     let sleeps = table.dozing(place.seat).is_some();
-    let bought = bought_in(table, place.seat);
+    let bought = bought_in(table, place.seat).map(|chips| format!("BOUGHT IN {chips}"));
     let on_the_plate = match waited_for {
-        // Whoever has folded, put everything in or just bought in keeps that mark.
-        _ if is_out(member) || bought.is_some() => None,
+        // Whoever has just bought in, folded or put everything in keeps that mark.
+        _ if bought.is_some() => None,
+        _ if is_out(member) => None,
         _ if sleeps => Some((NOT_PLAYING, "Dozed off")),
         _ if table.comes_back(place.seat) => Some((BUSY, "Coming back")),
         // Without a decision in the hand it is about something to say, or about buying in again.
@@ -306,10 +315,10 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         _ => None,
     };
     labels(parent, table, place, |labels| {
-        match (on_the_plate, bought) {
-            (_, Some(chips)) => drop(label(labels, BUSY, &format!("BOUGHT IN {chips}"), 1.0)),
+        match (on_the_plate, &bought) {
             (Some((piece, text)), _) => drop(label(labels, piece, text, 0.0)),
-            _ => mark(labels, member, deciding, (BUSY, "Deciding")),
+            (None, Some(bought)) => drop(label(labels, BUSY, bought, 1.0)),
+            (None, None) => mark(labels, member, deciding, (BUSY, "Deciding")),
         }
     });
     not_woken(parent, table, place);
@@ -375,7 +384,7 @@ fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: 
 }
 
 /// The cards that a rival has shown.
-fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won: &Won) {
+fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won: &WonWith) {
     let cards = member.revealed_cards.into_iter().flatten();
     for (card, Vec2 { x, y }) in cards.zip(place.cards) {
         let edge = playing(five_of(won, place.seat), card, (3.0, 6.0), 14.0);
@@ -457,7 +466,8 @@ fn label<'a>(labels: &'a mut Parent, piece: Piece, text: &str, spacing: f32) -> 
     label
 }
 
-/// The middle of the headline, how wide it may get, and how high its middle is with one line and with more.
+/// The middle of the headline, how wide it may get, and how high its middle is with one line and with more. The
+/// boards give the upper edge of each line, which is a quarter higher than its letters are large.
 const HEADLINE: (f32, f32) = (1636.0, 1010.0);
 const ONE_LINE: f32 = 1360.0;
 const MORE_LINES: f32 = 1352.0;
@@ -469,16 +479,8 @@ fn headline(parent: &mut Parent, view: &View) {
     if wins.is_empty() {
         return;
     }
-    // All of them are in one typeface, whoever has won.
-    let every = wins.concat();
-    let one = in_lines(&every, wins.iter().map(|win| &**win).collect());
-    let halves = wins.iter().flat_map(|win| {
-        let (first, second, _) = heading(56.0, WHITE, &every).two_lines(win);
-        [first, second]
-    });
-    let two = in_lines(&every, halves.collect());
-    let (size, apart, lines) = if two.0 > one.0 { two } else { one };
-    let set = heading(size, WHITE, &every).own_line();
+    let Headline { size, apart, lines } = Headline::of(&wins);
+    let set = heading(size, WHITE, &wins.concat()).own_line();
     let height = if lines.len() == 1 {
         ONE_LINE
     } else {
@@ -491,29 +493,61 @@ fn headline(parent: &mut Parent, view: &View) {
     }
 }
 
-/// How large these lines of the headline can be, and how far it is from one to the next. `every` has all the
-/// letters in it.
-fn in_lines<'a>(every: &str, lines: Vec<&'a str>) -> (f32, f32, Vec<&'a str>) {
-    let (largest, apart) = match lines.len() {
-        1 => (112.0, 0.0),
-        2 => (56.0, 74.0),
-        many => (120.0 / many as f32, 160.0 / many as f32),
-    };
-    let set = heading(largest, WHITE, every);
-    let sizes = lines
-        .iter()
-        .map(|line| set.fitted_to(HEADLINE.1, line).size);
-    (sizes.fold(largest, f32::min), apart, lines)
+/// How many lines the headline has on the table.
+pub fn lines_of_the_headline(view: &View) -> usize {
+    match &say::headline(view)[..] {
+        [] => 0,
+        wins => Headline::of(wins).lines.len(),
+    }
+}
+
+/// The lines of the headline, how large they are and how far it is from one to the next.
+struct Headline<'a> {
+    size: f32,
+    apart: f32,
+    lines: Vec<&'a str>,
+}
+
+impl<'a> Headline<'a> {
+    fn of(wins: &'a [String]) -> Self {
+        // All of them are in one typeface, whoever has won.
+        let every = &wins.concat();
+        let one = Self::in_lines(every, wins.iter().map(|win| &**win).collect());
+        let halves = wins.iter().flat_map(|win| {
+            let (first, second, _) = heading(56.0, WHITE, every).two_lines(win);
+            [first, second]
+        });
+        let two = Self::in_lines(every, halves.collect());
+        if two.size > one.size { two } else { one }
+    }
+
+    /// These lines as large as they can be. `every` has all the letters in it.
+    fn in_lines(every: &str, lines: Vec<&'a str>) -> Self {
+        let (largest, apart) = match lines.len() {
+            1 => (112.0, 0.0),
+            2 => (56.0, 74.0),
+            many => (120.0 / many as f32, 160.0 / many as f32),
+        };
+        let set = heading(largest, WHITE, every);
+        let sizes = lines
+            .iter()
+            .map(|line| set.fitted_to(HEADLINE.1, line).size);
+        Headline {
+            size: sizes.fold(largest, f32::min),
+            apart,
+            lines,
+        }
+    }
 }
 
 /// The five shared cards: the left edge of the first, their top, and the way from one to the next.
 const BOARD: (f32, f32, f32) = (1124.0, 1444.0, 208.0);
 
-fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
+fn board(parent: &mut Parent, art: &Art, view: &View, yours: Option<&BestFive>, won: &WonWith) {
     // Where a pot is shared, the winners can use different cards of the board.
     let fives: Vec<&BestFive> = match won {
         Some(winners) => winners.values().collect(),
-        None => your_five(view, help).into_iter().collect(),
+        None => yours.into_iter().collect(),
     };
     let (left, y, step) = BOARD;
     for index in 0..5 {
@@ -549,9 +583,9 @@ fn playing<'a>(
     }
 }
 
-/// What the owner's cards make with the board, unless they have folded.
-fn your_five<'a>(view: &View, help: &'a Help) -> Option<&'a BestFive> {
-    let made = help.made_hand.as_ref().filter(|_| !you_folded(view))?;
+/// What the owner's cards make with the board, unless they are out of play.
+fn your_five(help: &Help, folded: bool) -> Option<&BestFive> {
+    let made = help.made_hand.as_ref().filter(|_| !folded)?;
     Some(&made.best_five)
 }
 
@@ -564,11 +598,13 @@ fn you_folded(view: &View) -> bool {
 pub fn strip(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
     let won = &say::winning_fives(view);
-    board(parent, art, view, help, won);
-    your_cards(parent, art, view, help, won);
+    let folded = you_folded(view);
+    let yours = your_five(help, folded);
+    board(parent, art, view, yours, won);
+    your_cards(parent, art, view, folded, yours, won);
 }
 
-fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
+fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &WonWith) {
     let view = table.view();
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
@@ -582,8 +618,8 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         column_gap: px(BETWEEN_LABELS),
         ..centred(at(left, top, room, NUMBER))
     };
-    if view.settlement.is_some() {
-        // A pot that the member at the left has won stands beside it.
+    if pot::is_at(view, Seat::B) {
+        // It reaches over the middle of your plate, and by then only "ALL-IN" can stand there.
         row.left = px(place.0 + 8.0);
         row.justify_content = JustifyContent::Start;
     }
@@ -600,21 +636,28 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
         });
     let (who, stack) = (("You", WHITE), Some(member.stack));
     plate(parent, Piece::YourPlate, place, ends, who, stack);
-    your_cards(parent, art, view, help, won);
-    if you_folded(view) {
+    let folded = you_folded(view);
+    your_cards(parent, art, view, folded, your_five(help, folded), won);
+    if folded {
         your_fold(parent, art);
     } else {
-        your_hand(parent, art, table, help);
+        your_hand(parent, art, table, help, won);
     }
 }
 
-fn your_cards(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
-    let folded = you_folded(view);
+fn your_cards(
+    parent: &mut Parent,
+    art: &Art,
+    view: &View,
+    folded: bool,
+    yours: Option<&BestFive>,
+    won: &WonWith,
+) {
     let (left_edges, y) = YOUR_CARDS;
     for (index, x) in left_edges.into_iter().enumerate() {
         match view.private_cards {
             Some(cards) => {
-                let edge = match (won, your_five(view, help)) {
+                let edge = match (won, yours) {
                     _ if folded => cards::PLAIN,
                     // Gold marks the cards that won.
                     (Some(_), _) => playing(five_of(won, YOU), cards[index], (5.0, 9.0), 28.0),
@@ -650,9 +693,12 @@ fn your_fold(parent: &mut Parent, art: &Art) {
 }
 
 /// Left of the owner's cards their hand.
-fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
+fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &WonWith) {
+    let is_over = table.view().settlement.is_some();
     let line = match table.is_arriving() {
         true => "the first hand is still to come".to_owned(),
+        // What the last card changed no longer matters.
+        false if is_over => String::new(),
         false => say::hand_line(help),
     };
     let name = say::hand_name(help);
@@ -662,7 +708,11 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
     fitted_words(parent, left, 1526.0, room, set(27.0, 600, PALE_BLUE), line);
     if let Some(made) = &help.made_hand {
         let five = &made.best_five;
-        let making = say::making(five);
+        // Once a pot is won, gold marks only cards that won.
+        let making = match won {
+            Some(winners) if !winners.contains_key(&YOU) => 0,
+            _ => say::making(five),
+        };
         for (index, card) in five.cards.into_iter().enumerate() {
             let edge = if index < making {
                 edge(6.0, GOLD)
@@ -672,7 +722,7 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
             let x = left + 92.0 * index as f32;
             cards::card(parent, art, x, 1572.0, &cards::BESIDE_YOURS, card, edge);
         }
-    } else if help.private_cards.is_some() {
+    } else if help.private_cards.is_some() && !is_over {
         let words = "A hand of five starts on the flop.";
         let set = set(25.0, 600, LILAC);
         fitted_words(parent, left, 1580.0, room, set, words);

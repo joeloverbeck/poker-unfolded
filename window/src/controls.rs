@@ -21,7 +21,7 @@
 //! it: see `look_back`.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status, View};
+use poker_unfolded::{Action, Betting, Choice, Choices, Event, Moment, Seat, Status, View};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
 
@@ -89,7 +89,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         (None, Some(why)) => say::after_the_latest(view, &why),
         (None, None) => and_who_thinks(table, situation(table)),
     };
-    // What the member at the right has won reaches down to the line.
+    // What the member at the right has won stands down to 1356. The line stays that far below it.
     let lower = if view.settlement.is_some() { 8.0 } else { 0.0 };
     over_the_field(parent, field, lower, &words);
     say_button(parent, field.has_words);
@@ -189,7 +189,7 @@ fn not_ready(table: &Table) -> Vec<(Seat, String, Arrival)> {
     members.collect()
 }
 
-/// How wide the scrollbar beside that is.
+/// How wide the scrollbar is beside the words on why play has not begun.
 const BAR: f32 = 12.0;
 
 /// Before the first hand: who has dozed off, why somebody is unable to come, and the way to call
@@ -264,7 +264,7 @@ fn situation(table: &Table) -> String {
     {
         return say::after_the_latest(view, &say::dozed_off(view, seat, &dozing));
     }
-    if is_over(view) && waits_for_so_far(table) {
+    if only_the_end_is_left(view) && !table.hand_is_over() && waits_for_so_far(table) {
         return say::after_the_latest(view, AFTER_SO_FAR);
     }
     // Then the headline has said it.
@@ -274,10 +274,13 @@ fn situation(table: &Table) -> String {
     say::situation(view)
 }
 
-/// Whether nobody has anything left to do in this hand but see who wins.
-fn is_over(view: &View) -> bool {
-    let ends = |event: &Event| matches!(event, Event::Showdown { .. } | Event::PotAwarded(_));
-    view.settlement.is_some() || view.history.iter().any(ends)
+/// Whether nobody has anything left to do in this hand but see who wins: the cards are shown, or everybody but
+/// one has folded.
+fn only_the_end_is_left(view: &View) -> bool {
+    let is_shown = |event: &Event| matches!(event, Event::Showdown { .. });
+    matches!(view.betting, Some(Betting::Uncontested { .. }))
+        || view.settlement.is_some()
+        || view.history.iter().any(is_shown)
 }
 
 /// The end of a hand: one large button in place of the actions that goes on to the sheet. For an owner who has
@@ -303,7 +306,7 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    if is_over(view) {
+    if only_the_end_is_left(view) {
         return;
     }
     let own = &view.members[&YOU];

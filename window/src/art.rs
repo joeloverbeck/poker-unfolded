@@ -243,7 +243,7 @@ fn out_of_focus(room: &Image) -> Image {
 }
 
 /// The light that a painted thing throws around itself on the felt: its outline in this colour, blurred by some
-/// 45 of its pixels. It reaches past the painting by [`HALO`] on every side.
+/// 80 of its pixels. It reaches past the painting by [`HALO`] on every side.
 pub(crate) fn halo(of: &Image, colour: Color) -> Image {
     let size = (of.size().as_vec2() + 2.0 * HALO) / HALO_IS_SMALLER;
     let size = size.ceil().as_uvec2();
@@ -269,7 +269,7 @@ pub(crate) fn halo(of: &Image, colour: Color) -> Image {
 }
 
 /// How far a [`halo`] reaches past its painting, and how much smaller it is kept.
-pub(crate) const HALO: f32 = 160.0;
+pub(crate) const HALO: f32 = 208.0;
 const HALO_IS_SMALLER: f32 = 16.0;
 
 /// A picture that is drawn much larger than it is.

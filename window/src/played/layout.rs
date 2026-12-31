@@ -715,6 +715,18 @@ impl Played {
         widths
     }
 
+    /// How many cards that begin in this part have a gold edge.
+    #[cfg(test)]
+    pub fn gold_in(&mut self, area: Rect) -> usize {
+        let world = self.app.world_mut();
+        let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
+        let shapes = shapes.iter(world).filter(|(node, place, edge)| {
+            let corner = place.translation - 0.5 * node.size();
+            edge.top == GOLD && area.contains(corner * node.inverse_scale_factor())
+        });
+        shapes.count()
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
