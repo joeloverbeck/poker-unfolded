@@ -17,7 +17,7 @@ use crate::art::Art;
 use crate::paint::at;
 use crate::play::Table;
 use crate::talk::Talk;
-use crate::tonight::{Expected, MEMBERS, Page};
+use crate::tonight::{Expected, MEMBERS};
 
 /// The standard painted portrait canvas, in pixels.
 const STANDARD_WIDTH: f32 = 1200.0;
@@ -125,20 +125,18 @@ impl Worn {
     }
 }
 
-/// What whoever is at this place on show wears there. An empty place has no picture, and neither has a
-/// member who brought none along. In the hall it is whoever comes tonight.
+/// What whoever sits at this place on show wears there. An empty place has no picture, and neither has a
+/// member who brought none along. In the hall nobody sits yet.
 fn on_show(table: &Table, seat: Seat) -> Option<Portrait> {
-    match table.hall() {
-        Some(hall) => Some(hall.portraits(seat)?.at_ease),
-        None => {
-            let face = table.face(seat)?;
-            let to_owner = table
-                .unread()
-                .filter(|line| line.by == seat)
-                .is_some_and(|line| line.to.seats() == [YOU]);
-            Some(table.portraits(seat)?.of(face, to_owner))
-        }
+    if table.hall().is_some() {
+        return None;
     }
+    let face = table.face(seat)?;
+    let to_owner = table
+        .unread()
+        .filter(|line| line.by == seat)
+        .is_some_and(|line| line.to.seats() == [YOU]);
+    Some(table.portraits(seat)?.of(face, to_owner))
 }
 
 fn worn(art: &Art, seat: Seat, portrait: Portrait) -> Option<Worn> {
@@ -155,7 +153,7 @@ pub fn portrait(table: &Table, art: &Art, seat: Seat) -> Option<Worn> {
     worn(art, seat, on_show(table, seat)?)
 }
 
-/// The picture of this member on the page of their seat in the hall, whether they come or not.
+/// The picture of this member on the wall and on their page, whether they come tonight or not.
 pub fn at_ease(art: &Art, seat: Seat, member: &Expected) -> Option<Worn> {
     worn(art, seat, member.portraits.as_ref()?.at_ease)
 }
@@ -176,11 +174,13 @@ pub fn unpack(
             art.unpack(&mut images, seat, portrait.bytes);
         }
     }
-    // Everybody who takes a seat stands on its page.
-    if let Some(hall) = table.hall()
-        && let Page::Of(seat, _) = hall.page
-    {
-        for theirs in hall.everybody(seat).iter().flat_map(|it| &it.portraits) {
+    // On the wall they all hang at once.
+    let Some(hall) = table.hall() else {
+        return;
+    };
+    for seat in MEMBERS {
+        let there = hall.on_the_wall(seat).iter();
+        for theirs in there.filter_map(|it| it.portraits.as_ref()) {
             art.unpack(&mut images, seat, theirs.at_ease.bytes);
         }
     }

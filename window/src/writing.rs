@@ -22,27 +22,27 @@ use bevy::prelude::*;
 use bevy::sprite::update_text2d_layout;
 use bevy::text::{EditableText, FontCx, LayoutCx, LineBreak, TextCursorStyle, TextEdit};
 use bevy::ui::UiSystems;
-use bevy::ui_widgets::{ControlOrientation, TextInput};
+use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
 
 use crate::art::{self, NAVY};
-use crate::hall::FIELD_LEFT;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
 use crate::scrolling;
 use crate::tonight::{Door, InTheHall, Page};
 
-/// The paper of the two fields.
-pub const NAME: (f32, f32, f32, f32) = (FIELD_LEFT, 370.0, 1086.0, 92.0);
-pub const WORDS: (f32, f32, f32, f32) = (FIELD_LEFT, 526.0, 1086.0, 872.0);
+/// The paper of the two fields, as `art/rounds/06-wall/moment-your-page.jpg` has it. The second goes
+/// 22 pixels further down there. Here why the owner cannot sit down has its place below it too.
+pub const NAME: (f32, f32, f32, f32) = (2036.0, 336.0, 640.0, 92.0);
+pub const WORDS: (f32, f32, f32, f32) = (2036.0, 512.0, 922.0, 688.0);
 
 /// How far what is written keeps from the sides of its paper.
-const INSET: f32 = 32.0;
+const INSET: f32 = 34.0;
 
 /// How the owner's words are set, and their name, which is smaller where it would not fit.
-const TYPED: Type = set(48.0, 600, NAVY).line(68.0);
-const NAMED: Type = set(46.0, 600, NAVY).line(60.0);
+const TYPED: Type = set(37.0, 600, NAVY).line(52.0);
+const NAMED: Type = set(42.0, 700, NAVY).line(60.0);
 
 /// The caret, as red as the board draws it.
 const CARET: Color = Color::srgb_u8(0xcd, 0x47, 0x3b);
@@ -104,8 +104,7 @@ pub fn fields(parent: &mut Parent) {
             let column = column.with_child(inside).id();
             let bar = (x + width - 40.0, y + 32.0, 12.0, LINES * TYPED.line - 8.0);
             let name = Control("your introduction scrollbar");
-            let down = (column, ControlOrientation::Vertical);
-            scrolling::bar(page, down, bar, 64.0, scrolling::BAR_ON_PAPER, name);
+            scrolling::bar(page, column, bar, 64.0, scrolling::BAR_ON_PAPER, name);
         });
 }
 

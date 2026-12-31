@@ -296,7 +296,8 @@ fn square(x: f32, y: f32, side: f32) -> Rect {
 }
 
 /// Issue #173: "A member without pictures of their own [...] gets a plain place without a face." Their
-/// name stands where it always does, in the hall, at the table and on the sheet.
+/// name stands where it always does, at the table and on the sheet. Issue #206: on the wall they have
+/// "a plain place with their name in a frame".
 #[test]
 fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     let place = a_folder();
@@ -306,8 +307,13 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     // C is the only one who brings pictures along, and every picture counts here, not only those.
     let pictures_in =
         |table: &mut Played, places: [Rect; 3]| places.map(|it| table.pictures_in(it));
-    let in_the_list = [1, 2, 3].map(|row| square(111.0, 330.0 + 200.0 * row as f32, 150.0));
-    assert_eq!(pictures_in(&mut table, in_the_list), [0, 1, 0], "list");
+    let on_the_wall = [220.0, 636.0, 1052.0].map(|top| Rect::new(88.0, top, 252.0, top + 214.0));
+    assert_eq!(pictures_in(&mut table, on_the_wall), [0, 1, 0], "wall");
+    // Without one, the name stands in the frame as well as under it.
+    assert_eq!(
+        ["Bram", "Calla", "Dorn"].map(|it| table.times(it)),
+        [2, 1, 2]
+    );
     for (seat, there, sits) in [
         (Seat::B, 0, "Sits at your left tonight."),
         (Seat::C, 1, "Sits across from you tonight."),
@@ -315,10 +321,8 @@ fn whoever_brings_no_pictures_has_a_plain_place_with_their_name() {
     ] {
         table.presses(Press::Open(Page::Of(seat, 0)));
         assert!(table.on_show("portrait") && table.says(sits), "{seat:?}");
-        let on_the_page = Rect::new(764.0, 642.0, 1094.0, 956.0);
-        let in_its_row = square(764.0, 380.0, 144.0);
-        let there_are = [on_the_page, in_its_row].map(|it| table.pictures_in(it));
-        assert_eq!(there_are, [there; 2], "page of {seat:?}");
+        let on_the_page = Rect::new(2036.0, 290.0, 2326.0, 653.0);
+        assert_eq!(table.pictures_in(on_the_page), there, "page of {seat:?}");
     }
     table.presses(Press::Open(Page::Yours));
     table.writes("your name", "Robin");
@@ -373,7 +377,7 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// In the hall the list, the row of faces and the page have the face at ease. At the table C greets
+/// In the hall the wall and the page have the face at ease. At the table C greets
 /// the owner with a face that nobody has who brings no picture of it.
 #[test]
 fn pictures_go_from_the_hall_to_the_table() {
@@ -391,7 +395,7 @@ fn pictures_go_from_the_hall_to_the_table() {
     let mut table = Played::in_the_hall(tonight);
     assert_eq!(table.wears(Seat::C), [AT_EASE]);
     table.presses(Press::Open(Page::Of(Seat::C, 0)));
-    assert_eq!(table.wears(Seat::C), [AT_EASE; 3]);
+    assert_eq!(table.wears(Seat::C), [AT_EASE; 2]);
 
     table.presses(Press::Open(Page::Yours));
     table.writes("your name", "Robin");
@@ -416,6 +420,16 @@ const fn portrait_rect(left: f32, top: f32, width: f32) -> Rect {
         max: Vec2::new(left + width, top + width * (1502.0 / 1200.0)),
     }
 }
+
+/// Round 6 fills an opening with the standard portrait, centred and 12% down, and draws that 1.22
+/// times as large about a point 22% down. This is the opening of 164 × 214 in the frame that hangs
+/// here.
+const fn in_the_frame(left: f32, top: f32) -> Rect {
+    portrait_rect(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6)
+}
+
+/// The same for the page, whose opening is 290 × 363 at 2036, 290.
+const ON_THE_PAGE: Rect = portrait_rect(2036.0 - 31.9, 290.0 - 17.6, 353.8);
 
 /// The three places of `art/rounds/05-overhaul/README.md#places`.
 const SELECTED_PLACES: [(Seat, Rect); 3] = [
@@ -557,28 +571,21 @@ fn balloons_stand_beside_the_three_portraits() {
     }
 }
 
-/// Issue #148 & #180: in the hall and on the sheet between hands the small faces are cut from the
-/// same place of the picture as today (shifted up by 62 source pixels of headroom).
+/// Issue #206 & #180: on the wall and on a member's page a face lies in its frame as the page of
+/// round 6 draws it, and on the sheet between hands it is cut from the same place of the picture as
+/// before.
 #[test]
-fn the_hall_and_the_sheet_keep_their_portrait_places() {
+fn the_wall_the_page_and_the_sheet_keep_their_portrait_places() {
     let place = a_folder();
     let (tonight, _) = tonight(place.path(), at_once, |_| None);
     let mut hall = Played::in_the_hall(with_faces(tonight));
-    let expected_page = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
-    let expected_face = painted_rect(764.0 - 40.0, 380.0 - 27.0, 225.0);
-    for (row_index, page, seat) in [
-        (1, Page::Of(Seat::B, 0), Seat::B),
-        (2, Page::Of(Seat::C, 0), Seat::C),
-        (3, Page::Of(Seat::D, 0), Seat::D),
-    ] {
-        hall.presses(Press::Open(page));
+    for (top, seat) in [(202.0, Seat::B), (618.0, Seat::C), (1034.0, Seat::D)] {
+        hall.presses(Press::Open(Page::Of(seat, 0)));
         let areas = hall.portrait_areas(seat);
-        assert_eq!(areas.len(), 3, "in the hall for {seat:?}: {areas:?}");
-        let row_top = 319.0 + 204.0 * row_index as f32;
-        let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
-        assert_rect_within(areas[1], expected_face, 1.0, &format!("hall face {seat:?}"));
-        assert_rect_within(areas[0], expected_row, 1.0, &format!("hall row {seat:?}"));
-        assert_rect_within(areas[2], expected_page, 1.0, &format!("hall page {seat:?}"));
+        assert_eq!(areas.len(), 2, "in the hall for {seat:?}: {areas:?}");
+        let framed = in_the_frame(70.0, top);
+        assert_rect_within(areas[0], framed, 1.0, &format!("wall {seat:?}"));
+        assert_rect_within(areas[1], ON_THE_PAGE, 1.0, &format!("page {seat:?}"));
     }
 
     let mut hand = Played::evening(all_bring_pictures(shuffled(0, slowly)));
@@ -758,7 +765,7 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
         "expected both wide-right (B) and wide-left (C) on the sheet: {saw_on_sheet:?}"
     );
 
-    // In the hall too, a wide portrait keeps the standard head crop inside every clipped opening.
+    // In the hall too, a wide portrait is cut like the others inside every clipped opening.
     let place = a_folder();
     let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
     tonight.members[0][0].portraits = Some(Portraits {
@@ -771,50 +778,24 @@ fn wide_portraits_keep_their_scale_and_crop_at_the_table_on_the_sheet_and_in_the
     });
     let mut hall = Played::in_the_hall(tonight);
     hall.presses(Press::Open(Page::Of(Seat::B, 0)));
-    let b_areas = hall.portrait_areas(Seat::B);
-    let b_face_base = painted_rect(764.0 - 40.0, 380.0 - 27.0, 225.0);
-    let b_row_base = painted_rect(131.0 + 25.0 - 39.0, 319.0 + 204.0 + 26.0 - 26.0, 215.0);
-    let b_page_base = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
-    assert_rect_within(
-        b_areas[1],
-        widen(b_face_base, 225.0, 1349.0, Reach::Right),
-        1.0,
-        "hall face wide right",
-    );
-    assert_rect_within(
-        b_areas[0],
-        widen(b_row_base, 215.0, 1349.0, Reach::Right),
-        1.0,
-        "hall row wide right",
-    );
-    assert_rect_within(
-        b_areas[2],
-        widen(b_page_base, 453.0, 1349.0, Reach::Right),
-        1.0,
-        "hall page wide right",
-    );
+    let areas = hall.portrait_areas(Seat::B);
+    for (area, base, standard, what) in [
+        (areas[0], in_the_frame(70.0, 202.0), 208.6, "wall"),
+        (areas[1], ON_THE_PAGE, 353.8, "page"),
+    ] {
+        let expected = widen(base, standard, 1349.0, Reach::Right);
+        assert_rect_within(area, expected, 1.0, &format!("{what} wide right"));
+    }
 
     hall.presses(Press::Open(Page::Of(Seat::C, 0)));
-    let c_areas = hall.portrait_areas(Seat::C);
-    let c_row_base = painted_rect(131.0 + 25.0 - 39.0, 319.0 + 408.0 + 26.0 - 26.0, 215.0);
-    assert_rect_within(
-        c_areas[1],
-        widen(b_face_base, 225.0, 1502.0, Reach::Left),
-        1.0,
-        "hall face wide left",
-    );
-    assert_rect_within(
-        c_areas[0],
-        widen(c_row_base, 215.0, 1502.0, Reach::Left),
-        1.0,
-        "hall row wide left",
-    );
-    assert_rect_within(
-        c_areas[2],
-        widen(b_page_base, 453.0, 1502.0, Reach::Left),
-        1.0,
-        "hall page wide left",
-    );
+    let areas = hall.portrait_areas(Seat::C);
+    for (area, base, standard, what) in [
+        (areas[0], in_the_frame(70.0, 618.0), 208.6, "wall"),
+        (areas[1], ON_THE_PAGE, 353.8, "page"),
+    ] {
+        let expected = widen(base, standard, 1502.0, Reach::Left);
+        assert_rect_within(area, expected, 1.0, &format!("{what} wide left"));
+    }
 }
 
 /// Checks that `seat` is wearing the expected sincere picture (`facing_owner` vs toward-table)

@@ -8,7 +8,7 @@ use running_evening::{
 
 use super::{all_of, capital};
 
-/// The heading of the hall's sheet, such as "Two are here, one is on the way".
+/// The headline over the wall in the hall, such as "Two are here, one is on the way".
 pub fn who_is_here(members: &[Arrival]) -> String {
     let count = |is: fn(&Arrival) -> bool| members.iter().filter(|it| is(it)).count();
     let on_the_way = count(|it| matches!(it, Arrival::OnTheWay));

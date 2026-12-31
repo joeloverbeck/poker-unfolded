@@ -31,8 +31,8 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
         Some(reply)
     });
     owner.says_each(&["The Side Pot", "Sit down", "Not tonight"]);
-    assert_eq!(owner.on_the_list(), names);
-    owner.window.click("first page");
+    assert_eq!(owner.who_comes(), names);
+    owner.reads_about("Petronella");
     owner.says_each(&["Petronella", "Sits at your left tonight."]);
     owner.window.click("your page");
     owner.sits_down();
@@ -115,11 +115,11 @@ fn the_first_end_to_end_check() {
         late: BTreeSet::from([Seat::B, Seat::C, Seat::D]),
         ..an_evening(&club, chance_of(&club, drawn))
     });
-    assert_eq!(owner.on_the_list(), drawn);
+    assert_eq!(owner.who_comes(), drawn);
     owner.says_each(&["Everybody is on the way"]);
     owner.window.fill("your name", "Robin");
 
-    // "Two are here. I open the left seat's page and press the other face."
+    // "Two are here." I press the face of whoever comes to the left seat, and then the other face.
     owner.comes(Seat::B);
     owner.comes(Seat::C);
     owner.waits_until_it_says("Two are here, one is on the way");
@@ -128,9 +128,9 @@ fn the_first_end_to_end_check() {
         owner.rung.recv_timeout(NEVER).expect("both clients start");
     }
     let started = owner.started();
-    owner.window.click("first page");
+    owner.reads_about("Petronella");
     owner.says_each(&["Sits at your left tonight."]);
-    owner.window.click("first face");
+    owner.reads_about("Lucian");
     owner.says_each(&["Would sit at your left.", "Ask Lucian tonight"]);
     owner.says_each(&[
         "Two are here, one is on the way",
@@ -138,10 +138,7 @@ fn the_first_end_to_end_check() {
     ]);
     // Without the clients themselves, which would show the briefs.
     assert!(owner.started() == started, "the clients stay as they are");
-    owner.window.click("your page");
-    assert_eq!(owner.on_the_list(), drawn);
-    owner.window.click("first page");
-    owner.window.click("first face");
+    assert_eq!(owner.who_comes(), drawn);
     owner.comes(Seat::D);
     owner.waits_until_it_says("Everybody is here");
 
@@ -170,7 +167,7 @@ fn the_first_end_to_end_check() {
     ]);
     let named = owner.window.words().into_iter();
     let named: Vec<String> = named.filter(|it| it.contains("Petronella")).collect();
-    assert_eq!(named, ["Petronella"], "only below her face");
+    assert_eq!(named, ["Petronella"], "only below her portrait");
     while !owner.started().iter().any(|it| it.window == "lucian-1") {
         owner.rung.recv_timeout(NEVER).expect("his client starts");
         owner.window.later(Duration::ZERO);
@@ -244,7 +241,7 @@ fn the_first_end_to_end_check() {
     // "I press 'Not tonight' and open it once more. It still avoids the lineup of the evening that I
     // sat down for."
     let mut owner = opens(an_evening(&club, chance_of(&club, came)));
-    assert_eq!(owner.on_the_list(), came);
+    assert_eq!(owner.who_comes(), came);
     owner.window.click("not tonight");
     drop(owner);
     assert_eq!(how_many_come(&club, next), 0);

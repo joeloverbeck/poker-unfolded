@@ -40,6 +40,22 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     }
 }
 
+/// Issue #206: "Each member keeps the same one of the eight frames from evening to evening." These are
+/// the ones that they have on `art/rounds/06-wall/selected-wall.jpg`.
+#[test]
+fn everybody_keeps_their_own_frame() {
+    let theirs: BTreeMap<_, _> = everybody().map(|it| (it.name, it.frame)).collect();
+    for (name, frame) in [
+        ("Lucian", 4),
+        ("Petronella", 6),
+        ("Hedvig", 5),
+        ("Casimir", 1),
+        ("Caldra", 3),
+    ] {
+        assert_eq!(theirs[name], frame, "{name}");
+    }
+}
+
 /// 18 for each member at the sides (17 faces plus sincere toward the table) and 17 across.
 /// Every picture is a valid WebP, and no picture stands for
 /// two faces or two members.

@@ -1,17 +1,16 @@
-//! Issue #153: a seat's page in the hall shows everybody who takes the seat, and the owner can ask
-//! another of them to come tonight until they sit down. The people are made up for these tests.
+//! Issues #153 and #206: everybody who takes a seat hangs in its row on the wall, and the owner can
+//! ask another of them to come tonight until they sit down. The people are made up for these tests.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use bevy::prelude::{Rect, Vec2};
+use bevy::prelude::Rect;
 use running_evening::{Asks, Expression, LONGEST_INTRODUCTION, LONGEST_NAME, Line, To, TurnedAway};
 
 use super::faces::pictures_of_two;
 use super::in_the_hall::{a_folder, at_once, expected, tonight_of};
 use super::*;
 use crate::answers::{Called, Comes, Says};
-use crate::art::GOLD;
 use crate::tonight::{Notice, Page, Tonight};
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
@@ -21,7 +20,7 @@ const FITCH: &str = "Fitch. I was here before the table was.";
 
 /// Bram shares the left seat with Edda and Fitch, and comes unless the owner asks one of them.
 /// Calla and Dorn have theirs to themselves.
-fn three_at_the_left(place: &Path, comes: Comes, says: Says) -> (Tonight, Called) {
+pub fn three_at_the_left(place: &Path, comes: Comes, says: Says) -> (Tonight, Called) {
     let after_a_second = |question: &Question, _: u32| vec![(SECOND, reply(question, calls))];
     let members = Answers::of(after_a_second, |_| None).who_say(says);
     let members = members.who_come(comes);
@@ -50,22 +49,25 @@ fn the_second_is_slow(seat: Seat, call: u32) -> Option<(Duration, Result<(), Tur
 }
 
 impl Played {
-    /// What stands under the faces, from the left to the right.
-    fn under_the_faces(&mut self) -> Vec<String> {
-        let mut lines = self.lines_on(Rect::new(756.0, 526.0, 1840.0, 606.0));
-        let place = |of: &Rect| (of.min.x.round() as i32, of.min.y.round() as i32);
-        lines.sort_by_key(|(area, _)| place(area));
-        lines.into_iter().map(|(_, words)| words).collect()
+    /// Where every name and every label under the frames of the row at the left stands, from the first
+    /// portrait to the last.
+    pub fn lines_at_the_left(&mut self) -> Vec<(Rect, String)> {
+        let (left, width) = (54.0, 232.0);
+        let row = Rect::new(left, 454.0, left + 8.0 * width, 552.0);
+        let mut lines = self.lines_on(row);
+        for label in ["ON THE WAY", "HERE", "CAN\u{2019}T COME"] {
+            let there = self.all_places_of(label).into_iter();
+            let there = there.filter(|it| row.contains(it.center()));
+            lines.extend(there.map(|it| (it, label.to_owned())));
+        }
+        let portrait = |of: &Rect| ((of.center().x - left) / width) as i32;
+        lines.sort_by_key(|(area, _)| (portrait(area), area.min.y.round() as i32));
+        lines
     }
 
-    /// The list at the left, from its top down, without the owner.
-    fn list(&mut self) -> Vec<String> {
-        let mut names = Vec::new();
-        for row in ["first page", "second page", "third page"] {
-            let row = self.area_of(row);
-            names.extend(self.lines_on(row).into_iter().map(|(_, name)| name));
-        }
-        names
+    fn at_the_left(&mut self) -> Vec<String> {
+        let lines = self.lines_at_the_left().into_iter();
+        lines.map(|(_, words)| words).collect()
     }
 
     fn page(&self) -> Page {
@@ -73,53 +75,40 @@ impl Played {
     }
 }
 
-/// "The seat's place, the row of faces with names, a [gold] frame for the page that is open,
-/// 'tonight' in gold for whoever comes, and the member's page below." "Pressing a face changes only
-/// which page is open."
+/// "Pressing a face opens that member's page on the board, with a pale line around the face. No client
+/// starts or closes, and nobody is replaced."
 #[test]
-fn a_seats_page_shows_everybody_who_takes_it() {
+fn a_press_on_a_face_opens_that_members_page_and_changes_nothing_else() {
     let place = a_folder();
     let (mut hall, called) = hall_of(place.path(), at_once);
     let calls = called.lock().unwrap().clone();
-    hall.chooses("first page");
-    hall.says_each(&[
-        "AT YOUR LEFT",
-        "Sits at your left tonight.\nPlayed by a test.",
-    ]);
-    assert_eq!(hall.under_the_faces(), ["Bram", "tonight", "Edda", "Fitch"]);
-    assert_eq!(hall.colour_of("tonight"), GOLD);
-    assert_eq!(hall.framed(), ["first face"]);
-    assert!(!hall.on_show("ask tonight") && !hall.on_show("faces scrollbar"));
-    let area = hall.area_of("second face");
-    assert_eq!(
-        (area.min.x, area.min.y, area.width()),
-        (948.0, 380.0, 144.0)
-    );
-    assert_eq!(hall.unreadable(), NOTHING_WRONG);
+    let comes = ["left 1", "across 1", "right 1"];
+    assert_eq!(hall.lined("tonight"), comes);
+    assert_eq!(hall.at_the_left(), ["Bram", "HERE", "Edda", "Fitch"]);
+    hall.chooses("left 1");
+    hall.says_each(&["Sits at your left tonight.\nPlayed by a test."]);
+    assert_eq!(hall.lined("open"), ["left 1"]);
+    assert!(!hall.on_show("ask tonight"));
 
-    hall.chooses("second face");
+    hall.chooses("left 2");
     hall.says_each(&[EDDA, "Would sit at your left.\nPlayed by a test."]);
     hall.says_each(&["Ask Edda tonight", "Bram comes another evening"]);
     assert!(!hall.says("I carry letters."));
-    assert_eq!(hall.framed(), ["second face"]);
-    assert_eq!(hall.under_the_faces(), ["Bram", "tonight", "Edda", "Fitch"]);
-    assert_eq!(hall.list(), ["Bram", "Calla", "Dorn"]);
+    assert_eq!(hall.lined("open"), ["left 2"]);
+    assert_eq!(hall.lined("tonight"), comes);
+    assert_eq!(hall.at_the_left(), ["Bram", "HERE", "Edda", "Fitch"]);
     hall.says_each(&["Everybody is here", "Who comes is known by [0, 0, 0]."]);
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     assert_eq!(*called.lock().unwrap(), calls, "nobody is called for that");
 
-    // "Opened from the list, it shows the member who comes tonight."
-    hall.chooses("first page");
-    assert_eq!(hall.page(), Page::Of(Seat::B, 0));
-    // "A seat with one member shows that one face", and nobody else can be asked.
-    hall.chooses("second page");
-    hall.says_each(&["ACROSS FROM YOU", "Sits across from you tonight."]);
-    assert_eq!(hall.under_the_faces(), ["Calla", "tonight"]);
-    assert!(!hall.on_show("ask tonight"));
+    // Where one member takes a seat, nobody else can be asked.
+    hall.chooses("across 1");
+    hall.says_each(&["Sits across from you tonight.\nPlayed by a test."]);
+    assert!(!hall.on_show("across 2") && !hall.on_show("ask tonight"));
 }
 
 /// Issue #154: "When the owner opens it, the club has drawn who comes tonight." Whoever that is has the
-/// list, the notice and the first call, and the faces keep their order.
+/// gold line, the notice and the first call, and everybody hangs where they always do.
 #[test]
 fn the_hall_opens_with_whoever_the_club_has_drawn() {
     let place = a_folder();
@@ -128,18 +117,17 @@ fn the_hall_opens_with_whoever_the_club_has_drawn() {
     let mut hall = Played::in_the_hall(tonight);
     let drawn = [(Seat::B, 2), (Seat::C, 0), (Seat::D, 0)];
     assert_eq!(*called.lock().unwrap(), drawn, "nobody else is called");
-    assert_eq!(hall.list(), ["Fitch", "Calla", "Dorn"]);
+    assert_eq!(hall.lined("tonight"), ["left 3", "across 1", "right 1"]);
+    assert_eq!(hall.at_the_left(), ["Bram", "Edda", "Fitch", "HERE"]);
     hall.says_each(&["Everybody is here", "Who comes is known by [2, 0, 0]."]);
-    hall.chooses("first page");
+    hall.chooses("left 3");
     assert_eq!(hall.page(), Page::Of(Seat::B, 2));
-    assert_eq!(hall.framed(), ["third face"]);
-    assert_eq!(hall.under_the_faces(), ["Bram", "Edda", "Fitch", "tonight"]);
     hall.says_each(&[FITCH, "Sits at your left tonight."]);
     // "The owner can arrange" another, and whoever was drawn can be asked back.
-    hall.chooses("first face");
+    hall.chooses("left 1");
     hall.says_each(&["Ask Bram tonight", "Fitch comes another evening"]);
     hall.chooses("ask tonight");
-    assert_eq!(hall.list(), ["Bram", "Calla", "Dorn"]);
+    assert_eq!(hall.lined("tonight"), ["left 1", "across 1", "right 1"]);
     assert_eq!(called.lock().unwrap()[3..], [(Seat::B, 0)]);
 }
 
@@ -164,32 +152,30 @@ fn a_second_window_has_the_club_draw_when_its_turn_comes() {
         (0, 0)
     );
     drop(first);
-    second.gets_the_keyboard_back();
-    assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
-    second.gets_the_keyboard_back();
-    assert_eq!(second.list(), ["Edda", "Calla", "Dorn"]);
+    for _ in 0..2 {
+        second.gets_the_keyboard_back();
+        assert_eq!(second.lined("tonight"), ["left 2", "across 1", "right 1"]);
+    }
     assert_eq!(*drawn.lock().unwrap(), 1, "once for the evening");
 }
 
-/// "The press moves 'tonight', puts the new member on the list as on the way, leaves their page open
-/// and takes the button away. The one who was replaced can be asked back in the same way." "The other
-/// two stay as they are."
+/// "'Ask … tonight' puts that member in the place of whoever would have come to that seat [...]. The
+/// first one can be asked back until the owner sits down." The gold line and the label move along, and
+/// "whoever stays isn't started again".
 #[test]
 fn whoever_is_asked_comes_tonight_and_the_other_can_be_asked_back() {
     let place = a_folder();
     let (mut hall, called) = hall_of(place.path(), the_second_is_slow);
     hall.writes("your name", "Robin");
-    hall.chooses("first page");
-    hall.chooses("second face");
+    hall.chooses("left 2");
     hall.chooses("ask tonight");
     assert_eq!(hall.page(), Page::Of(Seat::B, 1));
-    assert_eq!(hall.under_the_faces(), ["Bram", "Edda", "tonight", "Fitch"]);
-    assert_eq!(hall.framed(), ["second face"]);
+    assert_eq!(hall.at_the_left(), ["Bram", "Edda", "ON THE WAY", "Fitch"]);
+    assert_eq!(hall.lined("tonight"), ["left 2", "across 1", "right 1"]);
+    assert_eq!(hall.lined("open"), ["left 2"]);
     assert!(!hall.on_show("ask tonight"));
-    assert_eq!(hall.list(), ["Edda", "Calla", "Dorn"]);
     hall.says_each(&[
         "Two are here, one is on the way",
-        "ON THE WAY",
         "Sits at your left tonight.",
         "the first hand waits for Edda",
         "Who comes is known by [1, 0, 0].",
@@ -198,19 +184,40 @@ fn whoever_is_asked_comes_tonight_and_the_other_can_be_asked_back() {
     let first = [(Seat::B, 0), (Seat::C, 0), (Seat::D, 0)];
     assert_eq!(called.lock().unwrap()[..3], first);
     assert_eq!(called.lock().unwrap()[3..], [(Seat::B, 1)]);
-    // Her page is the one that the list opens now.
-    hall.chooses("your page");
-    hall.chooses("first page");
-    assert_eq!(hall.page(), Page::Of(Seat::B, 1));
 
-    hall.chooses("third face");
+    hall.chooses("left 3");
     hall.says_each(&["Ask Fitch tonight", "Edda comes another evening"]);
-    hall.chooses("first face");
+    hall.chooses("left 1");
     hall.says_each(&["Ask Bram tonight", "Edda comes another evening"]);
     hall.chooses("ask tonight");
     assert_eq!(called.lock().unwrap()[4..], [(Seat::B, 0)]);
-    assert_eq!(hall.list(), ["Bram", "Calla", "Dorn"]);
+    assert_eq!(hall.lined("tonight"), ["left 1", "across 1", "right 1"]);
+    assert_eq!(hall.at_the_left(), ["Bram", "HERE", "Edda", "Fitch"]);
     hall.says_each(&["Everybody is here", "Who comes is known by [0, 0, 0]."]);
+}
+
+/// What leaves this computer names "whoever comes at that moment", in its first line. The owner may have
+/// read on to its end before they ask somebody.
+#[test]
+fn what_leaves_shows_the_new_names_once_somebody_is_asked() {
+    let place = a_folder();
+    let (mut evening, _) = three_at_the_left(place.path(), at_once, |_| None);
+    evening.notice = Box::new(|lineup| Notice {
+        leaves: format!(
+            "Who comes is known by {lineup:?}.{}",
+            " And so on.".repeat(60)
+        ),
+        label: Label {
+            pill: "Test evening",
+            line: "a test".into(),
+        },
+    });
+    let mut hall = Played::in_the_hall(evening);
+    hall.chooses("left 2");
+    hall.turn_the_wheel("what leaves", 9.0);
+    assert!(hall.scrolled("what leaves") > 0.0);
+    hall.chooses("ask tonight");
+    assert_eq!(hall.scrolled("what leaves"), 0.0);
 }
 
 /// "Somebody can be asked in place of a member who can't come. That member keeps the reason and
@@ -223,19 +230,19 @@ fn somebody_can_be_asked_in_place_of_a_member_who_cannot_come() {
     let place = a_folder();
     let (mut hall, called) = hall_of(place.path(), bram_never);
     hall.writes("your name", "Robin");
-    hall.chooses("first page");
+    hall.chooses("left 1");
     hall.later(120 * SECOND);
     assert!(hall.on_show("call again") && !hall.on_show("ask tonight"));
     assert!(hall.says("Two minutes have passed"));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    hall.chooses("second face");
+    hall.chooses("left 2");
     assert!(!hall.on_show("call again") && hall.on_show("ask tonight"));
     assert!(!hall.says("Two minutes have passed"));
     hall.chooses("ask tonight");
     assert_eq!(called.lock().unwrap().last(), Some(&(Seat::B, 1)));
     // Nobody waits for Bram any more, and he has nothing to explain.
     hall.says_each(&["Everybody is here", "everybody is here"]);
-    hall.chooses("first face");
+    hall.chooses("left 1");
     assert!(!hall.on_show("call again") && hall.on_show("ask tonight"));
 }
 
@@ -248,8 +255,7 @@ fn whoever_was_asked_instead_has_two_minutes_and_is_the_one_who_is_called_again(
     let place = a_folder();
     let (mut hall, called) = hall_of(place.path(), edda_never);
     hall.later(60 * SECOND);
-    hall.chooses("first page");
-    hall.chooses("second face");
+    hall.chooses("left 2");
     hall.click("ask tonight");
     hall.next();
     hall.later(119 * SECOND);
@@ -266,10 +272,9 @@ fn whoever_was_asked_instead_has_two_minutes_and_is_the_one_who_is_called_again(
 fn a_press_made_for_another_face_asks_nobody() {
     let place = a_folder();
     let (mut hall, called) = hall_of(place.path(), at_once);
-    hall.chooses("first page");
-    hall.chooses("second face");
+    hall.chooses("left 2");
     let button = hall.area_of("ask tonight").center();
-    hall.click("third face");
+    hall.click("left 3");
     hall.click_at(button);
     hall.next();
     assert_eq!(called.lock().unwrap().len(), 3, "Fitch was not asked");
@@ -285,69 +290,61 @@ fn a_press_made_for_another_face_asks_nobody() {
 /// As long as a name may be, in two words and in one.
 const LONG: [&str; 2] = ["Margaret Mountwarrington", "Wolframmwintersteinbrook"];
 
-pub fn seven_at_the_left(place: &Path, comes: Comes) -> (Tonight, Called) {
+/// As many as a row of the wall has room for, and five of them have as many words as they may.
+pub fn eight_at_the_left(place: &Path, comes: Comes) -> (Tonight, Called) {
     let (mut tonight, called) = three_at_the_left(place, comes, |_| None);
     assert!(LONG.iter().all(|it| it.chars().count() == LONGEST_NAME));
     let longest = "Tall, and never late. ".repeat(40);
     let longest: String = longest.chars().take(LONGEST_INTRODUCTION).collect();
-    let more = [LONG[0], LONG[1], "Gerlinde", "Hob"];
+    let more = [LONG[0], LONG[1], "Gerlinde", "Vespertine", "Hob"];
     let more = more.map(|name| expected(name, longest.trim()));
     tonight.members[0].extend(more);
     (tonight, called)
 }
 
-/// "Six faces fit. A longer row scrolls with a scroll bar in sight, and its last face can be pressed.
-/// A long introduction scrolls too, above the button. Both keep their place while somebody arrives."
+/// "A row shows everybody at that seat, up to eight." Each of them can be read about and asked. "The
+/// whole introduction can be read. Where it doesn't fit, it scrolls with its bar in sight and isn't made
+/// smaller." It keeps its place above the button while somebody arrives.
 #[test]
-fn a_seventh_face_is_reached_by_scrolling() {
+fn eight_people_hang_in_one_row_and_the_last_can_be_asked() {
     fn dorn_is_late(seat: Seat, _: u32) -> Option<(Duration, Result<(), TurnedAway>)> {
         let takes = if seat == Seat::D { 60 } else { 0 };
         Some((takes * SECOND, Ok(())))
     }
     let place = a_folder();
-    let (mut six, _) = seven_at_the_left(place.path(), at_once);
-    six.members[0].pop();
-    let mut hall = Played::in_the_hall(six);
-    hall.chooses("first page");
-    assert!(!hall.on_show("faces scrollbar"), "six fit");
-    let last = hall.area_of("sixth face");
-    assert!(last.max.x <= 1832.0, "{last:?}");
+    let (tonight, called) = eight_at_the_left(place.path(), dorn_is_late);
+    let mut hall = Played::in_the_hall(tonight);
     let under = [
         "Bram",
-        "tonight",
+        "HERE",
         "Edda",
         "Fitch",
         "Margaret\nMountwarrington",
         "Wolframmwint-\nersteinbrook",
         "Gerlinde",
+        "Vespertine",
+        "Hob",
     ];
-    assert_eq!(hall.under_the_faces(), under);
-    // However long it is, nobody has to look for a name with a glass.
+    assert_eq!(hall.at_the_left(), under);
+    // However long it is, nobody has to look for a name with a glass. Whoever brings no portrait has it
+    // in their frame too. The label is there twice, because two of the three are here.
     for name in under {
-        assert!(hall.size_of(name) >= 20.0, "{name}");
+        let sizes = hall.sizes_of(name);
+        let readable = sizes[0] >= 18.0 && sizes[1] >= 22.0;
+        assert!(readable && sizes.len() == 2, "{name}: {sizes:?}");
     }
+    let last = hall.areas_of("frame")[7];
+    assert!(last.max.x < hall.area_of("board").min.x, "{last:?}");
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    hall.chooses("not tonight");
 
-    let place = a_folder();
-    let (tonight, called) = seven_at_the_left(place.path(), dorn_is_late);
-    let mut hall = Played::in_the_hall(tonight);
-    hall.chooses("first page");
-    assert!(hall.on_show("faces scrollbar"));
-    assert_eq!(hall.scrolled("faces"), 0.0);
-    hall.turn_the_wheel("faces", 1.0);
-    let end = hall.scrolled("faces");
-    assert!(end > 0.0);
-    let last = hall.area_of("seventh face");
-    assert!(last.min.x >= 764.0 && last.max.x <= 1832.0, "{last:?}");
-    hall.chooses("seventh face");
-    assert_eq!(hall.page(), Page::Of(Seat::B, 6));
-    assert_eq!(hall.framed(), ["seventh face"]);
-    assert_eq!(hall.scrolled("faces"), end, "the row stays where it is");
+    hall.chooses("left 8");
+    assert_eq!(hall.page(), Page::Of(Seat::B, 7));
+    assert_eq!(hall.lined("open"), ["left 8"]);
     hall.says_each(&["Ask Hob tonight", "Bram comes another evening"]);
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-
     assert!(hall.on_show("introduction scrollbar"));
+    let words = hall.lines_in("introduction").remove(0);
+    assert_eq!(hall.size_of(&words), 37.0, "it isn't made smaller");
     let (words, button) = (hall.area_of("introduction"), hall.area_of("ask tonight"));
     assert!(words.max.y < button.min.y, "{words:?} above {button:?}");
     hall.turn_the_wheel("introduction", 2.0);
@@ -355,63 +352,32 @@ fn a_seventh_face_is_reached_by_scrolling() {
     assert!(read > 0.0);
     hall.later(60 * SECOND);
     assert!(hall.says("Everybody is here"), "Dorn has come");
-    let places = [hall.scrolled("faces"), hall.scrolled("introduction")];
-    assert_eq!(places, [end, read]);
+    assert_eq!(hall.scrolled("introduction"), read);
 
-    // The list opens the page of whoever comes, and their face is in sight then, though the row was
-    // scrolled away from it.
-    hall.chooses("first page");
-    assert_eq!(hall.page(), Page::Of(Seat::B, 0));
-    let first = hall.area_of("first face");
-    assert!(first.min.x >= 764.0 && first.max.x <= 1832.0, "{first:?}");
-    hall.turn_the_wheel("faces", 1.0);
-    hall.chooses("seventh face");
-
-    // The last can come like any other, and is in sight when their page is opened from the list.
     hall.chooses("ask tonight");
-    assert_eq!(called.lock().unwrap().last(), Some(&(Seat::B, 6)));
-    hall.chooses("second page");
-    hall.chooses("first page");
-    assert_eq!(hall.page(), Page::Of(Seat::B, 6));
-    let last = hall.area_of("seventh face");
-    assert!(last.min.x >= 764.0 && last.max.x <= 1832.0, "{last:?}");
+    assert_eq!(called.lock().unwrap().last(), Some(&(Seat::B, 7)));
+    assert_eq!(hall.lined("tonight"), ["left 8", "across 1", "right 1"]);
+    assert_eq!(hall.unreadable(), NOTHING_WRONG);
+    // Another page begins at its beginning.
+    hall.chooses("left 7");
     assert_eq!(hall.scrolled("introduction"), 0.0);
-}
-
-/// The row also moves by its scrollbar, and a wheel that turns the other way brings it back.
-#[test]
-fn the_row_of_faces_scrolls_by_its_bar() {
-    let place = a_folder();
-    let (tonight, _) = seven_at_the_left(place.path(), at_once);
-    let mut hall = Played::in_the_hall(tonight);
-    hall.chooses("first page");
-    let bar = hall.area_of("faces scrollbar");
-    hall.click_at(Vec2::new(bar.max.x - 4.0, bar.center().y));
-    hall.next();
-    let end = hall.scrolled("faces");
-    assert!(end > 0.0, "{end}");
-    hall.turn_the_wheel("faces", -1.0);
-    assert_eq!(hall.scrolled("faces"), 0.0);
 }
 
 /// The longest names at their largest, on the page and on the button.
 #[test]
 fn the_longest_names_fit_on_the_page_and_the_button() {
     let place = a_folder();
-    let (mut tonight, _) = seven_at_the_left(place.path(), at_once);
+    let (mut tonight, _) = eight_at_the_left(place.path(), at_once);
     tonight.members[0].swap(0, 4);
     let mut hall = Played::in_the_hall(tonight);
-    hall.chooses("first page");
-    hall.chooses("fourth face");
+    hall.chooses("left 4");
     hall.says_each(&[
         "Ask Margaret Mountwarrington tonight",
         "Wolframmwintersteinbrook comes another evening",
     ]);
-    let sizes = ["Mountwarrington tonight", " comes another evening"].map(|it| hall.size_of(it));
+    let sizes = ["Mountwarrington tonight", "comes another evening"].map(|it| hall.size_of(it));
     assert!(sizes.iter().all(|it| *it >= 20.0), "{sizes:?}");
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    let widest = hall.widths_of(LONG[0]);
-    assert!(widest.iter().all(|it| *it <= 694.0), "{widest:?}");
     hall.chooses("ask tonight");
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
 }
@@ -442,18 +408,11 @@ fn whoever_was_asked_sits_at_the_table_with_their_own_name_and_face() {
     tonight.sits_down = Box::new(move |lineup| notes.lock().unwrap().push(lineup));
     let mut table = Played::in_the_hall(tonight);
     table.writes("your name", "Robin");
-    assert_eq!(table.wears(Seat::B), [sizes[0].at_ease], "in the list");
-    table.chooses("first page");
-    table.chooses("second face");
-    // Bram in the list, both in the row, and Edda on her page.
+    table.chooses("left 2");
+    // Both on the wall, and Edda on her page.
     let mut worn = table.wears(Seat::B);
     worn.sort_by_key(|it| it.x);
-    let mut all = [
-        sizes[0].at_ease,
-        sizes[0].at_ease,
-        sizes[1].at_ease,
-        sizes[1].at_ease,
-    ];
+    let mut all = [sizes[0].at_ease, sizes[1].at_ease, sizes[1].at_ease];
     all.sort_by_key(|it| it.x);
     assert_eq!(worn, all);
     table.chooses("ask tonight");

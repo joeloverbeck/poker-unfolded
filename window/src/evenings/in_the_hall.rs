@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use bevy::math::{Rect, Vec2};
+use bevy::math::Vec2;
 use poker_files::{Draft, Folder};
 use running_evening::{
     Answer, Asks, Expression, Introduction, LONGEST_LINE, LONGEST_NAME, Line, News, Refused, Seats,
@@ -18,7 +18,6 @@ use super::faces::with_faces;
 use super::talking::quoted;
 use super::*;
 use crate::answers::{ALL_THAT_LEAVES, Comes, Says, Sends};
-use crate::art::GOLD;
 use crate::hall;
 use crate::pieces::Piece;
 use crate::tonight::{Expected, Notice, Page, Tonight};
@@ -139,10 +138,16 @@ fn tonight_with(place: &Path, comes: Comes, says: Says, answers: Sends) -> (Toni
 
 /// A member who plays by a test and brings no pictures along.
 pub fn expected(name: &str, words: &str) -> Expected {
+    in_frame(1, name, words)
+}
+
+/// The same with this frame of the eight for their own.
+pub fn in_frame(frame: usize, name: &str, words: &str) -> Expected {
     Expected {
         introduction: Introduction::new(name, words).unwrap(),
         played_by: "Played by a test.".to_owned(),
         portraits: None,
+        frame,
     }
 }
 
@@ -210,68 +215,13 @@ impl Played {
     }
 }
 
-// ---- The sheet ----
-
-/// Round 5 leaves the signboard and the open door just to the right of the sheet.
-#[test]
-fn the_landing_fills_the_window_from_the_upper_left() {
-    let place = a_folder();
-    let mut hall = hall(place.path(), at_once);
-    let landing = hall.hall_area();
-    assert_eq!(landing.min, Vec2::ZERO);
-    // 104% of the 3072 × 1728 board, rounded to the nearest pixel.
-    assert!(
-        landing.size().abs_diff_eq(Vec2::new(3195.0, 1797.0), 1.0),
-        "{landing:?}"
-    );
-    for page in ["your page", "first page"] {
-        hall.chooses(page);
-        assert_eq!(
-            hall.area_of("hall sheet"),
-            Rect::new(38.0, 123.0, 1900.0, 1605.0)
-        );
-    }
-}
-
-#[test]
-fn the_clubs_name_fills_the_painted_signboard() {
-    let place = a_folder();
-    let mut hall = hall(place.path(), at_once);
-    let name = hall.place_of("The Side Pot").expect("the club's name");
-    // The lettering on selected-hall.jpg spans x=1955 to 2484, above the door.
-    assert!(
-        name.center().abs_diff_eq(Vec2::new(2220.0, 192.0), 6.0),
-        "{name:?}"
-    );
-    assert!((520.0..540.0).contains(&name.width()), "{name:?}");
-    assert_eq!(hall.size_of("The Side Pot"), 96.0);
-}
-
-#[test]
-fn sit_down_is_below_the_door_and_not_tonight_at_the_upper_right() {
-    let place = a_folder();
-    let mut hall = hall(place.path(), dorn_late);
-    hall.writes("your name", "Robin");
-    // Measured on the two landing boards, including the edge of each button.
-    let sit = hall.area_of("sit down");
-    assert_eq!(sit, Rect::new(1980.0, 1516.0, 2640.0, 1668.0));
-    let title = hall.place_of("Sit down").unwrap();
-    let note = hall.place_of("the first hand waits for Dorn").unwrap();
-    assert!(title.max.y <= note.min.y && sit.contains(note.max));
-    assert!((title.min.x - 2038.0).abs() <= 2.0 && title.min.x == note.min.x);
-    let leave = hall.area_of("not tonight");
-    assert!(
-        leave.center().abs_diff_eq(Vec2::new(2928.0, 75.0), 2.0),
-        "{leave:?}"
-    );
-    assert!(leave.contains(hall.place_of("Not tonight").unwrap().center()));
-}
+// ---- The board ----
 
 #[test]
 fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {
     let place = a_folder();
     let mut hall = hall(place.path(), dorn_late);
-    hall.says_each(&["TONIGHT", "Two are here, one is on the way"]);
+    hall.says_each(&["Two are here, one is on the way"]);
     hall.says_each(&[
         "YOUR NAME",
         "YOUR INTRODUCTION",
@@ -289,12 +239,13 @@ fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {
         ["", ""]
     );
     assert_eq!(hall.has_the_keyboard(), Some("your name"));
+    assert_eq!(hall.lined("open"), ["your page"]);
     let offered = [
-        "first page",
+        "across 1",
+        "left 1",
         "not tonight",
-        "second page",
+        "right 1",
         "sit down",
-        "third page",
         "your introduction",
         "your name",
         "your page",
@@ -312,16 +263,17 @@ fn the_hall_opens_on_the_owners_page_and_says_who_is_here() {
 
 #[test]
 fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
+    let faces_of = |hall: &mut Played, seat| hall.wears(seat).len();
     let place = a_folder();
     let mut hall = hall_with_faces(place.path(), dorn_late);
     for (page, tells) in [
-        ("first page", ["Bram", "Sits at your left tonight.", "HERE"]),
+        ("left 1", ["Bram", "Sits at your left tonight.", "HERE"]),
         (
-            "second page",
+            "across 1",
             ["Calla", "Sits across from you tonight.", "HERE"],
         ),
         (
-            "third page",
+            "right 1",
             ["Dorn", "Sits at your right tonight.", "ON THE WAY"],
         ),
     ] {
@@ -333,19 +285,19 @@ fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
             "WHAT LEAVES THIS COMPUTER",
         ]);
         assert!(hall.on_show("portrait"), "{page}");
+        assert_eq!(hall.lined("open"), [page]);
         // The fields are of the owner's page alone.
         assert!(!hall.on_show("your name") && !hall.on_show("your introduction"));
         assert!(!hall.says("YOUR NAME"));
         assert_eq!(hall.unreadable(), NOTHING_WRONG, "{page}");
     }
-    // "Only the list tells who is here yet", and Dorn is dimmed nowhere else.
-    let mut shows = hall.shows_in_the_hall(Seat::D);
-    shows.sort_by(f32::total_cmp);
-    assert_eq!(shows, [0.55, 1.0, 1.0]);
+    // Everybody hangs on the wall, and Dorn is on his page as well.
+    let faces = [Seat::B, Seat::C, Seat::D].map(|it| faces_of(&mut hall, it));
+    assert_eq!(faces, [1, 1, 2]);
     assert!(!hall.on_show("introduction scrollbar"), "Dorn's is short");
-    hall.chooses("first page");
+    hall.chooses("left 1");
     assert!(hall.on_show("introduction scrollbar"));
-    assert_eq!(hall.size_of("I carry letters."), 40.0);
+    assert_eq!(hall.size_of("I carry letters."), 37.0);
     hall.turn_the_wheel("introduction", 2.0);
     let read = hall.scrolled("introduction");
     assert!(read > 0.0);
@@ -354,8 +306,8 @@ fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
     assert!(hall.says("Everybody is here"));
     assert_eq!(hall.scrolled("introduction"), read);
     // The next page begins at its top.
-    hall.chooses("second page");
-    hall.chooses("first page");
+    hall.chooses("across 1");
+    hall.chooses("left 1");
     assert_eq!(hall.scrolled("introduction"), 0.0);
 }
 
@@ -364,7 +316,7 @@ fn a_members_page_tells_of_them_and_scrolls_at_its_full_size() {
 fn what_leaves_the_computer_stands_in_sight_on_every_page() {
     let place = a_folder();
     let mut hall = hall(place.path(), nobody_at_first);
-    for page in ["your page", "first page", "second page", "third page"] {
+    for page in ["your page", "left 1", "across 1", "right 1"] {
         hall.chooses(page);
         assert!(hall.on_show("what leaves"), "{page}");
         assert_eq!(hall.lines_in("what leaves"), [ALL_THAT_LEAVES], "{page}");
@@ -390,14 +342,20 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
     let mut hall = hall(place.path(), dorn_never);
     hall.writes("your name", "Robin");
     hall.writes("your introduction", "Tall.");
-    let hint = "Write how you look, and what the others would know of you, or leave it empty.\n\
+    let hint = "Write how you look, and what the others would know of you, or leave it empty. \
                 They get your name and exactly these words when you sit down.";
     let yours = [
         "5 of 24 characters",
         "5 of 600 characters",
+        "ACROSS FROM YOU",
+        "AT YOUR LEFT",
+        "AT YOUR RIGHT",
+        "Bram",
         "Bram",
         "Calla",
+        "Calla",
         ALL_THAT_LEAVES,
+        "Dorn",
         "Dorn",
         "HERE",
         "HERE",
@@ -405,7 +363,6 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "ON THE WAY",
         "R",
         "Sit down",
-        "TONIGHT",
         "The Side Pot",
         "Two are here, one is on the way",
         "WHAT LEAVES THIS COMPUTER",
@@ -417,15 +374,19 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "your introduction",
     ];
     assert_eq!(hall.words(), yours);
-    hall.chooses("third page");
+    hall.chooses("right 1");
     hall.later(120 * SECOND);
     let late = "Dorn can’t come. Two minutes have passed without a sign of them. Call again, and \
                 they get two more.";
     let dorns = [
+        "ACROSS FROM YOU",
+        "AT YOUR LEFT",
         "AT YOUR RIGHT",
+        "Bram",
         "Bram",
         "CAN’T COME",
         "Call again",
+        "Calla",
         "Calla",
         ALL_THAT_LEAVES,
         "Dorn",
@@ -440,13 +401,11 @@ fn every_word_before_the_first_hand_is_the_one_meant() {
         "R",
         "Sit down",
         "Sits at your right tonight.\nPlayed by a test.",
-        "TONIGHT",
         "The Side Pot",
         "Two are here, one can’t come",
         "WHAT LEAVES THIS COMPUTER",
         "You",
         "the first hand waits for Dorn",
-        "tonight",
         "your introduction",
     ];
     assert_eq!(hall.words(), dorns);
@@ -492,7 +451,7 @@ fn every_word_of_a_hall_without_an_evening_is_the_one_meant() {
     let mut first = hall(place.path(), at_once);
     let mut second = hall(place.path(), at_once);
     let [title, why] = poker_words::ALREADY_ON;
-    let on = [title, why, "Not tonight", "TONIGHT", "The Side Pot"];
+    let on = [title, why, "Not tonight", "The Side Pot"];
     assert_eq!(second.words(), on);
     first.chooses("not tonight");
     let (mut tonight, _) = tonight(place.path(), at_once, |_| None);
@@ -503,7 +462,6 @@ fn every_word_of_a_hall_without_an_evening_is_the_one_meant() {
         nowhere,
         "No evening can begin here",
         "Not tonight",
-        "TONIGHT",
         "The Side Pot",
     ];
     let mut hall = Played::in_the_hall(tonight);
@@ -513,7 +471,7 @@ fn every_word_of_a_hall_without_an_evening_is_the_one_meant() {
 
 /// It is as long as a name may be.
 #[test]
-fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
+fn a_long_name_fits_under_its_portrait_on_its_page_and_on_its_plate() {
     let place = a_folder();
     let (mut tonight, _) = tonight(place.path(), dorn_late, |_| None);
     let name = "Margaret Mountwarrington";
@@ -521,14 +479,12 @@ fn a_long_name_fits_on_its_row_its_page_and_its_plate() {
     tonight.members[1][0].introduction = Introduction::new(name, "Tall.").unwrap();
     let mut hall = Played::in_the_hall(tonight);
     hall.writes("your name", "Robin");
-    hall.chooses("second page");
-    let [row, page] = hall.widths_of(name)[..] else {
-        panic!("the name stands on the row and on the page");
-    };
-    assert!(
-        row <= 326.0 && page <= 694.0,
-        "{row} on the row, {page} on the page"
-    );
+    hall.chooses("across 1");
+    // Under the portrait it has two lines.
+    let under = hall.widths_of("Margaret\nMountwarrington");
+    assert!(!under.is_empty() && under.iter().all(|it| *it <= 232.0));
+    let page = hall.widths_of(name);
+    assert!(page.len() == 1 && page[0] <= 591.0, "{page:?} on the page");
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
     hall.chooses("sit down");
     assert!(hall.says("Taking a seat"));
@@ -918,7 +874,7 @@ fn nobody_sits_down_without_a_name() {
     let mut hall = Played::in_the_hall(tonight);
     hall.says_each(&["You need a name to sit down", "you need a name first"]);
     hall.writes("your introduction", "Tall, in a grey jumper.");
-    hall.chooses("first page");
+    hall.chooses("left 1");
     hall.chooses("sit down");
     assert!(hall.is_in_the_hall());
     assert_eq!(
@@ -950,11 +906,11 @@ fn both_lengths_show_and_a_longer_text_is_neither_cut_nor_taken() {
     hall.says_each(&["24 of 24 characters", "600 of 600 characters"]);
     assert!(!hall.says("too long"));
     assert_eq!(hall.unreadable(), NOTHING_WRONG);
-    assert_eq!(hall.colour_of("600 of 600 characters"), hall::QUIET);
+    assert_eq!(hall.colour_of("600 of 600 characters"), hall::SOFT);
     let long = format!("{words}{words}");
     hall.writes("your introduction", &long);
     hall.says_each(&["1200 of 600 characters", "your introduction is too long"]);
-    assert_eq!(hall.colour_of("1200 of 600 characters"), GOLD);
+    assert_eq!(hall.colour_of("1200 of 600 characters"), hall::TONIGHT);
     assert_eq!(hall.typed_in("your introduction"), long);
     hall.chooses("sit down");
     assert!(hall.is_in_the_hall());
@@ -1028,8 +984,8 @@ fn the_line_for_a_name_has_the_keyboard_until_there_is_one() {
     let place = a_folder();
     let mut hall = hall(place.path(), at_once);
     for (away, back) in [
-        ("first page", "your page"),
-        ("second page", "sit down"),
+        ("left 1", "your page"),
+        ("across 1", "sit down"),
         // The page is open already, and says what is missing.
         ("sit down", "sit down"),
     ] {
@@ -1068,7 +1024,7 @@ fn an_arrival_does_not_disturb_the_writing() {
     assert_eq!(hall.typed_in("your introduction"), "Tall\nGrey jumper");
     assert!(hall.says("16 of 600 characters"));
     // The keyboard goes with the page, and what was written stays.
-    hall.chooses("second page");
+    hall.chooses("across 1");
     hall.keys("lost");
     hall.next();
     hall.chooses("your page");
@@ -1088,7 +1044,7 @@ fn the_owners_long_words_scroll_by_the_wheel_the_bar_and_the_caret() {
     assert_eq!(top, 0.0, "it opens at its beginning");
     hall.turn_the_wheel("your introduction", 2.0);
     let down = hall.scrolled_in("your introduction");
-    assert_eq!(down, 2.0 * 68.0, "a line at each notch");
+    assert_eq!(down, 2.0 * 52.0, "a line at each notch");
     // A click below the thumb goes on by a page. The words and the bar stay together.
     let area = hall.area_of(bar);
     hall.click_at(Vec2::new(area.center().x, area.max.y - 4.0));
@@ -1097,13 +1053,13 @@ fn the_owners_long_words_scroll_by_the_wheel_the_bar_and_the_caret() {
     assert!(further > down, "{further}");
     hall.turn_the_wheel("your introduction", 40.0);
     let end = hall.scrolled_in("your introduction");
-    assert_eq!(end, 18.0 * 68.0, "30 lines, of which 12 show");
+    assert_eq!(end, 18.0 * 52.0, "30 lines, of which 12 show");
     hall.turn_the_wheel("your introduction", -40.0);
     assert_eq!(hall.scrolled_in("your introduction"), 0.0);
     // The caret has stayed at the end, and what is typed there comes into view.
     hall.fill("your introduction", &format!("{}!", lines.join("\n")));
     hall.next();
-    assert_eq!(hall.scrolled_in("your introduction"), 18.0 * 68.0);
+    assert_eq!(hall.scrolled_in("your introduction"), 18.0 * 52.0);
     // The text fits again, and the bar goes.
     hall.writes("your introduction", "One line.");
     assert_eq!(hall.scrolled_in("your introduction"), 0.0);
@@ -1188,7 +1144,7 @@ fn a_file_that_cannot_be_written_is_told_once_and_holds_nobody_back() {
         let mut hall = hall(place.path(), at_once);
         hall.writes("your name", "Robin");
         hall.writes("your introduction", "Tall.");
-        hall.chooses("first page");
+        hall.chooses("left 1");
         writable(place.path(), false);
         let goes = |hall: &mut Played| match door {
             "the title bar" => hall.presses_the_title_bar(),
@@ -1255,10 +1211,8 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
         "CAN’T COME",
         "the first hand waits for all three",
     ]);
-    // Coral for whoever cannot come, and green for whoever is here. Their faces tell it too.
     assert_eq!(hall.piece_under("CAN’T COME"), Piece::BlueTag);
-    assert_eq!(hall.shows_in_the_hall(Seat::C), [0.55]);
-    for (page, seat) in [("first page", Seat::B), ("third page", Seat::D)] {
+    for (page, seat) in [("left 1", Seat::B), ("right 1", Seat::D)] {
         assert!(!hall.on_show("call again"), "only on their own page");
         hall.chooses(page);
         let why = hall.lines_in("absence").concat();
@@ -1275,11 +1229,6 @@ fn whoever_cannot_come_says_why_and_can_be_called_again() {
     }
     hall.says_each(&["Two are here, one can’t come", "HERE"]);
     assert_eq!(hall.piece_under("HERE"), Piece::GreenTag);
-    assert_eq!(
-        hall.shows_in_the_hall(Seat::D),
-        [1.0, 1.0, 1.0],
-        "in the list, in the row and on the page"
-    );
 }
 
 /// Whoever is refused at once has the button back at once, where it was. The second click of two
@@ -1291,7 +1240,7 @@ fn a_double_click_calls_somebody_again_once() {
         |seat: Seat, call: u32| nobody_at_first(seat, call.saturating_sub(1).max(1));
     let mut hall = hall(place.path(), refused_twice);
     hall.writes("your name", "Robin");
-    hall.chooses("first page");
+    hall.chooses("left 1");
     let twice = |played: &mut Played, seat: Seat| {
         played.clicks(Press::CallAgain(seat), 1);
         played.next();
@@ -1323,7 +1272,7 @@ fn a_double_click_calls_somebody_again_once() {
 fn after_two_minutes_somebody_cannot_come() {
     let place = a_folder();
     let mut hall = hall(place.path(), dorn_never);
-    hall.chooses("third page");
+    hall.chooses("right 1");
     hall.later(119 * SECOND);
     assert!(hall.says("ON THE WAY") && !hall.on_show("call again"));
     hall.later(SECOND);
@@ -1338,9 +1287,9 @@ fn after_two_minutes_somebody_cannot_come() {
 fn a_press_made_for_another_page_calls_nobody() {
     let place = a_folder();
     let mut hall = hall(place.path(), nobody_at_first);
-    hall.chooses("third page");
+    hall.chooses("right 1");
     let button = hall.area_of("call again").center();
-    hall.click("second page");
+    hall.click("across 1");
     hall.click_at(button);
     hall.next();
     assert_eq!(hall.table().hall().unwrap().page, Page::Of(Seat::C, 0));

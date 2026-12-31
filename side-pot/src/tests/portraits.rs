@@ -19,11 +19,11 @@ const PETRONELLA_WORRIED: UVec2 = UVec2::new(1349, 1502);
 const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
 
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
-    at_the_table(left, old_top - width * (62.0 / 1200.0), width)
+    portrait_at(left, old_top - width * (62.0 / 1200.0), width)
 }
 
-/// A portrait in the painted card room, where round 5 has it.
-const fn at_the_table(left: f32, top: f32, width: f32) -> Rect {
+/// A portrait of this width from here on, clipped or not.
+const fn portrait_at(left: f32, top: f32, width: f32) -> Rect {
     let height = width * (1502.0 / 1200.0);
     Rect {
         min: Vec2::new(left, top),
@@ -31,9 +31,9 @@ const fn at_the_table(left: f32, top: f32, width: f32) -> Rect {
     }
 }
 
-const TABLE_B: Rect = at_the_table(-70.0, 98.0, 850.0);
-const TABLE_C: Rect = at_the_table(1176.0, 186.0, 720.0);
-const TABLE_D: Rect = at_the_table(2292.0, 98.0, 850.0);
+const TABLE_B: Rect = portrait_at(-70.0, 98.0, 850.0);
+const TABLE_C: Rect = portrait_at(1176.0, 186.0, 720.0);
+const TABLE_D: Rect = portrait_at(2292.0, 98.0, 850.0);
 
 fn sheet_row_rect(row: usize) -> Rect {
     let row_top = 1077.0 + 152.0 * row as f32;
@@ -202,29 +202,28 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         let mut owner = opens_for(names);
         owner.waits_until_it_says("Everybody is here");
 
-        // Hall: every member's face at ease is 1200 × 1502 and cropped identically to before.
-        for (row, page, seat) in [
-            (1, "first page", Seat::B),
-            (2, "second page", Seat::C),
-            (3, "third page", Seat::D),
-        ] {
-            owner.window.click(page);
+        // Hall: every member's face at ease is 1200 × 1502, and stands where round 6 has it.
+        for (row, seat) in [Seat::B, Seat::C, Seat::D].into_iter().enumerate() {
+            owner.reads_about(names[row]);
             let worn = owner.window.wears(seat);
             assert!(
                 !worn.is_empty() && worn.iter().all(|&size| size == STANDARD),
                 "hall {names:?} {seat:?}: {worn:?}"
             );
             let areas = owner.window.portrait_areas(seat);
-            // A thumbnail for each member of this seat, the row and the open page.
-            let expected_count = CLUB.seats[row - 1].len() + 2;
-            assert_eq!(areas.len(), expected_count, "hall areas {seat:?}");
-            let row_top = 319.0 + 204.0 * row as f32;
-            let expected_row = painted_rect(131.0 + 25.0 - 39.0, row_top + 26.0 - 26.0, 215.0);
-            let expected_page = painted_rect(764.0 - 61.0, 642.0 - 30.0, 453.0);
-            assert!(
-                areas.iter().any(|&a| rect_within(a, expected_row, 1.0)),
-                "hall row {seat:?}: {areas:?} vs {expected_row:?}"
-            );
+            // Everybody who takes this seat on the wall, and the open page.
+            let there = CLUB.seats[row].len();
+            assert_eq!(areas.len(), there + 1, "hall areas {seat:?}");
+            for place in 0..there {
+                let (left, top) = (70.0 + 232.0 * place as f32, 202.0 + 416.0 * row as f32);
+                // The opening begins 18 inside the frame, and the picture reaches beyond it.
+                let framed = portrait_at(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
+                assert!(
+                    areas.iter().any(|&a| rect_within(a, framed, 1.0)),
+                    "on the wall {seat:?}: {areas:?} vs {framed:?}"
+                );
+            }
+            let expected_page = portrait_at(2036.0 - 31.9, 290.0 - 17.6, 353.8);
             assert_rect_within(
                 *areas.last().unwrap(),
                 expected_page,
@@ -398,7 +397,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
-        // All the cycled member's portraits plus every seat-mate's face at ease in the hall.
+        // All the cycled member's portraits, and the face at ease of everybody else in the row.
         for (index, seat, portraits) in [(0, Seat::B, 18), (1, Seat::C, 17), (2, Seat::D, 18)] {
             if seat == Seat::C && names[0] != "Petronella" {
                 continue; // Only the first evening cycles through Hedvig's faces.

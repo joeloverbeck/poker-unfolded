@@ -2,6 +2,7 @@
 //! still, 3072 by 1728, which the window scales to its own size.
 
 use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::PointerScroll;
 use bevy::prelude::*;
 use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use skrifa::instance::Size;
@@ -166,14 +167,14 @@ impl Type {
         })
     }
 
-    /// Smaller where one line of these words would be wider than `width`. A letter counts for half
-    /// its size, a little more than the letters of this face take on average.
-    pub fn fitted(self, width: f32, words: &str) -> Self {
-        let size = 2.0 * width / words.chars().count() as f32;
-        Self {
-            size: self.size.min(size),
-            ..self
-        }
+    /// The two lines of `words` of which the wider is the narrowest, and how wide that one is. They
+    /// part at a space. Without one the second is empty.
+    pub fn two_lines(self, words: &str) -> (&str, &str, f32) {
+        with_face(self, |face| {
+            narrowest_pair(words, |first, second| {
+                (face.width(first), face.width(second))
+            })
+        })
     }
 
     pub fn font(self) -> impl Bundle {
@@ -246,16 +247,27 @@ fn two_line_fit(width: f32, words: &str, measure_pair: impl Fn(&str, &str) -> (f
     if single <= width || single == 0.0 {
         return 1.0;
     }
-    let mut widest = single;
+    let (.., widest) = narrowest_pair(words, measure_pair);
+    if widest <= width { 1.0 } else { width / widest }
+}
+
+/// What [`Type::two_lines`] says, by this measure.
+fn narrowest_pair(
+    words: &str,
+    measure_pair: impl Fn(&str, &str) -> (f32, f32),
+) -> (&str, &str, f32) {
+    let mut narrowest = (words, "", measure_pair(words, "").0);
     for (at, _) in words.match_indices(' ') {
         let first = words[..at].trim_end_matches(' ');
         let second = words[at + 1..].trim_start_matches(' ');
         if !first.is_empty() && !second.is_empty() {
             let (w1, w2) = measure_pair(first, second);
-            widest = widest.min(w1.max(w2));
+            if w1.max(w2) < narrowest.2 {
+                narrowest = (first, second, w1.max(w2));
+            }
         }
     }
-    if widest <= width { 1.0 } else { width / widest }
+    narrowest
 }
 
 /// A box at a place.
@@ -480,18 +492,18 @@ pub fn glow(blur: f32, colour: Color) -> ShadowStyle {
 
 // ---- Scrolling ----
 
-/// How far a panel that scrolls holds more than it shows, to the right and down, in the still's
-/// pixels.
-pub fn hidden(node: &ComputedNode) -> Vec2 {
-    (node.content_size() - node.size()).max(Vec2::ZERO) * node.inverse_scale_factor()
+/// How far a panel that scrolls holds more than it shows, in the still's pixels.
+pub fn hidden(node: &ComputedNode) -> f32 {
+    (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor()
 }
 
-/// Where a panel scrolled to `from` comes to after the wheel was `turned` by so many of its units.
-/// A notch moves it by one `line`. It stays within what the panel has `hidden`.
-pub fn scrolled(from: f32, hidden: f32, unit: MouseScrollUnit, turned: f32, line: f32) -> f32 {
-    let line = match unit {
+/// Where a panel scrolled to `from` comes to after a turn of the wheel, whose notch moves it by
+/// one `line`. It stays within what the panel holds.
+pub fn scrolled(from: f32, node: &ComputedNode, turned: &PointerScroll, line: f32) -> f32 {
+    let line = match turned.unit {
         MouseScrollUnit::Line => line,
         MouseScrollUnit::Pixel => 1.0,
     };
-    (from.min(hidden) - turned * line).clamp(0.0, hidden)
+    let hidden = hidden(node);
+    (from.min(hidden) - turned.y * line).clamp(0.0, hidden)
 }

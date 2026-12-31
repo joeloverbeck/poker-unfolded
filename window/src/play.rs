@@ -21,7 +21,6 @@ use running_evening::{
     WaitsFor,
 };
 
-use crate::hall;
 use crate::named::Control;
 use crate::portraits::Portraits;
 use crate::recording::Recording;
@@ -139,10 +138,8 @@ pub struct Reading {
     /// one of its balloons at the table. Any others are at their top.
     whole_line: (Shown, f32),
     one_balloon: (Shown, f32),
-    /// How far a member's introduction is scrolled, the row of faces above it, and what leaves this
-    /// computer.
+    /// How far a member's introduction is scrolled, and what leaves this computer.
     introduction: f32,
-    faces: f32,
     leaves: f32,
     /// The same for why somebody is unable to come, and at each member's place for why they could
     /// not be woken.
@@ -162,23 +159,15 @@ impl Reading {
         whole_line: (Shown::NOTHING, 0.0),
         one_balloon: (Shown::NOTHING, 0.0),
         introduction: 0.0,
-        faces: 0.0,
         leaves: 0.0,
         absence: 0.0,
         not_woken: [0.0; 4],
     };
 
-    /// Another page of the hall is open, and begins at its top. The row of faces stays where it is
-    /// while the owner reads about those of one seat, as long as the open one is in sight there.
-    fn turns(&mut self, from: Page, to: Page) {
+    /// Another page of the hall is open, and begins at its top.
+    fn turns_the_page(&mut self) {
         self.introduction = 0.0;
         self.absence = 0.0;
-        if from.seat() != to.seat() {
-            self.faces = 0.0;
-        }
-        if let Page::Of(_, open) = to {
-            self.faces = hall::in_sight(open, self.faces);
-        }
     }
 
     pub fn place(&self, column: LongText) -> f32 {
@@ -189,7 +178,6 @@ impl Reading {
             LongText::SoFar => self.so_far,
             LongText::SoFarOnTheSheet => self.so_far_on_the_sheet,
             LongText::Introduction => self.introduction,
-            LongText::Faces => self.faces,
             LongText::Leaves => self.leaves,
             LongText::Absence => self.absence,
             LongText::NotWoken(seat) => self.not_woken[seat as usize],
@@ -211,7 +199,6 @@ impl Reading {
             LongText::SoFar => &mut self.so_far,
             LongText::SoFarOnTheSheet => &mut self.so_far_on_the_sheet,
             LongText::Introduction => &mut self.introduction,
-            LongText::Faces => &mut self.faces,
             LongText::Leaves => &mut self.leaves,
             LongText::Absence => &mut self.absence,
             LongText::NotWoken(seat) => &mut self.not_woken[seat as usize],
@@ -256,7 +243,7 @@ pub const THE_END: f32 = 100_000.0;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Press {
     // In the hall.
-    /// Opens a page of the sheet.
+    /// Opens a page on the board of the hall.
     Open(Page),
     /// Asks the member at this place among everybody who takes this seat to come tonight.
     AskInstead(Seat, usize),
@@ -867,10 +854,14 @@ impl Table {
         if let Some(hall) = self.hall_mut() {
             match press {
                 Press::Open(page) if page != hall.page => {
-                    let before = std::mem::replace(&mut hall.page, page);
-                    self.reading.turns(before, page);
+                    hall.page = page;
+                    self.reading.turns_the_page();
                 }
-                Press::AskInstead(seat, member) => hall.ask_instead(seat, member),
+                Press::AskInstead(seat, member) => {
+                    hall.ask_instead(seat, member);
+                    // It names whoever comes now, from its first line on.
+                    self.reading.leaves = 0.0;
+                }
                 Press::CallAgain(seat) => hall.call_again(seat),
                 Press::SitDown => {
                     let ready = hall.can_sit_down() && hall.go(WayOut::SitDown);

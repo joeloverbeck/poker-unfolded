@@ -95,6 +95,12 @@ impl Undrawn {
         self.0.wears(seat)
     }
 
+    /// Who comes tonight, by the portraits that have the gold line on the wall: "left 1" for the first
+    /// at the owner's left, and "across" and "right" for the other two seats.
+    pub fn comes_tonight(&mut self) -> Vec<&'static str> {
+        self.0.lined("tonight")
+    }
+
     /// How many visible portraits of `seat` on show right now use this exact built-in picture.
     pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
         self.0.wears_picture(seat, bytes)
