@@ -328,9 +328,11 @@ impl Movement {
         self.way(card).map_or(Seen::Lies, |it| it.seen(self.time))
     }
 
-    /// How far in front this card is of the others in the air.
-    pub fn in_front(&self, card: Is) -> Option<usize> {
-        self.ways.iter().position(|it| it.card == card)
+    /// How many cards in the air this one passes in front of, if it is there itself.
+    pub fn in_the_air(&self, card: Is) -> Option<usize> {
+        let is_there = matches!(self.seen(card), Seen::Back | Seen::Face);
+        let place = self.ways.iter().position(|it| it.card == card);
+        place.filter(|_| is_there)
     }
 
     /// What was known before, for as long as a card is on its way that changes it.
@@ -466,10 +468,8 @@ impl Way {
                     it if it < 0.5 => self.from.towards(beside, in_and_out(2.0 * it)),
                     it => beside.towards(rest, in_and_out(2.0 * it - 1.0)),
                 };
-                (
-                    pose,
-                    (1.0 - 2.0 * on_its_way).max(0.0) * arc(2.0 * on_its_way),
-                )
+                // It comes down again beside the deck.
+                (pose, arc(2.0 * on_its_way).max(0.0))
             }
             Path::Shown => {
                 let lifted = arc(on_its_way);

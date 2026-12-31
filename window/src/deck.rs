@@ -67,11 +67,13 @@ pub fn top(button: Seat) -> Pose {
     }
 }
 
-/// Where a card that is burned leaves the deck, so that it can slide under it from there.
+/// Where a burned card has left the deck, so that it can slide under it from there. The name of your hand stands
+/// below yours.
 pub fn beside(button: Seat) -> Pose {
     let (corner, under) = place(button);
+    let down = if button == Seat::A { -40.0 } else { 131.0 };
     Pose {
-        middle: Vec2::new(under.x, corner.y + 131.0),
+        middle: Vec2::new(under.x, corner.y + down),
         width: WIDTH,
         turned: 90.0,
     }

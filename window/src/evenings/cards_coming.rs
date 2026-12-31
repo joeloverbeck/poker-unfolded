@@ -1,6 +1,7 @@
 //! How cards come: the deal, the burned card, the flop, the turn and the river, and the rivals' cards at a
 //! showdown, each seen on its way and once it lies there. What is true of everything that moves is in `moving`.
 
+use bevy::input::ButtonState;
 use bevy::prelude::{Rect, Vec2};
 use poker_unfolded::StagedMember;
 
@@ -493,6 +494,23 @@ fn help_finishes_what_is_on_its_way() {
     }
 }
 
+/// Issue #235: "Any press finishes the movement and does what it would do anyway." The table is drawn again between
+/// the two ends of a slow click.
+#[test]
+fn a_slow_click_counts_while_cards_are_on_their_way() {
+    for time in [0.2, 1.2, 2.8] {
+        let mut hand = come(TWO_PAIR, 3, time);
+        let before = hand.position();
+        hand.point("check");
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            assert_eq!(hand.position(), before);
+            hand.button(state);
+            hand.next();
+        }
+        assert_eq!(hand.position(), before + 1, "after {time} s");
+    }
+}
+
 /// Issue #236: "When everybody is all-in, the flop, the turn and the river come one after the other without a press,
 /// each at rest before the next."
 #[test]
@@ -518,34 +536,29 @@ fn the_board_comes_by_itself_once_everybody_is_all_in() {
 }
 
 /// Round 8: "What is in the air passes in front of everything that lies on the table: cards, name plates, the deck
-/// and the folded cards."
+/// and the folded cards." From Dorn's deck a card also passes the words and the buttons at the right.
 #[test]
-fn a_card_in_the_air_passes_in_front_of_what_lies_there() {
-    let mut deal = at_the_deal(
-        StagedTable::for_a_new_evening(names(), Seat::A, Seat::D),
-        cards(HANDS, BOARD),
-        1.7,
-    );
+fn a_card_in_the_air_passes_in_front_of_everything() {
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let mut deal = at_the_deal(table, cards(HANDS, BOARD), 1.7);
     let mut flop = come(BOARD, 3, 1.2);
-    // The deck lies in front of the name plates.
-    let flying = [
-        (&mut deal, "your covered card"),
-        (&mut flop, "covered board card"),
-    ];
-    for (hand, name) in flying {
+    for (hand, name, flying) in [
+        (&mut deal, "your covered card", 1),
+        (&mut flop, "covered board card", 3),
+    ] {
         let in_the_air = hand.depths_of(name);
+        assert_eq!(in_the_air.len(), flying);
         let lowest = *in_the_air.iter().min().expect("a card in the air");
-        for lies in ["deck", "card under the deck", "pot"] {
+        for lies in ["deck", "help", "reply"] {
             let depths = hand.depths_of(lies);
-            assert!(
-                depths.iter().all(|it| *it < lowest),
-                "{name} is behind {lies}"
-            );
+            let is_behind = !depths.is_empty() && depths.iter().all(|it| *it < lowest);
+            assert!(is_behind, "{lies} {depths:?} {name} {in_the_air:?}");
         }
         let faces = hand.depths_of("card face up");
-        assert!(
-            faces.iter().all(|it| *it < lowest),
-            "{name} is behind a card"
-        );
+        assert!(!faces.is_empty() && faces.iter().all(|it| *it < lowest));
+        // It is no longer in front of anything once it lies there.
+        hand.next();
+        let deck = hand.depths_of("deck")[0];
+        assert!(hand.depths_of("card face up").iter().all(|it| *it < deck));
     }
 }

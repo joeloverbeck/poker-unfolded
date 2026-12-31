@@ -10,6 +10,9 @@
 //! cards that won the last one are edged in gold. Once the middle is empty, a headline there says the result. Nothing is
 //! cleared away.
 //!
+//! While cards are [on their way](crate::moving), their places are empty, and what tells of them is as it was
+//! before.
+//!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
 //!
@@ -106,7 +109,6 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
         // It lies over the end of the dealer's plate.
         deck::deck(parent, art, view, laid);
     }
-    laid.lay_what_is_in_the_air(parent, art);
 }
 
 fn title(parent: &mut Parent, table: &Table) {

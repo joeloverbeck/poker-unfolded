@@ -13,8 +13,8 @@
 //! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
 //! the main pot and the side pots, with [`vessel`] for what they are painted as, [`fall`] for how chips fall
 //! into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck, [`cards`] for every card on
-//! the table and the sheets, [`lying`] for what lies on the table from one picture to the next and [`moving`]
-//! for what moves there, [`controls`] for the action area,
+//! the table and the sheets, [`gold`] for which of them have a gold edge, [`lying`] for what lies on the table
+//! from one picture to the next and [`moving`] for what moves there, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with

@@ -1,6 +1,7 @@
 //! What lies on the table: the cards, the deck and the pots with their chips. Each of them is kept from one
 //! picture to the next for as long as it lies there and looks the same, so that it can move. The plates, the
-//! words and everything else around them are drawn afresh.
+//! words and everything else around them are drawn afresh. Of a card on its way it lays what can be seen by then,
+//! so nothing here knows a card while its back shows.
 
 use bevy::prelude::*;
 use poker_unfolded::{Card, Seat};
@@ -107,7 +108,6 @@ impl Lies {
 pub struct Laid<'a> {
     before: Vec<(Entity, &'a Lies)>,
     movement: Option<&'a Movement>,
-    in_the_air: Vec<Lies>,
 }
 
 impl<'a> Laid<'a> {
@@ -122,38 +122,31 @@ impl<'a> Laid<'a> {
         self.before.push((thing, lies));
     }
 
-    /// Lays this on the table, over everything that has been drawn before it. A card in the air waits for
-    /// [`Self::lay_what_is_in_the_air`], and shows no more than can be seen of it.
+    /// Lays this on the table, over everything that has been drawn before it. A card in the air shows no more
+    /// than can be seen of it, and passes in front of everything in the window.
     pub fn lay(&mut self, parent: &mut Parent, art: &Art, is: Is, looks: Looks) {
         let looks = match self.seen(is) {
-            Seen::Lies => return self.put(parent, art, Lies { is, looks }),
             Seen::Nothing => return,
             Seen::Back => Looks::Back(looks.pose().expect("a card")),
-            Seen::Face => looks,
+            Seen::Face | Seen::Lies => looks,
         };
-        self.in_the_air.push(Lies { is, looks });
-    }
-
-    /// Lays the cards in the air over everything that has been drawn before them.
-    pub fn lay_what_is_in_the_air(&mut self, parent: &mut Parent, art: &Art) {
-        let mut cards = std::mem::take(&mut self.in_the_air);
-        let movement = self.movement;
-        cards.sort_by_key(|it| movement.and_then(|movement| movement.in_front(it.is)));
-        for card in cards {
-            self.put(parent, art, card);
-        }
-    }
-
-    fn put(&mut self, parent: &mut Parent, art: &Art, lies: Lies) {
-        match self.before.iter().position(|(_, it)| **it == lies) {
+        let lies = Lies { is, looks };
+        let thing = match self.before.iter().position(|(_, it)| **it == lies) {
             Some(index) => {
                 let (thing, _) = self.before.swap_remove(index);
                 let table = parent.target_entity();
                 // The last one that is put there lies on top.
                 parent.commands().entity(table).add_child(thing);
+                thing
             }
-            None => drop(lies.draw(parent, art)),
-        }
+            None => lies.draw(parent, art),
+        };
+        let mut commands = parent.commands();
+        let mut thing = commands.entity(thing);
+        match self.movement.and_then(|it| it.in_the_air(is)) {
+            Some(height) => thing.insert(GlobalZIndex(1 + height as i32)),
+            None => thing.remove::<GlobalZIndex>(),
+        };
     }
 
     fn seen(&self, card: Is) -> Seen {
