@@ -104,6 +104,7 @@ pub struct Art {
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
     pub piles: crate::chips::Piles,
+    pub pot: crate::pot::Pot,
     pub cards: Option<crate::cards::Pictures>,
 }
 
@@ -155,6 +156,7 @@ impl Art {
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
             piles: default(),
+            pot: default(),
             cards: None,
         };
         app.insert_resource(art);

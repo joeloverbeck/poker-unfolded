@@ -14,6 +14,8 @@ use poker_unfolded::Seat;
 use super::Played;
 use crate::art::{Art, GOLD};
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
+#[cfg(test)]
+use crate::chip::Chip;
 use crate::named::{Control, Covers};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
@@ -31,8 +33,8 @@ const CARDS: [(&str, f32, f32); 13] = [
     ("yours 2", 814.0, 1378.0),
     ("Bram 1", 460.0, 1201.0),
     ("Bram 2", 577.0, 1201.0),
-    ("Calla 1", 1367.0, 1131.0),
-    ("Calla 2", 1484.0, 1131.0),
+    ("Calla 1", 1778.0, 1046.0),
+    ("Calla 2", 1899.0, 1046.0),
     ("Dorn 1", 2528.0, 1196.0),
     ("Dorn 2", 2645.0, 1196.0),
 ];
@@ -43,6 +45,15 @@ type Laid<'a> = (
     &'a UiGlobalTransform,
     &'a InheritedVisibility,
 );
+
+/// The pot, with what stands on it and every chip in it, from the back to the front.
+#[cfg(test)]
+#[derive(Debug, PartialEq)]
+pub struct LaidPot {
+    pub area: Rect,
+    pub number: String,
+    pub chips: Vec<(Rect, Chip)>,
+}
 
 /// A plate on one of the sides of Help.
 #[derive(Debug, PartialEq)]
@@ -605,12 +616,13 @@ impl Played {
             .collect()
     }
 
-    /// The family of the typeface that these words are set in.
+    /// The family of the typeface that these words are set in, where they stand largest.
     #[cfg(test)]
     pub fn typeface_of(&mut self, words: &str) -> String {
         let texts = self.full_size_texts().into_iter();
-        let mut texts = texts.filter(|(.., text)| text == words);
-        let (text, ..) = texts.next().unwrap_or_else(|| panic!("no {words:?}"));
+        let texts = texts.filter(|(.., text)| text == words);
+        let largest = texts.max_by(|one, other| one.1.height().total_cmp(&other.1.height()));
+        let (text, ..) = largest.unwrap_or_else(|| panic!("no {words:?}"));
         match &self
             .app
             .world()
@@ -758,6 +770,40 @@ impl Played {
         piles
     }
 
+    /// The pot on the table, if it is there.
+    #[cfg(test)]
+    pub fn pot(&mut self) -> Option<LaidPot> {
+        self.pots().into_iter().next()
+    }
+
+    /// Every pot on show: the one on the table, and that in the picture of it on the sheet.
+    #[cfg(test)]
+    pub fn pots(&mut self) -> Vec<LaidPot> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(Entity, &Control, Laid)>();
+        let pots = controls.iter(world).filter(|(_, it, _)| it.0 == "pot");
+        let pots: Vec<_> = pots
+            .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
+            .collect();
+        let chips = world.query::<(&Chip, Laid, &ChildOf)>();
+        let mut found = Vec::new();
+        for (pot, area_of_it) in pots {
+            let world = self.app.world();
+            let chips = chips.iter_manual(world).filter(|(.., on)| on.0 == pot);
+            let chips = chips
+                .map(|(chip, laid, _)| (area(laid.0, laid.1), *chip))
+                .collect();
+            let words = self.texts_under(pot).into_iter().map(|it| it.2);
+            found.push(LaidPot {
+                area: area_of_it,
+                number: words.collect(),
+                chips,
+            });
+        }
+        found.sort_by(|one, other| other.area.width().total_cmp(&one.area.width()));
+        found
+    }
+
     /// Where this card lies, or where it would.
     #[cfg(test)]
     pub fn card(&self, name: &str) -> Rect {
@@ -892,6 +938,7 @@ impl Played {
             .into_iter()
             .chain(&art.frames)
             .chain(art.piles.pictures())
+            .chain(art.pot.pictures())
             .chain(art.card_pictures())
             .cloned()
             .collect();

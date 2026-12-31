@@ -1,5 +1,5 @@
-//! The clay piles of round 5. Their height gives an impression of the amount.
-//! Only the number beside them says how much it is. A single chip beside a number is a sign and no
+//! The clay piles of round 5, for chips that are won or go back. Their height gives an impression of the
+//! amount. Only the number beside them says how much it is. A single chip beside a number is a sign and no
 //! pile, as in round 8.
 
 use bevy::prelude::*;
@@ -41,11 +41,6 @@ fn size(amount: Chips) -> usize {
         81..=160 => 4,
         _ => 5,
     }
-}
-
-/// Only the first pile grows. The small one beside it is painting 2 on the selected table.
-fn pot_piles(amount: Chips) -> Option<[usize; 2]> {
-    (amount > 0).then(|| [size(amount), 1])
 }
 
 #[derive(Default)]
@@ -122,11 +117,6 @@ pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets
     if let Some(back) = going_back(view) {
         art.piles.unpack(&mut images, size(back.amount));
     }
-    if let Some(piles) = pot_piles(view.pot.total()) {
-        for index in piles {
-            art.piles.unpack(&mut images, index);
-        }
-    }
 }
 
 /// Only while the return itself is on show. The chips are already in the member's stack.
@@ -154,11 +144,4 @@ pub const SIGN: f32 = 48.0;
 
 pub fn pile(parent: &mut Parent, art: &Art, place: (f32, f32), amount: Chips) {
     art.piles.draw(parent, place, 104.0, size(amount));
-}
-
-pub fn pot(parent: &mut Parent, art: &Art, (x, y): (f32, f32), amount: Chips) {
-    if let Some([main, small]) = pot_piles(amount) {
-        art.piles.draw(parent, (x, y), 112.0, main);
-        art.piles.draw(parent, (x + 112.0, y + 12.0), 112.0, small);
-    }
 }

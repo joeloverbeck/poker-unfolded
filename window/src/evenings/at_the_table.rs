@@ -7,6 +7,7 @@ use bevy::math::Rect;
 
 use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::*;
+use crate::chip::Chip;
 use crate::pieces::Piece;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
@@ -355,9 +356,9 @@ fn a_number_says_what_each_member_has_in_this_round() {
         if seen.last() != Some(&amounts) {
             seen.push(amounts);
         }
-        // Only the two piles of the pot lie on the felt until it is won.
+        // No chips lie on the felt until the pot is won.
         if hand.table().view().settlement.is_none() {
-            assert_eq!(hand.piles().len(), 2);
+            assert_eq!(hand.piles(), []);
             assert!(!hand.says("yours"), "{:?}", hand.words());
         }
         hand.is_clear("the numbers of a round");
@@ -519,51 +520,132 @@ fn labels_sit_in_the_middle_of_the_upper_edge_of_a_plate() {
     on_the_plate(&mut hand, &["FOLDED"], 3);
 }
 
-/// "The pot with what it came from" can be read.
-#[test]
-fn the_pot_says_what_it_came_from() {
-    let mut hand = known(raises);
-    hand.watch();
-    let [pot, total] = ["POT", "19"].map(|it| hand.found(it));
-    let from = hand.found("19 this round");
-    let unmatched = hand.found("12 of it Dorn\u{2019}s, unmatched");
-    assert!(pot.center().y < total.min.y && total.min.x == pot.min.x);
-    assert!(from.min.y > total.min.y && unmatched.min.y > from.min.y);
-    hand.is_clear("the pot");
+/// Calla folds, and Dorn goes all-in with what they have.
+fn dorn_goes_all_in(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+    let plays = |view: &View| match view.seat {
+        Seat::D => most(view),
+        _ => Action::Fold,
+    };
+    vec![(SECOND, reply(question, plays))]
 }
 
-/// Issue #186. On either side of every cut, the pot shows its exact total beside a pile of one of the six
-/// heights. The others have put in 2 each.
+/// A hand in which Dorn has so many chips.
+fn with_dorn_at(stack: u32, deal: StagedDeal, sends: Sends) -> Played {
+    let mut table = staged_hand::table();
+    table.members.get_mut(&Seat::D).unwrap().stack = stack;
+    at_the_table(table, deal, Answers::of(sends, |_| None))
+}
+
+/// Issue #231: "The pot has everything that is in the middle, this round's bets included, and one number."
+/// It "shows as many chips as the spec works out: 81 at 401, never more than 90, never more than the
+/// amount." And: "With 1, 3, 401, 1000 and 2400 in the pot no chip lies outside, and none covers a member's
+/// number." Its place is on the page of round 8.
 #[test]
-fn clay_piles_grow_after_each_limit() {
-    for (total, height) in [
-        (10, 55),
-        (11, 63),
-        (20, 63),
-        (21, 72),
-        (40, 72),
-        (41, 81),
-        (80, 81),
-        (81, 90),
-        (160, 90),
-        (161, 99),
-    ] {
-        let mut hand = known(slowly);
-        hand.watch();
-        hand.act(Action::Raise { to: total - 6 });
-        let piles = hand.piles();
-        let [pot, small] = piles[..] else {
-            panic!("the two piles of the pot at {total}: {piles:?}");
-        };
-        assert_eq!((pot.width(), small.width()), (112.0, 112.0));
-        assert_eq!(pot.max.x, small.min.x);
-        assert!(
-            (pot.height() - height as f32).abs() <= 1.0,
-            "{total}: {pot:?}"
-        );
-        hand.amount_beside(small, &total.to_string());
-        hand.is_clear("after the raise");
+fn the_pot_has_every_bet_and_shows_its_chips() {
+    let folds = |question: &Question, _: u32| vec![(SECOND, reply(question, |_| Action::Fold))];
+    let hands: [(u32, usize, Sends); 5] = [
+        (1, 1, folds),
+        (3, 3, folds),
+        (401, 81, dorn_goes_all_in),
+        (1000, 90, dorn_goes_all_in),
+        (2400, 90, dorn_goes_all_in),
+    ];
+    for (total, chips, sends) in hands {
+        // The blinds are 3 of it.
+        let mut hand = with_dorn_at(total.max(4) - 3, staged_hand::cards(), sends);
+        while hand.table().view().pot.total() < total {
+            hand.until_due();
+        }
+        let pot = hand.pot().expect("the pot");
+        assert_eq!(pot.number, total.to_string());
+        assert_eq!(pot.chips.len(), chips, "of {total}");
+        assert_eq!((pot.area.width(), pot.area.center().x), (392.0, 1536.0));
+        assert!((pot.area.max.y - 1420.0).abs() < 0.5, "{:?}", pot.area);
+        let numbers = hand.commitments(plates(false));
+        for (chip, _) in &pot.chips {
+            let inside = chip.min.x > pot.area.min.x && chip.max.x < pot.area.max.x;
+            assert!(inside && chip.max.y < pot.area.max.y, "{chip:?} at {total}");
+            for (_, number) in numbers.iter().flatten() {
+                assert!(number.intersect(*chip).is_empty(), "{chip:?} at {total}");
+            }
+        }
+        for gone in ["this round", "earlier", "before the flop", "POT"] {
+            assert!(!hand.says(gone), "{gone:?} in {:?}", hand.words());
+        }
+        hand.is_clear("the pot");
     }
+}
+
+/// The chips of the pot on the table.
+fn pile(hand: &mut Played) -> Vec<Chip> {
+    let pot = hand.pot().expect("the pot");
+    pot.chips.into_iter().map(|(_, chip)| chip).collect()
+}
+
+/// Issue #231: "Looking back shows each earlier moment's pile as it lay then."
+#[test]
+fn looking_back_shows_the_chips_as_they_lay() {
+    let mut hand = known(bets_on_the_river);
+    let mut seen = Vec::new();
+    while seen.len() < 12 {
+        seen.push((hand.table().view().moment, pile(&mut hand)));
+        hand.goes_on(calls);
+    }
+    for (moment, lay) in seen.into_iter().rev() {
+        while hand.table().view().moment != moment {
+            hand.presses(Press::Earlier);
+        }
+        assert_eq!(pile(&mut hand), lay, "at {moment:?}");
+    }
+}
+
+/// Issue #231: "A fall depends on the hand's number, the event and the amounts. Never on the seed of the
+/// shuffle or on a card."
+#[test]
+fn chips_fall_the_same_whatever_the_cards_are() {
+    // Dorn deals in both, so the same members post the blinds.
+    let hands = (0..).map(|deck| Played::evening(shuffled(deck, slowly)));
+    let mut hands = hands.filter(|it| it.table().view().button == Seat::D);
+    let (mut one, mut other) = (hands.next().unwrap(), hands.next().unwrap());
+    while one.table().view().board.len() < 5 {
+        assert_eq!(pile(&mut one), pile(&mut other));
+        one.goes_on(calls);
+        other.goes_on(calls);
+    }
+    let board = |hand: &Played| hand.table().view().board.clone();
+    assert_ne!(board(&one), board(&other));
+    assert_eq!(pile(&mut one), pile(&mut other));
+}
+
+/// Issue #231: "What lay still after one event is where the next fall begins." You call with your 199 after
+/// Dorn has put in 398, and nine more chips come to the 81.
+#[test]
+fn chips_fall_on_those_that_lay_there() {
+    let mut hand = with_dorn_at(398, staged_hand::cards(), dorn_goes_all_in);
+    hand.watch();
+    let lay = pile(&mut hand);
+    hand.act(Action::Call);
+    let lies = pile(&mut hand);
+    assert_eq!((lay.len(), lies.len()), (81, 90));
+    let stayed = |chip: &&Chip| lies.iter().any(|it| it.at.distance(chip.at) < 1.0);
+    let stayed = lay.iter().filter(stayed).count();
+    assert!(stayed > 60, "just {stayed} stayed about where they lay");
+}
+
+/// Issue #231: "The small picture on the sheet between hands shows the same pile as the table." The pot is in
+/// it when the evening ends within a hand.
+#[test]
+fn the_picture_on_the_sheet_has_the_same_chips() {
+    let mut hand = known(raises);
+    hand.watch();
+    let lay = pile(&mut hand);
+    hand.asks_to_close();
+    hand.later(crate::JUST_NOW);
+    hand.presses(Press::EndIt);
+    let pot = hand.pots().pop().expect("the pot in the picture");
+    assert!(pot.area.width() < 300.0, "{:?}", pot.area);
+    let chips: Vec<Chip> = pot.chips.into_iter().map(|it| it.1).collect();
+    assert_eq!((pot.number.as_str(), chips), ("19", lay));
 }
 
 /// Issue #186. The unmatched 39 come back separately. Of the 454 left in
@@ -577,16 +659,28 @@ fn chips_that_go_back_are_separate_from_bets_and_wins() {
         let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
         hand.watch();
         hand.goes_on(most);
-        hand.watch_for(|event| matches!(event, Event::Returned(_)));
+        let mut lay = Vec::new();
+        while !matches!(hand.table().view().history.last(), Some(Event::Returned(_))) {
+            lay = pile(&mut hand);
+            hand.until_due();
+        }
+        // They are taken from the top, and the others stay as they lay.
+        let lies = pile(&mut hand);
+        assert_eq!((lay.len(), lies.len()), (90, 87));
+        let gone = lay.iter().filter(|it| !lies.contains(it));
+        let lowest = gone.map(|it| it.at.y).fold(f32::MAX, f32::min);
+        assert!(lies.iter().all(|it| lay.contains(it) && it.at.y <= lowest));
+        assert_eq!(hand.pot().expect("the pot").number, "454");
+        for pot in ["main 128", "side 204", "side 122"] {
+            assert!(hand.says(pot), "{:?}", hand.words());
+        }
         let piles = hand.piles();
-        let [back, pot, small] = piles[..] else {
-            panic!("the return and the pot: {piles:?}");
+        let [back] = piles[..] else {
+            panic!("just the return: {piles:?}");
         };
         hand.amount_beside(back, "39");
         assert!(distance(hand.found(&format!("back to {back_to}")), back) < 30.0);
         assert_eq!(hand.amounts(), [161, 32, 100, 161].map(Some));
-        assert!(pot.height() > small.height());
-        hand.amount_beside(small, "454");
         hand.is_clear("the return");
 
         hand.play_to_the_end(calls);
@@ -619,11 +713,8 @@ fn the_whole_table_can_go_to_one_member() {
         hand.watch();
         hand.goes_on(most);
         hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
-        let [pot, small] = hand.piles()[..] else {
-            panic!("the pot alone");
-        };
-        assert!(pot.height() > small.height());
-        hand.amount_beside(small, "1000000000");
+        assert_eq!(hand.piles(), []);
+        assert_eq!(hand.pot().expect("the pot").number, "1000000000");
         hand.is_clear("all four stacks in the pot");
         hand.play_to_the_end(calls);
         let [won] = hand.piles()[..] else {

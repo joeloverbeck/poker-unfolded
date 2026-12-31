@@ -44,7 +44,6 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
         said.push(("happened", words::happened(view, event)));
     }
     said.push(("situation", words::situation(view)));
-    said.push(("pot sources", words::pot_sources(view)));
     said.push(("hand name", words::hand_name(help)));
     said.push(("hand line", words::hand_line(help)));
     said.push(("your hand", words::your_hand(help)));
