@@ -256,23 +256,24 @@ fn the_first_end_to_end_check() {
     assert!(how_many_come(&club, came) > 0);
 }
 
-/// Whoever joined the club last.
-const NEWEST: &str = "Gottlieb";
-
-/// #204, row by row. The owner has met everybody but whoever joined last. They come in the place of
-/// whoever joined their own seat before them, and not in Hedvig's as the spec had it for Leopold
-/// before his seat was settled.
 #[test]
-fn whoever_joined_last_comes_for_the_first_time() {
-    let has_them = |seat: &&[Character]| seat.iter().any(|it| it.name == NEWEST);
-    let at = CLUB.seats.iter().position(has_them).expect("a member");
-    let (side, seat, goes_home): (_, _, Plays) = match at {
-        0 => ("left", Seat::B, THE_LEFT_GOES_HOME),
-        2 => ("right", Seat::D, THE_RIGHT_GOES_HOME),
-        _ => panic!("nobody has joined across from the owner yet"),
+fn whoever_joined_the_left_last_comes_for_the_first_time() {
+    comes_for_the_first_time(0, "left", Seat::B, THE_LEFT_GOES_HOME);
+}
+
+#[test]
+fn whoever_joined_the_right_last_comes_for_the_first_time() {
+    comes_for_the_first_time(2, "right", Seat::D, THE_RIGHT_GOES_HOME);
+}
+
+/// #204, row by row, for a seat beside the owner. They have met everybody but whoever joined this
+/// seat last. That one comes in the place of whoever joined it before them, and not in Hedvig's as
+/// the spec had it for Leopold before his seat was settled.
+fn comes_for_the_first_time(at: usize, side: &str, seat: Seat, goes_home: Plays) {
+    let row: Vec<_> = CLUB.seats[at].iter().rev().map(|it| it.name).collect();
+    let [newest, away, ..] = row[..] else {
+        panic!("somebody has joined at the {side}");
     };
-    let mut others = CLUB.seats[at].iter().rev().map(|it| it.name);
-    let away = others.find(|it| *it != NEWEST).expect("somebody else");
     let mut with_them_away = LINEUPS.iter().copied().filter(|it| it[at] == away);
     let [last, drawn] = [(); 2].map(|()| with_them_away.next().expect("two lineups"));
     let club = a_club_after(last);
@@ -280,7 +281,7 @@ fn whoever_joined_last_comes_for_the_first_time() {
     let mut met = String::new();
     for there in CLUB.seats {
         // Whoever joined last has been away longest, so the row isn't in the order of joining.
-        let met_before = there.iter().rev().filter(|it| it.name != NEWEST);
+        let met_before = there.iter().rev().filter(|it| it.name != newest);
         for (day, member) in (1..).zip(met_before) {
             met += &format!("{}\t2\t2026-12-{day:02}T21:00:00Z\n", member.name);
         }
@@ -292,13 +293,10 @@ fn whoever_joined_last_comes_for_the_first_time() {
         late: BTreeSet::from([seat]),
         ..an_evening(&club, chance_of(&club, drawn))
     });
-    let others = CLUB.seats[at].iter().rev().map(|it| it.name);
-    let others = others.filter(|it| *it != NEWEST);
-    let row: Vec<_> = std::iter::once(NEWEST).chain(others).collect();
     for (place, &name) in (1..).zip(&row) {
         let under = owner.window.under_frame(&format!("{side} {place}"));
         assert_eq!(under[0], name, "{side} {place}");
-        assert_eq!(under[1] == "not met yet", name == NEWEST, "{under:?}");
+        assert_eq!(under[1] == "not met yet", name == newest, "{under:?}");
     }
     assert_eq!(how_many_come(&club, last), 0);
     assert_eq!(owner.who_comes(), drawn);
@@ -311,10 +309,10 @@ fn whoever_joined_last_comes_for_the_first_time() {
         owner.rung.recv_timeout(NEVER).expect("both clients start");
     }
     let started = owner.started();
-    owner.reads_about(NEWEST);
+    owner.reads_about(newest);
     assert_eq!(owner.window.page_open(), [format!("{side} 1")]);
     owner.says_each(&[
-        member_called(NEWEST).introduction.trim(),
+        member_called(newest).introduction.trim(),
         &format!("Would sit at your {side}."),
         &format!("{away} comes another evening"),
         "Two are here, one is on the way",
@@ -329,7 +327,7 @@ fn whoever_joined_last_comes_for_the_first_time() {
     owner.awaited.lock().unwrap().late.insert(seat);
     owner.window.click("ask tonight");
     let mut with_them = drawn;
-    with_them[at] = NEWEST;
+    with_them[at] = newest;
     assert_eq!(owner.who_comes(), with_them);
     owner.says_each(&[
         "Two are here, one is on the way",
@@ -341,7 +339,7 @@ fn whoever_joined_last_comes_for_the_first_time() {
     }
     assert_eq!(
         windows(&owner.started()[started.len()..]),
-        BTreeSet::from([window_of(NEWEST).as_str()])
+        BTreeSet::from([window_of(newest).as_str()])
     );
     assert!(owner.clients.seen.lock().unwrap().told.is_empty());
 
@@ -349,7 +347,7 @@ fn whoever_joined_last_comes_for_the_first_time() {
     owner.comes(seat);
     owner.waits_until_it_says("Everybody is here");
     let mut current = with_them;
-    while current[at] == NEWEST {
+    while current[at] == newest {
         let before = owner.started().len();
         owner.window.click("draw again");
         let again = owner.who_comes();
@@ -370,13 +368,13 @@ fn whoever_joined_last_comes_for_the_first_time() {
 
     // "I ask Leopold once more and look at what leaves this computer and at 'Sit down'."
     owner.awaited.lock().unwrap().late.insert(seat);
-    owner.asks(NEWEST);
+    owner.asks(newest);
     let came = owner.who_comes();
     let [left, across, right] = came;
-    assert_eq!(came[at], NEWEST);
+    assert_eq!(came[at], newest);
     owner.says_each(&[
         &format!("Claude plays {left} and {right}, and GPT plays {across}."),
-        &format!("the first hand waits for {NEWEST}"),
+        &format!("the first hand waits for {newest}"),
     ]);
 
     // "I sit down." The newest member is late, and the first hand waits for them.
@@ -417,17 +415,17 @@ fn whoever_joined_last_comes_for_the_first_time() {
     let after_one = fs::read_to_string(&count).unwrap();
     for member in everybody() {
         let evenings = match (member.name, came.contains(&member.name)) {
-            (NEWEST, _) => "1",
+            (name, _) if name == newest => "1",
             (_, true) => "3",
             (_, false) => "2",
         };
         assert_eq!(counted(member.name).as_deref(), Some(evenings));
     }
     owner.window.click("continue");
-    is_woken_with_a_fresh_session(&mut owner, NEWEST);
+    is_woken_with_a_fresh_session(&mut owner, newest);
     owner.clients.play(goes_home);
     owner.plays_until(|it| it.says("Hand 4"));
-    assert!(!owner.window.words().iter().any(|it| it == NEWEST));
+    assert!(!owner.window.words().iter().any(|it| it == newest));
     owner.window.click("leave");
     owner.plays_until(|it| it.says("everyone\u{2019}s totals"));
     assert_eq!(fs::read_to_string(&count).unwrap(), after_one);
@@ -435,13 +433,13 @@ fn whoever_joined_last_comes_for_the_first_time() {
 
     // "I open the club again."
     assert_eq!(how_many_come(&club, came), 0);
-    let mut again = LINEUPS.iter().copied().filter(|it| it[at] == NEWEST);
+    let mut again = LINEUPS.iter().copied().filter(|it| it[at] == newest);
     let next = again.find(|it| *it != came).expect("other company");
     let mut owner = opens(an_evening(&club, chance_of(&club, next)));
     let last_in_row = format!("{side} {}", row.len());
     assert_eq!(
         owner.window.under_frame(&last_in_row)[0],
-        NEWEST,
+        newest,
         "they were here most recently"
     );
     owner.says_each(&["1 evening together"]);

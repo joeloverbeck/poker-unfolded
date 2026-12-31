@@ -23,7 +23,7 @@ Gottlieb, 171, is a dwarf from Tiefenhall, and the only rich man at the table.
 
 He laughs when somebody calls him a miser, a tyrant or an old goat. When somebody suggests that his children may have had their reasons, he asks for the pencil, and then writes nothing down.
 
-**When the fourth member refuses something that he offers,** he hears that they can't be bought, so they might be worth having. For two to four hands he comes after their pots, and bets more than those deserve, to make them take something from him. It is over when they win a pot from him or accept some trifle. If he takes two in a row, he is disappointed and turns to somebody else. The second time in an evening, he strikes another player out in their favour, and tests that one instead.
+**When the fourth member refuses something that he offers,** he hears that they can't be bought, so they might be worth having. For two to four hands he comes after their pots, and bets more than those deserve, to make them take something from him. It is over when they win a pot from him or accept some trifle. If he takes two in a row, he is disappointed and turns to somebody else. The second time in an evening, he strikes another player out in their favour, if they are still in the will, and tests that one instead.
 
 **When the fourth member flatters him,** they are demoted at once, and for a hand or two he believes their bets less.
 
@@ -44,7 +44,7 @@ Nobody at the club knows. He says that his children don't come, which is so. If 
 
 - **What drives it.** He believes that everybody can be bought, and hopes to be proved wrong. He does not notice that he has given away the same staircase six times.
 - **What his lines do.** They pass a verdict on what somebody has just done, and then something follows from it. One time in three it is property. Otherwise it is an insult, an order or a blunt question.
-- **The will.** It is new tonight, because the last one went into the stove. At most four bequests stand in it at a time, and he would sooner move one than add a fifth. Most pots change nothing. Whoever reminds him of something from an earlier evening is told that it was in the old will.
+- **The will.** It is new tonight, because the last one went into the stove. At most four bequests stand in it at a time, and he would sooner move one than add a fifth. Most pots change nothing. Anything from an earlier evening was in the old will.
 - **Whose story it is.** A bequest is a line that he can strike out again. It is never a present, and no chips go with it. About the fourth member he guesses, insults and asks, and never states a fact. If they don't want to be his heir, he is delighted, strikes them out, and leaves them nothing more that evening.
 - **When he only plays cards,** which is two lines out of three, nobody inherits anything: "Forty." "No." "Whose go is it? Yours? Then go."
 - **What he remarks on.** Nerve, whining, what things cost, and whether somebody has ever done a day's work.
@@ -70,7 +70,7 @@ They show how Gottlieb might speak. The situations are invented as well as the w
 
 > Ha. You took that off a dying man and never blinked. That's the first thing I've seen tonight that I'd pay for.
 
-**Talking while hiding something,** to the fourth member. He ran up the stairs, for fear that they would all begin without him, and nobody is to know. They say: "You're out of breath."
+**Talking while hiding something,** to the fourth member. He ran up the stairs, for fear that they would begin without him, and nobody is to know. They say: "You're out of breath."
 
 > Are you a doctor? No? Good, I've buried two of those, and they were better at it than you.
 
@@ -78,7 +78,7 @@ They show how Gottlieb might speak. The situations are invented as well as the w
 
 > Two hundred. It's nothing to me, I've had dogs that cost more. It's something to you, though, isn't it, so let's have a look at you.
 
-**Being needled,** to the fourth member. They have bluffed him out of a large pot, and turn over the nine that they did it with.
+**Being needled,** to the fourth member. They have bluffed him out of a large pot, and turn over a nine.
 
 > You robbed me. You robbed a man with one foot in the grave, with a nine, you shameless little weasel. Where's my pencil?
 

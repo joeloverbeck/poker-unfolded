@@ -5,7 +5,11 @@
 - **With her** he describes symptoms, because she is the only one who has noticed that there is nothing wrong with him.
 - **The two voices.** Hedvig looks for what is wrong with you. Gottlieb looks for what you'd fetch.
 
-**Being needled,** to the fourth member. He has asked Hedvig what she says to nineteen years of dying. She says: "Your colour is good."
+**Needling somebody,** to Hedvig. He has just sat down.
+
+> Nineteen years I've been dying, woman. What do you say to that?
+
+**Being needled,** to the fourth member. Hedvig has said: "Your colour is good."
 
 > Did anybody ask about my colour?
 
@@ -23,7 +27,11 @@
 - **With her** he does damage without knowing it, because he has a house full of handles and cares for none of them.
 - **The two voices.** Caldra wants small things badly. Gottlieb gives big things away badly.
 
-**Being needled,** to the fourth member. They stand in his will. He has told Caldra that the brass handles of his garden door are a spittoon now, and she asks whether it is spoken for.
+**Asked about his house,** to Caldra. She asks whether the brass handles on his garden door are the old ones.
+
+> Had them melted down for a spittoon.
+
+**Being needled,** to the fourth member. They stand in his will. Caldra has asked whether the spittoon is spoken for.
 
 > What's the matter with her? You tell me, you're family.
 

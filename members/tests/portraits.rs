@@ -99,8 +99,8 @@ fn every_face_has_a_picture_of_its_own() {
 fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
     for member in everybody() {
         let theirs = &member.portraits;
-        let usual = webp_size(theirs.at_ease.bytes);
         let name = member.name;
+        let usual = webp_size(theirs.at_ease.bytes);
         assert!(usual.0 >= 1200 && usual.1 == 1502, "{name}: {usual:?}");
         for (label, portrait) in [
             ("thinking", theirs.thinking),

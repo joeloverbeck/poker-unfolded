@@ -19,7 +19,7 @@ const PETRONELLA_WORRIED: UVec2 = UVec2::new(1349, 1502);
 const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
 
 /// How large this member's face at ease is, and all others that don't reach out further.
-fn usual(name: &str) -> UVec2 {
+fn usual_size(name: &str) -> UVec2 {
     match name {
         // His shoulders are broader (#226).
         "Gottlieb" => UVec2::new(1380, 1502),
@@ -28,8 +28,8 @@ fn usual(name: &str) -> UVec2 {
 }
 
 /// Where a usual face of this member lies when a standard one lies here, so wide.
-fn usual_at(name: &str, base: Rect, width: f32) -> Rect {
-    widen(base, width, usual(name).x as f32, Reach::Right)
+fn usual_area(name: &str, base: Rect, width: f32) -> Rect {
+    widen(base, width, usual_size(name).x as f32, Reach::Right)
 }
 
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
@@ -256,7 +256,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 of.sort_unstable();
                 of
             };
-            let theirs = on_the_wall.chain([names[row]]).map(usual).collect();
+            let theirs = on_the_wall.chain([names[row]]).map(usual_size).collect();
             let worn = owner.window.wears(seat);
             assert_eq!(sizes(worn), sizes(theirs), "hall {names:?} {seat:?}");
             let areas = owner.window.portrait_areas(seat);
@@ -268,14 +268,14 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let framed = portrait_at(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
                 let side = ["left", "across", "right"][row];
                 let under = owner.window.under_frame(&format!("{side} {}", place + 1));
-                let framed = usual_at(&under[0], framed, 208.6);
+                let framed = usual_area(&under[0], framed, 208.6);
                 assert!(
                     areas.iter().any(|&a| rect_within(a, framed, 1.0)),
                     "on the wall {seat:?}: {areas:?} vs {framed:?}"
                 );
             }
             let expected_page = portrait_at(2036.0 - 31.9, 290.0 - 17.6, 353.8);
-            let expected_page = usual_at(names[row], expected_page, 353.8);
+            let expected_page = usual_area(names[row], expected_page, 353.8);
             assert_rect_within(
                 *areas.last().unwrap(),
                 expected_page,
@@ -302,11 +302,11 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         for _ in 0..5_000 {
             let on_sheet = owner.window.on_show("sheet");
             for (seat, table_box, row) in [
-                (Seat::B, usual_at(names[0], TABLE_B, 850.0), 1),
+                (Seat::B, usual_area(names[0], TABLE_B, 850.0), 1),
                 (Seat::C, TABLE_C, 2),
                 (Seat::D, TABLE_D, 3),
             ] {
-                let usual_size = usual(names[row - 1]);
+                let size_at_ease = usual_size(names[row - 1]);
                 let worn = owner.window.wears(seat);
                 let areas = owner.window.portrait_areas(seat);
                 if worn.is_empty() || areas.is_empty() {
@@ -338,7 +338,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                         );
                         saw_hedvig_examining = true;
                     } else {
-                        assert_eq!(size, usual_size, "{names:?} {seat:?}");
+                        assert_eq!(size, size_at_ease, "{names:?} {seat:?}");
                         assert_rect_within(
                             areas[0],
                             table_box,
@@ -353,8 +353,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                     } else if size == HEDVIG_EXAMINING && seat == Seat::C {
                         widen(sheet_base, 149.0, 1502.0, Reach::Left)
                     } else {
-                        assert_eq!(size, usual_size, "sheet {names:?} {seat:?}");
-                        usual_at(names[row - 1], sheet_base, 149.0)
+                        assert_eq!(size, size_at_ease, "sheet {names:?} {seat:?}");
+                        usual_area(names[row - 1], sheet_base, 149.0)
                     };
                     assert_rect_within(
                         areas[0],
@@ -450,12 +450,12 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             owner.window.words()
         );
         for (seat, name, table_box) in [
-            (Seat::B, names[0], usual_at(names[0], TABLE_B, 850.0)),
+            (Seat::B, names[0], usual_area(names[0], TABLE_B, 850.0)),
             (Seat::C, names[1], TABLE_C),
             (Seat::D, names[2], TABLE_D),
         ] {
             let worn = owner.window.wears(seat);
-            assert_eq!(worn, [usual(name)], "dozed off {seat:?}");
+            assert_eq!(worn, [usual_size(name)], "dozed off {seat:?}");
             assert_rect_within(
                 owner.window.portrait_areas(seat)[0],
                 table_box,
