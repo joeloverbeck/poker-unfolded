@@ -9,6 +9,7 @@ use poker_words::{self as say, YOU};
 use running_evening::{Doing, Dozing, Ending, RunningEvening, Standing, State};
 
 use crate::art::{Art, BEHIND_A_FACE, GOLD, LILAC, NAVY, ON_CLOSED, SHEET, WHITE};
+use crate::lying::Laid;
 use crate::named::{Control, Covers};
 use crate::paint::{
     Parent, STILL, Type, at, centred, fitted_words, heading, paragraph, picture, placed, set,
@@ -109,7 +110,7 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
                         Pickable::IGNORE,
                         Control("picture"),
                     ))
-                    .with_children(|room| table::felt(room, art, table));
+                    .with_children(|room| table::felt(room, art, table, &mut Laid::default()));
             });
         // It is cut with square corners. A line in the colour of the board covers them.
         let covers = ROUND - 1.0;

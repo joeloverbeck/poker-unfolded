@@ -1,5 +1,5 @@
 //! What moves by itself: an evening goes on while the owner only watches, and the window sleeps in
-//! between. It wakes when the next event is due, and draws nothing while none is.
+//! between. It wakes when the next event is due, and draws nothing while none is and nothing moves.
 
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ use bevy::winit::{UpdateMode, WinitSettings};
 
 use unfolded_tabletop::agent_transport::window_waker;
 
+use crate::moving;
 use crate::play::Table;
 use crate::writing::put_the_fields;
 
@@ -57,8 +58,7 @@ pub fn wake(app: &mut App) {
     app.add_systems(
         Update,
         wake_when_due
-            .after(go_on)
-            .after(crate::redrawn)
+            .after(moving::put)
             .after(crate::full_screen)
             .before(put_the_fields),
     );

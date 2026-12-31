@@ -154,45 +154,60 @@ fn ink(suit: Suit) -> Color {
 /// How high a card's back is, of its width.
 pub const BACK_HEIGHT: f32 = 1.4;
 
-/// A card face down with its middle here, so wide, and turned clockwise by so many degrees. There is
-/// deliberately no card argument, here or in what draws several. Every back is the same picture.
-pub fn back<'a>(
-    parent: &'a mut Parent,
-    art: &Art,
-    middle: Vec2,
-    width: f32,
-    turned: f32,
-) -> EntityCommands<'a> {
-    let size = Vec2::new(width, width * BACK_HEIGHT);
-    let corner = middle - 0.5 * size;
-    let turn = Rot2::degrees(turned);
-    // The shadow turns with the card, and still falls straight down.
-    let down = turn.inverse() * Vec2::new(0.0, 4.0);
-    let shadow = ShadowStyle {
-        x_offset: px(down.x),
-        y_offset: px(down.y),
-        ..shadow(0.0, 8.0, Color::BLACK.with_alpha(0.5))
-    };
-    parent.spawn((
-        whole_back(art, corner, width),
-        UiTransform::from_rotation(turn),
-        BoxShadow(vec![shadow]),
-    ))
+/// Where the middle of a card is, how wide it is, and by how many degrees it is turned clockwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub middle: Vec2,
+    pub width: f32,
+    pub turned: f32,
 }
 
-/// The two cards of a rival side by side, a little turned away from each other.
-pub fn covered(parent: &mut Parent, art: &Art, middle: Vec2) {
-    const WIDTH: f32 = 70.0;
-    for side in [-1.0, 1.0] {
-        let middle = middle + Vec2::new(0.32 * WIDTH * side, 0.0);
-        back(parent, art, middle, WIDTH, 9.0 * side).insert(Control("covered card"));
+/// A card face down. There is deliberately no card argument, here or in what draws several. Every back is the
+/// same picture.
+pub fn back<'a>(parent: &'a mut Parent, art: &Art, pose: Pose) -> EntityCommands<'a> {
+    let exactly_there = LayoutConfig {
+        use_rounding: false,
+    };
+    let picture = ImageNode::new(art.cards().back.clone());
+    parent.spawn((pose.seen(0.0), picture, exactly_there, Pickable::IGNORE))
+}
+
+impl Pose {
+    /// How a card face down is laid out that is here, and its shadow. It is lifted off the table by so much,
+    /// from 0 to 1.
+    pub fn seen(&self, lifted: f32) -> (Node, UiTransform, BoxShadow) {
+        let size = Vec2::new(self.width, self.width * BACK_HEIGHT);
+        let turn = Rot2::degrees(self.turned);
+        // The shadow turns with the card, and still falls straight down.
+        let down = turn.inverse() * Vec2::new(0.0, 4.0 + 18.0 * lifted);
+        let shadow = ShadowStyle {
+            x_offset: px(down.x),
+            y_offset: px(down.y),
+            ..shadow(0.0, 8.0 + 12.0 * lifted, Color::BLACK.with_alpha(0.5))
+        };
+        (
+            of_a_back(self.middle - 0.5 * size, self.width),
+            UiTransform::from_rotation(turn),
+            BoxShadow(vec![shadow]),
+        )
     }
+}
+
+/// How the two cards of a rival lie side by side around this middle, a little turned away from each other.
+pub fn covered(middle: Vec2) -> [Pose; 2] {
+    const WIDTH: f32 = 70.0;
+    [-1.0, 1.0].map(|side| Pose {
+        middle: middle + Vec2::new(0.32 * WIDTH * side, 0.0),
+        width: WIDTH,
+        turned: 9.0 * side,
+    })
 }
 
 /// One card of a deck, seen from above. A thin dark line parts it from the one below, and only the lowest
 /// throws a shadow on the table.
 pub fn in_the_deck(deck: &mut Parent, art: &Art, corner: Vec2, width: f32, lowest: bool) {
-    let mut card = deck.spawn(whole_back(art, corner, width));
+    let picture = ImageNode::new(art.cards().back.clone());
+    let mut card = deck.spawn((of_a_back(corner, width), picture, Pickable::IGNORE));
     if lowest {
         card.insert(BoxShadow(vec![shadow(
             5.0,
@@ -205,19 +220,17 @@ pub fn in_the_deck(deck: &mut Parent, art: &Art, corner: Vec2, width: f32, lowes
     }
 }
 
-fn whole_back(art: &Art, corner: Vec2, width: f32) -> impl Bundle {
-    (
-        Node {
-            border_radius: BorderRadius::all(px(0.08 * width)),
-            ..at(corner.x, corner.y, width, width * BACK_HEIGHT)
-        },
-        ImageNode::new(art.cards().back.clone()),
-        Pickable::IGNORE,
-    )
+/// The node of a back with its upper left corner here.
+fn of_a_back(corner: Vec2, width: f32) -> Node {
+    Node {
+        border_radius: BorderRadius::all(px(0.08 * width)),
+        ..at(corner.x, corner.y, width, width * BACK_HEIGHT)
+    }
 }
 
 /// Face-up cards on the table and on the sheet. The cards on Help's panels
 /// have less space, sometimes only part of a square (see PlacedCard).
+#[derive(PartialEq)]
 pub struct Face {
     pub width: f32,
     pub height: f32,
@@ -284,7 +297,7 @@ pub const SHOWN: Face = Face {
 };
 
 /// The line around a card, and whether it glows.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Edge {
     pub width: f32,
     pub colour: Color,
@@ -333,7 +346,16 @@ fn rank_mark(art: &Art, size: f32, ink: Color, rank: Rank) -> impl Bundle {
     )
 }
 
-pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: Card, edge: Edge) {
+/// A card face up, with its upper left corner here.
+pub fn card<'a>(
+    parent: &'a mut Parent,
+    art: &Art,
+    x: f32,
+    y: f32,
+    face: &Face,
+    card: Card,
+    edge: Edge,
+) -> EntityCommands<'a> {
     let mut shadows = Vec::new();
     if edge.glow > 0.0 {
         shadows.push(glow(edge.glow, edge.colour));
@@ -350,59 +372,66 @@ pub fn card(parent: &mut Parent, art: &Art, x: f32, y: f32, face: &Face, card: C
     let outside = Outline::new(px((edge.width - inset).min(0.035 * w)), px(0), edge.colour);
     // The positions on the boards are relative to the outside of the card.
     let inside = |x, y, width, height| at(x - inset, y - inset, width, height);
-    parent
-        .spawn((
-            paper(
-                art,
-                place,
-                face.radius,
-                Edge {
-                    width: inset,
-                    ..edge
-                },
-            ),
-            outside,
-            BoxShadow(shadows),
-        ))
-        .with_children(|front| {
-            let (top, size) = match (face.illustrated, figure.is_some()) {
-                (_, true) => (-0.015, 0.44),
-                (true, _) => (-0.018, 0.55),
-                _ => (-0.005, 0.64),
+    let mut drawn = parent.spawn((
+        paper(
+            art,
+            place,
+            face.radius,
+            Edge {
+                width: inset,
+                ..edge
+            },
+        ),
+        outside,
+        BoxShadow(shadows),
+    ));
+    drawn.with_children(|front| {
+        let (top, size) = match (face.illustrated, figure.is_some()) {
+            (_, true) => (-0.015, 0.44),
+            (true, _) => (-0.018, 0.55),
+            _ => (-0.005, 0.64),
+        };
+        let left = if card.rank == Rank::Jack { 0.11 } else { 0.075 };
+        front.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(left * w - inset),
+                top: px(top * h - inset),
+                ..default()
+            },
+            rank_mark(art, size * w, ink(card.suit), card.rank),
+        ));
+        let mut suit = |left: f32, top: f32, width: f32| {
+            let pip = inside(left * w, top * h, width * w, width * w);
+            picture(front, pip, art.pip(card.suit));
+        };
+        if let Some(figure) = figure {
+            // A queen's tail and a jack's hook hang lower than the king.
+            let top = if card.rank == Rank::King { 0.30 } else { 0.365 };
+            suit(0.09, top, 0.20);
+            let height = figure.height * h;
+            let width = height * figure.aspect;
+            let place = inside(0.969 * w - width, 0.965 * h - height, width, height);
+            picture(front, place, figure.image.clone());
+        } else if face.illustrated {
+            suit(0.098, 0.44, 0.254);
+            let (size, top) = match card.suit {
+                Suit::Clubs | Suit::Hearts => (0.56, 0.45),
+                Suit::Spades | Suit::Diamonds => (0.50, 0.55),
             };
-            let left = if card.rank == Rank::Jack { 0.11 } else { 0.075 };
-            front.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(left * w - inset),
-                    top: px(top * h - inset),
-                    ..default()
-                },
-                rank_mark(art, size * w, ink(card.suit), card.rank),
-            ));
-            let mut suit = |left: f32, top: f32, width: f32| {
-                let pip = inside(left * w, top * h, width * w, width * w);
-                picture(front, pip, art.pip(card.suit));
-            };
-            if let Some(figure) = figure {
-                // A queen's tail and a jack's hook hang lower than the king.
-                let top = if card.rank == Rank::King { 0.30 } else { 0.365 };
-                suit(0.09, top, 0.20);
-                let height = figure.height * h;
-                let width = height * figure.aspect;
-                let place = inside(0.969 * w - width, 0.965 * h - height, width, height);
-                picture(front, place, figure.image.clone());
-            } else if face.illustrated {
-                suit(0.098, 0.44, 0.254);
-                let (size, top) = match card.suit {
-                    Suit::Clubs | Suit::Hearts => (0.56, 0.45),
-                    Suit::Spades | Suit::Diamonds => (0.50, 0.55),
-                };
-                suit(0.94 - size, top, size);
-            } else {
-                suit(0.415, 0.52, 0.50);
-            }
-        });
+            suit(0.94 - size, top, size);
+        } else {
+            suit(0.415, 0.52, 0.50);
+        }
+    });
+    drawn
+}
+
+/// Darkens a card without an edge that has been folded.
+pub fn dim(card: &mut EntityCommands, face: &Face) {
+    let dimmed = art::over(art::PAPER, NAVY, 0.55);
+    let whole = at(0.0, 0.0, face.width, face.height);
+    card.with_child(shape(whole, face.radius, dimmed, 0.0, Color::NONE));
 }
 
 /// A card in the pattern of a kind of hand.

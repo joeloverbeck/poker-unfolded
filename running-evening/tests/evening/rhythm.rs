@@ -6,8 +6,8 @@ use poker_unfolded::{Action, BetweenHands, Blind, Event, Seat, Seed, View};
 use running_evening::{Afterwards, RunningEvening, WaitsFor};
 
 use crate::support::{
-    Says, Scripted, act, calls, dealt, diagnostic_deal, evening, everybody_always_talks, seconds,
-    until, until_you, varies,
+    Says, Scripted, act, calls, dealt, diagnostic_deal, evening, everybody_always_talks, folds,
+    seconds, until, until_you, varies,
 };
 
 /// Spec #85, stories 18 and 20: each action appears by itself once its member commits it, and
@@ -282,4 +282,51 @@ fn waking_misses_nothing(wait: f32, says: Says, lines: usize) {
     });
     assert!(often.len() > 60);
     assert_eq!(asleep, often);
+}
+
+/// Issue #235: "The next event comes once everything has come to rest, and no sooner than today.
+/// Members are asked as early as today." A folds, which moves for so long, and B checks at once.
+#[test]
+fn the_next_event_waits_for_what_moves() {
+    // How long the fold moves, when the owner finishes that early if they do, and when B's check
+    // follows.
+    for (moves, finished, follows) in [
+        (0.9, None, 1.0),
+        (2.5, None, 2.5),
+        (2.5, Some(0.3), 1.0),
+        (2.5, Some(1.7), 1.7),
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(0.0, calls);
+        let mut now = seconds(0.0);
+        until_you(&mut evening, &mut seats, &mut now);
+        act(&mut evening, folds);
+        evening.moves_for(seconds(moves));
+        let folded = now;
+        evening.pass(now, &mut seats);
+        assert_eq!(seats.last().seat, Seat::B, "asked at once");
+        evening.pass(now, &mut seats);
+        let fold = evening.view().moment;
+
+        if let Some(finished) = finished {
+            now = folded + seconds(finished);
+            evening.pass(now, &mut seats);
+            assert_eq!(evening.view().moment, fold, "it still moves");
+            evening.moves_for(Duration::ZERO);
+        }
+        let due = evening.due(&seats).expect("B has checked").max(now);
+        assert_eq!(due, folded + seconds(follows), "after {moves} s");
+        if due > now {
+            evening.pass(due - Duration::from_millis(1), &mut seats);
+            assert_eq!(evening.view().moment, fold, "too soon after {moves} s");
+        }
+        evening.pass(due, &mut seats);
+        let acted = evening.view().history.last();
+        assert!(
+            matches!(acted, Some(Event::Acted { seat: Seat::B, .. })),
+            "after {moves} s: {acted:?}"
+        );
+        // Nothing moves then, and the flop follows as soon as today.
+        assert_eq!(evening.due(&seats), Some(due + seconds(1.0)));
+    }
 }

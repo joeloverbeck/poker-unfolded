@@ -37,12 +37,17 @@ mod layout;
 pub use layout::{LaidCard, LaidPlate, LaidPot, LaidRow};
 
 use crate::by_itself::Clock;
+use crate::moving::Moving;
 use crate::named::Control;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
 use crate::tonight::Tonight;
 
-/// More frames than the window ever asks for after one frame's input.
+/// How far the clock goes on from one frame to the next while something moves. The movement stands where it
+/// would with more frames, and these are fewer to lay out.
+const FRAME: Duration = Duration::from_millis(40);
+
+/// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
 
 pub struct Played {
@@ -52,10 +57,13 @@ pub struct Played {
     pointer: Vec2,
     /// What comes in the next frame, in this order.
     pub coming: Vec<WindowEvent>,
+    /// How long after the next movement has begun the clock stops within it.
+    stop: Option<Duration>,
 }
 
 impl Played {
-    /// An evening, whose clock stands still until [`Self::later`].
+    /// An evening, whose clock stands still until [`Self::later`], and goes on with the frames only while
+    /// something moves.
     pub fn evening(underway: Underway) -> Self {
         Self::at(Table::at(underway))
     }
@@ -67,10 +75,29 @@ impl Played {
 
     /// Lets this much time pass at once, and then shows what the window shows.
     pub fn later(&mut self, time: Duration) {
-        let world = self.app.world_mut();
-        let now = world.resource::<Clock>().now() + time;
-        world.insert_resource(Clock::at(now));
+        self.pass(time);
         self.next();
+    }
+
+    pub fn now(&self) -> Duration {
+        self.app.world().resource::<Clock>().now()
+    }
+
+    fn pass(&mut self, time: Duration) {
+        let now = self.now() + time;
+        self.app.world_mut().insert_resource(Clock::at(now));
+    }
+
+    /// Whether anything on the table still moves.
+    #[cfg(test)]
+    pub fn moves(&self) -> bool {
+        let moving = self.app.world().resource::<Moving>();
+        moving.moved_for(self.now()).is_some()
+    }
+
+    /// Has the frames stop once what moves then has moved for so long. The next ones go on from there.
+    pub fn stop_within(&mut self, time: Duration) {
+        self.stop = Some(time);
     }
 
     /// Whoever plays the members rings this in place of what wakes a window on a display.
@@ -81,9 +108,8 @@ impl Played {
 
     /// Lets time pass up to when the evening goes on by itself.
     pub fn until_due(&mut self) {
-        let now = self.app.world().resource::<Clock>().now();
         let due = self.table().due().expect("something is due");
-        self.later(due.saturating_sub(now));
+        self.later(due.saturating_sub(self.now()));
         assert_ne!(self.table().due(), Some(due), "it is still due");
     }
 
@@ -127,6 +153,7 @@ impl Played {
             window,
             pointer: Vec2::ZERO,
             coming: Vec::new(),
+            stop: None,
         };
         hand.next();
         hand.next();
@@ -282,14 +309,24 @@ impl Played {
         asked.into_inner().drain().count() > 0
     }
 
-    /// A frame, and those after it for as long as the window asks for another, as on a display.
+    /// A frame, and those after it for as long as the window asks for another, as on a display. While
+    /// something moves the clock goes on from one to the next.
     pub fn next(&mut self) {
-        for _ in 0..TOO_MANY {
-            if !self.frame() {
+        let mut still = 0;
+        while self.frame() {
+            let moving = self.app.world().resource::<Moving>();
+            let Some(moved_for) = moving.moved_for(self.now()) else {
+                still += 1;
+                assert!(still < TOO_MANY, "the window asks for frame after frame");
+                continue;
+            };
+            let left = self.stop.map(|it| it.saturating_sub(moved_for));
+            if left == Some(Duration::ZERO) {
+                self.stop = None;
                 return;
             }
+            self.pass(left.map_or(FRAME, |left| left.min(FRAME)));
         }
-        panic!("the window asks for frame after frame");
     }
 
     /// Resizes the window to this logical size and display scale, and lays everything out again.

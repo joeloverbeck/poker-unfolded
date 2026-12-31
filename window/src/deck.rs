@@ -6,7 +6,8 @@ use bevy::prelude::*;
 use poker_unfolded::{Event, Seat, Status, View};
 
 use crate::art::Art;
-use crate::cards;
+use crate::cards::{self, Pose};
+use crate::lying::{Is, Laid, Looks};
 use crate::named::Control;
 use crate::paint::{Parent, at};
 
@@ -40,32 +41,43 @@ const UNDER: [(Vec2, f32); 9] = [
     (Vec2::new(5.0, 3.0), 91.0),
 ];
 
-/// How many cards lie under the deck: two of each member who has folded, also of whoever has left since,
-/// and the one that was burned each time before the board got cards.
-fn under_the_deck(view: &View) -> usize {
+/// How each card under the deck lies, from the lowest up: two of each member who has folded, also of whoever
+/// has left since, and one burned for each time that cards came to the board.
+pub fn under_the_deck(view: &View) -> impl Iterator<Item = Pose> {
     let dealt_in = view.members.values().chain(view.departed.values());
     let folded = dealt_in.filter(|member| member.status == Status::Folded);
     let dealt = |event: &&Event| matches!(event, Event::BoardDealt { .. });
-    2 * folded.count() + view.history.iter().filter(dealt).count()
+    let count = 2 * folded.count() + view.history.iter().filter(dealt).count();
+    let (_, middle) = place(view.button);
+    let lie = UNDER.into_iter().map(move |(off, turned)| Pose {
+        middle: middle + off,
+        width: WIDTH,
+        turned,
+    });
+    lie.take(count)
 }
 
 /// The deck of whoever deals. Where nobody sits any more it lies alone.
-pub fn deck(parent: &mut Parent, art: &Art, view: &View) {
-    let (corner, middle) = place(view.button);
-    for (off, turned) in UNDER.into_iter().take(under_the_deck(view)) {
-        cards::back(parent, art, middle + off, WIDTH, turned)
-            .insert(Control("card under the deck"));
+pub fn deck(parent: &mut Parent, art: &Art, view: &View, laid: &mut Laid) {
+    for (index, pose) in under_the_deck(view).enumerate() {
+        laid.lay(parent, art, Is::UnderTheDeck(index), Looks::Back(pose));
     }
+    let (corner, _) = place(view.button);
+    laid.lay(parent, art, Is::Deck, Looks::Deck(corner));
+}
+
+/// The deck alone, with its upper left corner here.
+pub fn draw<'a>(parent: &'a mut Parent, art: &Art, corner: Vec2) -> EntityCommands<'a> {
     let size = Vec2::new(WIDTH, WIDTH * cards::BACK_HEIGHT) + f32::from(CARDS - 1) * APART;
-    parent
-        .spawn((
-            at(corner.x, corner.y, size.x, size.y),
-            Pickable::IGNORE,
-            Control("deck"),
-        ))
-        .with_children(|deck| {
-            for card in (0..CARDS).rev() {
-                cards::in_the_deck(deck, art, f32::from(card) * APART, WIDTH, card + 1 == CARDS);
-            }
-        });
+    let mut deck = parent.spawn((
+        at(corner.x, corner.y, size.x, size.y),
+        Pickable::IGNORE,
+        Control("deck"),
+    ));
+    deck.with_children(|deck| {
+        for card in (0..CARDS).rev() {
+            cards::in_the_deck(deck, art, f32::from(card) * APART, WIDTH, card + 1 == CARDS);
+        }
+    });
+    deck
 }

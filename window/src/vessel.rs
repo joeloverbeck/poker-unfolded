@@ -111,6 +111,13 @@ pub static PAN: Vessel = Vessel {
     },
 };
 
+impl PartialEq for Vessel {
+    /// There is only one of each.
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
 /// Where a pot or a pan stands on the still: the left edge and the foot of what is painted, and its width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {

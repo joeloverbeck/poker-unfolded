@@ -3,8 +3,8 @@
 //! asks to come in `another_member`, what happens between the hands in `at_the_sheet`, what is said in
 //! `talking`, what Help shows in `in_help` and after a hand in `shown_hands_in_help`, which pictures of the
 //! members are on show in `faces`, who dozes off and is woken in `waking`, how a hand ends in
-//! `how_a_hand_ends`, the private record in `recording`, the field and "Say" in `saying`, and several presses in
-//! one frame in `in_one_frame`.
+//! `how_a_hand_ends`, what moves on the table in `moving`, the private record in `recording`, the field and "Say"
+//! in `saying`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -27,6 +27,7 @@ mod how_a_hand_ends;
 mod in_help;
 mod in_one_frame;
 mod in_the_hall;
+mod moving;
 mod painted;
 mod recording;
 mod saying;
