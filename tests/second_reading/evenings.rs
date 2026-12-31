@@ -133,6 +133,10 @@ impl Playing {
             let expected = (member.stack, member.commitment, member.contribution);
             assert_eq!(shown, expected);
         }
+        let unmatched = view.unmatched.map(|it| (it.seat, it.amount, it.eligible));
+        let excess = hand.pots().1;
+        let excess = excess.map(|(seat, chips)| (seat, chips, hand.can_still_play(seat)));
+        assert_eq!(unmatched, excess);
         let choices = view.choices.expect("the deciding member has choices");
         compare_choices(&choices, hand, seat);
         let action = self.choose(&choices);

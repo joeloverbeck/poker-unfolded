@@ -326,11 +326,7 @@ fn face(row: &mut Parent, who: &Person) {
                 placed(tile, heading(72.0, NAVY, &letter), letter);
             }
             Some(portrait) => {
-                picture(
-                    tile,
-                    portrait.place_earlier(-20.0, -18.0, 149.0),
-                    portrait.image.clone(),
-                );
+                picture(tile, portrait.on_a_tile(108.0), portrait.image.clone());
             }
             // Whoever has left leaves an empty tile.
             None => {}

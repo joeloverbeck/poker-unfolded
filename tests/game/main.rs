@@ -41,3 +41,4 @@ mod short_cases;
 mod staged_after_a_hand;
 mod staged_hand;
 mod support;
+mod unmatched_chips;

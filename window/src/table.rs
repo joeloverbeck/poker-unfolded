@@ -1,9 +1,10 @@
 //! The table itself: the room, the members in their places and the board, where
 //! `art/rounds/05-overhaul` has them. The members sit behind the table's edge, with their name plates
 //! on it. As in `art/rounds/08-pot-and-movement` their two cards stand beside the plate, on the side of
-//! the [`pot`](crate::pot), which stands alone in the middle, and under the plate hangs what they have
-//! put in during this betting round. Whoever deals has the [`deck`](crate::deck). The owner's two cards
-//! and the five shared ones lie in one strip along the near edge, which nothing at the table covers.
+//! the main [`pot`](crate::pot) in the middle, which has the pan of each side pot beside it, and under the
+//! plate hangs what they have put in during this betting round. Whoever deals has the
+//! [`deck`](crate::deck). The owner's two cards and the five shared ones lie in one strip along the near
+//! edge, which nothing at the table covers.
 //!
 //! Once a pot is awarded, it is said above the shared cards who won what, the winning cards are edged
 //! in gold, the chips lie before their winner, and the winning hand is named where the owner's own
@@ -87,10 +88,9 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     }
     let dealt = !table.is_arriving();
     board(parent, art, view, help, &won);
-    winners(parent, view);
+    winners(parent, art, view);
     if dealt {
-        pot::draw(parent, art, view);
-        beside_the_pot(parent, view);
+        pot::draw(parent, art, table);
         returned(parent, art, view);
     }
     you(parent, art, table, help, &won);
@@ -491,18 +491,22 @@ fn number(
 }
 
 /// Who won what, over the shared cards. While there is another pot to win it stands there still, and the lines
-/// go on its right. They are as large as the longest and their number allow.
-fn winners(parent: &mut Parent, view: &View) {
+/// go on the right of the last one. They are as large as the longest and their number allow.
+fn winners(parent: &mut Parent, art: &Art, view: &View) {
     let lines: Vec<String> = say::winners(view)
         .iter()
         .map(|line| say::plain(line))
         .collect();
+    if lines.is_empty() {
+        return;
+    }
     let (top, bottom) = (1352.0, 1436.0);
     let (left, right) = match pot::is_there(view) {
-        true => BESIDE_THE_POT,
+        // Up to the line of the action area.
+        true => (art.pots.ends().1 + 28.0, STRIP_ENDS + 48.0),
         false => (BOARD.0, STRIP_ENDS),
     };
-    let line = (bottom - top) / lines.len().max(1) as f32;
+    let line = (bottom - top) / lines.len() as f32;
     // All of them are in one typeface, whoever has won.
     let tallest = heading((0.93 * line).min(64.0), WHITE, &lines.concat());
     let fitted = lines
@@ -567,26 +571,6 @@ fn playing<'a>(
     }
 }
 
-/// The room at the right of the pot, up to the line of the action area.
-const BESIDE_THE_POT: (f32, f32) = (pot::AREA.max.x + 28.0, STRIP_ENDS + 48.0);
-
-/// Beside the pot each pot by itself once there are several, and what nobody has matched. Who won what
-/// stands under them.
-fn beside_the_pot(parent: &mut Parent, view: &View) {
-    if !pot::is_there(view) {
-        return;
-    }
-    let (left, right) = BESIDE_THE_POT;
-    let small = set(24.0, 600, PALE_BLUE).line(27.0);
-    let lines = say::pots(view).into_iter().chain(say::unmatched(view));
-    let lines: Vec<String> = lines.collect();
-    let mut top = 1348.0 - small.line * lines.len() as f32;
-    for line in lines {
-        fitted_words(parent, left, top, right - left, small, line);
-        top += small.line;
-    }
-}
-
 /// An unmatched bet goes back on its own, clear of the numbers that still stand. Only awards have a plus
 /// sign.
 fn returned(parent: &mut Parent, art: &Art, view: &View) {
@@ -598,7 +582,8 @@ fn returned(parent: &mut Parent, art: &Art, view: &View) {
     } else {
         say::name(view, back.seat)
     };
-    let (x, y) = (858.0, 1242.0);
+    // Clear of the pot, wherever that stands.
+    let (x, y) = (784.0, 1290.0);
     let beside = x + 120.0;
     chips::pile(parent, art, (x, y), back.amount);
     number(parent, (beside, y - 34.0), 206.0, 60.0, back.amount);
@@ -720,13 +705,13 @@ fn your_chips(parent: &mut Parent, art: &Art, view: &View, won: &Won) {
         return;
     };
     let (x, y) = YOUR_CHIPS;
-    let beside = (x + 118.0, y - 38.0);
-    let ends = match pot::is_there(view) {
-        true => pot::AREA.min.x - 14.0,
-        false => STRIP_ENDS,
+    let (place, ends) = match pot::is_there(view) {
+        // The pot leaves no room beside them, so their number stands over them.
+        true => ((x - 4.0, y - 130.0), art.pots.ends().0 - 14.0),
+        false => ((x + 118.0, y - 38.0), STRIP_ENDS),
     };
     chips::pile(parent, art, (x, y), *chips);
-    number(parent, beside, ends - beside.0, 60.0, format!("+{chips}"));
+    number(parent, place, ends - place.0, 60.0, format!("+{chips}"));
 }
 
 /// A place on the felt where a card of this size is still to come.

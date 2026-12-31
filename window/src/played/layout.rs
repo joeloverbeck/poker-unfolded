@@ -46,15 +46,18 @@ type Laid<'a> = (
     &'a InheritedVisibility,
 );
 
-/// The pot, with what stands on it and every chip in it, from the back to the front.
+/// The pot or the pan of a side pot, with what stands on it and every chip in it, from the back to the front.
 #[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub struct LaidPot {
     pub area: Rect,
     pub number: String,
     pub chips: Vec<(Rect, Chip)>,
-    /// So many of them lie behind the front of the pot.
+    /// So many of them lie behind its front.
     pub behind_the_front: usize,
+    /// The faces beside it, from left to right, and what each shows: the first letter of a name, "you" for the
+    /// owner's picture, or "a portrait".
+    pub faces: Vec<(Rect, String)>,
 }
 
 /// A plate on one of the sides of Help.
@@ -590,6 +593,7 @@ impl Played {
         let may_be_plain = [
             "portrait",
             "face tile",
+            "round face",
             "tonight",
             "open",
             "round corners",
@@ -769,18 +773,67 @@ impl Played {
         piles
     }
 
-    /// The pot on the table, if it is there.
+    /// The main pot on the table, if it is there.
     #[cfg(test)]
     pub fn pot(&mut self) -> Option<LaidPot> {
         self.pots().into_iter().next()
     }
 
-    /// Every pot on show: the one on the table, and that in the picture of it on the sheet.
+    /// Every main pot on show: the one on the table, and that in the picture of it on the sheet.
     #[cfg(test)]
     pub fn pots(&mut self) -> Vec<LaidPot> {
+        let mut pots = self.pots_called("pot");
+        pots.sort_by(|one, other| other.area.width().total_cmp(&one.area.width()));
+        pots
+    }
+
+    /// The pans of the side pots on the table, from left to right.
+    #[cfg(test)]
+    pub fn pans(&mut self) -> Vec<LaidPot> {
+        let mut pans = self.pots_called("pan");
+        pans.sort_by(|one, other| one.area.min.x.total_cmp(&other.area.min.x));
+        for (area, shows) in self.round_faces() {
+            let beside = pans.iter_mut().rfind(|pan| pan.area.min.x < area.min.x);
+            beside.expect("its pan").faces.push((area, shows));
+        }
+        pans
+    }
+
+    /// The round faces beside the side pots, from left to right, and what each shows.
+    #[cfg(test)]
+    fn round_faces(&mut self) -> Vec<(Rect, String)> {
+        let world = self.app.world_mut();
+        let you = world.resource::<Art>().you.clone();
+        let mut controls = world.query::<(Entity, &Control, Laid)>();
+        let faces = controls.iter(world).filter(|it| it.1.0 == "round face");
+        let faces: Vec<_> = faces
+            .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
+            .collect();
+        let mut images = world.query::<(&ImageNode, &ChildOf)>();
+        let images: Vec<_> = images
+            .iter(world)
+            .map(|(image, on)| (on.0, image.image.clone()))
+            .collect();
+        let mut found: Vec<_> = faces
+            .into_iter()
+            .map(|(face, area)| {
+                let shows = match images.iter().find(|(on, _)| *on == face) {
+                    Some((_, image)) if Some(image) == you.as_ref() => "you".to_owned(),
+                    Some(_) => "a portrait".to_owned(),
+                    None => self.texts_under(face).into_iter().map(|it| it.2).collect(),
+                };
+                (area, shows)
+            })
+            .collect();
+        found.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+        found
+    }
+
+    #[cfg(test)]
+    fn pots_called(&mut self, name: &str) -> Vec<LaidPot> {
         let world = self.app.world_mut();
         let mut controls = world.query::<(Entity, &Control, Laid)>();
-        let pots = controls.iter(world).filter(|(_, it, _)| it.0 == "pot");
+        let pots = controls.iter(world).filter(|(_, it, _)| it.0 == name);
         let pots: Vec<_> = pots
             .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
             .collect();
@@ -804,9 +857,9 @@ impl Played {
                 number: words.collect(),
                 chips,
                 behind_the_front,
+                faces: Vec::new(),
             });
         }
-        found.sort_by(|one, other| other.area.width().total_cmp(&one.area.width()));
         found
     }
 
@@ -919,8 +972,8 @@ impl Played {
     }
 
     /// How many visible portraits of `seat` on show right now use this exact built-in picture.
-    /// At the table that is 1; on the sheet between hands it is 2 (the row tile and the small
-    /// picture of the table).
+    /// At the table that is 1, and one more beside each side pot that they can win; on the sheet between
+    /// hands it is 2 (the row tile and the small picture of the table).
     pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
         let world = self.app.world_mut();
         let Some((handle, _)) = world.resource::<Art>().worn(seat, bytes) else {
@@ -944,7 +997,7 @@ impl Played {
             .into_iter()
             .chain(&art.frames)
             .chain(art.piles.pictures())
-            .chain(art.pot.pictures())
+            .chain(art.pots.pictures())
             .chain(art.card_pictures())
             .cloned()
             .collect();

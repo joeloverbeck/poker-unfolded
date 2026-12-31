@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
 use crate::decision::{Action, Betting, Choices, Cost, Decision};
-use crate::pots::{Pot, Return};
+use crate::pots::{Pot, Return, Unmatched};
 use crate::settlement::{AwardedPot, Settlement};
 use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
 
@@ -54,8 +54,8 @@ pub struct View {
     /// is more than one pot once a short all-in splits the chips.
     pub pots: Vec<Pot>,
     /// The rest of the chips in the middle: what one member has put in that nobody has
-    /// matched. They go back unless a rival matches them.
-    pub unmatched: Option<Return>,
+    /// matched, with the members who can still play for it.
+    pub unmatched: Option<Unmatched>,
     /// How the hand ended, once nothing is left in the middle. It stays as it was while the
     /// members buy in or leave before the next hand.
     pub settlement: Option<Settlement>,

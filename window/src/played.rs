@@ -34,7 +34,7 @@ use running_evening::Bell;
 mod layout;
 
 #[cfg(test)]
-pub use layout::{LaidCard, LaidPlate};
+pub use layout::{LaidCard, LaidPlate, LaidPot};
 
 use crate::by_itself::Clock;
 use crate::named::Control;

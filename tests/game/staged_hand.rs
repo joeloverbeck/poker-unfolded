@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use poker_unfolded::{
     Action, Award, AwardReason, AwardedPot, BettingRound, BetweenHands, Blinds, Call, Category,
     Choice, ClosedBy, Comparison, Difference, Evening, Event, Member, Moment, Pot, PotName,
-    PotTotal, Refusal, Return, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status,
-    TargetSetter, View, Wager, WholeStackCall,
+    PotTotal, Refusal, Seat, Settlement, StagedDeal, StagedTable, StagingError, Status,
+    TargetSetter, Unmatched, View, Wager, WholeStackCall,
 };
 
 use crate::evenings::{between_hands, deal_to, four_members, next_hand, stacks};
@@ -440,9 +440,10 @@ fn an_all_in_call_names_the_pots_it_can_win_and_the_chips_that_go_back() {
     // Author-derived from "Ending the hand" in the rules: chips only one member has put in
     // are unmatched, and belong to no pot unless a rival matches them.
     assert_eq!(facing.pots, [key_main_pot()]);
-    let unmatched = Return {
+    let unmatched = Unmatched {
         seat: Seat::A,
         amount: 80,
+        eligible: vec![Seat::A, Seat::C],
     };
     assert_eq!(facing.unmatched, Some(unmatched));
 }

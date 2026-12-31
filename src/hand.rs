@@ -79,7 +79,7 @@ impl Hand {
             full_increment: facts.full_increment,
             pot: facts.pot(),
             pots: facts.pots(),
-            unmatched: facts.unmatched(),
+            unmatched: facts.still_to_match(),
             settlement: facts.settlement,
             board: facts.board,
             members,

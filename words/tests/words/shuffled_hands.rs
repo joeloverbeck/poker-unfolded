@@ -87,7 +87,6 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
         said.push(("winning line", hand.line));
     }
     let optional = [
-        ("unmatched", words::unmatched(view)),
         ("closing stacks", words::closing_stacks(view)),
         ("every chip", words::every_chip(view, &opening(evening))),
     ];
@@ -493,7 +492,6 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "all-in",
         "every chip",
         "pots",
-        "unmatched",
         "winning hand",
     ];
     let missing = hoped_for.iter().filter(|what| !seen.contains_key(*what));
