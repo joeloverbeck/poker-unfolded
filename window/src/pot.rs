@@ -1,6 +1,6 @@
 //! The pot in the middle of the table, as in `art/rounds/08-pot-and-movement`: every bet is in it at once, and
-//! its amount stands on it. The chips lie as they came to rest after falling into it. There are fewer than
-//! the amount, which only the number tells.
+//! its amount stands on it. The chips lie as they came to rest after falling into it. A large amount has fewer
+//! chips than it says, so only the number tells it.
 
 use bevy::prelude::*;
 use poker_unfolded::{Chips, Event, Seat, View};
@@ -38,8 +38,14 @@ pub const AREA: Rect = Rect {
     max: Vec2::new(PLACE.0 + PLACE.2, PLACE.1),
 };
 
-/// The number of the member across ends here, and no chip lies over it.
+/// The number of the member across ends here. Chips that would cover it are tossed in once more.
 const HIGHEST: f32 = 1162.0;
+
+/// The middle of the pot's rim on the still.
+pub const MIDDLE: Vec2 = Vec2::new(
+    AREA.min.x + OPENING.middle.x * PLACE.2 / PAINTING.x,
+    AREA.min.y + OPENING.middle.y * PLACE.2 / PAINTING.x,
+);
 
 /// Where the chips of each member leave, beside their number.
 fn leaves(seat: Seat) -> Vec2 {
@@ -110,7 +116,7 @@ pub struct Pot {
     pictures: Option<Pictures>,
     hand: u32,
     piles: Vec<(Change, Vec<Chip>)>,
-    /// The chips of the moment on show, from the back to the front, and how each is painted.
+    /// The chips of the moment on show, in the order in which they are drawn, and how each is painted.
     on_show: Vec<(Chip, Handle<Paint>)>,
 }
 
@@ -140,15 +146,14 @@ impl Pictures {
     }
 }
 
+fn pixels(picture: &mut Image) -> &mut [[u8; 4]] {
+    let bytes = picture.data.as_mut().expect("its pixels");
+    bytes.as_chunks_mut().0
+}
+
 /// The faintest pixels around the painted pot are nearly white, and would show as specks on the felt.
 fn clear_the_fringe(pot: &mut Image) {
-    let pixels = pot
-        .data
-        .as_mut()
-        .expect("its pixels")
-        .as_chunks_mut::<4>()
-        .0;
-    for pixel in pixels.iter_mut().filter(|it| it[3] < 64) {
+    for pixel in pixels(pot).iter_mut().filter(|it| it[3] < 64) {
         *pixel = [0; 4];
     }
 }
@@ -156,13 +161,7 @@ fn clear_the_fringe(pot: &mut Image) {
 /// Leaves only what lies in front of the opening.
 fn cut_to_the_front(pot: &mut Image) {
     let width = pot.width() as usize;
-    let pixels = pot
-        .data
-        .as_mut()
-        .expect("its pixels")
-        .as_chunks_mut::<4>()
-        .0;
-    for (index, [.., alpha]) in pixels.iter_mut().enumerate() {
+    for (index, [.., alpha]) in pixels(pot).iter_mut().enumerate() {
         let at = Vec2::new((index % width) as f32, (index / width) as f32) + 0.5;
         let to = (at - OPENING.middle) / OPENING.half;
         // How many pixels it lies outside the lower half of the rim.
@@ -213,13 +212,13 @@ impl Change {
             return without_the_highest(lay, lay.len().saturating_sub(chips));
         };
         // Nothing else may make a difference, least of all the cards or how they were shuffled.
-        let seed = u64::from(hand) << 48 ^ (self.event as u64) << 32 ^ u64::from(self.amount);
+        let number = u64::from(hand) << 48 ^ (self.event as u64) << 32 ^ u64::from(self.amount);
         fall::after(
             lay,
             &Throw {
                 from: leaves(from),
                 chips: chips - lay.len(),
-                seed,
+                number,
                 highest: HIGHEST,
             },
         )
@@ -257,10 +256,9 @@ pub fn fill(
     if pot.on_show.len() == pile.len() && pot.on_show.iter().all(|(chip, _)| pile.contains(chip)) {
         return;
     }
-    let scale = AREA.width() / PAINTING.x;
     let opening = Opening {
-        middle: AREA.min + scale * OPENING.middle,
-        half: scale * OPENING.half,
+        middle: MIDDLE,
+        half: OPENING.half * AREA.width() / PAINTING.x,
     };
     let painted = pile.iter().enumerate().map(|(index, chip)| {
         // No two emblems beside each other stand alike.
@@ -270,8 +268,16 @@ pub fn fill(
     });
     let mut on_show: Vec<_> = painted.collect();
     let depth = |chip: &Chip| chip.at.y + 0.05 * chip.at.z;
-    on_show.sort_by(|(one, _), (other, _)| depth(one).total_cmp(&depth(other)));
+    on_show.sort_by(|(one, _), (other, _)| {
+        let first = is_over_the_rim(one).cmp(&is_over_the_rim(other));
+        first.then(depth(one).total_cmp(&depth(other)))
+    });
     pot.on_show = on_show;
+}
+
+/// Whether the front of the pot leaves this chip uncovered.
+fn is_over_the_rim(chip: &Chip) -> bool {
+    chip.at.y >= 0.25
 }
 
 /// How much of the light the chips over this one take away.
@@ -285,20 +291,17 @@ fn buried(chip: &Chip, pile: &[Chip]) -> f32 {
     (0.085 * taken).min(0.30)
 }
 
-/// The pot with its chips and its amount. It is gone once all of it has gone to whoever won it.
+/// Whether the pot is still on the table. It is gone once all of it has gone to whoever won it.
+pub fn is_there(view: &View) -> bool {
+    view.settlement.is_none()
+}
+
+/// The pot with its chips and its amount.
 pub fn draw(parent: &mut Parent, art: &Art, view: &View) {
-    let Some(pictures) = art
-        .pot
-        .pictures
-        .as_ref()
-        .filter(|_| view.settlement.is_none())
-    else {
+    let Some(pictures) = art.pot.pictures.as_ref().filter(|_| is_there(view)) else {
         return;
     };
-    let Vec2 {
-        x: width,
-        y: height,
-    } = AREA.size();
+    let (width, height) = (AREA.width(), AREA.height());
     let whole = |picture: &Handle<Image>| {
         let image = ImageNode {
             image_mode: NodeImageMode::Stretch,
@@ -320,17 +323,15 @@ pub fn draw(parent: &mut Parent, art: &Art, view: &View) {
                 Pickable::IGNORE,
             ));
             pot.spawn(whole(&pictures.pot));
-            let mut in_front = false;
-            for (chip, paint) in &art.pot.on_show {
-                // What lies over the rim lies before the front of the pot too.
-                if !in_front && chip.at.y >= 0.25 {
-                    pot.spawn(whole(&pictures.front));
-                    in_front = true;
-                }
+            let chips = &art.pot.on_show;
+            let (inside, over) =
+                chips.split_at(chips.partition_point(|(chip, _)| !is_over_the_rim(chip)));
+            for (chip, paint) in inside {
                 chip::draw(pot, AREA.min, chip, paint);
             }
-            if !in_front {
-                pot.spawn(whole(&pictures.front));
+            pot.spawn(whole(&pictures.front));
+            for (chip, paint) in over {
+                chip::draw(pot, AREA.min, chip, paint);
             }
             let amount = view.pot.total();
             if amount > 0 {
@@ -341,10 +342,7 @@ pub fn draw(parent: &mut Parent, art: &Art, view: &View) {
 
 /// The amount on the front of the pot, as large as that allows.
 fn number(pot: &mut Parent, amount: Chips) {
-    let Vec2 {
-        x: width,
-        y: height,
-    } = AREA.size();
+    let (width, height) = (AREA.width(), AREA.height());
     let amount = amount.to_string();
     let set = set(0.17 * width, 900, WHITE).fitted_to(0.62 * width, &amount);
     let line = centred(at(0.0, 0.70 * height, width, 0.18 * width));

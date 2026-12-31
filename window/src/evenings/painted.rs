@@ -155,13 +155,13 @@ fn every_box_in_help_is_a_painted_board() {
             Side::CouldBeat { plates, .. } | Side::NextCard(plates) => plates,
             _ => Vec::new(),
         });
-        // Some hands are named just like their row in the order of hands, which is read in Nunito.
+        // Some hands are named just like their row in the order of hands, and the row is read in Nunito.
         let rows = help.order_of_hands.strongest_first;
         let rows = rows.map(|it| say::category(it).0);
         for plate in named {
             if let Plate::Rival(example) | Plate::Yours(example) = plate {
                 let expected = match rows.contains(&&*example.name) {
-                    true => "Nunito",
+                    true => "Nunito and Sansita",
                     false => "Sansita",
                 };
                 assert_eq!(hand.typeface_of(&example.name), expected, "{moment:?}");
@@ -267,7 +267,8 @@ fn how_far_a_member_has_come_has_its_colour_and_its_word() {
 /// a letter that Sansita lacks is in Nunito as a whole.
 #[test]
 fn names_and_headings_on_the_landing_are_in_the_clubs_lettering() {
-    for (name, lettering) in [("Zoë Ångström", "Sansita"), ("Ольга", "Nunito")] {
+    // The name stands on the page and, to be read, under the portrait too.
+    for (name, lettering) in [("Zoë Ångström", "Nunito and Sansita"), ("Ольга", "Nunito")] {
         let place = a_folder();
         let (mut evening, _) = tonight(place.path(), one_of_each, |_| None);
         evening.members[0][0].introduction = Introduction::new(name, "Tall.").unwrap();

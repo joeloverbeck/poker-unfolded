@@ -562,12 +562,20 @@ fn the_pot_has_every_bet_and_shows_its_chips() {
         assert_eq!((pot.area.width(), pot.area.center().x), (392.0, 1536.0));
         assert!((pot.area.max.y - 1420.0).abs() < 0.5, "{:?}", pot.area);
         let numbers = hand.commitments(plates(false));
-        for (chip, _) in &pot.chips {
+        for (chip, lies) in &pot.chips {
             let inside = chip.min.x > pot.area.min.x && chip.max.x < pot.area.max.x;
             assert!(inside && chip.max.y < pot.area.max.y, "{chip:?} at {total}");
+            // The floor of the pot is 3.85 under its rim, which is 9.03 wide on every side.
+            let inside = lies.at.y > -3.85 && lies.at.x.hypot(lies.at.z) < 10.0;
+            assert!(inside, "{lies:?} at {total}");
             for (_, number) in numbers.iter().flatten() {
                 assert!(number.intersect(*chip).is_empty(), "{chip:?} at {total}");
             }
+        }
+        // "The front of the pot covers the chips inside it." As in the film, those that lie before it are at least
+        // 0.25 over its rim.
+        for (_, chip) in &pot.chips[pot.behind_the_front..] {
+            assert!(chip.at.y >= 0.25, "{chip:?} at {total}");
         }
         for gone in ["this round", "earlier", "before the flop", "POT"] {
             assert!(!hand.says(gone), "{gone:?} in {:?}", hand.words());
@@ -615,6 +623,25 @@ fn chips_fall_the_same_whatever_the_cards_are() {
     let board = |hand: &Played| hand.table().view().board.clone();
     assert_ne!(board(&one), board(&other));
     assert_eq!(pile(&mut one), pile(&mut other));
+}
+
+/// The same line. After four hands the same members post the same blinds again.
+#[test]
+fn the_chips_of_each_hand_fall_in_their_own_way() {
+    let mut evening = known(slowly);
+    let mut blinds = |hand: u32| {
+        while evening.table().live_view().moment.hand < hand {
+            evening.play_to_the_end(calls);
+            evening.plays_on();
+        }
+        while evening.table().view().pot.total() < 3 {
+            evening.until_due();
+        }
+        (evening.table().view().button, pile(&mut evening))
+    };
+    let (first, fifth) = (blinds(1), blinds(5));
+    assert_eq!((first.0, first.1.len()), (fifth.0, fifth.1.len()));
+    assert_ne!(first.1, fifth.1);
 }
 
 /// Issue #231: "What lay still after one event is where the next fall begins." You call with your 199 after

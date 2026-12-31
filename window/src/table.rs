@@ -190,7 +190,7 @@ const RIVALS: [Place; 3] = [
         covered: Vec2::new(1828.0, 1077.0),
         // Beside the plate, clear of the pot.
         cards: [Vec2::new(1778.0, 1046.0), Vec2::new(1899.0, 1046.0)],
-        chips: Vec2::new(1778.0, 1304.0),
+        chips: Vec2::new(1778.0, 1292.0),
     },
     Place {
         seat: Seat::D,
@@ -498,9 +498,9 @@ fn winners(parent: &mut Parent, view: &View) {
         .map(|line| say::plain(line))
         .collect();
     let (top, bottom) = (1352.0, 1436.0);
-    let (left, right) = match view.settlement {
-        Some(_) => (BOARD.0, STRIP_ENDS),
-        None => BESIDE_THE_POT,
+    let (left, right) = match pot::is_there(view) {
+        true => BESIDE_THE_POT,
+        false => (BOARD.0, STRIP_ENDS),
     };
     let line = (bottom - top) / lines.len().max(1) as f32;
     // All of them are in one typeface, whoever has won.
@@ -573,8 +573,7 @@ const BESIDE_THE_POT: (f32, f32) = (pot::AREA.max.x + 28.0, STRIP_ENDS + 48.0);
 /// Beside the pot each pot by itself once there are several, and what nobody has matched. Who won what
 /// stands under them.
 fn beside_the_pot(parent: &mut Parent, view: &View) {
-    // The last pot has gone to whoever won it.
-    if view.settlement.is_some() {
+    if !pot::is_there(view) {
         return;
     }
     let (left, right) = BESIDE_THE_POT;
@@ -722,9 +721,9 @@ fn your_chips(parent: &mut Parent, art: &Art, view: &View, won: &Won) {
     };
     let (x, y) = YOUR_CHIPS;
     let beside = (x + 118.0, y - 38.0);
-    let ends = match view.settlement {
-        Some(_) => STRIP_ENDS,
-        None => pot::AREA.min.x - 14.0,
+    let ends = match pot::is_there(view) {
+        true => pot::AREA.min.x - 14.0,
+        false => STRIP_ENDS,
     };
     chips::pile(parent, art, (x, y), *chips);
     number(parent, beside, ends - beside.0, 60.0, format!("+{chips}"));

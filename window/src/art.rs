@@ -1,6 +1,7 @@
 //! The painted room, table, cards and clay chips of `art/rounds/05-overhaul`, and the wall with its
 //! frames of `art/rounds/06-wall`. The pictures, typefaces and colours are built into the program, so
-//! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces).
+//! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces), and the pot with the
+//! chips in it is in [`pot`](crate::pot).
 
 use std::collections::BTreeMap;
 

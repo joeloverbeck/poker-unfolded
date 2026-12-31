@@ -84,7 +84,8 @@ impl Piles {
         self.0.iter().flatten().map(|pile| &pile.image)
     }
 
-    fn draw(&self, parent: &mut Parent, (x, y): (f32, f32), width: f32, index: usize) {
+    fn draw(&self, parent: &mut Parent, (x, y): (f32, f32), index: usize) {
+        let width = 104.0;
         let pile = self.of(index);
         let height = width * pile.height_per_width;
         // The soft shadow lies under the foot. Keep its rounded corners off the painting.
@@ -143,5 +144,5 @@ pub fn sign(parent: &mut Parent, art: &Art) {
 pub const SIGN: f32 = 48.0;
 
 pub fn pile(parent: &mut Parent, art: &Art, place: (f32, f32), amount: Chips) {
-    art.piles.draw(parent, place, 104.0, size(amount));
+    art.piles.draw(parent, place, size(amount));
 }

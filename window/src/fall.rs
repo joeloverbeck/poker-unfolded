@@ -1,11 +1,12 @@
 //! How chips fall into the pot, by the physics library Rapier. A fall is worked out at once, in steps of a
-//! fixed length, and it is told how the chips lie once everything is still. It never knows a card.
+//! fixed length, and it tells how the chips lie once everything is still or the time for it is up. It never
+//! knows a card.
 //!
 //! It counts as [`chip`](crate::chip) does, from the middle of the pot's rim.
 //!
 //! Some chips jump over the rim onto the table. Some come to rest on the rim, where only the unseen ring over it
-//! holds them, or so high that they would cover the number of the member across. They are all picked up and
-//! tossed in once more, as anybody at the table would.
+//! holds them, or so high that they would cover the number of the member across. They are picked up and
+//! tossed in once more, as anybody at the table would. None is left on the table.
 
 use std::f32::consts::{PI, TAU};
 
@@ -13,7 +14,8 @@ use bevy::math::{Quat, Vec2, Vec3, Vec3Swizzles};
 use rapier3d::prelude::*;
 use unfolded_random::SeededRandom;
 
-use crate::chip::{Chip, HALF_THICK, ON_THE_STILL, RADIUS, SCALE, TOWARD, UP};
+use crate::chip::{Chip, HALF_THICK, RADIUS, SCALE, TOWARD, UP};
+use crate::pot::MIDDLE;
 
 /// How far the inside of the pot reaches at its rim and on its floor, and how deep that lies.
 const RIM: f32 = 9.03;
@@ -44,7 +46,7 @@ const KEPT: f32 = 0.62;
 /// the last chip has left, the fall is over.
 const STILL: f32 = 1.6;
 const STILL_FOR: f32 = 0.12;
-const AT_THE_LATEST: f32 = 2.2;
+const AT_THE_LATEST: f32 = 3.5;
 
 /// How many walls stand around the pot, how thick each is, and how high the unseen ring over the rim is, which
 /// keeps most of the chips in.
@@ -52,8 +54,10 @@ const WALLS: usize = 28;
 const THICK: f32 = 1.0;
 const RING: f32 = 3.0;
 
-/// After so many a fall picks up no more of the chips that lie wrong in the pot.
+/// So many that lie wrong in the pot are picked up, and so many outside it. Any after that stay where they are,
+/// so that every fall is over at some time.
 const PICKED_UP: usize = 12;
+const PICKED_UP_OUTSIDE: usize = 500;
 
 const POT: Group = Group::GROUP_1;
 const CHIP: Group = Group::GROUP_2;
@@ -64,9 +68,9 @@ pub struct Throw {
     /// Where they leave, on the still.
     pub from: Vec2,
     pub chips: usize,
-    /// What makes this fall differ from every other.
-    pub seed: u64,
-    /// No chip may come to rest above this height on the still.
+    /// The same number gives the same fall.
+    pub number: u64,
+    /// What comes to rest above this height on the still is tossed in once more.
     pub highest: f32,
 }
 
@@ -84,7 +88,7 @@ struct Falling {
     body: RigidBodyHandle,
     collider: ColliderHandle,
     is: Is,
-    /// When it first touched something.
+    /// When it first touched something low, since it was thrown, tossed or jumped out.
     landed: Option<f32>,
     still_for: f32,
     held: bool,
@@ -93,7 +97,7 @@ struct Falling {
 /// The chips in the pot once these have fallen on those that lay there. Those that lay there come first, in
 /// their order.
 pub fn after(lying: &[Chip], throw: &Throw) -> Vec<Chip> {
-    let mut fall = Fall::onto(lying, throw.seed);
+    let mut fall = Fall::onto(lying, throw.number);
     let between = BETWEEN_CHIPS.min(BET / throw.chips.max(1) as f32);
     let mut thrown = 0;
     let mut still_for = 0.0;
@@ -127,10 +131,11 @@ struct Fall {
     time: f32,
     steps: usize,
     picked_up: usize,
+    picked_up_outside: usize,
 }
 
 impl Fall {
-    fn onto(lying: &[Chip], seed: u64) -> Fall {
+    fn onto(lying: &[Chip], number: u64) -> Fall {
         let mut world = PhysicsWorld::new();
         world.gravity = Vector::new(0.0, -GRAVITY, 0.0);
         world.integration_parameters.dt = STEP;
@@ -151,10 +156,11 @@ impl Fall {
             world,
             ring,
             chips: Vec::new(),
-            random: SeededRandom::new(seed),
+            random: SeededRandom::new(number),
             time: 0.0,
             steps: 0,
             picked_up: 0,
+            picked_up_outside: 0,
         };
         for chip in lying {
             let [x, y, z, w] = chip.turn.to_array();
@@ -219,8 +225,8 @@ impl Fall {
     /// One more chip leaves from here on the still, a little over the table.
     fn throw(&mut self, from: Vec2) {
         let height = TABLE + 0.6;
-        let across = (from.x - ON_THE_STILL.x) / SCALE;
-        let toward = ((from.y - ON_THE_STILL.y) / SCALE + UP * height) / TOWARD;
+        let across = (from.x - MIDDLE.x) / SCALE;
+        let toward = ((from.y - MIDDLE.y) / SCALE + UP * height) / TOWARD;
         let takes = 0.56 + 0.09 * self.some();
         // The floor is seen best at the back. A heap has to be lower there than at the front, so that it
         // stays clear of the number of the member across.
@@ -258,7 +264,8 @@ impl Fall {
         all_still
     }
 
-    /// Lets the chips that come over the pot meet the others, and slows those that have landed.
+    /// Lets the chips that come over the pot meet the others, finds those that jump out and those that land,
+    /// and slows what has landed.
     fn come_down(&mut self) {
         let top = self.top();
         let time = self.time;
@@ -313,8 +320,8 @@ impl Fall {
         }
     }
 
-    /// A chip that is still and has another over it moves no more in this fall. Without that a full pot would
-    /// take too long to work out.
+    /// A chip that is still and has another over it moves no more in this fall, unless it is tossed. Without that
+    /// a full pot would take too long to work out.
     fn hold_the_buried(&mut self) {
         let world = &mut self.world;
         let inside = self.chips.iter().filter(|chip| chip.is == Is::InThePot);
@@ -342,12 +349,17 @@ impl Fall {
         for index in 0..self.chips.len() {
             let chip = &self.chips[index];
             let is_wrong = match chip.is {
-                Is::Flying { .. } => false,
+                // By then it has missed the pot.
+                Is::Flying { .. } => is_over,
                 Is::OnTheTable => is_over || (chip.landed.is_some() && chip.still_for > STILL_FOR),
                 Is::InThePot => is_over && self.lies_wrong(chip, highest),
             };
-            // None is left on the table.
-            if is_wrong && (chip.is == Is::OnTheTable || self.picked_up < PICKED_UP) {
+            let (picked_up, most) = match chip.is {
+                Is::InThePot => (&mut self.picked_up, PICKED_UP),
+                _ => (&mut self.picked_up_outside, PICKED_UP_OUTSIDE),
+            };
+            if is_wrong && *picked_up < most {
+                *picked_up += 1;
                 self.toss(index);
                 found = true;
             }
@@ -375,7 +387,6 @@ impl Fall {
 
     /// Tosses this chip from where it lies into the front of the pot, where the heap is seen lower.
     fn toss(&mut self, index: usize) {
-        self.picked_up += 1;
         let takes = 0.5 + 0.08 * self.some();
         let to = self.over_the_pot(2.5, 3.0);
         let turns = Vector::new(self.about(16.0), self.about(6.0), self.about(16.0));

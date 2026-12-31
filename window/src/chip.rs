@@ -11,6 +11,7 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use crate::paint::{Parent, at, covering};
+use crate::pot::MIDDLE;
 
 const SHADER: Handle<Shader> = uuid_handle!("8b0f3a52-4d5e-4f0e-9f57-27a1c65b9d34");
 
@@ -19,12 +20,13 @@ pub fn add(app: &mut App) {
     app.add_plugins(UiMaterialPlugin::<Paint>::default());
 }
 
+// `chip.wgsl` has the thickness, the ways, the ink and the area too. They have to be the same there.
+
 /// Half as wide as a chip, and half as thick.
 pub const RADIUS: f32 = 2.0;
 pub const HALF_THICK: f32 = 0.32;
 
-/// Where the middle of the pot's rim is on the still, and how many pixels one length is there.
-pub const ON_THE_STILL: Vec2 = Vec2::new(1536.7, 1281.7);
+/// How many pixels one length is on the still.
 pub const SCALE: f32 = 16.2;
 
 /// How far one length toward the owner goes down on the still, and how far one length up goes up.
@@ -53,7 +55,7 @@ impl Chip {
     /// Where its middle is on the still.
     fn middle(&self) -> Vec2 {
         let Vec3 { x, y, z } = self.at;
-        ON_THE_STILL + SCALE * Vec2::new(x, TOWARD * z - UP * y)
+        MIDDLE + SCALE * Vec2::new(x, TOWARD * z - UP * y)
     }
 
     /// The part of the still that it covers, without its shadow.

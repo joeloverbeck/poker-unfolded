@@ -1,6 +1,7 @@
 //! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
 //! the table on the painted boards of that round, and in its places or in those of
-//! `art/rounds/08-pot-and-movement`. The hall and the sheet between hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and the sheet keeps the
+//! `art/rounds/08-pot-and-movement`, from which the pot and the chips in it come. The hall and the sheet
+//! between hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and the sheet keeps the
 //! arrangement of `art/rounds/02-evening`, direction M.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package

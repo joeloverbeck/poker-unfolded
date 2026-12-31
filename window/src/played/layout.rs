@@ -53,6 +53,8 @@ pub struct LaidPot {
     pub area: Rect,
     pub number: String,
     pub chips: Vec<(Rect, Chip)>,
+    /// So many of them lie behind the front of the pot.
+    pub behind_the_front: usize,
 }
 
 /// A plate on one of the sides of Help.
@@ -616,23 +618,20 @@ impl Played {
             .collect()
     }
 
-    /// The family of the typeface that these words are set in, where they stand largest.
+    /// The family of the typeface that these words are set in, or both when they stand in two places that differ.
     #[cfg(test)]
     pub fn typeface_of(&mut self, words: &str) -> String {
         let texts = self.full_size_texts().into_iter();
         let texts = texts.filter(|(.., text)| text == words);
-        let largest = texts.max_by(|one, other| one.1.height().total_cmp(&other.1.height()));
-        let (text, ..) = largest.unwrap_or_else(|| panic!("no {words:?}"));
-        match &self
-            .app
-            .world()
-            .get::<TextFont>(text)
-            .expect("its font")
-            .font
-        {
+        let world = self.app.world();
+        let fonts = texts.map(|(text, ..)| &world.get::<TextFont>(text).expect("its font").font);
+        let families = fonts.map(|font| match font {
             FontSource::Family(family) => family.to_string(),
             other => panic!("no family: {other:?}"),
-        }
+        });
+        let families: std::collections::BTreeSet<String> = families.collect();
+        assert!(!families.is_empty(), "no {words:?}");
+        Vec::from_iter(families).join(" and ")
     }
 
     /// The colour of what is typed into this field.
@@ -785,19 +784,26 @@ impl Played {
         let pots: Vec<_> = pots
             .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
             .collect();
-        let chips = world.query::<(&Chip, Laid, &ChildOf)>();
+        let drawn = world.query::<(Option<&Chip>, Has<ImageNode>, Laid)>();
         let mut found = Vec::new();
         for (pot, area_of_it) in pots {
             let world = self.app.world();
-            let chips = chips.iter_manual(world).filter(|(.., on)| on.0 == pot);
-            let chips = chips
-                .map(|(chip, laid, _)| (area(laid.0, laid.1), *chip))
-                .collect();
+            let (mut chips, mut behind_the_front) = (Vec::new(), 0);
+            for on_it in world.get::<Children>(pot).expect("its parts") {
+                let (chip, is_picture, laid) = drawn.get_manual(world, *on_it).expect("a part");
+                if let Some(chip) = chip {
+                    chips.push((area(laid.0, laid.1), *chip));
+                } else if is_picture {
+                    // The front of the pot is the last picture.
+                    behind_the_front = chips.len();
+                }
+            }
             let words = self.texts_under(pot).into_iter().map(|it| it.2);
             found.push(LaidPot {
                 area: area_of_it,
                 number: words.collect(),
                 chips,
+                behind_the_front,
             });
         }
         found.sort_by(|one, other| other.area.width().total_cmp(&one.area.width()));
