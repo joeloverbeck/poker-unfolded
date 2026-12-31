@@ -17,10 +17,13 @@ The owner also decided, on 31 December 2026, that only the chosen pictures go in
 | Help with two pots | [moment-help-two-pots.jpg](moment-help-two-pots.jpg) |
 | Help with four hands shown | [moment-help-four-hands.jpg](moment-help-four-hands.jpg) |
 | Help when everyone folded | [moment-help-everyone-folded.jpg](moment-help-everyone-folded.jpg) |
+| Your decision, with two side pots | [moment-two-side-pots.jpg](moment-two-side-pots.jpg) |
+| A pot that is split | [moment-split-pot.jpg](moment-split-pot.jpg) |
+| Help after it | [moment-help-split-pot.jpg](moment-help-split-pot.jpg) |
 | A whole hand in movement, 43 seconds | [movement-of-a-hand.mp4](movement-of-a-hand.mp4) |
 | Buttons, faces, a balloon, Help and the sheet between hands in movement, 20 seconds | [movement-around-it.mp4](movement-around-it.mp4) |
 
-The boards are 3072 × 1728 and the films 1920 × 1080 at 60 pictures a second. The hands and the talk are invented. A browser page drew them, and it stays out of the repository. Gemini painted the pots, the chip and the picture for you, from [requests](../../README.md#ordering-pictures). In the second film the sheet between hands is the picture from round 5, so its names and numbers do not match the table.
+The boards are 3072 × 1728 and the films 1920 × 1080 at 60 pictures a second. The hands and the talk are invented. A browser page drew them, and it stays out of the repository. Gemini painted the pots, the chip and the picture for you, from [requests](../../README.md#ordering-pictures). In the second film the sheet between hands is the picture from round 5, so its names and numbers do not match the table. Both films were made before the numbers and labels were centred on the name plates. For where those stand, the boards decide.
 
 ## What the selection settles
 
@@ -29,9 +32,10 @@ The owner's rules for these screens: show a thing instead of saying it, never te
 ### At the table
 
 - **Every bet goes into the pot at once.** No chips lie in front of anybody. The pot alone stands in the middle of the table, with its amount on it.
-- **One small number for each member** hangs from the name plate: the chips they have put in during this betting round. It goes when the round ends.
+- **One small number for each member** hangs from the middle of the name plate: the chips they have put in during this betting round. It goes when the round ends. Yours stands above your plate. Labels such as "ALL-IN" are centred on their plate too.
 - "This hand", "earlier rounds" and "unmatched" are gone.
-- **A side pot** stands beside the main pot in a pan of its own, with its own amount and the faces of those who can win it.
+- **A side pot** stands beside the main pot in a pan of its own, with its own amount and the faces of those who can win it. A second one stands beside the first.
+- **Chips that nobody has matched yet** lie in the last pot. If somebody who is all-in cannot win them, they lie in a pan of their own at once, with the faces of those who can still play for them.
 - **The dealer has the deck.** A small deck at the end of the dealer's name plate replaces the "D". Folded and burned cards lie crosswise under it.
 - A rival's cards stand beside the name, on the side of the pot.
 - The sentence under the buttons that explains an all-in call stays.
@@ -56,13 +60,18 @@ The owner's rules for these screens: show a thing instead of saying it, never te
 
 **Your picture.** You are somebody hidden behind two cards, under a hat. It shows no face, because [the foundation](../../../docs/foundation/people.md) leaves your appearance to you. It stands wherever Help or the side pot needs a picture of you.
 
-**Not on a board.** A pot that is split, hands that tie and a second side pot have no board. A split pot stays in the middle and its chips fly to each winner. Chips that nobody matched fly back to their owner.
+**A split pot** stays in the middle while its chips fly to each winner. Then the empty pot goes away, and the headline says "You and Petronella split 241". The cards that count are edged in gold for each winner. In Help each winner's row has their share. The gold label between them says why nobody was better and who gets an odd chip: "All five are equal, down to the king. The odd chip goes to you, first after the dealer".
+
+**Chips that nobody matched** fly back to their owner. No board shows that.
+
+**While you look back,** the panel no longer says who put in what and who could win. "So far" still says who won which pot.
 
 ### Movement
 
 **Rules for all of it**
 
 - Movement never makes you wait. Buttons work at once, and any click or key finishes what is still moving.
+- What happens next at the table waits until everything has come to rest. A whole hand takes about ten seconds longer that way.
 - Nothing keeps moving while the game waits for you.
 - What is in the air passes in front of everything that lies on the table: cards, name plates, the deck and the folded cards.
 - What lies in the pot is what fell into it. The pile never changes into another picture.
@@ -84,7 +93,7 @@ The owner's rules for these screens: show a thing instead of saying it, never te
 **Chips**
 
 - They leave from beside the member's number, one every 0.07 to 0.16 seconds, and fly for about 0.6. They tumble, land, push others aside and come to rest.
-- The pot shows fewer chips than its amount: three times the amount to the power of 0.55, rounded, and never more than the amount. A pot of 401 has 81. The side pot shows half as many.
+- The pot shows fewer chips than its amount: three times the amount to the power of 0.55, rounded, and never more than the amount or than 90. A pot of 401 has 81. The side pot shows half as many. From about 490 on, all pots look equally full, and the number tells them apart.
 - A chip looks painted: an ink outline, a rounded edge that catches light from the upper left, soft shadows, and a face that stays sharp when it is small. Deeper chips are a little darker. Once a chip lies still, its emblem is nearly upright.
 - The pot trembles a little under each chip.
 
@@ -138,15 +147,20 @@ All in the 3072 × 1728 of the boards. What is not here lies where it did.
 | The pot beside a side pot | from 1124, 385 wide, foot at 1416 |
 | [The side pot](elements/side-pot.png) | from 1560, 330 wide with its handle, foot at 1416 |
 | The faces beside a side pot, 62 across | from 1800 in steps of 76, 1346 |
+| The pot beside two side pots | from 1124, 300 wide, foot at 1416 |
+| Two side pots | from 1450 and, after three faces, from 1824, each 240 wide, foot at 1416 |
+| The faces beside each of the two, 46 across | from 172 right of its left edge in steps of 56, 1364 |
 | The pot at the winner: left edge, foot, width | you 868, 1360, 262. Left 230, 1356, 280. Across 1396, 1286, 270. Right 2560, 1356, 280 |
 | A chip | 65 across, [its face](elements/chip-face.png) seen from above |
-| A rival's number, 150 × 58 | 40 to the right of the plate's left edge, 68 below its top |
-| Your number, 140 × 58 | 284, 1300 |
+| A rival's number, 150 × 58 | centred on the plate, 68 below its top |
+| A label on a rival's plate, 48 high | centred on the plate, 32 above its top |
+| Your number, 140 × 58 | centred on your plate, 1300 |
+| "Your decision", 206 × 48 | centred on your plate, 1306. With your number to its right, 14 apart, both are centred together |
 | A rival's two cards face down, 70 wide each | their middle at 672, 1147 and 1828, 1077 and 2400, 1147 |
 | A rival's two cards face up, 111 wide, 121 apart | from 622, 1092 and 1778, 1046 and 2224, 1092 |
 | The deck, 62 wide | 118, 1102 and 1274, 1032 and 2888, 1102, and yours 34, 1354 |
 | Your name plate while you deal | from 96, 270 wide |
-| The headline | from 1124 to 2149, its middle at 1636. One line of 112 at 1290, or two of 56 at 1280 and 1354 |
+| The headline | from 1124 to 2149, its middle at 1636. One line of 112 at 1290, smaller where it would be wider than 1010, or two of 56 at 1280 and 1354 |
 | "Continue", 650 × 208 | 2390, 1506 |
 | [Your picture](elements/you.png) in Help | as wide as the other faces of its row |
 
@@ -157,7 +171,7 @@ The inside of the pots, measured in quarters of a chip's width, for letting chip
 | The pot | 9.03 | 7.7 | 3.85 |
 | The side pot | 5.76 | 5.2 | 4.2 |
 
-With these, chips for up to 1000 stayed in the pot, and up to 266 in the side pot. Larger amounts were not tried.
+With these, no chip fell out. In 16 falls of 90 chips the highest one stayed 18 below the number of the member across. With 134 chips it covered that number. A full side pot of 45 chips was tried once.
 
 ## Colours
 
