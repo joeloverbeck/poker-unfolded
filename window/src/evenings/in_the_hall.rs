@@ -175,8 +175,9 @@ pub fn tonight_of(place: &Path, members: Answers) -> (Tonight, Asked) {
             },
         }),
         folder: Some(Folder::at(place)),
-        draws: Box::new(|| [0; 3]),
+        draws: Box::new(|| ([0; 3], None)),
         sits_down: Box::new(|_| ()),
+        first_hand: None,
     };
     (tonight, asked)
 }

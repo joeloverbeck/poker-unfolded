@@ -179,8 +179,8 @@ pub fn unpack(
         return;
     };
     for seat in MEMBERS {
-        let there = hall.on_the_wall(seat).iter();
-        for theirs in there.filter_map(|it| it.portraits.as_ref()) {
+        let there = hall.on_the_wall(seat);
+        for theirs in there.filter_map(|(_, it, _)| it.portraits.as_ref()) {
             art.unpack(&mut images, seat, theirs.at_ease.bytes);
         }
     }

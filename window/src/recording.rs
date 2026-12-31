@@ -12,27 +12,34 @@ use evening_record::Record;
 use poker_files::{Folder, Trouble};
 use poker_unfolded::Seat;
 use poker_words as say;
-use running_evening::Noted;
+use running_evening::{Noted, Seen};
 
 use crate::art::WHITE;
 use crate::paint::{Parent, at, heading, paragraph, set, veil as veiled};
 use crate::pieces::{Piece, button, sign};
 use crate::play::{Press, pressed};
+use crate::tonight::FirstHand;
 
 /// How long it takes until a record that could not be written is tried again.
 const AGAIN: Duration = Duration::from_secs(2);
 
 pub struct Recording {
     record: Record,
+    first_hand: Option<FirstHand>,
     /// Why it could not be written, and when it is tried again.
     trouble: Option<(Trouble, Duration)>,
 }
 
 impl Recording {
     /// The record of an evening that begins now, in the club's folder, with who plays each member.
-    pub fn begins(folder: Folder, played_by: BTreeMap<Seat, String>) -> Self {
+    pub fn begins(
+        folder: Folder,
+        played_by: BTreeMap<Seat, String>,
+        first_hand: Option<FirstHand>,
+    ) -> Self {
         Recording {
             record: Record::of_an_evening(folder, played_by, evening_record::now()),
+            first_hand,
             trouble: None,
         }
     }
@@ -42,6 +49,27 @@ impl Recording {
         let due = self.due().is_some_and(|due| now >= due);
         if noted.is_empty() && !due {
             return;
+        }
+        // The settlement includes anyone who folded or is about to leave. A hand cut short
+        // never settles. Retrying the record must not count the evening a second time.
+        if self.first_hand.is_some() {
+            for note in &noted {
+                if let Noted::Seen(Seen::Happened { view, .. }) = note
+                    && view.moment.hand == 1
+                    && let Some(settled) = &view.settlement
+                    && let Some(count) = self.first_hand.take()
+                {
+                    let played = settled
+                        .closing_stacks
+                        .keys()
+                        .filter(|seat| **seat != view.seat);
+                    let names: Vec<_> = played
+                        .map(|seat| view.members[seat].name.as_str())
+                        .collect();
+                    count(&names);
+                    break;
+                }
+            }
         }
         let kept = self.record.keep(noted, evening_record::now());
         self.trouble = kept.err().map(|why| (why, now + AGAIN));

@@ -195,6 +195,7 @@ macro_rules! character {
 }
 
 /// Everybody by seat, clockwise from the owner's left, and the pairs who can meet.
+/// Each seat lists its members in the order they joined, oldest first.
 #[derive(Clone, Copy)]
 pub struct Club {
     pub seats: [&'static [Character]; 3],

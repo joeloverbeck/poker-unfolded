@@ -8,6 +8,53 @@ use super::another_member::{eight_at_the_left, three_at_the_left};
 use super::in_the_hall::{a_folder, at_once, in_frame, nobody_at_first};
 use super::*;
 use crate::paint::STILL;
+use crate::{Wall, WallMember};
+
+#[test]
+fn counts_fit_below_every_name_even_for_whoever_comes_tonight() {
+    let place = a_folder();
+    let (mut tonight, _) = eight_at_the_left(place.path(), at_once);
+    tonight.draws = Box::new(|| {
+        let guest = |member, evenings| WallMember { member, evenings };
+        let rows = [
+            vec![
+                guest(3, 0),
+                guest(4, 1),
+                guest(7, 6),
+                guest(0, 3),
+                guest(6, 12),
+                guest(1, 21),
+                guest(2, 87),
+                guest(5, 542),
+            ],
+            vec![guest(0, 2)],
+            vec![guest(0, 3)],
+        ];
+        let again = Box::new(|_| Some([4, 0, 0]));
+        ([3, 0, 0], Some(Wall { rows, again }))
+    });
+    let mut hall = Played::in_the_hall(tonight);
+    assert_eq!(
+        hall.area_of("draw again"),
+        measured(1530.0, 30.0, 364.0, 82.0)
+    );
+    for (words, rgb) in [
+        ("not met yet", [0xff, 0xb9, 0xa8]),
+        ("1 evening together", [0xc9, 0xd2, 0xf0]),
+        ("6 evenings together", [0xc9, 0xd2, 0xf0]),
+    ] {
+        let [r, g, b] = rgb;
+        assert_eq!(
+            hall.colour_of(words),
+            bevy::prelude::Color::srgb_u8(r, g, b)
+        );
+    }
+    hall.chooses("left 1");
+    for control in ["left 2", "draw again", "left 1", "ask tonight"] {
+        hall.chooses(control);
+        assert_eq!(hall.unreadable(), Vec::<String>::new());
+    }
+}
 
 /// A place as `art/rounds/06-wall/README.md#places` writes it down: left, top, width and height.
 const fn measured(left: f32, top: f32, width: f32, height: f32) -> Rect {
@@ -83,7 +130,7 @@ fn each_member_keeps_their_own_frame() {
         evening.members[0] = there
             .map(|(name, frame)| in_frame(frame, name, name))
             .into();
-        evening.draws = Box::new(move || [drawn, 0, 0]);
+        evening.draws = Box::new(move || ([drawn, 0, 0], None));
         let mut hall = Played::in_the_hall(evening);
         ["left 1", "left 2", "left 3"].map(|it| hall.frame_of(it))
     };

@@ -132,7 +132,7 @@ fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
     let mut before = places(LINEUPS[0]);
     for chance in 1..=200 {
         let draw = Draw::new(Folder::at(club.path()), CLUB, chance);
-        let lineup = draw.draws_lineup();
+        let lineup = draw.draws_lineup().0;
         assert_ne!(lineup, before, "evening {chance}");
         before = lineup;
         assert!(draw.matters().is_empty(), "nothing is drawn yet");

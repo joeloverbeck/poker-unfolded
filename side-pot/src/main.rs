@@ -8,6 +8,7 @@
 mod draw;
 #[cfg(test)]
 mod tests;
+mod together;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -149,17 +150,24 @@ fn tonight(folder: Folder, clients: Arc<dyn Clients>, club: Club, chance: u64) -
         });
         expected.collect()
     });
-    let draw = Arc::new(Draw::new(folder.clone(), club, chance));
+    let draw = Draw::new(folder.clone(), club, chance);
     let company = company(club, Arc::clone(&draw));
     let draws = Arc::clone(&draw);
+    let counts = folder.clone();
     Tonight {
         members: expected,
         seats: Box::new(LiveSeats::new(rooms, members.into(), company, clients)),
         seeds: Box::new(|| Seed::fresh().ok()),
         notice: Box::new(move |lineup| notice(who_comes(club, lineup))),
         folder: Some(folder),
-        draws: Box::new(move || draws.draws_lineup()),
+        draws: Box::new(move || {
+            let (lineup, wall) = draws.draws_lineup();
+            (lineup, Some(wall))
+        }),
         sits_down: Box::new(move |lineup| draw.sits_down(lineup)),
+        first_hand: Some(Box::new(move |played| {
+            together::count(&counts, club, played)
+        })),
     }
 }
 

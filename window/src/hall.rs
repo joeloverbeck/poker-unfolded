@@ -74,6 +74,11 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
         Door::Open => {
             let come: Vec<Arrival> = hall.members().map(|(_, _, arrival)| arrival).collect();
             headline(parent, &say::who_is_here(&come));
+            if hall.can_draw_again() {
+                let place = at(1530.0, 30.0, 364.0, 82.0);
+                button(parent, Piece::CreamButton, place, 36.0, "Draw again")
+                    .insert(pressed("draw again", Press::DrawAgain));
+            }
             wall::rows(parent, art, hall);
             wall::mirror(parent, hall);
             what_leaves(parent, table, &hall.notice.leaves);

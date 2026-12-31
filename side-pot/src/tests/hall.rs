@@ -5,6 +5,64 @@ use super::*;
 const CLAUDE: &str = "Played by Claude Opus 5.6, in Claude Code.";
 const GPT: &str = "Played by GPT-6.2 Sol, in Codex.";
 
+#[test]
+fn draw_again_keeps_the_wall_and_only_calls_whoever_changes() {
+    let last = ["Lucian", "Hedvig", "Casimir"];
+    let club = a_club_after(last);
+    let drawn = ["Petronella", "Hedvig", "Casimir"];
+    let mut owner = opens(an_evening(&club, chance_of(&club, drawn)));
+    owner.waits_until_it_says("Everybody is here");
+    let before = owner.window.under_frame("left 1");
+    owner.asks("Lucian");
+    assert_eq!(owner.who_comes(), last, "the owner may arrange it");
+    assert!(owner.window.on_show("draw again"));
+    // Click again without waiting for any of the arrivals.
+    let mut current = last;
+    let mut calls = [
+        vec!["Petronella", "Lucian"],
+        vec!["Hedvig"],
+        vec!["Casimir"],
+    ];
+    for _ in 0..8 {
+        owner.window.click("draw again");
+        let next = owner.who_comes();
+        assert_ne!(next, last);
+        assert_ne!(next, current);
+        assert_eq!(owner.window.under_frame("left 1"), before);
+        let [left, across, right] = next;
+        owner.says_each(&[&format!(
+            "Claude plays {left} and {right}, and GPT plays {across}."
+        )]);
+        for i in 0..3 {
+            if next[i] != current[i] {
+                calls[i].push(next[i]);
+            }
+        }
+        current = next;
+    }
+    owner.waits_until_it_says("Everybody is here");
+    assert!(owner.clients.seen.lock().unwrap().told.is_empty());
+    owner.sits_down();
+    owner.plays_until(|it| it.says("Hand 1"));
+    let seen = owner.clients.seen.lock().unwrap();
+    let expected: BTreeSet<_> = calls
+        .iter()
+        .map(|names| {
+            let last = names.last().unwrap();
+            let times = names.iter().filter(|name| *name == last).count();
+            format!("{}-{times}", last.to_lowercase())
+        })
+        .collect();
+    let open = seen
+        .started
+        .iter()
+        .map(|it| &it.window)
+        .filter(|it| !seen.closed.contains(*it));
+    assert_eq!(open.cloned().collect::<BTreeSet<_>>(), expected);
+    let heard = seen.told.iter().map(|(who, _)| who.clone());
+    assert_eq!(heard.collect::<BTreeSet<_>>(), expected);
+}
+
 /// "Petronella sits at the owner's left and Caldra at the right. Claude Code plays both". Their page
 /// says it, with their introduction, as it does of the others.
 #[test]
@@ -113,6 +171,14 @@ fn somebody_else_comes_in_place_of_a_new_member_who_cannot() {
     }
     owner.waits_until_it_says("everybody is here");
     assert_eq!(owner.who_comes(), LINEUPS[0]);
+    owner.window.click("sit down");
+    owner.plays_until(|it| it.window.on_show("continue"));
+    let counts = fs::read_to_string(club.path().join("together.txt")).unwrap();
+    let counted: Vec<_> = counts
+        .lines()
+        .map(|line| line.split_once('\t').unwrap().0)
+        .collect();
+    assert_eq!(counted, ["Casimir", "Hedvig", "Lucian"]);
 }
 
 /// "Asking back and forth faster than a client starts leaves one client for the seat, that of the

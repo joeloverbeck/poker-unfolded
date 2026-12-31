@@ -9,11 +9,11 @@
 //! The matters are drawn when the owner sits down and not before, because until then they can ask
 //! somebody else.
 
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use poker_files::Folder;
 use poker_members::{Character, Club, Matter, Past};
-use poker_window::Lineup;
+use poker_window::{Lineup, Wall};
 use unfolded_random::SeededRandom;
 
 /// The first of each seat. Every evening was theirs before the note said who came.
@@ -39,19 +39,36 @@ struct Note {
 impl Draw {
     /// The draw for an evening of this club, by this number out of the source of chance. The note
     /// lies in the club's folder.
-    pub fn new(folder: Folder, club: Club, chance: u64) -> Self {
-        Draw {
+    pub fn new(folder: Folder, club: Club, chance: u64) -> Arc<Self> {
+        Arc::new(Draw {
             folder,
             club,
             chance: Mutex::new(SeededRandom::new(chance)),
             tonight: OnceLock::new(),
-        }
+        })
     }
 
     /// Who comes tonight: any lineup but the one that the owner last sat down with.
-    pub fn draws_lineup(&self) -> Lineup {
+    pub fn draws_lineup(self: &Arc<Self>) -> (Lineup, Wall) {
+        let rows = crate::together::rows(&self.folder, self.club);
         let last = self.note().lineup;
-        self.one_of(&lineups(self.club), |it| Some(*it) != last)
+        let places = lineups(rows.each_ref().map(Vec::len));
+        let shown = places.map(|row| [0, 1, 2].map(|seat| rows[seat][row[seat]].member));
+        let choices: Vec<_> = shown.filter(|it| Some(*it) != last).collect();
+        let drawn = self
+            .pick(&choices)
+            .or(last)
+            .expect("a member for each seat");
+        let draw = Arc::clone(self);
+        let again = Box::new(move |current| {
+            let others: Vec<_> = choices
+                .iter()
+                .copied()
+                .filter(|it| *it != current)
+                .collect();
+            draw.pick(&others)
+        });
+        (drawn, Wall { rows, again })
     }
 
     /// Once the owner sits down, draw one matter per shared past, skip the one each pair had
@@ -62,7 +79,15 @@ impl Draw {
             let pasts = shared_pasts(self.club, &who_comes(self.club, lineup)).into_iter();
             let drawn = pasts.map(|past| {
                 let had = of(&last, past).map(|it| it.name);
-                self.one_of(&past.matters(), |it| Some(it.name) != had)
+                let matters = past.matters();
+                let others: Vec<_> = matters
+                    .iter()
+                    .copied()
+                    .filter(|it| Some(it.name) != had)
+                    .collect();
+                self.pick(&others)
+                    .or_else(|| self.pick(&matters))
+                    .expect("an open matter")
             });
             let drawn: Vec<Matter> = drawn.collect();
             // Whoever stays away tonight keeps what they had last.
@@ -84,14 +109,13 @@ impl Draw {
         self.tonight.get().map_or(&[], Vec::as_slice)
     }
 
-    /// One of these that fits, or of all of them where none does, each with the same chance.
-    fn one_of<T: Copy>(&self, all: &[T], fits: impl Fn(&T) -> bool) -> T {
-        let mut left: Vec<T> = all.iter().copied().filter(fits).collect();
-        if left.is_empty() {
-            left = all.to_vec();
+    /// One of these, each with the same chance.
+    fn pick<T: Copy>(&self, choices: &[T]) -> Option<T> {
+        if choices.is_empty() {
+            return None;
         }
         let mut chance = self.chance.lock().unwrap_or_else(PoisonError::into_inner);
-        left[chance.index(left.len())]
+        Some(choices[chance.index(choices.len())])
     }
 
     /// Reads the note. One that is damaged, or names somebody whom the club doesn't know, says
@@ -119,10 +143,8 @@ impl Draw {
         let lineup = match others[..] {
             // It ends in the middle of a line.
             _ if !text.ends_with('\n') => None,
-            [line] => {
-                let mut all = lineups(self.club).into_iter();
-                all.find(|it| last_line(self.club, *it) == line)
-            }
+            [line] => lineups(self.club.seats.map(<[Character]>::len))
+                .find(|it| last_line(self.club, *it) == line),
             // The notes that did not say who came had these three pairs. Any other has lost its end.
             [] => {
                 let theirs = shared_pasts(self.club, &who_comes(self.club, AT_FIRST)).into_iter();
@@ -152,13 +174,11 @@ fn everybody(club: Club) -> Vec<&'static Character> {
     club.seats.into_iter().flatten().collect()
 }
 
-/// Every lineup of this club: one member for each seat.
-fn lineups(club: Club) -> Vec<Lineup> {
-    let [left, across, right] = club.seats.map(<[Character]>::len);
-    let lineups = (0..left).flat_map(|left| {
+/// Every way to take one place from each of three rows of these lengths.
+fn lineups([left, across, right]: [usize; 3]) -> impl Iterator<Item = Lineup> {
+    (0..left).flat_map(move |left| {
         (0..across).flat_map(move |across| (0..right).map(move |right| [left, across, right]))
-    });
-    lineups.collect()
+    })
 }
 
 /// Only pairs with a shared past take part in the draw and have a line in the note.
