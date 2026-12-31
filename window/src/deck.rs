@@ -57,6 +57,28 @@ pub fn under_the_deck(view: &View) -> impl Iterator<Item = Pose> {
     lie.take(count)
 }
 
+/// Where the card on top of the deck lies, from which the next one comes.
+pub fn top(button: Seat) -> Pose {
+    let (corner, _) = place(button);
+    Pose {
+        middle: corner + 0.5 * Vec2::new(WIDTH, WIDTH * cards::BACK_HEIGHT),
+        width: WIDTH,
+        turned: 0.0,
+    }
+}
+
+/// Where a burned card has left the deck, so that it can slide under it from there. The name of your hand stands
+/// below yours.
+pub fn beside(button: Seat) -> Pose {
+    let (corner, under) = place(button);
+    let down = if button == Seat::A { -40.0 } else { 131.0 };
+    Pose {
+        middle: Vec2::new(under.x, corner.y + down),
+        width: WIDTH,
+        turned: 90.0,
+    }
+}
+
 /// The deck of whoever deals. Where nobody sits any more it lies alone.
 pub fn deck(parent: &mut Parent, art: &Art, view: &View, laid: &mut Laid) {
     for (index, pose) in under_the_deck(view).enumerate() {

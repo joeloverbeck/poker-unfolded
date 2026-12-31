@@ -2,9 +2,12 @@
 //! lies, and which cards count.
 
 use std::collections::BTreeMap;
+use std::f32::consts::PI;
 
+use bevy::math::Affine2;
 use bevy::prelude::*;
-use bevy::text::{FontWeight, LineHeight};
+use bevy::text::{EditableTextSystems, FontWeight, LineHeight};
+use bevy::ui::{UiGlobalTransform, UiSystems};
 use poker_unfolded::{Card, Category, Rank, Suit, Unseen};
 use poker_words as say;
 
@@ -162,6 +165,46 @@ pub struct Pose {
     pub turned: f32,
 }
 
+/// How a card is at one moment: where, how far it is lifted off the table, and how far it has turned over, both
+/// from 0 to 1.
+#[derive(Clone, Copy)]
+pub struct Stance {
+    pub pose: Pose,
+    pub lifted: f32,
+    pub over: f32,
+}
+
+/// How far down the right side of a card has come for each pixel of its width, while it turns over. Bevy's own
+/// transform has nothing for that.
+#[derive(Component, Clone, Copy, Default, PartialEq)]
+pub struct Slant(f32);
+
+/// Slants what turns over, once Bevy has laid it out. It lays all of it out afresh for every picture.
+fn slant(
+    cards: Query<(Entity, &Slant)>,
+    parts: Query<&Children>,
+    mut places: Query<&mut UiGlobalTransform>,
+) {
+    for (card, slant) in cards.iter().filter(|(_, slant)| slant.0 != 0.0) {
+        let Ok(place) = places.get(card).map(|it| it.affine()) else {
+            continue;
+        };
+        let slants = Mat2::from_cols(Vec2::new(1.0, slant.0), Vec2::Y);
+        let slanted = place * Affine2::from_mat2(slants) * place.inverse();
+        for part in std::iter::once(card).chain(parts.iter_descendants(card)) {
+            if let Ok(mut part) = places.get_mut(part) {
+                *part = (slanted * part.affine()).into();
+            }
+        }
+    }
+}
+
+pub fn add(app: &mut App) {
+    // The field for text looks at where it is itself in the meantime.
+    let slant = slant.after(UiSystems::Layout).after(EditableTextSystems);
+    app.add_systems(PostUpdate, slant.before(UiSystems::PostLayout));
+}
+
 /// A card face down. There is deliberately no card argument, here or in [`Looks::Back`], through which the table
 /// lays them. Every back is the same picture.
 ///
@@ -171,27 +214,96 @@ pub fn back<'a>(parent: &'a mut Parent, art: &Art, pose: Pose) -> EntityCommands
         use_rounding: false,
     };
     let picture = ImageNode::new(art.cards().back.clone());
-    parent.spawn((pose.seen(0.0), picture, exactly_there, Pickable::IGNORE))
+    let stance = Stance::at_rest(pose);
+    let there = (stance.node_of_a_back(), stance.back(), stance.slant());
+    parent.spawn((there, picture, exactly_there, Pickable::IGNORE))
 }
 
-impl Pose {
-    /// How a card face down is laid out that is here, and its shadow. It is lifted off the table by so much,
-    /// from 0 to 1. The higher it is, the farther down its shadow falls, and the softer.
-    pub fn seen(&self, lifted: f32) -> (Node, UiTransform, BoxShadow) {
-        let size = Vec2::new(self.width, self.width * BACK_HEIGHT);
-        let turn = Rot2::degrees(self.turned);
-        // The shadow turns with the card, and still falls straight down.
-        let down = turn.inverse() * Vec2::new(0.0, 4.0 + 18.0 * lifted);
-        let shadow = ShadowStyle {
+impl Stance {
+    pub fn at_rest(pose: Pose) -> Self {
+        Stance {
+            pose,
+            lifted: 0.0,
+            over: 0.0,
+        }
+    }
+
+    /// The node of a card face down that is here.
+    pub fn node_of_a_back(&self) -> Node {
+        let Pose { middle, width, .. } = self.pose;
+        let size = Vec2::new(width, width * BACK_HEIGHT);
+        of_a_back(middle - 0.5 * size, width)
+    }
+
+    /// How that node is turned, and its shadow.
+    pub fn back(&self) -> (UiTransform, BoxShadow) {
+        let turn = UiTransform {
+            scale: self.scale(),
+            ..UiTransform::from_rotation(Rot2::degrees(self.pose.turned))
+        };
+        let shadow = self.shadow(&turn, 4.0, 8.0, 0.5);
+        (turn, BoxShadow(vec![shadow]))
+    }
+
+    /// How a card face up that lies here at rest is moved and turned to where it is now, with its shadow and the
+    /// light of its edge.
+    pub fn face(
+        &self,
+        rest: &Pose,
+        face: &Face,
+        edge: Edge,
+        gilding: Gilding,
+    ) -> (UiTransform, BoxShadow) {
+        let Vec2 { x, y } = self.pose.middle - rest.middle;
+        let turn = UiTransform {
+            translation: Val2::px(x, y),
+            scale: self.pose.width / rest.width * self.scale(),
+            rotation: Rot2::degrees(self.pose.turned),
+        };
+        let mut around = Vec::new();
+        if gilding.light > 0.0 {
+            let light = Color::srgb_u8(0xff, 0xd6, 0x6e).with_alpha(0.5 * gilding.light);
+            around.push(shadow(0.0, 0.7 * (edge.glow + 34.0 * gilding.light), light));
+        }
+        let glows = gilding.from.glow.lerp(edge.glow, gilding.far);
+        if glows > 0.0 {
+            around.push(glow(glows, edge.colour));
+        }
+        // The small ones throw none once they lie.
+        let strength = if face.drop > 0.0 { 1.0 } else { self.lifted };
+        if strength > 0.0 {
+            around.push(self.shadow(&turn, 8.0, face.drop, 0.47 * strength));
+        }
+        (turn, BoxShadow(around))
+    }
+
+    /// As it turns over it gets narrow, and a little larger, since it comes nearer.
+    fn scale(&self) -> Vec2 {
+        let nearer = 1.0 + 0.05 * (PI * self.over).sin();
+        let narrow = (PI * self.over).cos().abs().max(0.03);
+        nearer * Vec2::new(narrow, 1.0)
+    }
+
+    /// Seven degrees at the most, down on the right while its back shows and up while its face does.
+    pub fn slant(&self) -> Slant {
+        let degrees = 7.0 * (PI * self.over).sin();
+        Slant(degrees.to_radians().tan() * (PI * self.over).cos())
+    }
+
+    /// Its shadow at rest falls so far down and is so soft and strong. The higher the card is, the farther down
+    /// it falls, and the softer.
+    fn shadow(&self, turn: &UiTransform, down: f32, blur: f32, strength: f32) -> ShadowStyle {
+        // It turns with the card, and still falls straight down.
+        let down = turn.rotation.inverse() * Vec2::new(0.0, down + 18.0 * self.lifted) / turn.scale;
+        ShadowStyle {
             x_offset: px(down.x),
             y_offset: px(down.y),
-            ..shadow(0.0, 8.0 + 12.0 * lifted, Color::BLACK.with_alpha(0.5))
-        };
-        (
-            of_a_back(self.middle - 0.5 * size, self.width),
-            UiTransform::from_rotation(turn),
-            BoxShadow(vec![shadow]),
-        )
+            ..shadow(
+                0.0,
+                blur + 12.0 * self.lifted,
+                Color::BLACK.with_alpha(strength),
+            )
+        }
     }
 }
 
@@ -273,6 +385,17 @@ pub static OF_FOUR_HANDS: Face = Face {
     ..in_a_row(128.0)
 };
 
+impl Face {
+    /// Where one lies whose upper left corner is here.
+    pub fn pose(&self, corner: Vec2) -> Pose {
+        Pose {
+            middle: corner + 0.5 * Vec2::new(self.width, self.height),
+            width: self.width,
+            turned: 0.0,
+        }
+    }
+}
+
 const fn in_a_row(width: f32) -> Face {
     Face {
         width,
@@ -314,6 +437,45 @@ pub const fn edge(width: f32, colour: Color) -> Edge {
         colour,
         glow: 0.0,
     }
+}
+
+/// How far a gold edge has come: how it was before, how far it is from there, from 0 to 1, and how strongly it
+/// lights up meanwhile.
+#[derive(Clone, Copy)]
+pub struct Gilding {
+    pub from: Edge,
+    pub far: f32,
+    pub light: f32,
+}
+
+impl Gilding {
+    pub const DONE: Self = Gilding {
+        from: PLAIN,
+        far: 1.0,
+        light: 0.0,
+    };
+}
+
+/// How much of a card's edge lies on the card. The gold runs mostly outside the map, clear of the figures' hands
+/// and feet.
+fn inset(face: &Face, edge: Edge) -> f32 {
+    (edge.width * 0.4).min(face.width * 0.02)
+}
+
+/// The line around a card, the part outside it and the part on it.
+pub fn line(face: &Face, edge: Edge, gilding: Gilding) -> (Outline, BorderColor) {
+    let width = gilding.from.width.lerp(edge.width, gilding.far) - inset(face, edge);
+    let strength = match gilding.from.width > 0.0 {
+        true => 1.0,
+        false => (1.15 * gilding.far).min(1.0),
+    };
+    let colour = edge.colour.with_alpha(strength * edge.colour.alpha());
+    // The five beside the hand have only eight pixels between neighbours.
+    let width = width.clamp(0.0, 0.035 * face.width);
+    (
+        Outline::new(px(width), px(0), colour),
+        BorderColor::all(colour),
+    )
 }
 
 /// The map fills even the part of a pair that the next card will cover.
@@ -358,20 +520,12 @@ pub fn card<'a>(
     card: Card,
     edge: Edge,
 ) -> EntityCommands<'a> {
-    let mut shadows = Vec::new();
-    if edge.glow > 0.0 {
-        shadows.push(glow(edge.glow, edge.colour));
-    }
-    if face.drop > 0.0 {
-        shadows.push(shadow(8.0, face.drop, Color::BLACK.with_alpha(0.47)));
-    }
+    let rest = face.pose(Vec2::new(x, y));
     let (w, h) = (face.width, face.height);
     let figure = art.cards().figures.get(&card).filter(|_| face.illustrated);
     let place = at(x, y, w, h);
-    // Let the gold run mostly outside the map, clear of the figures' hands and feet.
-    let inset = (edge.width * 0.4).min(w * 0.02);
-    // The five beside the hand have only eight pixels between neighbours.
-    let outside = Outline::new(px((edge.width - inset).min(0.035 * w)), px(0), edge.colour);
+    let inset = inset(face, edge);
+    let (outside, _) = line(face, edge, Gilding::DONE);
     // The positions on the boards are relative to the outside of the card.
     let inside = |x, y, width, height| at(x - inset, y - inset, width, height);
     let mut drawn = parent.spawn((
@@ -385,7 +539,7 @@ pub fn card<'a>(
             },
         ),
         outside,
-        BoxShadow(shadows),
+        Stance::at_rest(rest).face(&rest, face, edge, Gilding::DONE),
     ));
     drawn.with_children(|front| {
         let (top, size) = match (face.illustrated, figure.is_some()) {

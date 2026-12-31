@@ -467,9 +467,10 @@ fn labels_sit_in_the_middle_of_the_upper_edge_of_a_plate() {
         assert!(all.min.x > plate.min.x && all.max.x < plate.max.x);
         areas
     };
+    // A second or so after the cards have been dealt.
     let ends = |question: &Question| {
         let decides = matches!(question.asks, running_evening::Asks::Decide(_));
-        (question.seat == Seat::C && decides).then_some(3 * SECOND)
+        (question.seat == Seat::C && decides).then_some(5 * SECOND)
     };
     let members = Answers::of(never, |_| None).who_doze(ends, |_, _| None);
     let mut hand = first_dealt(staged_hand::cards(), members);

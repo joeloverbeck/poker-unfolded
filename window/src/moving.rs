@@ -1,7 +1,7 @@
 //! What moves on the table, as `art/rounds/08-pot-and-movement` has it. The picture at rest is always complete,
-//! and a movement leads to it from the picture before: until then some of what lies there is seen on its way.
-//! It is worked out from what has come on show and from the time since then, so a slow picture skips ahead.
-//! The game knows nothing of it.
+//! and a movement leads to it from the picture before: until then some of what lies there is seen on its way,
+//! and what tells of a card waits for that card. It is worked out from what has come on show and from the time
+//! since then, so a slow picture skips ahead. The game knows nothing of it.
 //!
 //! Any press of a button or a key finishes it, and does what it would do anyway. Nothing moves where the table
 //! is out of reach. The next event waits until everything has come to rest.
@@ -13,110 +13,523 @@ use bevy::input::mouse::MouseButtonInput;
 use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{Ime, RequestRedraw};
-use poker_unfolded::{Action, Event, Moment, View};
+use poker_unfolded::{Action, Blind, Event, Help, Moment, Seat, View};
+use poker_words::YOU;
 
 use crate::arrivals::Keyed;
 use crate::by_itself::Clock;
-use crate::cards::Pose;
-use crate::deck::under_the_deck;
+use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
+use crate::deck;
+use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
 use crate::play::Table;
 use crate::table;
 
-/// The movement to the moment on show, until it has come to rest.
+/// The movement to the moment on show, until it has come to rest. It counts as changed when something has to
+/// be drawn that was not there before, or no longer.
 #[derive(Resource, Default)]
 pub struct Moving {
     /// The live moment of the last picture.
     seen: Option<Moment>,
     movement: Option<Movement>,
+    /// How often that has still to be done.
+    to_draw: usize,
 }
 
-struct Movement {
+pub struct Movement {
     began: Duration,
-    slides: Vec<Slide>,
+    /// How long after that this picture is.
+    time: Duration,
+    /// The cards on their way. Of two in the air the later one is in front.
+    ways: Vec<Way>,
+    /// What was known before.
+    before: Option<Box<Before>>,
+    /// The gold edges that come once every card lies where it belongs, one after the other, each with how it was
+    /// before.
+    edges: Vec<(Is, Edge)>,
 }
 
-/// A card that slides over the table, face down, to where it lies at rest.
-struct Slide {
+/// What the owner knew of their hand before the last event, and which cards had a gold edge.
+pub struct Before {
+    pub help: Help,
+    pub gold: Gold,
+}
+
+/// How a card comes to where it lies at rest.
+struct Way {
     card: Is,
     from: Pose,
+    path: Path,
     /// How long after the movement has begun the card leaves, and how long it is on its way.
     leaves: Duration,
     takes: Duration,
+    /// How long after it has left it begins to turn over, and how long that takes.
+    turns: Option<(Duration, Duration)>,
 }
 
+enum Path {
+    /// Under the deck, from whoever held it. It is seen among the cards there from the first moment.
+    Folded,
+    /// Off the deck to a place beside it, and from there under it.
+    Burned { beside: Pose },
+    /// Over beside the name of whoever shows it, where it lay face down.
+    Shown,
+    /// From the deck through the air, where it is after so long. It spins by so many degrees on the way.
+    Dealt {
+        arrives: Duration,
+        spins: f32,
+        /// The cards of the flop arrive here together, and after so long each goes to its own place.
+        spreads: Option<(Pose, Duration)>,
+    },
+}
+
+/// What can be seen of a card.
+#[derive(PartialEq)]
+pub enum Seen {
+    /// Nothing: it is still in the deck.
+    Nothing,
+    /// Its back or its face, in the air.
+    Back,
+    Face,
+    /// All of it among what lies on the table.
+    Lies,
+}
+
+const fn ms(milliseconds: u64) -> Duration {
+    Duration::from_millis(milliseconds)
+}
+
+/// The next event waits so much longer than anything moves. One picture shows everything at rest.
+const AT_REST: Duration = ms(20);
+
 /// The two cards of whoever folds leave one so long after the other, and each is so long on its way.
-const FOLDED_APART: Duration = Duration::from_millis(120);
-const FOLDED: Duration = Duration::from_millis(800);
+const FOLDED_APART: Duration = ms(120);
+const FOLDED: Duration = ms(800);
+
+/// The same for cards that are dealt. The owner's take longer and turn over meanwhile.
+const DEALT_APART: Duration = ms(340);
+const DEALT: Duration = ms(920);
+const DEALT_TO_YOU: Duration = ms(1100);
+const YOURS_TURN: (Duration, Duration) = (ms(462), ms(550));
+
+/// How long a burned card is on its way, and how long after it has left the first card for the board does so.
+const BURNED: Duration = ms(600);
+const AFTER_A_BURNED_CARD: Duration = ms(550);
+
+/// The flop from when its first card has left the deck: when the others follow, how long each takes to arrive, when
+/// all three turn over and how long that takes, when they spread, and when they lie there.
+const FLOP_APART: Duration = ms(50);
+const FLOP_ARRIVES: Duration = ms(850);
+const FLOP_TURNS: (Duration, Duration) = (ms(900), ms(420));
+const FLOP_SPREADS: Duration = ms(1400);
+const FLOP: Duration = ms(2100);
+
+/// The turn and the river, from when each has left the deck. They wait a moment before they turn over.
+const ONE_ARRIVES: Duration = ms(950);
+const ONE_TURNS: Duration = ms(1050);
+const TURN: Duration = ms(1600);
+const RIVER: Duration = ms(1950);
+
+/// The cards at a showdown turn over so long after one another, and each takes so long to do so and to grow.
+const SHOWN_APART: Duration = ms(300);
+const SHOWN: Duration = ms(950);
+const SHOWN_TURNS: (Duration, Duration) = (ms(48), ms(760));
+
+/// So long after one another gold edges come, and so long each takes.
+const EDGES_APART: Duration = ms(90);
+const EDGE: Duration = ms(750);
+
+/// The two cards of whoever has folded. They are the last two that have come under the deck.
+fn folded(view: &View, seat: Seat) -> Vec<Way> {
+    let lay = deck::under_the_deck(view).count() - 2;
+    let cards = table::held_by(seat).into_iter().enumerate();
+    let ways = cards.map(|(index, from)| Way {
+        card: Is::UnderTheDeck(lay + index),
+        from,
+        path: Path::Folded,
+        leaves: FOLDED_APART * index as u32,
+        takes: FOLDED,
+        turns: None,
+    });
+    ways.collect()
+}
+
+/// Two cards for everybody, one at a time clockwise from the button.
+fn dealt(view: &View) -> Vec<Way> {
+    let holds = |seat: &&Seat| view.members[*seat].holds_concealed_cards;
+    let seats = view.members.keys().filter(holds);
+    let (up_to_the_button, after): (Vec<Seat>, _) = seats.partition(|it| **it <= view.button);
+    let round = [after, up_to_the_button].concat();
+    let both = [0, 1].into_iter();
+    let both = both.flat_map(|index| round.iter().map(move |seat| (*seat, index)));
+    let ways = both.enumerate().map(|(count, (seat, index))| {
+        let takes = if seat == YOU { DEALT_TO_YOU } else { DEALT };
+        Way {
+            card: Is::held_by(seat, index),
+            from: deck::top(view.button),
+            path: Path::Dealt {
+                arrives: takes,
+                // Each one a little differently.
+                spins: 70.0 + 7.0 * (count % 4) as f32,
+                spreads: None,
+            },
+            leaves: DEALT_APART * count as u32,
+            takes,
+            turns: (seat == YOU).then_some(YOURS_TURN),
+        }
+    });
+    ways.collect()
+}
+
+/// A burned card, and so many new ones for the board.
+fn to_the_board(view: &View, new: usize) -> Vec<Way> {
+    let from = deck::top(view.button);
+    let burned = Way {
+        card: Is::UnderTheDeck(deck::under_the_deck(view).count() - 1),
+        from,
+        path: Path::Burned {
+            beside: deck::beside(view.button),
+        },
+        leaves: Duration::ZERO,
+        takes: BURNED,
+        turns: None,
+    };
+    let lie = view.board.len();
+    let of_the_flop = |index: usize| {
+        // The first lies on top. Those below it show a little.
+        let below = index as f32;
+        let place = table::on_the_board(0);
+        let off = Vec2::new(5.0 - 5.0 * below, 4.0 * below - 8.0);
+        let together = Pose {
+            middle: place.middle + off,
+            ..place
+        };
+        let later = FLOP_APART * (new - 1 - index) as u32;
+        let (turns, for_so_long) = FLOP_TURNS;
+        Way {
+            card: Is::Board(index),
+            from,
+            path: Path::Dealt {
+                arrives: FLOP_ARRIVES,
+                spins: 55.0,
+                spreads: Some((together, FLOP_SPREADS - later)),
+            },
+            leaves: AFTER_A_BURNED_CARD + later,
+            takes: FLOP - later,
+            turns: Some((turns - later, for_so_long)),
+        }
+    };
+    let alone = |takes: Duration| Way {
+        card: Is::Board(lie - 1),
+        from,
+        path: Path::Dealt {
+            arrives: ONE_ARRIVES,
+            spins: 70.0,
+            spreads: None,
+        },
+        leaves: AFTER_A_BURNED_CARD,
+        takes,
+        turns: Some((ONE_TURNS, takes - ONE_TURNS)),
+    };
+    let mut ways = vec![burned];
+    match lie {
+        3 => ways.extend((0..new).rev().map(of_the_flop)),
+        4 => ways.push(alone(TURN)),
+        _ => ways.push(alone(RIVER)),
+    }
+    ways
+}
+
+/// The cards that the rivals show, one after the other.
+fn shown<'a>(seats: impl Iterator<Item = &'a Seat>) -> Vec<Way> {
+    let cards = seats.filter(|seat| **seat != YOU).flat_map(|seat| {
+        let lay = table::held_by(*seat).into_iter().enumerate();
+        lay.map(|(index, from)| (Is::Rivals(*seat, index), from))
+    });
+    let ways = cards.enumerate().map(|(count, (card, from))| Way {
+        card,
+        from,
+        path: Path::Shown,
+        leaves: SHOWN_APART * count as u32,
+        takes: SHOWN,
+        turns: Some(SHOWN_TURNS),
+    });
+    ways.collect()
+}
 
 impl Movement {
-    /// What moves once the last event of this view has come on show.
-    fn to(view: &View, began: Duration) -> Option<Movement> {
-        let Event::Acted {
-            seat,
-            action: Action::Fold,
-            ..
-        } = view.history.last()?
-        else {
-            return None;
+    /// What moves once the last event of the live moment has come on show.
+    fn to(table: &Table, began: Duration) -> Option<Movement> {
+        let view = table.live_view();
+        let last = view.history.last()?;
+        let ways = match last {
+            Event::Acted {
+                seat,
+                action: Action::Fold,
+                ..
+            } => folded(view, *seat),
+            Event::BlindPosted {
+                blind: Blind::Big, ..
+            } => dealt(view),
+            Event::BoardDealt { cards, .. } => to_the_board(view, cards.len()),
+            Event::Showdown { private_cards } => shown(private_cards.keys()),
+            // The cards that have won it turn gold.
+            Event::PotAwarded(_) => Vec::new(),
+            _ => return None,
         };
-        // They are the last two that have come under the deck.
-        let lay = under_the_deck(view).count() - 2;
-        let cards = table::held_by(*seat).into_iter().enumerate();
-        let slides = cards.map(|(index, from)| Slide {
-            card: Is::UnderTheDeck(lay + index),
-            from,
-            leaves: FOLDED_APART * index as u32,
-            takes: FOLDED,
-        });
+        let is_a_fold = matches!(last, Event::Acted { .. });
+        let before = (!is_a_fold).then(|| Before::of(table)).flatten();
+        let gold = Gold::on_the_table(view, table.help());
+        let edges = before.iter().flat_map(|it| gold.new_since(&it.gold));
         Some(Movement {
             began,
-            slides: slides.collect(),
+            time: Duration::ZERO,
+            ways,
+            edges: edges.collect(),
+            before: before.map(Box::new),
         })
     }
 
-    fn takes(&self) -> Duration {
-        let ends = self.slides.iter().map(|it| it.leaves + it.takes);
+    /// How long it takes until every card lies where it belongs.
+    fn cards_take(&self) -> Duration {
+        let ends = self.ways.iter().map(|it| it.leaves + it.takes);
         ends.max().unwrap_or_default()
     }
 
-    fn is_over(&self, now: Duration) -> bool {
-        now >= self.began + self.takes()
+    fn takes(&self) -> Duration {
+        let last = self.edges.len().checked_sub(1);
+        let edges = last.map(|it| EDGES_APART * it as u32 + EDGE);
+        self.cards_take() + edges.unwrap_or_default()
     }
-}
 
-impl Slide {
-    /// Where the card is so long after the movement has begun, and how far it is lifted, from 0 to 1.
-    fn at(&self, time: Duration, rest: &Pose) -> (Pose, f32) {
-        let on_its_way = time.saturating_sub(self.leaves);
-        if on_its_way >= self.takes {
-            return (*rest, 0.0);
-        }
-        let part = on_its_way.div_duration_f32(self.takes);
-        let (there, lifted) = (in_and_out(part), (PI * part).sin());
-        let there = Pose {
-            middle: self.from.middle.lerp(rest.middle, there) - Vec2::new(0.0, RISES * lifted),
-            width: self.from.width.lerp(rest.width, there),
-            turned: self.from.turned.lerp(rest.turned, there) - TURNS * lifted,
+    fn is_over(&self) -> bool {
+        self.time >= self.takes()
+    }
+
+    /// How often something has still to be drawn that was not there before, or no longer.
+    fn to_draw(&self) -> usize {
+        let changes = self.ways.iter().flat_map(Way::changes);
+        changes.filter(|it| *it > self.time).count()
+    }
+
+    fn way(&self, card: Is) -> Option<&Way> {
+        self.ways.iter().find(|it| it.card == card)
+    }
+
+    pub fn seen(&self, card: Is) -> Seen {
+        self.way(card).map_or(Seen::Lies, |it| it.seen(self.time))
+    }
+
+    /// How far in front of everything else in the window this is now, from 0 up, or `None` where it lies as it does
+    /// at rest. Whatever is in the air is in front, and so is the deck while folded cards go under it.
+    pub fn in_front(&self, thing: Is) -> Option<usize> {
+        let is_in_the_air = |way: &Way| match way.path {
+            Path::Folded => self.time < way.leaves + way.takes,
+            _ => matches!(way.seen(self.time), Seen::Back | Seen::Face),
         };
-        (there, lifted)
+        let folds = |way: &Way| matches!(way.path, Path::Folded) && is_in_the_air(way);
+        if thing == Is::Deck && self.ways.iter().any(folds) {
+            return Some(self.ways.len());
+        }
+        let is_it = |way: &Way| way.card == thing && is_in_the_air(way);
+        self.ways.iter().position(is_it)
+    }
+
+    /// What was known before, for as long as a card is on its way that changes it.
+    pub fn before(&self) -> Option<&Before> {
+        let comes = self.time < self.cards_take();
+        self.before.as_deref().filter(|_| comes)
+    }
+
+    /// How far the edge of this card has come. While a card is on its way that changes it, it is as it was.
+    fn gilding(&self, card: Is) -> Gilding {
+        let index = self.edges.iter().position(|it| it.0 == card);
+        let passed = self.time.checked_sub(self.cards_take());
+        let (Some(index), Some(passed)) = (index, passed) else {
+            return Gilding::DONE;
+        };
+        let part = part(passed.saturating_sub(EDGES_APART * index as u32), EDGE);
+        Gilding {
+            from: self.edges[index].1,
+            far: 1.0 - (1.0 - part).powi(4),
+            light: arc(part),
+        }
     }
 }
 
-/// How far a card rises on its way, in pixels of the still, and how many degrees it turns back meanwhile.
+impl Before {
+    fn of(table: &Table) -> Option<Self> {
+        let now = table.live_view().moment;
+        let position = now.position.checked_sub(1)?;
+        let view = table.view_then(Moment { position, ..now })?;
+        let help = Help::of(&view);
+        let gold = Gold::on_the_table(&view, &help);
+        Some(Before { help, gold })
+    }
+}
+
+/// How far a card rises on its way, in pixels of the still, and how many degrees whichever slides under the
+/// deck turns back meanwhile.
 const RISES: f32 = 38.0;
-const TURNS: f32 = 26.0;
+const TURNS_BACK: f32 = 26.0;
 
 /// How far something has come after this part of its time, if it starts and stops gently.
 fn in_and_out(part: f32) -> f32 {
     part * part * (3.0 - 2.0 * part)
 }
 
+/// The same for a card that arrives, with a soft start and a long landing.
+fn settles(part: f32) -> f32 {
+    (1.0 - (1.0 - part).powi(4)) * in_and_out((part / 0.24).min(1.0))
+}
+
+/// Up and down again.
+fn arc(part: f32) -> f32 {
+    (PI * part).sin()
+}
+
+/// Which part of this time has passed.
+fn part(passed: Duration, takes: Duration) -> f32 {
+    passed.div_duration_f32(takes).min(1.0)
+}
+
+impl Pose {
+    /// So far on the way to another.
+    fn towards(&self, to: &Pose, far: f32) -> Pose {
+        Pose {
+            middle: self.middle.lerp(to.middle, far),
+            width: self.width.lerp(to.width, far),
+            turned: self.turned.lerp(to.turned, far),
+        }
+    }
+
+    /// As high in the air as this, from 0 to 1.
+    fn raised(self, lifted: f32) -> Pose {
+        let middle = self.middle - Vec2::new(0.0, RISES * lifted);
+        Pose { middle, ..self }
+    }
+
+    fn turned_on(self, by: f32) -> Pose {
+        let turned = self.turned + by;
+        Pose { turned, ..self }
+    }
+}
+
+impl Way {
+    /// From when on the card is seen how, counted from when it leaves. At each of these times it is drawn anew.
+    fn stages(&self) -> Vec<(Duration, Seen)> {
+        let leaves = Duration::ZERO;
+        match self.path {
+            // It lies among the others there all the while, and passes in front until it has arrived.
+            Path::Folded => vec![(leaves, Seen::Lies), (self.takes, Seen::Lies)],
+            Path::Burned { .. } => vec![(leaves, Seen::Back), (self.takes / 2, Seen::Lies)],
+            Path::Shown | Path::Dealt { .. } => {
+                // Halfway through its turn it is seen from its edge.
+                let turned = self.turns.map(|(begins, takes)| begins + takes / 2);
+                let mut stages = vec![(leaves, Seen::Back)];
+                stages.extend(turned.map(|it| (it, Seen::Face)));
+                stages.push((self.takes, Seen::Lies));
+                stages
+            }
+        }
+    }
+
+    /// What of the card is seen so long after the movement has begun.
+    fn seen(&self, time: Duration) -> Seen {
+        let Some(passed) = time.checked_sub(self.leaves) else {
+            return match self.path {
+                Path::Folded => Seen::Lies,
+                Path::Shown => Seen::Back,
+                Path::Burned { .. } | Path::Dealt { .. } => Seen::Nothing,
+            };
+        };
+        let so_far = self.stages().into_iter().take_while(|it| it.0 <= passed);
+        so_far.last().expect("it has left").1
+    }
+
+    /// When it has to be drawn in another way than before, counted from the beginning of the movement.
+    fn changes(&self) -> impl Iterator<Item = Duration> + use<> {
+        let leaves = self.leaves;
+        self.stages().into_iter().map(move |it| leaves + it.0)
+    }
+
+    /// How the card is seen so long after the movement has begun, on its way to where it lies at rest.
+    fn at(&self, time: Duration, rest: &Pose) -> Stance {
+        let passed = time.saturating_sub(self.leaves);
+        if passed >= self.takes {
+            return Stance::at_rest(*rest);
+        }
+        let on_its_way = part(passed, self.takes);
+        let turning = self.turns.map_or(0.0, |(begins, takes)| {
+            part(passed.saturating_sub(begins), takes)
+        });
+        let (pose, lifted) = match &self.path {
+            Path::Folded => {
+                let pose = self.from.towards(rest, in_and_out(on_its_way));
+                let lifted = arc(on_its_way);
+                (pose.turned_on(-TURNS_BACK * lifted).raised(lifted), lifted)
+            }
+            Path::Burned { beside } => {
+                let pose = match on_its_way {
+                    it if it < 0.5 => self.from.towards(beside, in_and_out(2.0 * it)),
+                    it => beside.towards(rest, in_and_out(2.0 * it - 1.0)),
+                };
+                // It comes down again beside the deck.
+                (pose, arc(2.0 * on_its_way).max(0.0))
+            }
+            Path::Shown => {
+                let lifted = arc(on_its_way);
+                let pose = self.from.towards(rest, settles(on_its_way));
+                (pose.raised(lifted), lifted)
+            }
+            Path::Dealt {
+                arrives,
+                spins,
+                spreads,
+            } => {
+                let arriving = part(passed, *arrives);
+                let far = settles(arriving);
+                let (first, own) = match spreads {
+                    Some((first, begins)) => {
+                        let spreading = passed.saturating_sub(*begins);
+                        (first, part(spreading, self.takes - *begins))
+                    }
+                    None => (rest, 0.0),
+                };
+                let pose = self
+                    .from
+                    .towards(first, far)
+                    .turned_on(-spins * (1.0 - far));
+                let lifted = arc(arriving);
+                let pose = pose.towards(rest, in_and_out(own)).raised(lifted);
+                // It is lifted once more to be turned over.
+                (pose, lifted.max(0.7 * arc(turning)))
+            }
+        };
+        Stance {
+            pose,
+            lifted,
+            over: in_and_out(turning),
+        }
+    }
+}
+
 impl Moving {
     /// How long what moves has been moving by now.
     #[cfg(any(test, feature = "undrawn"))]
-    pub fn moved_for(&self, now: Duration) -> Option<Duration> {
-        self.movement.as_ref().map(|it| now - it.began)
+    pub fn moved_for(&self) -> Option<Duration> {
+        self.movement.as_ref().map(|it| it.time)
+    }
+
+    /// How long it still moves.
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn still_moves_for(&self) -> Option<Duration> {
+        let movement = self.movement.as_ref()?;
+        Some(movement.takes().saturating_sub(movement.time))
+    }
+
+    pub fn movement(&self) -> Option<&Movement> {
+        self.movement.as_ref()
     }
 
     fn finish(&mut self, table: &mut ResMut<Table>) {
@@ -148,26 +561,35 @@ pub fn finish_at_a_press(
         _ => false,
     });
     if buttons.count() + touches.count() + keys.count() + composed.count() > 0 {
-        moving.finish(&mut table);
+        moving.bypass_change_detection().finish(&mut table);
     }
 }
 
-/// Begins what moves for an event that has just come on show, in place of what still did.
-pub fn begin(mut table: ResMut<Table>, clock: Res<Clock>, mut moving: ResMut<Moving>) {
+/// Begins what moves for an event that has just come on show, in place of what still did, and lets the time go
+/// on for it.
+pub fn go_on(mut table: ResMut<Table>, clock: Res<Clock>, mut moving: ResMut<Moving>) {
     if table.hall().is_some() {
         return;
     }
+    let it = moving.bypass_change_detection();
     let moment = table.live_view().moment;
-    let seen = moving.seen.replace(moment);
+    let seen = it.seen.replace(moment);
     if table.frozen() || table.at_the_sheet() {
-        moving.finish(&mut table);
+        it.finish(&mut table);
     } else if seen.is_some_and(|it| it != moment) {
-        moving.finish(&mut table);
-        moving.movement = Movement::to(table.live_view(), clock.now());
-        if let Some(movement) = &moving.movement {
-            let takes = movement.takes();
-            table.bypass_change_detection().moves_for(takes);
+        it.finish(&mut table);
+        it.movement = Movement::to(&table, clock.now());
+        if let Some(movement) = &it.movement {
+            let waits = movement.takes() + AT_REST;
+            table.bypass_change_detection().moves_for(waits);
         }
+    } else if let Some(movement) = &mut it.movement {
+        movement.time = clock.now() - movement.began;
+    }
+    it.movement.take_if(|it| it.is_over());
+    let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);
+    if it.to_draw != to_draw {
+        moving.to_draw = to_draw;
     }
 }
 
@@ -176,32 +598,38 @@ type Lying<'a> = (
     &'a mut Node,
     &'a mut UiTransform,
     &'a mut BoxShadow,
+    &'a mut Slant,
+    Option<(&'a mut Outline, &'a mut BorderColor)>,
 );
 
 /// Puts what moves where it is by now, and everything else where it lies. Asks for the next picture until all
 /// has come to rest.
-pub fn put(
-    mut moving: ResMut<Moving>,
-    clock: Res<Clock>,
-    mut lying: Query<Lying>,
-    mut redraw: MessageWriter<RequestRedraw>,
-) {
-    let now = clock.now();
-    moving.movement.take_if(|it| it.is_over(now));
-    let movement = moving.movement.as_ref();
-    for (lies, mut node, mut turn, mut shadow) in &mut lying {
-        let Looks::Back(rest) = &lies.looks else {
+pub fn put(moving: Res<Moving>, mut lying: Query<Lying>, mut redraw: MessageWriter<RequestRedraw>) {
+    let movement = moving.movement();
+    for (lies, mut node, mut turn, mut shadow, mut slant, line) in &mut lying {
+        let Some(rest) = lies.looks.pose() else {
             continue;
         };
-        let slide = movement.and_then(|it| {
-            let slide = it.slides.iter().find(|slide| slide.card == lies.is)?;
-            Some(slide.at(now - it.began, rest))
-        });
-        let (pose, lifted) = slide.unwrap_or((*rest, 0.0));
-        let (its_node, its_turn, its_shadow) = pose.seen(lifted);
-        node.set_if_neq(its_node);
-        turn.set_if_neq(its_turn);
-        shadow.set_if_neq(its_shadow);
+        let way = movement.and_then(|it| Some(it.way(lies.is)?.at(it.time, &rest)));
+        let stance = way.unwrap_or(Stance::at_rest(rest));
+        let around = match &lies.looks {
+            Looks::Card { face, edge, .. } => {
+                let gilding = movement.map_or(Gilding::DONE, |it| it.gilding(lies.is));
+                if let Some((mut outline, mut border)) = line {
+                    let (its_outline, its_border) = cards::line(face, *edge, gilding);
+                    outline.set_if_neq(its_outline);
+                    border.set_if_neq(its_border);
+                }
+                stance.face(&rest, face, *edge, gilding)
+            }
+            _ => {
+                node.set_if_neq(stance.node_of_a_back());
+                stance.back()
+            }
+        };
+        turn.set_if_neq(around.0);
+        shadow.set_if_neq(around.1);
+        slant.set_if_neq(stance.slant());
     }
     if movement.is_some() {
         redraw.write(RequestRedraw);

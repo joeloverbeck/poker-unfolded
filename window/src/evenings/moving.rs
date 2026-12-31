@@ -17,7 +17,7 @@ fn dorn_folds(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     vec![(SECOND, reply(question, plays))]
 }
 
-fn seconds(seconds: f32) -> Duration {
+pub fn seconds(seconds: f32) -> Duration {
     Duration::from_millis((1000.0 * seconds).round() as u64)
 }
 
@@ -39,12 +39,12 @@ fn after_dorns_fold(time: Duration, says: fn(&Question) -> Option<Line>) -> Play
     hand
 }
 
-const HANDS: [&str; 4] = ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"];
-const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
+pub const HANDS: [&str; 4] = ["A♣ 9♦", "2♥ 3♦", "7♣ T♦", "5♥ 9♣"];
+pub const BOARD: &str = "J♠ 8♠ 6♣ K♦ 4♠";
 
 impl Played {
     /// Goes on to so long after what moves has begun.
-    fn on_to(&mut self, time: Duration) {
+    pub fn on_to(&mut self, time: Duration) {
         self.stop_within(time);
         self.next();
     }
@@ -69,7 +69,7 @@ fn at_rest() -> Played {
     hand
 }
 
-fn near(one: Vec2, other: Vec2) -> bool {
+pub fn near(one: Vec2, other: Vec2) -> bool {
     one.distance(other) < 0.5
 }
 
@@ -285,6 +285,30 @@ fn a_question_ends_what_moves_behind_it() {
     assert!(hand.table().asks_to_end());
     assert_eq!(hand.now(), now);
     assert_eq!(hand.under(), at_rest().under());
+}
+
+/// Spec #229: "I want whatever is in the air in front of everything on the table". Folded cards still slide under the
+/// deck, and once they lie there they are in front of nothing else.
+#[test]
+fn folded_cards_pass_in_front_of_everything_but_the_deck() {
+    let mut hand = at_rest();
+    hand.stop_within(seconds(0.4));
+    hand.act(Action::Fold);
+    let highest = |hand: &mut Played, name| hand.depths_of(name).into_iter().max().expect(name);
+    let on_top = |hand: &mut Played| {
+        let mut names = [
+            "reply",
+            "help",
+            "card face up",
+            "card under the deck",
+            "deck",
+        ];
+        names.sort_by_key(|name| highest(hand, name));
+        names[3..].to_vec()
+    };
+    assert_eq!(on_top(&mut hand), ["card under the deck", "deck"]);
+    hand.next();
+    assert_eq!(on_top(&mut hand), ["help", "reply"]);
 }
 
 /// Issue #235: "The same evening with other concealed cards moves the same way at the same times."

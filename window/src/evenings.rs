@@ -3,8 +3,9 @@
 //! asks to come in `another_member`, what happens between the hands in `at_the_sheet`, what is said in
 //! `talking`, what Help shows in `in_help` and after a hand in `shown_hands_in_help`, which pictures of the
 //! members are on show in `faces`, who dozes off and is woken in `waking`, how a hand ends in
-//! `how_a_hand_ends`, what moves on the table in `moving`, the private record in `recording`, the field and "Say"
-//! in `saying`, and several presses in one frame in `in_one_frame`.
+//! `how_a_hand_ends`, what moves on the table in `moving` and how cards come there in `cards_coming`, the
+//! private record in `recording`, the field and "Say" in `saying`, and several presses in one frame in
+//! `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,6 +23,7 @@ use crate::played::Played;
 mod another_member;
 mod at_the_sheet;
 mod at_the_table;
+mod cards_coming;
 mod faces;
 mod how_a_hand_ends;
 mod in_help;
@@ -381,8 +383,7 @@ fn nothing_comes_between(away: Press, back: Press) {
     while hand.position() < 2 {
         hand.until_due();
     }
-    // C has been asked, and answers in four seconds.
-    hand.later(SECOND);
+    // C has been asked, and answers in four seconds. The deal has taken more than three of them.
     hand.clicks(away, 1);
     let words = hand.words();
     for _ in 0..20 {
@@ -419,11 +420,13 @@ fn nothing_comes_while_the_owner_looks_back() {
 #[test]
 fn a_silent_member_is_seen_to_doze_off() {
     let mut hand = known(never);
+    let mut asked = hand.now();
     while hand.position() < 2 {
+        asked = hand.table().due().expect("the blinds");
         hand.until_due();
     }
-    // Calla is asked as soon as the owner has seen the big blind.
-    hand.later(119 * SECOND);
+    // Calla is asked as soon as the big blind is there, while the cards are still dealt.
+    hand.later(asked + 119 * SECOND - hand.now());
     assert!(hand.says("Deciding") && !hand.says("Dozed off"));
     hand.later(SECOND);
     assert!(hand.says("Dozed off") && !hand.says("Deciding"));
@@ -462,8 +465,14 @@ fn pressed(down: i32, up: i32) -> Played {
     hand.act(Action::Fold);
     hand.clicks(Press::LeaveAfter { hand: 1 }, 1);
     assert!(hand.table().leaving() && hand.says("Leaving after this hand"));
-    // The cards are shown two seconds before the pot is awarded.
-    hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
+    // The rivals' six cards turn over in 2.45 seconds, and then the pot is awarded. This is two seconds before.
+    while !matches!(
+        hand.table().view().history.last(),
+        Some(Event::Showdown { .. })
+    ) {
+        hand.stop_within(Duration::from_millis(470));
+        hand.until_due();
+    }
     let mut now = -2;
     for (at, state) in [(down, ButtonState::Pressed), (up, ButtonState::Released)] {
         for _ in now..at {

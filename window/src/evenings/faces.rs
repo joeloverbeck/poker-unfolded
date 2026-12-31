@@ -241,6 +241,8 @@ fn the_picture_of_a_face_stands_with_its_line() {
     let mut hand = calla_brings_pictures(slowly, calla_is_sly);
     assert_eq!(hand.wears(Seat::C), [AT_EASE]);
     while hand.table().waits_for().is_none() {
+        // She thinks while the cards are still dealt.
+        hand.stop_within(SECOND);
         hand.until_due();
     }
     assert_eq!(hand.wears(Seat::C), [THINKING]);

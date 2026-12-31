@@ -13,8 +13,8 @@
 //! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
 //! the main pot and the side pots, with [`vessel`] for what they are painted as, [`fall`] for how chips fall
 //! into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck, [`cards`] for every card on
-//! the table and the sheets, [`lying`] for what lies on the table from one picture to the next and [`moving`]
-//! for what moves there, [`controls`] for the action area,
+//! the table and the sheets, [`gold`] for which of them have a gold edge, [`lying`] for what lies on the table
+//! from one picture to the next and [`moving`] for what moves there, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
@@ -48,6 +48,7 @@ mod deck;
 #[cfg(test)]
 mod evenings;
 mod fall;
+mod gold;
 mod hall;
 mod keys;
 mod leave;
@@ -164,6 +165,7 @@ fn set_up(app: &mut App, table: Table) {
     app.insert_resource(ClearColor(art::GROUND));
     Art::add(app);
     outlined::add(app);
+    cards::add(app);
     chip::add(app);
     pieces::add(app);
     app.insert_resource(table);
@@ -184,7 +186,7 @@ fn set_up(app: &mut App, table: Table) {
                 leave::asked_to_close,
                 moving::finish_at_a_press,
                 by_itself::go_on,
-                moving::begin,
+                moving::go_on,
                 (
                     portraits::unpack,
                     cards::unpack,
@@ -204,7 +206,7 @@ fn set_up(app: &mut App, table: Table) {
             )
                 .chain(),
             go_away
-                .after(moving::begin)
+                .after(moving::go_on)
                 .before(writing::put_the_fields)
                 .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
         ),
@@ -440,21 +442,22 @@ fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pre
     }
 }
 
-/// Draws the table again after every change to it. What lies on it stays where that hasn't changed.
+/// Draws the table again after every change to it, and when more or less is seen of what moves there. What lies on
+/// it stays where that hasn't changed.
 fn draw(
     mut commands: Commands,
-    table: Res<Table>,
+    (table, moving): (Res<Table>, Res<Moving>),
     art: Res<Art>,
     layers: Query<(Entity, &Layer, Option<&Children>)>,
     lie: Query<&Lies>,
     talk: Res<Talk>,
     mut field: Single<&mut Node, With<Amount>>,
 ) {
-    if !table.is_changed() && !talk.is_changed() {
+    if !table.is_changed() && !talk.is_changed() && !moving.is_changed() {
         return;
     }
     for (layer, which, children) in &layers {
-        let mut laid = Laid::default();
+        let mut laid = Laid::moving(moving.movement());
         for &child in children.into_iter().flatten() {
             match lie.get(child) {
                 Ok(lies) => laid.lay_before(child, lies),
