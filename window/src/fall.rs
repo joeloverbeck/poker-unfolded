@@ -10,7 +10,7 @@
 
 use std::f32::consts::{PI, TAU};
 
-use bevy::math::{Quat, Vec2, Vec3, Vec3Swizzles};
+use bevy::math::{Quat, Vec2, Vec3};
 use rapier3d::prelude::*;
 use unfolded_random::SeededRandom;
 
@@ -22,14 +22,16 @@ const RIM: f32 = 9.03;
 const FLOOR: f32 = 7.7;
 const DEPTH: f32 = 3.85;
 
-/// A chip whose middle is so far out has left the pot.
-const OUT: f32 = RIM + 0.9;
+/// Whether a chip with its middle here has left the pot, over its rim or, once in many falls, through its floor.
+fn is_outside(at: Vector) -> bool {
+    at.x.hypot(at.z) > RIM + 0.9 || at.y < -DEPTH
+}
 
 /// The height of the table under the pot.
 const TABLE: f32 = -6.5;
 
 /// So long is a step, and so strong gravity.
-const STEP: f32 = 1.0 / 120.0;
+const STEP: f32 = 1.0 / 90.0;
 const GRAVITY: f32 = 270.0;
 const FRICTION: f32 = 0.45;
 const BOUNCE: f32 = 0.28;
@@ -47,6 +49,11 @@ const KEPT: f32 = 0.62;
 const STILL: f32 = 1.6;
 const STILL_FOR: f32 = 0.12;
 const AT_THE_LATEST: f32 = 3.5;
+
+/// A chip with another over it is held where it is once it has been still for so long, and any other one for
+/// that long after the last chip has left.
+const HELD_AFTER: f32 = 0.04;
+const HELD_AT_LAST: f32 = 0.25;
 
 /// How many walls stand around the pot, how thick each is, and how high the unseen ring over the rim is, which
 /// keeps most of the chips in.
@@ -107,8 +114,9 @@ pub fn after(lying: &[Chip], throw: &Throw) -> Vec<Chip> {
             fall.throw(throw.from);
             thrown += 1;
         }
+        fall.is_last_thrown = thrown == throw.chips;
         let is_still = fall.step();
-        still_for = match thrown == throw.chips && is_still {
+        still_for = match fall.is_last_thrown && is_still {
             true => still_for + STEP,
             false => 0.0,
         };
@@ -132,6 +140,7 @@ struct Fall {
     steps: usize,
     picked_up: usize,
     picked_up_outside: usize,
+    is_last_thrown: bool,
 }
 
 impl Fall {
@@ -161,6 +170,7 @@ impl Fall {
             steps: 0,
             picked_up: 0,
             picked_up_outside: 0,
+            is_last_thrown: false,
         };
         for chip in lying {
             let [x, y, z, w] = chip.turn.to_array();
@@ -247,8 +257,8 @@ impl Fall {
     fn step(&mut self) -> bool {
         self.come_down();
         // This need not follow every step.
-        if self.steps.is_multiple_of(8) {
-            self.hold_the_buried();
+        if self.steps.is_multiple_of(4) {
+            self.hold_what_rests();
         }
         self.world.step();
         self.time += STEP;
@@ -282,8 +292,7 @@ impl Fall {
                     let slower = Vector::new(KEPT * speed.x, speed.y, KEPT * speed.z);
                     body.set_linvel(slower, false);
                 }
-                // It has jumped over the rim.
-                Is::InThePot if away > OUT => {
+                Is::InThePot if is_outside(at) => {
                     chip.is = Is::OnTheTable;
                     chip.landed = None;
                     chip.still_for = 0.0;
@@ -305,11 +314,11 @@ impl Fall {
             let Some(landed) = chip.landed else {
                 continue;
             };
-            // A little at first, and strongly after 0.9 seconds.
+            // A little at first, and strongly after half a second.
             let slowed = STEP
                 * match time - landed {
                     ..0.35 => 1.8,
-                    ..0.9 => 5.0,
+                    ..0.5 => 5.0,
                     _ => 30.0,
                 };
             let (speed, turns) = (body.linvel(), body.angvel());
@@ -320,22 +329,23 @@ impl Fall {
         }
     }
 
-    /// A chip that is still and has another over it moves no more in this fall, unless it is tossed. Without that
-    /// a full pot would take too long to work out.
-    fn hold_the_buried(&mut self) {
+    /// A chip that has come to rest moves no more in this fall, unless it is tossed. Without that a full pot would
+    /// take too long to work out.
+    fn hold_what_rests(&mut self) {
         let world = &mut self.world;
         let inside = self.chips.iter().filter(|chip| chip.is == Is::InThePot);
         let places: Vec<Vector> = inside
             .map(|chip| world.bodies[chip.body].translation())
             .collect();
         for chip in &mut self.chips {
-            if chip.held || chip.is != Is::InThePot || chip.still_for < STILL_FOR {
+            if chip.held || chip.is != Is::InThePot || chip.still_for < HELD_AFTER {
                 continue;
             }
             let at = world.bodies[chip.body].translation();
             let lies_over =
                 |it: &Vector| it.y > at.y + 0.4 && (it.x - at.x).hypot(it.z - at.z) < 1.5 * RADIUS;
-            if places.iter().any(lies_over) {
+            let rests = self.is_last_thrown && chip.still_for > HELD_AT_LAST;
+            if rests || places.iter().any(lies_over) {
                 chip.held = true;
                 world.bodies[chip.body].set_body_type(RigidBodyType::Fixed, true);
             }
@@ -370,7 +380,7 @@ impl Fall {
     /// Whether this chip has just left the pot, lies too high, or stands on the rim against the unseen ring.
     fn lies_wrong(&self, chip: &Falling, highest: f32) -> bool {
         let lies = self.lies(chip);
-        lies.at.xz().length() > OUT || lies.reach().min.y < highest || self.leans_on_the_ring(chip)
+        is_outside(vector(lies.at)) || lies.reach().min.y < highest || self.leans_on_the_ring(chip)
     }
 
     fn leans_on_the_ring(&self, chip: &Falling) -> bool {
