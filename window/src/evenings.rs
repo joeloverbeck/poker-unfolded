@@ -533,7 +533,8 @@ fn the_cards_of_everyone_who_shares_a_pot_are_gold() {
         "board 1", "board 2", "board 3", "board 4", "yours 1", "yours 2", "Calla 1",
     ];
     assert_eq!(hand.gold(), gold);
-    assert!(hand.says("yours: 2 this hand"), "beside the chips you won");
+    // Issue #231: "'This hand', 'this round' and 'earlier rounds' are gone."
+    assert!(!hand.says("this hand"), "{:?}", hand.words());
 }
 
 /// Everybody folds to the owner's bet on the flop. No card has won anything, on the board or

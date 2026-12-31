@@ -1,8 +1,8 @@
 //! What has happened, what the hand waits for, and what is in the middle.
 
 use poker_unfolded::{
-    Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Chips, Choice, Cost, Event,
-    PotName, Seat, View,
+    Action, AwardReason, AwardedPot, Betting, BettingRound, Blind, Choice, Cost, Event, PotName,
+    Seat, View,
 };
 
 use super::{all_of, capital, does, listed, name, pot_name, round_name, who, whose, with_article};
@@ -234,27 +234,6 @@ pub fn betting_is_over(view: &View) -> bool {
     )
 }
 
-/// What the pot is made of, by when the chips came in.
-pub fn pot_sources(view: &View) -> String {
-    let (earlier, now) = (view.pot.earlier_rounds, view.pot.this_round);
-    let when = if view.round <= BettingRound::Flop {
-        "before the flop"
-    } else {
-        "from earlier rounds"
-    };
-    match (earlier, now) {
-        (0, 0) if view.settlement.is_some() => "all of it awarded".to_owned(),
-        (0, 0) => "nothing in yet".to_owned(),
-        (0, now) => format!("{now} this round"),
-        (earlier, 0) => format!("{earlier} {when}"),
-        // The still's words, and shorter ones where there would be no room for them.
-        (earlier, now) if view.round <= BettingRound::Flop => {
-            format!("{earlier} {when} + {now} now")
-        }
-        (earlier, now) => format!("{earlier} earlier + {now} now"),
-    }
-}
-
 /// The matched chips pot by pot, a line for each, once a short all-in has split them.
 pub fn pots(view: &View) -> Vec<String> {
     if view.pots.len() < 2 {
@@ -275,11 +254,6 @@ pub fn unmatched(view: &View) -> Option<String> {
         false => whose(view, unmatched.seat),
     };
     Some(format!("{} of it {whose}, unmatched", unmatched.amount))
-}
-
-/// A member's chips from the whole hand, if they have put in any.
-pub fn this_hand(contribution: Chips) -> Option<String> {
-    (contribution > 0).then(|| format!("{contribution} this hand"))
 }
 
 /// Everyone's stack once the last pot is awarded.

@@ -115,21 +115,6 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
     assert_eq!(waits(awarded), "The hand is over.");
 }
 
-/// Key, "Turn order and amounts": the pot is 98 when the flop closes and 178 after A's bet of 80
-/// on the turn. Key, "Settlement": the awards of 136 and 98 are all of the 234.
-#[test]
-fn the_middle_says_when_its_chips_came_in_and_when_they_are_gone() {
-    let called = worked();
-    let sources = |view| plain(&words::pot_sources(view));
-    let bet = called.iter().find(|view| view.pot.total() == 178);
-    expect(&sources(bet.expect("A bets 80")), &["98 earlier + 80 now"]);
-    let [start, .., end] = &called[..] else {
-        panic!("a whole hand: {called:#?}");
-    };
-    expect(&sources(start), &["nothing in yet"]);
-    expect(&sources(end), &["all of it awarded"]);
-}
-
 /// Key, "Settlement", the column "Final": 168, 98, 68 and 198.
 #[test]
 fn the_closing_stacks_say_what_each_member_ends_with() {
