@@ -76,8 +76,8 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 
 - **Look at the edges of the face at ease before ordering the others.** Gottlieb is so broad that the edge of his first picture cut off his far shoulder. It was painted whole once, in the face at ease, and the other 17 were ordered from that picture. So every face had the whole shoulder, at the same place, and nothing had to be joined.
 - **Give a broad figure room on the sheet.** The face at ease was put smaller into the lower left corner of an empty sheet, and the request said that he stays there. Body and shoulder came back at the same place in every picture, and an arm that he raised had room too.
-- **A strong face at ease shows through in the others.** Gottlieb's heavy, lowered eyebrows stayed in "thinking", "smug" and "sincere", which then looked like "annoyed", "sly" and the face at ease. The second requests opened with the eyebrows alone ("BOTH EYEBROWS ARE RAISED HIGH …"), and then the faces differed.
-- **A hand near the chin tells two faces apart** in the small places, as long as each hand does something else.
+- **A strong face at ease shows through in the others.** Gottlieb's heavy, lowered eyebrows stayed in "thinking", "smug" and "sincere" toward the table, which then looked like "annoyed", "sly" and the face at ease. The second requests opened with what had to change, above all the eyebrows ("BOTH EYEBROWS ARE RAISED HIGH …", "THE FROWN IS GONE …"), and then the faces differed.
+- **A hand has to be close to the chin to help.** On the sheet between hands, the pencil at Gottlieb's mouth and the hand in his beard ("smug") can be seen. The hand on his chest ("sincere" toward the table) can't, so there the eyes and the eyebrows have to do it.
 
 ### From Leopold (#208)
 

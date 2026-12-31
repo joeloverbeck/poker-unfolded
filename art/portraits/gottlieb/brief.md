@@ -4,11 +4,11 @@ The 18 painted portraits of Gottlieb, ordered on 31 December 2026 for [issue #22
 
 He sits at the left and looks across the table, to the right of the picture. The table hides everything below the plaits of his beard.
 
-Gottlieb is a dwarf from the old tales, dressed as if he received visitors at his own deathbed. These things are the same in all 18: the cream-coloured nightcap with its one hanging tip, the white beard in three plaits with a gold ring each, the collar of grey wolf fur, the grey quilted dressing gown with golden piping over a white nightshirt, and the small dark scars on his forehead and cheekbone. The stub of a pencil is behind the nearer ear, except where he licks it.
+Gottlieb is a dwarf from the old tales, dressed as if he received visitors at his own deathbed. These things are the same in all 18: the cream-coloured nightcap, the white beard in three plaits with a gold ring each, the collar of grey wolf fur, the grey quilted dressing gown with golden piping over a white nightshirt, and the small dark scars on his forehead and cheekbone. The pencil is behind the nearer ear, except where he licks it. The tip of the nightcap hangs down, except where it moves with him: it flies up when he laughs, stands up when he is surprised, and has fallen forward when he has dozed off. In four pictures he raises a hand, which can cover the middle ring.
 
 Two faces are his alone. In **licking the pencil** (`gottlieb-licking-the-pencil.webp`) he is about to change his will. In **delighted outrage** (`gottlieb-delighted-outrage.webp`) somebody has refused him, and he loves it.
 
-All 18 are 1380 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that his far shoulder is whole, and in "worried" his raised arm too.
+All 18 are 1380 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that his far shoulder is whole, and in "worried" his raised arm too. Each was cut from a sheet of 1790 × 2240 on which he sits in the lower left corner: scaled to 1463 pixels wide, then the lowest 1502 rows and the left 1380 columns.
 
 ## 1. The face at ease
 
@@ -215,4 +215,4 @@ IMAGE 4: the same, and one of his hands lies flat on his chest, just below the b
 
 ## 3. The owner's choice
 
-On 31 December 2026 the owner looked at all the faces in his seat, on the wall, on the sheet between hands and in the small circle that [round 8](../../rounds/08-pot-and-movement/README.md) puts beside a side pot. They kept 13 of the first 17, then chose the replacements for the other four, and accepted the finished set. When he laughs, the tip of his nightcap touches the left edge of the screen. That stays, because it looks natural.
+On 31 December 2026 the owner looked at all the faces in his seat, on the wall, on the sheet between hands and in the small circle that [round 8](../../rounds/08-pot-and-movement/README.md) puts beside a side pot. They kept 13 of the first 17, then chose the replacements for the other four, and accepted the finished set. When he laughs, the tip of his nightcap runs a little past the left edge of the screen. That stays, because it looks natural.
