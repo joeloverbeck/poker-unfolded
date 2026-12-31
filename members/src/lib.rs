@@ -228,6 +228,14 @@ const SEATS: [&[Character]; 3] = [
             FarAway "far-away",
             reaches: [Face::With(Worried) => Right]
         ),
+        character!(
+            side,
+            "Gottlieb",
+            "gottlieb",
+            frame 2,
+            LickingThePencil "licking-the-pencil",
+            DelightedOutrage "delighted-outrage"
+        ),
     ],
     &[character!(
         across,

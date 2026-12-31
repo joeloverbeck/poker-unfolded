@@ -383,7 +383,7 @@ fn set_balloon(words: &str) -> (BalloonType, Vec<String>) {
 /// Where a speaker's balloon stands: its top left corner, and whether its pointer points left. Each
 /// is beside its speaker and clear of every face that anybody at the table wears while they speak,
 /// Petronella's hair and Hedvig's raised hand included. Only where Leopold is annoyed does the tip
-/// of an ear go under his.
+/// of an ear go under his. The pointer of Gottlieb's ends on the fur of his far shoulder.
 fn balloon_place(seat: Seat) -> (f32, f32, bool) {
     match seat {
         Seat::B => (602.0, 250.0, true),

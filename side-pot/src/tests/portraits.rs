@@ -1,10 +1,10 @@
-//! Issues #180, #213 and #209: all 107 painted portraits of the real members unpack as WebP images
-//! in the owner's program, keep head and shoulders at the same place across faces, and let
-//! Petronella's "worried" and Hedvig's "examining" reach further to their side at the table, in
-//! the small picture of the table and on the sheet between hands. At the table the edge of it
-//! hides the lower edge of every portrait, and no balloon lies over anybody, but for the tip of an
-//! ear where Leopold is annoyed. At a side seat, sincere faces the owner only when said to the owner
-//! by name, and looks toward the table otherwise.
+//! Issues #180, #213, #209 and #227: all 125 painted portraits of the real members unpack as WebP
+//! images in the owner's program, keep head and shoulders at the same place across faces, and let
+//! Petronella's "worried", Hedvig's "examining" and all of Gottlieb's reach further to their side at
+//! the table, in the small picture of the table and on the sheet between hands. At the table the
+//! edge of it hides the lower edge of every portrait, and no balloon lies over anybody, but for the
+//! tip of an ear where Leopold is annoyed and the fur on Gottlieb's far shoulder. At a side seat,
+//! sincere faces the owner only when said to the owner by name, and looks toward the table otherwise.
 
 use std::sync::Mutex;
 
@@ -17,6 +17,20 @@ use super::*;
 const STANDARD: UVec2 = UVec2::new(1200, 1502);
 const PETRONELLA_WORRIED: UVec2 = UVec2::new(1349, 1502);
 const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
+
+/// How large this member's face at ease is, and all others that don't reach out further.
+fn usual_size(name: &str) -> UVec2 {
+    match name {
+        // His shoulders are broader (#226).
+        "Gottlieb" => UVec2::new(1380, 1502),
+        _ => STANDARD,
+    }
+}
+
+/// Where a usual face of this member lies when a standard one lies here, so wide.
+fn usual_area(name: &str, base: Rect, width: f32) -> Rect {
+    widen(base, width, usual_size(name).x as f32, Reach::Right)
+}
 
 const fn painted_rect(left: f32, old_top: f32, width: f32) -> Rect {
     portrait_at(left, old_top - width * (62.0 / 1200.0), width)
@@ -123,8 +137,8 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
     Some(reply)
 }
 
-/// In the hall, every real member's face at ease unpacks at 1200 × 1502 and lands in the exact
-/// cropped boxes. At the table, all 107 portraits of all the members (18 for each side-seat member
+/// In the hall, every real member's face at ease unpacks at its size and lands in the exact
+/// cropped boxes. At the table, all 125 portraits of all the members (18 for each side-seat member
 /// and 17 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
 /// and Hedvig's "examining" beginning 181 px further left.
 #[test]
@@ -209,6 +223,20 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 ),
             ],
         ),
+        (
+            ["Gottlieb", "Hedvig", "Casimir"],
+            [
+                (
+                    Seat::B,
+                    faces_with_first(
+                        "delighted outrage",
+                        ["licking the pencil", "delighted outrage"],
+                    ),
+                ),
+                (Seat::C, vec![("at ease", "everybody")]),
+                (Seat::D, vec![("at ease", "everybody")]),
+            ],
+        ),
     ] {
         let cycles: Vec<Seat> = seat_faces
             .iter()
@@ -218,28 +246,36 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         let mut owner = opens_for(names);
         owner.waits_until_it_says("Everybody is here");
 
-        // Hall: every member's face at ease is 1200 × 1502, and stands where round 6 has it.
+        // Hall: every member's face at ease has its size, and stands where round 6 has it.
         for (row, seat) in [Seat::B, Seat::C, Seat::D].into_iter().enumerate() {
             owner.reads_about(names[row]);
-            let worn = owner.window.wears(seat);
-            assert!(
-                !worn.is_empty() && worn.iter().all(|&size| size == STANDARD),
-                "hall {names:?} {seat:?}: {worn:?}"
-            );
-            let areas = owner.window.portrait_areas(seat);
             // Everybody who takes this seat on the wall, and the open page.
+            let on_the_wall = CLUB.seats[row].iter().map(|it| it.name);
+            let sizes = |of: Vec<UVec2>| {
+                let mut of: Vec<_> = of.iter().map(|it| it.to_array()).collect();
+                of.sort_unstable();
+                of
+            };
+            let theirs = on_the_wall.chain([names[row]]).map(usual_size).collect();
+            let worn = owner.window.wears(seat);
+            assert_eq!(sizes(worn), sizes(theirs), "hall {names:?} {seat:?}");
+            let areas = owner.window.portrait_areas(seat);
             let there = CLUB.seats[row].len();
             assert_eq!(areas.len(), there + 1, "hall areas {seat:?}");
             for place in 0..there {
                 let (left, top) = (70.0 + 232.0 * place as f32, 202.0 + 416.0 * row as f32);
                 // The opening begins 18 inside the frame, and the picture reaches beyond it.
                 let framed = portrait_at(left + 18.0 - 22.3, top + 18.0 - 10.4, 208.6);
+                let side = ["left", "across", "right"][row];
+                let under = owner.window.under_frame(&format!("{side} {}", place + 1));
+                let framed = usual_area(&under[0], framed, 208.6);
                 assert!(
                     areas.iter().any(|&a| rect_within(a, framed, 1.0)),
                     "on the wall {seat:?}: {areas:?} vs {framed:?}"
                 );
             }
             let expected_page = portrait_at(2036.0 - 31.9, 290.0 - 17.6, 353.8);
+            let expected_page = usual_area(names[row], expected_page, 353.8);
             assert_rect_within(
                 *areas.last().unwrap(),
                 expected_page,
@@ -266,10 +302,11 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         for _ in 0..5_000 {
             let on_sheet = owner.window.on_show("sheet");
             for (seat, table_box, row) in [
-                (Seat::B, TABLE_B, 1),
+                (Seat::B, usual_area(names[0], TABLE_B, 850.0), 1),
                 (Seat::C, TABLE_C, 2),
                 (Seat::D, TABLE_D, 3),
             ] {
+                let size_at_ease = usual_size(names[row - 1]);
                 let worn = owner.window.wears(seat);
                 let areas = owner.window.portrait_areas(seat);
                 if worn.is_empty() || areas.is_empty() {
@@ -301,7 +338,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                         );
                         saw_hedvig_examining = true;
                     } else {
-                        assert_eq!(size, STANDARD, "{names:?} {seat:?}");
+                        assert_eq!(size, size_at_ease, "{names:?} {seat:?}");
                         assert_rect_within(
                             areas[0],
                             table_box,
@@ -316,8 +353,8 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                     } else if size == HEDVIG_EXAMINING && seat == Seat::C {
                         widen(sheet_base, 149.0, 1502.0, Reach::Left)
                     } else {
-                        assert_eq!(size, STANDARD, "sheet {names:?} {seat:?}");
-                        sheet_base
+                        assert_eq!(size, size_at_ease, "sheet {names:?} {seat:?}");
+                        usual_area(names[row - 1], sheet_base, 149.0)
                     };
                     assert_rect_within(
                         areas[0],
@@ -334,8 +371,12 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let an_ear = names[2] == "Leopold" && owner.says("annoyed");
                 let is_the_ear =
                     |&(seat, pixels): &(Seat, usize)| an_ear && seat == Seat::D && pixels <= 2_000;
+                // The pointer at the left ends on the fur of Gottlieb's far shoulder.
+                let is_the_fur = |&(seat, pixels): &(Seat, usize)| {
+                    names[0] == "Gottlieb" && seat == Seat::B && pixels <= 600
+                };
                 assert!(
-                    covered.iter().all(is_the_ear),
+                    covered.iter().all(|it| is_the_ear(it) || is_the_fur(it)),
                     "a balloon at {names:?} lies on {covered:?}"
                 );
             }
@@ -408,8 +449,13 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             "all three dozed off in {names:?}: {:?}",
             owner.window.words()
         );
-        for (seat, table_box) in [(Seat::B, TABLE_B), (Seat::C, TABLE_C), (Seat::D, TABLE_D)] {
-            assert_eq!(owner.window.wears(seat), [STANDARD], "dozed off {seat:?}");
+        for (seat, name, table_box) in [
+            (Seat::B, names[0], usual_area(names[0], TABLE_B, 850.0)),
+            (Seat::C, names[1], TABLE_C),
+            (Seat::D, names[2], TABLE_D),
+        ] {
+            let worn = owner.window.wears(seat);
+            assert_eq!(worn, [usual_size(name)], "dozed off {seat:?}");
             assert_rect_within(
                 owner.window.portrait_areas(seat)[0],
                 table_box,

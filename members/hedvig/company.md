@@ -72,3 +72,20 @@
 **Needling somebody,** to Leopold. In his story for tonight a woman in the kitchen saw him come in early. Hedvig has said that the woman has a bad foot. He says: "What woman?"
 
 > I've bound it.
+
+## Gottlieb
+
+- **With him** she looks into each complaint, and finds nothing.
+- **The two voices.** Gottlieb says what somebody would fetch. Hedvig says what is the matter with them, or that nothing is.
+
+**Being needled,** to Gottlieb. He says: "Nineteen years I've been dying, woman. What do you say to that?"
+
+> Your colour is good.
+
+**A callback to an earlier evening,** to Gottlieb. Once he had a pain in his left side, and by midnight it had moved to the right. Tonight he says that it is his left side again.
+
+> Take a deep breath, Gottlieb. Let me hear if anything has changed since last time.
+
+**Money trouble,** to Gottlieb. She has lost her last chip and buys in again with the money for the winter feed. He asks: "Are you staying, or do I have to buy you a chair?"
+
+> Keep your chair money, Gottlieb. I've just put the winter feed on the table.

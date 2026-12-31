@@ -130,7 +130,8 @@ fn whoever_meets_again_has_another_matter_however_long_ago_it_was() {
     // Who had which matter last, and which came next.
     let mut came: BTreeSet<([&str; 2], &str, &str)> = BTreeSet::new();
     let mut before = places(LINEUPS[0]);
-    for chance in 1..=200 {
+    // Each lineup comes about forty times, however many there are.
+    for chance in 1..=40 * LINEUPS.len() as u64 {
         let draw = Draw::new(Folder::at(club.path()), CLUB, chance);
         let lineup = draw.draws_lineup().0;
         assert_ne!(lineup, before, "evening {chance}");

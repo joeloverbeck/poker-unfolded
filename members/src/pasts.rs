@@ -95,6 +95,10 @@ pub(crate) static PAIRS: &[Pair] = &[
         "on and off for years",
         "hedvig-and-leopold"
     ),
+    pair!("Gottlieb", "Hedvig", "for years", "gottlieb-and-hedvig"),
+    Pair::new(["Gottlieb", "Casimir"], "for years", None),
+    pair!("Gottlieb", "Caldra", "for years", "gottlieb-and-caldra"),
+    Pair::new(["Gottlieb", "Leopold"], "on and off for years", None),
 ];
 
 impl Club {

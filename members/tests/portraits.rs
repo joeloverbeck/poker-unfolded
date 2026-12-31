@@ -1,8 +1,8 @@
 //! Issues #96, #152, #180 and #213: each member has 17 painted faces as WebP images, 15 that they
 //! choose among and two that the window sets. Members at a side seat bring a second "sincere"
 //! picture looking toward the table (18 portraits each), while those across bring one (17).
-//! Two portraits are wider than the 1200 × 1502 frame and state which
-//! side their extra width reaches to.
+//! Two portraits are wider than their member's other faces and state which side their extra width
+//! reaches to.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,28 +92,26 @@ fn every_face_has_a_picture_of_its_own() {
 }
 
 /// Round 5 (`art/rounds/05-overhaul/README.md`), issue #180 and issue #213: every portrait is
-/// 1502 px tall and normally 1200 px wide. Petronella's worried is 1349 × 1502 keeping its left
-/// edge (reaching right), and Hedvig's examining is 1502 × 1502 reaching left.
+/// 1502 px tall, and as wide as its member's face at ease. That is 1200 px, and more for shoulders as
+/// broad as Gottlieb's (issue #226). Petronella's worried is 1349 × 1502 keeping its left edge
+/// (reaching right), and Hedvig's examining is 1502 × 1502 reaching left.
 #[test]
 fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
     for member in everybody() {
         let theirs = &member.portraits;
+        let name = member.name;
+        let usual = webp_size(theirs.at_ease.bytes);
+        assert!(usual.0 >= 1200 && usual.1 == 1502, "{name}: {usual:?}");
         for (label, portrait) in [
-            ("at_ease", theirs.at_ease),
             ("thinking", theirs.thinking),
             ("dozed_off", theirs.dozed_off),
         ] {
-            assert_eq!(
-                webp_size(portrait.bytes),
-                (1200, 1502),
-                "{} {label}",
-                member.name
-            );
+            assert_eq!(webp_size(portrait.bytes), usual, "{} {label}", member.name);
         }
         if let Some(portrait) = theirs.sincere_toward_table {
             assert_eq!(
                 webp_size(portrait.bytes),
-                (1200, 1502),
+                usual,
                 "{} sincere_toward_table",
                 member.name
             );
@@ -134,7 +132,7 @@ fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
                     assert_eq!(portrait.reach, Reach::Left, "Hedvig examining reaches left");
                 }
                 _ => {
-                    assert_eq!(size, (1200, 1502), "{} {face:?}", member.name);
+                    assert_eq!(size, usual, "{name} {face:?}");
                 }
             }
         }
