@@ -362,7 +362,7 @@ fn the_last_sheet_has_no_pause() {
 fn the_picture_opens_the_table_and_back_returns() {
     let mut hand = known(slowly);
     hand.play_to_the_end(calls);
-    let goes_on = "Hand 1 is over. On to everyone\u{2019}s chips and the next hand.";
+    let goes_on = "Everyone\u{2019}s chips and the next hand";
     assert_eq!(hand.times(goes_on), 1);
     hand.presses(Press::ToTheSheet { after: 1 });
     while hand.table().looks_for_words().is_some() {
@@ -373,8 +373,7 @@ fn the_picture_opens_the_table_and_back_returns() {
     hand.presses(Press::ToTheTable { after: 1 });
     assert!(!hand.table().at_the_sheet());
     hand.says_all(&["Bram wins 8 with three of a kind", "Back", "Look back"]);
-    let back_to = "to everyone\u{2019}s chips and the next hand";
-    assert_eq!(hand.times(back_to), 1);
+    assert_eq!(hand.times(goes_on), 1);
     assert!(hand.on_show("back") && !hand.on_show("continue") && !hand.on_show("leave"));
     assert_eq!(hand.unreadable(), NOTHING_WRONG);
     hand.presses(Press::Earlier);
@@ -609,17 +608,14 @@ fn an_owner_who_leaves_after_the_hand_sees_the_totals() {
         hand.until_due();
     }
     hand.later(crate::JUST_NOW);
-    hand.says_all(&[
-        "Bram wins 800 with two pair",
-        "On to everyone\u{2019}s totals.",
-    ]);
+    hand.says_all(&["Bram wins 800: ace beats jack", "Everyone\u{2019}s totals"]);
     assert!(!hand.table().asks_to_end());
     hand.presses(Press::ToTheSheet { after: 1 });
     hand.says_all(&["You leave with nothing, which is 200 down."]);
     assert_eq!([hand.times("+600"), hand.times("\u{2212}200")], [1, 3]);
     // The hand was played to its end, so the table can still be seen.
     hand.presses(Press::ToTheTable { after: 1 });
-    hand.says_all(&["Back", "to everyone\u{2019}s totals"]);
+    hand.says_all(&["Back", "Everyone\u{2019}s totals"]);
     hand.presses(Press::ToTheSheet { after: 1 });
     assert!(hand.says("THE EVENING IS OVER"));
     let way_out = ["Good night", "closes the window"];

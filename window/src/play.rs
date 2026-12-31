@@ -129,7 +129,7 @@ pub struct Reading {
     so_far_on_the_sheet: f32,
     /// The sentence at the head of Help, and its two sides.
     help: [f32; 3],
-    settled: f32,
+    not_ready: f32,
     result: f32,
     /// The number of a spoken line, and which of its balloons is on show at the table. Any other
     /// line is at its first.
@@ -153,7 +153,7 @@ impl Reading {
         so_far: THE_END,
         so_far_on_the_sheet: THE_END,
         help: [0.0; 3],
-        settled: 0.0,
+        not_ready: 0.0,
         result: 0.0,
         balloon: (0, 0),
         whole_line: (Shown::NOTHING, 0.0),
@@ -173,7 +173,7 @@ impl Reading {
     pub fn place(&self, column: LongText) -> f32 {
         match column {
             LongText::Help(part) => self.help[part as usize],
-            LongText::Settled => self.settled,
+            LongText::NotReady => self.not_ready,
             LongText::Result => self.result,
             LongText::SoFar => self.so_far,
             LongText::SoFarOnTheSheet => self.so_far_on_the_sheet,
@@ -194,7 +194,7 @@ impl Reading {
     pub fn place_mut(&mut self, column: LongText) -> &mut f32 {
         match column {
             LongText::Help(part) => &mut self.help[part as usize],
-            LongText::Settled => &mut self.settled,
+            LongText::NotReady => &mut self.not_ready,
             LongText::Result => &mut self.result,
             LongText::SoFar => &mut self.so_far,
             LongText::SoFarOnTheSheet => &mut self.so_far_on_the_sheet,

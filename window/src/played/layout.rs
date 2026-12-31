@@ -21,6 +21,8 @@ use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
 use crate::pieces::{Painted, Piece};
 use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
+#[cfg(test)]
+use crate::pot::LIGHT;
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -31,12 +33,12 @@ const CARDS: [(&str, f32, f32); 13] = [
     ("board 5", 1956.0, 1444.0),
     ("yours 1", 560.0, 1378.0),
     ("yours 2", 814.0, 1378.0),
-    ("Bram 1", 460.0, 1201.0),
-    ("Bram 2", 577.0, 1201.0),
+    ("Bram 1", 622.0, 1092.0),
+    ("Bram 2", 743.0, 1092.0),
     ("Calla 1", 1778.0, 1046.0),
     ("Calla 2", 1899.0, 1046.0),
-    ("Dorn 1", 2528.0, 1196.0),
-    ("Dorn 2", 2645.0, 1196.0),
+    ("Dorn 1", 2224.0, 1092.0),
+    ("Dorn 2", 2345.0, 1092.0),
 ];
 
 /// Where a box lies, and whether it is on show.
@@ -713,6 +715,18 @@ impl Played {
         widths
     }
 
+    /// How many cards that begin in this part have a gold edge.
+    #[cfg(test)]
+    pub fn gold_in(&mut self, area: Rect) -> usize {
+        let world = self.app.world_mut();
+        let mut shapes = world.query::<(&ComputedNode, &UiGlobalTransform, &BorderColor)>();
+        let shapes = shapes.iter(world).filter(|(node, place, edge)| {
+            let corner = place.translation - 0.5 * node.size();
+            edge.top == GOLD && area.contains(corner * node.inverse_scale_factor())
+        });
+        shapes.count()
+    }
+
     /// The cards that have a gold edge.
     pub fn gold(&mut self) -> Vec<&'static str> {
         let world = self.app.world_mut();
@@ -761,18 +775,6 @@ impl Played {
         1 + frames.iter().position(hangs_there).expect("a frame")
     }
 
-    /// Where chips lie on the table, from left to right. The small one beside the number of this betting
-    /// round is a sign, and no pile.
-    #[cfg(test)]
-    pub fn piles(&mut self) -> Vec<Rect> {
-        let art = self.app.world().resource::<Art>();
-        let pictures: Vec<_> = art.piles.pictures().cloned().collect();
-        let mut piles = self.image_areas(&pictures, true);
-        piles.retain(|it| it.width() > 100.0);
-        piles.sort_by(|one, other| one.min.x.total_cmp(&other.min.x));
-        piles
-    }
-
     /// The main pot on the table, if it is there.
     #[cfg(test)]
     pub fn pot(&mut self) -> Option<LaidPot> {
@@ -797,6 +799,15 @@ impl Played {
             beside.expect("its pan").faces.push((area, shows));
         }
         pans
+    }
+
+    /// The pots and pans that stand at whoever won them, from left to right.
+    #[cfg(test)]
+    pub fn won(&mut self) -> Vec<LaidPot> {
+        let mut won = self.pots_called("won pot");
+        won.extend(self.pots_called("won pan"));
+        won.sort_by(|one, other| one.area.min.x.total_cmp(&other.area.min.x));
+        won
     }
 
     /// The round faces beside the side pots, from left to right, and what each shows.
@@ -908,19 +919,21 @@ impl Played {
             Option<(&Text, &TextFont)>,
             Option<(&BackgroundColor, &BorderColor)>,
             Option<&CalculatedClip>,
+            Option<&Control>,
         )>();
         let fills = |colours: Option<(&BackgroundColor, &BorderColor)>| {
             colours.is_some_and(|it| it.0.0.alpha() > 0.0)
         };
         let is_table = |image: Option<&ImageNode>| image.is_some_and(|it| it.image == table);
-        let below = all.iter(world).filter(|(laid, _, image, _, colours, _)| {
+        let below = all.iter(world).filter(|(laid, _, image, _, colours, ..)| {
             let covers_all = laid.0.size() * laid.0.inverse_scale_factor() == STILL;
             is_table(*image) || (laid.2.get() && covers_all && fills(*colours))
         });
         let below = below.map(|it| it.1.0).max().expect("the table");
         let (mut over, mut within) = (Vec::new(), vec![Vec::new(); strip.len()]);
-        for ((node, place, seen), order, image, text, colours, clip) in all.iter(world) {
-            let draws = image.is_some() || text.is_some() || fills(colours);
+        for ((node, place, seen), order, image, text, colours, clip, control) in all.iter(world) {
+            let is_light = control.is_some_and(|it| it.0 == LIGHT);
+            let draws = !is_light && (image.is_some() || text.is_some() || fills(colours));
             if order.0 <= below || !seen.get() || !draws || node.is_empty() {
                 continue;
             }
@@ -996,7 +1009,7 @@ impl Played {
         let around: Vec<_> = room
             .into_iter()
             .chain(&art.frames)
-            .chain(art.piles.pictures())
+            .chain(&art.chip)
             .chain(art.pots.pictures())
             .chain(art.card_pictures())
             .cloned()

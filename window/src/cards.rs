@@ -262,8 +262,8 @@ pub const SMALL: Face = Face {
 };
 
 pub const SHOWN: Face = Face {
-    width: 107.0,
-    height: 150.0,
+    width: 111.0,
+    height: 155.0,
     radius: 9.0,
     ..BESIDE_YOURS
 };

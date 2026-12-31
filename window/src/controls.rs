@@ -21,7 +21,7 @@
 //! it: see `look_back`.
 
 use bevy::prelude::*;
-use poker_unfolded::{Action, Choice, Choices, Event, Moment, Seat, Status};
+use poker_unfolded::{Action, Betting, Choice, Choices, Event, Moment, Seat, Status, View};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, State};
 
@@ -89,7 +89,9 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
         (None, Some(why)) => say::after_the_latest(view, &why),
         (None, None) => and_who_thinks(table, situation(table)),
     };
-    over_the_field(parent, field, &words);
+    // What the member at the right has won stands down to 1356. The line stays that far below it.
+    let lower = if view.settlement.is_some() { 8.0 } else { 0.0 };
+    over_the_field(parent, field, lower, &words);
     say_button(parent, field.has_words);
     if table.is_arriving() {
         arriving(parent, table);
@@ -119,10 +121,11 @@ const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// The line above the field, as far up as the field has grown. There it would lie on the cards of the
 /// member at the right, so it has a board of its own then, which reaches down behind the field.
-fn over_the_field(parent: &mut Parent, field: ReplyField, words: &str) {
+fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &str) {
     let grown = field.grown();
     if grown == 0.0 {
-        last_done(parent, LINE, words);
+        let (x, middle, width) = LINE;
+        last_done(parent, (x, middle + lower, width), words);
         return;
     }
     let (x, y, width, height) = so_far::FIELD;
@@ -169,6 +172,7 @@ pub fn last_done(parent: &mut Parent, (x, middle, width): (f32, f32, f32), words
 /// This sentence, and who looks for something to say if it does not tell that already.
 fn and_who_thinks(table: &Table, sentence: String) -> String {
     match table.looks_for_words() {
+        Some((_, thinking)) if sentence.is_empty() => thinking,
         Some((_, thinking)) if !sentence.contains(&thinking) => format!("{sentence} {thinking}"),
         _ => sentence,
     }
@@ -184,6 +188,9 @@ fn not_ready(table: &Table) -> Vec<(Seat, String, Arrival)> {
     });
     members.collect()
 }
+
+/// How wide the scrollbar is beside the words on why play has not begun.
+const BAR: f32 = 12.0;
 
 /// Before the first hand: who has dozed off, why somebody is unable to come, and the way to call
 /// that one again. Each member's button has a place of its own, so none moves under the pointer.
@@ -219,8 +226,10 @@ fn arriving(parent: &mut Parent, table: &Table) {
         text(parent, place, quiet, waits_for);
         return;
     }
-    let which = LongText::Settled;
-    let (shows, bar) = that_scrolls(column(BUTTONS.0, 136.0));
+    let which = LongText::NotReady;
+    let (left, width, height) = (WORDS_BESIDE_SAY.0, WORDS_BESIDE_SAY.1 - 2.0 * BAR, 136.0);
+    let shows = (left, BUTTONS.0, width, height);
+    let bar = (left + width + BAR, BUTTONS.0, BAR, height);
     scrolling::column(parent, table, which, shows, bar, |column| {
         for why in &whys {
             // The longest name is wider than the column.
@@ -255,104 +264,49 @@ fn situation(table: &Table) -> String {
     {
         return say::after_the_latest(view, &say::dozed_off(view, seat, &dozing));
     }
+    if only_the_end_is_left(view) && !table.hand_is_over() && waits_for_so_far(table) {
+        return say::after_the_latest(view, AFTER_SO_FAR);
+    }
+    // Then the headline has said it.
+    if view.settlement.is_some() {
+        return String::new();
+    }
     say::situation(view)
 }
 
-/// What has been settled up to now, in order: chips that went back, and each pot with why it went
-/// where it did. That stays to be read while the members see to their chips for the next hand.
-pub fn settling(view: &poker_unfolded::View) -> Vec<String> {
-    let mut settled = Vec::new();
-    for event in &view.history {
-        match event {
-            Event::Returned(back) => settled.push(say::came_back(view, back)),
-            Event::PotAwarded(pot) => settled.push(say::awarded(view, pot)),
-            Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. } => {}
-            // Chips can also go back before the last cards come, and play goes on from there.
-            _ => settled.clear(),
-        }
-    }
-    settled
+/// Whether nobody has anything left to do in this hand but see who wins: the cards are shown, or everybody but
+/// one has folded.
+fn only_the_end_is_left(view: &View) -> bool {
+    let is_shown = |event: &Event| matches!(event, Event::Showdown { .. });
+    matches!(view.betting, Some(Betting::Uncontested { .. }))
+        || view.settlement.is_some()
+        || view.history.iter().any(is_shown)
 }
 
-/// A column of words from `y` on beside "Say", with its scrollbar.
-const fn column(y: f32, height: f32) -> scrolling::Area {
-    (WORDS_BESIDE_SAY.0, y, WORDS_BESIDE_SAY.1, height)
-}
-
-/// Where the words of such a column show, and its scrollbar at the right end of it.
-fn that_scrolls((x, y, width, height): scrolling::Area) -> (scrolling::Area, scrolling::Area) {
-    let bar = 12.0;
-    let shows = (x, y, width - 2.0 * bar, height);
-    (shows, (x + width - bar, y, bar, height))
-}
-
-/// What has been settled, or else is to be known of the moment on show, one after another. Why a pot
-/// between three or four hands went where it did can need more lines than this place shows.
-pub fn settled(parent: &mut Parent, table: &Table, settled: &[String], place: scrolling::Area) {
-    let line = LongText::Settled.line();
-    let set_ = set(26.0, 600, LILAC).line(line);
-    let (shows, bar) = that_scrolls(place);
-    scrolling::column(parent, table, LongText::Settled, shows, bar, |column| {
-        for (index, one) in settled.iter().enumerate() {
-            let apart = Node {
-                margin: UiRect::top(px(if index > 0 { 12 } else { 0 })),
-                ..whole()
-            };
-            // The longest name is wider than the column.
-            let small = set_.fitted_words_to(shows.2, one);
-            paragraph(column, apart, small, set(small.size, 900, GOLD), one);
-        }
-    });
-}
-
-/// The end of a hand, as `shared-hand-ends` of the second round has it: one large
-/// button that goes on to the sheet. Why the pots went where they did stays above it. For an owner
-/// who has come back from the sheet the button goes back there.
+/// The end of a hand: one large button in place of the actions that goes on to the sheet. For an owner who has
+/// come back from the sheet it goes back there.
 fn to_the_sheet(parent: &mut Parent, table: &Table) {
-    let view = table.view();
-    // Three whole lines.
-    settled(
-        parent,
-        table,
-        &settling(view),
-        column(BUTTONS.0 - 2.0, 102.0),
-    );
-    let after = view.moment.hand;
-    let what = match table.has_ended() {
-        true => "everyone\u{2019}s totals",
-        false => "everyone\u{2019}s chips and the next hand",
+    let after = table.view().moment.hand;
+    let (name, title) = match table.back_at_the_table() {
+        true => ("back", "Back"),
+        false => ("continue", "Continue"),
     };
-    let (name, title, note) = match table.back_at_the_table() {
-        true => ("back", "Back", format!("to {what}")),
-        false => {
-            let note = format!("Hand {after} is over. On to {what}.");
-            ("continue", "Continue", note)
-        }
+    let note = match table.has_ended() {
+        true => "Everyone\u{2019}s totals",
+        false => "Everyone\u{2019}s chips and the next hand",
     };
+    let place = (BESIDE_SAY.0, BUTTONS.0, BESIDE_SAY.1, ENDS - BUTTONS.0);
+    // Its title is as large as on the boards.
+    let look = (place, 44.0, 60.0 / 52.0);
     let press = pressed(name, Press::ToTheSheet { after });
-    let place = (BESIDE_SAY.0, 1608.0, BESIDE_SAY.1, ENDS - 1608.0);
-    large(
-        parent,
-        Piece::WideCoral,
-        (place, 32.0, 1.0),
-        (title, &note),
-        press,
-    );
+    large(parent, Piece::WideCoral, look, (title, note), press);
 }
 
 // ---- While the owner decides nothing ----
 
 fn watching(parent: &mut Parent, table: &Table) {
     let view = table.view();
-    let pots = settling(view);
-    if !pots.is_empty() {
-        // The next pot comes by itself, so all of them stay.
-        let waits = waits_for_so_far(table);
-        let height = if waits { 136.0 } else { 208.0 };
-        settled(parent, table, &pots, column(BUTTONS.0, height));
-        if waits {
-            under(parent, AFTER_SO_FAR);
-        }
+    if only_the_end_is_left(view) {
         return;
     }
     let own = &view.members[&YOU];

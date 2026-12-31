@@ -609,7 +609,6 @@ fn a_label_and_a_closed_button_have_their_colour_and_their_word() {
     hand.writes("reply", "Not this time.");
     assert_eq!(hand.piece_under("Say"), Piece::PlumButton);
     hand.act(Action::Fold);
-    assert_eq!(hand.piece_under("FOLDED"), Piece::BlueTag);
     assert!(hand.piece_under("Fold") == Piece::ClosedButton && hand.says("placed"));
 
     let mut hand = known(all_in);
@@ -617,6 +616,13 @@ fn a_label_and_a_closed_button_have_their_colour_and_their_word() {
         hand.until_due();
     }
     assert_eq!(hand.piece_under("ALL-IN"), Piece::PlumTag);
+
+    let folds = |question: &Question, _: u32| vec![(SECOND, reply(question, |_| Action::Fold))];
+    let mut hand = known(folds);
+    while !hand.says("FOLDED") {
+        hand.until_due();
+    }
+    assert_eq!(hand.piece_under("FOLDED"), Piece::BlueTag);
 }
 
 /// "Every closed button says in words what its colour says." Once the hand has ended, nobody leaves
@@ -679,10 +685,7 @@ fn names_and_headings_are_in_the_clubs_lettering() {
         hand.presses(Press::Resume);
         hand.play_to_the_end(calls);
         let wins = format!("{calla} wins 8 with a full house");
-        let theirs = format!("{calla}\u{2019}s full house");
-        for heading in [wins, theirs] {
-            assert_eq!(hand.typeface_of(&heading), lettering, "{heading}");
-        }
+        assert_eq!(hand.typeface_of(&wins), lettering, "{wins}");
         hand.can_all_be_read();
     }
 }
@@ -756,14 +759,4 @@ fn the_longest_names_fit_on_every_board() {
         }
     }
     hand.is_painted_and_read("who won, with the longest names");
-    // The scrollbar stands beside them.
-    let bar = hand.area_of("settled scrollbar");
-    let explained = hand.texts_in("settled");
-    assert!(explained.iter().any(|(_, it)| it.contains(WIDE_NAMES[0])));
-    for (place, words) in explained {
-        assert!(
-            place.max.x <= bar.min.x,
-            "{words}: {place:?} beside {bar:?}"
-        );
-    }
 }

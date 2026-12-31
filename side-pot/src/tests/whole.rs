@@ -225,7 +225,7 @@ fn the_first_end_to_end_check() {
     }
     assert_eq!(owner.started().len(), clients, "nobody comes for him");
     owner.window.click("leave");
-    owner.plays_until(|owner| owner.says("everyone\u{2019}s totals"));
+    owner.plays_until(|owner| owner.says("Everyone\u{2019}s totals"));
     let [to_read, _] = owner.record();
     assert!(to_read.contains("Seat B: Lucian. Played by Claude Opus 5.6, in Claude Code.\n"));
     assert!(!to_read.contains("Petronella"));
@@ -427,7 +427,7 @@ fn comes_for_the_first_time(at: usize, side: &str, seat: Seat, goes_home: Plays)
     owner.plays_until(|it| it.says("Hand 4"));
     assert!(!owner.window.words().iter().any(|it| it == newest));
     owner.window.click("leave");
-    owner.plays_until(|it| it.says("everyone\u{2019}s totals"));
+    owner.plays_until(|it| it.says("Everyone\u{2019}s totals"));
     assert_eq!(fs::read_to_string(&count).unwrap(), after_one);
     drop(owner);
 

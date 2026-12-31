@@ -102,7 +102,11 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
         waits(side),
         "The side pot, 136, is split. The next pot is awarded next."
     );
-    assert_eq!(waits(main), "The hand is over.");
+    // Issue #233: "'Looking back' says which moment it is and what was done last."
+    assert_eq!(
+        waits(main),
+        "The main pot, 98, goes to Bram. The hand is over."
+    );
     // Key, "If A folds instead": "forming one pot of 88".
     let folded = views(&at_88_then(DEAL, &[Action::Fold]));
     let [.., shown, awarded] = &folded[..] else {
@@ -112,7 +116,10 @@ fn once_nobody_can_bet_the_hand_says_each_step_to_its_end() {
         waits(shown),
         "The cards are shown. The pot is awarded next."
     );
-    assert_eq!(waits(awarded), "The hand is over.");
+    assert_eq!(
+        waits(awarded),
+        "The pot, 88, goes to Bram. The hand is over."
+    );
 }
 
 /// Key, "Settlement", the column "Final": 168, 98, 68 and 198.

@@ -1,4 +1,4 @@
-//! What stands above the board once a pot is awarded, and whose hand is named beside it.
+//! The headline at the end of a hand, and the cards that are edged in gold.
 
 use poker_unfolded::{
     Action, BetweenHands, Evening, Event, Seat, Seed, SubmissionBetweenHands, View,
@@ -6,21 +6,15 @@ use poker_unfolded::{
 use poker_words as words;
 
 use super::support::{
-    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, plain, play, table_of, view_of, views,
+    BOARD, DEAL, TO_THE_FLOP, TO_THE_RIVER_BY_80, at_88_then, play, table_of, view_of, views,
+    with_the_button_at,
 };
 
-fn lines(view: &View) -> Vec<String> {
-    words::winners(view)
-        .iter()
-        .map(|line| plain(line))
-        .collect()
-}
-
-/// The name, the line under it and the five cards.
-fn hand(view: &View) -> Option<(String, String, String)> {
-    let hand = words::winning_hand(view)?;
-    let cards = hand.best_five.cards.map(|card| format!("{:?}", card.rank));
-    Some((hand.name, hand.line, cards.join(" ")))
+/// The cards that won, of each winner in the order of their seats.
+fn won_with(view: &View) -> Option<Vec<(Seat, String)>> {
+    let fives = words::winning_fives(view)?.into_iter();
+    let cards = fives.map(|(seat, five)| (seat, five.cards.map(words::mark).join(" ")));
+    Some(cards.collect())
 }
 
 /// A raises all-in before the flop, and everybody else does the same as in `others`.
@@ -34,67 +28,74 @@ fn all_in(private_cards: [&str; 4], board: &str, others: [Action; 3]) -> Evening
 }
 
 /// Key, "Settlement": "Side, 136 | A 68 + C 68 | A, C | 68 each" and "Main, 98 | A 32 + B 32 +
-/// C 32 + D 2 | A, B, C | B 98". The side pot is settled first.
+/// C 32 + D 2 | A, B, C | B 98". The side pot is settled first. Spec #229: "The headline comes once the
+/// middle is empty."
 #[test]
-fn each_pot_names_its_winners_as_it_is_awarded() {
-    let evening = at_88_then(DEAL, &TO_THE_RIVER_BY_80);
-    let awarded = views(&evening)
-        .into_iter()
-        .filter(|view| matches!(view.history.last(), Some(Event::PotAwarded(_))));
-    let [side, main] = &awarded.collect::<Vec<_>>()[..] else {
-        panic!("two pots");
+fn the_headline_comes_once_every_pot_is_won() {
+    let views = views(&at_88_then(DEAL, &TO_THE_RIVER_BY_80));
+    let [before @ .., shown, side, main] = &views[..] else {
+        panic!("a whole hand");
     };
-    assert_eq!(lines(side), ["You and Calla split 136 with two pair"]);
-    let shared = hand(side).expect("a hand won it");
-    assert_eq!(shared.0, "Two pair, shared");
-    assert_eq!(shared.1, "you and Calla: two pair, aces and sixes");
-    assert_eq!(shared.2, "Ace Ace Six Six King");
-    let winners = words::winning_hand(side).expect("a hand won it").winners;
-    let holds = |seat: Seat, card: &str| {
-        let card = card.parse().expect("a card");
-        winners[&seat].cards.contains(&card)
-    };
-    assert!(holds(Seat::A, "A♣") && !holds(Seat::A, "A♦"), "{winners:?}");
-    assert!(holds(Seat::C, "A♦") && !holds(Seat::C, "A♣"), "{winners:?}");
-
+    for view in before.iter().chain([shown]) {
+        assert!(words::headline(view).is_empty() && won_with(view).is_none());
+    }
+    assert!(matches!(side.history.last(), Some(Event::PotAwarded(_))));
+    assert!(words::headline(side).is_empty());
     let both = [
-        "You and Calla split 136 with two pair",
         "Bram wins 98 with three of a kind",
+        "You and Calla split 136",
     ];
-    assert_eq!(lines(main), both);
-    let won = words::won(main);
-    assert_eq!(won, [(Seat::A, 68), (Seat::B, 98), (Seat::C, 68)].into());
-    let brams = hand(main).expect("a hand won it");
-    assert_eq!(brams.0, "Bram\u{2019}s three of a kind");
-    assert_eq!(brams.1, "three sixes");
+    assert_eq!(words::headline(main), both);
+
+    // Each of those who share a pot has aces of their own.
+    let shared = [
+        (Seat::A, "A♣ A♥ 6♣ 6♠ K♦".to_owned()),
+        (Seat::C, "A♦ A♥ 6♣ 6♠ K♦".to_owned()),
+    ];
+    assert_eq!(won_with(side), Some(shared.into()));
+    let sixes = [(Seat::B, "6♥ 6♣ 6♠ A♥ K♦".to_owned())];
+    assert_eq!(won_with(main), Some(sixes.into()));
 }
 
-/// Before the first pot is awarded nobody has won, also once the cards are shown.
+/// Issue #233: "Two winners have a line each." The hand of `moment-two-winners.jpg` in round 8, whose board has
+/// "Casimir wins 240 with a flush" above "Hedvig wins 190: queen beats jack". The flush can't win the side pot.
 #[test]
-fn nobody_has_won_before_a_pot_is_awarded() {
-    let evening = at_88_then(DEAL, &TO_THE_RIVER_BY_80);
-    let mut before = views(&evening)
-        .into_iter()
-        .take_while(|view| !matches!(view.history.last(), Some(Event::PotAwarded(_))));
-    assert!(before.all(|view| lines(&view).is_empty() && hand(&view).is_none()));
+fn two_winners_have_a_line_each() {
+    let dealt = ["8♠ 7♠", "K♦ J♣", "K♠ Q♣", "A♥ 9♥"];
+    let mut evening = table_of([235, 310, 260, 60], dealt, "K♥ 8♥ 3♠ 5♦ 2♥");
+    let before_the_flop = [
+        Action::Call,
+        Action::Raise { to: 60 },
+        Action::Call,
+        Action::Call,
+        Action::Call,
+    ];
+    let on_the_flop = [
+        Action::Check,
+        Action::Bet { to: 30 },
+        Action::Call,
+        Action::Call,
+    ];
+    let on_the_turn = [
+        Action::Check,
+        Action::Bet { to: 50 },
+        Action::Call,
+        Action::Fold,
+    ];
+    play(&mut evening, &before_the_flop);
+    play(&mut evening, &on_the_flop);
+    play(&mut evening, &on_the_turn);
+    play(&mut evening, &[Action::Check, Action::Check]);
+    let both = [
+        "Dorn wins 240 with a flush",
+        "Calla wins 190: queen beats jack",
+    ];
+    assert_eq!(words::headline(&view_of(&evening)), both);
 }
 
-/// Author-derived: C raises to 10 before the flop, and everyone else folds. Spec #85, story
-/// 58: "a win by folds explained without a word about better cards".
+/// Issue #233: "Whoever wins several pots alone has one line with the whole sum."
 #[test]
-fn a_win_by_folds_names_no_hand() {
-    let mut evening = table_of([200; 4], DEAL, BOARD);
-    play(&mut evening, &[Action::Raise { to: 10 }]);
-    play(&mut evening, &[Action::Fold; 3]);
-    let view = view_of(&evening);
-    // C raised to 10, A put in 1 and B 2, and 8 went back.
-    assert_eq!(lines(&view), ["Calla wins 5: everyone else folded"]);
-    assert_eq!(hand(&view), None);
-}
-
-/// Author-derived: one member with the best hand takes every pot, which is one win.
-#[test]
-fn a_member_who_takes_every_pot_wins_once() {
+fn a_member_who_takes_every_pot_has_one_line() {
     let mut evening = table_of(
         [200, 32, 100, 200],
         ["A♣ A♦", "6♥ 5♥", "K♣ 8♣", "7♣ 2♠"],
@@ -111,11 +112,78 @@ fn a_member_who_takes_every_pot_wins_once() {
             Action::Fold,
         ],
     );
+    assert_eq!(words::headline(&view_of(&evening)), ["You win 234"]);
+}
+
+/// Spec #229: "The best rival who could win this pot had the same kind", and "What decided is the first
+/// difference that the game reports. Pairs and larger groups are plural ('kings beat eights'), and side cards
+/// are single." You and Bram put in 200 each, and the other two 2 each.
+#[test]
+fn the_headline_says_what_decided_between_two_hands_of_one_kind() {
+    for (yours, brams, board, decided) in [
+        // A pair, by its rank and by a side card
+        ("K♣ 9♦", "8♠ T♣", "K♥ 8♥ 3♠ 5♦ 2♥", "kings beat eights"),
+        ("K♣ Q♦", "K♠ J♣", "K♥ 8♥ 3♠ 5♦ 2♠", "queen beats jack"),
+        // Two pair, by the lower one
+        ("K♣ 6♦", "K♠ 4♣", "K♥ 6♥ 4♠ 9♦ 2♠", "sixes beat fours"),
+        // Three of a kind, a straight and a flush
+        ("8♣ Q♦", "8♠ T♣", "8♥ 8♦ 3♠ 5♦ 2♠", "queen beats ten"),
+        ("J♣ T♦", "T♣ 6♦", "9♥ 8♦ 7♠ 2♦ 2♠", "jack beats ten"),
+        ("A♥ 7♥", "A♠ 4♥", "K♥ 9♥ 2♥ 3♥ 8♠", "ace beats king"),
+        // A full house by its pair, and no pair at all
+        ("K♣ K♦", "Q♣ Q♦", "6♥ 6♦ 6♠ 2♦ 3♠", "kings beat queens"),
+        ("A♣ 7♦", "Q♣ 7♠", "K♥ T♦ 8♠ 2♦ 3♠", "ace beats king"),
+    ] {
+        for (dealt, winner) in [
+            ([yours, brams, "4♦ J♦", "J♠ 5♣"], "You win"),
+            ([brams, yours, "4♦ J♦", "J♠ 5♣"], "Bram wins"),
+        ] {
+            let evening = all_in(dealt, board, [Action::Call, Action::Fold, Action::Fold]);
+            let headline = words::headline(&view_of(&evening));
+            assert_eq!(headline, [format!("{winner} 404: {decided}")]);
+        }
+    }
+}
+
+/// The same with two rivals: the better of them had kings too. What the other had decides nothing.
+#[test]
+fn the_best_rival_is_the_one_who_was_beaten() {
+    let dealt = ["K♣ Q♦", "8♠ T♣", "K♠ J♣", "9♠ 9♣"];
+    let calls = [Action::Call, Action::Call, Action::Fold];
+    let evening = all_in(dealt, "K♥ 8♥ 3♠ 5♦ 2♠", calls);
+    let headline = words::headline(&view_of(&evening));
+    assert_eq!(headline, ["You win 602: queen beats jack"]);
+}
+
+/// Author-derived: C raises to 10 before the flop, and everyone else folds. Spec #229: "Everybody else folded |
+/// Hedvig wins 30". No card has won.
+#[test]
+fn a_win_by_folds_names_no_hand() {
+    let mut evening = table_of([200; 4], DEAL, BOARD);
+    play(&mut evening, &[Action::Raise { to: 10 }]);
+    play(&mut evening, &[Action::Fold; 3]);
     let view = view_of(&evening);
-    assert_eq!(lines(&view), ["You win 234 with a full house"]);
-    let yours = hand(&view).expect("a hand won it");
-    assert_eq!(yours.0, "Your full house");
-    assert_eq!(yours.1, "full house, aces and sixes");
+    // C raised to 10, A put in 1 and B 2, and 8 went back.
+    assert_eq!(words::headline(&view), ["Calla wins 5"]);
+    assert_eq!(won_with(&view), Some(Vec::new()));
+}
+
+/// Issue #233: "'You and Petronella split 241' stands there with A♣ 9♦ against A♦ 8♣ on A♥ J♠ 6♣ K♦ 6♠."
+/// Calla deals, so Dorn's small blind makes it odd.
+#[test]
+fn a_tie_says_who_split_the_pot() {
+    let dealt = ["A♣ 9♦", "A♦ 8♣", "7♣ 2♠", "6♥ 5♥"];
+    let raise = Action::Raise { to: 120 };
+    let calla_deals = (Seat::C, [raise, Action::Fold, Action::Fold, Action::Call]);
+    // The first odd chip would be Bram's, and you still come first. Calla folds a big blind.
+    let you_deal = (Seat::A, [Action::Fold, raise, Action::Call, Action::Fold]);
+    for ((button, before_the_flop), amount) in [(calla_deals, 241), (you_deal, 242)] {
+        let mut evening = with_the_button_at(button, [200; 4], dealt, BOARD);
+        play(&mut evening, &before_the_flop);
+        play(&mut evening, &[Action::Check; 6]);
+        let headline = words::headline(&view_of(&evening));
+        assert_eq!(headline, [format!("You and Bram split {amount}")]);
+    }
 }
 
 /// Author-derived: the board alone is everyone's best five, so all four share.
@@ -127,27 +195,8 @@ fn a_pot_that_everyone_shares_names_everyone() {
         "A♠ K♠ Q♠ J♠ T♠",
         calls,
     );
-    let view = view_of(&evening);
-    let expected = "You, Bram, Calla and Dorn split 800 with a straight flush";
-    assert_eq!(lines(&view), [expected]);
-}
-
-/// Author-derived: no pair, so the highest card names the hand.
-#[test]
-fn a_win_with_no_pair_names_the_highest_card() {
-    let calls = [Action::Call; 3];
-    let evening = all_in(
-        ["A♥ 3♥", "Q♣ 3♣", "J♥ 3♠", "T♥ 4♣"],
-        "K♠ 9♦ 8♣ 6♦ 2♠",
-        calls,
-    );
-    let view = view_of(&evening);
-    assert_eq!(lines(&view), ["You win 800 with ace high"]);
-    let yours = hand(&view).expect("a hand won it");
-    assert_eq!(
-        (yours.0.as_str(), yours.1.as_str()),
-        ("Your high card", "ace high")
-    );
+    let headline = words::headline(&view_of(&evening));
+    assert_eq!(headline, ["You, Bram, Calla and Dorn split 800"]);
 }
 
 /// Key, "Button movement": "If B leaves, C is due the big blind, B's former seat is the missing
@@ -168,8 +217,8 @@ fn a_big_blind_that_goes_back_whole_is_no_win() {
     play(&mut evening, &[Action::Fold; 2]);
     let view = view_of(&evening);
     assert_eq!(
-        lines(&view),
+        words::headline(&view),
         ["Nobody called, so Calla gets the big blind back"]
     );
-    assert_eq!(hand(&view), None);
+    assert_eq!(won_with(&view), None);
 }
