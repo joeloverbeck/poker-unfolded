@@ -53,7 +53,7 @@ In round 4 the owner declined two alternatives that show the whole club at once,
 
 **The frames.** There are eight, all of one size. Each member keeps the same frame. The program hangs them, with nail, cord and shadow, so a seat can have any number of members.
 
-**The two newcomers.** [Leopold](elements/leopold-at-ease.webp) and [Grizel](elements/grizel-at-ease.webp) at ease are the base for their other faces. Leopold is drawn facing you, for the seat across, and Grizel turned to the right of the picture, for the left one. These are the seats of a rough plan. Each newcomer's own ticket settles the seat before their other faces are ordered.
+**The two newcomers.** [Leopold](elements/leopold-at-ease.webp) and [Grizel](elements/grizel-at-ease.webp) at ease were chosen as the base for their other faces. Leopold is drawn facing you, for the seat across, and Grizel turned to the right of the picture, for the left one. These are the seats of a rough plan. Each newcomer's own ticket settles the seat before their other faces are ordered. Leopold sits at your right. So he was painted at ease once more, turned to the left, and [his other portraits](../../portraits/leopold/brief.md) come from that picture.
 
 **For the next newcomers.** Several base portraits went along with each request, one of them for the pose and all of them for the way of painting. Petronella and Caldra had been made from Hedvig's alone, and the owner wants no newcomer to resemble one other member too much. A hat or a helmet has to sit on the skull that is under it: Grizel's fourth version failed because its hat floats.
 
