@@ -530,8 +530,8 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 }
 
 /// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
-/// can be read on." Which places no face reaches into was measured on all 107 portraits.
-/// `balloon_place` names the one tip of an ear that does.
+/// can be read on." Which places no face reaches into was measured on all 125 portraits.
+/// `balloon_place` names the one tip of an ear that does, and the fur under a pointer.
 #[test]
 fn balloons_stand_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);

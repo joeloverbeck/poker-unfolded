@@ -50,3 +50,24 @@
 **A callback to an earlier evening,** to Petronella. One evening she called so loudly for a card that the cook ran in with a bucket of water. Tonight she calls for a card, and the kitchen door opens.
 
 > Message to the cook, by way of Petronella, whose voice carries further: it is only a card again, and the bucket may stand down.
+
+## Gottlieb
+
+- **With him** he finds nothing to carry, because Gottlieb has already said it to everybody's face.
+- **The two voices.** Gottlieb gives his verdict, and then an order. Casimir hands his in, and is on the stairs again before anybody has to answer.
+
+**Asked for a message,** to Gottlieb. Gottlieb has asked for the price of one knock at a door, if it's only to say that supper is at six.
+
+> My side would waive it. I should like to hear how it went, Gottlieb.
+
+**Needling somebody,** to Gottlieb. For the third time tonight he has told the table that he won't live to see the last card, and for the third time he has seen it, and won.
+
+> Condolences have gone out three times tonight to the gentleman who won't see the last card, and three times he has signed for them himself and kept the pot.
+
+**Being needled,** to Gottlieb. Casimir has raised by four chips and has excused himself for the inconvenience. Gottlieb says: "I've had burglars who made less fuss about coming in."
+
+> Burglars can afford to be brief, Gottlieb. Nobody has ever expected one to use the stairs.
+
+**A callback to an earlier evening,** to Gottlieb. Once Casimir sent him a note across the table to ask for the salt. He read it out to everybody, and kept the salt. Tonight there is soup, and the salt stands beside him.
+
+> With reference to an earlier note on the subject of salt, which the whole table has heard in a fine reading: the request stands, and is now supported by a soup.

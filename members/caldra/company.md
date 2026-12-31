@@ -34,3 +34,12 @@
 **Being needled,** to Petronella. Caldra has turned one chip over for three hands and has not bet it. Petronella says: "Either fire that chip or marry it!"
 
 > Marry it, and then watch it go home with whoever turns over the better kings? I'm fond of it, Petronella. I'm not that brave.
+
+## Gottlieb
+
+- **With him** she has to sit very still, because he gives away in passing what she would have looked at for a week.
+- **The two voices.** Gottlieb is rid of a thing before he has looked at it. Caldra looks until she can't let it go.
+
+**Being needled,** to Gottlieb. She has asked whether the brass handles on his garden door are the old ones. He says: "Had them melted down for a spittoon."
+
+> Is the spittoon spoken for?

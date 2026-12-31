@@ -380,7 +380,8 @@ fn each_is_told_of_the_two_others_from_their_own_side() {
     }
 }
 
-/// Issue #205: acquaintance belongs to each pair. The club's one sentence is never news.
+/// Issue #205: acquaintance belongs to each pair. The club's one sentence is never news. By the owner's
+/// answers on #208 and #226 Leopold has come "on and off for years", and the shorter time counts.
 #[test]
 fn each_is_told_how_long_they_have_known_each_other() {
     for member in the_whole_club() {
@@ -402,7 +403,11 @@ fn each_is_told_how_long_they_have_known_each_other() {
         for other in session.others {
             let of = other.name;
             let pair = CLUB.pair(name, of).expect("a pair who can meet");
-            assert!(!pair.how_long.trim().is_empty(), "{name}, of {of}");
+            let theirs = match [name, of].contains(&"Leopold") {
+                true => "on and off for years",
+                false => "for years",
+            };
+            assert_eq!(pair.how_long, theirs, "{name}, of {of}");
             let expected = format!("You have known {of} {}.", pair.how_long);
             assert_eq!(told.matches(&expected).count(), 1, "{name}, of {of}");
         }

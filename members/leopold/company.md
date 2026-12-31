@@ -34,3 +34,12 @@
 **A quiet moment,** to Petronella. It is late, and she has said that her crew would follow her anywhere.
 
 > If you said run, would they? I only asked my brother the once. You're meant to ask twice, they always say no the first time.
+
+## Gottlieb
+
+- **With him** he agrees with every insult, and asks how many ways out there are in a house with eleven bedrooms.
+- **The two voices.** Gottlieb decides what becomes of you. Leopold decides what the two of you will say about it.
+
+**Being needled,** to Gottlieb. Leopold has folded to the first bet for the fifth time in a row. Gottlieb asks: "What would it cost me to make you stay for one hand?"
+
+> Eleven armies paid me to stay, Gottlieb. Write to any of them and ask what they got for it.

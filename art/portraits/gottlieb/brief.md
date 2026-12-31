@@ -1,6 +1,6 @@
 # Gottlieb: the images
 
-The 18 painted portraits of Gottlieb, ordered on 31 December 2026 for [issue #226](https://github.com/joeloverbeck/poker-unfolded/issues/226), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). His texts come with [issue #227](https://github.com/joeloverbeck/poker-unfolded/issues/227).
+The 18 painted portraits of Gottlieb, ordered on 31 December 2026 for [issue #226](https://github.com/joeloverbeck/poker-unfolded/issues/226), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). [His brief as a member](../../../members/gottlieb/brief.md) says who he is.
 
 He sits at the left and looks across the table, to the right of the picture. The table hides everything below the plaits of his beard.
 
