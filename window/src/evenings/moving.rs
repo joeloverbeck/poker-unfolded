@@ -287,6 +287,30 @@ fn a_question_ends_what_moves_behind_it() {
     assert_eq!(hand.under(), at_rest().under());
 }
 
+/// Spec #229: "I want whatever is in the air in front of everything on the table". Folded cards still slide under the
+/// deck, and once they lie there they are in front of nothing else.
+#[test]
+fn folded_cards_pass_in_front_of_everything_but_the_deck() {
+    let mut hand = at_rest();
+    hand.stop_within(seconds(0.4));
+    hand.act(Action::Fold);
+    let highest = |hand: &mut Played, name| hand.depths_of(name).into_iter().max().expect(name);
+    let on_top = |hand: &mut Played| {
+        let mut names = [
+            "reply",
+            "help",
+            "card face up",
+            "card under the deck",
+            "deck",
+        ];
+        names.sort_by_key(|name| highest(hand, name));
+        names[3..].to_vec()
+    };
+    assert_eq!(on_top(&mut hand), ["card under the deck", "deck"]);
+    hand.next();
+    assert_eq!(on_top(&mut hand), ["help", "reply"]);
+}
+
 /// Issue #235: "The same evening with other concealed cards moves the same way at the same times."
 #[test]
 fn it_moves_the_same_way_with_other_concealed_cards() {

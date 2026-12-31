@@ -143,8 +143,8 @@ impl<'a> Laid<'a> {
         };
         let mut commands = parent.commands();
         let mut thing = commands.entity(thing);
-        match self.movement.and_then(|it| it.in_the_air(is)) {
-            Some(height) => thing.insert(GlobalZIndex(1 + height as i32)),
+        match self.movement.and_then(|it| it.in_front(is)) {
+            Some(place) => thing.insert(GlobalZIndex(1 + place as i32)),
             None => thing.remove::<GlobalZIndex>(),
         };
     }

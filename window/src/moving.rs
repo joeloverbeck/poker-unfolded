@@ -68,7 +68,7 @@ struct Way {
 }
 
 enum Path {
-    /// Under the deck, from whoever held it.
+    /// Under the deck, from whoever held it. It is seen among the cards there from the first moment.
     Folded,
     /// Off the deck to a place beside it, and from there under it.
     Burned { beside: Pose },
@@ -328,11 +328,19 @@ impl Movement {
         self.way(card).map_or(Seen::Lies, |it| it.seen(self.time))
     }
 
-    /// How many cards in the air this one passes in front of, if it is there itself.
-    pub fn in_the_air(&self, card: Is) -> Option<usize> {
-        let is_there = matches!(self.seen(card), Seen::Back | Seen::Face);
-        let place = self.ways.iter().position(|it| it.card == card);
-        place.filter(|_| is_there)
+    /// How far in front of everything else in the window this is now, from 0 up, or `None` where it lies as it does
+    /// at rest. Whatever is in the air is in front, and so is the deck while folded cards go under it.
+    pub fn in_front(&self, thing: Is) -> Option<usize> {
+        let is_in_the_air = |way: &Way| match way.path {
+            Path::Folded => self.time < way.leaves + way.takes,
+            _ => matches!(way.seen(self.time), Seen::Back | Seen::Face),
+        };
+        let folds = |way: &Way| matches!(way.path, Path::Folded) && is_in_the_air(way);
+        if thing == Is::Deck && self.ways.iter().any(folds) {
+            return Some(self.ways.len());
+        }
+        let is_it = |way: &Way| way.card == thing && is_in_the_air(way);
+        self.ways.iter().position(is_it)
     }
 
     /// What was known before, for as long as a card is on its way that changes it.
@@ -435,11 +443,11 @@ impl Way {
         self.turns.map(|(begins, takes)| begins + takes / 2)
     }
 
-    /// When something else is seen of it than before, counted from the beginning of the movement.
+    /// When it has to be drawn in another way than before, counted from the beginning of the movement.
     fn changes(&self) -> impl Iterator<Item = Duration> + use<> {
         let leaves = Some(Duration::ZERO);
         let changes = match self.path {
-            Path::Folded => [None; 3],
+            Path::Folded => [None, None, Some(self.takes)],
             Path::Burned { .. } => [leaves, Some(self.takes / 2), None],
             Path::Shown | Path::Dealt { .. } => [leaves, self.half_over(), Some(self.takes)],
         };
