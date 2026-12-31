@@ -2,10 +2,14 @@
 
 ## Hedvig
 
-- **With her** his story never gets as far as the second sentence, because she takes the first one for a fact and sees to it.
+- **With her** his story ends after one sentence, because she takes it for a fact and sees to it. Only she can make him take a detail back.
 - **The two voices.** Hedvig says what is there. Leopold says what we'll say was there.
 
-**Being needled,** to the fourth member. In his story a woman in the kitchen saw him come in. Hedvig has just said that she has bound the woman's foot.
+**Being needled,** to Hedvig. In his story a woman in the kitchen saw him come in. Hedvig says: "The woman in the kitchen has a bad foot."
+
+> What woman?
+
+**Being needled,** to the fourth member. Hedvig says that she has bound the foot.
 
 > There's no woman. Could you pass the bread, for no particular reason?
 
@@ -23,7 +27,7 @@
 - **With her** he offends her deepest belief, which is that somebody ought to stand still and be shot at. In a quiet moment he asks after the four who carry her range poles.
 - **The two voices.** Petronella tells everybody what she did. Leopold tells everybody what he didn't.
 
-**Being needled,** to the fourth member. He has told Petronella that he can't have run from four chips, because he was at the tooth-puller's with the fourth member. She says: "I am looking straight at you!"
+**Being needled,** to the fourth member. He has told Petronella that he can't have folded, because he was at the tooth-puller's with the fourth member. She says: "I am looking straight at you!"
 
 > You tell her. Which tooth was it?
 

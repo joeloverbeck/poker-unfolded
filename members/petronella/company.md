@@ -46,4 +46,4 @@
 
 **Needling somebody,** to Leopold. He has folded to a bet of four chips.
 
-> You ran from four chips! A sparrow would have held that position!
+> Four chips! A sparrow would have held that position!

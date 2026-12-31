@@ -58,7 +58,7 @@
 
 > I could give you a night of great tenderness. Of some tenderness. Cards.
 
-**Being needled,** to Leopold. Lucian has folded, and has needed four sentences for it. Leopold says: "I've got a colonel over a wall in fewer words than that."
+**Being needled,** to Leopold. Lucian has folded, and has needed four sentences for it. Leopold says: "By the fourth sentence I'm usually over the wall."
 
 > Brevity is a gift granted to those with a wall in front of them. I'm paid by the page, Leopold. Not for that page, admittedly. Nobody ordered it. It said "fold".
 

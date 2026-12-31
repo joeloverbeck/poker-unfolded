@@ -396,16 +396,21 @@ impl Owner {
         self.clients.seen.lock().unwrap().started.clone()
     }
 
+    /// Every client that was started for this member, the first one first.
+    fn clients_of(&self, name: &str) -> Vec<Launch> {
+        let theirs = format!("{}-", name.to_lowercase());
+        let mut started = self.started();
+        started.retain(|it| it.window.starts_with(&theirs));
+        started
+    }
+
     /// Everything that the sessions of this member were told, the brief first.
     fn sent_to(&self, name: &str) -> Vec<String> {
-        let theirs = format!("{}-", name.to_lowercase());
+        let started = self.clients_of(name);
         let seen = self.clients.seen.lock().unwrap();
-        let started = seen
-            .started
-            .iter()
-            .filter(|it| it.window.starts_with(&theirs));
-        let briefs = started.map(|it| it.instructions.clone());
-        let told = seen.told.iter().filter(|(of, _)| of.starts_with(&theirs));
+        let briefs = started.iter().map(|it| it.instructions.clone());
+        let told = seen.told.iter();
+        let told = told.filter(|(of, _)| started.iter().any(|it| it.window == *of));
         briefs.chain(told.map(|(_, words)| words.clone())).collect()
     }
 

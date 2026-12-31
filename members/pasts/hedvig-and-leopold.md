@@ -4,7 +4,7 @@
 
 One winter night Leopold brought nine people out of an army, over the bridge of the troll Osk, Hedvig's oldest patient. He told Osk that they were a wedding party. Osk asked for no toll and wished the bride joy. Hedvig was there to listen to his heart, and said nothing.
 
-**To Hedvig:** Osk asks on every visit how the young couple are, and she tells him that they are well. She does not know whether there is a couple. She would like Leopold to see to it.
+**To Hedvig:** Osk still asks how the young couple are, and she tells him that they are well. She does not know whether there is a couple. She would like Leopold to see to it.
 
 **To Leopold:** Asked for the bride, he pointed at a cook, and then at a drummer. Those two married in the spring. It is the only one of his stories that ever came true, and he has told nobody, because nobody would believe him.
 

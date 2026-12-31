@@ -1,5 +1,7 @@
 //! The first end-to-end checks of #147, #177 and #204 through the owner's whole program.
 
+use serde_json::Value;
+
 use super::evening::is_woken_with_a_fresh_session;
 use super::stand_ins::{Plays, answer};
 use super::*;
@@ -93,15 +95,21 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
     }
 }
 
-/// Checks or calls like the others. But whoever has Hedvig at their left sits at the owner's left,
-/// and goes home after the hand.
-const THE_LEFT_GOES_HOME: Plays = |told| {
+/// Checks or calls like the others. But whoever has this person at their left goes home after the
+/// hand.
+fn goes_home_beside(neighbour: &str, told: &str) -> Option<Value> {
     let mut answer = answer(told, &["check", "call", "buy in"]);
-    if told.contains("Hedvig, at your left") {
+    if told.contains(&format!("{neighbour}, at your left")) {
         answer["after_the_hand"] = "go home".into();
     }
     Some(answer)
-};
+}
+
+/// Whoever has Hedvig at their left sits at the owner's left.
+const THE_LEFT_GOES_HOME: Plays = |told| goes_home_beside("Hedvig", told);
+
+/// Whoever has the owner at their left sits at the owner's right.
+const THE_RIGHT_GOES_HOME: Plays = |told| goes_home_beside("Robin", told);
 
 #[test]
 fn the_first_end_to_end_check() {
@@ -248,15 +256,6 @@ fn the_first_end_to_end_check() {
     assert!(how_many_come(&club, came) > 0);
 }
 
-/// The same for whoever has the owner at their left, which is the seat at the owner's right.
-const THE_RIGHT_GOES_HOME: Plays = |told| {
-    let mut answer = answer(told, &["check", "call", "buy in"]);
-    if told.contains("Robin, at your left") {
-        answer["after_the_hand"] = "go home".into();
-    }
-    Some(answer)
-};
-
 /// #204, row by row. The owner has met everybody but Leopold. His seat is the one at the right, so
 /// he comes in Caldra's place, and not in Hedvig's as the spec had it before the seat was settled.
 #[test]
@@ -265,8 +264,9 @@ fn leopold_comes_for_the_first_time() {
     let count = club.path().join("together.txt");
     let mut met = String::new();
     for seat in CLUB.seats {
-        // Whoever joined first has been away longest.
-        for (day, member) in (1..).zip(seat.iter().filter(|it| it.name != "Leopold")) {
+        // Whoever joined last has been away longest, so the row isn't in the order of joining.
+        let met_before = seat.iter().rev().filter(|it| it.name != "Leopold");
+        for (day, member) in (1..).zip(met_before) {
             met += &format!("{}\t2\t2026-12-{day:02}T21:00:00Z\n", member.name);
         }
     }
@@ -279,7 +279,7 @@ fn leopold_comes_for_the_first_time() {
         late: BTreeSet::from([Seat::D]),
         ..an_evening(&club, chance_of(&club, drawn))
     });
-    let others = CLUB.seats[2].iter().map(|it| it.name);
+    let others = CLUB.seats[2].iter().rev().map(|it| it.name);
     let others = others.filter(|it| *it != "Leopold");
     let row: Vec<_> = std::iter::once("Leopold").chain(others).collect();
     for (place, &name) in (1..).zip(&row) {
@@ -343,12 +343,13 @@ fn leopold_comes_for_the_first_time() {
         owner.waits_until_it_says("Everybody is here");
         let started = owner.started();
         for (is, was) in again.into_iter().zip(current) {
-            let theirs = |it: &&Launch| it.window.starts_with(&is.to_lowercase());
-            let called = started[before..].iter().any(|it| theirs(&it));
+            let theirs = owner.clients_of(is).pop();
+            let called = theirs
+                .as_ref()
+                .is_some_and(|it| started[before..].contains(it));
             // Codex starts when the owner sits down.
             assert_eq!(called, is != was && is != "Hedvig", "{is} after {was}");
-            let client = started.iter().rfind(theirs);
-            assert!(client.is_none_or(|it| !is_closed(&owner, &it.window)));
+            assert!(theirs.is_none_or(|it| !is_closed(&owner, &it.window)));
         }
         current = again;
     }

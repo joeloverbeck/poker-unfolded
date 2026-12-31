@@ -331,10 +331,8 @@ fn whoever_dozes_off_is_woken_by_a_second_press_with_a_fresh_session() {
 pub fn is_woken_with_a_fresh_session(owner: &mut Owner, name: &str) {
     owner.plays_until(|owner| owner.window.offered().contains(&"check"));
     // They have had a client for each time that they were asked to come.
-    let theirs = format!("{}-", name.to_lowercase());
-    let started = owner.started().into_iter().map(|it| it.window);
-    let times = started.filter(|it| it.starts_with(&theirs)).count();
-    let [gone, afresh] = [times, times + 1].map(|it| format!("{theirs}{it}"));
+    let times = owner.clients_of(name).len();
+    let [gone, afresh] = [times, times + 1].map(|it| format!("{}-{it}", name.to_lowercase()));
     owner.clients.seen.lock().unwrap().gone.insert(gone.clone());
     owner.clients.crash(&gone);
     owner.plays_until(|owner| owner.window.offered().contains(&"wake"));

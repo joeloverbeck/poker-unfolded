@@ -2,9 +2,9 @@
 //! in the owner's program, keep head and shoulders at the same place across faces, and let
 //! Petronella's "worried" and Hedvig's "examining" reach further to their side at the table, in
 //! the small picture of the table and on the sheet between hands. At the table the edge of it
-//! hides the lower edge of every portrait, and no balloon lies over a face. At a side seat,
-//! sincere faces the owner only when said to the owner by name, and looks toward the table
-//! otherwise.
+//! hides the lower edge of every portrait, and no balloon lies over anybody, but for the tip of an
+//! ear where Leopold is annoyed. At a side seat, sincere faces the owner only when said to the owner
+//! by name, and looks toward the table otherwise.
 
 use std::sync::Mutex;
 
@@ -332,9 +332,10 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let covered = owner.window.covered_by_the_balloon();
                 // When Leopold is annoyed his ears reach furthest, and the tip of one goes under.
                 let an_ear = names[2] == "Leopold" && owner.says("annoyed");
-                let most = if an_ear { 2_000 } else { 0 };
+                let is_the_ear =
+                    |&(seat, pixels): &(Seat, usize)| an_ear && seat == Seat::D && pixels <= 2_000;
                 assert!(
-                    covered.iter().all(|&(_, pixels)| pixels <= most),
+                    covered.iter().all(is_the_ear),
                     "a balloon at {names:?} lies on {covered:?}"
                 );
             }

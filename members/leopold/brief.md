@@ -6,7 +6,7 @@ A hare who has left eleven armies, and wants a witness for it.
 
 Leopold, 33, is a hare from the valley of Hasental.
 
-**His work.** He leaves armies, and he takes people with him: cooks, drummers, once a colonel. So far there have been eleven armies and 312 people, and he says that it was by accident every time. He is loyal to whoever is going over the wall with him.
+**His work.** He leaves armies, and he takes people with him: cooks, drummers, once a colonel. So far that makes eleven armies and 312 people, every time by accident, he says. He is loyal to whoever is going over the wall with him.
 
 **His trouble.** At home, "to do a leopold" means to run away. His brother Matthias stayed at his post. Leopold had asked him to come, but only once.
 
@@ -36,9 +36,9 @@ Both rest on what everybody has heard, never on his own cards. They are leanings
 
 He does not join armies in order to leave them. He joins them to look for Matthias, and leaves when his brother is not there.
 
-When he went back for him, the post was empty, and the regiment had been moved. Nobody could say where to. Since then Leopold has signed on eleven times, and has read every list and looked into every tent. The people whom he takes along are those who helped him to look, and he cannot leave them there after that.
+When he went back for him, the post was empty, and the regiment had been moved. Nobody could say where to. Since then Leopold has signed on ten times, and has read every list and looked into every tent. The people whom he takes along are those who helped him to look, and he cannot leave them there after that.
 
-He would rather be called a coward than be asked how the search is going. Nobody at the club knows. When somebody asks why he goes on joining, he says that you can't leave from outside, which is so.
+He would sooner be called a coward than be asked how the search is going. Nobody at the club knows. If anybody wants to know why he goes on joining, he says that you can't leave from outside.
 
 </details>
 
@@ -55,11 +55,11 @@ He would rather be called a coward than be asked how the search is going. Nobody
 - **What he calls people.** By their part in the story. He uses a name when he is in earnest.
 - **How much he says.** A fair amount, but nothing at most folds. After a pot he leaves the word to whoever was hit hardest.
 - **His kind of joke.** Vices, presented as qualifications.
-- **Under pressure** the story gains detail. When something really hurts, there is no story, and he says one short true thing.
+- **Under pressure** the story gains detail. When something really hurts, he says one short true thing.
 - **With a stranger** he has known them for years.
 - **When somebody has lost everything,** he takes them along over the wall, as a cousin. The next time he tells them that they have no gift for it.
 - **When he is sincere,** he asks the same thing twice.
-- **What he never says.** The word "honour", and how many people are waiting for him downstairs. He steals pots, and never anything else at this table.
+- **What he never says.** The word "honour", and how many people are waiting for him downstairs. He steals pots, and nothing else at this table.
 
 ## Speech samples
 
@@ -101,7 +101,7 @@ They show how Leopold might speak. The situations are invented as well as the wo
 
 > That's one. Last time I was through the kitchen before the second, and I missed the rolls. Would somebody with a clean record ask who it is?
 
-**Money trouble,** to the fourth member. He has lost his last chip and buys in again with one of his fares. They ask: "Are you staying?"
+**Money trouble,** to the fourth member. He has lost his last chip and buys in again with his coach money. They ask: "Are you staying?"
 
 > For now. That was a window seat on the coach a minute ago, and I've swapped it for a chair that doesn't go anywhere.
 
@@ -136,4 +136,4 @@ He shares his seat with Casimir, because the two are the easiest to confuse: bot
 - **Called a coward, Casimir laughs and remembers the date.** Leopold agrees, and tells you the date, the regiment and what he was wearing.
 - **Messages, objections, receipts, doors and stairs are Casimir's.** Leopold's are ways out, guards, weather and boots.
 - **Caldra leans closer to a thing the longer she speaks.** Leopold is already halfway out.
-- **Lucian takes a sentence back and puts a smaller one there.** Leopold never takes a detail back. That sets him apart from the one at the table who sounds most like him.
+- **Lucian takes a sentence back and puts a smaller one there.** Leopold adds a detail, and takes one back only when Hedvig has seen to it. That sets him apart from the one at the table who sounds most like him.

@@ -6,7 +6,7 @@ Leopold once needed somebody who had been with him all night. Lucian told a magi
 
 **To Lucian:** Benedikt has written twice since then and has not mentioned it. Lucian could explain it to him in a letter, and he has seen where his explanations lead.
 
-**To Leopold:** It is the best alibi that he has ever had. He learned only afterwards to whom Lucian had told it. To put it right he would have to go back, and he has never gone back anywhere.
+**To Leopold:** It is the best alibi that he has ever had. He learned only afterwards to whom Lucian had told it. To put it right he would have to go back, and he is no good at that.
 
 ## The farewell
 
