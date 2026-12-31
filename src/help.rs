@@ -10,11 +10,13 @@ use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
 mod next_card;
+mod outcome;
 mod possibilities;
 mod text;
 mod threats;
 
 pub use next_card::{But, Danger, NextCard, NextCardHelps, NextExample};
+pub use outcome::{Folded, Outcome, ShownHand, StillIn};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
 pub use threats::{HoldingsThatBeat, InARivalsHand, ThreatKind};
@@ -61,6 +63,8 @@ pub struct Help {
     pub awarded: Vec<AwardedPot>,
     /// The rivals whose private cards a showdown has revealed, beside the member's own.
     pub shown: Vec<ShownRival>,
+    /// How the hand came out for everybody, once the cards are shown or all but one have folded.
+    pub outcome: Option<Outcome>,
 }
 
 /// What the member can still do in this hand.
@@ -275,6 +279,7 @@ impl Help {
                 })
                 .collect(),
             shown: own.map_or(Vec::new(), |own| ShownRival::all(own, view)),
+            outcome: Outcome::of(view),
         }
     }
 }

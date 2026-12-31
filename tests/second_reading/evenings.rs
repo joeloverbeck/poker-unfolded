@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    Action, AwardReason, BetweenHands, Choice, Choices, Difference, Evening, Seat, Settlement,
-    Sizes, StagedDeal, StagedMember, StagedTable, Submission, SubmissionBetweenHands, View,
-    WholeStackCall,
+    Action, AwardReason, BestFive, BettingRound, BetweenHands, Choice, Choices, Difference,
+    Evening, Help, Seat, Settlement, Sizes, StagedDeal, StagedMember, StagedTable, Submission,
+    SubmissionBetweenHands, View, WholeStackCall,
 };
 
 use crate::chance::Chance;
@@ -102,26 +102,29 @@ impl Playing {
         assert_eq!(view.small_blind, self.positions.small_blind(&self.seats()));
         assert_eq!(view.big_blind, Some(self.positions.big_blind));
         let mut returned = Vec::new();
+        let mut folds = Vec::new();
         for board in [0, 3, 4, 5] {
             if board > 0 {
                 hand.start_the_next_round();
             }
             while let Some(seat) = hand.to_act() {
                 count(tally, "decisions");
-                self.decide(&mut hand, seat, board);
+                if self.decide(&mut hand, seat, board) == Action::Fold {
+                    folds.push((seat, board));
+                }
             }
             returned.extend(hand.give_back());
             if hand.contesting().len() == 1 {
                 break;
             }
         }
-        self.settle(&mut hand, &returned, tally);
+        self.settle(&mut hand, &returned, &folds, tally);
         let members = hand.members.iter();
         self.stacks = members.map(|(seat, m)| (*seat, m.stack)).collect();
     }
 
     /// Compares the pending decision and takes a random legal action in both.
-    fn decide(&mut self, hand: &mut Hand, seat: Seat, board: usize) {
+    fn decide(&mut self, hand: &mut Hand, seat: Seat, board: usize) -> Action {
         let view = self.game.view(seat).expect("a member has a view");
         let decision = view.decision.expect("the game waits for somebody");
         assert_eq!(decision.seat, seat);
@@ -146,6 +149,7 @@ impl Playing {
             action,
         };
         assert_eq!(self.game.submit(submission), Ok(hand.act(seat, action)));
+        action
     }
 
     /// Two times in five a bet or a raise where there is one, and seldom a fold.
@@ -179,7 +183,13 @@ impl Playing {
         }
     }
 
-    fn settle(&self, hand: &mut Hand, returned: &[(Seat, u32)], tally: &mut Tally) {
+    fn settle(
+        &self,
+        hand: &mut Hand,
+        returned: &[(Seat, u32)],
+        folds: &[(Seat, usize)],
+        tally: &mut Tally,
+    ) {
         let view = self.anyones_view();
         assert_eq!(view.decision, None);
         let contesting = hand.contesting();
@@ -196,11 +206,67 @@ impl Playing {
             let cards = shown.get(seat).map(|_| self.deal.private_cards[seat]);
             assert_eq!(member.revealed_cards, cards);
         }
-        let settlement = view.settlement.expect("the hand is over");
+        let settlement = view.settlement.clone().expect("the hand is over");
         let returns = settlement.returns.iter();
         let returns: Vec<_> = returns.map(|back| (back.seat, back.amount)).collect();
         assert_eq!(returns, returned);
         compare_and_pay_pots(&settlement, hand, &shown, tally);
+        self.compare_outcome(view, hand, &shown, folds);
+    }
+
+    /// What help says of the hand once it is over: how the shown hands rank, who folded when, and what
+    /// everybody gained or lost, which is their stack now less the one they began with.
+    fn compare_outcome(
+        &self,
+        mut view: View,
+        hand: &Hand,
+        shown: &BTreeMap<Seat, Strength>,
+        folds: &[(Seat, usize)],
+    ) {
+        // Nobody's own cards have a part in this, and what others could hold beside them takes help long.
+        view.private_cards = None;
+        let outcome = Help::of(&view).outcome.expect("the hand is over");
+        let nets = outcome.still_in.iter();
+        let nets = nets.map(|it| (it.seat, it.net.expect("every pot has gone")));
+        let nets: BTreeMap<Seat, i64> = nets
+            .chain(outcome.folded.iter().map(|it| (it.seat, it.net)))
+            .collect();
+        let stacks = hand.members.iter().map(|(seat, member)| {
+            let net = i64::from(member.stack) - i64::from(self.stacks[seat]);
+            (*seat, net)
+        });
+        assert!(nets.clone().into_iter().eq(stacks));
+        assert_eq!(nets.values().sum::<i64>(), 0);
+
+        let folded = outcome.folded.iter().rev();
+        let folded: Vec<_> = folded.map(|it| (it.seat, cards_out(it.round))).collect();
+        assert_eq!(folded, folds);
+
+        assert_eq!(outcome.still_in.len(), hand.contesting().len());
+        let ranked = outcome
+            .still_in
+            .iter()
+            .filter_map(|it| Some((it, it.hand?)));
+        let ranked: Vec<_> = ranked.map(|(it, hand)| (&shown[&it.seat], hand)).collect();
+        assert_eq!(ranked.len(), shown.len());
+        for (strength_here, hand) in &ranked {
+            assert_eq!(category(hand.best_five.category), strength_here.0);
+        }
+        for pair in ranked.windows(2) {
+            let [(better, hand), (worse, next)] = pair else {
+                unreachable!()
+            };
+            assert!(better >= worse);
+            assert_eq!(hand.over_the_next.is_none(), better == worse);
+            if let Some(difference) = hand.over_the_next {
+                compare_difference(&hand.best_five, &next.best_five, difference);
+            }
+        }
+        assert!(
+            ranked
+                .last()
+                .is_none_or(|(_, hand)| hand.over_the_next.is_none())
+        );
     }
 
     /// Lets members leave, rebuy or top up at random. Says whether that ended the evening.
@@ -350,18 +416,8 @@ fn compare_and_pay_pots(
                             (true, true) => "tied",
                         };
                         count(tally, &format!("{:?} {decided}", best_five.category));
-                        if let Some(Difference::Rank {
-                            position,
-                            stronger,
-                            weaker,
-                        }) = comparison.first_difference
-                        {
-                            let ours = best_five.cards.map(|card| rank(card.rank));
-                            let theirs = rival.cards.map(|card| rank(card.rank));
-                            assert_eq!(ours[..position], theirs[..position]);
-                            assert_eq!(ours[position], rank(stronger));
-                            assert_eq!(theirs[position], rank(weaker));
-                            assert!(ours[position] > theirs[position]);
+                        if let Some(difference) = comparison.first_difference {
+                            compare_difference(best_five, rival, difference);
                         }
                     }
                 }
@@ -373,4 +429,38 @@ fn compare_and_pay_pots(
         .iter()
         .map(|(seat, member)| (seat, &member.stack));
     assert!(settlement.closing_stacks.iter().eq(closing));
+}
+
+/// The cards of two hands are alike up to where the comparison stops, and there the first has the higher one.
+fn compare_difference(stronger_five: &BestFive, weaker_five: &BestFive, difference: Difference) {
+    match difference {
+        Difference::Category { stronger, weaker } => {
+            let categories = [stronger_five.category, weaker_five.category];
+            assert_eq!(categories, [stronger, weaker]);
+            assert!(category(stronger) > category(weaker));
+        }
+        Difference::Rank {
+            position,
+            stronger,
+            weaker,
+        } => {
+            let ours = stronger_five.cards.map(|card| rank(card.rank));
+            let theirs = weaker_five.cards.map(|card| rank(card.rank));
+            assert_eq!(stronger_five.category, weaker_five.category);
+            assert_eq!(ours[..position], theirs[..position]);
+            assert_eq!(ours[position], rank(stronger));
+            assert_eq!(theirs[position], rank(weaker));
+            assert!(ours[position] > theirs[position]);
+        }
+    }
+}
+
+/// How many cards of the board lie there in a betting round.
+fn cards_out(round: BettingRound) -> usize {
+    match round {
+        BettingRound::BeforeTheFlop => 0,
+        BettingRound::Flop => 3,
+        BettingRound::Turn => 4,
+        BettingRound::River => 5,
+    }
 }
