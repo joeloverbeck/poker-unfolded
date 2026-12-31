@@ -1,12 +1,12 @@
 # Leopold: the images
 
-The 18 painted portraits of Leopold, ordered on 30 and 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). He isn't in the club yet: his texts and his place at the table come with [issue #209](https://github.com/joeloverbeck/poker-unfolded/issues/209).
+The 18 painted portraits of Leopold, ordered on 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). He isn't in the club yet: his texts and his place at the table come with [issue #209](https://github.com/joeloverbeck/poker-unfolded/issues/209).
 
 He sits at the right and looks across the table. The table hides everything below his badges.
 
 Leopold is mostly a hare, in an old red coat. What others do with their hands, he does with his ears, so no hand is raised in any picture. These things are the same in all 18: one notch, in the ear nearer to you; a worn shoulder piece on the far shoulder and a torn seam on the near one; four different buttons, three badges and three scarves.
 
-His own two faces are **eyes on the exits** (`leopold-eyes-on-the-exits.webp`) and **both ears up** (`leopold-both-ears-up.webp`), when he isn't joking now.
+Two faces are his alone. In **eyes on the exits** (`leopold-eyes-on-the-exits.webp`) he counts the ways out of the room. In **both ears up** (`leopold-both-ears-up.webp`) he isn't joking for once. The prompts below call them COUNTING THE EXITS and NOT JOKING NOW.
 
 ## 1. The face at ease
 
@@ -167,4 +167,4 @@ It has to be told apart from the calm face, from a grin and from a sad face at o
 
 ## 3. The owner's choice
 
-On 31 December 2026 the owner looked at all the faces in his seat, on the wall and on the sheet between hands, and then at the replacements for two of them. The ears of "annoyed" and "laughing" reach a little past the right edge of the screen, and those of "annoyed" past the frame on the wall. The owner kept them, because the ears look natural that way.
+On 31 December 2026 the owner looked at all the faces in his seat, on the wall and on the sheet between hands, then at the replacements for two of them, and last at the finished set. In "annoyed" and "laughing" the tip of one ear reaches a little past the right edge of the screen, and in "annoyed" the other ear overlaps the door behind him. The owner kept both, because the ears look natural that way.
