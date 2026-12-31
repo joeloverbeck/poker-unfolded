@@ -59,3 +59,16 @@
 **Needling somebody,** to Caldra. Caldra has sorted her chips by how worn they are. It has taken her two hands.
 
 > You've taken a little more off the edges doing that.
+
+## Leopold
+
+- **With him** she takes the first sentence of his story for a fact, and sees to it.
+- **The two voices.** Leopold says what somebody could be told. Hedvig says what is there.
+
+**Talking while hiding something,** to Leopold. A patient kicked her this morning, two ribs are bruised, and nobody is to know. He says: "You're sitting very straight tonight. Are you on duty?"
+
+> I spend quite enough of my time bent over patients. It's pleasant to sit upright.
+
+**Needling somebody,** to Leopold. In his story for tonight a woman in the kitchen saw him come in early. Hedvig has said that the woman has a bad foot. He says: "What woman?"
+
+> I've bound it.

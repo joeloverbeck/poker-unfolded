@@ -1,8 +1,8 @@
 # Portraits of the members
 
-There are 107 painted portraits: 89 of the five members, and 18 of [Leopold](leopold/brief.md), which were added on 31 December 2026 in [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208). He isn't in the club yet, and the game doesn't hold his pictures until he joins with [issue #209](https://github.com/joeloverbeck/poker-unfolded/issues/209).
+There are 107 painted portraits: 89 of the first five members, and 18 of [Leopold](leopold/brief.md), which were added on 31 December 2026 in [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208).
 
-The five have 17 faces each, with a second `sincere` picture at each side seat (18 portraits for Lucian, Petronella, Casimir and Caldra, and 17 for Hedvig across). The first 85 were chosen on 30 December 2026 in [round 5](../rounds/05-overhaul/README.md) ([overview](../rounds/05-overhaul/selected-portraits.jpg)); on the same day [issue #213](https://github.com/joeloverbeck/poker-unfolded/issues/213) added the four `sincere` pictures looking toward the table and replaced Lucian's facing-the-owner `sincere`. They follow the [portrait procedure](../README.md#portraits-and-sources) and replaced the earlier flat-colour VectorCraft tracings of [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96) (Lucian, Hedvig and Casimir) and [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152) (Petronella and Caldra).
+Every member has 17 faces, with a second `sincere` picture at each side seat (18 portraits for Lucian, Petronella, Casimir, Caldra and Leopold, and 17 for Hedvig across). The first 85 were chosen on 30 December 2026 in [round 5](../rounds/05-overhaul/README.md) ([overview](../rounds/05-overhaul/selected-portraits.jpg)); on the same day [issue #213](https://github.com/joeloverbeck/poker-unfolded/issues/213) added the four `sincere` pictures looking toward the table and replaced Lucian's facing-the-owner `sincere`. They follow the [portrait procedure](../README.md#portraits-and-sources) and replaced the earlier flat-colour VectorCraft tracings of [issue #96](https://github.com/joeloverbeck/poker-unfolded/issues/96) (Lucian, Hedvig and Casimir) and [issue #152](https://github.com/joeloverbeck/poker-unfolded/issues/152) (Petronella and Caldra).
 
 | Member | Seat | Turned | Brief | State |
 | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ The five have 17 faces each, with a second `sincere` picture at each side seat (
 | **Casimir** | at your right | toward the table, to the left of the picture | [Brief](casimir/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. |
 | **Petronella** | at your left | toward the table, to the right of the picture | [Brief](petronella/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. Her worried face is wider at the right so her arm stays whole. |
 | **Caldra** | at your right | toward the table, to the left of the picture | [Brief](caldra/brief.md) | 18 portraits: 17 from round 5, plus `sincere-table` added in issue #213. |
-| **Leopold**, not in the club yet | at your right | toward the table, to the left of the picture | [Brief](leopold/brief.md) | 18 portraits, all from issue #208. |
+| **Leopold** | at your right | toward the table, to the left of the picture | [Brief](leopold/brief.md) | 18 portraits, all from issue #208. |
 
 ## The faces
 

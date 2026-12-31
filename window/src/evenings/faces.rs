@@ -530,7 +530,7 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 }
 
 /// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
-/// can be read on." Which places no face reaches into was measured on all 89 portraits.
+/// can be read on." Which places no face reaches into was measured on all 107 portraits.
 #[test]
 fn balloons_stand_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
@@ -548,7 +548,7 @@ fn balloons_stand_beside_the_three_portraits() {
     // C decides first, then D, and B after the owner's call.
     for (seat, expected_balloon, points_left) in [
         (Seat::C, Rect::new(644.0, 170.0, 1284.0, 610.0), false),
-        (Seat::D, Rect::new(1800.0, 216.0, 2440.0, 656.0), false),
+        (Seat::D, Rect::new(1732.0, 216.0, 2372.0, 656.0), false),
         (Seat::B, Rect::new(602.0, 230.0, 1242.0, 670.0), true),
     ] {
         while !hand.on_show("balloon") {

@@ -255,6 +255,14 @@ const SEATS: [&[Character]; 3] = [
             Coveting "coveting",
             Outbid "outbid"
         ),
+        character!(
+            side,
+            "Leopold",
+            "leopold",
+            frame 7,
+            EyesOnTheExits "eyes-on-the-exits",
+            BothEarsUp "both-ears-up"
+        ),
     ],
 ];
 

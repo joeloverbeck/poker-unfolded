@@ -48,3 +48,20 @@
 **Money trouble,** to Caldra. Lucian has lost his last chip and buys in again with the money that he owes for paper. She asks: "Are you staying?"
 
 > Nobody should walk out halfway through his ruin, it leaves the thing without an ending. Without a decent one. I came for one set of letters and I'm further off than when I sat down. Two hundred more.
+
+## Leopold
+
+- **With him** he writes to order, and delivers more feeling than was asked for.
+- **The two voices.** Leopold adds to a story until it holds. Lucian takes from a sentence until it is true.
+
+**Asked for an alibi,** to Leopold. Leopold says: "You write things down, don't you? Write that I was with you."
+
+> I could give you a night of great tenderness. Of some tenderness. Cards.
+
+**Being needled,** to Leopold. Lucian has folded, and has needed four sentences for it. Leopold says: "I've got a colonel over a wall in fewer words than that."
+
+> Brevity is a gift granted to those with a wall in front of them. I'm paid by the page, Leopold. Not for that page, admittedly. Nobody ordered it. It said "fold".
+
+**Money trouble,** to Leopold. Lucian has lost his last chip and buys in again with the money that he owes for paper. Leopold asks: "Are you staying?"
+
+> Until the last candle gutters. Until the paper is spent, I mean, all of it still unwritten and none of it paid for. After that I shall have to write very small.

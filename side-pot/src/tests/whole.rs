@@ -1,4 +1,4 @@
-//! The first end-to-end checks of #147 and #177 through the owner's whole program.
+//! The first end-to-end checks of #147, #177 and #204 through the owner's whole program.
 
 use super::evening::is_woken_with_a_fresh_session;
 use super::stand_ins::{Plays, answer};
@@ -246,6 +246,200 @@ fn the_first_end_to_end_check() {
     drop(owner);
     assert_eq!(how_many_come(&club, next), 0);
     assert!(how_many_come(&club, came) > 0);
+}
+
+/// The same for whoever has the owner at their left, which is the seat at the owner's right.
+const THE_RIGHT_GOES_HOME: Plays = |told| {
+    let mut answer = answer(told, &["check", "call", "buy in"]);
+    if told.contains("Robin, at your left") {
+        answer["after_the_hand"] = "go home".into();
+    }
+    Some(answer)
+};
+
+/// #204, row by row. The owner has met everybody but Leopold. His seat is the one at the right, so
+/// he comes in Caldra's place, and not in Hedvig's as the spec had it before the seat was settled.
+#[test]
+fn leopold_comes_for_the_first_time() {
+    let club = a_club_after(["Petronella", "Hedvig", "Caldra"]);
+    let count = club.path().join("together.txt");
+    let mut met = String::new();
+    for seat in CLUB.seats {
+        // Whoever joined first has been away longest.
+        for (day, member) in (1..).zip(seat.iter().filter(|it| it.name != "Leopold")) {
+            met += &format!("{}\t2\t2026-12-{day:02}T21:00:00Z\n", member.name);
+        }
+    }
+    fs::write(&count, &met).unwrap();
+    let last = ["Petronella", "Hedvig", "Caldra"];
+    let drawn = ["Lucian", "Hedvig", "Caldra"];
+
+    // "I open the club."
+    let mut owner = opens(Opening {
+        late: BTreeSet::from([Seat::D]),
+        ..an_evening(&club, chance_of(&club, drawn))
+    });
+    let others = CLUB.seats[2].iter().map(|it| it.name);
+    let others = others.filter(|it| *it != "Leopold");
+    let row: Vec<_> = std::iter::once("Leopold").chain(others).collect();
+    for (place, &name) in (1..).zip(&row) {
+        let under = owner.window.under_frame(&format!("right {place}"));
+        assert_eq!(under[0], name, "right {place}");
+        assert_eq!(under[1] == "not met yet", name == "Leopold", "{under:?}");
+    }
+    assert_eq!(how_many_come(&club, last), 0);
+    assert_eq!(owner.who_comes(), drawn);
+    assert_eq!(owner.window.page_open(), ["your page"]);
+    owner.window.fill("your name", "Robin");
+
+    // "I press Leopold's face while" Caldra "is on the way."
+    owner.waits_until_it_says("Two are here, one is on the way");
+    while owner.started().len() < 2 {
+        owner.rung.recv_timeout(NEVER).expect("both clients start");
+    }
+    let started = owner.started();
+    owner.reads_about("Leopold");
+    assert_eq!(owner.window.page_open(), ["right 1"]);
+    owner.says_each(&[
+        member_called("Leopold").introduction.trim(),
+        "Would sit at your right.",
+        "Caldra comes another evening",
+        "Two are here, one is on the way",
+    ]);
+    assert_eq!(owner.who_comes(), drawn);
+    assert!(owner.started() == started, "no client was started");
+    assert!(owner.clients.seen.lock().unwrap().closed.is_empty());
+
+    // Caldra "arrives, and I press 'Ask Leopold tonight'."
+    owner.comes(Seat::D);
+    owner.waits_until_it_says("Everybody is here");
+    owner.awaited.lock().unwrap().late.insert(Seat::D);
+    owner.window.click("ask tonight");
+    let with_him = ["Lucian", "Hedvig", "Leopold"];
+    assert_eq!(owner.who_comes(), with_him);
+    owner.says_each(&[
+        "Two are here, one is on the way",
+        "Sits at your right tonight.",
+    ]);
+    while !is_closed(&owner, "caldra-1") || owner.started().len() < 3 {
+        owner.rung.recv_timeout(NEVER).expect("one goes, one comes");
+        owner.window.later(Duration::ZERO);
+    }
+    assert_eq!(
+        windows(&owner.started()[started.len()..]),
+        BTreeSet::from(["leopold-1"])
+    );
+    assert!(owner.clients.seen.lock().unwrap().told.is_empty());
+
+    // "I press 'Draw again'", here until somebody else has his place.
+    owner.comes(Seat::D);
+    owner.waits_until_it_says("Everybody is here");
+    let mut current = with_him;
+    while current[2] == "Leopold" {
+        let before = owner.started().len();
+        owner.window.click("draw again");
+        let again = owner.who_comes();
+        assert!(again != last && again != current, "{again:?}");
+        owner.waits_until_it_says("Everybody is here");
+        let started = owner.started();
+        for (is, was) in again.into_iter().zip(current) {
+            let theirs = |it: &&Launch| it.window.starts_with(&is.to_lowercase());
+            let called = started[before..].iter().any(|it| theirs(&it));
+            // Codex starts when the owner sits down.
+            assert_eq!(called, is != was && is != "Hedvig", "{is} after {was}");
+            let client = started.iter().rfind(theirs);
+            assert!(client.is_none_or(|it| !is_closed(&owner, &it.window)));
+        }
+        current = again;
+    }
+
+    // "I ask Leopold once more and look at what leaves this computer and at 'Sit down'."
+    owner.awaited.lock().unwrap().late.insert(Seat::D);
+    owner.asks("Leopold");
+    let came = owner.who_comes();
+    let [left, across, right] = came;
+    assert_eq!(right, "Leopold");
+    owner.says_each(&[
+        &format!("Claude plays {left} and Leopold, and GPT plays {across}."),
+        "the first hand waits for Leopold",
+    ]);
+
+    // "I sit down." He is late, and the first hand waits for him.
+    owner.window.click("sit down");
+    assert!(!owner.says("Hand 1"));
+    owner.comes(Seat::D);
+    owner.plays_until(|it| it.window.on_show("continue"));
+    let matters = owner.matters(came);
+    for name in came {
+        let sent = owner.sent_to(name);
+        let hears = |words: &str| sent.iter().any(|it| it.contains(words));
+        assert!(hears("You may guess how somebody feels"), "{name}");
+        assert!(hears(member_called(name).brief().trim()), "{name}");
+        assert!(hears("Robin:"), "{name}");
+        for introduced in came {
+            assert!(hears(member_called(introduced).introduction.trim()));
+        }
+        for other in came.into_iter().filter(|it| *it != name) {
+            let pair = CLUB.pair(name, other).expect("they can meet");
+            let how_long = format!("You have known {other} {}.", pair.how_long);
+            assert!(hears(&how_long), "{name}, of {other}");
+            if [name, other].contains(&"Leopold") {
+                assert_eq!(pair.how_long, "on and off for years");
+            }
+            let open = matters.iter().find(|it| it.is_between(name, other));
+            assert_eq!(open.is_some(), pair.past.is_some(), "{name} and {other}");
+            assert!(open.is_none_or(|it| hears(it.happened())), "{name}");
+        }
+        for absent in everybody().filter(|it| !came.contains(&it.name)) {
+            assert!(!hears(absent.name), "{name} is told of {}", absent.name);
+        }
+    }
+
+    // "The first hand ends, I play a second and leave." In the second, Leopold's session ends and
+    // a fresh one takes his seat, and then he goes home.
+    let counted = |name: &str| {
+        let kept = fs::read_to_string(&count).unwrap();
+        let mut lines = kept.lines().map(|it| it.split('\t').collect::<Vec<_>>());
+        lines.find(|it| it[0] == name).map(|it| it[1].to_owned())
+    };
+    let after_one = fs::read_to_string(&count).unwrap();
+    for member in everybody() {
+        let evenings = match (member.name, came.contains(&member.name)) {
+            ("Leopold", _) => "1",
+            (_, true) => "3",
+            (_, false) => "2",
+        };
+        assert_eq!(counted(member.name).as_deref(), Some(evenings));
+    }
+    owner.window.click("continue");
+    is_woken_with_a_fresh_session(&mut owner, "Leopold");
+    owner.clients.play(THE_RIGHT_GOES_HOME);
+    owner.plays_until(|it| it.says("Hand 4"));
+    assert!(!owner.window.words().iter().any(|it| it == "Leopold"));
+    owner.window.click("leave");
+    owner.plays_until(|it| it.says("everyone\u{2019}s totals"));
+    assert_eq!(fs::read_to_string(&count).unwrap(), after_one);
+    drop(owner);
+
+    // "I open the club again."
+    assert_eq!(how_many_come(&club, came), 0);
+    let next = ["Petronella", "Hedvig", "Leopold"];
+    let next = if came == next { with_him } else { next };
+    let mut owner = opens(an_evening(&club, chance_of(&club, next)));
+    let last_in_row = format!("right {}", row.len());
+    assert_eq!(
+        owner.window.under_frame(&last_in_row)[0],
+        "Leopold",
+        "he was here most recently"
+    );
+    owner.says_each(&["1 evening together"]);
+
+    // "I sit down and leave before the first hand is over."
+    owner.sits_down();
+    owner.plays_until(|it| it.window.on_show("fold") || it.window.on_show("check"));
+    drop(owner);
+    assert_eq!(fs::read_to_string(&count).unwrap(), after_one);
+    assert_eq!(how_many_come(&club, next), 0);
 }
 
 /// How often these come to this club, over a hundred numbers.

@@ -38,3 +38,12 @@
 **Needling somebody,** to Caldra. Caldra has looked at one chip for a whole hand, and has told the table that it is handsome.
 
 > I look at a thing once and it's flat, Caldra! You've given that chip a whole hand, and it's still standing!
+
+## Leopold
+
+- **With him** she can't let a retreat go by without a verdict.
+- **The two voices.** Leopold tells everybody what he didn't do. Petronella tells everybody what she did.
+
+**Needling somebody,** to Leopold. He has folded to a bet of four chips.
+
+> You ran from four chips! A sparrow would have held that position!
