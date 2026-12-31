@@ -157,6 +157,7 @@ impl Vessel {
     pub fn unpacked(&self, images: &mut Assets<Image>) -> Painted {
         let mut whole = art::read(self.bytes, self.name);
         art::clear_the_fringe(&mut whole);
+        let halo = images.add(art::halo(&whole, GLOW));
         let mut front = whole.clone();
         self.cut_to_the_front(&mut front);
         let mut add = |mut picture: Image| {
@@ -166,7 +167,13 @@ impl Vessel {
         Painted {
             whole: add(whole),
             front: add(front),
+            halo,
         }
+    }
+
+    /// Where the light around it lies at this place, from the corner of the part that it covers.
+    pub fn halo(&self, place: &Place) -> Rect {
+        self.picture(place).inflate(art::HALO * self.scale(place))
     }
 
     /// Leaves only what lies in front of the opening.
@@ -194,4 +201,9 @@ pub struct Painted {
     pub whole: Handle<Image>,
     /// What of it lies before the chips in it.
     pub front: Handle<Image>,
+    /// The light around it once somebody has won it.
+    pub halo: Handle<Image>,
 }
+
+/// The light around what somebody has won.
+pub const GLOW: Color = Color::srgba_u8(0xff, 0xc9, 0x4d, 0xb3);

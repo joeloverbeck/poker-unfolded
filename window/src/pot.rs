@@ -2,11 +2,16 @@
 //! `art/rounds/08-pot-and-movement`. Every bet is in them at once, and the amount of each stands on it. The
 //! faces beside a pan are those who can win it. The main pot has none.
 //!
+//! Each goes to whoever won it with the chips that lie in it, and stands there with a gold glow until the next
+//! hand. One that is split is gone.
+//!
 //! The chips lie as they came to rest after falling in. A large amount has fewer chips than it says, so only the
 //! number tells it.
 //!
 //! The game says which pots there are, who can win each, and who can still play for the chips that nobody has
 //! matched. All that is decided here is where those chips lie.
+
+use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use poker_unfolded::{Chips, Event, Moment, Seat, View};
@@ -19,7 +24,7 @@ use crate::named::Control;
 use crate::paint::{Parent, at, centred, covering, set, shaded, shadow};
 use crate::play::Table;
 use crate::portraits;
-use crate::vessel::{PAN, POT, Painted, Place, Vessel, painting};
+use crate::vessel::{GLOW, PAN, POT, Painted, Place, Vessel, painting};
 
 /// Where the main pot, the pans and their faces stand.
 struct Places {
@@ -73,6 +78,55 @@ const BESIDE_ONE: Faces = Faces {
     step: 76.0,
 };
 
+/// Where what somebody has won stands: the pot, or the lowest pan of whoever has won no pot, and up to two pans
+/// beside it.
+struct AtTheWinner {
+    pot: Place,
+    /// Its handle is a part of its width, so beside the pot it is as large as in the middle.
+    pan: Place,
+    beside: [Place; 2],
+}
+
+/// Your place, and that of the member at your left, across and at your right. A pan stands beside the pot where
+/// no card that is shown reaches.
+static AT_THE_WINNER: [AtTheWinner; 4] = [
+    AtTheWinner {
+        pot: place(868.0, 1360.0, 262.0),
+        pan: place(868.0, 1360.0, 223.0),
+        beside: [place(694.0, 1358.0, 160.0), place(520.0, 1358.0, 160.0)],
+    },
+    AtTheWinner {
+        pot: place(230.0, 1356.0, 280.0),
+        pan: place(230.0, 1356.0, 238.0),
+        beside: [place(524.0, 1354.0, 160.0), place(698.0, 1354.0, 160.0)],
+    },
+    AtTheWinner {
+        pot: place(1396.0, 1286.0, 270.0),
+        pan: ABOVE_TWO_LINES,
+        beside: [place(1150.0, 1286.0, 230.0), place(905.0, 1286.0, 230.0)],
+    },
+    AtTheWinner {
+        pot: place(2560.0, 1356.0, 280.0),
+        pan: place(2560.0, 1356.0, 238.0),
+        beside: [place(2386.0, 1354.0, 160.0), place(2212.0, 1354.0, 160.0)],
+    },
+];
+
+/// The pot or the pan of the member across once the headline below it has two lines.
+const ABOVE_TWO_LINES: Place = place(1396.0, 1270.0, 230.0);
+
+impl AtTheWinner {
+    fn of(seat: Seat) -> &'static AtTheWinner {
+        let [you, left, across, right] = &AT_THE_WINNER;
+        match seat {
+            Seat::A => you,
+            Seat::B => left,
+            Seat::C => across,
+            Seat::D => right,
+        }
+    }
+}
+
 /// The number of the member across ends here. Chips that would cover it are tossed in once more.
 const NUMBER_ENDS: f32 = 1162.0;
 
@@ -84,10 +138,19 @@ impl Places {
 
     /// What this pot is, counted from the main pot, and where it stands.
     fn stands(&self, index: usize) -> (&'static Vessel, &Place) {
-        match index.checked_sub(1) {
-            None => (&POT, &self.pot),
-            Some(side) => (&PAN, &self.pans[side]),
-        }
+        let place = match index.checked_sub(1) {
+            None => &self.pot,
+            Some(side) => &self.pans[side],
+        };
+        (vessel_of(index), place)
+    }
+}
+
+/// What this pot is, counted from the main pot.
+fn vessel_of(index: usize) -> &'static Vessel {
+    match index {
+        0 => &POT,
+        _ => &PAN,
     }
 }
 
@@ -153,6 +216,14 @@ fn held(view: &View, had_a_pan: Option<Chips>) -> (Vec<Held>, Option<Chips>) {
     (held, have_a_pan.then_some(unmatched.amount))
 }
 
+/// A pot that one member has won, counted from the main pot, and how its chips lie.
+#[derive(Clone)]
+struct Won {
+    by: Seat,
+    index: usize,
+    pile: Vec<Chip>,
+}
+
 /// The pots after an event of the hand, from the main pot up, and how their chips lie then.
 struct After {
     event: Event,
@@ -163,6 +234,10 @@ struct After {
     /// left keep their places.
     places: usize,
     piles: Vec<Vec<Chip>>,
+    /// Those that have gone to whoever won them, in that order.
+    won: Vec<Won>,
+    /// Everybody who has won or shares a pot up to now. The headline has a line for each of them.
+    winners: BTreeSet<Vec<Seat>>,
 }
 
 impl After {
@@ -198,13 +273,49 @@ impl After {
             fall::after(lay, &throw)
         });
         let piles = piles.collect();
+        let mut won = before.map_or(Vec::new(), |it| it.won.clone());
+        let mut winners = before.map_or(BTreeSet::new(), |it| it.winners.clone());
+        if let Event::PotAwarded(pot) = event {
+            winners.insert(pot.awards.iter().map(|it| it.seat).collect());
+        }
+        if let (Event::PotAwarded(pot), Some(before)) = (event, before)
+            // The highest goes first. One that is split goes to nobody.
+            && let ([only], Some((index, pile))) =
+                (&pot.awards[..], before.piles.iter().enumerate().next_back())
+        {
+            won.push(Won {
+                by: only.seat,
+                index,
+                pile: pile.clone(),
+            });
+        }
         After {
             event: event.clone(),
             held,
             have_a_pan,
             places,
             piles,
+            won,
+            winners,
         }
+    }
+
+    /// What stands at the winners.
+    fn at_the_winners(&self) -> impl Iterator<Item = (&'static Vessel, Place, &[Chip])> {
+        self.won.iter().map(|won| {
+            let vessel = vessel_of(won.index);
+            let lower = |other: &&Won| other.by == won.by && other.index < won.index;
+            let after = self.won.iter().filter(lower).count();
+            let its = AtTheWinner::of(won.by);
+            let place = match after.checked_sub(1) {
+                Some(beside) => its.beside[beside],
+                None if won.index > 0 => its.pan,
+                // It is won last, so there is no line to come.
+                None if won.by == Seat::C && self.winners.len() > 1 => ABOVE_TWO_LINES,
+                None => its.pot,
+            };
+            (vessel, place, &won.pile[..])
+        })
     }
 
     /// How the chips of so many pots lay before, from the main pot up.
@@ -241,16 +352,17 @@ pub struct Pots {
     face: Option<Handle<Image>>,
     hand: u32,
     after: Vec<After>,
-    /// Those of the moment on show, from the main pot up.
+    /// Those of the moment on show, from the farthest to the nearest.
     on_show: Vec<OnShow>,
 }
 
 struct OnShow {
     vessel: &'static Vessel,
     place: Place,
+    /// What it still holds in the middle. It is nothing at a winner.
+    holds: Option<Held>,
     /// Where the faces beside it stand. The main pot has none.
     faces: Option<&'static Faces>,
-    held: Held,
     /// Its chips in the order in which they are drawn, and how each is painted.
     chips: Vec<(Chip, Handle<Paint>)>,
 }
@@ -279,13 +391,6 @@ impl Pots {
         self.after.get(view.history.len().checked_sub(1)?)
     }
 
-    /// Where the main pot begins on the still, and where the last pot that is still there ends with its faces.
-    pub fn ends(&self) -> (f32, f32) {
-        let begins = self.on_show.first().map(|it| it.place.left);
-        let ends = self.on_show.last().map(OnShow::ends);
-        begins.zip(ends).expect("the pot on show")
-    }
-
     #[cfg(any(test, feature = "undrawn"))]
     pub fn pictures(&self) -> impl Iterator<Item = &Handle<Image>> {
         let painted = self.pot.iter().chain(&self.pan);
@@ -297,10 +402,10 @@ impl OnShow {
     /// Who can win a side pot, from the owner's left around the table, with the owner last, and where the face of
     /// each stands.
     fn faces(&self) -> Vec<(Seat, Rect)> {
-        let Some(faces) = self.faces else {
+        let (Some(faces), Some(held)) = (self.faces, &self.holds) else {
             return Vec::new();
         };
-        let mut seats = self.held.eligible.clone();
+        let mut seats = held.eligible.clone();
         seats.sort_by_key(|seat| *seat == YOU);
         let Faces {
             beside,
@@ -316,10 +421,8 @@ impl OnShow {
         faces.map(|(index, seat)| (seat, place(index))).collect()
     }
 
-    fn ends(&self) -> f32 {
-        let faces = self.faces();
-        let last = faces.last().map(|(_, area)| area.max.x);
-        last.unwrap_or(self.place.left + self.place.width)
+    fn is_a_pan(&self) -> bool {
+        std::ptr::eq(self.vessel, &PAN)
     }
 }
 
@@ -338,34 +441,54 @@ pub fn fill(
     pots.pot.get_or_insert_with(|| POT.unpacked(images));
     let chip_face = || art::picture(images, painting!("chip-face"), "the face of a chip");
     let face = pots.face.get_or_insert_with(chip_face).clone();
-    let (held, places, piles) = match pots.of_the_moment(&table) {
-        Some(after) => (after.held.clone(), after.places, after.piles.clone()),
-        None => default(),
-    };
-    // The main pot stands there before anything lies in it.
-    let count = held.len().max(1);
-    let (mut held, mut piles) = (held.into_iter(), piles.into_iter());
-    let places = Places::of(places);
-    let mut were = std::mem::take(&mut pots.on_show).into_iter();
-    for index in 0..count {
-        let (vessel, place) = places.stands(index);
-        let pile = piles.next().unwrap_or_default();
-        let were = were.next().map(|it| it.chips).unwrap_or_default();
-        let same = were.len() == pile.len() && were.iter().all(|(chip, _)| pile.contains(chip));
-        let chips = match same {
-            true => were,
-            false => painted(vessel, &pile, &face, &mut paints),
+    let mut were = std::mem::take(&mut pots.on_show);
+    // The same chips keep the way they are painted, wherever they stand.
+    let mut chips_in = |vessel: &'static Vessel, pile: &[Chip]| {
+        let same = |it: &OnShow| {
+            let same = it.chips.len() == pile.len();
+            std::ptr::eq(it.vessel, vessel)
+                && same
+                && it.chips.iter().all(|it| pile.contains(&it.0))
         };
-        pots.on_show.push(OnShow {
+        match were.iter().position(same) {
+            Some(there) => were.swap_remove(there).chips,
+            None => painted(vessel, pile, &face, &mut paints),
+        }
+    };
+    let mut on_show = Vec::new();
+    let after = pots.of_the_moment(&table);
+    for (vessel, place, pile) in after.iter().flat_map(|it| it.at_the_winners()) {
+        on_show.push(OnShow {
             vessel,
-            place: *place,
-            faces: (index > 0).then_some(&places.faces),
-            held: held.next().unwrap_or_default(),
-            chips,
+            place,
+            holds: None,
+            faces: None,
+            chips: chips_in(vessel, pile),
         });
     }
-    if count > 1 {
+    // The main pot stands in the middle before anything lies in it, and until it has gone to whoever won it.
+    if table.view().settlement.is_none() {
+        let places = Places::of(after.map_or(0, |it| it.places));
+        for index in 0..after.map_or(1, |it| it.held.len().max(1)) {
+            let (vessel, place) = places.stands(index);
+            let holds = after.and_then(|it| it.held.get(index)).cloned();
+            let pile = after.and_then(|it| it.piles.get(index));
+            on_show.push(OnShow {
+                vessel,
+                place: *place,
+                holds: Some(holds.unwrap_or_default()),
+                faces: (index > 0).then_some(&places.faces),
+                chips: chips_in(vessel, pile.map_or(&[], |it| &it[..])),
+            });
+        }
+    }
+    on_show.sort_by(|one, other| one.place.foot.total_cmp(&other.place.foot));
+    if on_show.iter().any(OnShow::is_a_pan) {
         pots.pan.get_or_insert_with(|| PAN.unpacked(images));
+    }
+    let faces = on_show.iter().any(|it| it.faces.is_some());
+    pots.on_show = on_show;
+    if faces {
         portraits::unpack_yours(&mut art, images);
     }
 }
@@ -409,21 +532,15 @@ fn buried(chip: &Chip, pile: &[Chip]) -> f32 {
     (0.085 * taken).min(0.30)
 }
 
-/// Whether there is still a pot on the table. The last one is gone once it has gone to whoever won it.
-pub fn is_there(view: &View) -> bool {
-    view.settlement.is_none()
-}
-
-/// The pots with their chips, their amounts and the faces beside them.
+/// The pots with their chips, and those in the middle with their amounts and the faces beside them.
 pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
-    if !is_there(table.view()) {
-        return;
-    }
     let pots = &art.pots;
     for on_show in &pots.on_show {
-        let (name, painted) = match on_show.faces {
-            None => ("pot", &pots.pot),
-            Some(_) => ("pan", &pots.pan),
+        let (name, painted) = match (on_show.is_a_pan(), &on_show.holds) {
+            (false, Some(_)) => ("pot", &pots.pot),
+            (false, None) => ("won pot", &pots.pot),
+            (true, Some(_)) => ("pan", &pots.pan),
+            (true, None) => ("won pan", &pots.pan),
         };
         let painted = painted.as_ref().expect("its pictures, unpacked");
         vessel(parent, name, painted, on_show);
@@ -448,6 +565,9 @@ fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &
     parent
         .spawn((covering(area), Control(name), Pickable::IGNORE))
         .with_children(|pot| {
+            if on_show.holds.is_none() {
+                glow(pot, painted, on_show, area.min);
+            }
             // Its shadow on the table.
             let half = Vec2::new(0.74 * vessel.number.middle, 0.31);
             let middle = Vec2::new(vessel.number.middle, 0.67);
@@ -471,10 +591,40 @@ fn vessel(parent: &mut Parent, name: &'static str, painted: &Painted, on_show: &
             for (chip, paint) in over {
                 chip::draw(pot, area.min, &seen, chip, paint);
             }
-            if on_show.held.amount > 0 {
-                number(pot, vessel, size, on_show.held.amount);
+            if let Some(held) = on_show.holds.as_ref().filter(|it| it.amount > 0) {
+                number(pot, vessel, size, held.amount);
             }
         });
+}
+
+/// What the tests call the light around a pot. It may fall under the owner's cards.
+pub const LIGHT: &str = "light around a pot";
+
+/// The light around a pot that somebody has won, and around the chips that lie higher than its rim.
+fn glow(pot: &mut Parent, painted: &Painted, on_show: &OnShow, from: Vec2) {
+    let OnShow { vessel, place, .. } = on_show;
+    let halo = ImageNode {
+        image_mode: NodeImageMode::Stretch,
+        ..ImageNode::new(painted.halo.clone())
+    };
+    let area = covering(vessel.halo(place));
+    pot.spawn((area, halo, Control(LIGHT), Pickable::IGNORE));
+    let seen = vessel.seen(place);
+    // The pot's own light lies there too.
+    let light = art::light_over(art::FELT, GLOW, 0.12);
+    let over = on_show.chips.iter().filter(|it| is_over_the_rim(&it.0));
+    for (chip, _) in over {
+        let reach = chip.reach(&seen);
+        let area = Rect::from_corners(reach.min - from, reach.max - from);
+        pot.spawn((
+            Node {
+                border_radius: BorderRadius::all(percent(50)),
+                ..covering(area)
+            },
+            BoxShadow(vec![shadow(0.0, 22.0, light)]),
+            Pickable::IGNORE,
+        ));
+    }
 }
 
 /// The amount on the front of a pot that is so large, as large as that allows.

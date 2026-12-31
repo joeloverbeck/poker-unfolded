@@ -132,7 +132,7 @@ fn won(view: &View, awarded: &AwardedPot) -> String {
 /// own decision whoever reads it is told what they have in.
 pub fn situation(view: &View) -> String {
     let Some(decision) = view.decision else {
-        return after_the_latest(view, between(view));
+        return with_the_latest(view, between(view));
     };
     let seat = decision.seat;
     if seat == view.seat {
@@ -166,15 +166,21 @@ pub fn situation(view: &View) -> String {
 
 /// This sentence after one that says the last thing that was done in the hand, while it is played.
 pub fn after_the_latest(view: &View, sentence: &str) -> String {
-    let latest = view.history.last().filter(|_| view.settlement.is_none());
-    match latest {
+    match view.settlement {
+        Some(_) => sentence.to_owned(),
+        None => with_the_latest(view, sentence),
+    }
+}
+
+fn with_the_latest(view: &View, sentence: &str) -> String {
+    match view.history.last() {
         Some(event) => format!("{} {sentence}", in_short(view, event)),
         None => sentence.to_owned(),
     }
 }
 
-/// An event in as few words as tell what was done. The cards themselves lie on the table, and why a
-/// pot went where it did stands below.
+/// An event in as few words as tell what was done. The cards themselves lie on the table, and Help says why a
+/// pot went where it did.
 fn in_short(view: &View, event: &Event) -> String {
     match event {
         Event::BlindPosted {

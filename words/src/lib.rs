@@ -57,7 +57,7 @@ pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ran
 pub use talk::{
     face, line_waits, looks_for_words, manner, not_said, read_first, sentences, with_words,
 };
-pub use winners::{WinningHand, result, winners, winning_hand, won};
+pub use winners::{headline, result, winning_fives};
 
 /// The seat of the owner, whom the window speaks to.
 pub const YOU: Seat = Seat::A;

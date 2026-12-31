@@ -80,12 +80,8 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
     let awarded = help.awarded.iter().map(|pot| words::awarded(view, pot));
     said.extend(awarded.map(|it| ("awarded", it)));
     said.extend(words::pots(view).into_iter().map(|it| ("pots", it)));
-    said.extend(words::winners(view).into_iter().map(|it| ("winners", it)));
+    said.extend(words::headline(view).into_iter().map(|it| ("headline", it)));
     said.extend(words::result(view).into_iter().map(|it| ("result", it)));
-    if let Some(hand) = words::winning_hand(view) {
-        said.push(("winning hand", hand.name));
-        said.push(("winning line", hand.line));
-    }
     let optional = [
         ("closing stacks", words::closing_stacks(view)),
         ("every chip", words::every_chip(view, &opening(evening))),
@@ -363,8 +359,9 @@ fn check_who(view: &View) {
     assert_eq!(named(&said), about, "at {:?}: {said}", view.moment);
 }
 
-/// What stands above the board adds up to every pot awarded so far, and names only winners.
-fn check_winners(view: &View) {
+/// The headline adds up to every pot that was won, and names only winners. It isn't there before the last of
+/// them has gone.
+fn check_headline(view: &View) {
     let pots = view.history.iter().filter_map(|event| match event {
         Event::PotAwarded(pot) => Some(pot),
         _ => None,
@@ -374,22 +371,20 @@ fn check_winners(view: &View) {
         amount += pot.pot.amount;
         winners.extend(pot.awards.iter().map(|award| award.seat));
     }
+    let lines = words::headline(view);
+    if view.settlement.is_none() {
+        assert_eq!(lines, Vec::<String>::new());
+        return;
+    }
     if winners.is_empty() {
         return;
     }
     winners.sort_unstable();
     winners.dedup();
-    let lines = words::winners(view);
-    let said: u32 = lines
-        .iter()
-        .map(|line| {
-            let number = line.split('*').nth(1).expect("an amount");
-            number.parse::<u32>().expect("a number")
-        })
-        .sum();
+    let numbers = lines.iter().flat_map(|line| line.split([' ', ':']));
+    let said: u32 = numbers.filter_map(|it| it.parse::<u32>().ok()).sum();
     assert_eq!(said, amount, "{lines:?}");
-    let first_words = lines.join(" ").replace("everyone else folded", "");
-    assert_eq!(named(&plain(&first_words)), winners, "{lines:?}");
+    assert_eq!(named(&lines.join(" ")), winners, "{lines:?}");
 }
 
 #[test]
@@ -425,7 +420,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                     *seen.entry(what).or_default() += 1;
                 }
                 check_who(&view);
-                check_winners(&view);
+                check_headline(&view);
                 check_plates(&view, &help);
                 check_next_card(&help);
             }
@@ -465,7 +460,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                     check(&view, what, &said);
                 }
                 check_who(&view);
-                check_winners(&view);
+                check_headline(&view);
             }
             if evening.is_over() {
                 break;
@@ -492,7 +487,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "all-in",
         "every chip",
         "pots",
-        "winning hand",
+        "headline",
     ];
     let missing = hoped_for.iter().filter(|what| !seen.contains_key(*what));
     assert_eq!(

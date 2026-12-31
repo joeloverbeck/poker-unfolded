@@ -15,26 +15,14 @@ const NOTHING_WRONG: Vec<String> = Vec::new();
 
 impl Played {
     /// All of it can be read, and nothing lies on the strip of cards.
-    fn is_clear(&mut self, situation: &str) {
+    pub fn is_clear(&mut self, situation: &str) {
         assert_eq!(self.unreadable(), NOTHING_WRONG, "{situation}");
         assert_eq!(self.on_the_strip(), NOTHING_WRONG, "{situation}");
     }
 
-    fn found(&mut self, words: &str) -> Rect {
+    pub fn found(&mut self, words: &str) -> Rect {
         let place = self.place_of(words);
         place.unwrap_or_else(|| panic!("no {words:?} in {:#?}", self.words()))
-    }
-
-    fn amount_beside(&mut self, pile: Rect, amount: &str) {
-        let places = self.all_places_of(amount);
-        let beside = places.iter().any(|number| {
-            (0.0..20.0).contains(&(number.min.x - pile.max.x))
-                && (pile.min.y..pile.max.y).contains(&number.center().y)
-        });
-        assert!(
-            beside,
-            "expected {amount} beside {pile:?}, found {places:?}"
-        );
     }
 }
 
@@ -125,7 +113,7 @@ fn the_near_edge_goes_from_the_hand_to_the_buttons() {
 
 /// Where each plate lies: yours, and those at your left, across and at your right. Yours makes room for
 /// the deck while you deal. The numbers are those of round 8, "Places".
-fn plates(you_deal: bool) -> [Rect; 4] {
+pub fn plates(you_deal: bool) -> [Rect; 4] {
     let yours = match you_deal {
         true => Rect::new(96.0, 1364.0, 366.0, 1450.0),
         false => Rect::new(36.0, 1364.0, 366.0, 1450.0),
@@ -294,9 +282,9 @@ fn a_rivals_two_cards_stand_beside_their_name() {
         hand.goes_on(bets_and_folds);
     }
     stand(&mut hand, &[2]);
-    // Whoever wins because everybody else folded shows nothing.
+    // Whoever wins because everybody else folded has none there either, as on the board of that ending.
     hand.play_to_the_end(bets_and_folds);
-    stand(&mut hand, &[2]);
+    stand(&mut hand, &[]);
 }
 
 impl Played {
@@ -357,11 +345,7 @@ fn a_number_says_what_each_member_has_in_this_round() {
         if seen.last() != Some(&amounts) {
             seen.push(amounts);
         }
-        // No chips lie on the felt until the pot is won.
-        if hand.table().view().settlement.is_none() {
-            assert_eq!(hand.piles(), []);
-            assert!(!hand.says("yours"), "{:?}", hand.words());
-        }
+        assert!(!hand.says("yours"), "{:?}", hand.words());
         hand.is_clear("the numbers of a round");
         hand.goes_on(calls);
     }
@@ -631,7 +615,7 @@ pub fn table_with(button: Seat, stacks: [u32; 4]) -> StagedTable {
 }
 
 /// A pot or a pan stands with its left edge and its foot here, and is so wide.
-fn assert_place(pot: &LaidPot, (left, foot, width): (f32, f32, f32)) {
+pub fn assert_place(pot: &LaidPot, (left, foot, width): (f32, f32, f32)) {
     let Rect { min, max } = pot.area;
     let off = [min.x - left, max.y - foot, max.x - min.x - width];
     assert!(off.iter().all(|it| it.abs() < 1.0), "{:?}", pot.area);
@@ -868,96 +852,6 @@ fn the_picture_on_the_sheet_has_the_same_chips() {
     assert!(pot.area.width() < 300.0, "{:?}", pot.area);
     let chips: Vec<Chip> = pot.chips.into_iter().map(|it| it.1).collect();
     assert_eq!((pot.number.as_str(), chips), ("19", lay));
-}
-
-/// Issue #186. The unmatched 39 come back separately. Of the 454 left in
-/// the middle, Bram takes 4 × 32, the owner and Calla split 3 × 68, and
-/// the owner also takes the 2 × 61 above Calla's all-in.
-#[test]
-fn chips_that_go_back_are_separate_from_bets_and_wins() {
-    for (shorter, back_to) in [(Seat::D, "you"), (Seat::A, "Dorn")] {
-        let mut table = staged_hand::table();
-        table.members.get_mut(&shorter).unwrap().stack = 161;
-        let mut hand = at_the_table(table, staged_hand::cards(), Answers::of(all_in, |_| None));
-        hand.watch();
-        hand.goes_on(most);
-        let mut pans = Vec::new();
-        while !matches!(hand.table().view().history.last(), Some(Event::Returned(_))) {
-            pans = hand.pans();
-            hand.until_due();
-        }
-        // They lay in the last side pot. They are taken from the top, and the others stay as they lay.
-        let before = pans.pop().expect("two side pots");
-        let after = hand.pans().pop().expect("two side pots");
-        assert_eq!((&*before.number, &*after.number), ("161", "122"));
-        let [lay, lies] = [before, after]
-            .map(|pan| -> Vec<Chip> { pan.chips.into_iter().map(|it| it.1).collect() });
-        assert_eq!((lay.len(), lies.len()), (25, 21));
-        let gone = lay.iter().filter(|it| !lies.contains(it));
-        let lowest = gone.map(|it| it.at.y).fold(f32::MAX, f32::min);
-        assert!(lies.iter().all(|it| lay.contains(it) && it.at.y <= lowest));
-        assert_eq!(numbers(&mut hand), ["128", "204", "122"]);
-        let piles = hand.piles();
-        let [back] = piles[..] else {
-            panic!("just the return: {piles:?}");
-        };
-        hand.amount_beside(back, "39");
-        assert!(distance(hand.found(&format!("back to {back_to}")), back) < 30.0);
-        assert_eq!(hand.amounts(), [161, 32, 100, 161].map(Some));
-        hand.is_clear("the return");
-
-        // What you have won stands there while others still play for the rest. The pots that are left keep their
-        // places until the last has gone.
-        let stood = hand.pot().expect("the pot").area;
-        while hand.piles().is_empty() || hand.says("back to") {
-            hand.until_due();
-        }
-        assert_eq!(numbers(&mut hand), ["128", "204"]);
-        assert_eq!(hand.pot().expect("the pot").area, stood);
-        assert!(hand.size_of("+122") > 40.0);
-        hand.is_clear("the first award");
-
-        hand.play_to_the_end(calls);
-        let piles = hand.piles();
-        let [left, yours, across] = piles[..] else {
-            panic!("just the three winners: {piles:?}");
-        };
-        hand.amount_beside(left, "+128");
-        hand.amount_beside(yours, "+224");
-        hand.amount_beside(across, "+102");
-        hand.is_clear("the three awards");
-    }
-}
-
-/// Issue #186. Four equal stacks at the staged table's limit make one pot.
-/// The sixes win it all, whether the owner or the member on the left holds them.
-#[test]
-fn the_whole_table_can_go_to_one_member() {
-    for winner in ["You", "Bram"] {
-        let mut table = staged_hand::table();
-        for member in table.members.values_mut() {
-            member.stack = 250_000_000;
-        }
-        let mut pair = ["A♣ 9♦", "6♥ 5♥", "A♦ 8♣", "7♣ 2♠"];
-        if winner == "You" {
-            pair.swap(0, 1);
-        }
-        let deal = cards(pair, "A♥ J♠ 6♣ K♦ 6♠");
-        let mut hand = at_the_table(table, deal, Answers::of(all_in, |_| None));
-        hand.watch();
-        hand.goes_on(most);
-        hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
-        assert_eq!(hand.piles(), []);
-        assert_eq!(hand.pot().expect("the pot").number, "1000000000");
-        hand.is_clear("all four stacks in the pot");
-        hand.play_to_the_end(calls);
-        let [won] = hand.piles()[..] else {
-            panic!("one award");
-        };
-        hand.amount_beside(won, "+1000000000");
-        assert!(hand.found(winner).max.x < hand.stack_beside(winner).min.x);
-        hand.is_clear("one winner");
-    }
 }
 
 /// "The longest names and the largest amounts fit." Everybody has bought in more often than an

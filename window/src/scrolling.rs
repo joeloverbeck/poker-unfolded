@@ -24,9 +24,8 @@ const BAR_ON_A_BOARD: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
 pub enum LongText {
     /// A part of the Help sheet.
     Help(InHelp),
-    /// Why a pot went where it did, in the action area. Before the first hand it is why somebody is
-    /// unable to come, or that they have dozed off.
-    Settled,
+    /// Why somebody is unable to come, or that they have dozed off, in the action area before the first hand.
+    NotReady,
     /// How a hand or the evening came out, on the sheet.
     Result,
     /// Everything done and said so far, at the table.
@@ -61,7 +60,7 @@ impl LongText {
         match self {
             LongText::Help(InHelp::YourHand) => 35.0,
             LongText::Help(_) => 42.0,
-            LongText::Settled => 34.0,
+            LongText::NotReady => 34.0,
             LongText::Result => 68.0,
             LongText::SoFar => 40.0,
             LongText::SoFarOnTheSheet => 60.0,
@@ -91,7 +90,7 @@ impl LongText {
     fn bar(self) -> [Color; 2] {
         match self {
             LongText::Line(_) => BAR_ON_PAPER,
-            LongText::Settled => [art::over(NAVY, WHITE, 0.12), LILAC],
+            LongText::NotReady => [art::over(NAVY, WHITE, 0.12), LILAC],
             _ => BAR_ON_A_BOARD,
         }
     }
@@ -102,7 +101,7 @@ impl LongText {
             LongText::Help(InHelp::YourHand) => ["your hand in help", "your hand scrollbar"],
             LongText::Help(InHelp::Left) => ["left side of help", "left side scrollbar"],
             LongText::Help(InHelp::Right) => ["right side of help", "right side scrollbar"],
-            LongText::Settled => ["settled", "settled scrollbar"],
+            LongText::NotReady => ["not ready", "not ready scrollbar"],
             LongText::Result => ["result", "result scrollbar"],
             LongText::SoFar | LongText::SoFarOnTheSheet => ["so far", "so far scrollbar"],
             LongText::Line(_) => ["line", "line scrollbar"],

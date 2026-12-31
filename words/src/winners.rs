@@ -1,139 +1,150 @@
-//! The result of a hand in one look: who won what, and the hand that won it. How it came about
+//! The result of a hand in one look: who won what, with which hand or by which card. How it came about
 //! is for [`awarded`](super::awarded) to explain.
 
 use std::collections::BTreeMap;
 
 use poker_unfolded::{
-    AwardReason, AwardedPot, BestFive, Category, Chips, Event, Seat, Settlement, View,
+    AwardReason, AwardedPot, BestFive, Category, Chips, Difference, Event, Rank, Seat, Settlement,
+    View,
 };
 
-use super::{all_of, called, capital, category, doing, kind, who, whose, with_article};
+use super::{all_of, capital, doing, kind, plural, singular, who, with_article};
 
-/// The best five that won the pot awarded last, with its name and one line about it.
-pub struct WinningHand {
-    pub name: String,
-    pub line: String,
-    pub best_five: BestFive,
-    /// Each winner with their own best five. Where they share the pot, the cards can differ and the
-    /// strength does not.
-    pub winners: BTreeMap<Seat, BestFive>,
-}
-
-/// One win: the members who took the same pots together, all they took, and with which best five.
-struct Win {
+/// One win: the members who took the same pots together, all they took, and those pots.
+struct Win<'a> {
     seats: Vec<Seat>,
     amount: Chips,
-    best_five: Option<BestFive>,
-    by_folds: bool,
+    pots: Vec<&'a AwardedPot>,
 }
 
-/// Who has won what so far, one line for each win, in the order the pots were awarded: "Calla
-/// wins *214* with a flush". Nothing before the first pot is awarded.
-pub fn winners(view: &View) -> Vec<String> {
-    lines(view, false)
-}
-
-/// The same once the hand is over: "Calla won *214* with a flush".
-pub fn result(view: &View) -> Vec<String> {
-    lines(view, true)
-}
-
-fn lines(view: &View, over: bool) -> Vec<String> {
-    let mut wins: Vec<Win> = Vec::new();
-    for pot in pots(view) {
-        let seats: Vec<Seat> = pot.awards.iter().map(|award| award.seat).collect();
-        let best_five = best_five(pot);
-        match wins.iter_mut().find(|win| win.seats == seats) {
-            Some(win) => {
-                win.amount += pot.pot.amount;
-                win.best_five = win.best_five.or(best_five);
-            }
-            None => wins.push(Win {
-                seats,
-                amount: pot.pot.amount,
-                best_five,
-                by_folds: matches!(
-                    pot.awards.first().map(|award| &award.reason),
-                    Some(AwardReason::EveryoneElseFolded)
-                ),
-            }),
-        }
-    }
-    if let (true, Some(settlement)) = (wins.is_empty(), &view.settlement) {
-        return went_back(view, settlement, over).into_iter().collect();
-    }
-    wins.iter().map(|win| said(view, win, over)).collect()
-}
-
-/// The chips that each winner has from the pots awarded so far.
-pub fn won(view: &View) -> BTreeMap<Seat, Chips> {
-    let mut won = BTreeMap::new();
-    for award in pots(view).flat_map(|pot| &pot.awards) {
-        *won.entry(award.seat).or_default() += award.amount;
-    }
-    won
-}
-
-/// The hand that won the pot awarded last. There is none where no hands were compared.
-pub fn winning_hand(view: &View) -> Option<WinningHand> {
-    let pot = pots(view).last()?;
-    let best_five = best_five(pot)?;
-    let title = capital(&category(best_five.category).0.to_lowercase());
-    let called = called(&best_five.name());
-    let (name, line) = match &pot.awards[..] {
-        [only] => {
-            let whose = capital(&whose(view, only.seat));
-            (format!("{whose} {}", title.to_lowercase()), called)
-        }
-        shared => {
-            let seats: Vec<String> = shared.iter().map(|it| who(view, it.seat)).collect();
-            (
-                format!("{title}, shared"),
-                format!("{}: {called}", all_of(&seats)),
-            )
-        }
+/// The result of the hand once every pot has gone to whoever won it, a line for each win, from the main pot
+/// up: "You win 401", "Casimir wins 240 with a flush", "Hedvig wins 190: queen beats jack". Nothing before
+/// that. All of it is in one colour, so no number has asterisks.
+pub fn headline(view: &View) -> Vec<String> {
+    let Some(settlement) = &view.settlement else {
+        return Vec::new();
     };
-    let winners = pot.awards.iter().filter_map(|award| match award.reason {
-        AwardReason::StrongestBestFive { best_five, .. } => Some((award.seat, best_five)),
-        _ => None,
+    let wins = wins(pots(view).rev());
+    if wins.is_empty() {
+        return went_back(view, settlement, false).into_iter().collect();
+    }
+    let lines = wins.iter().map(|win| {
+        let [only] = win.seats[..] else {
+            return format!("{} split {}", all_of(&names(view, win)), win.amount);
+        };
+        let wins = format!("{} {}", doing(view, only, "win"), win.amount);
+        match (win.decided(), win.best_five()) {
+            (Some(decided), _) => format!("{wins}: {decided}"),
+            (None, Some(five)) if only != view.seat => {
+                format!("{wins} with {}", kind(five.category))
+            }
+            _ => wins,
+        }
     });
-    Some(WinningHand {
-        name,
-        line,
-        best_five,
-        winners: winners.collect(),
-    })
+    lines.map(|line| capital(&line)).collect()
 }
 
-fn pots(view: &View) -> impl Iterator<Item = &AwardedPot> {
+/// Who won what, one line for each win, in the order the pots were awarded: "Calla won *214* with a flush".
+pub fn result(view: &View) -> Vec<String> {
+    let wins = wins(pots(view));
+    if let (true, Some(settlement)) = (wins.is_empty(), &view.settlement) {
+        return went_back(view, settlement, true).into_iter().collect();
+    }
+    wins.iter().map(|win| said(view, win)).collect()
+}
+
+/// Each winner of the pot awarded last with their own best five. Where they share the pot, the cards can differ
+/// and the strength does not. There is nobody where no hands were compared, and nothing before the first award.
+pub fn winning_fives(view: &View) -> Option<BTreeMap<Seat, BestFive>> {
+    let awards = &pots(view).next_back()?.awards;
+    let winners = awards.iter().filter_map(|award| match award.reason {
+        AwardReason::StrongestBestFive { best_five, .. } => Some((award.seat, best_five)),
+        AwardReason::EveryoneElseFolded | AwardReason::NoOtherEligible => None,
+    });
+    Some(winners.collect())
+}
+
+fn pots(view: &View) -> impl DoubleEndedIterator<Item = &AwardedPot> {
     view.history.iter().filter_map(|event| match event {
         Event::PotAwarded(pot) => Some(pot),
         _ => None,
     })
 }
 
-fn best_five(pot: &AwardedPot) -> Option<BestFive> {
-    match pot.awards.first()?.reason {
-        AwardReason::StrongestBestFive { best_five, .. } => Some(best_five),
-        AwardReason::EveryoneElseFolded | AwardReason::NoOtherEligible => None,
+fn wins<'a>(pots: impl Iterator<Item = &'a AwardedPot>) -> Vec<Win<'a>> {
+    let mut wins: Vec<Win> = Vec::new();
+    for pot in pots {
+        let seats: Vec<Seat> = pot.awards.iter().map(|award| award.seat).collect();
+        match wins.iter_mut().find(|win| win.seats == seats) {
+            Some(win) => {
+                win.amount += pot.pot.amount;
+                win.pots.push(pot);
+            }
+            None => wins.push(Win {
+                seats,
+                amount: pot.pot.amount,
+                pots: vec![pot],
+            }),
+        }
+    }
+    wins
+}
+
+impl Win<'_> {
+    fn reasons(&self) -> impl Iterator<Item = &AwardReason> {
+        let first = self.pots.iter().filter_map(|pot| pot.awards.first());
+        first.map(|award| &award.reason)
+    }
+
+    fn best_five(&self) -> Option<&BestFive> {
+        self.reasons().find_map(|reason| match reason {
+            AwardReason::StrongestBestFive { best_five, .. } => Some(best_five),
+            AwardReason::EveryoneElseFolded | AwardReason::NoOtherEligible => None,
+        })
+    }
+
+    /// What decided against the best rival who could win these pots, if they had the same kind of hand:
+    /// "queen beats jack", "kings beat eights".
+    fn decided(&self) -> Option<String> {
+        let rivals = self.reasons().flat_map(|reason| match reason {
+            AwardReason::StrongestBestFive { against, .. } => &against[..],
+            AwardReason::EveryoneElseFolded | AwardReason::NoOtherEligible => &[],
+        });
+        let of_the_same_kind = rivals.filter_map(|rival| match rival.first_difference? {
+            Difference::Rank {
+                position,
+                stronger,
+                weaker,
+            } => Some((position, weaker, stronger)),
+            Difference::Category { .. } => None,
+        });
+        // The better a rival is, the later the first difference to the hand that beat them all.
+        let (_, weaker, stronger) = of_the_same_kind.max()?;
+        let cards = self.best_five()?.cards;
+        let group = |rank: Rank| cards.iter().filter(|card| card.rank == rank).count() > 1;
+        Some(match group(stronger) {
+            true => format!("{} beat {}", plural(stronger), plural(weaker)),
+            false => format!("{} beats {}", singular(stronger), singular(weaker)),
+        })
     }
 }
 
-fn said(view: &View, win: &Win, over: bool) -> String {
+fn names(view: &View, win: &Win) -> Vec<String> {
+    win.seats.iter().map(|seat| who(view, *seat)).collect()
+}
+
+fn said(view: &View, win: &Win) -> String {
     let won = match &win.seats[..] {
-        [only] if over => format!("{} won *{}*", who(view, *only), win.amount),
-        [only] => format!("{} *{}*", doing(view, *only, "win"), win.amount),
-        shared => {
-            let seats: Vec<String> = shared.iter().map(|seat| who(view, *seat)).collect();
-            format!("{} split *{}*", all_of(&seats), win.amount)
-        }
+        [only] => format!("{} won *{}*", who(view, *only), win.amount),
+        _ => format!("{} split *{}*", all_of(&names(view, win)), win.amount),
     };
-    let with = match &win.best_five {
+    let by_folds = |reason| matches!(reason, &AwardReason::EveryoneElseFolded);
+    let with = match win.best_five() {
         Some(five) if five.category == Category::HighCard => {
             format!(" with {}", with_article(&five.name()))
         }
         Some(five) => format!(" with {}", kind(five.category)),
-        None if win.by_folds => ": everyone else folded".to_owned(),
+        None if win.reasons().any(by_folds) => ": everyone else folded".to_owned(),
         None => String::new(),
     };
     capital(&format!("{won}{with}"))

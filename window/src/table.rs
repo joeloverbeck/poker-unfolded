@@ -6,9 +6,9 @@
 //! [`deck`](crate::deck). The owner's two cards and the five shared ones lie in one strip along the near
 //! edge, which nothing at the table covers.
 //!
-//! Once a pot is awarded, it is said above the shared cards who won what, the winning cards are edged
-//! in gold, the chips lie before their winner, and the winning hand is named where the owner's own
-//! stood. Nothing is cleared away.
+//! At the end the rivals' cards lie face up beside their names, each pot stands at whoever won it, and the
+//! cards that won it are edged in gold. Once the middle is empty, a headline there says the result. Nothing is
+//! cleared away.
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
@@ -24,7 +24,7 @@ use poker_unfolded::{BestFive, Card, Chips, Event, Help, Member, Seat, Status, V
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
 
-use crate::art::{self, Art, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
+use crate::art::{self, Art, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::cards::{self, edge};
 use crate::chips;
 use crate::deck;
@@ -70,7 +70,7 @@ pub fn table(parent: &mut Parent, art: &Art, table: &Table) {
 /// Everything that lies on the table, and whoever sits at it.
 pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
-    let won = Won::of(view);
+    let won = &say::winning_fives(view);
     room(parent, art, table);
     for place in &RIVALS {
         let member = view.members.get(&place.seat);
@@ -79,51 +79,32 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
             continue;
         }
         if let Some(member) = member.filter(|_| !table.has_left(place.seat)) {
-            rival(parent, art, table, member, place, &won);
+            rival(parent, art, table, member, place, won);
         } else if let Some(member) = member.or(view.departed.get(&place.seat)) {
             // The cards that they showed lie there until the next hand, as the hand left them: they
             // are part of how it ended.
-            revealed(parent, art, member, place, &won);
+            revealed(parent, art, member, place, won);
         }
     }
     let dealt = !table.is_arriving();
-    board(parent, art, view, help, &won);
-    winners(parent, art, view);
+    board(parent, art, view, help, won);
     if dealt {
         pot::draw(parent, art, table);
-        returned(parent, art, view);
     }
-    you(parent, art, table, help, &won);
+    headline(parent, view);
+    you(parent, art, table, help, won);
     if dealt {
         // It lies over the end of the dealer's plate.
         deck::deck(parent, art, view);
     }
 }
 
-/// What the pots awarded so far have come to. Both are empty until the first of them.
-struct Won {
-    /// Each winner's chips from them.
-    chips: BTreeMap<Seat, Chips>,
-    /// The hand that won the last of them. A win by folds has none.
-    hand: Option<say::WinningHand>,
-}
+/// Each winner of the pot that was won last, with the five that won it. There is nobody where everyone else
+/// folded, and nothing before a pot is won.
+type Won = Option<BTreeMap<Seat, BestFive>>;
 
-impl Won {
-    fn of(view: &View) -> Won {
-        Won {
-            chips: say::won(view),
-            hand: say::winning_hand(view),
-        }
-    }
-
-    fn five_of(&self, seat: Seat) -> Option<&BestFive> {
-        self.hand.as_ref()?.winners.get(&seat)
-    }
-
-    /// Everyone else folded, or nobody else could win the pot, so chips were won and no cards.
-    fn by_folds(&self) -> bool {
-        self.hand.is_none() && !self.chips.is_empty()
-    }
+fn five_of(won: &Won, seat: Seat) -> Option<&BestFive> {
+    won.as_ref()?.get(&seat)
 }
 
 fn title(parent: &mut Parent, table: &Table) {
@@ -159,8 +140,6 @@ struct Place {
     covered: Vec2,
     /// The two cards once they are shown.
     cards: [Vec2; 2],
-    /// Where the chips that they have won stand: the left end of the pile, and its lower edge.
-    chips: Vec2,
 }
 
 impl Place {
@@ -181,24 +160,19 @@ const RIVALS: [Place; 3] = [
         seat: Seat::B,
         plate: Vec2::new(160.0, 1104.0),
         covered: Vec2::new(672.0, 1147.0),
-        cards: [Vec2::new(460.0, 1201.0), Vec2::new(577.0, 1201.0)],
-        chips: Vec2::new(720.0, 1326.0),
+        cards: [Vec2::new(622.0, 1092.0), Vec2::new(743.0, 1092.0)],
     },
     Place {
         seat: Seat::C,
         plate: Vec2::new(1316.0, 1034.0),
         covered: Vec2::new(1828.0, 1077.0),
-        // Beside the plate, clear of the pot.
         cards: [Vec2::new(1778.0, 1046.0), Vec2::new(1899.0, 1046.0)],
-        chips: Vec2::new(1778.0, 1292.0),
     },
     Place {
         seat: Seat::D,
         plate: Vec2::new(2472.0, 1104.0),
         covered: Vec2::new(2400.0, 1147.0),
-        cards: [Vec2::new(2528.0, 1196.0), Vec2::new(2645.0, 1196.0)],
-        // Lower than the cards under the deck.
-        chips: Vec2::new(2768.0, 1298.0),
+        cards: [Vec2::new(2224.0, 1092.0), Vec2::new(2345.0, 1092.0)],
     },
 ];
 
@@ -215,9 +189,6 @@ const ABOVE_YOURS: (f32, f32) = (1300.0, 402.0);
 
 /// The owner's two cards: the left edge of each, and their top.
 const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
-
-/// The left end of the chips that the owner has won, over the shared cards, and their lower edge.
-const YOUR_CHIPS: (f32, f32) = (1004.0, 1366.0);
 
 /// How far the words on a plate stay away from its ends, and on the owner's shorter one.
 const PLATE_ENDS: f32 = 46.0;
@@ -323,18 +294,23 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         stack,
     );
     let sleeps = table.dozing(place.seat).is_some();
+    let bought = bought_in(table, place.seat);
     let on_the_plate = match waited_for {
-        _ if sleeps && !is_out(member) => Some((NOT_PLAYING, "Dozed off")),
-        _ if table.comes_back(place.seat) && !is_out(member) => Some((BUSY, "Coming back")),
+        // Whoever has folded, put everything in or just bought in keeps that mark.
+        _ if is_out(member) || bought.is_some() => None,
+        _ if sleeps => Some((NOT_PLAYING, "Dozed off")),
+        _ if table.comes_back(place.seat) => Some((BUSY, "Coming back")),
         // Without a decision in the hand it is about something to say, or about buying in again.
-        // Whoever has folded or put everything in keeps that mark. Beside the talk stands who looks
-        // for words, and on the sheet who has to buy in.
-        Some(State::Thinking) if !deciding && !is_out(member) => Some((BUSY, "Thinking")),
+        // Beside the talk stands who looks for words, and on the sheet who has to buy in.
+        Some(State::Thinking) if !deciding => Some((BUSY, "Thinking")),
         _ => None,
     };
-    labels(parent, table, place, |labels| match on_the_plate {
-        Some((piece, text)) => drop(label(labels, piece, text, 0.0)),
-        None => mark(labels, member, deciding, (BUSY, "Deciding")),
+    labels(parent, table, place, |labels| {
+        match (on_the_plate, bought) {
+            (_, Some(chips)) => drop(label(labels, BUSY, &format!("BOUGHT IN {chips}"), 1.0)),
+            (Some((piece, text)), _) => drop(label(labels, piece, text, 0.0)),
+            _ => mark(labels, member, deciding, (BUSY, "Deciding")),
+        }
     });
     not_woken(parent, table, place);
     if let Some(chips) = commitment_on_show(table.view(), member) {
@@ -345,18 +321,25 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
             .with_children(|under| commitment(under, art, (150.0, 300.0), chips));
     }
 
+    // Whoever wins because everybody else folded has no cards beside their name either.
+    let is_won = table.view().settlement.is_some();
     if member.revealed_cards.is_some() {
         revealed(parent, art, member, place, won);
-    } else if member.holds_concealed_cards && member.status != Status::Folded {
+    } else if member.holds_concealed_cards && member.status != Status::Folded && !is_won {
         cards::covered(parent, art, place.covered);
     }
-    if let Some(chips) = won.chips.get(&place.seat) {
-        let Vec2 { x, y } = place.chips;
-        chips::pile(parent, art, (x, y), *chips);
-        // Up to the owner's chips, and up to the edge of the window.
-        let beside = (x + 120.0, y - 32.0);
-        number(parent, beside, 152.0, 60.0, format!("+{chips}"));
+}
+
+/// How many chips somebody who had lost everything has bought since, until the owner goes on to the sheet.
+fn bought_in(table: &Table, seat: Seat) -> Option<Chips> {
+    if table.at_the_sheet() || table.back_at_the_table() {
+        return None;
     }
+    let history = table.view().history.iter();
+    history.rev().find_map(|event| match event {
+        Event::Rebought { seat: who, amount } if *who == seat => Some(*amount),
+        _ => None,
+    })
 }
 
 /// A member's commitment, if there is one to show. The game keeps it until the first pot is awarded, but
@@ -395,7 +378,7 @@ fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: 
 fn revealed(parent: &mut Parent, art: &Art, member: &Member, place: &Place, won: &Won) {
     let cards = member.revealed_cards.into_iter().flatten();
     for (card, Vec2 { x, y }) in cards.zip(place.cards) {
-        let edge = playing(won.five_of(place.seat), card, (3.0, 6.0), 14.0);
+        let edge = playing(five_of(won, place.seat), card, (3.0, 6.0), 14.0);
         cards::card(parent, art, x, y, &cards::SHOWN, card, edge);
     }
 }
@@ -474,68 +457,63 @@ fn label<'a>(labels: &'a mut Parent, piece: Piece, text: &str, spacing: f32) -> 
     label
 }
 
-/// A number of chips on the felt, whose digits stand in the middle of this height, as large as this
-/// width allows.
-fn number(
-    parent: &mut Parent,
-    (x, middle): (f32, f32),
-    width: f32,
-    size: f32,
-    chips: impl ToString,
-) {
-    let chips = chips.to_string();
-    let set = set(size, 900, WHITE).fitted_to(width, &chips).own_line();
-    // The digits stand on the baseline, so their middle lies a little under that of the line.
-    let top = middle - 0.5 * set.line - 0.02 * set.size;
-    shaded_words(parent, x, top, set, chips);
+/// The middle of the headline, how wide it may get, and how high its middle is with one line and with more.
+const HEADLINE: (f32, f32) = (1636.0, 1010.0);
+const ONE_LINE: f32 = 1360.0;
+const MORE_LINES: f32 = 1352.0;
+
+/// Who won what, in the middle once it is empty. One line is as large as fits. Several share the height that two
+/// have, and where names are so long that two lines for each win are larger, each has two.
+fn headline(parent: &mut Parent, view: &View) {
+    let wins = say::headline(view);
+    if wins.is_empty() {
+        return;
+    }
+    // All of them are in one typeface, whoever has won.
+    let every = wins.concat();
+    let one = in_lines(&every, wins.iter().map(|win| &**win).collect());
+    let halves = wins.iter().flat_map(|win| {
+        let (first, second, _) = heading(56.0, WHITE, &every).two_lines(win);
+        [first, second]
+    });
+    let two = in_lines(&every, halves.collect());
+    let (size, apart, lines) = if two.0 > one.0 { two } else { one };
+    let set = heading(size, WHITE, &every).own_line();
+    let height = if lines.len() == 1 {
+        ONE_LINE
+    } else {
+        MORE_LINES
+    };
+    let first = height - 0.5 * (apart * (lines.len() - 1) as f32 + set.line);
+    for (index, line) in lines.into_iter().enumerate() {
+        let left = HEADLINE.0 - 0.5 * set.width_of(line);
+        shaded_words(parent, left, first + apart * index as f32, set, line);
+    }
 }
 
-/// Who won what, over the shared cards. While there is another pot to win it stands there still, and the lines
-/// go on the right of the last one. They are as large as the longest and their number allow.
-fn winners(parent: &mut Parent, art: &Art, view: &View) {
-    let lines: Vec<String> = say::winners(view)
-        .iter()
-        .map(|line| say::plain(line))
-        .collect();
-    if lines.is_empty() {
-        return;
-    }
-    let (top, bottom) = (1352.0, 1436.0);
-    let (left, right) = match pot::is_there(view) {
-        // Up to the line of the action area.
-        true => (art.pots.ends().1 + 28.0, STRIP_ENDS + 48.0),
-        false => (BOARD.0, STRIP_ENDS),
+/// How large these lines of the headline can be, and how far it is from one to the next. `every` has all the
+/// letters in it.
+fn in_lines<'a>(every: &str, lines: Vec<&'a str>) -> (f32, f32, Vec<&'a str>) {
+    let (largest, apart) = match lines.len() {
+        1 => (112.0, 0.0),
+        2 => (56.0, 74.0),
+        many => (120.0 / many as f32, 160.0 / many as f32),
     };
-    let line = (bottom - top) / lines.len() as f32;
-    // All of them are in one typeface, whoever has won.
-    let tallest = heading((0.93 * line).min(64.0), WHITE, &lines.concat());
-    let fitted = lines
+    let set = heading(largest, WHITE, every);
+    let sizes = lines
         .iter()
-        .map(|words| tallest.fitted_to(right - left, words));
-    let Some(smallest) = fitted.min_by(|one, other| one.size.total_cmp(&other.size)) else {
-        return;
-    };
-    let set = smallest.own_line();
-    let height = set.line.min(line);
-    for (index, text) in lines.iter().enumerate() {
-        let from_the_end = (lines.len() - index) as f32;
-        let top = bottom - height * from_the_end;
-        shaded_words(parent, left, top, set.line(height), text);
-    }
+        .map(|line| set.fitted_to(HEADLINE.1, line).size);
+    (sizes.fold(largest, f32::min), apart, lines)
 }
 
 /// The five shared cards: the left edge of the first, their top, and the way from one to the next.
 const BOARD: (f32, f32, f32) = (1124.0, 1444.0, 208.0);
 
-/// The right end of the last of them.
-const STRIP_ENDS: f32 = BOARD.0 + 4.0 * BOARD.2 + cards::ON_THE_BOARD.width;
-
 fn board(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
-    let yours = help.made_hand.as_ref().map(|made| &made.best_five);
     // Where a pot is shared, the winners can use different cards of the board.
-    let fives: Vec<&BestFive> = match &won.hand {
-        Some(hand) => hand.winners.values().collect(),
-        None => yours.filter(|_| !won.by_folds()).into_iter().collect(),
+    let fives: Vec<&BestFive> = match won {
+        Some(winners) => winners.values().collect(),
+        None => your_five(view, help).into_iter().collect(),
     };
     let (left, y, step) = BOARD;
     for index in 0..5 {
@@ -571,39 +549,23 @@ fn playing<'a>(
     }
 }
 
-/// An unmatched bet goes back on its own, clear of the numbers that still stand. Only awards have a plus
-/// sign.
-fn returned(parent: &mut Parent, art: &Art, view: &View) {
-    let Some(back) = chips::going_back(view) else {
-        return;
-    };
-    let to = if back.seat == YOU {
-        "you".to_owned()
-    } else {
-        say::name(view, back.seat)
-    };
-    // Clear of the pot, wherever that stands.
-    let (x, y) = (784.0, 1290.0);
-    let beside = x + 120.0;
-    chips::pile(parent, art, (x, y), back.amount);
-    number(parent, (beside, y - 34.0), 206.0, 60.0, back.amount);
-    fitted_words(
-        parent,
-        beside,
-        y - 6.0,
-        206.0,
-        set(24.0, 600, PALE_BLUE),
-        format!("back to {to}"),
-    );
+/// What the owner's cards make with the board, unless they have folded.
+fn your_five<'a>(view: &View, help: &'a Help) -> Option<&'a BestFive> {
+    let made = help.made_hand.as_ref().filter(|_| !you_folded(view))?;
+    Some(&made.best_five)
+}
+
+fn you_folded(view: &View) -> bool {
+    view.members[&YOU].status == Status::Folded
 }
 
 /// The owner's two cards and the five shared ones, or their places, as they lie on the table. Help draws
 /// them once more over its veil.
 pub fn strip(parent: &mut Parent, art: &Art, table: &Table) {
     let (view, help) = (table.view(), table.help());
-    let won = Won::of(view);
-    board(parent, art, view, help, &won);
-    your_cards(parent, art, view, help, &won);
+    let won = &say::winning_fives(view);
+    board(parent, art, view, help, won);
+    your_cards(parent, art, view, help, won);
 }
 
 fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
@@ -616,43 +578,53 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     };
     let (top, room) = ABOVE_YOURS;
     let left = place.0 + 0.5 * (place.2 - room);
-    let row = Node {
+    let mut row = Node {
         column_gap: px(BETWEEN_LABELS),
         ..centred(at(left, top, room, NUMBER))
     };
+    if view.settlement.is_some() {
+        // A pot that the member at the left has won stands beside it.
+        row.left = px(place.0 + 8.0);
+        row.justify_content = JustifyContent::Start;
+    }
     parent
         .spawn((row, Pickable::IGNORE))
         .with_children(|above| {
-            mark(above, member, deciding, (YOURS, "Your decision"));
+            // That the owner folded stands where their hand is named.
+            if member.status != Status::Folded {
+                mark(above, member, deciding, (YOURS, "Your decision"));
+            }
             if let Some(chips) = commitment_on_show(view, member) {
                 commitment(above, art, (140.0, 182.0), chips);
             }
         });
     let (who, stack) = (("You", WHITE), Some(member.stack));
     plate(parent, Piece::YourPlate, place, ends, who, stack);
-    your_chips(parent, art, view, won);
     your_cards(parent, art, view, help, won);
-    your_hand(parent, art, table, help, won);
+    if you_folded(view) {
+        your_fold(parent, art);
+    } else {
+        your_hand(parent, art, table, help);
+    }
 }
 
 fn your_cards(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Won) {
-    let made = help.made_hand.as_ref().map(|made| &made.best_five);
-    let folded = view.members[&YOU].status == Status::Folded && !won.chips.is_empty();
+    let folded = you_folded(view);
     let (left_edges, y) = YOUR_CARDS;
     for (index, x) in left_edges.into_iter().enumerate() {
         match view.private_cards {
             Some(cards) => {
-                let edge = match (&won.hand, made) {
+                let edge = match (won, your_five(view, help)) {
+                    _ if folded => cards::PLAIN,
                     // Gold marks the cards that won.
-                    _ if folded || won.by_folds() => cards::PLAIN,
-                    (Some(_), _) => playing(won.five_of(YOU), cards[index], (5.0, 9.0), 28.0),
-                    (None, Some(_)) => playing(made, cards[index], (5.0, 9.0), 28.0),
+                    (Some(_), _) => playing(five_of(won, YOU), cards[index], (5.0, 9.0), 28.0),
+                    (None, Some(made)) => playing([made], cards[index], (5.0, 9.0), 28.0),
                     // Before the flop both are all there is of a hand.
                     (None, None) => edge(5.0, GOLD),
                 };
                 cards::card(parent, art, x, y, &cards::YOURS, cards[index], edge);
                 if folded {
-                    let dimmed = art::over(art::FELT, DEEP_NAVY, 0.7).with_alpha(0.6);
+                    let dimmed = art::over(art::PAPER, NAVY, 0.55);
                     let card = at(x, y, cards::YOURS.width, cards::YOURS.height);
                     parent.spawn(shape(card, cards::YOURS.radius, dimmed, 0.0, Color::NONE));
                 }
@@ -662,56 +634,49 @@ fn your_cards(parent: &mut Parent, art: &Art, view: &View, help: &Help, won: &Wo
     }
 }
 
-/// Left of the owner's cards their hand, or the one that won, once a hand has.
-fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
-    let made = help.made_hand.as_ref().map(|made| &made.best_five);
-    let (name, line, five) = match &won.hand {
-        Some(hand) => (hand.name.clone(), hand.line.clone(), Some(&hand.best_five)),
-        None if table.is_arriving() => {
-            let line = "the first hand is still to come".to_owned();
-            (say::hand_name(help), line, made)
-        }
-        None => (say::hand_name(help), say::hand_line(help), made),
-    };
-    let (left, room) = (44.0, 488.0);
-    let name_set = heading(64.0, WHITE, &name);
-    fitted_shaded_words(parent, (left, 1443.0), room, name_set, &name);
-    fitted_words(parent, left, 1526.0, room, set(27.0, 600, PALE_BLUE), line);
-    match five {
-        Some(five) => {
-            let making = say::making(five);
-            for (index, card) in five.cards.into_iter().enumerate() {
-                let edge = if index < making {
-                    edge(6.0, GOLD)
-                } else {
-                    cards::PLAIN
-                };
-                let x = left + 92.0 * index as f32;
-                cards::card(parent, art, x, 1572.0, &cards::BESIDE_YOURS, card, edge);
-            }
-        }
-        None if help.private_cards.is_some() => {
-            let words = "A hand of five starts on the flop.";
-            let set = set(25.0, 600, LILAC);
-            fitted_words(parent, left, 1580.0, room, set, words);
-        }
-        None => {}
+/// Where the name of the owner's hand stands, left of their cards: its left edge, its top, and how wide it may
+/// get.
+const YOUR_HAND: (f32, f32, f32) = (44.0, 1443.0, 488.0);
+
+/// Left of the owner's cards that they have folded, and two cards face down below it.
+fn your_fold(parent: &mut Parent, art: &Art) {
+    let (left, top, _) = YOUR_HAND;
+    let words = "Folded";
+    shaded_words(parent, left, top, heading(64.0, WHITE, words), words);
+    for (middle, turned) in [((168.0, 1634.4), -26.0), ((302.0, 1628.4), 12.0)] {
+        let mut card = cards::back(parent, art, Vec2::from(middle), 112.0, turned);
+        card.insert(Control("folded card"));
     }
 }
 
-/// The chips that the owner has won, over the shared cards.
-fn your_chips(parent: &mut Parent, art: &Art, view: &View, won: &Won) {
-    let Some(chips) = won.chips.get(&YOU) else {
-        return;
+/// Left of the owner's cards their hand.
+fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
+    let line = match table.is_arriving() {
+        true => "the first hand is still to come".to_owned(),
+        false => say::hand_line(help),
     };
-    let (x, y) = YOUR_CHIPS;
-    let (place, ends) = match pot::is_there(view) {
-        // The pot leaves no room beside them, so their number stands over them.
-        true => ((x - 4.0, y - 130.0), art.pots.ends().0 - 14.0),
-        false => ((x + 118.0, y - 38.0), STRIP_ENDS),
-    };
-    chips::pile(parent, art, (x, y), *chips);
-    number(parent, place, ends - place.0, 60.0, format!("+{chips}"));
+    let name = say::hand_name(help);
+    let (left, top, room) = YOUR_HAND;
+    let name_set = heading(64.0, WHITE, &name);
+    fitted_shaded_words(parent, (left, top), room, name_set, &name);
+    fitted_words(parent, left, 1526.0, room, set(27.0, 600, PALE_BLUE), line);
+    if let Some(made) = &help.made_hand {
+        let five = &made.best_five;
+        let making = say::making(five);
+        for (index, card) in five.cards.into_iter().enumerate() {
+            let edge = if index < making {
+                edge(6.0, GOLD)
+            } else {
+                cards::PLAIN
+            };
+            let x = left + 92.0 * index as f32;
+            cards::card(parent, art, x, 1572.0, &cards::BESIDE_YOURS, card, edge);
+        }
+    } else if help.private_cards.is_some() {
+        let words = "A hand of five starts on the flop.";
+        let set = set(25.0, 600, LILAC);
+        fitted_words(parent, left, 1580.0, room, set, words);
+    }
 }
 
 /// A place on the felt where a card of this size is still to come.

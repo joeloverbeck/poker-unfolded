@@ -2,8 +2,8 @@
 //! before the first hand is in `in_the_hall`, how the members hang there in `the_wall`, whom the owner
 //! asks to come in `another_member`, what happens between the hands in `at_the_sheet`, what is said in
 //! `talking`, what Help shows in `in_help`, which pictures of the members are on show in `faces`, who
-//! dozes off and is woken in `waking`, the private record in `recording`, the field and "Say" in
-//! `saying`, and several presses in one frame in `in_one_frame`.
+//! dozes off and is woken in `waking`, how a hand ends in `how_a_hand_ends`, the private record in
+//! `recording`, the field and "Say" in `saying`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -22,6 +22,7 @@ mod another_member;
 mod at_the_sheet;
 mod at_the_table;
 mod faces;
+mod how_a_hand_ends;
 mod in_help;
 mod in_one_frame;
 mod in_the_hall;
@@ -345,7 +346,7 @@ fn an_evening_goes_on_while_the_owner_watches() {
         hand.until_due();
     }
     // It has just ended. The way on comes two seconds later.
-    assert!(hand.says("The hand is over.") && !hand.says("Continue"));
+    assert!(hand.says(" wins ") && !hand.says("Continue"));
 }
 
 /// Issue #86: "An event changes no scroll place, no open Help page and no typed text. The amount
@@ -472,103 +473,6 @@ fn pressed(down: i32, up: i32) -> Played {
     hand
 }
 
-/// Spec #85, story 57: "each pot's eligible members, the first card that decided it or the exact
-/// tie". The worked stacks, all-in before the flop, make three pots. Each is awarded by itself,
-/// and why it went where it did stays below the one before. While they lie on the table, each has its
-/// own amount on it.
-#[test]
-fn every_pot_stays_to_be_read() {
-    let mut hand = three_pots(Answers::of(all_in, |_| None));
-    let pots = ["Side pot 2, 200:", "Side pot 1, 204:", "The main pot, 128:"];
-    let mut to_read = Vec::new();
-    let mut read = None;
-    let mut all_three = 0;
-    while !hand.table().hand_is_over() {
-        assert_eq!(hand.unreadable(), Vec::<String>::new());
-        all_three += usize::from(at_the_table::numbers(&mut hand) == ["128", "204", "200"]);
-        let there = pots.map(|pot| hand.says(pot));
-        to_read.push(there);
-        if there == [true, true, false] && read.is_none() {
-            hand.turn_the_wheel("settled", 1.0);
-            read = Some(hand.scrolled("settled"));
-        }
-        match hand.table().choices() {
-            Some(_) => hand.act(most(hand.table().view())),
-            None => hand.until_due(),
-        }
-    }
-    assert!(all_three > 3, "from the last call to the showdown");
-    to_read.dedup();
-    let one_more = [0, 1, 2, 3].map(|count| [0, 1, 2].map(|pot| pot < count));
-    assert_eq!(to_read, one_more);
-    let place = hand.scrolled("settled");
-    assert!(place > 0.0 && read == Some(place), "{read:?}, then {place}");
-    // It has made room for "Continue", and all of it is still there.
-    assert!(hand.on_show("continue") && hand.on_show("settled scrollbar"));
-}
-
-// ---- How a hand ends ----
-
-/// Issue #86: "The winning cards are edged in gold". Gold are the five that won, here Bram's
-/// third six with both sixes, the ace and the king of the board.
-#[test]
-fn the_five_cards_that_won_are_gold() {
-    let mut hand = known(slowly);
-    hand.play_to_the_end(calls);
-    let five = ["board 1", "board 3", "board 4", "board 5", "Bram 1"];
-    assert_eq!(hand.gold(), five);
-}
-
-/// Author-derived: two straights to the ten share the pot. The owner has a nine of their own,
-/// and Calla needs the one on the board. House rules: no suit outranks another, so the pot is
-/// split.
-#[test]
-fn the_cards_of_everyone_who_shares_a_pot_are_gold() {
-    let deal = cards(["T♣ 9♦", "A♥ 3♥", "T♦ 2♣", "Q♣ 4♦"], "6♠ 7♥ 8♣ 9♠ K♦");
-    let mut hand = dealt(deal, slowly);
-    hand.play_to_the_end(calls);
-    assert!(hand.says("You and Calla split 8 with a straight"));
-    let gold = [
-        "board 1", "board 2", "board 3", "board 4", "yours 1", "yours 2", "Calla 1",
-    ];
-    assert_eq!(hand.gold(), gold);
-    // Issue #231: "'This hand', 'this round' and 'earlier rounds' are gone."
-    assert!(!hand.says("this hand"), "{:?}", hand.words());
-}
-
-/// Everybody folds to the owner's bet on the flop. No card has won anything, on the board or
-/// off it.
-#[test]
-fn a_win_by_folds_leaves_no_card_gold() {
-    let folds = |question: &Question, _: u32| {
-        let plays = |view: &View| match view.board.is_empty() {
-            true => calls(view),
-            false
-                if view.history.iter().any(|it| {
-                    matches!(
-                        it,
-                        Event::Acted {
-                            action: Action::Bet { .. },
-                            ..
-                        }
-                    )
-                }) =>
-            {
-                Action::Fold
-            }
-            false => Action::Check,
-        };
-        vec![(SECOND, reply(question, plays))]
-    };
-    let mut hand = known(folds);
-    hand.play_to_the_end(|view| match view.board.is_empty() {
-        true => Action::Call,
-        false => Action::Bet { to: 20 },
-    });
-    assert!(hand.says("You win 8: everyone else folded"));
-    assert_eq!(hand.gold(), Vec::<&str>::new());
-}
-
 /// Nothing has to be pressed to see how the hand goes on without the owner.
 #[test]
 fn whoever_has_no_more_choices_is_told_that_play_goes_on() {
@@ -607,35 +511,6 @@ fn a_hand_that_cannot_be_shuffled_is_not_dealt() {
     hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 2);
     assert!(!hand.says("Not dealt."));
-}
-
-/// Four hands of kings and sixes, which only the fifth card tells apart. Why the pot went where
-/// it did is then longer than the action area. It scrolls there, and stays where the owner has
-/// scrolled it while a member buys in again.
-#[test]
-fn a_long_explanation_scrolls_and_keeps_its_place() {
-    let deal = cards(["5♣ 4♦", "A♥ 3♥", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
-    let mut hand = dealt(deal, all_in);
-    hand.watch();
-    hand.act(Action::Call);
-    while !hand.says("Bram wins 800 with two pair") {
-        assert!(!hand.on_show("settled scrollbar"));
-        hand.until_due();
-    }
-    assert!(hand.on_show("settled scrollbar"));
-    assert_eq!(hand.scrolled("settled"), 0.0, "it begins at its top");
-    hand.turn_the_wheel("settled", 1.0);
-    let read = hand.scrolled("settled");
-    assert!(read > 0.0);
-    while hand.table().waits_for().is_none() {
-        hand.until_due();
-    }
-    // Calla keeps the mark that says why she is asked. The sheet has what she does now.
-    assert!(hand.says("ALL-IN") && !hand.says("Thinking"));
-    hand.watch_for(|event| matches!(event, Event::Rebought { .. }));
-    let so_far = hand.so_far();
-    assert_eq!(so_far.last().map(|it| &**it), Some("Calla buys 200."));
-    assert_eq!(hand.scrolled("settled"), read);
 }
 
 /// Issue #167: the line that says what was done last stays in its place over the field (preserving

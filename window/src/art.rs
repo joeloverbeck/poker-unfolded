@@ -71,6 +71,15 @@ pub fn over(ground: Color, colour: Color, alpha: f32) -> Color {
     colour.with_alpha(wanted.dot(whole) / whole.length_squared())
 }
 
+/// The same for soft light, which would change its hue: exactly what the still shows on `ground`.
+pub fn light_over(ground: Color, colour: Color, alpha: f32) -> Color {
+    let light = |colour: Color| colour.to_linear().to_vec3();
+    let under = light(ground);
+    let alpha = alpha.max(f32::EPSILON);
+    let own = under + (light(mixed(ground, colour, alpha)) - under) / alpha;
+    Color::from(LinearRgba::from_vec3(own.max(Vec3::ZERO))).with_alpha(alpha)
+}
+
 /// The colour that the still shows where `colour` lies on `ground` at `alpha`.
 pub fn mixed(ground: Color, colour: Color, alpha: f32) -> Color {
     let stored = |colour: Color| colour.to_srgba().to_vec3();
@@ -104,7 +113,8 @@ pub struct Art {
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
-    pub piles: crate::chips::Piles,
+    /// The clay chip beside a number, from the first deal on.
+    pub chip: Option<Handle<Image>>,
     pub pots: crate::pot::Pots,
     /// The owner behind two cards and under a hat, from the first side pot on.
     pub you: Option<Handle<Image>>,
@@ -158,7 +168,7 @@ impl Art {
             ],
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
-            piles: default(),
+            chip: None,
             pots: default(),
             you: None,
             cards: None,
@@ -229,19 +239,55 @@ fn out_of_focus(room: &Image) -> Image {
         let [red, green, blue] = (0.35 * it).to_array().map(|it| it.round() as u8);
         [red, green, blue, 255]
     });
-    let mut dim = Image::new(
-        Extent3d {
-            width: small.x,
-            height: small.y,
-            ..default()
-        },
+    small_picture(small, dark.collect())
+}
+
+/// The light that a painted thing throws around itself on the felt: its outline in this colour, blurred by some
+/// 45 of its pixels. It reaches past the painting by [`HALO`] on every side.
+pub(crate) fn halo(of: &Image, colour: Color) -> Image {
+    let size = (of.size().as_vec2() + 2.0 * HALO) / HALO_IS_SMALLER;
+    let size = size.ceil().as_uvec2();
+    let pixels = of.data.as_ref().expect("its pixels").as_chunks::<4>().0;
+    let (every, margin) = (HALO_IS_SMALLER as usize, (HALO / HALO_IS_SMALLER) as usize);
+    let mut covered = vec![Vec3::ZERO; size.element_product() as usize];
+    for (y, row) in pixels.chunks(of.width() as usize).enumerate() {
+        for (x, [.., alpha]) in row.iter().enumerate() {
+            let there = (y / every + margin) * size.x as usize + x / every + margin;
+            covered[there] += f32::from(*alpha) / (every * every) as f32;
+        }
+    }
+    for _ in 0..4 {
+        covered = blurred_and_turned(&covered, size.x as usize);
+        covered = blurred_and_turned(&covered, size.y as usize);
+    }
+    let light = covered.into_iter().flat_map(|it| {
+        let alpha = it.x / 255.0 * colour.alpha();
+        light_over(FELT, colour, alpha).to_srgba().to_u8_array()
+    });
+    let light = light.collect();
+    small_picture(size, light)
+}
+
+/// How far a [`halo`] reaches past its painting, and how much smaller it is kept.
+pub(crate) const HALO: f32 = 160.0;
+const HALO_IS_SMALLER: f32 = 16.0;
+
+/// A picture that is drawn much larger than it is.
+fn small_picture(size: UVec2, pixels: Vec<u8>) -> Image {
+    let size = Extent3d {
+        width: size.x,
+        height: size.y,
+        ..default()
+    };
+    let mut picture = Image::new(
+        size,
         TextureDimension::D2,
-        dark.collect(),
+        pixels,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     );
-    dim.sampler = ImageSampler::linear();
-    dim
+    picture.sampler = ImageSampler::linear();
+    picture
 }
 
 /// Every pixel evenly mixed with the four on either side of it in its row, and rows for columns.

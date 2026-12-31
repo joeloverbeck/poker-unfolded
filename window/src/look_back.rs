@@ -12,7 +12,7 @@ use poker_words as say;
 use crate::art::{LILAC, WHITE};
 use crate::controls::{self, AREA, ENDS};
 use crate::named::Control;
-use crate::paint::{Parent, UPPER_EDGE, at, centred, heading, placed, set, words};
+use crate::paint::{Parent, UPPER_EDGE, at, centred, fitted_words, heading, placed, set, words};
 use crate::pieces::{Piece, painted, painted_at, tag};
 use crate::play::{Press, Table, pressed};
 
@@ -46,9 +46,8 @@ const WORDS: (f32, f32) = (2244.0, 756.0);
 /// Where "So far" stands on it, in its size.
 pub const SO_FAR: (f32, f32) = (2850.0, 1366.0);
 
-/// Which moment is on show while the owner looks back, what was done last then and why the pots
-/// went where they did, and the ways to an earlier moment, a later one and the live one. The first
-/// two are there only while there is such a moment to show.
+/// Which moment is on show while the owner looks back and what was done last then, and the ways to an earlier
+/// moment, a later one and the live one. The first two are there only while there is such a moment to show.
 pub fn panel(parent: &mut Parent, table: &Table) {
     let Some(view) = table.looking_back() else {
         return;
@@ -70,10 +69,15 @@ pub fn panel(parent: &mut Parent, table: &Table) {
     words(parent, after_the_title, 1380.0, small, moment);
     controls::last_done(parent, (x, 1456.0, width), &say::situation(view));
 
-    // First, so that it can be read before anything is scrolled.
-    let mut told = vec!["What is said waits until you are back at the live moment.".to_owned()];
-    told.extend(controls::settling(view));
-    controls::settled(parent, table, &told, (x, 1500.0, width, 68.0));
+    let waits = "What is said waits until you are back at the live moment.";
+    fitted_words(
+        parent,
+        x,
+        1500.0,
+        width,
+        set(26.0, 600, LILAC).line(34.0),
+        waits,
+    );
 
     let mut way = |place: f32, name, press, text, piece: Piece| {
         let node = centred(at(x + 258.0 * place, 1596.0, 240.0, 96.0));

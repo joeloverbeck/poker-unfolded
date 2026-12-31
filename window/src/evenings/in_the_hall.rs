@@ -691,7 +691,7 @@ fn waiting_for_three_longest_names_stays_in_its_place() {
             let line = table.place_of(&waits).expect("the waiting line");
             let below = match table.place_of(poker_words::WHILE_THEY_COME) {
                 Some(meanwhile) => meanwhile,
-                None => table.area_of("settled"),
+                None => table.area_of("not ready"),
             };
             assert!(
                 line.max.y < below.min.y,
@@ -1425,7 +1425,7 @@ fn whoever_dozes_off_on_taking_their_seat_is_told_with_what_the_owner_can_do() {
         table.until_due();
     }
     let why = "Dorn has dozed off and hasn’t answered yet. You can wake them, or leave.";
-    assert_eq!(table.lines_in("settled"), [why]);
+    assert_eq!(table.lines_in("not ready"), [why]);
     table.says_each(&["The first hand waits for Dorn."]);
     assert!(!table.says("Whoever comes takes their seat"));
     assert!(table.on_show("leave") && !table.says("again"));
@@ -1443,7 +1443,7 @@ fn whoever_cannot_come_is_called_again_from_the_table() {
     table.writes("your name", "Robin");
     table.chooses("sit down");
     for (left, name) in [(3, "Bram"), (2, "Calla"), (1, "Dorn")] {
-        let why = table.lines_in("settled");
+        let why = table.lines_in("not ready");
         assert_eq!(why.len(), left, "{why:?}");
         assert_eq!(table.piece_under("Can’t come"), Piece::BlueTag);
         assert_eq!(table.unreadable(), NOTHING_WRONG);

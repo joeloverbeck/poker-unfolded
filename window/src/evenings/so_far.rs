@@ -190,7 +190,7 @@ fn the_window_says_that_play_waits_for_so_far_to_close() {
     hand.watch();
     hand.act(Action::Fold);
     hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
-    assert!(hand.says("The hand is over.") && !hand.says("Continue"));
+    assert!(!hand.says(goes_on) && !hand.says("Continue"));
     hand.opens_so_far();
     hand.later(60 * SECOND);
     assert!(hand.says(goes_on) && !hand.says("Continue"));
