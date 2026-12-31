@@ -44,6 +44,9 @@ const THE_OWNERS: [&str; 7] = [
     "buy in",
 ];
 
+/// Gold also for what decided between two hands that were shown, as in round 8.
+const DECIDED: &str = "label in help";
+
 impl Played {
     /// No box is in the old look, and coral and gold stand on nothing else than what they mean.
     pub fn is_painted(&mut self, when: &str) {
@@ -65,7 +68,9 @@ impl Played {
                     ];
                     let is_theirs = board.words.iter().all(|it| says.contains(&&**it));
                     assert!(
-                        (is_theirs && !board.words.is_empty()) || THE_OWNERS.contains(&name),
+                        (is_theirs && !board.words.is_empty())
+                            || THE_OWNERS.contains(&name)
+                            || name == DECIDED,
                         "{when}: {board:?}"
                     );
                 }

@@ -1,5 +1,5 @@
-//! The result of a hand in one look: who won what, with which hand or by which card. How it came about
-//! is for [`awarded`](super::awarded) to explain.
+//! The result of a hand in one look: who won what, with which hand or by which card. How the
+//! hands compare is for [`between`](super::between) to say.
 
 use std::collections::BTreeMap;
 
@@ -123,12 +123,28 @@ impl Win<'_> {
         });
         // The better a rival is, the later the first difference to the hand that beat them all.
         let (_, weaker, stronger) = of_the_same_kind.max()?;
-        let cards = self.best_five()?.cards;
-        let group = |rank: Rank| cards.iter().filter(|card| card.rank == rank).count() > 1;
-        Some(match group(stronger) {
-            true => format!("{} beat {}", plural(stronger), plural(weaker)),
-            false => format!("{} beats {}", singular(stronger), singular(weaker)),
-        })
+        Some(beats(self.best_five()?, stronger, weaker, ""))
+    }
+}
+
+/// "queen beats jack", or "kings beat eights" where the better hand has several of that rank.
+pub(super) fn beats(
+    stronger_five: &BestFive,
+    stronger: Rank,
+    weaker: Rank,
+    article: &str,
+) -> String {
+    let of_the_rank = stronger_five
+        .cards
+        .iter()
+        .filter(|card| card.rank == stronger);
+    match of_the_rank.count() {
+        1 => format!(
+            "{article}{} beats {article}{}",
+            singular(stronger),
+            singular(weaker)
+        ),
+        _ => format!("{} beat {}", plural(stronger), plural(weaker)),
     }
 }
 

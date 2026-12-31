@@ -147,6 +147,7 @@ fn help_holds_no_number_of_its_own() {
                     returns,
                     awarded,
                     shown,
+                    outcome,
                 } = Help::of(&view);
                 let cards = format!("{board:?} {private_cards:?} {made_hand:?} {order_of_hands:?}");
                 assert_eq!(digits_in(&cards).next(), None, "{cards}");
@@ -159,6 +160,13 @@ fn help_holds_no_number_of_its_own() {
                 // A comparison says at which of the five cards it stopped.
                 let places: BTreeSet<u32> = (0..5).collect();
                 assert!(numbers_in(&format!("{shown:?}")).is_subset(&places));
+                // What somebody gained or lost is for `help_outcome`.
+                let mut outcome = outcome;
+                if let Some(it) = &mut outcome {
+                    it.still_in.iter_mut().for_each(|it| it.net = None);
+                    it.folded.iter_mut().for_each(|it| it.net = 0);
+                }
+                assert!(numbers_in(&format!("{outcome:?}")).is_subset(&places));
             }
         }
     }

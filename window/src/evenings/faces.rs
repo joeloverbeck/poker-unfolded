@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use bevy::prelude::{Rect, UVec2, Vec2};
-use running_evening::{Asks, Expression, Line, State, To};
+use running_evening::{Asks, Expression, Face, Line, State, To};
 
 use super::at_the_table::{as_on_the_board, table_with};
 use super::in_the_hall::{a_folder, at_once, tonight};
@@ -317,6 +317,52 @@ fn the_face_beside_a_side_pot_is_the_one_at_the_table() {
     let faces = hand.pans().remove(0).faces;
     let shown: Vec<&str> = faces.iter().map(|it| &*it.1).collect();
     assert_eq!(shown, ["B", "a portrait", "you"]);
+}
+
+/// Issue #234: On Help's page after a hand "the faces are those of the moment when Help was opened". Calla thinks of
+/// something to say then, and nothing has come of it after two minutes with the page open.
+#[test]
+fn the_faces_in_help_after_a_hand_stay_as_they_were_when_it_was_opened() {
+    let sends = |question: &Question, refused: u32| match question.asks {
+        Asks::Speak if question.seat == Seat::C => Vec::new(),
+        _ => slowly(question, refused),
+    };
+    let mut hand = calla_brings_pictures(sends, |_| None);
+    hand.play_to_the_end(calls);
+    while hand.wears(Seat::C) != [THINKING] {
+        hand.until_due();
+    }
+    hand.presses(Press::OpenHelp);
+    // Once at her place under the page, and once in her row.
+    assert_eq!(hand.wears(Seat::C), [THINKING; 2]);
+    hand.until_due();
+    assert_eq!(hand.table().face(Seat::C), Some(Face::AT_EASE));
+    // Everything on show is drawn anew for the question whether to end the evening.
+    hand.asks_to_close();
+    let mut wears = hand.wears(Seat::C);
+    wears.sort_by_key(|it| *it != THINKING);
+    assert_eq!(wears, [THINKING, AT_EASE]);
+}
+
+/// Issue #234: "Each row has the member's face", also of somebody who has lost everything and gone home since.
+/// Nobody asks anything of them any more, so they look as they usually do.
+#[test]
+fn whoever_has_gone_home_still_has_their_face_in_help_after_the_hand() {
+    let leaves = |view: &View| (view.seat == Seat::C).then_some(Afterwards::Leave);
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let deal = cards(["A♣ A♦", "7♣ 2♠", "6♥ 5♥", "8♣ 3♦"], "A♥ J♠ 6♣ K♦ 6♠");
+    let mut hand = Played::evening(Underway {
+        portraits: [(Seat::C, pictures())].into(),
+        ..underway(table, deal, Answers::of(all_in, leaves))
+    });
+    hand.play_to_the_end(most);
+    hand.watch_for(|event| matches!(event, Event::Left { .. }));
+    assert_eq!(hand.wears(Seat::C), []);
+    hand.presses(Press::OpenHelp);
+    assert_eq!(hand.wears(Seat::C), [AT_EASE]);
+    let rows = hand.rows_in_help();
+    let row = rows.iter().find(|it| it.words[0] == "Calla");
+    assert_eq!(row.expect("their row").net(), Some(-200));
 }
 
 /// Issue #173: "A member without pictures of their own [...] gets a plain place without a face." Their

@@ -11,10 +11,10 @@
 //! owner's cards and the two sides of Help, `could_beat` the plates and those of what could beat them now,
 //! `next_card` those of what a card to come could do, `holdings` how a plate draws the holdings, in
 //! which words it sums up pairs and which kicker each line of them beats, `rows` what each row of the order
-//! of hands says of a rival's cards, `choices` their decision, `between_hands` the
-//! sheet, `dozing` whoever has to be woken, `record` the private record while it cannot be written, and
-//! `talk` how a line was said and in which sentences, whom the talk waits for and why words were not
-//! said. The words that all of them build with are here.
+//! of hands says of a rival's cards, `outcome` what Help says once a hand has come out, `choices` their
+//! decision, `between_hands` the sheet, `dozing` whoever has to be woken, `record` the private record while it
+//! cannot be written, and `talk` how a line was said and in which sentences, whom the talk waits for and why
+//! words were not said. The words that all of them build with are here.
 
 mod arriving;
 mod between_hands;
@@ -25,9 +25,9 @@ mod hand;
 mod happening;
 mod holdings;
 mod next_card;
+mod outcome;
 mod record;
 mod rows;
-mod settled;
 mod talk;
 mod winners;
 
@@ -51,9 +51,9 @@ pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_o
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{after_the_latest, betting_is_over, closing_stacks, happened, pots, situation};
 pub use holdings::{Row, Way, WayShows};
+pub use outcome::{Between, EVERYONE_ELSE_FOLDED, between, folded_when, title};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use rows::{RowMark, RowMarks, row_marks};
-pub use settled::{awarded, came_back, compared, every_chip, mark, rank_mark, ranks};
 pub use talk::{
     face, line_waits, looks_for_words, manner, not_said, read_first, sentences, with_words,
 };
@@ -76,6 +76,38 @@ pub fn category(category: Category) -> (&'static str, &'static str) {
         Category::TwoPair => ("Two pair", "two cards of one rank, twice"),
         Category::OnePair => ("Pair", "two cards of one rank"),
         Category::HighCard => ("High card", "none of these: the highest cards decide"),
+    }
+}
+
+// ---- Cards ----
+
+/// A card in two or three signs: "A\u{2660}", "10\u{2666}".
+pub fn mark(card: Card) -> String {
+    let suit = match card.suit {
+        Suit::Clubs => '\u{2663}',
+        Suit::Diamonds => '\u{2666}',
+        Suit::Hearts => '\u{2665}',
+        Suit::Spades => '\u{2660}',
+    };
+    format!("{}{suit}", rank_mark(card.rank))
+}
+
+/// A rank as its cards show it: "10", "J" or "A".
+pub fn rank_mark(rank: Rank) -> &'static str {
+    match rank {
+        Rank::Two => "2",
+        Rank::Three => "3",
+        Rank::Four => "4",
+        Rank::Five => "5",
+        Rank::Six => "6",
+        Rank::Seven => "7",
+        Rank::Eight => "8",
+        Rank::Nine => "9",
+        Rank::Ten => "10",
+        Rank::Jack => "J",
+        Rank::Queen => "Q",
+        Rank::King => "K",
+        Rank::Ace => "A",
     }
 }
 

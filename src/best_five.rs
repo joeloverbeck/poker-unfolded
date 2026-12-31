@@ -140,6 +140,16 @@ impl BestFive {
         }
     }
 
+    /// The last card that can still decide against a hand of the same name: the lowest side card, or the lowest
+    /// card of a flush or of a hand without a match. A straight and a full house have none, because two of the
+    /// same name always tie.
+    pub fn last_to_decide(&self) -> Option<Card> {
+        match self.category {
+            Category::Straight | Category::StraightFlush | Category::FullHouse => None,
+            _ => self.cards.last().copied(),
+        }
+    }
+
     /// The ranks of the pairs, threes and fours, in the order they are compared.
     pub(crate) fn matching_ranks(&self) -> Vec<Rank> {
         let matching = self.cards[..self.matching()].iter();

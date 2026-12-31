@@ -6,7 +6,8 @@
 //! headroom above the earlier 1200 × 1440 frame). A portrait that is wider than that keeps the same
 //! height and scale and reaches further to its declared [`Reach`] side.
 //!
-//! Beside a side pot the faces are small and round. The owner has one there too, a picture that shows no face.
+//! Beside a side pot the faces are small and round. The owner has one there too, a picture that shows no face. On
+//! Help's page after a hand the faces are those of the moment when it was opened.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -139,6 +140,44 @@ impl Worn {
     }
 }
 
+/// The pictures of all members for as long as Help stays open: what each wears when it opens, and whoever has
+/// left since the hand as they usually look.
+pub fn when_help_opens(table: &Table) -> BTreeMap<Seat, Portrait> {
+    let pictures = MEMBERS.into_iter().filter_map(|seat| {
+        let usual = || Some(table.portraits(seat)?.at_ease);
+        Some((seat, on_show(table, seat).or_else(usual)?))
+    });
+    pictures.collect()
+}
+
+/// The same picture, once it is unpacked.
+pub fn in_help(table: &Table, art: &Art, seat: Seat) -> Option<Worn> {
+    worn(art, seat, *table.faces_in_help.get(&seat)?)
+}
+
+/// The picture of somebody in a row of Help, or the owner's own, and where it lies when a standard one has its
+/// left edge and its top here and is so wide.
+pub fn in_a_row(
+    table: &Table,
+    art: &Art,
+    seat: Seat,
+    left: f32,
+    top: f32,
+    width: f32,
+) -> Option<(Handle<Image>, Rect)> {
+    if seat == YOU {
+        let size = Vec2::new(width, width * YOURS.y / YOURS.x);
+        let area = Rect::from_corners(Vec2::new(left, top), Vec2::new(left, top) + size);
+        return Some((
+            art.you.clone().expect("the owner's picture, unpacked"),
+            area,
+        ));
+    }
+    let worn = in_help(table, art, seat)?;
+    let area = worn.area(left, top, width);
+    Some((worn.image, area))
+}
+
 /// What whoever sits at this place on show wears there. An empty place has no picture, and neither has a
 /// member who brought none along. In the hall nobody sits yet.
 fn on_show(table: &Table, seat: Seat) -> Option<Portrait> {
@@ -190,9 +229,16 @@ pub fn unpack_yours(art: &mut Art, images: &mut Assets<Image>) {
     });
 }
 
-/// A round face on the table, cut as in the rows between hands: how this member looks at the moment on show,
-/// or the owner behind two cards. A member who brought no picture along has the first letter of their name.
-pub fn round(parent: &mut Parent, table: &Table, art: &Art, seat: Seat, area: Rect) {
+/// A round face, cut as in the rows between hands: this picture of a member, or the owner behind two cards. A
+/// member who brought no picture along has the first letter of their name.
+pub fn round(
+    parent: &mut Parent,
+    table: &Table,
+    art: &Art,
+    seat: Seat,
+    worn: Option<Worn>,
+    area: Rect,
+) {
     let width = area.width();
     let (fill, picture) = match seat {
         YOU => {
@@ -204,7 +250,6 @@ pub fn round(parent: &mut Parent, table: &Table, art: &Art, seat: Seat, area: Re
             (BEHIND_YOURS, Some((you, YOURS, drawn)))
         }
         _ => {
-            let worn = portrait(table, art, seat);
             let drawn = worn.map(|it| {
                 let drawn = it.area_on_a_tile(width);
                 (it.image, it.size.as_vec2(), drawn)
@@ -219,7 +264,7 @@ pub fn round(parent: &mut Parent, table: &Table, art: &Art, seat: Seat, area: Re
         .insert(Control("round face"))
         .with_children(|face| {
             let Some((image, size, drawn)) = picture else {
-                let name = &table.view().members[&seat].name;
+                let name = &table.help().names[&seat];
                 let letter: String = name.chars().take(1).collect();
                 placed(face, heading(0.66 * width, WHITE, &letter), letter);
                 return;
@@ -254,6 +299,11 @@ pub fn unpack(
     for seat in MEMBERS {
         if let Some(portrait) = on_show(&table, seat) {
             art.unpack(&mut images, seat, portrait.bytes);
+        }
+    }
+    if table.help_open && table.help().outcome.is_some() {
+        for (seat, portrait) in &table.faces_in_help {
+            art.unpack(&mut images, *seat, portrait.bytes);
         }
     }
     // On the wall they all hang at once.

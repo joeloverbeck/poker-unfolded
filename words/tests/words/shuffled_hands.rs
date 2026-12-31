@@ -11,7 +11,7 @@ use poker_unfolded::{
 use poker_words as words;
 use words::{Example, Plate, Row, Side, ToCome, Way, WayShows};
 
-use super::support::{EVERYONE, named_by_a_but, named_in, opening, plain, view_of};
+use super::support::{EVERYONE, named_by_a_but, named_in, plain, view_of};
 
 const NAMES: [&str; 4] = ["You", "Bram", "Calla", "Dorn"];
 
@@ -38,7 +38,7 @@ fn some_action(view: &View, turn: usize) -> Action {
 }
 
 /// Everything said at this moment, each with what it is.
-fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str, String)> {
+fn everything(view: &View, help: &Help) -> Vec<(&'static str, String)> {
     let mut said = Vec::new();
     if let Some(event) = view.history.last() {
         said.push(("happened", words::happened(view, event)));
@@ -52,7 +52,7 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
             Side::BoardCouldGive(plates) => ("the board could give", plates),
             Side::CouldBeat { plates, .. } => ("could beat", plates),
             Side::NextCard(plates) => ("the next card", plates),
-            Side::Empty | Side::HandsShown | Side::Pots => continue,
+            Side::Empty => continue,
         };
         said.extend(examples.iter().map(|it| (what, on_a_plate(it))));
     }
@@ -70,27 +70,23 @@ fn everything(evening: &Evening, view: &View, help: &Help) -> Vec<(&'static str,
             said.extend(all_in.map(|it| ("all-in", words::all_in_for(view, it))));
         }
     }
-    said.extend(
-        words::compared(view, help)
-            .into_iter()
-            .map(|it| ("compared", it)),
-    );
-    let back = help.returns.iter().map(|back| words::came_back(view, back));
-    said.extend(back.map(|it| ("came back", it)));
-    let awarded = help.awarded.iter().map(|pot| words::awarded(view, pot));
-    said.extend(awarded.map(|it| ("awarded", it)));
+    if let Some(outcome) = &help.outcome {
+        let labels = words::between(view, outcome).into_iter();
+        said.extend(labels.map(|it| ("between two hands", it.said)));
+        for member in &outcome.still_in {
+            let title = member.hand.map(|hand| words::title(&hand.best_five));
+            said.extend(title.map(|it| ("title", it)));
+            said.extend(member.net.map(|net| ("net", words::change(net))));
+        }
+        for folded in &outcome.folded {
+            said.push(("folded when", words::folded_when(folded.round)));
+            said.push(("net", words::change(folded.net)));
+        }
+    }
     said.extend(words::pots(view).into_iter().map(|it| ("pots", it)));
     said.extend(words::headline(view).into_iter().map(|it| ("headline", it)));
     said.extend(words::result(view).into_iter().map(|it| ("result", it)));
-    let optional = [
-        ("closing stacks", words::closing_stacks(view)),
-        ("every chip", words::every_chip(view, &opening(evening))),
-    ];
-    said.extend(
-        optional
-            .into_iter()
-            .filter_map(|(what, it)| Some((what, it?))),
-    );
+    said.extend(words::closing_stacks(view).map(|it| ("closing stacks", it)));
     said
 }
 
@@ -415,7 +411,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                 let moment = Moment { position, ..last };
                 let view = evening.view_at(Seat::A, moment).expect("A stays");
                 let help = Help::of(&view);
-                for (what, said) in everything(&evening, &view, &help) {
+                for (what, said) in everything(&view, &help) {
                     check(&view, what, &said);
                     *seen.entry(what).or_default() += 1;
                 }
@@ -456,7 +452,7 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
                     break;
                 }
                 let view = view_of(&evening);
-                for (what, said) in everything(&evening, &view, &Help::of(&view)) {
+                for (what, said) in everything(&view, &Help::of(&view)) {
                     check(&view, what, &said);
                 }
                 check_who(&view);
@@ -476,16 +472,16 @@ fn every_moment_of_many_shuffled_hands_has_its_words() {
         "a member at zero",
         "a side pot",
         "a split pot",
-        "awarded",
-        "came back",
-        "compared",
+        "between two hands",
+        "title",
+        "net",
+        "folded when",
         "could beat",
         "the board could give",
         "the next card",
         "folded",
         "closed",
         "all-in",
-        "every chip",
         "pots",
         "headline",
     ];

@@ -22,8 +22,8 @@ const BAR_ON_A_BOARD: [Color; 2] = [Color::srgb_u8(0x48, 0x4b, 0x5c), GOLD];
 /// What can be longer than its place. The table keeps how far each is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LongText {
-    /// A part of the Help sheet.
-    Help(InHelp),
+    /// The sentence beside the owner's five cards on the Help sheet.
+    YourHand,
     /// Why somebody is unable to come, or that they have dozed off, in the action area before the first hand.
     NotReady,
     /// How a hand or the evening came out, on the sheet.
@@ -44,22 +44,11 @@ pub enum LongText {
     NotWoken(Seat),
 }
 
-/// The parts of the Help sheet that scroll.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InHelp {
-    /// The sentence beside the owner's five cards.
-    YourHand,
-    /// What stands on either side of the order of hands.
-    Left,
-    Right,
-}
-
 impl LongText {
     /// The height of a line, which is also how far one notch of the wheel moves it.
     pub const fn line(self) -> f32 {
         match self {
-            LongText::Help(InHelp::YourHand) => 35.0,
-            LongText::Help(_) => 42.0,
+            LongText::YourHand => 35.0,
             LongText::NotReady => 34.0,
             LongText::Result => 68.0,
             LongText::SoFar => 40.0,
@@ -98,9 +87,7 @@ impl LongText {
     /// What a test calls the column and its scrollbar.
     pub fn names(self) -> [&'static str; 2] {
         match self {
-            LongText::Help(InHelp::YourHand) => ["your hand in help", "your hand scrollbar"],
-            LongText::Help(InHelp::Left) => ["left side of help", "left side scrollbar"],
-            LongText::Help(InHelp::Right) => ["right side of help", "right side scrollbar"],
+            LongText::YourHand => ["your hand in help", "your hand scrollbar"],
             LongText::NotReady => ["not ready", "not ready scrollbar"],
             LongText::Result => ["result", "result scrollbar"],
             LongText::SoFar | LongText::SoFarOnTheSheet => ["so far", "so far scrollbar"],

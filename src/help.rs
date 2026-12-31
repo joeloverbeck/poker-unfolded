@@ -10,16 +10,19 @@ use crate::table::{BettingRound, Chips, Seat};
 use crate::view::{Event, PotTotal, Status, TargetSetter, View};
 
 mod next_card;
+mod outcome;
 mod possibilities;
 mod text;
 mod threats;
 
 pub use next_card::{But, Danger, NextCard, NextCardHelps, NextExample};
+pub use outcome::{Folded, Outcome, ShownHand, StillIn};
 pub use possibilities::{FirstDifference, Holding, Improvement, Reason, RivalHand, Unseen};
 use possibilities::{Rivals, beaten_by, helps_everyone, improved_by};
 pub use threats::{HoldingsThatBeat, InARivalsHand, ThreatKind};
 
-/// The private, factual account of one member's cards, choices and costs at one moment.
+/// The private, factual account of one member's cards, choices and costs at one moment, and of how the hand
+/// came out.
 ///
 /// [`Help::of`] works it out from that member's [`View`] and is given nothing else, so two
 /// moments that look alike to the member get the same help, whatever the concealed cards are.
@@ -61,6 +64,8 @@ pub struct Help {
     pub awarded: Vec<AwardedPot>,
     /// The rivals whose private cards a showdown has revealed, beside the member's own.
     pub shown: Vec<ShownRival>,
+    /// How the hand came out for everybody, once the cards are shown or all but one have folded.
+    pub outcome: Option<Outcome>,
 }
 
 /// What the member can still do in this hand.
@@ -275,6 +280,7 @@ impl Help {
                 })
                 .collect(),
             shown: own.map_or(Vec::new(), |own| ShownRival::all(own, view)),
+            outcome: Outcome::of(view),
         }
     }
 }
@@ -383,8 +389,13 @@ impl MatchingRank {
 
 /// Whether one of the equally good choices of five lies wholly on the board.
 fn board_alone(every: &[BestFive], board: &[Card]) -> bool {
-    let on_board = |five: &BestFive| five.cards.iter().all(|card| board.contains(card));
-    every.iter().any(on_board)
+    five_on_the_board(every, board).is_some()
+}
+
+/// That choice, if there is one.
+fn five_on_the_board<'a>(every: &'a [BestFive], board: &[Card]) -> Option<&'a BestFive> {
+    let on_board = |five: &&BestFive| five.cards.iter().all(|card| board.contains(card));
+    every.iter().find(on_board)
 }
 
 /// Whether another card will be dealt. The board is finished unless all but one have folded.

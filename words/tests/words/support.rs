@@ -90,21 +90,6 @@ pub fn seated(button: Seat, members: &[(Seat, u32, &str)], board: &str) -> Eveni
     Evening::staged(table, deal).expect("a legal staged hand")
 }
 
-/// The opening stacks: A's view before the blinds.
-pub fn opening(evening: &Evening) -> std::collections::BTreeMap<Seat, u32> {
-    let start = Moment {
-        position: 0,
-        ..view_of(evening).moment
-    };
-    let view = evening
-        .view_at(Seat::A, start)
-        .expect("the start of the hand");
-    let members = view.members.iter();
-    members
-        .map(|(seat, member)| (*seat, member.stack))
-        .collect()
-}
-
 /// Each action is for whoever has the decision.
 pub fn play(evening: &mut Evening, actions: &[Action]) {
     for action in actions {

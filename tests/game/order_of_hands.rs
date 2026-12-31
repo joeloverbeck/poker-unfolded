@@ -2,9 +2,9 @@
 //! "High-hand order" in the rules: its table of categories, and "compare the listed ranks in
 //! order, stopping at the first difference".
 
-use poker_unfolded::{AwardReason, BestFive, Category, Difference, Rank, Seat};
+use poker_unfolded::{AwardReason, BestFive, Category, Difference, Help, Rank, Seat};
 
-use crate::support::{best_five, call_down, staged, view};
+use crate::support::{best_five, call_down, cards, staged, view};
 
 /// The winner's best five, the loser's, and what decided it, when A and B check to the
 /// showdown. A must win.
@@ -123,5 +123,35 @@ fn within_a_category_the_first_different_rank_decides() {
             weaker,
         };
         assert_eq!(first_difference, Some(expected));
+    }
+}
+
+/// Author-derived from the table: the last rank of each category that "compare all five ranks", "then the kicker"
+/// or "then two kickers" reaches. A straight has only "the highest rank of the sequence", and all five cards of a
+/// full house match another. Issue #234 calls it "the lowest side card that could have decided".
+#[test]
+fn some_hands_have_a_last_card_that_could_have_decided() {
+    let hands = [
+        ("A♣ 7♦", "K♠ J♥ 9♣ 4♦ 2♠", Some("7♦")),
+        ("K♠ Q♣", "K♥ 8♥ 3♠ 5♦ 2♥", Some("5♦")),
+        ("A♣ 9♦", "A♥ J♠ 6♣ K♦ 6♠", Some("K♦")),
+        ("6♥ 5♥", "A♥ J♠ 6♣ K♦ 6♠", Some("K♦")),
+        ("5♦ 9♥", "A♠ 2♦ 3♥ 4♣ K♦", None),
+        ("A♥ 9♥", "K♥ 8♥ 3♠ 5♦ 2♥", Some("2♥")),
+        ("5♠ 5♦", "K♠ K♦ 5♣ 9♥ 2♠", None),
+        ("5♠ 5♦", "K♠ K♦ 5♣ 5♥ 2♠", Some("K♠")),
+        ("J♠ T♠", "9♠ 8♠ 7♠ 2♦ 3♥", None),
+    ];
+    for (own, board, last) in hands {
+        let mut evening = staged(
+            Seat::A,
+            &[(Seat::A, 200, own), (Seat::B, 200, "2♣ 3♣")],
+            board,
+        );
+        call_down(&mut evening);
+        let help = Help::of(&view(&evening, Seat::A));
+        let five = help.made_hand.expect("five cards").best_five;
+        let last = last.map(|card| cards::<1>(card)[0]);
+        assert_eq!(five.last_to_decide(), last, "{own} on {board}");
     }
 }

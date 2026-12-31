@@ -12,8 +12,8 @@ use std::time::Duration;
 use bevy::prelude::*;
 use poker_files::{EveningOn, Trouble};
 use poker_unfolded::{
-    Action, BetweenHands, Chips, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal,
-    Seat, Seed, Sizes, View,
+    Action, BetweenHands, Choice, Choices, Cost, Event, Help, Moment, Preview, Refusal, Seat, Seed,
+    Sizes, View,
 };
 use poker_words::{self as words, YOU};
 use running_evening::{
@@ -22,7 +22,7 @@ use running_evening::{
 };
 
 use crate::named::Control;
-use crate::portraits::Portraits;
+use crate::portraits::{self, Portrait, Portraits};
 use crate::recording::Recording;
 use crate::scrolling::LongText;
 use crate::tonight::{Door, InTheHall, MEMBERS, Page, Tonight, WayOut};
@@ -112,6 +112,8 @@ pub struct Table {
     /// The line that says why the last press placed nothing.
     pub refusal: Option<String>,
     pub help_open: bool,
+    /// What the members wear on Help's page after a hand: the faces of the moment when it was opened.
+    pub faces_in_help: BTreeMap<Seat, Portrait>,
     /// "So far" is open at the table. Nothing new comes on show meanwhile, but the owner can speak
     /// and act, which closes it.
     pub so_far_open: bool,
@@ -127,8 +129,8 @@ pub struct Reading {
     /// Everything done and said so far, at the table and on the sheet.
     so_far: f32,
     so_far_on_the_sheet: f32,
-    /// The sentence at the head of Help, and its two sides.
-    help: [f32; 3],
+    /// The sentence at the head of Help.
+    help: f32,
     not_ready: f32,
     result: f32,
     /// The number of a spoken line, and which of its balloons is on show at the table. Any other
@@ -152,7 +154,7 @@ impl Reading {
     const AFRESH: Reading = Reading {
         so_far: THE_END,
         so_far_on_the_sheet: THE_END,
-        help: [0.0; 3],
+        help: 0.0,
         not_ready: 0.0,
         result: 0.0,
         balloon: (0, 0),
@@ -172,7 +174,7 @@ impl Reading {
 
     pub fn place(&self, column: LongText) -> f32 {
         match column {
-            LongText::Help(part) => self.help[part as usize],
+            LongText::YourHand => self.help,
             LongText::NotReady => self.not_ready,
             LongText::Result => self.result,
             LongText::SoFar => self.so_far,
@@ -193,7 +195,7 @@ impl Reading {
 
     pub fn place_mut(&mut self, column: LongText) -> &mut f32 {
         match column {
-            LongText::Help(part) => &mut self.help[part as usize],
+            LongText::YourHand => &mut self.help,
             LongText::NotReady => &mut self.not_ready,
             LongText::Result => &mut self.result,
             LongText::SoFar => &mut self.so_far,
@@ -397,6 +399,7 @@ impl Table {
             amount_set: false,
             refusal: None,
             help_open: false,
+            faces_in_help: BTreeMap::new(),
             so_far_open: false,
             reading: Reading::AFRESH,
             paused: false,
@@ -785,17 +788,6 @@ impl Table {
         }
     }
 
-    /// Everyone's stack before the blinds of this hand.
-    pub fn opening(&self) -> BTreeMap<Seat, Chips> {
-        let start = Moment {
-            position: 0,
-            ..self.live_view().moment
-        };
-        let start = self.view_then(start).expect("the start of the hand");
-        let stacks = start.members.iter();
-        stacks.map(|(seat, member)| (*seat, member.stack)).collect()
-    }
-
     /// The owner's choices, while the decision on show is theirs.
     pub fn choices(&self) -> Option<&Choices> {
         self.view().choices.as_ref()
@@ -924,6 +916,7 @@ impl Table {
                 self.refusal = None;
             }
             Press::OpenHelp => {
+                self.faces_in_help = portraits::when_help_opens(self);
                 self.help_open = true;
                 self.reading.help = Reading::AFRESH.help;
             }
@@ -1211,15 +1204,12 @@ mod tests {
     fn back_to_now_keeps_the_reading_position() {
         let (mut table, _) = at_your_decision();
         table.press(Press::OpenHelp);
-        table.reading.help = [38.0, 120.0, 84.0];
+        table.reading.help = 38.0;
         table.press(Press::CloseHelp);
         table.reading.so_far = 66.0;
         let reading = table.reading;
         table.press(Press::Earlier);
-        assert_eq!(
-            table.reading.help, [0.0; 3],
-            "an earlier moment starts afresh"
-        );
+        assert_eq!(table.reading.help, 0.0, "an earlier moment starts afresh");
         table.press(Press::Earlier);
         table.press(Press::Later);
         table.press(Press::BackToNow);
