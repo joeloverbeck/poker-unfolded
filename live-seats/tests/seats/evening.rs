@@ -242,6 +242,10 @@ fn members_are_told_whom_a_line_with_two_names_was_said_to() {
     let first = evening.unread().expect("Lucian answers").clone();
     assert_eq!(first.by, Seat::B);
     assert!(evening.read(first.number));
+    table.until(&mut evening, |evening, _| evening.unread().is_some());
+    let second = evening.unread().expect("Hedvig can answer too").clone();
+    assert_eq!(second.by, Seat::C);
+    assert!(evening.read(second.number));
     assert_eq!(evening.waits_for(), WaitsFor::YourDecision);
 
     let lucian = table.clients.told("lucian-1");
@@ -254,6 +258,15 @@ fn members_are_told_whom_a_line_with_two_names_was_said_to() {
         "{lucian:#?}"
     );
     let hedvig = table.clients.told("hedvig-1");
+    assert!(
+        hedvig.iter().any(|it| {
+            it.contains("Ada, to Lucian Vale: \u{201c}Hedvig Storm frightens me, Lucian Vale.")
+                && it.contains(
+                    "Ada mentioned you, and you can answer if you like. To say nothing is as good.",
+                )
+        }),
+        "{hedvig:#?}"
+    );
     assert!(
         !hedvig
             .iter()

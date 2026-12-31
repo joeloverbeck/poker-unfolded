@@ -115,6 +115,7 @@ fn question(number: u32, seat: Seat, asks: Asks) -> Question {
         introductions: BTreeMap::new(),
         recalls: None,
         may_be_from: None,
+        mentioned_by: None,
     }
 }
 

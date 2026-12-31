@@ -256,6 +256,7 @@ impl Table {
             introductions: BTreeMap::new(),
             recalls: None,
             may_be_from: None,
+            mentioned_by: None,
         }
     }
 

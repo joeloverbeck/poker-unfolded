@@ -15,8 +15,8 @@
 //! behind [`Seats`], and nothing here can tell what they are. The game judges every action alike.
 //!
 //! A [`Line`] can come with an answer. Play stops at it until the owner has read it, also at their
-//! own decision, and whoever it is said to may answer it. How much is said before play goes on is
-//! decided here too. Words change nothing else, and nobody judges what they mean.
+//! own decision. Whoever it is said to may answer first, then anyone mentioned by name. How much
+//! is said before play goes on is decided here too. Words change nothing else.
 //!
 //! Everybody at the table sees a [`Face`] on each member, which [`RunningEvening::face`] tells: the
 //! [`Expression`] that they chose for the line on show, or that they think or have dozed off. A

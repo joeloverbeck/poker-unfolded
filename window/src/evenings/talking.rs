@@ -1072,6 +1072,8 @@ fn so_far_names_called_out_listeners_and_they_are_asked_in_order() {
     hand.listen();
     assert!(hand.quotes("Nothing to fear here."));
     hand.read();
+    assert!(hand.says("Calla is thinking of something to say\u{2026}"));
+    hand.later(4 * SECOND);
 
     say(&mut hand, "Dorn, Bram, what do you think?");
     let to_both = quoted("Dorn, Bram, what do you think?");

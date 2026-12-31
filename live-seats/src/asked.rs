@@ -462,15 +462,19 @@ fn asks(question: &Question, said: &[Said], names: &BTreeMap<Seat, String>) -> S
             }
         }
         Asks::Speak => {
-            match (to_you, may_be) {
-                (true, _) => text += "You have been spoken to, and can answer if you like.",
-                (false, Some(who)) => {
+            match (to_you, may_be, question.mentioned_by) {
+                (true, _, _) => text += "You have been spoken to, and can answer if you like.",
+                (false, Some(who), _) => {
                     let _ = write!(
                         text,
                         "What {who} said may be meant for you, and you can answer if you like."
                     );
                 }
-                (false, None) => text += "You can say something if you like.",
+                (false, None, Some(by)) => {
+                    let who = named(names, by);
+                    let _ = write!(text, "{who} mentioned you, and you can answer if you like.");
+                }
+                (false, None, None) => text += "You can say something if you like.",
             }
             let _ = write!(
                 text,

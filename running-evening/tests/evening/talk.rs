@@ -685,6 +685,38 @@ fn whoever_is_spoken_to_may_answer() {
     }
 }
 
+/// #221: C acts, then D. Whoever decides next has that chance alone, whether spoken to
+/// or mentioned. Only a separate invitation to speak can name the person who mentioned them.
+#[test]
+fn mentions_fit_around_the_next_decision() {
+    let cases: [(Says, Option<Seat>); 3] = [
+        (
+            |q| (q.number == 1).then(|| line(To::Member(Seat::D), "Dorn, BRAM's here.")),
+            Some(Seat::C),
+        ),
+        (
+            |q| (q.number == 1).then(|| line(To::Member(Seat::B), "Bram, Dorn is here.")),
+            None,
+        ),
+        (
+            |q| (q.number == 1).then(|| line(To::Table, "Dorn, Bram and Calla. You too.")),
+            Some(Seat::C),
+        ),
+    ];
+    for (says, mentioned_by) in cases {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        seats.says = says;
+        going_on(&mut evening, &mut seats, &mut seconds(0.0));
+        assert_eq!(
+            questions(&seats),
+            [(Seat::C, "decide"), (Seat::B, "speak"), (Seat::D, "decide")]
+        );
+        assert_eq!(seats.asked[1].mentioned_by, mentioned_by);
+        assert_eq!(seats.last().mentioned_by, None);
+    }
+}
+
 /// B, who is spoken to by C, says something back. It comes on show alone: nothing else happens
 /// with it, and D is not asked until it is read.
 #[test]
@@ -1949,6 +1981,129 @@ fn actions_new_cards_and_a_new_hand_keep_the_latest_speaker() {
     }
 }
 
+/// Issue #221: Bram answers the owner. Calla hears her name and gets a chance once the owner
+/// has read Bram's line. The mention in the last line cannot prolong the exchange.
+#[test]
+fn a_member_named_in_an_answer_can_speak_once_it_is_read() {
+    let (mut evening, mut seats, mut now) = after_two_lines();
+    seats.says = |question| match question.seat {
+        Seat::B => Some(line(
+            To::Member(Seat::A),
+            "You said that right in front of Calla!",
+        )),
+        Seat::C => Some(line(To::Table, "Dorn heard it too.")),
+        _ => None,
+    };
+    evening.say("Bram, still bluffing?", Some(2)).unwrap();
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.unread().unwrap().by, Seat::B);
+    assert_eq!(evening.looks_for_words(), None);
+    read_on(&mut evening);
+    assert_eq!(evening.looks_for_words(), Some(Seat::C));
+    assert!(!evening.looks_for_an_answer());
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.unread().unwrap().by, Seat::C);
+    read_on(&mut evening);
+    assert_eq!(evening.looks_for_words(), None);
+}
+
+/// #221: when Bram speaks to Dorn about Calla, Dorn has first refusal even if Calla
+/// was already mentioned. Silence leaves room for Calla's answer.
+#[test]
+fn a_direct_question_precedes_a_pending_mention() {
+    let (mut evening, mut seats, mut now) = after_two_lines();
+    seats.says = |question| match question.seat {
+        Seat::B => Some(line(
+            To::Member(Seat::D),
+            "Calla knows, Dorn. Do you, Dorn?",
+        )),
+        Seat::C => Some(line(To::Table, "Of course.")),
+        _ => None,
+    };
+    evening.say("Calla knows, Bram.", Some(2)).unwrap();
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    read_on(&mut evening);
+    assert_eq!(evening.looks_for_words(), Some(Seat::D));
+    assert!(evening.looks_for_an_answer());
+    until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+    assert_eq!(evening.unread().unwrap().by, Seat::C);
+    assert_eq!(
+        questions(&seats)[2..],
+        [(Seat::B, "speak"), (Seat::D, "speak"), (Seat::C, "speak")]
+    );
+}
+
+/// #221: Bram's open question cannot cover a mention he has not heard yet. The owner's
+/// next unnamed line still goes to Calla, even though Bram was asked last.
+#[test]
+fn a_new_mention_while_someone_thinks_keeps_its_chance() {
+    let (mut evening, mut seats, now) = after_two_lines();
+    seats.says = |_| None;
+    evening.say("Bram?", Some(2)).unwrap();
+    evening.pass(now, &mut seats);
+    assert_eq!(seats.last().seat, Seat::B);
+    evening.say("Bram is quiet, Calla.", None).unwrap();
+    evening.pass(now + seconds(4.0), &mut seats);
+    assert_eq!(evening.looks_for_words(), Some(Seat::C));
+    evening.pass(now + seconds(8.0), &mut seats);
+    assert_eq!(evening.looks_for_words(), Some(Seat::B));
+    assert_eq!(seats.last().mentioned_by, Some(Seat::A));
+    evening.pass(now + seconds(12.0), &mut seats);
+    assert_eq!(evening.looks_for_words(), None);
+    evening.say("Well?", None).unwrap();
+    evening.pass(now + seconds(12.0), &mut seats);
+    assert_eq!(
+        (seats.last().seat, seats.last().may_be_from),
+        (Seat::C, Some(Seat::A))
+    );
+}
+
+/// #221: the owner can answer Dorn first or end the talk by acting in silence. Only whole
+/// names count, once each, in order. A mention never calls anybody back from sleep.
+#[test]
+fn answering_a_line_keeps_its_mentions_in_order_until_play_resumes() {
+    for (reply, asleep, expected) in [
+        (true, false, &[Seat::D, Seat::C, Seat::B][..]),
+        (true, true, &[Seat::D, Seat::B]),
+        (false, false, &[]),
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(4.0, calls);
+        seats.says = |q| {
+            (q.seat == Seat::D && matches!(q.asks, Asks::Decide(_))).then(|| {
+                line(
+                    To::Table,
+                    "You and Dorn? Brambles! CALLA's heard Bram and Calla knows.",
+                )
+            })
+        };
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, waits_to_be_read);
+        if asleep {
+            seats.ends(Seat::C, 1, now);
+            evening.pass(now, &mut seats);
+        }
+        if reply {
+            evening.say("Dorn, really?", Some(1)).unwrap();
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                evening.looks_for_words().is_none()
+            });
+        } else {
+            read_on(&mut evening);
+            act(&mut evening, calls);
+            evening.pass(now, &mut seats);
+        }
+        let asked: Vec<_> = seats
+            .asked
+            .iter()
+            .filter(|q| q.asks == Asks::Speak)
+            .map(|q| q.seat)
+            .collect();
+        assert_eq!(asked, expected);
+        assert!(seats.woken.is_empty());
+    }
+}
+
 /// Issue #117: "a name that is called out, set apart by a comma or alone at the start or end of a
 /// sentence, comes before a name that is only mentioned. The member called out is asked first."
 #[test]
@@ -1985,11 +2140,18 @@ fn whoever_is_called_out_is_asked_before_whoever_is_only_mentioned() {
             (called, Asks::Speak),
             "{words}"
         );
-        // Once the member called out has answered the owner, nobody who was only mentioned is asked.
+        // #221: the other name gets a chance too, without becoming an addressee.
         until(&mut evening, &mut seats, &mut now, waits_to_be_read);
         read_on(&mut evening);
         evening.pass(now, &mut seats);
-        assert_eq!(seats.asked.len(), before + 1, "{words}");
+        let mentioned = if called == Seat::C { Seat::D } else { Seat::C };
+        assert_eq!(seats.asked.len(), before + 2, "{words}");
+        assert_eq!(
+            (seats.last().seat, seats.last().asks),
+            (mentioned, Asks::Speak),
+            "{words}"
+        );
+        assert!(!evening.looks_for_an_answer(), "{words}");
     }
 }
 
@@ -2214,7 +2376,8 @@ fn words_change_nothing_but_the_talk() {
         let (mut now, mut shown) = (seconds(0.0), Vec::new());
         while evening.view().moment.hand < 5 {
             going_on(&mut evening, &mut seats, &mut now);
-            shown.push((now, evening.view().clone()));
+            // Naming Dorn can take time for another reply, but cannot change the hand.
+            shown.push(evening.view().clone());
             if evening.waits_for() == WaitsFor::YourDecision {
                 act(&mut evening, varies);
                 continue;
