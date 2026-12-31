@@ -155,8 +155,9 @@ fn nobody_who_went_home_has_a_face_at_the_end() {
 #[test]
 fn a_member_has_only_their_own_faces() {
     use Expression::{
-        BothEarsUp, Coveting, Examining, EyesOnTheExits, FarAway, FlatStare, LittleBow,
-        MortallyWounded, Outbid, SalesmansRegret, StruckByInspiration, TakingAim,
+        BothEarsUp, Coveting, DelightedOutrage, Examining, EyesOnTheExits, FarAway, FlatStare,
+        LickingThePencil, LittleBow, MortallyWounded, Outbid, SalesmansRegret, StruckByInspiration,
+        TakingAim,
     };
     let hers = Expression::EVERYBODYS
         .into_iter()
@@ -194,6 +195,8 @@ fn a_member_has_only_their_own_faces() {
         Outbid,
         EyesOnTheExits,
         BothEarsUp,
+        LickingThePencil,
+        DelightedOutrage,
     ] {
         let answer = with(&question, not_hers);
         seats.refused.clear();

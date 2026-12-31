@@ -70,6 +70,8 @@ pub fn face(expression: Expression) -> &'static str {
         Expression::Outbid => "outbid",
         Expression::EyesOnTheExits => "eyes on the exits",
         Expression::BothEarsUp => "both ears up",
+        Expression::LickingThePencil => "licking the pencil",
+        Expression::DelightedOutrage => "delighted outrage",
     }
 }
 

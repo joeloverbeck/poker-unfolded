@@ -80,6 +80,8 @@ pub enum Expression {
     Outbid,
     EyesOnTheExits,
     BothEarsUp,
+    LickingThePencil,
+    DelightedOutrage,
 }
 
 impl Expression {
