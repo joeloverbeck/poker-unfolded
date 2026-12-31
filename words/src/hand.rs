@@ -212,10 +212,6 @@ pub enum Side {
     CouldBeat { plates: Vec<Plate>, folded: bool },
     /// The card that hurts the owner most and the one that helps most, the stronger hand on top.
     NextCard(Vec<Plate>),
-    /// The best fives shown beside the owner's, and [`compared`](super::compared).
-    HandsShown,
-    /// What went back, and where each pot went and why.
-    Pots,
 }
 
 impl Side {
@@ -226,29 +222,16 @@ impl Side {
             Side::CouldBeat { folded: false, .. } => Some("WHAT COULD BEAT YOU NOW"),
             Side::CouldBeat { folded: true, .. } => Some("WHAT COULD BEAT YOUR CARDS NOW"),
             Side::NextCard(_) => Some("WHAT THE NEXT CARD COULD DO"),
-            Side::HandsShown => Some("THE HANDS SHOWN"),
-            Side::Pots => Some("THE POTS"),
         }
     }
 }
 
-/// What stands on the left and on the right side of Help. Once cards are shown or the hand is
-/// over, facts take the place of possibilities. After a fold the cards are still the owner's, so
-/// what beats them is there too, but no card to come can win them a pot.
+/// What stands on the left and on the right side of Help. Nothing does once the hand has an
+/// [`Outcome`](poker_unfolded::Outcome), which has a page of its own. After a fold the cards are still the
+/// owner's, so what beats them is there too, but no card to come can win them a pot.
 pub fn sides(help: &Help) -> [Side; 2] {
-    // Chips can go back while a hand goes on, and are told at the table then. The big blind can go
-    // back whole, and that ends the hand with nothing to award.
-    let went_back = !help.returns.is_empty();
-    let settled = !help.awarded.is_empty() || (went_back && help.pot.total() == 0);
-    if !help.shown.is_empty() {
-        let pots = match settled || went_back {
-            true => Side::Pots,
-            false => Side::Empty,
-        };
-        return [Side::HandsShown, pots];
-    }
-    if settled {
-        return [Side::Pots, Side::Empty];
+    if help.outcome.is_some() {
+        return [Side::Empty, Side::Empty];
     }
     match (&help.private_cards, &help.made_hand) {
         (None, _) => [Side::Empty, Side::Empty],

@@ -13,31 +13,18 @@ use crate::marks::{EQUALS, FAINT, GREEN_DISC, RED_DISC};
 use crate::outlined::Paint;
 use crate::pieces::Piece;
 use crate::played::{LaidCard, LaidPlate};
-use crate::scrolling::{InHelp, LongText};
+use crate::scrolling::LongText;
 
 const NOTHING_WRONG: Vec<String> = Vec::new();
 
-/// The columns that scroll: the sentence beside your five cards, and the two sides.
-const COLUMNS: [&str; 3] = [
-    "your hand in help",
-    "left side of help",
-    "right side of help",
-];
+/// The column that scrolls: the sentence beside your five cards.
+const SENTENCE: &str = "your hand in help";
 
 const BEATS_YOU: &str = "WHAT COULD BEAT YOU NOW";
 const BEATS_YOUR_CARDS: &str = "WHAT COULD BEAT YOUR CARDS NOW";
 const NEXT_CARD: &str = "WHAT THE NEXT CARD COULD DO";
 const THE_BOARD: &str = "WHAT THE BOARD COULD GIVE YOU";
-const HANDS_SHOWN: &str = "THE HANDS SHOWN";
-const POTS: &str = "THE POTS";
-const HEADINGS: [&str; 6] = [
-    BEATS_YOU,
-    BEATS_YOUR_CARDS,
-    NEXT_CARD,
-    THE_BOARD,
-    HANDS_SHOWN,
-    POTS,
-];
+const HEADINGS: [&str; 4] = [BEATS_YOU, BEATS_YOUR_CARDS, NEXT_CARD, THE_BOARD];
 
 /// What a plate calls a card that is still to come.
 const TO_COME: &str = "card to come on a plate";
@@ -74,17 +61,16 @@ impl Played {
         self.left_to_right(&HEADINGS)
     }
 
-    /// Every line in the columns that are on show.
-    fn told(&mut self) -> Vec<Vec<String>> {
-        let there = COLUMNS.into_iter().filter(|it| self.on_show(it));
-        let there: Vec<_> = there.collect();
-        there.into_iter().map(|it| self.lines_in(it)).collect()
+    /// Every line of the sentence beside your five cards.
+    fn told(&mut self) -> Vec<String> {
+        self.lines_in(SENTENCE)
     }
 
-    /// Fails unless what lies in this column can be read down to its last line, beside a scrollbar if
-    /// it takes one. Says whether it does.
+    /// Fails unless that sentence can be read down to its last line, beside a scrollbar if it takes one. Says
+    /// whether it does.
     #[track_caller]
-    fn reads_to_the_end(&mut self, column: &str) -> bool {
+    fn reads_to_the_end(&mut self) -> bool {
+        let column = SENTENCE;
         let (sheet, shows) = (self.area_of("help sheet"), self.area_of(column));
         assert!(sheet.contains(shows.min) && sheet.contains(shows.max));
         let texts = self.texts_in(column);
@@ -96,12 +82,7 @@ impl Played {
         }
         let (last, words) = texts.last().expect("a line").clone();
         let scrolls = last.max.y > shows.max.y + 1.0;
-        let parts = [InHelp::YourHand, InHelp::Left, InHelp::Right];
-        let names = parts.map(|part| LongText::Help(part).names());
-        let [_, bar] = names
-            .into_iter()
-            .find(|it| it[0] == column)
-            .expect("a part of Help");
+        let [_, bar] = LongText::YourHand.names();
         assert_eq!(self.on_show(bar), scrolls, "{column}: {bar}");
         self.turn_the_wheel(column, 1000.0);
         let (last, _) = self.texts_in(column).pop().expect("the last line");
@@ -1128,13 +1109,13 @@ fn the_plates_of_many_shuffled_hands_hold_everything() {
     }
 }
 
-/// The table of moments, on a hand that the owner plays to the showdown. The five cards and the row
-/// of the owner's hand come with the flop.
+/// The table of moments, on a hand that the owner plays up to the showdown, where another page takes over. The five
+/// cards and the row of the owner's hand come with the flop.
 #[test]
 fn the_sheet_follows_the_hand() {
     let mut hand = known(slowly);
     let mut moments: Vec<(Vec<String>, usize, bool)> = Vec::new();
-    loop {
+    while hand.table().help().outcome.is_none() {
         hand.opens_help();
         let cards = hand.cards_in_help().len();
         moments.push((hand.headings(), cards, hand.says("your hand now")));
@@ -1142,9 +1123,6 @@ fn the_sheet_follows_the_hand() {
         hand.marks_every_row();
         assert_eq!(hand.unreadable(), NOTHING_WRONG);
         hand.presses(Press::CloseHelp);
-        if hand.table().hand_is_over() {
-            break;
-        }
         hand.goes_on(calls);
     }
     moments.dedup();
@@ -1159,8 +1137,6 @@ fn the_sheet_follows_the_hand() {
             there(&[THE_BOARD; 2], 2, false),
             there(&[BEATS_YOU, NEXT_CARD], 5, true),
             there(&[BEATS_YOU; 2], 5, true),
-            there(&[HANDS_SHOWN], 5, true),
-            there(&[HANDS_SHOWN, POTS], 5, true),
         ]
     );
 }
@@ -1221,6 +1197,13 @@ fn the_head_shows_which_cards_make_your_hand_and_whose_they_are() {
     assert_eq!(hand.left_to_right(&["yours", "board"]), under);
 }
 
+/// Lets the others play on until the board is complete, after the owner has folded.
+fn to_the_river(hand: &mut Played) {
+    while hand.table().view().board.len() < 5 {
+        hand.until_due();
+    }
+}
+
 /// "A sentence too long for its place scrolls beside a visible scrollbar." On the key's flop the
 /// sentence has room. After the fold at 88, it also has the fold to tell.
 #[test]
@@ -1228,12 +1211,12 @@ fn a_long_sentence_in_the_head_scrolls_to_its_end() {
     let mut hand = known(slowly);
     to_the_flop(&mut hand);
     hand.opens_help();
-    assert!(!hand.reads_to_the_end(COLUMNS[0]), "a short one fits");
+    assert!(!hand.reads_to_the_end(), "a short one fits");
     hand.presses(Press::CloseHelp);
     hand.act(Action::Fold);
-    hand.watch();
+    to_the_river(&mut hand);
     hand.opens_help();
-    assert!(hand.reads_to_the_end(COLUMNS[0]));
+    assert!(hand.reads_to_the_end());
 }
 
 /// "The longest name fits." Two cards of the owner's and a flop for each of the longest: they stand on
@@ -1280,7 +1263,7 @@ fn the_longest_names_fit_in_the_head() {
 }
 
 /// Over whole evenings of shuffled hands, with side pots, splits and folds, nothing on the sheet is
-/// cut or runs into something else, and every column can be read to its end.
+/// cut or runs into something else, and the sentence can be read to its end.
 #[test]
 fn help_can_be_read_at_every_moment_of_shuffled_hands() {
     for number in 0..2 {
@@ -1292,10 +1275,15 @@ fn help_can_be_read_at_every_moment_of_shuffled_hands() {
                 read = Some(moment);
                 hand.opens_help();
                 assert_eq!(hand.unreadable(), NOTHING_WRONG, "{number}: {moment:?}");
-                hand.plates_hold_everything();
-                for column in COLUMNS {
-                    if hand.on_show(column) {
-                        hand.reads_to_the_end(column);
+                match hand.table().help().outcome {
+                    Some(_) => {
+                        for row in hand.rows_in_help() {
+                            row.holds_everything(&format!("{number}: {moment:?}"));
+                        }
+                    }
+                    None => {
+                        hand.plates_hold_everything();
+                        hand.reads_to_the_end();
                     }
                 }
                 hand.presses(Press::CloseHelp);
@@ -1321,17 +1309,17 @@ fn help_says_the_same_when_you_look_back_and_changes_nothing() {
     let (before, position) = (hand.words(), hand.position());
     hand.opens_help();
     let (told, plates) = (hand.told(), hand.plates());
-    assert_eq!((told.len(), plates.len()), (1, 4));
+    assert!(!told.is_empty() && plates.len() == 4);
     hand.presses(Press::CloseHelp);
     assert_eq!((hand.words(), hand.position()), (before, position));
     assert_eq!(hand.typed_in("amount"), "35");
     hand.act(Action::Fold);
-    hand.watch();
+    to_the_river(&mut hand);
     // Now the sentence is longer than its place.
     let (before, now) = (hand.words(), hand.position());
     hand.opens_help();
-    hand.turn_the_wheel(COLUMNS[0], 3.0);
-    assert!(hand.scrolled(COLUMNS[0]) > 0.0);
+    hand.turn_the_wheel(SENTENCE, 3.0);
+    assert!(hand.scrolled(SENTENCE) > 0.0);
     hand.presses(Press::CloseHelp);
     assert_eq!((hand.words(), hand.position()), (before, now));
     while hand.table().view().moment.position > position {
@@ -1339,12 +1327,11 @@ fn help_says_the_same_when_you_look_back_and_changes_nothing() {
     }
     assert!(hand.table().looking_back().is_some());
     hand.opens_help();
-    assert_eq!(hand.scrolled(COLUMNS[0]), 0.0, "it opens at its top");
+    assert_eq!(hand.scrolled(SENTENCE), 0.0, "it opens at its top");
     assert_eq!((hand.told(), hand.plates()), (told, plates));
 }
 
-/// "THE HANDS SHOWN, or THE POTS if nobody showed cards". The table left behind the sheet between
-/// hands still explains how the hand ended.
+/// The table left behind the sheet between hands still explains how the hand ended.
 #[test]
 fn between_hands_help_tells_how_the_hand_ended() {
     let mut hand = known(all_in);
@@ -1353,25 +1340,14 @@ fn between_hands_help_tells_how_the_hand_ended() {
     hand.watch();
     let after = hand.table().view().moment.hand;
     hand.later(3 * SECOND);
+    hand.opens_help();
+    let rows = hand.rows_in_help();
+    assert_eq!(rows.len(), 4);
+    hand.presses(Press::CloseHelp);
     hand.presses(Press::ToTheSheet { after });
     hand.presses(Press::ToTheTable { after });
     hand.opens_help();
-    assert_eq!(hand.headings(), [HANDS_SHOWN, POTS]);
-    let [head, shown, pots] = &hand.told()[..] else {
-        panic!("three columns");
-    };
-    assert!(head[0].starts_with("You folded, so you can\u{2019}t win the pot."));
-    for name in ["You", "Bram"] {
-        assert!(shown.iter().any(|line| line == name), "{shown:#?}");
-    }
-    assert!(pots.last().expect("a line").contains("All chips:"));
-
-    let mut hand = known(|question, _| vec![(SECOND, reply(question, |_| Action::Fold))]);
-    hand.watch();
-    hand.act(Action::Call);
-    hand.watch();
-    hand.opens_help();
-    assert_eq!(hand.headings(), [POTS]);
+    assert_eq!(hand.rows_in_help(), rows);
 }
 
 // ---- What stays beside the buttons ----
@@ -1423,41 +1399,4 @@ fn an_all_in_call_has_its_pots_beside_the_buttons() {
     hand.watch();
     let said = "This call is all-in. You could win a pot of 152. Bram can still add to that.";
     assert!(hand.says(said), "{:#?}", hand.words());
-}
-
-/// Issue #167: Help's `THE HANDS SHOWN` keeps Petronella at full 30 px and fits wide/all-caps
-/// 24-letter names strictly clear of the cards at x = 190.
-#[test]
-fn help_shown_names_stay_clear_of_cards_with_wide_names() {
-    use running_evening::LONGEST_NAME;
-
-    let names = [
-        "Petronella",
-        "WWWWWWWWWWWWWWWWWWWWWWWW",
-        "BARTHOLOMEW FEATHERSTONE",
-    ];
-    assert_eq!(names[1].chars().count(), LONGEST_NAME);
-    assert_eq!(names[2].chars().count(), LONGEST_NAME);
-    let mut hand = first_dealt_with(names, staged_hand::cards(), Answers::of(slowly, |_| None));
-    hand.play_to_the_end(calls);
-    hand.opens_help();
-    assert_eq!(hand.headings(), [HANDS_SHOWN, POTS]);
-    let column = hand.area_of("left side of help");
-    let entries = hand.texts_in("left side of help");
-    assert!(hand.sizes_of("Petronella").contains(&30.0));
-    for name in names {
-        let area = entries
-            .iter()
-            .find(|(_, text)| text == name)
-            .map(|(area, _)| *area)
-            .unwrap_or_else(|| panic!("missing {name:?} in {entries:#?}"));
-        assert!(
-            area.max.x < column.min.x + 190.0,
-            "{name:?} ({area:?}) reaches cards at {}",
-            column.min.x + 190.0
-        );
-    }
-    hand.reads_to_the_end("left side of help");
-    hand.reads_to_the_end("right side of help");
-    assert_eq!(hand.unreadable(), NOTHING_WRONG);
 }

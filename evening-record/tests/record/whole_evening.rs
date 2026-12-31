@@ -255,9 +255,9 @@ fn the_whole_evening_in_one_run() {
     // ends at the first card that decides. [...] The column for this hand adds up to zero."
     it.until(|evening| evening.between_hands());
     let view = it.evening.view();
-    let pot = &view.settlement.as_ref().expect("it is settled").pots[0];
-    let why = "both have 7 7 K J, then Casimir\u{2019}s ten beats Lucian\u{2019}s eight.";
-    assert!(poker_words::awarded(view, pot).contains(why));
+    let outcome = Help::of(view).outcome.expect("the hand has come out");
+    let why = poker_words::between(view, &outcome).remove(0).said;
+    assert_eq!(why, "The ten beats the eight");
     let standings = it.evening.standings();
     let this_hand = SEATS.map(|seat| standings[&seat].this_hand);
     assert_eq!(this_hand, [-2, -200, -8, 210].map(Some));

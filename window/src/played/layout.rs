@@ -62,6 +62,25 @@ pub struct LaidPot {
     pub faces: Vec<(Rect, String)>,
 }
 
+/// A row on Help's page after a hand: of a hand that was shown, or of somebody who folded.
+#[cfg(test)]
+#[derive(Debug, PartialEq)]
+pub struct LaidRow {
+    pub area: Rect,
+    /// Whether it has the gold line of whoever has won something.
+    pub is_gold: bool,
+    /// What stands in it beside its cards and pots, from left to right, or from the top down where all of it is
+    /// centred.
+    pub words: Vec<String>,
+    /// Its cards from left to right, as in "K♠". One with a wide gold edge has a star after it, and one with a
+    /// narrow edge a dot.
+    pub cards: Vec<String>,
+    pub pots: Vec<LaidPot>,
+    /// Where everything lies that may not run into something else: the words, the cards, and each pot with the
+    /// faces beside it.
+    pub parts: Vec<(String, Rect)>,
+}
+
 /// A plate on one of the sides of Help.
 #[derive(Debug, PartialEq)]
 pub struct LaidPlate {
@@ -794,11 +813,143 @@ impl Played {
     pub fn pans(&mut self) -> Vec<LaidPot> {
         let mut pans = self.pots_called("pan");
         pans.sort_by(|one, other| one.area.min.x.total_cmp(&other.area.min.x));
-        for (area, shows) in self.round_faces() {
+        for (area, shows) in self.round_faces(false) {
             let beside = pans.iter_mut().rfind(|pan| pan.area.min.x < area.min.x);
             beside.expect("its pan").faces.push((area, shows));
         }
         pans
+    }
+
+    /// The rows on Help's page after a hand, from the top down and from left to right.
+    #[cfg(test)]
+    pub fn rows_in_help(&mut self) -> Vec<LaidRow> {
+        let mut pots = self.pots_called("pot in help");
+        pots.extend(self.pots_called("pan in help"));
+        pots.sort_by(|one, other| one.area.min.x.total_cmp(&other.area.min.x));
+        let faces = self.round_faces(true);
+        for (area, shows) in &faces {
+            let beside = |pot: &&mut LaidPot| {
+                let foot = pot.area.max.y;
+                pot.area.min.x < area.min.x && (foot - area.center().y).abs() < area.height()
+            };
+            // Whoever brought no picture along has a face with a letter in their row too.
+            if let Some(pot) = pots.iter_mut().rfind(beside) {
+                pot.faces.push((*area, shows.clone()));
+            }
+        }
+        let cards = self.cards_in_the_rows();
+        let (lines, _) = self.written();
+        let mut rows = Vec::new();
+        for (area, is_gold) in self.rows() {
+            let cards: Vec<_> = cards
+                .iter()
+                .filter(|it| area.contains(it.0.center()))
+                .collect();
+            let pots = pots.extract_if(.., |it| area.contains(it.area.center()));
+            let pots: Vec<_> = pots.collect();
+            let taken = cards.iter().map(|it| it.0);
+            let taken = taken.chain(pots.iter().map(|it| it.area));
+            let taken: Vec<Rect> = taken.chain(faces.iter().map(|it| it.0)).collect();
+            let lines = lines.iter().filter(|line| {
+                let place = line.area.center();
+                area.contains(place) && !taken.iter().any(|it| it.contains(place))
+            });
+            let mut lines: Vec<_> = lines.map(|line| (line.words.clone(), line.area)).collect();
+            let middle = area.center().x;
+            let are_centred = lines
+                .iter()
+                .all(|it| (it.1.center().x - middle).abs() < 6.0);
+            lines.sort_by_key(|(_, it)| {
+                let along = if are_centred {
+                    0
+                } else {
+                    it.min.x.round() as i32
+                };
+                (along, it.min.y.round() as i32)
+            });
+            let mut parts = lines.clone();
+            parts.extend(cards.iter().map(|(area, card)| (card.clone(), *area)));
+            // The handle of a pan reaches over the faces beside it.
+            parts.extend(pots.iter().map(|pot| {
+                let faces = pot.faces.iter().map(|it| it.0);
+                let whole = faces.fold(pot.area, |whole, face| whole.union(face));
+                (format!("the pot of {}", pot.number), whole)
+            }));
+            rows.push(LaidRow {
+                area,
+                is_gold,
+                words: lines.into_iter().map(|it| it.0).collect(),
+                cards: cards.into_iter().map(|it| it.1.clone()).collect(),
+                pots,
+                parts,
+            });
+        }
+        assert_eq!(pots, [], "every pot stands in a row");
+        rows
+    }
+
+    /// Where those rows lie, each with whether it is a gold one.
+    #[cfg(test)]
+    fn rows(&mut self) -> Vec<(Rect, bool)> {
+        let rows = self.pieces().into_iter();
+        let rows = rows.filter(|it| it.name == Some("row in help"));
+        let mut rows: Vec<_> = rows
+            .map(|it| (it.area, it.piece == Piece::GoldRow))
+            .collect();
+        rows.sort_by(|(one, _), (other, _)| {
+            let down = one.min.y.total_cmp(&other.min.y);
+            down.then(one.min.x.total_cmp(&other.min.x))
+        });
+        rows
+    }
+
+    /// The cards in those rows from left to right, with their edges as in [`LaidRow::cards`].
+    #[cfg(test)]
+    fn cards_in_the_rows(&mut self) -> Vec<(Rect, String)> {
+        use poker_unfolded::Suit;
+        let forms = [
+            &cards::OF_TWO_HANDS,
+            &cards::OF_THREE_HANDS,
+            &cards::OF_FOUR_HANDS,
+        ];
+        let world = self.app.world_mut();
+        let art = world.resource::<Art>();
+        let suits = [Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades];
+        let suits = suits.map(|suit| (art.pip(suit), ["♣", "♦", "♥", "♠"][suit as usize]));
+        // Those on the table lie under the page.
+        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
+        let cover = covers.iter(world).map(|it| it.0).max();
+        let mut shapes = world.query::<(Entity, &BorderColor, Laid, &ComputedStackIndex)>();
+        let mut images = world.query::<(&ImageNode, &ChildOf)>();
+        let cards = shapes
+            .iter(world)
+            .filter(|(.., order)| cover.is_some_and(|cover| order.0 > cover))
+            .filter_map(|(card, edge, (node, place, _), _)| {
+                let area = area(node, place);
+                let form = forms
+                    .into_iter()
+                    .find(|form| area.size().distance(Vec2::new(form.width, form.height)) < 2.0)?;
+                let gold = node.outline_width() * node.inverse_scale_factor();
+                let edge = match edge.top == GOLD {
+                    true if gold > 0.017 * form.width => "*",
+                    true => "·",
+                    false => "",
+                };
+                Some((card, area, edge))
+            });
+        let cards: Vec<_> = cards.collect();
+        let marked = cards.into_iter().filter_map(|(card, area, edge)| {
+            let world = self.app.world_mut();
+            let mut on_it = images.iter(world).filter(|(_, on)| on.0 == card);
+            let suit = on_it.find_map(|(image, _)| suits.iter().find(|it| it.0 == image.image));
+            // The place of a card on the board that never came has none.
+            let suit = suit?.1;
+            let rank: String = self.texts_under(card).into_iter().map(|it| it.2).collect();
+            Some((area, format!("{rank}{suit}{edge}")))
+        });
+        let mut marked: Vec<_> = marked.collect();
+        marked.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+        marked
     }
 
     /// The pots and pans that stand at whoever won them, from left to right.
@@ -810,15 +961,20 @@ impl Played {
         won
     }
 
-    /// The round faces beside the side pots, from left to right, and what each shows.
+    /// The round faces beside the side pots, from left to right, and what each shows: those on the table, or
+    /// those in Help over it.
     #[cfg(test)]
-    fn round_faces(&mut self) -> Vec<(Rect, String)> {
+    fn round_faces(&mut self, in_help: bool) -> Vec<(Rect, String)> {
         let world = self.app.world_mut();
         let you = world.resource::<Art>().you.clone();
-        let mut controls = world.query::<(Entity, &Control, Laid)>();
-        let faces = controls.iter(world).filter(|it| it.1.0 == "round face");
+        let mut covers = world.query_filtered::<&ComputedStackIndex, With<Covers>>();
+        let cover = covers.iter(world).map(|it| it.0).max();
+        let mut controls = world.query::<(Entity, &Control, Laid, &ComputedStackIndex)>();
+        let faces = controls.iter(world).filter(|it| {
+            it.1.0 == "round face" && cover.is_some_and(|cover| it.3.0 > cover) == in_help
+        });
         let faces: Vec<_> = faces
-            .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
+            .map(|(it, _, laid, _)| (it, area(laid.0, laid.1)))
             .collect();
         let mut images = world.query::<(&ImageNode, &ChildOf)>();
         let images: Vec<_> = images

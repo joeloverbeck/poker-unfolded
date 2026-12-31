@@ -25,15 +25,19 @@ macro_rules! painting {
 }
 
 /// The deck comes out at the first deal or when Help needs its suits.
-/// Only the owner's cards and the board can ever need an adventurer,
-/// including when Help or Look back is open.
+/// Only the owner's cards and the board need an adventurer, and in Help the cards that were shown.
 pub fn unpack(table: Res<Table>, mut art: ResMut<Art>, mut images: ResMut<Assets<Image>>) {
     if !table.is_changed() || table.hall().is_some() || (table.is_arriving() && !table.help_open) {
         return;
     }
     let deck = art.cards.get_or_insert_with(|| Pictures::new(&mut images));
     let view = table.view();
-    for &card in view.private_cards.iter().flatten().chain(&view.board) {
+    let outcome = table.help().outcome.iter().filter(|_| table.help_open);
+    let hands = outcome.flat_map(|it| &it.still_in);
+    let shown = hands.filter_map(|it| it.hand.as_ref());
+    let shown = shown.flat_map(|hand| &hand.best_five.cards);
+    let yours = view.private_cards.iter().flatten();
+    for &card in yours.chain(&view.board).chain(shown) {
         if let Some((bytes, height)) = adventurer(card) {
             deck.figures.entry(card).or_insert_with(|| {
                 let (image, size) = art::picture_with_size(&mut images, bytes, "adventurer");
@@ -123,7 +127,7 @@ impl Art {
             .expect("the deck is out before a card is drawn")
     }
 
-    fn pip(&self, suit: Suit) -> Handle<Image> {
+    pub fn pip(&self, suit: Suit) -> Handle<Image> {
         self.cards().pips[&suit].clone()
     }
 
@@ -246,19 +250,30 @@ pub const IN_HELP: Face = Face {
     drop: 0.0,
 };
 
+/// In a row of Help once a hand has come out, by how many hands were shown.
+pub static OF_TWO_HANDS: Face = in_a_row(188.0);
+pub static OF_THREE_HANDS: Face = in_a_row(146.0);
+pub static OF_FOUR_HANDS: Face = Face {
+    illustrated: false,
+    ..in_a_row(128.0)
+};
+
+const fn in_a_row(width: f32) -> Face {
+    Face {
+        width,
+        height: 1.4 * width,
+        radius: 0.083 * width,
+        illustrated: true,
+        drop: 10.0,
+    }
+}
+
 pub const BESIDE_YOURS: Face = Face {
     width: 84.0,
     height: 118.0,
     radius: 8.0,
     illustrated: false,
     drop: 0.0,
-};
-
-pub const SMALL: Face = Face {
-    width: 76.0,
-    height: 106.0,
-    radius: 7.0,
-    ..BESIDE_YOURS
 };
 
 pub const SHOWN: Face = Face {

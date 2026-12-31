@@ -216,7 +216,7 @@ Everything one **member** may know at a given **moment**: the public facts and t
 _Avoid_: Observation, perspective
 
 **Help**:
-The human **member**’s private, factual account of their cards, the **threats** to them and what the next card could do, worked out from their **view** alone. What each action costs is shown where they act, outside help.
+The human **member**’s private, factual account of their cards, the **threats** to them, what the next card could do and how a hand came out, worked out from their **view** alone. What each action costs is shown where they act, outside help.
 _Avoid_: Advice, coaching, hint
 
 **Holding**:

@@ -92,7 +92,10 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
     if dealt {
         pot::draw(parent, art, table);
     }
-    headline(parent, view);
+    // Help says the same in its rows.
+    if !(table.help_open && help.outcome.is_some()) {
+        headline(parent, view);
+    }
     you(parent, art, table, help, won);
     if dealt {
         // It lies over the end of the dealer's plate.

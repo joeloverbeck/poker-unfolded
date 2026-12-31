@@ -1,13 +1,9 @@
 //! What stands on the sheet between hands, and what is said of somebody who has left.
 
-use poker_unfolded::{
-    Action, BetweenHands, Evening, Event, Seat, Seed, SubmissionBetweenHands, View,
-};
+use poker_unfolded::{Action, BetweenHands, Evening, Seat, Seed, SubmissionBetweenHands, View};
 use poker_words as words;
 
-use super::support::{
-    BOARD, DEAL, TO_THE_RIVER_BY_80, at_88_then, expect, plain, play, table_of, view_of,
-};
+use super::support::{BOARD, DEAL, TO_THE_RIVER_BY_80, at_88_then, plain, play, table_of, view_of};
 
 fn result(view: &View) -> Vec<String> {
     words::result(view).iter().map(|line| plain(line)).collect()
@@ -58,22 +54,6 @@ fn the_result_of_a_hand_without_a_pot() {
 fn a_change_of_chips_has_its_sign() {
     let expected = ["+118", "\u{2212}54", "0"];
     assert_eq!([118, -54, 0].map(words::change), expected);
-}
-
-/// Key, "Settlement": the main pot of 98 has 2 from D, who folded. That stays so when D has left
-/// since, and D keeps the name.
-#[test]
-fn whoever_has_left_still_folded_in_the_hand_before() {
-    let mut evening = at_88_then(DEAL, &TO_THE_RIVER_BY_80);
-    leaves(&mut evening, 1, Seat::D);
-    let view = view_of(&evening);
-    assert!(!view.members.contains_key(&Seat::D));
-    let mut pots = view.history.iter().filter_map(|event| match event {
-        Event::PotAwarded(pot) => Some(words::awarded(&view, pot)),
-        _ => None,
-    });
-    let main = pots.nth(1).expect("the main pot");
-    expect(&plain(&main), &["2 from Dorn, who folded"]);
 }
 
 /// Issue #87: "Pressed while somebody at zero still has to decide, it holds the next hand, names
