@@ -482,7 +482,10 @@ fn a_tall_field_covers_the_member_at_the_right_until_the_words_are_said() {
         hand.until_due();
     }
     let wake = hand.area_of("wake");
-    let covered = [hand.card("Dorn 1"), hand.card("Dorn 2"), wake];
+    let mut covered = hand.areas_of("covered card");
+    covered.retain(|it| it.min.x > hand.card("board 5").max.x);
+    assert_eq!(covered.len(), 2);
+    covered.push(wake);
     hand.writes("reply", &widest);
     let field = hand.area_of("field");
     assert!(covered.iter().all(|it| !it.intersect(field).is_empty()));

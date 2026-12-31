@@ -1,6 +1,6 @@
 //! The painted card room, cards and chips of `art/rounds/05-overhaul` as a native window, with everything at
-//! the table in the places and on the painted boards of that round. The hall and the sheet between
-//! hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and the sheet keeps the
+//! the table on the painted boards of that round, and in its places or in those of
+//! `art/rounds/08-pot-and-movement`. The hall and the sheet between hands are on the same boards. The hall is the wall of `art/rounds/06-wall`, and the sheet keeps the
 //! arrangement of `art/rounds/02-evening`, direction M.
 //!
 //! The window draws what the game says the owner at seat A may know, in the words of the package
@@ -9,8 +9,8 @@
 //! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall, [`wall`] for the portraits that hang
-//! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`cards`] for every card on the table
-//! and the sheets, [`controls`] for the action area,
+//! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`deck`] for
+//! the dealer's deck, [`cards`] for every card on the table and the sheets, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
@@ -39,6 +39,7 @@ mod cards;
 mod chips;
 mod climb;
 mod controls;
+mod deck;
 #[cfg(test)]
 mod evenings;
 mod hall;

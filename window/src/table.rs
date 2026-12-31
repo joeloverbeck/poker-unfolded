@@ -1,7 +1,9 @@
 //! The table itself: the room, the members in their places, the board and the pot, where
 //! `art/rounds/05-overhaul` has them. The members sit behind the table's edge, with their name plates
-//! on it and their cards and chips before them on the felt. The owner's two cards and the five shared
-//! ones lie in one strip along the near edge, which nothing at the table covers.
+//! on it. As in `art/rounds/08-pot-and-movement` their two cards stand beside the plate, on the side of
+//! the pot, and under its middle hangs what they have put in during this betting round. Whoever deals
+//! has the [`deck`](crate::deck). The owner's two cards and the five shared ones lie in one strip along
+//! the near edge, which nothing at the table covers.
 //!
 //! Once a pot is awarded, it is said above the shared cards who won what, the winning cards are edged
 //! in gold, the chips lie before their winner, and the winning hand is named where the owner's own
@@ -11,19 +13,20 @@
 //! empty in both.
 //!
 //! No board draws the table before the first hand. It is the same table with nothing dealt: no
-//! button, no pot, and at the place of whoever has not sat down only their name and how far they
+//! deck, no pot, and at the place of whoever has not sat down only their name and how far they
 //! have come.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use poker_unfolded::{BestFive, Card, Chips, Help, Member, Seat, Status, View};
+use poker_unfolded::{BestFive, Card, Chips, Event, Help, Member, Seat, Status, View};
 use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, DEEP_NAVY, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::cards::{self, edge};
 use crate::chips;
+use crate::deck;
 use crate::named::Control;
 use crate::outlined;
 use crate::paint::{
@@ -82,9 +85,6 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
         }
     }
     let dealt = !table.is_arriving();
-    if dealt {
-        button(parent, art, view.button);
-    }
     board(parent, art, view, help, &won);
     winners(parent, view);
     if dealt {
@@ -92,6 +92,10 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table) {
         returned(parent, art, view);
     }
     you(parent, art, table, help, &won);
+    if dealt {
+        // It lies over the end of the dealer's plate.
+        deck::deck(parent, art, view);
+    }
 }
 
 /// What the pots awarded so far have come to. Both are empty until the first of them.
@@ -144,34 +148,16 @@ fn title(parent: &mut Parent, table: &Table) {
     shaded_words(parent, 46.0, 124.0, set(24.0, 600, WHITE), &*label.line);
 }
 
-/// The dealer button beside whoever has it. The boards draw it at the right alone, between the
-/// plate and the cards. At the other seats it lies there too, and the owner's lies on the upper edge
-/// of their plate, clear of the label.
-fn button(parent: &mut Parent, art: &Art, seat: Seat) {
-    let (x, y) = match seat {
-        Seat::A => (290.0, 1284.0),
-        Seat::B => (292.0, 1220.0),
-        Seat::C => (1200.0, 1150.0),
-        Seat::D => (2340.0, 1194.0),
-    };
-    let size = 76.0;
-    let button = art.button.clone().expect("the button is out at the deal");
-    picture(parent, at(x, y, size, size), button);
-    let node = centred(at(x, y, size, size));
-    parent
-        .spawn((node, Pickable::IGNORE))
-        .with_children(|button| placed(button, set(38.0, 900, NAVY), "D"));
-}
-
 /// Where a rival's things lie.
 struct Place {
     seat: Seat,
     /// The top left corner of their plate.
     plate: Vec2,
-    /// The pair lying face down, then the two cards standing upright when shown.
+    /// The middle of their two cards face down.
     covered: Vec2,
+    /// The two cards once they are shown.
     cards: [Vec2; 2],
-    /// Where a pile of chips stands: its left end, and its lower edge.
+    /// Where the chips that they have won stand: the left end of the pile, and its lower edge.
     chips: Vec2,
 }
 
@@ -192,41 +178,47 @@ const RIVALS: [Place; 3] = [
     Place {
         seat: Seat::B,
         plate: Vec2::new(160.0, 1104.0),
-        covered: Vec2::new(385.0, 1249.0),
+        covered: Vec2::new(672.0, 1147.0),
         cards: [Vec2::new(460.0, 1201.0), Vec2::new(577.0, 1201.0)],
         chips: Vec2::new(720.0, 1326.0),
     },
     Place {
         seat: Seat::C,
         plate: Vec2::new(1316.0, 1034.0),
-        covered: Vec2::new(1295.0, 1184.0),
+        covered: Vec2::new(1828.0, 1077.0),
         cards: [Vec2::new(1367.0, 1131.0), Vec2::new(1484.0, 1131.0)],
         chips: Vec2::new(1620.0, 1262.0),
     },
     Place {
         seat: Seat::D,
         plate: Vec2::new(2472.0, 1104.0),
-        covered: Vec2::new(2425.0, 1195.0),
+        covered: Vec2::new(2400.0, 1147.0),
         cards: [Vec2::new(2528.0, 1196.0), Vec2::new(2645.0, 1196.0)],
-        chips: Vec2::new(2768.0, 1284.0),
+        // Lower than the cards under the deck.
+        chips: Vec2::new(2768.0, 1298.0),
     },
 ];
 
 /// How wide and how high a rival's plate is.
 pub const PLATE: Vec2 = Vec2::new(440.0, 86.0);
 
-/// The owner's plate, and where their label stands above it.
+/// The owner's plate, which makes room for the deck while they deal.
 const YOUR_PLATE: (f32, f32, f32, f32) = (36.0, 1364.0, 330.0, 86.0);
-const YOUR_LABEL: Vec2 = Vec2::new(56.0, 1312.0);
+const YOUR_PLATE_WHILE_DEALING: (f32, f32, f32, f32) = (96.0, 1364.0, 270.0, 86.0);
+
+/// Above the owner's plate their label and their commitment stand on one line: its top, and how wide it
+/// may get.
+const ABOVE_YOURS: (f32, f32) = (1300.0, 402.0);
 
 /// The owner's two cards: the left edge of each, and their top.
 const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
 
-/// The left end of the owner's chips, over the shared cards, and their lower edge.
+/// The left end of the chips that the owner has won, over the shared cards, and their lower edge.
 const YOUR_CHIPS: (f32, f32) = (1004.0, 1366.0);
 
-/// How far the words on a plate stay away from its ends.
+/// How far the words on a plate stay away from its ends, and on the owner's shorter one.
 const PLATE_ENDS: f32 = 46.0;
+const SHORT_PLATE_ENDS: f32 = 35.0;
 
 /// A plate with a name and, once they have sat down, the chips behind it, which end at its right.
 /// The name takes the room that they leave.
@@ -234,11 +226,12 @@ fn plate(
     parent: &mut Parent,
     piece: Piece,
     (x, y, width, height): (f32, f32, f32, f32),
+    ends: f32,
     (name, ink): (&str, Color),
     stack: Option<Chips>,
 ) {
     parent.spawn((at(x, y, width, height), painted(piece)));
-    let room = width - 2.0 * PLATE_ENDS;
+    let room = width - 2.0 * ends;
     let large = set(48.0, 800, ink);
     let top = y + 0.5 * (height - large.line);
     let stack = stack.map(|stack| stack.to_string()).unwrap_or_default();
@@ -250,21 +243,22 @@ fn plate(
     let taken = gold.width_of(&stack);
     if !stack.is_empty() {
         let stack_top = y + 0.5 * (height - gold.line);
-        words(
-            parent,
-            x + PLATE_ENDS + room - taken,
-            stack_top,
-            gold,
-            stack,
-        );
+        words(parent, x + ends + room - taken, stack_top, gold, stack);
     }
-    fitted_words(parent, x + PLATE_ENDS, top, room - taken - gap, large, name);
+    fitted_words(parent, x + ends, top, room - taken - gap, large, name);
 }
 
 /// The plate of somebody who has not sat down: their name, and how far they have come.
 fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
     let who = (&*member.name, GREY_LILAC);
-    plate(parent, Piece::Plate, place.on_the_edge(), who, None);
+    plate(
+        parent,
+        Piece::Plate,
+        place.on_the_edge(),
+        PLATE_ENDS,
+        who,
+        None,
+    );
     let arrival = table.arrival(place.seat);
     let Some(text) = arrival.as_ref().and_then(say::arrival) else {
         return;
@@ -318,7 +312,14 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
     // Nobody is asked to decide before the talk is over.
     let deciding = is_next && !table.stops_for_the_talk();
     let (who, stack) = ((&*member.name, WHITE), Some(member.stack));
-    plate(parent, Piece::Plate, place.on_the_edge(), who, stack);
+    plate(
+        parent,
+        Piece::Plate,
+        place.on_the_edge(),
+        PLATE_ENDS,
+        who,
+        stack,
+    );
     let sleeps = table.dozing(place.seat).is_some();
     let on_the_plate = match waited_for {
         _ if sleeps && !is_out(member) => Some((NOT_PLAYING, "Dozed off")),
@@ -334,27 +335,72 @@ fn rival(parent: &mut Parent, art: &Art, table: &Table, member: &Member, place: 
         None => mark(labels, member, deciding, (BUSY, "Deciding")),
     });
     not_woken(parent, table, place);
+    if let Some(chips) = commitment_on_show(table.view(), member) {
+        let Vec2 { x, y } = place.plate;
+        let under = centred(at(x, y + UNDER_THE_PLATE, PLATE.x, NUMBER));
+        parent
+            .spawn((under, Pickable::IGNORE))
+            .with_children(|under| commitment(under, art, (150.0, 300.0), chips));
+    }
 
     if member.revealed_cards.is_some() {
         revealed(parent, art, member, place, won);
     } else if member.holds_concealed_cards && member.status != Status::Folded {
         cards::covered(parent, art, place.covered);
     }
-    let Vec2 { x, y } = place.chips;
-    let (before_them, number_of) = match chips {
-        Some(won) => (*won, format!("+{won}")),
-        None => (member.commitment, member.commitment.to_string()),
-    };
-    if before_them > 0 {
-        chips::pile(parent, art, (x, y), before_them);
-        // Up to the owner's chips, and up to the edge of the window.
-        number(parent, (x + 120.0, y - 32.0), 152.0, 60.0, number_of);
+    // While chips are won, what each has put in stands beside them.
+    if won.chips.is_empty() {
+        return;
     }
-    if let Some(this_hand) = say::this_hand(member.commitment, member.contribution) {
-        // Under the chips of this round, or in their place when there are none.
-        let y = if before_them > 0 { y + 4.0 } else { y - 40.0 };
+    let Vec2 { x, y } = place.chips;
+    if let Some(chips) = chips {
+        chips::pile(parent, art, (x, y), *chips);
+        // Up to the owner's chips, and up to the edge of the window.
+        number(
+            parent,
+            (x + 120.0, y - 32.0),
+            152.0,
+            60.0,
+            format!("+{chips}"),
+        );
+    }
+    if let Some(this_hand) = say::this_hand(member.contribution) {
+        // Under the chips that they have won, or in their place.
+        let y = if chips.is_some() { y + 4.0 } else { y - 40.0 };
         fitted_words(parent, x, y, 166.0, set(24.0, 600, PALE_BLUE), this_hand);
     }
+}
+
+/// A member's commitment, if there is one to show. The game keeps it until the first pot is awarded, but
+/// no betting round goes on once the cards are shown.
+fn commitment_on_show(view: &View, member: &Member) -> Option<Chips> {
+    let shown = |event: &Event| matches!(event, Event::Showdown { .. });
+    let goes_on = !view.history.iter().any(shown);
+    (goes_on && member.commitment > 0).then_some(member.commitment)
+}
+
+/// The label with a commitment and a chip beside it. It is at least so wide, and gets wider up to so much
+/// before the digits get smaller.
+fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Chips) {
+    const GAP: f32 = 9.0;
+    const ENDS: f32 = 8.0;
+    let chips = chips.to_string();
+    let room = most - 2.0 * ENDS - chips::SIGN - GAP;
+    let set = set(36.0, 900, WHITE).fitted_to(room, &chips).own_line();
+    let label = Node {
+        height: px(NUMBER),
+        min_width: px(least),
+        padding: UiRect::horizontal(px(ENDS)),
+        column_gap: px(GAP),
+        flex_shrink: 0.0,
+        ..of_a_label()
+    };
+    parent
+        .spawn((label, painted(Piece::BlueTag), Control("commitment")))
+        .with_children(|label| {
+            chips::sign(label, art);
+            placed(label, set, chips);
+        });
 }
 
 /// The cards that a rival has shown.
@@ -394,23 +440,24 @@ const BUSY: Piece = Piece::GreenTag;
 const NOT_PLAYING: Piece = Piece::BlueTag;
 const YOURS: Piece = Piece::GoldTag;
 
-/// How high a label is, and how far it stands out above the plate that it sits on.
+/// How high a label is, how far it stands out above the plate that it sits on, and how far apart two on
+/// one plate are.
 const LABEL: f32 = 48.0;
 const ABOVE_THE_PLATE: f32 = 32.0;
+const BETWEEN_LABELS: f32 = 14.0;
 
-/// The labels on the upper edge of a rival's plate: how it is with them, and beside that the way to
-/// wake them if they sleep.
+/// How high the label with a commitment is, and how far below the top of a rival's plate it hangs.
+const NUMBER: f32 = 58.0;
+const UNDER_THE_PLATE: f32 = 68.0;
+
+/// The labels in the middle of the upper edge of a rival's plate: how it is with them, and beside that
+/// the way to wake them if they sleep.
 fn labels(parent: &mut Parent, table: &Table, place: &Place, how_it_is: impl FnOnce(&mut Parent)) {
     let dozing = place.dozing(table);
-    // One alone stands a little left of the middle, and two take the whole plate between its ends.
-    let (left, spread) = match dozing {
-        Some(_) => (26.0, JustifyContent::SpaceBetween),
-        None => (112.0, JustifyContent::Start),
-    };
     let Vec2 { x, y } = place.plate;
     let row = Node {
-        justify_content: spread,
-        ..at(x + left, y - ABOVE_THE_PLATE, PLATE.x - left - 26.0, LABEL)
+        column_gap: px(BETWEEN_LABELS),
+        ..centred(at(x, y - ABOVE_THE_PLATE, PLATE.x, LABEL))
     };
     parent
         .spawn((row, Pickable::IGNORE))
@@ -572,8 +619,8 @@ fn pot(parent: &mut Parent, art: &Art, view: &View) {
     }
 }
 
-/// An unmatched bet goes back on its own, clear of the bets that still stand
-/// and the dealer button across. Only awards have a plus sign.
+/// An unmatched bet goes back on its own, clear of the numbers that still stand. Only awards have a plus
+/// sign.
 fn returned(parent: &mut Parent, art: &Art, view: &View) {
     let Some(back) = chips::going_back(view) else {
         return;
@@ -610,12 +657,26 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &Won) {
     let view = table.view();
     let member = &view.members[&YOU];
     let deciding = view.decision.is_some_and(|it| it.seat == YOU);
-    let row = at(YOUR_LABEL.x, YOUR_LABEL.y, 0.0, LABEL);
+    let (place, ends) = match view.button == YOU && !table.is_arriving() {
+        true => (YOUR_PLATE_WHILE_DEALING, SHORT_PLATE_ENDS),
+        false => (YOUR_PLATE, PLATE_ENDS),
+    };
+    let (top, room) = ABOVE_YOURS;
+    let left = place.0 + 0.5 * (place.2 - room);
+    let row = Node {
+        column_gap: px(BETWEEN_LABELS),
+        ..centred(at(left, top, room, NUMBER))
+    };
     parent
         .spawn((row, Pickable::IGNORE))
-        .with_children(|labels| mark(labels, member, deciding, (YOURS, "Your decision")));
+        .with_children(|above| {
+            mark(above, member, deciding, (YOURS, "Your decision"));
+            if let Some(chips) = commitment_on_show(view, member) {
+                commitment(above, art, (140.0, 182.0), chips);
+            }
+        });
     let (who, stack) = (("You", WHITE), Some(member.stack));
-    plate(parent, Piece::YourPlate, YOUR_PLATE, who, stack);
+    plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_chips(parent, art, member, won);
     your_cards(parent, art, view, help, won);
     your_hand(parent, art, table, help, won);
@@ -685,14 +746,16 @@ fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help, won: &W
     }
 }
 
-/// The owner's chips over the shared cards: those of this round or what they have won, and what they
-/// have put in this hand.
+/// While chips are won, the owner's over the shared cards, and what they have put in this hand.
 fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
+    if won.chips.is_empty() {
+        return;
+    }
     let (x, y) = YOUR_CHIPS;
     let beside = (x + 118.0, y - 38.0);
     let room = POT.0 - 20.0 - beside.0;
     let small = set(24.0, 600, PALE_BLUE);
-    let this_hand = say::this_hand(member.commitment, member.contribution);
+    let this_hand = say::this_hand(member.contribution);
     if let Some(chips) = won.chips.get(&YOU) {
         chips::pile(parent, art, (x, y), *chips);
         let chips = format!("+{chips}");
@@ -710,13 +773,6 @@ fn your_chips(parent: &mut Parent, art: &Art, member: &Member, won: &Won) {
                 format!("yours: {this_hand}"),
             );
         }
-    } else if member.commitment > 0 {
-        chips::pile(parent, art, (x, y), member.commitment);
-        number(parent, beside, room, 60.0, member.commitment);
-        let earlier = this_hand.map(|this_hand| format!(" \u{b7} {this_hand}"));
-        let earlier = earlier.unwrap_or_default();
-        let whose = format!("yours, this round{earlier}");
-        fitted_words(parent, beside.0, y - 6.0, room, small, whose);
     } else if let Some(this_hand) = this_hand {
         words(parent, x, y - 50.0, small, format!("yours: {this_hand}"));
     }
