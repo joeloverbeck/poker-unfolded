@@ -13,7 +13,8 @@
 //! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
 //! the main pot and the side pots, with [`vessel`] for what they are painted as, [`fall`] for how chips fall
 //! into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck, [`cards`] for every card on
-//! the table and the sheets, [`controls`] for the action area,
+//! the table and the sheets, [`lying`] for what lies on the table from one picture to the next and [`moving`]
+//! for what moves there, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
 //! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
@@ -51,7 +52,9 @@ mod hall;
 mod keys;
 mod leave;
 mod look_back;
+mod lying;
 mod marks;
+mod moving;
 mod named;
 #[cfg(any(test, feature = "undrawn"))]
 mod orders;
@@ -100,6 +103,8 @@ use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, W
 
 use art::{Art, NAVY};
 use by_itself::Clock;
+use lying::{Laid, Lies};
+use moving::Moving;
 use paint::{STILL, at, set};
 pub use play::Label;
 use play::{Press, Scene, Table};
@@ -163,6 +168,7 @@ fn set_up(app: &mut App, table: Table) {
     pieces::add(app);
     app.insert_resource(table);
     app.init_resource::<Clock>();
+    app.init_resource::<Moving>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -176,7 +182,9 @@ fn set_up(app: &mut App, table: Table) {
             (
                 tonight::look_again,
                 leave::asked_to_close,
+                moving::finish_at_a_press,
                 by_itself::go_on,
+                moving::begin,
                 (
                     portraits::unpack,
                     cards::unpack,
@@ -184,6 +192,7 @@ fn set_up(app: &mut App, table: Table) {
                     pot::fill,
                     keys::put_the_field,
                     draw,
+                    moving::put.after(redrawn),
                     writing::put_the_fields,
                     writing::ask_for_a_name,
                     note_the_scene,
@@ -195,7 +204,7 @@ fn set_up(app: &mut App, table: Table) {
             )
                 .chain(),
             go_away
-                .after(by_itself::go_on)
+                .after(moving::begin)
                 .before(writing::put_the_fields)
                 .before(TerminalCtrlCHandlerPlugin::exit_on_flag),
         ),
@@ -210,8 +219,8 @@ fn set_up(app: &mut App, table: Table) {
     scrolling::add(app);
 }
 
-/// What is redrawn whenever the table changes: under the fields the table, the sheet between hands
-/// and the hall, and the rest over them.
+/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the
+/// fields the table, the sheet between hands and the hall, and the rest over them.
 #[derive(Component)]
 enum Layer {
     Table,
@@ -334,8 +343,8 @@ const JUST_NOW: Duration = Duration::from_millis(400);
 
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
-/// A control counts as the same while it does the same, and not as the same entity: the table
-/// is drawn anew after every change, so a control can be replaced while the button is held down
+/// A control counts as the same while it does the same, and not as the same entity: all controls
+/// are drawn anew after every change, so one can be replaced while the button is held down
 /// on it, as when Space reads a balloon. Bevy's own click knows controls by entity, and would
 /// lose that one. A frame is given one click at most, and no move after it, so the pointer is where
 /// the button went down or up.
@@ -431,24 +440,31 @@ fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pre
     }
 }
 
-/// Draws the table again after every change to it.
+/// Draws the table again after every change to it. What lies on it stays where that hasn't changed.
 fn draw(
     mut commands: Commands,
     table: Res<Table>,
     art: Res<Art>,
-    layers: Query<(Entity, &Layer)>,
+    layers: Query<(Entity, &Layer, Option<&Children>)>,
+    lie: Query<&Lies>,
     talk: Res<Talk>,
     mut field: Single<&mut Node, With<Amount>>,
 ) {
     if !table.is_changed() && !talk.is_changed() {
         return;
     }
-    for (layer, which) in &layers {
-        commands.entity(layer).despawn_children();
+    for (layer, which, children) in &layers {
+        let mut laid = Laid::default();
+        for &child in children.into_iter().flatten() {
+            match lie.get(child) {
+                Ok(lies) => laid.lay_before(child, lies),
+                Err(_) => commands.entity(child).despawn(),
+            }
+        }
         commands.entity(layer).with_children(|parent| match which {
             Layer::Table if table.at_the_sheet() || table.hall().is_some() => {}
             Layer::Table => {
-                table::table(parent, &art, &table);
+                table::table(parent, &art, &table, &mut laid);
                 sheet::help_button(parent);
                 controls::controls(parent, &table, &talk);
                 so_far::place_to_write(parent, &table, talk.reply_field(&table));
@@ -479,6 +495,9 @@ fn draw(
             Layer::Question if table.asks_to_end() => leave::question(parent, &table),
             Layer::Question => {}
         });
+        for thing in laid.gone() {
+            commands.entity(thing).despawn();
+        }
     }
     let there = !table.at_the_sheet() && table.hall().is_none();
     let open = there && table.looking_back().is_none() && table.wager().is_some();

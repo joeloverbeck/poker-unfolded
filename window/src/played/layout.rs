@@ -519,12 +519,20 @@ impl Played {
         *self.areas_of(name).first().expect("the control")
     }
 
-    /// The same of every one of this name.
+    /// The same of every one of this name, from the back to the front of the window.
     pub fn areas_of(&mut self, name: &str) -> Vec<Rect> {
         let world = self.app.world_mut();
-        let mut controls = world.query::<(&Control, &ComputedNode, &UiGlobalTransform)>();
+        let mut controls = world.query::<(
+            &Control,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &ComputedStackIndex,
+        )>();
         let named = controls.iter(world).filter(|(it, ..)| it.0 == name);
-        named.map(|(_, node, place)| area(node, place)).collect()
+        let mut named: Vec<_> = named.collect();
+        named.sort_by_key(|(.., depth)| depth.0);
+        let areas = named.into_iter();
+        areas.map(|(_, node, place, _)| area(node, place)).collect()
     }
 
     /// Where everything of this name lies from the back to the front of the window.

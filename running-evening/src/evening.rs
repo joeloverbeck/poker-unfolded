@@ -46,6 +46,8 @@ pub struct RunningEvening {
     /// Since when that moment is on show. It counts from the next time that passes, so none that
     /// went by unseen is taken from it.
     shown_at: Option<Duration>,
+    /// How long it takes until everything that moves with it has come to rest.
+    moves: Duration,
     /// Whether it has been there for its time.
     stood: bool,
     now: Duration,
@@ -188,6 +190,7 @@ impl RunningEvening {
             evening,
             you,
             shown_at: None,
+            moves: Duration::ZERO,
             stood: false,
             now: Duration::ZERO,
             held: false,
@@ -392,7 +395,7 @@ impl RunningEvening {
         }
         self.ask_to_the_table(seats);
         self.ask_back(seats);
-        let had_its_time = self.now >= shown_at + stays(&self.view);
+        let had_its_time = self.now >= shown_at + self.stays();
         if had_its_time && self.next_view().is_none() {
             self.stood = true;
         }
@@ -438,7 +441,7 @@ impl RunningEvening {
         // The last event of a hand has something to follow too: what the owner can do then.
         let stands = !next_event && self.view.settlement.is_some() && !self.stood;
         let follows = !self.held && (goes_on && self.unread.is_none() || stands);
-        let follows = follows.then(|| self.shown_at.unwrap_or(self.now) + stays(&self.view));
+        let follows = follows.then(|| self.shown_at.unwrap_or(self.now) + self.stays());
         let after_hand = self.unread.is_none() && self.after_hand_step().is_some();
         let to_ask = self.open.is_none() && self.to_ask().is_some();
         let to_ask = to_ask || arrivals.is_some_and(|it| !it.here().is_empty());
@@ -451,6 +454,18 @@ impl RunningEvening {
         let wake = self.sessions.due(self.now);
         let due = [follows, ask, doze, arrive, wake, seats.next_answer()];
         due.into_iter().flatten().min()
+    }
+
+    /// Whoever shows the evening moves something for the moment on show, until so long after it came. The next
+    /// event waits for that, and never comes sooner because of it. Whoever the moment on show asks is asked at
+    /// once all the same. With no time at all nothing moves any more.
+    pub fn moves_for(&mut self, time: Duration) {
+        self.moves = time;
+    }
+
+    /// How long the moment on show stays before the next.
+    fn stays(&self) -> Duration {
+        stays_at_least(&self.view).max(self.moves)
     }
 
     /// While the evening is held nothing new comes on show and nobody new is asked. An answer that
@@ -1248,6 +1263,7 @@ impl RunningEvening {
     fn put_on_show(&mut self, view: View) {
         self.view = view;
         self.shown_at = None;
+        self.moves = Duration::ZERO;
         self.stood = false;
     }
 
@@ -2010,8 +2026,8 @@ fn after(moment: Moment) -> Moment {
     }
 }
 
-/// How long the moment on show stays before the next. A pot that is awarded turns other cards gold.
-fn stays(view: &View) -> Duration {
+/// How long the moment on show stays when nothing moves. A pot that is awarded turns other cards gold.
+fn stays_at_least(view: &View) -> Duration {
     match view.history.last() {
         Some(Event::BoardDealt { .. } | Event::Showdown { .. } | Event::PotAwarded(_)) => {
             CARDS_STAY

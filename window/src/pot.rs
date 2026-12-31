@@ -19,6 +19,7 @@ use poker_words::YOU;
 use crate::art::{self, Art, WHITE};
 use crate::chip::{self, Chip, Paint, RADIUS};
 use crate::fall::{self, Throw};
+use crate::lying::{Is, Laid, Looks};
 use crate::named::Control;
 use crate::outcome;
 use crate::paint::{Parent, at, centred, covering, set, shaded, shadow};
@@ -36,7 +37,7 @@ struct Places {
 
 /// Where the faces beside each pan stand: how far the first is from the left edge of the pan, their top, how wide
 /// each is, and how far it is from one to the next.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Faces {
     pub beside: f32,
     pub top: f32,
@@ -184,7 +185,7 @@ fn shown(index: usize, amount: Chips) -> usize {
 }
 
 /// What lies in the pot or in a pan, and who can win it.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Held {
     amount: Chips,
     eligible: Vec<Seat>,
@@ -386,7 +387,9 @@ pub struct Pots {
     in_help: Vec<OnShow>,
 }
 
-struct OnShow {
+/// A pot or a pan as it stands on the table or in Help.
+#[derive(Clone, PartialEq)]
+pub struct OnShow {
     vessel: &'static Vessel,
     place: Place,
     /// What it holds, in the middle and in Help. At a winner it says nothing of that, and shines.
@@ -451,8 +454,18 @@ impl OnShow {
         faces.map(|(index, seat)| (seat, place(index))).collect()
     }
 
+    /// What the tests call it on the table.
+    pub fn name(&self) -> &'static str {
+        match (self.is_a_pan(), &self.holds) {
+            (false, Some(_)) => "pot",
+            (false, None) => "won pot",
+            (true, Some(_)) => "pan",
+            (true, None) => "won pan",
+        }
+    }
+
     fn is_a_pan(&self) -> bool {
-        std::ptr::eq(self.vessel, &PAN)
+        *self.vessel == PAN
     }
 }
 
@@ -477,9 +490,7 @@ pub fn fill(
     let mut chips_in = |vessel: &'static Vessel, pile: &[Chip]| {
         let same = |it: &OnShow| {
             let same = it.chips.len() == pile.len();
-            std::ptr::eq(it.vessel, vessel)
-                && same
-                && it.chips.iter().all(|it| pile.contains(&it.0))
+            *it.vessel == *vessel && same && it.chips.iter().all(|it| pile.contains(&it.0))
         };
         match were.iter().find(|it| same(it)) {
             Some(there) => there.chips.clone(),
@@ -601,15 +612,9 @@ pub fn has_won(view: &View, seat: Seat) -> bool {
 }
 
 /// The pots with their chips, and those in the middle with their amounts and the faces beside them.
-pub fn draw(parent: &mut Parent, art: &Art, table: &Table) {
-    for on_show in &art.pots.on_show {
-        let name = match (on_show.is_a_pan(), &on_show.holds) {
-            (false, Some(_)) => "pot",
-            (false, None) => "won pot",
-            (true, Some(_)) => "pan",
-            (true, None) => "won pan",
-        };
-        vessel(parent, art, name, on_show);
+pub fn draw(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
+    for (index, on_show) in art.pots.on_show.iter().enumerate() {
+        laid.lay(parent, art, Is::Pot(index), Looks::Pot(on_show.clone()));
         for (seat, area) in on_show.faces() {
             let worn = portraits::portrait(table, art, seat);
             portraits::round(parent, table, art, seat, worn, area);
@@ -624,7 +629,7 @@ pub fn in_help(parent: &mut Parent, art: &Art, table: &Table) {
             false => "pot in help",
             true => "pan in help",
         };
-        vessel(parent, art, name, on_show);
+        stand(parent, art, name, on_show);
         for (seat, area) in on_show.faces() {
             let worn = portraits::in_help(table, art, seat);
             portraits::round(parent, table, art, seat, worn, area);
@@ -632,7 +637,13 @@ pub fn in_help(parent: &mut Parent, art: &Art, table: &Table) {
     }
 }
 
-fn vessel(parent: &mut Parent, art: &Art, name: &'static str, on_show: &OnShow) {
+/// Stands it there, with everything in it and on it. The tests find it by this name.
+pub fn stand<'a>(
+    parent: &'a mut Parent,
+    art: &Art,
+    name: &'static str,
+    on_show: &OnShow,
+) -> EntityCommands<'a> {
     let painted = match on_show.is_a_pan() {
         false => &art.pots.pot,
         true => &art.pots.pan,
@@ -649,39 +660,39 @@ fn vessel(parent: &mut Parent, art: &Art, name: &'static str, on_show: &OnShow) 
         };
         (covering(picture), image, Pickable::IGNORE)
     };
-    parent
-        .spawn((covering(area), Control(name), Pickable::IGNORE))
-        .with_children(|pot| {
-            if on_show.holds.is_none() {
-                shine(pot, painted, on_show, area.min);
-            }
-            // Its shadow on the table.
-            let half = Vec2::new(0.74 * vessel.number.middle, 0.31);
-            let middle = Vec2::new(vessel.number.middle, 0.67);
-            let under = Rect::from_center_half_size(middle * size, half * size);
-            pot.spawn((
-                Node {
-                    border_radius: BorderRadius::all(percent(50)),
-                    ..covering(under)
-                },
-                BoxShadow(vec![shadow(12.0, 28.0, Color::BLACK.with_alpha(0.83))]),
-                Pickable::IGNORE,
-            ));
-            pot.spawn(whole(&painted.whole));
-            let chips = &on_show.chips;
-            let (inside, over) =
-                chips.split_at(chips.partition_point(|(chip, _)| !is_over_the_rim(chip)));
-            for (chip, paint) in inside {
-                chip::draw(pot, area.min, &seen, chip, paint);
-            }
-            pot.spawn(whole(&painted.front));
-            for (chip, paint) in over {
-                chip::draw(pot, area.min, &seen, chip, paint);
-            }
-            if let Some(held) = on_show.holds.as_ref().filter(|it| it.amount > 0) {
-                number(pot, vessel, size, held.amount);
-            }
-        });
+    let mut pot = parent.spawn((covering(area), Control(name), Pickable::IGNORE));
+    pot.with_children(|pot| {
+        if on_show.holds.is_none() {
+            shine(pot, painted, on_show, area.min);
+        }
+        // Its shadow on the table.
+        let half = Vec2::new(0.74 * vessel.number.middle, 0.31);
+        let middle = Vec2::new(vessel.number.middle, 0.67);
+        let under = Rect::from_center_half_size(middle * size, half * size);
+        pot.spawn((
+            Node {
+                border_radius: BorderRadius::all(percent(50)),
+                ..covering(under)
+            },
+            BoxShadow(vec![shadow(12.0, 28.0, Color::BLACK.with_alpha(0.83))]),
+            Pickable::IGNORE,
+        ));
+        pot.spawn(whole(&painted.whole));
+        let chips = &on_show.chips;
+        let (inside, over) =
+            chips.split_at(chips.partition_point(|(chip, _)| !is_over_the_rim(chip)));
+        for (chip, paint) in inside {
+            chip::draw(pot, area.min, &seen, chip, paint);
+        }
+        pot.spawn(whole(&painted.front));
+        for (chip, paint) in over {
+            chip::draw(pot, area.min, &seen, chip, paint);
+        }
+        if let Some(held) = on_show.holds.as_ref().filter(|it| it.amount > 0) {
+            number(pot, vessel, size, held.amount);
+        }
+    });
+    pot
 }
 
 /// What the tests call the light around a pot. It may fall under the owner's cards.

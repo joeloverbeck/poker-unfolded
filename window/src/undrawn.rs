@@ -13,18 +13,19 @@ use crate::tonight::Tonight;
 pub struct Undrawn(Played);
 
 impl Undrawn {
-    /// The club's hall. Its clock stands still until [`Self::later`].
+    /// The club's hall. Its clock stands still until [`Self::later`], and goes on by itself only while
+    /// something moves.
     pub fn in_the_hall(tonight: Tonight) -> Self {
         Undrawn(Played::in_the_hall(tonight))
     }
 
     /// Lets this much time pass at once, and then shows what the window shows. No time at all is
-    /// what passes when an answer wakes the window.
+    /// what passes when an answer wakes the window. What moves then takes more time.
     pub fn later(&mut self, time: Duration) {
         self.0.later(time);
     }
 
-    /// Lets time pass up to when the evening goes on by itself.
+    /// Lets time pass up to when the evening goes on by itself, and until what moves then has come to rest.
     pub fn until_due(&mut self) {
         self.0.until_due();
     }
@@ -36,11 +37,14 @@ impl Undrawn {
     }
 
     /// Clicks the control with this name, which has to be on show, and lets the moment pass in which
-    /// another click would still count for what was there before.
+    /// another click would still count for what was there before. What the click has set moving takes some of
+    /// that time.
     pub fn click(&mut self, control: &str) {
+        let clicked = self.0.now();
         self.0.click(control);
         self.0.next();
-        self.0.later(crate::JUST_NOW);
+        let passed = self.0.now() - clicked;
+        self.0.later(crate::JUST_NOW.saturating_sub(passed));
     }
 
     /// The controls on show that a click does something to.
