@@ -78,6 +78,8 @@ pub enum Expression {
     FarAway,
     Coveting,
     Outbid,
+    EyesOnTheExits,
+    BothEarsUp,
 }
 
 impl Expression {

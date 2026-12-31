@@ -116,7 +116,8 @@ fn an_action_and_the_words_that_came_with_it_read_as_one_sentence() {
 /// annoyed, furious, sad, flustered, bored and sincere", and "Casimir has a salesman's regret and a
 /// little bow. Hedvig has an examining look and a flat stare. Lucian can be mortally wounded or
 /// struck by inspiration." Issue #152: "Petronella has taking aim and far away. Caldra has coveting
-/// and outbid."
+/// and outbid." Issue #208: Leopold has his eyes on the exits, counting, and both ears straight up,
+/// not joking now.
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -143,6 +144,8 @@ fn every_face_has_its_own_word() {
         (Expression::FarAway, "far away"),
         (Expression::Coveting, "coveting"),
         (Expression::Outbid, "outbid"),
+        (Expression::EyesOnTheExits, "eyes on the exits"),
+        (Expression::BothEarsUp, "both ears up"),
     ];
     for (face, word) in faces {
         assert_eq!(manner(Seat::B, To::Table, Some(face)), word);
