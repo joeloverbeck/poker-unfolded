@@ -84,7 +84,7 @@ impl Positions {
     }
 }
 
-fn next_member(after: Seat, members: &BTreeMap<Seat, Member>) -> Seat {
+pub(crate) fn next_member(after: Seat, members: &BTreeMap<Seat, Member>) -> Seat {
     after
         .clockwise()
         .into_iter()

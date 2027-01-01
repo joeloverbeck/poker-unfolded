@@ -453,6 +453,45 @@ fn a_fresh_session_reads_one_list_from_when_the_member_came_to_the_table() {
     );
 }
 
+/// #253: Casimir leaves after hand 1 and Hedvig after hand 2. Lucian has the
+/// button in hand 3 and Ada in hand 4. Heads-up the big blind gets the first card.
+#[test]
+fn a_fresh_session_reads_who_got_the_first_card_in_each_hand() {
+    fn plays(told: &str) -> Option<Value> {
+        let mut answer = calls(told)?;
+        let casimir = told.contains("Hand 1.") && told.contains("Ada, at your left");
+        let hedvig = told.contains("Hand 2.") && told.contains("Ada, across from you");
+        if (casimir || hedvig) && told.contains("It is your turn.") {
+            answer["after_the_hand"] = json!("go home");
+        }
+        Some(answer)
+    }
+
+    let mut table = table(plays);
+    let mut evening = dealt(&mut table, diagnostic_deal());
+    for hand in 1..=3 {
+        table.until(&mut evening, |evening, _| {
+            evening.waits_for() == WaitsFor::Deal
+        });
+        if hand == 3 {
+            table.is_to_be_quiet(&table.window(Seat::B));
+        }
+        assert!(evening.deal(hand, Seed::recorded(1001 + u64::from(hand))));
+    }
+    table.until(&mut evening, |_, table| table.is_quiet(Seat::B));
+    table.takes_a_fresh_session(&mut evening, Seat::B);
+    let window = table.window(Seat::B);
+    table.until(&mut evening, |_, table| {
+        !table.clients.told(&window).is_empty()
+    });
+    let told = table.clients.told(&window);
+    let first: Vec<_> = list_lines(&told[0])
+        .into_iter()
+        .filter_map(|line| line.split_once("clockwise from ").map(|(_, who)| who))
+        .collect();
+    assert_eq!(first, ["Ada.", "you.", "Ada.", "you."]);
+}
+
 /// Issue #190 (and #177 "What a member reads"): an owner action with words (no face) formats
 /// cleanly for a single listener, several listeners, and everybody, and triggers "spoken to".
 #[test]

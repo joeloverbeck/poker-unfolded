@@ -152,6 +152,9 @@ pub enum Event {
         seat: Seat,
         blind: Blind,
         amount: Chips,
+        /// Who receives the first card when the big blind is posted.
+        /// None on the small blind, before the deal.
+        first_card_to: Option<Seat>,
     },
     Acted {
         seat: Seat,

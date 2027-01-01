@@ -14,14 +14,16 @@ pub fn happened(view: &View, event: &Event) -> String {
             seat,
             blind: Blind::Small,
             amount,
+            ..
         } => format!("{} the small blind, *{amount}*.", does(view, *seat, "post")),
         Event::BlindPosted {
             seat,
             blind: Blind::Big,
             amount,
+            first_card_to,
         } => {
-            // The cards are dealt with the second blind. The game says so in the views alone.
-            let dealt = match view.small_blind {
+            // Keep the short account when nobody posted the small blind.
+            let dealt = match view.small_blind.and(*first_card_to) {
                 Some(first) => format!(
                     " Then two cards each, face down, one at a time clockwise from {}.",
                     who(view, first)
@@ -188,6 +190,7 @@ fn in_short(view: &View, event: &Event) -> String {
             seat,
             blind: Blind::Big,
             amount,
+            ..
         } => format!("{} the big blind, *{amount}*.", does(view, *seat, "post")),
         Event::BoardDealt { round, .. } => format!("{} is dealt.", capital(round_name(*round))),
         Event::Returned(back) => {
