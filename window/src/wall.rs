@@ -3,8 +3,8 @@
 //! with its nail, its cord and its shadow. The mirror under them is the owner's. It is painted on the
 //! wall already, as the sign is.
 //!
-//! Light gold around a portrait and a label say that somebody comes tonight. A pale line
-//! goes around whatever has its page open on the board.
+//! Light gold around a portrait and a label say that somebody comes tonight. Their frame lights up as they arrive: see
+//! [`arriving`]. A pale line goes around whatever has its page open on the board.
 
 use bevy::prelude::*;
 use bevy::text::{Justify, LineBreak};
@@ -12,6 +12,7 @@ use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::Arrival;
 
+use crate::arriving;
 use crate::art::Art;
 use crate::hall::{BEHIND_A_PORTRAIT, HEADING, PALE, PALE_LINE, SOFT, TONIGHT, lettered, written};
 use crate::named::Control;
@@ -82,8 +83,18 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
                 .spawn(at(place.x, place.y, PORTRAIT.x, PORTRAIT.y))
                 .insert(pressed(names[index], Press::Open(page)))
                 .with_children(|portrait| {
+                    if comes.is_some() {
+                        let (place, size) = (IN_THE_PORTRAIT, FRAME);
+                        arriving::around(portrait, seat, (place.x, place.y, size.x, size.y));
+                    }
                     hang(portrait, art, (seat, member), comes.is_some());
                     lines(portrait, comes.is_some(), hall.page == page);
+                    if comes.is_some() {
+                        let (gap, stroke, radius) = GOLD_LINE;
+                        let (place, size) = (IN_THE_PORTRAIT - gap, FRAME + 2.0 * gap);
+                        let line = (place.x, place.y, size.x, size.y);
+                        arriving::on(portrait, seat, line, (stroke, radius));
+                    }
                     let lined = comes.is_some() || hall.page == page;
                     name(portrait, member.introduction.name(), lined);
                     if let Some(count) = count {
@@ -173,6 +184,9 @@ fn hang(parent: &mut Parent, art: &Art, (seat, member): (Seat, &Expected), tonig
         });
 }
 
+/// How far the gold line lies around a frame, how wide it is, and how round its corners are.
+const GOLD_LINE: (f32, f32, f32) = (8.0, 8.0, 12.0);
+
 /// The gold line of whoever comes `tonight`, and the pale one of whoever has their page `open`. Where
 /// somebody has both, the pale one goes around the other.
 fn lines(parent: &mut Parent, tonight: bool, open: bool) {
@@ -184,7 +198,8 @@ fn lines(parent: &mut Parent, tonight: bool, open: bool) {
             .insert(Control(name));
     };
     if tonight {
-        around(8.0, 12.0, (8.0, TONIGHT), "tonight");
+        let (gap, stroke, radius) = GOLD_LINE;
+        around(gap, radius, (stroke, TONIGHT), "tonight");
     }
     if open {
         let (gap, radius) = if tonight { (17.0, 16.0) } else { (8.0, 12.0) };

@@ -37,6 +37,7 @@ mod layout;
 pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LaidSheet, LineOnItsWay};
 
 use crate::arrivals::Arrivals;
+use crate::arriving::Arriving;
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::deciding::Deciding;
@@ -400,6 +401,8 @@ impl Played {
             let moves = moves.chain(gliding.moves(self.now()));
             let read = self.app.world().resource::<Read>();
             let moves = moves.chain(read.moves(self.now()));
+            let arriving = self.app.world().resource::<Arriving>();
+            let moves = moves.chain(arriving.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;

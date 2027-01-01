@@ -397,3 +397,66 @@ fn what_stands_in_the_field_goes_with_the_place_that_is_left() {
         assert_eq!(hand.times(stands), usize::from(typed.is_empty()));
     }
 }
+
+/// Dorn needs half a minute, and the others are there when the owner comes.
+fn dorn_arrives(seat: Seat, _: u32) -> Option<(Duration, Result<(), running_evening::TurnedAway>)> {
+    let after = if seat == Seat::D { 30 * SECOND } else { Duration::ZERO };
+    Some((after, Ok(())))
+}
+
+/// "In the hall a member's frame lights up when they arrive." It gets light quickly and settles softly to how every
+/// frame looks whose member comes tonight.
+#[test]
+fn a_frame_lights_up_as_its_member_arrives() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), dorn_arrives);
+    assert!(hall.says("HERE"), "Bram and Calla are");
+    assert_eq!(hall.seen_by_name("light"), []);
+
+    let arrives = |hall: &mut Played, time: f32| {
+        hall.stop_within(seconds(time));
+        hall.until_due();
+        assert!(hall.says("Everybody is here"));
+    };
+    arrives(&mut hall, 0.0);
+    assert_eq!(hall.seen_by_name("light"), [], "it begins with the next picture");
+    // So much is seen of it after so long.
+    let frame = hall.area_of("right 1");
+    for (time, there) in [(0.125, 0.5), (0.25, 1.0), (0.725, 0.5), (1.1, 0.03)] {
+        hall.on_to(seconds(time));
+        let light = hall.seen_by_name("light");
+        assert!(!light.is_empty(), "at {time}");
+        for (area, seen) in light {
+            assert!((seen - there).abs() < 0.01, "{seen} at {time}");
+            assert!(frame.contains(area.center()), "only around Dorn");
+        }
+    }
+    hall.next();
+    assert_eq!(hall.seen_by_name("light"), []);
+    assert!(!hall.frame());
+}
+
+/// Nothing waits for the light. What the owner types meanwhile doesn't put it out, as they write while the members
+/// come. A click does, and does what it would do anyway.
+#[test]
+fn the_light_disturbs_nothing() {
+    for clicks in [false, true] {
+        let place = a_folder();
+        let mut hall = hall(place.path(), dorn_arrives);
+        hall.writes("your name", "Robi");
+        hall.stop_within(seconds(0.25));
+        hall.until_due();
+        assert_ne!(hall.seen_by_name("light"), []);
+        if clicks {
+            hall.click("across 1");
+            hall.next();
+            assert!(hall.says("Calla. I say little."));
+        } else {
+            hall.keys("n");
+            hall.stop_within(Duration::ZERO);
+            hall.next();
+            assert_eq!(hall.typed_in("your name"), "Robin");
+        }
+        assert_eq!(hall.seen_by_name("light").is_empty(), clicks);
+    }
+}

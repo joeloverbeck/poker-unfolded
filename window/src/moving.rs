@@ -28,6 +28,7 @@ use poker_unfolded::{Action, Blind, Event, Help, Moment, Seat, View};
 use poker_words::YOU;
 
 use crate::arrivals::Keyed;
+use crate::arriving::Arriving;
 use crate::art::Art;
 use crate::by_itself::Clock;
 use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
@@ -829,7 +830,8 @@ pub fn still_moves(
 }
 
 /// Finishes what moves at the press of any button or key. A key that is held down is pressed only once. What keys
-/// bring about themselves, as they fill the field and scroll, goes on until a click.
+/// bring about themselves, as they fill the field and scroll, goes on until a click. So does the light around whoever
+/// arrives in the hall while the owner writes there.
 pub fn finish_at_a_press(
     (mut buttons, mut touches): (MessageReader<MouseButtonInput>, MessageReader<TouchInput>),
     (mut keys, mut composed): (MessageReader<Keyed>, MessageReader<Ime>),
@@ -838,6 +840,7 @@ pub fn finish_at_a_press(
     (mut sheets, mut warnings): (ResMut<Sheets>, ResMut<Warnings>),
     mut going: ResMut<Going>,
     (mut growing, mut gliding, mut read): (ResMut<Growing>, ResMut<Gliding>, ResMut<Read>),
+    mut arriving: ResMut<Arriving>,
     mut table: ResMut<Table>,
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
@@ -857,6 +860,7 @@ pub fn finish_at_a_press(
         growing.finish();
         gliding.finish();
         read.finish();
+        arriving.finish();
     }
     if clicks + keys.count() + composed.count() > 0 {
         moving.bypass_change_detection().finish(&mut table);

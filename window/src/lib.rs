@@ -42,6 +42,7 @@
 #[cfg(test)]
 mod answers;
 mod arrivals;
+mod arriving;
 mod art;
 mod between_hands;
 mod brought;
@@ -124,6 +125,7 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 
+use arriving::Arriving;
 use art::{Art, NAVY};
 use buttons::{Area, Buttons};
 use by_itself::Clock;
@@ -205,6 +207,7 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Roll>();
     app.init_resource::<Reacting>();
     app.init_resource::<Deciding>();
+    app.init_resource::<Arriving>();
     app.init_resource::<Warnings>();
     app.init_resource::<Growing>();
     app.init_resource::<Going>();
@@ -242,7 +245,7 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_numbers,
                         softly::put,
                         reacting::put,
-                        deciding::put,
+                        (deciding::put, arriving::put).chain(),
                         (opening::put, going::put).chain(),
                         warning::put,
                         growing::put,
