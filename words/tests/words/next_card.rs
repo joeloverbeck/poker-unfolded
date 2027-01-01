@@ -3,7 +3,7 @@
 //! with a "would" in each line. What a rival makes is author-derived from "High-hand order" in
 //! `house-rules.md`.
 
-use poker_unfolded::{Card, Help, Rank, Suit, Unseen};
+use poker_unfolded::{Card, Help, Holding, Rank, Suit, Unseen};
 use poker_words as words;
 use words::{Example, ForARival, Plate, Row, Side, ToCome};
 
@@ -57,12 +57,21 @@ fn helps(to_come: ToCome, name: &str, reason: &[&str], but: &[&str]) -> Plate {
     })
 }
 
+fn two(one: Unseen, other: Unseen) -> Row {
+    Row::Each(vec![Holding::Two(one, other)])
+}
+
+/// Cards that are each enough.
+fn one_of(these: &[Unseen]) -> Row {
+    Row::Each(these.iter().copied().map(Holding::One).collect())
+}
+
 fn a_pair_of(of: Rank) -> Row {
-    Row::Pairs(vec![[rank(of), rank(of)]])
+    two(rank(of), rank(of))
 }
 
 fn two_of(suit: Suit) -> Row {
-    Row::Pairs(vec![[Unseen::Suit(suit); 2]])
+    two(Unseen::Suit(suit), Unseen::Suit(suit))
 }
 
 /// What the next card could do while A holds `own` and so many cards of the board lie there.
@@ -84,7 +93,7 @@ fn a_plate_draws_the_next_card_and_the_cards_beside_it() {
         [
             hurts(
                 next(rank(Ten), &[]),
-                Row::Ones(vec![rank(Queen)]),
+                one_of(&[rank(Queen)]),
                 "Ace-high straight",
                 &["a ten would give it to", "any rival with a queen"],
             ),
@@ -133,7 +142,7 @@ fn a_suit_that_does_not_count_is_struck_and_the_but_line_names_your_highest() {
             ),
             hurts(
                 next(rank(Nine), &[Spades]),
-                Row::Pairs(vec![[rank(Queen), rank(Jack)]]),
+                two(rank(Queen), rank(Jack)),
                 "Queen-high straight",
                 &[
                     "any nine but the spade would give it",
@@ -218,7 +227,7 @@ fn a_card_that_gives_everyone_your_hand_names_the_kicker_that_any_one_card_beats
     let above_the_five = [Ace, King, Queen, Jack, Ten, Eight, Seven, Six].map(rank);
     let danger = hurts(
         next(rank(Nine), &[]),
-        Row::Ones(above_the_five.to_vec()),
+        one_of(&above_the_five),
         "Four nines, like yours",
         &[
             "with a nine on the board,",
@@ -357,7 +366,7 @@ fn one_exact_card_is_named_with_its_suit() {
         shown[0],
         hurts(
             next(spade(Two), &[]),
-            Row::Pairs(vec![[Four, Three].map(spade)]),
+            two(spade(Four), spade(Three)),
             "Five-high straight flush",
             &[
                 "the two of spades would give",

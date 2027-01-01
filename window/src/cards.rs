@@ -717,12 +717,27 @@ pub struct PlacedCard {
     /// The suits that do not count, of a card of any suit.
     pub struck: Vec<Suit>,
     pub form: Form,
+    /// Its upper left corner before it is turned.
     pub at: Vec2,
+    /// By how many degrees it is turned clockwise around its middle.
+    pub turned: f32,
     /// How much of its right lies under another.
     pub covered: f32,
 }
 
 impl PlacedCard {
+    /// One that lies straight and whole.
+    pub fn new(shows: Option<Unseen>, form: Form, at: Vec2) -> Self {
+        PlacedCard {
+            shows,
+            struck: Vec::new(),
+            form,
+            at,
+            turned: 0.0,
+            covered: 0.0,
+        }
+    }
+
     /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
     /// what no other card covers.
     pub fn draw(&self, picture: &mut Parent, art: &Art, mut place: Rect, scale: f32) {
@@ -734,7 +749,8 @@ impl PlacedCard {
             place = place.inflate(-scale * AROUND);
         }
         let wide = place.width();
-        let under_it = shadow(4.0, 7.0, Color::BLACK.with_alpha(0.45));
+        let turn = UiTransform::from_rotation(Rot2::degrees(self.turned));
+        let under_it = shadow_below(&turn, 4.0, 7.0, 0.45);
         let Some(shows) = self.shows else {
             let place = Node {
                 border_radius: BorderRadius::all(px(0.09 * wide)),
@@ -764,7 +780,7 @@ impl PlacedCard {
         };
         // Even a ten and its suit must fit in the uncovered part of a pair.
         let marks = wide - 0.5 * covered;
-        face.insert((BoxShadow(vec![under_it]), Control(self.form.name())))
+        face.insert((BoxShadow(vec![under_it]), turn, Control(self.form.name())))
             .with_children(|face| match (shows, is_card) {
                 (Unseen::Rank(rank), true) => {
                     face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));

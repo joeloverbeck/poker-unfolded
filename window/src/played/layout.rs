@@ -185,7 +185,12 @@ pub struct LaidPlate {
 pub struct LaidCard {
     /// Which form it has, by the name of its control.
     pub form: &'static str,
+    /// The room that it takes.
     pub area: Rect,
+    /// How wide it is itself, which is less where it is turned.
+    pub width: f32,
+    /// By how many degrees it is turned clockwise.
+    pub turned: f32,
     /// The rank or the word on it.
     pub mark: String,
 }
@@ -509,9 +514,11 @@ impl Played {
         // In the order in which they are drawn.
         let mut controls: Vec<_> = controls.iter(world).collect();
         controls.sort_by_key(|it| it.4.0);
-        let laid = controls
-            .into_iter()
-            .map(|(it, control, node, place, _)| (it, control.0, area(node, place)));
+        let laid = controls.into_iter().map(|(it, control, node, place, _)| {
+            let wide = node.size().x * node.inverse_scale_factor();
+            let turned = place.to_scale_angle_translation().1.to_degrees();
+            (it, control.0, area(node, place), [wide, turned])
+        });
         let (cards, others): (Vec<_>, Vec<_>) =
             laid.partition(|(_, name, ..)| [CARD, NEXT_CARD, TILE, LARGE_TILE].contains(name));
         let parents: Vec<(Entity, Entity)> = {
@@ -528,7 +535,7 @@ impl Played {
             })
             .collect();
         let mut plates = Vec::new();
-        for (plate, name, area) in others {
+        for (plate, name, area, _) in others {
             if ![RIVALS_HAND, YOUR_HAND, PLAIN_PLATE].contains(&name) {
                 continue;
             }
@@ -563,8 +570,14 @@ impl Played {
                 }
             }
             let on_it = marks.into_iter().map(|(card, mark)| {
-                let (_, form, area) = cards[card];
-                LaidCard { form, area, mark }
+                let (_, form, area, [width, turned]) = cards[card];
+                LaidCard {
+                    form,
+                    area,
+                    width,
+                    turned,
+                    mark,
+                }
             });
             laid.cards = on_it.collect();
             plates.push(laid);

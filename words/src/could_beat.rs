@@ -4,11 +4,8 @@
 
 use poker_unfolded::{Card, Category, HandName, Holding, MadeHand, Suit, ThreatKind, Unseen};
 
-use super::holdings::{PAIRS_AS_CARDS, Row, Shown, Way, WayShows, shown};
-use super::{
-    all_of, any_of, called, capital, category, holding, kind, one_of_suit, plural, singular, suit,
-    with_article,
-};
+use super::holdings::{Row, Shown, Way, WayShows, shown};
+use super::{called, capital, category, holding, kind, one_of_suit, singular, suit, with_article};
 
 /// One plate on a side of Help.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,13 +23,14 @@ pub enum Plate {
 pub struct Example {
     pub to_come: ToCome,
     /// Every holding that makes it, a row for each way of drawing them. A rival could have any one of
-    /// them all. The owner's own hand has none, since they know their cards.
+    /// them all, also of those in different rows. The owner's own hand has none, since they know their cards.
     pub picture: Vec<Row>,
     /// The made hand: "Three of a kind", or "At least three sixes" where some holdings make more.
     pub name: String,
     /// The category of that hand, which is its row in the order of hands.
     pub makes: Category,
-    /// Why it beats the owner, or what gives it to whom, in a few short lines.
+    /// Why it beats the owner, or what gives it to whom, in a few short lines. There are none where a sentence
+    /// would only tell what the cards do with the board.
     pub reason: Vec<String>,
     /// What the card could do for a rival all the same, for a hand of the owner's.
     pub but: Option<ForARival>,
@@ -59,14 +57,6 @@ pub enum ToCome {
     Either([Unseen; 2]),
     /// All of these.
     All(Vec<Unseen>),
-}
-
-impl Example {
-    /// What a row of the picture says of itself. Two cards of one row make a holding only where any
-    /// two do, and the reason can say that only when it speaks of no other row.
-    pub fn caption(&self, row: &Row) -> Option<&'static str> {
-        (matches!(row, Row::AnyTwo(_)) && self.picture.len() > 1).then_some("any two of")
-    }
 }
 
 /// The plates of both sides once no next card can change anything for the owner: up to four, read
@@ -122,7 +112,9 @@ fn rival(board: &[Card], made: &MadeHand, threat: &ThreatKind) -> Plate {
         Some(said) => (like_yours(&made.best_five.name(), at_least), said),
         None => (
             name(&threat.makes, at_least),
-            reason(board, made, threat, &picture).into(),
+            reason(board, made, threat, &picture)
+                .map(Vec::from)
+                .unwrap_or_default(),
         ),
     };
     Plate::Rival(Example {
@@ -168,37 +160,40 @@ pub(super) fn like_yours(own: &HandName, at_least: bool) -> String {
 
 // ---- The reason ----
 
-/// What the holdings would do with the board, for a kind that is not the owner's own made hand.
-fn reason(board: &[Card], made: &MadeHand, threat: &ThreatKind, picture: &[Row]) -> [String; 2] {
-    let holdings: Vec<Holding> = threat
-        .holdings
-        .iter()
-        .flat_map(|it| it.holdings.clone())
-        .collect();
+/// What the holdings have to do with the owner's cards, for a kind that is not the owner's own made hand, or why
+/// one card does it as well as two alike. Nothing where they would only do something with the board.
+fn reason(
+    board: &[Card],
+    made: &MadeHand,
+    threat: &ThreatKind,
+    picture: &[Row],
+) -> Option<[String; 2]> {
+    let holdings = threat.holdings.iter().flat_map(|it| &it.holdings);
+    let holdings: Vec<Holding> = holdings.copied().collect();
     let they = they(&holdings, picture);
-    let ranks = &threat.makes.ranks;
     let is_one_card = |it: &Holding| matches!(it, Holding::One(_));
     let is_alike = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     // One card that is enough and two alike do it each in its own way.
     let in_both_ways = holdings.iter().any(is_one_card) && holdings.iter().any(is_alike);
     // Two others make both pairs themselves, and need none from the board.
     let with_the_boards_pair = has_one_pair(board) && !holdings.iter().any(is_two_ranks);
-    let (one, other): (String, String) = match (threat.makes.category, &holdings[..]) {
-        (Category::OnePair, _) if in_both_ways => (
+    let (one, other) = match threat.makes.category {
+        Category::OnePair if in_both_ways => (
             "one would match a card on the board,".to_owned(),
             "a pair needs no match".to_owned(),
         ),
-        (Category::TwoPair, _) if in_both_ways && with_the_boards_pair => {
-            beside_the_boards_pair(&they)
-        }
-        (Category::HighCard, _) => {
+        Category::TwoPair if in_both_ways && with_the_boards_pair => (
+            format!("{they} would make a pair"),
+            "beside the one on the board".to_owned(),
+        ),
+        Category::HighCard => {
             let yours = singular(made.best_five.cards[0].rank);
             (
                 format!("{they} would be higher"),
                 format!("than your {yours}"),
             )
         }
-        (of, _) if of == made.best_five.category => {
+        of if of == made.best_five.category => {
             let higher = match of {
                 Category::ThreeOfAKind => "three of a higher rank".to_owned(),
                 Category::FourOfAKind => "four of a higher rank".to_owned(),
@@ -207,89 +202,13 @@ fn reason(board: &[Card], made: &MadeHand, threat: &ThreatKind, picture: &[Row])
             };
             (format!("{they} would make"), format!("{higher} than yours"))
         }
-        (Category::StraightFlush, _) => (
-            format!("{they} would make"),
-            "five in a row, all in one suit".to_owned(),
-        ),
-        (Category::FourOfAKind, [Holding::One(_)]) => (
-            format!("{they} would join"),
-            "the three on the board".to_owned(),
-        ),
-        (Category::FourOfAKind, [_]) => (
-            format!("{they} would join"),
-            "the two on the board".to_owned(),
-        ),
-        (Category::FourOfAKind, _) => (
-            format!("{they} would make four"),
-            "with the ones on the board".to_owned(),
-        ),
-        (Category::FullHouse, _) => match ranks[..] {
-            [three, two] => (
-                format!("{they} would make"),
-                format!("three {} and two {}", plural(three), plural(two)),
-            ),
-            _ => (
-                format!("{they} would make three"),
-                "of one rank and two of another".to_owned(),
-            ),
-        },
-        (Category::Flush, [Holding::One(Unseen::Suit(_))]) => (
-            format!("{they} would make five"),
-            "with the four on the board".to_owned(),
-        ),
-        (Category::Flush, [Holding::Two(Unseen::Suit(_), Unseen::Suit(_))]) => (
-            format!("{they} would make five"),
-            "with the three on the board".to_owned(),
-        ),
-        (Category::Flush, _) => (
-            format!("{they} would make five"),
-            "in one suit with the board".to_owned(),
-        ),
-        (Category::Straight, [Holding::Two(Unseen::Rank(one), Unseen::Rank(other))])
-            if ranks.len() == 1 =>
-        {
-            let in_a_row = threat.makes.in_a_row().into_iter();
-            let on_the_board = in_a_row.filter(|rank| rank != one && rank != other);
-            let on_the_board: Vec<String> =
-                on_the_board.map(|rank| singular(rank).to_owned()).collect();
-            (
-                format!("{they} would join"),
-                format!("the board\u{2019}s {}", all_of(&on_the_board)),
-            )
-        }
-        (Category::Straight, _) => (
-            format!("{they} would make"),
-            "five in a row with the board".to_owned(),
-        ),
-        (Category::ThreeOfAKind, [Holding::One(_)]) => (
-            format!("{they} would join"),
-            "the two on the board".to_owned(),
-        ),
-        (Category::ThreeOfAKind, few) if (2..=PAIRS_AS_CARDS).contains(&few.len()) => {
-            let few: Vec<String> = few.iter().map(holding).collect();
-            (any_of(&few), "would match one on the board".to_owned())
-        }
-        (Category::ThreeOfAKind, _) => {
-            (format!("{they} would match"), "one on the board".to_owned())
-        }
-        // Two alike need the board's pair, and beside it one card of two others is enough.
-        (Category::TwoPair, _) => match holdings.iter().all(is_two_ranks) {
-            true => (format!("{they} would match"), "two on the board".to_owned()),
-            false => beside_the_boards_pair(&they),
-        },
-        (Category::OnePair, _) => (
+        Category::OnePair => (
             format!("{they} would make a pair,"),
             "and you have none".to_owned(),
         ),
+        _ => return None,
     };
-    [one, other]
-}
-
-fn beside_the_boards_pair(they: &str) -> (String, String) {
-    (
-        format!("{they} would make a pair"),
-        "beside the one on the board".to_owned(),
-    )
+    Some([one, other])
 }
 
 /// Whether two cards on the board are alike, and no other two.
@@ -308,6 +227,7 @@ fn is_two_ranks(holding: &Holding) -> bool {
 
 /// The holdings as the subject of a sentence: "a queen and a ten", "any two of these".
 fn they(holdings: &[Holding], picture: &[Row]) -> String {
+    let is_pair = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     match (holdings, picture) {
         ([Holding::One(Unseen::Suit(of))], _) => format!("any {}", one_of_suit(*of)),
         ([Holding::Two(Unseen::Suit(of), Unseen::Suit(_))], _) => format!("two {}", suit(*of)),
@@ -315,11 +235,14 @@ fn they(holdings: &[Holding], picture: &[Row]) -> String {
             holding(&holdings[0])
         }
         ([_], _) => "these two".to_owned(),
-        (_, [Row::Pairs(all)]) if all.iter().all(|[one, other]| one == other) => {
-            "any of these pairs".to_owned()
-        }
-        (_, [Row::AnyTwo(_)]) => "any two of these".to_owned(),
+        (_, [Row::Each(each)]) if each.iter().all(is_pair) => "any of these pairs".to_owned(),
         (_, [Row::Ways(ways)]) => match &ways[..] {
+            [
+                Way {
+                    shows: WayShows::AnyTwo(_),
+                    ..
+                },
+            ] => "any two of these".to_owned(),
             [
                 Way {
                     shows: WayShows::Alike(_),

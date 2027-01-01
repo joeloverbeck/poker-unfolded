@@ -4,7 +4,7 @@
 use bevy::color::Color;
 use bevy::math::{Rect, Vec2};
 use poker_unfolded::{Category, StagedMember};
-use poker_words::{self as say, Example, Plate, RowMark, Side, ToCome};
+use poker_words::{self as say, Example, Plate, RowMark, Side};
 
 use super::*;
 use crate::answers::calls;
@@ -30,24 +30,94 @@ const HEADINGS: [&str; 4] = [BEATS_YOU, BEATS_YOUR_CARDS, NEXT_CARD, THE_BOARD];
 const TO_COME: &str = "card to come on a plate";
 
 /// Everything that a plate in the window says, from its top down. What stands over the ways of one is not
-/// among it.
+/// among it, and neither are the signs between cards.
 fn all_of(plate: &Plate) -> Vec<String> {
     let (whose, example) = match plate {
         Plate::Rival(example) => ("a rival", example),
         Plate::Yours(example) => ("you", example),
         Plate::Plain(said) => return vec![said.clone()],
     };
-    // Between the cards to come and those of a rival.
-    let between = match (&example.to_come, &example.picture[..]) {
-        (ToCome::Next { .. }, [_, ..]) => Some("+"),
-        (ToCome::Either(_), _) => Some("or"),
-        _ => None,
-    };
-    let first = [Some(whose), between, Some(&example.name)];
-    let first = first.into_iter().flatten().map(str::to_owned);
+    let first = [whose, &example.name].into_iter().map(str::to_owned);
     let but = example.but.iter().flat_map(|it| &it.said);
     let more = example.reason.iter().chain(but).cloned();
     first.chain(more).collect()
+}
+
+/// What a plate says, without the signs between its cards.
+fn without_signs(plate: &LaidPlate) -> Vec<String> {
+    let words = plate.words.iter().filter(|it| !SIGNS.contains(&&***it));
+    words.cloned().collect()
+}
+
+/// What stands between two holdings, or between the cards that go together.
+const SIGNS: [&str; 2] = ["or", "+"];
+
+impl LaidPlate {
+    /// Where this sign stands between its cards.
+    fn signs(&self, sign: &str) -> Vec<Rect> {
+        let said = self.lines.iter().zip(&self.words);
+        let signs = said.filter(|(_, words)| *words == sign);
+        signs.map(|(area, _)| *area).collect()
+    }
+
+    /// Its cards as they lie, those on each other together: "K 4", "9".
+    fn holdings(&self) -> Vec<String> {
+        let mut holdings: Vec<String> = Vec::new();
+        for card in &self.cards {
+            match holdings.last_mut() {
+                Some(on) if card.turned > 1.0 => *on = format!("{on} {}", card.mark),
+                _ => holdings.push(card.mark.clone()),
+            }
+        }
+        holdings
+    }
+
+    /// The same, with those of one line together.
+    fn lines_of_holdings(&self) -> Vec<Vec<String>> {
+        let first = self.cards.iter().filter(|it| it.turned < 1.0);
+        let mut lines: Vec<(f32, Vec<String>)> = Vec::new();
+        for (card, holding) in first.zip(self.holdings()) {
+            let middle = card.area.center().y;
+            match lines.last_mut() {
+                Some((level, line)) if (*level - middle).abs() < 2.0 => line.push(holding),
+                _ => lines.push((middle, vec![holding])),
+            }
+        }
+        lines.into_iter().map(|it| it.1).collect()
+    }
+
+    /// Fails unless just the two cards of a holding lie on each other, turned away from each other, with the
+    /// higher one at the left and both marks in sight, and no sign lies on a card. An "or" stands between any
+    /// two holdings of two cards.
+    #[track_caller]
+    fn cards_lie_in_their_holdings(&self) {
+        let meet = |one: &Rect, other: &Rect| !one.intersect(*other).inflate(-1.0).is_empty();
+        let is_first = |card: &LaidCard| card.turned < -1.0;
+        let mut of_two = 0;
+        for (place, card) in self.cards.iter().enumerate() {
+            let after = self.cards.get(place + 1);
+            if is_first(card) {
+                let other = after.expect("the other card of a holding");
+                assert!((card.turned + other.turned).abs() < 0.1, "{self:#?}");
+                assert!(card.form == other.form && meet(&card.area, &other.area));
+                let [left, right] = [card, other].map(|it| it.area.center());
+                assert!(right.x - left.x > 0.6 * card.width, "{self:#?}");
+                assert!((right.y - left.y).abs() <= 1.0, "{self:#?}");
+                of_two += 1;
+            }
+            let others = self
+                .cards
+                .iter()
+                .skip(place + if is_first(card) { 2 } else { 1 });
+            for other in others {
+                assert!(!meet(&card.area, &other.area), "{card:?}, {other:?}");
+            }
+            for sign in SIGNS.into_iter().flat_map(|it| self.signs(it)) {
+                assert!(!meet(&card.area, &sign), "{card:?}, {sign:?}: {self:#?}");
+            }
+        }
+        assert!(self.signs("or").len() + 1 >= of_two, "{self:#?}");
+    }
 }
 
 impl Played {
@@ -172,8 +242,9 @@ impl Played {
             let on_it = |side: &Rect| side.contains(lies.min) && side.contains(lies.max);
             let side = PANELS.iter().position(on_it);
             let side = side.unwrap_or_else(|| panic!("{lies:?} is on neither side: {plate:#?}"));
+            plate.cards_lie_in_their_holdings();
             for card in &plate.cards {
-                let scale = [-1.0, 1.0].map(|off| (card.area.width() + off) / full_width(card));
+                let scale = [-1.0, 1.0].map(|off| (card.width + off) / full_width(card));
                 scales.push((side, scale));
             }
         }
@@ -635,8 +706,8 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     let marks = |plate: &LaidPlate| plate.cards.iter().map(|it| it.mark.clone()).collect();
     let (on_three, on_aces): (Vec<String>, Vec<String>) = (marks(three), marks(aces));
     assert_eq!(on_three, ["A", "A", "J", "J", "6", "6"]);
-    assert_eq!(on_aces, ["A", "K", "Q", "10"]);
-    assert!(three.area.max.y < aces.area.min.y, "the stronger is on top");
+    assert_eq!(on_aces, ["A", "K", "A", "Q", "A", "10"]);
+    assert!(three.area.min.y < aces.area.min.y, "the stronger is on top");
     assert!(
         next.iter()
             .all(|plate| SIDES[1].contains(plate.area.center()))
@@ -646,7 +717,7 @@ fn every_example_is_on_the_sheet_when_it_opens() {
     let [Side::CouldBeat { plates: now, .. }, Side::NextCard(to_come)] = &sides else {
         panic!("{sides:?}");
     };
-    let words: Vec<_> = shown.into_iter().map(|plate| plate.words).collect();
+    let words: Vec<_> = shown.iter().map(without_signs).collect();
     let said: Vec<_> = now.iter().chain(to_come).map(all_of).collect();
     assert_eq!(words, said);
     hand.plates_hold_everything();
@@ -674,9 +745,13 @@ fn the_next_card_stands_apart_from_the_cards_of_a_rival() {
     let card = "card on a plate";
     let beside = [there("9", TO_COME), there("Q", card), there("J", card)];
     assert_eq!(cards(rivals), beside);
-    let from_the_left = rivals.cards.windows(2);
-    let mut from_the_left = from_the_left.map(|two| two[0].area.max.x < two[1].area.min.x);
-    assert!(from_the_left.all(|it| it), "{rivals:#?}");
+    let [to_come, holding @ ..] = &rivals.cards[..] else {
+        panic!("{rivals:#?}");
+    };
+    assert_eq!(rivals.holdings(), ["9", "Q J"]);
+    let plus = rivals.signs("+")[0];
+    assert!(to_come.area.max.x <= plus.min.x, "{rivals:#?}");
+    assert!(holding.iter().all(|it| plus.max.x <= it.area.min.x));
     let dashed = hand.areas_of("edge of a card to come");
     // All around it, and nowhere further than 9 from it.
     let has_it = |card: &LaidCard| {
@@ -723,7 +798,8 @@ fn before_the_flop_the_board_could_give_you_a_pair_or_a_flush() {
         Side::BoardCouldGive(plates) => all_of(&plates[0]),
         other => panic!("{other:?}"),
     });
-    assert_eq!([&pair.words, &flush.words], said.each_ref());
+    assert_eq!([pair, flush].map(without_signs), said);
+    assert_eq!((pair.signs("or").len(), flush.signs("or").len()), (1, 0));
     assert!(!hand.says("your hand now"));
     hand.plates_hold_everything();
 }
@@ -895,11 +971,11 @@ fn a_but_has_no_pointer_where_three_would_be_stretched() {
     }
 }
 
-/// "Otherwise an arm goes to the row." Of the worked hands only the last has a row that is so far from its
-/// panel, as on the boards.
+/// "Otherwise an arm goes to the row." Of the worked hands the last has a row that is so far from its panel, as
+/// on the boards of round 3, and the second has too little room below its row, as on those of round 10.
 #[test]
 fn a_panel_far_from_its_row_has_an_arm() {
-    for ((own, board, cards), beside_an_arm) in WORKED.into_iter().zip([0, 0, 0, 2]) {
+    for ((own, board, cards), beside_an_arm) in WORKED.into_iter().zip([0, 2, 0, 2]) {
         let mut hand = help_on(own, board, cards);
         let plates = hand.plates();
         // An arm is 46 wide, and lies at the edge by the order of hands.
@@ -941,24 +1017,135 @@ fn help_is_the_same_whatever_the_rivals_hold() {
     assert!(compared > 10, "{compared}");
 }
 
-/// Two whole cards are one holding. Where a rival needs only one of several, each is a tile. On
-/// 4♣ 3♦ 6♥ 5♥ a seven or a two makes five in a row by itself. Two queens on Q♠ Q♦ 8♥ need only a third.
+/// Issue #271: "Three or more single cards that are each enough are tiles with or between them." Two are whole
+/// cards, and never lie on each other as the two of one holding do. On 4♣ 3♦ 6♥ 5♥ a seven or a two makes
+/// five in a row by itself. Two queens on Q♠ Q♦ 8♥ need only a third.
 #[test]
 fn cards_that_each_do_it_alone_are_not_drawn_as_one_holding() {
-    let looks = |own: &str, board: &str, cards: usize, name: &str| -> Vec<(String, bool)> {
-        let mut hand = help_on(own, board, cards);
-        let mut plates = hand.plates().into_iter();
-        let plate = plates.find(|plate| name_of(plate) == name);
-        let on_it = plate.expect("the plate").cards.into_iter();
-        on_it
-            .map(|it| (it.mark, it.form == "card on a plate"))
-            .collect()
+    let looks = |own: &str, board: &str, cards: usize, name: &str| {
+        let plate = panel_of(own, board, cards, name);
+        let on_it = plate.cards.iter();
+        let looks: Vec<(String, &str)> = on_it.map(|it| (it.mark.clone(), it.form)).collect();
+        assert!(plate.cards.iter().all(|it| it.turned == 0.0), "{plate:#?}");
+        assert_eq!(plate.signs("or").len(), looks.len() - 1);
+        looks
     };
-    let there = |mark: &str, is_card| (mark.to_owned(), is_card);
+    let card = |mark: &str| (mark.to_owned(), "card on a plate");
+    let tile = |mark: &str| (mark.to_owned(), "large tile on a plate");
     let straight = looks("5♦ 6♠", "4♣ 3♦ 6♥ 5♥ J♠", 4, "Straight");
-    assert_eq!(straight, [there("7", false), there("2", false)]);
+    assert_eq!(straight, [card("7"), card("2")]);
     let queens = looks("A♣ K♦", "Q♠ Q♦ 8♥ 2♣ 3♣", 5, "At least three queens");
-    assert_eq!(queens, [there("Q", true)]);
+    assert_eq!(queens, [card("Q")]);
+    let higher = looks("5♠ 6♥", "7♦ 7♠ 8♠ 2♣ 2♦", 3, "At least your pair of sevens");
+    assert_eq!(higher, ["A", "K", "Q", "J", "10", "9"].map(tile));
+}
+
+/// A panel of Help on the owner's two cards and so many of the board's.
+#[track_caller]
+fn panel_of(own: &str, board: &str, cards: usize, name: &str) -> LaidPlate {
+    let mut hand = help_on(own, board, cards);
+    hand.plates_hold_everything();
+    let mut plates = hand.plates().into_iter();
+    let plate = plates.find(|it| name_of(it) == name);
+    plate.unwrap_or_else(|| panic!("no {name:?} on {own}, {board}"))
+}
+
+/// Issue #271, "Hands to check": what lies together on each panel, and in which lines. An "or" stands between
+/// any two, and a sentence only where it compares with the owner's cards.
+#[test]
+fn two_cards_that_belong_together_lie_on_each_other() {
+    let turn = ("J♦ 4♠", "4♥ K♠ 9♠ 4♦ 6♣");
+    let long_list = ("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦");
+    let nine = ("3♦ 5♦", "5♥ T♦ 3♥ 8♣ K♥");
+    let five_pairs = ("A♥ 7♦", "2♥ T♠ K♥ 9♦ Q♥");
+    let without_room = ("9♣ 3♦", "2♥ 5♦ 9♥ K♠ 7♣");
+    let (cards, tiles) = ("card on a plate", "tile on a plate");
+    let panels = [
+        (turn, 4, "Full house", cards, "K K, K 4 / 9 9, 9 4"),
+        (turn, 4, "Three fours, like yours", cards, "A 4, Q 4"),
+        (
+            turn,
+            5,
+            "Full house",
+            cards,
+            "K K, K 4 / 9 9, 9 4 / 6 6, 6 4",
+        ),
+        (long_list, 3, "Three of a kind", cards, "10 10, 8 8, 2 2"),
+        (
+            nine,
+            5,
+            "Three of a kind",
+            cards,
+            "K K, 10 10, 8 8 / 5 5, 3 3",
+        ),
+        (
+            five_pairs,
+            5,
+            "Three of a kind",
+            tiles,
+            "K K, Q Q, 10 10 / 9 9, 2 2",
+        ),
+        (without_room, 3, "Three of a kind", cards, "9 9, 5 5, 2 2"),
+        (
+            nine,
+            5,
+            "At least two pair",
+            tiles,
+            "K 10, K 8, K 5 / K 3, 10 8, 10 5 / 10 3, 8 5, 8 3",
+        ),
+    ];
+    for ((own, board), open, name, form, lines) in panels {
+        let plate = panel_of(own, board, open, name);
+        assert!(plate.cards.iter().all(|it| it.form == form), "{plate:#?}");
+        let there = plate.lines_of_holdings().into_iter();
+        let there: Vec<String> = there.map(|line| line.join(", ")).collect();
+        assert_eq!(there.join(" / "), lines, "{own} on {board}");
+        assert_eq!(plate.signs("or").len() + 1, plate.holdings().len());
+        let compares = ["Three fours, like yours", "At least two pair"].contains(&name);
+        assert_eq!(without_signs(&plate).len() > 2, compares, "{plate:#?}");
+    }
+}
+
+/// Issue #271: "One card with any of a long list is that card, a plus, and the others as tiles with or between
+/// them", and "each row still holds just the cards that it speaks of". On the second hand nine cards beat one
+/// of the owner's and have no room in one row, so they take two.
+#[test]
+fn a_card_that_goes_with_many_stands_before_them() {
+    let panels = [
+        (
+            ("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦"),
+            "Pair of tens, like yours",
+            "A K Q J 9 / 7 6 5 4",
+        ),
+        (
+            ("9♣ 3♦", "2♥ 5♦ 9♥ K♠ 7♣"),
+            "Pair of nines, like yours",
+            "A K Q J / 10 8 7 6 / 4",
+        ),
+        (
+            ("7♦ 5♣", "7♠ 3♥ A♠ Q♦ 2♣"),
+            "Pair of sevens, like yours",
+            "K Q J 10 / 9 8 6",
+        ),
+    ];
+    for ((own, board), name, lines) in panels {
+        let plate = panel_of(own, board, 3, name);
+        let is_card = |it: &&LaidCard| it.form == "card on a plate";
+        let (cards, tiles): (Vec<&LaidCard>, Vec<&LaidCard>) =
+            plate.cards.iter().partition(is_card);
+        let [shared] = cards[..] else {
+            panic!("one card before them: {plate:#?}");
+        };
+        let plus = plate.signs("+")[0];
+        assert!(shared.area.max.x <= plus.min.x, "{plate:#?}");
+        assert!(tiles.iter().all(|it| plus.max.x <= it.area.min.x));
+        let there = plate.lines_of_holdings().into_iter();
+        let mut there: Vec<String> = there.map(|line| line.join(" ")).collect();
+        // The card that they all go with has a middle of its own.
+        there.retain(|it| *it != shared.mark);
+        assert_eq!(there.join(" / "), lines, "{own} on {board}");
+        assert_eq!(plate.signs("or").len() + 1, tiles.len());
+    }
 }
 
 /// Issue #216: "Where one card is enough and two alike are too, the two ways stand side by side with or between
@@ -1019,28 +1206,6 @@ fn two_ways_to_one_hand_stand_side_by_side() {
     }
 }
 
-/// "More than three pairs are one tile each under a pair of these, and never stacks." Every pair of the five
-/// ranks on the board makes three of a kind.
-#[test]
-fn many_pairs_are_one_tile_each() {
-    let mut hand = help_on("A♣ 9♦", "A♥ J♠ 6♣ K♦ 4♠", 5);
-    let plates = hand.plates();
-    let mut plates = plates.iter();
-    let three = plates.find(|it| name_of(it) == "Three of a kind");
-    let three = three.expect("the plate");
-    let marks: Vec<&str> = three.cards.iter().map(|it| &*it.mark).collect();
-    assert_eq!(marks, ["A", "K", "J", "6", "4"]);
-    assert!(
-        three
-            .cards
-            .iter()
-            .all(|it| it.form == "large tile on a plate")
-    );
-    assert!(three.words.iter().any(|it| it == "a pair of these"));
-    let row = three.cards.iter().map(|it| it.area.min.y);
-    assert!(row.clone().all(|top| Some(top) == row.clone().next()));
-}
-
 /// "Nothing leaves its plate", on the hands with the most lines, the most pairs, the longest line of
 /// tiles and the longest names that 6,000 random deals had. In the first a line is too wide for its plate,
 /// and in the second two lines beat one card. The last seven have the most lines and the most tiles beside
@@ -1088,6 +1253,11 @@ fn the_fullest_plates_hold_everything() {
         ("8♠ T♠", "9♥ 9♣ 6♦ 2♠ 9♦"),
         ("7♦ 4♦", "3♦ 2♠ 2♣ 5♥ 7♠"),
         ("6♥ A♣", "5♥ 2♠ 6♠ 2♦ K♣"),
+        // Issue #271, "Hands to check".
+        ("J♦ 4♠", "4♥ K♠ 9♠ 4♦ 6♣"),
+        ("A♥ 7♦", "2♥ T♠ K♥ 9♦ Q♥"),
+        ("2♦ 6♥", "7♠ 9♥ A♠ 5♣ T♣"),
+        ("9♣ 3♦", "2♥ 5♦ 9♥ K♠ 7♣"),
     ];
     for (own, board) in hands {
         up_against(own, board).looks_at_every_board(true);
