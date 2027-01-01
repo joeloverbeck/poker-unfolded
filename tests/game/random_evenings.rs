@@ -342,6 +342,7 @@ impl RandomEvening {
                     seat,
                     blind,
                     amount,
+                    ..
                 } if *blind == wanted => Some((*seat, *amount)),
                 _ => None,
             })

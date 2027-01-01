@@ -70,6 +70,7 @@ impl PublicFacts {
                 seat,
                 blind,
                 amount,
+                ..
             } => {
                 self.put_in(*seat, *amount);
                 match blind {

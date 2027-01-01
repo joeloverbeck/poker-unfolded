@@ -4,7 +4,7 @@ use crate::between_hands::ChoicesBetweenHands;
 use crate::cards::Card;
 use crate::decision::{Action, Choices, Cost, Decision, Preview, Refusal};
 use crate::facts::PublicFacts;
-use crate::positions::Positions;
+use crate::positions::{Positions, next_member};
 use crate::settlement::award;
 use crate::staging::StagedDeal;
 use crate::table::{BettingRound, Blind, Blinds, Chips, Moment, Seat};
@@ -194,6 +194,8 @@ impl Hand {
                 seat,
                 blind,
                 amount,
+                first_card_to: (blind == Blind::Big)
+                    .then(|| next_member(facts.button, &facts.members)),
             });
         }
         if facts.to_act().is_some() {

@@ -564,16 +564,18 @@ fn odd_chips_go_one_apiece_clockwise_after_the_button_in_each_pot() {
 /// Key, "Short cases", "Fold win": "Heads-up A button posts 1 from 20 and B posts 2 from 20.
 /// A folds. B's unmatched chip comes back; matched contributions make 2 awarded to B. B does
 /// not show and no card comparison occurs. [...] No flop is dealt."
+/// "The button and deal" in the house rules gives the first card to B, the big blind.
 #[test]
 fn a_win_by_folds_returns_the_unmatched_chip_and_shows_no_cards() {
     let members = [(Seat::A, 20, "A♣ Q♦"), (Seat::B, 20, "K♥ K♦")];
     let mut evening = staged(Seat::A, &members, "K♠ 9♥ 7♦ 4♣ 2♠");
     act(&mut evening, Seat::A, Action::Fold);
 
-    let blind = |seat, blind, amount| Event::BlindPosted {
+    let blind = |seat, blind, amount, first_card_to| Event::BlindPosted {
         seat,
         blind,
         amount,
+        first_card_to,
     };
     let to_b = AwardedPot {
         pot: Pot {
@@ -590,8 +592,8 @@ fn a_win_by_folds_returns_the_unmatched_chip_and_shows_no_cards() {
     };
     // The whole hand, so there was no flop and no showdown.
     let everything_that_happened = [
-        blind(Seat::A, Blind::Small, 1),
-        blind(Seat::B, Blind::Big, 2),
+        blind(Seat::A, Blind::Small, 1, None),
+        blind(Seat::B, Blind::Big, 2, Some(Seat::B)),
         Event::Acted {
             seat: Seat::A,
             action: Action::Fold,

@@ -24,6 +24,7 @@ fn starts_before_the_blinds_and_deals_after_both() {
         seat: Seat::A,
         blind: Blind::Small,
         amount: 1,
+        first_card_to: None,
     };
     assert_eq!(hand.view().history, [small]);
     assert_eq!(hand.view().private_cards, None);
