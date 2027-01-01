@@ -19,11 +19,13 @@
 //! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
 //! out than a picture may, [`buttons`] for how every button answers the pointer, [`controls`] for the action
 //! area, with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker,
-//! [`reacting`] for how that grows out of them and how a new face bounces, [`deciding`] for the gold edge around whoever decides,
-//! [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`] for Pause,
-//! [`opening`] for how it, Help and the other sheets open and close, [`look_back`] for earlier moments, [`leave`] for leaving and the question before it, [`between_hands`] for
-//! the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and
-//! [`scrolling`] for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels,
+//! [`reacting`] for how that grows out of them and how a new face bounces, [`deciding`] for the gold edge around
+//! whoever decides, [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`]
+//! for Pause, [`look_back`] for earlier moments, [`leave`] for leaving and the question before it,
+//! [`between_hands`] for the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand
+//! has come out, [`opening`] for how Help and the other sheets open and close, [`warning`] for why something was
+//! not done, [`growing`] for what gives way to the field for words, and [`scrolling`] for the columns that can hold
+//! more than shows, with [`gliding`] for how they get to their place. On Help's sheet [`plates`] has the panels,
 //! whose places and outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`]
 //! what rises there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such
 //! outlines, and [`pieces`] a painted board of any size.
@@ -421,8 +423,7 @@ fn pressed(
     hovered: Res<HoverMap>,
     (controls, areas): (Query<&Press>, Query<(&Area, Option<&Press>)>),
     (mut pressing, mut buttons, clock): (ResMut<Pressing>, ResMut<Buttons>, Res<Clock>),
-    mut sheets: ResMut<Sheets>,
-    mut table: ResMut<Table>,
+    (mut sheets, mut table): (ResMut<Sheets>, ResMut<Table>),
     (mut talk, mut on_its_way): (ResMut<Talk>, ResMut<keys::ReplyOnItsWay>),
     (mut writing, mut reply): (
         ResMut<keys::Writing>,

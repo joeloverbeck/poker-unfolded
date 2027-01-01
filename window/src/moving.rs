@@ -813,8 +813,7 @@ impl Moving {
 
 /// Finishes what moves at the press of any button or key. A key that is held down is pressed only once.
 pub fn finish_at_a_press(
-    mut buttons: MessageReader<MouseButtonInput>,
-    mut touches: MessageReader<TouchInput>,
+    (mut buttons, mut touches): (MessageReader<MouseButtonInput>, MessageReader<TouchInput>),
     mut keys: MessageReader<Keyed>,
     mut composed: MessageReader<Ime>,
     (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),

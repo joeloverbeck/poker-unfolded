@@ -6,8 +6,9 @@
 //! `how_a_hand_ends`, how a pot gets to its winner in `to_the_winner` and how it goes on from there in
 //! `the_next_hand`, what moves on the table in `moving`, how cards come there in `cards_coming` and the labels and
 //! numbers in `coming_softly`, how a button answers the pointer in `buttons`, how a face changes and a balloon
-//! grows in `reacting`, the private record in `recording`, the field and "Say" in `saying`, and several presses in one
-//! frame in `in_one_frame`.
+//! grows in `reacting`, how Help, the other sheets and a warning open in `opening`, the edge around whoever decides
+//! in `deciding`, how what scrolls glides in `gliding`, the private record in `recording`, the field and "Say" in
+//! `saying`, how that field grows in `growing`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

@@ -311,8 +311,7 @@ type OfAPaper<'a> = (&'a Paper, &'a mut UiTransform, &'a mut There);
 /// Draws every sheet as it is by now, and asks for the next picture while one still moves.
 pub fn put(
     mut commands: Commands,
-    mut sheets: ResMut<Sheets>,
-    clock: Res<Clock>,
+    (mut sheets, clock): (ResMut<Sheets>, Res<Clock>),
     drawn: Query<(Entity, &Sheet, Has<Gone>)>,
     holds: Query<&Children>,
     mut papers: Query<OfAPaper, Without<Veil>>,
