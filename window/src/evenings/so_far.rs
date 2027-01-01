@@ -5,8 +5,10 @@
 
 use running_evening::{Asks, Expression, LONGEST_LINE, LONGEST_NAME, Line, To};
 
+use super::how_a_hand_ends::{folds_on_the_turn, two_winners};
 use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::talking::{quoted, who_say};
+use super::to_the_winner::until_it_goes;
 use super::*;
 
 fn line(to: To, words: &str) -> Line {
@@ -208,6 +210,18 @@ fn the_window_says_that_play_waits_for_so_far_to_close() {
     hand.clicks(Press::CloseSoFar, 1);
     hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
     assert!(hand.says("Continue"));
+
+    // Between two pots.
+    let mut hand = two_winners();
+    until_it_goes(&mut hand, 1, folds_on_the_turn);
+    hand.next();
+    hand.opens_so_far();
+    hand.later(60 * SECOND);
+    assert!(hand.says(goes_on) && !hand.says("Continue"));
+    assert_eq!(hand.won().len(), 1);
+    hand.clicks(Press::CloseSoFar, 1);
+    until_it_goes(&mut hand, 2, folds_on_the_turn);
+    assert!(!hand.says(goes_on));
 }
 
 /// "Speaking or acting closes it, and play goes on." So does reading on, which brings new words on
