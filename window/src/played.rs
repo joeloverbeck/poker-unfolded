@@ -34,12 +34,14 @@ use running_evening::Bell;
 mod layout;
 
 #[cfg(test)]
-pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LineOnItsWay};
+pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LaidSheet, LineOnItsWay};
 
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
+use crate::deciding::Deciding;
 use crate::moving::Moving;
 use crate::named::Control;
+use crate::opening::Sheets;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
 use crate::reacting::Reacting;
@@ -353,7 +355,11 @@ impl Played {
             }
             let on_the_table = moving.moved_for().zip(moving.still_moves_for());
             let reacting = self.app.world().resource::<Reacting>();
+            let sheets = self.app.world().resource::<Sheets>();
             let moves = reacting.moves(self.now()).chain(on_the_table);
+            let deciding = self.app.world().resource::<Deciding>();
+            let moves = moves.chain(sheets.moves(self.now()));
+            let moves = moves.chain(deciding.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;
@@ -400,10 +406,13 @@ impl Played {
         self.next();
     }
 
-    /// Has the table do what this press does, without the pointer and what a click takes with it.
+    /// Has the table do what this press does, without the pointer and what a click takes with it. A sheet opens or
+    /// closes in no time.
     #[cfg(test)]
     pub fn does(&mut self, press: Press) {
         self.app.world_mut().resource_mut::<Table>().press(press);
+        self.frame();
+        self.app.world_mut().resource_mut::<Sheets>().finish();
         self.next();
     }
 

@@ -28,10 +28,12 @@ use crate::arrivals::Keyed;
 use crate::art::Art;
 use crate::by_itself::Clock;
 use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
+use crate::deciding::Deciding;
 use crate::deck;
 use crate::fading::There;
 use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
+use crate::opening::Sheets;
 use crate::play::Table;
 use crate::reacting::Reacting;
 use crate::rolling::Roll;
@@ -814,7 +816,8 @@ pub fn finish_at_a_press(
     mut touches: MessageReader<TouchInput>,
     mut keys: MessageReader<Keyed>,
     mut composed: MessageReader<Ime>,
-    (mut moving, mut roll, mut reacting): (ResMut<Moving>, ResMut<Roll>, ResMut<Reacting>),
+    (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
+    (mut reacting, mut sheets, mut deciding): (ResMut<Reacting>, ResMut<Sheets>, ResMut<Deciding>),
     mut table: ResMut<Table>,
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
@@ -833,6 +836,8 @@ pub fn finish_at_a_press(
         moving.bypass_change_detection().finish(&mut table);
         roll.finish();
         reacting.finish();
+        sheets.finish();
+        deciding.finish();
     }
 }
 

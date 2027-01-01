@@ -18,8 +18,9 @@ const ORDINARY: &str = "your hand in help";
 const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 
 impl Played {
+    /// Opens Help in no time.
     fn opens_the_page(&mut self) -> Vec<LaidRow> {
-        self.presses(Press::OpenHelp);
+        self.does(Press::OpenHelp);
         self.rows_in_help()
     }
 
@@ -217,7 +218,7 @@ fn nothing_stands_there_before_the_moment_on_show_has_it() {
     while !is_shown(&hand) {
         assert_eq!(hand.opens_the_page(), [], "the hand goes on");
         assert!(hand.on_show(ORDINARY));
-        hand.presses(Press::CloseHelp);
+        hand.does(Press::CloseHelp);
         // Help opens as soon as something has come on show.
         hand.stop_within(Duration::ZERO);
         hand.goes_on(folds_on_the_turn);
@@ -227,7 +228,7 @@ fn nothing_stands_there_before_the_moment_on_show_has_it() {
         let rows = hand.opens_the_page();
         assert!(!hand.on_show(ORDINARY));
         assert_eq!(hand.unreadable(), NOTHING_WRONG);
-        hand.presses(Press::CloseHelp);
+        hand.does(Press::CloseHelp);
         let of = |row: &LaidRow| {
             let pots = row.pots.iter().map(|it| it.number.clone());
             (pots.collect::<Vec<_>>(), row.net())

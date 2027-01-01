@@ -395,14 +395,13 @@ fn what_a_press_has_finished_does_not_move_again() {
     ] {
         let mut hand = with_pictures(everybody_speaks);
         hand.until_somebody_speaks();
-        let now = hand.now();
         hand.stop_within(Duration::ZERO);
         hand.clicks(away, 1);
         let there = hand.portrait(Seat::C);
-        assert!(!hand.frame(), "{away:?}");
+        hand.next();
         assert_eq!(hand.portrait(Seat::C), there, "{away:?}");
+        hand.stop_within(Duration::ZERO);
         hand.clicks(back, 1);
         hand.stands_still(Seat::C, &format!("back from {away:?}"));
-        assert_eq!(hand.now(), now, "{away:?}");
     }
 }

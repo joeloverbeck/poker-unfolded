@@ -19,6 +19,7 @@ use crate::buttons::Button;
 use crate::controls::AREA;
 use crate::look_back;
 use crate::named::Control;
+use crate::opening::{self, Sheet};
 use crate::paint::{Parent, Type, at, heading, placed, set, shaded_words, text, words};
 use crate::pieces::{Piece, button_tag, painted, painted_at};
 use crate::play::{Press, Table};
@@ -260,7 +261,7 @@ fn written_on(
     top
 }
 
-/// The button "So far", and the panel while it is open. A field that has grown pushes both up.
+/// The button "So far". A field that has grown pushes it up.
 pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (name, press, title) = match table.so_far_open {
         true => ("close so far", Press::CloseSoFar, "Close"),
@@ -273,12 +274,15 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     }
     let button = Button::new(name, press).counts_as("so far");
     button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
-    if table.so_far_open {
-        panel(parent, table, field);
-    }
 }
 
-fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
+/// The panel at the table while it is open. A field that has grown leaves it less room.
+pub fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
+    let fill = |paper: &mut Parent| opened(paper, table, field);
+    opening::sheet(parent, Sheet::SoFar, |_| {}, fill);
+}
+
+fn opened(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (mut x, y, mut width, height) = PANEL;
     let height = height - field.grown();
     // A line that the member at the right has said can still be read beside it. Nothing new comes on

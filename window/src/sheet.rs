@@ -10,10 +10,9 @@ use crate::cards::{self, edge};
 use crate::climb::Climb;
 use crate::marks;
 use crate::named::Control;
+use crate::opening::{self, Sheet};
 use crate::outcome;
-use crate::paint::{
-    self, Parent, STILL, at, centred, covering, paragraph, placed, set, veil, words,
-};
+use crate::paint::{self, Parent, STILL, at, centred, covering, paragraph, placed, set, words};
 use crate::panels::Beside;
 use crate::pieces::{self, Painted, Piece, button_tag, painted};
 use crate::plates;
@@ -33,37 +32,39 @@ pub fn help_button(parent: &mut Parent) {
 /// `art/rounds/05-overhaul`, with the rows marked as in `art/rounds/07-warnings`: your hand across its head,
 /// and below it the order of hands between what could beat you and what the next card could do. Once no next
 /// card can change anything, what could beat you is on both sides. Beneath it the owner's two cards and the
-/// five shared ones stay in sight. The veil behind it takes every press, so nothing on the table can be
+/// five shared ones stay in sight on the veil, which takes every press, so nothing on the table can be
 /// pressed through it.
 pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
+    let strip = |veil: &mut Parent| table::strip(veil, art, table);
+    opening::sheet(parent, Sheet::Help, strip, |paper| page(paper, art, table));
+}
+
+fn page(paper: &mut Parent, art: &Art, table: &Table) {
     let help = table.help();
-    parent.spawn(veil()).with_children(|veil| {
-        table::strip(veil, art, table);
-        let place = at(438.0, 14.0, 2196.0, 1350.0);
-        veil.spawn((place, painted(Piece::Sheet), Control("help sheet")));
-        let close = Button::new("close help", Press::CloseHelp);
-        let place = (2331.0, 59.0, 183.0, 59.0);
-        button_tag(veil, Piece::BlueTag, place, "Close  \u{d7}", close);
-        if let Some(outcome) = &help.outcome {
-            return outcome::page(veil, art, table, outcome);
-        }
-        words(veil, 556.0, 62.0, set(30.0, 900, GOLD).spaced(3.0), "HELP");
-        your_hand(veil, art, table);
-        let sides = say::sides(help);
-        let marks = say::row_marks(help, &sides);
-        let [left, right] = &sides;
-        order_of_hands(veil, art, help, right, marks.as_ref());
-        side(veil, art, table, Beside::Left, left);
-        side(veil, art, table, Beside::Right, right);
-        // The panels' pointers end at the rows, and the discs lie over them.
-        if let Some(marks) = &marks {
-            let from_the_top = help
-                .order_of_hands
-                .strongest_first
-                .map(|it| marks.rows[&it]);
-            marks::discs(veil, &from_the_top);
-        }
-    });
+    let place = at(438.0, 14.0, 2196.0, 1350.0);
+    paper.spawn((place, painted(Piece::Sheet), Control("help sheet")));
+    let close = Button::new("close help", Press::CloseHelp);
+    let place = (2331.0, 59.0, 183.0, 59.0);
+    button_tag(paper, Piece::BlueTag, place, "Close  \u{d7}", close);
+    if let Some(outcome) = &help.outcome {
+        return outcome::page(paper, art, table, outcome);
+    }
+    words(paper, 556.0, 62.0, set(30.0, 900, GOLD).spaced(3.0), "HELP");
+    your_hand(paper, art, table);
+    let sides = say::sides(help);
+    let marks = say::row_marks(help, &sides);
+    let [left, right] = &sides;
+    order_of_hands(paper, art, help, right, marks.as_ref());
+    side(paper, art, table, Beside::Left, left);
+    side(paper, art, table, Beside::Right, right);
+    // The panels' pointers end at the rows, and the discs lie over them.
+    if let Some(marks) = &marks {
+        let from_the_top = help
+            .order_of_hands
+            .strongest_first
+            .map(|it| marks.rows[&it]);
+        marks::discs(paper, &from_the_top);
+    }
 }
 
 fn heading(parent: &mut Parent, (x, y, width): (f32, f32, f32), ink: Color, text: &str) {

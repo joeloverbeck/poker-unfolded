@@ -8,8 +8,7 @@ use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use skrifa::instance::Size;
 use skrifa::{FontRef, MetadataProvider, Tag};
 
-use crate::art::{self, DEEP_NAVY};
-use crate::named::Covers;
+use crate::art;
 
 pub const STILL: Vec2 = Vec2::new(3072.0, 1728.0);
 
@@ -422,16 +421,6 @@ pub fn two_line_paragraph_scale(set: Type, gold: Type, width: f32, words: &str) 
 /// for its marks.
 pub fn text(parent: &mut Parent, node: Node, set: Type, words: &str) {
     parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
-}
-
-/// A veil over the whole table, which no click goes through.
-pub fn veil() -> impl Bundle {
-    (
-        at(0.0, 0.0, STILL.x, STILL.y),
-        BackgroundColor(art::over(art::FELT, DEEP_NAVY, 0.78)),
-        Pickable::default(),
-        Covers,
-    )
 }
 
 /// A rounded shape with a line around it.

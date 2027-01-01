@@ -254,7 +254,7 @@ fn speaking_or_acting_closes_so_far() {
     while hand.position() < 2 {
         hand.until_due();
     }
-    hand.opens_so_far();
+    hand.does(Press::OpenSoFar);
     assert!(hand.says("Play goes on once you close \u{201c}So far\u{201d}."));
     hand.fill("reply", "write to me at a@b.example");
     hand.enter();
@@ -263,7 +263,7 @@ fn speaking_or_acting_closes_so_far() {
     assert_eq!(hand.has_the_keyboard(), Some("reply"));
     hand.fill("reply", "Good evening.");
     hand.enter();
-    hand.next();
+    hand.on_to(Duration::ZERO);
     assert!(!hand.on_show("so far") && hand.talk_has("Good evening."));
     assert_eq!(hand.position(), 2);
     while !hand.waits_to_be_read() {

@@ -7,7 +7,8 @@ use bevy::prelude::*;
 
 use crate::art::WHITE;
 use crate::buttons::Button;
-use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, placed, set, veil as veiled};
+use crate::opening::{self, Sheet};
+use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, placed, set};
 use crate::pieces::{Piece, button, button_tag, sign};
 use crate::play::{Press, Table};
 
@@ -50,20 +51,25 @@ pub fn veil(parent: &mut Parent, table: &Table) {
         row_gap: px(20),
         ..at(1036.0, 603.0, 1000.0, 0.0)
     };
-    parent.spawn(veiled()).with_children(|veil| {
-        sign(veil, node).with_children(|board| {
-            let title = "Paused";
-            placed(board, heading(86.0, WHITE, title), title);
-            let body = set(30.0, 600, WHITE).line(42.0);
-            paragraph(board, Node::default(), body, body, &text)
-                .insert(TextLayout::justify(Justify::Center));
-            let place = Node {
-                position_type: PositionType::Relative,
-                margin: UiRect::top(px(8)),
-                ..at(0.0, 0.0, 437.0, 105.0)
-            };
-            let resume = Button::new("resume", Press::Resume);
-            button(board, Piece::WideCoral, place, (50.0, "Resume"), resume);
-        });
-    });
+    opening::sheet(
+        parent,
+        Sheet::Paused,
+        |_| {},
+        |paper| {
+            sign(paper, node).with_children(|board| {
+                let title = "Paused";
+                placed(board, heading(86.0, WHITE, title), title);
+                let body = set(30.0, 600, WHITE).line(42.0);
+                paragraph(board, Node::default(), body, body, &text)
+                    .insert(TextLayout::justify(Justify::Center));
+                let place = Node {
+                    position_type: PositionType::Relative,
+                    margin: UiRect::top(px(8)),
+                    ..at(0.0, 0.0, 437.0, 105.0)
+                };
+                let resume = Button::new("resume", Press::Resume);
+                button(board, Piece::WideCoral, place, (50.0, "Resume"), resume);
+            });
+        },
+    );
 }

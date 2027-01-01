@@ -16,7 +16,8 @@ use running_evening::{Noted, Seen};
 
 use crate::art::WHITE;
 use crate::buttons::Button;
-use crate::paint::{Parent, at, heading, paragraph, set, veil as veiled};
+use crate::opening::{self, Sheet};
+use crate::paint::{Parent, at, heading, paragraph, set};
 use crate::pieces::{Piece, button, sign};
 use crate::play::Press;
 use crate::tonight::FirstHand;
@@ -88,34 +89,39 @@ impl Recording {
 
 /// The veil over the whole table while play waits for the record, which no click goes through.
 pub fn veil(parent: &mut Parent, why: &Trouble) {
-    parent.spawn(veiled()).with_children(|veil| {
-        let node = Node {
-            height: Val::Auto,
-            padding: UiRect::axes(px(56), px(44)),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(16),
-            ..at(1036.0, 604.0, 1000.0, 0.0)
-        };
-        sign(veil, node).with_children(|sign| {
-            let title = heading(53.0, WHITE, say::NO_RECORD).line(60.0);
-            paragraph(sign, Node::default(), title, title, say::NO_RECORD);
-            let body = set(30.0, 600, WHITE).line(42.0);
-            let why = say::record_waits(&why.to_string());
-            paragraph(sign, Node::default(), body, body, &why);
-            let place = Node {
-                margin: UiRect::top(px(12)),
-                position_type: PositionType::Relative,
-                ..at(0.0, 0.0, 340.0, 80.0)
+    opening::sheet(
+        parent,
+        Sheet::NoRecord,
+        |_| {},
+        |paper| {
+            let node = Node {
+                height: Val::Auto,
+                padding: UiRect::axes(px(56), px(44)),
+                flex_direction: FlexDirection::Column,
+                row_gap: px(16),
+                ..at(1036.0, 604.0, 1000.0, 0.0)
             };
-            // The table can have one of this name too, behind the veil.
-            let end = Button::new("end the evening", Press::AskToEnd).counts_as("end it here");
-            button(
-                sign,
-                Piece::WideCream,
-                place,
-                (30.0, "End the evening"),
-                end,
-            );
-        });
-    });
+            sign(paper, node).with_children(|sign| {
+                let title = heading(53.0, WHITE, say::NO_RECORD).line(60.0);
+                paragraph(sign, Node::default(), title, title, say::NO_RECORD);
+                let body = set(30.0, 600, WHITE).line(42.0);
+                let why = say::record_waits(&why.to_string());
+                paragraph(sign, Node::default(), body, body, &why);
+                let place = Node {
+                    margin: UiRect::top(px(12)),
+                    position_type: PositionType::Relative,
+                    ..at(0.0, 0.0, 340.0, 80.0)
+                };
+                // The table can have one of this name too, behind the veil.
+                let end = Button::new("end the evening", Press::AskToEnd).counts_as("end it here");
+                button(
+                    sign,
+                    Piece::WideCream,
+                    place,
+                    (30.0, "End the evening"),
+                    end,
+                );
+            });
+        },
+    );
 }

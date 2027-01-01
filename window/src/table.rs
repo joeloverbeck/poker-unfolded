@@ -30,6 +30,7 @@ use crate::art::{self, Art, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::buttons::Button;
 use crate::cards::{self, Pose, edge};
 use crate::chips;
+use crate::deciding;
 use crate::deck;
 use crate::gold::Gold;
 use crate::lying::{Is, Laid, Looks};
@@ -355,6 +356,15 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     });
 }
 
+/// Whoever is asked to decide now. Nobody is before the talk is over, but for the owner, who can answer with what
+/// they do. Nor is anybody who sleeps.
+pub fn decides(table: &Table) -> Option<Seat> {
+    let seat = table.view().decision?.seat;
+    let sleeps = table.dozing(seat).is_some() || table.comes_back(seat);
+    let is_asked = seat == YOU || !table.stops_for_the_talk() && !sleeps;
+    is_asked.then_some(seat)
+}
+
 fn rival(
     parent: &mut Parent,
     art: &Art,
@@ -374,6 +384,7 @@ fn rival(
     let deciding = is_next && !table.stops_for_the_talk();
     let stack = Number::of(laid, Counted::Stack(place.seat), member.stack);
     let (who, stack) = ((&*member.name, WHITE), Some(stack));
+    deciding::edge(parent, place.seat, place.on_the_edge());
     plate(
         parent,
         Piece::Plate,
@@ -964,6 +975,7 @@ fn you(
         });
     let stack = Number::of(laid, Counted::Stack(YOU), member.stack);
     let (who, stack) = (("You", WHITE), Some(stack));
+    deciding::edge(parent, YOU, place);
     plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_cards(parent, art, view, gold, laid);
     // They are on their way.

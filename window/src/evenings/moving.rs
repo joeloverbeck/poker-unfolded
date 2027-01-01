@@ -161,11 +161,11 @@ fn dorn_says_so(question: &Question) -> Option<Line> {
 #[test]
 fn any_press_finishes_what_moves_and_does_its_work() {
     let rest = at_rest().picture();
-    // The clock goes on for as long as something moves.
+    // A sheet that opens over the table takes its time.
     let finishes = |hand: &mut Played, press: &str| {
-        let now = hand.now();
+        hand.on_to(Duration::ZERO);
+        assert!(!hand.moves(), "it still moves after {press}");
         hand.next();
-        assert_eq!(hand.now(), now, "it still moves after {press}");
     };
     for (press, away, back, open) in [
         ("help", Press::OpenHelp, Press::CloseHelp, "help sheet"),
@@ -283,10 +283,10 @@ fn the_window_draws_on_only_while_something_moves() {
 #[test]
 fn a_question_ends_what_moves_behind_it() {
     let mut hand = dorn_folded(seconds(0.3));
-    let now = hand.now();
+    hand.stop_within(Duration::ZERO);
     hand.presses_the_title_bar();
     assert!(hand.table().asks_to_end());
-    assert_eq!(hand.now(), now);
+    assert!(!hand.moves());
     assert_eq!(hand.under(), at_rest().under());
 }
 

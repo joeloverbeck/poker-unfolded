@@ -27,6 +27,8 @@ use crate::fall::Where;
 #[cfg(test)]
 use crate::lying::{Lies, Looks};
 use crate::named::{Control, Covers};
+#[cfg(test)]
+use crate::opening::{Paper, Sheet, Veil};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
 use crate::pieces::{Painted, Piece};
@@ -99,6 +101,17 @@ pub struct LineOnItsWay {
     /// How large it is drawn for its size at rest.
     pub large: f32,
     pub middle: Vec2,
+}
+
+/// A sheet that is open or still closes.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidSheet {
+    /// Where its board is drawn.
+    pub area: Rect,
+    /// How much is seen of it, and of its veil if it has one, from 0 to 1.
+    pub there: f32,
+    pub veil: Option<f32>,
 }
 
 /// How a button is seen now, against the area in which it can be pressed.
@@ -1213,6 +1226,41 @@ impl Played {
             .collect();
         named.sort_by(|one, other| one.middle.x.total_cmp(&other.middle.x));
         named
+    }
+
+    /// Where everything of this name lies of which something is seen, and how much, from left to right.
+    #[cfg(test)]
+    pub fn seen_by_name(&mut self, name: &str) -> Vec<(Rect, f32)> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &There, Laid)>();
+        let named = controls.iter(world);
+        let named = named.filter(|(it, there, laid)| it.0 == name && laid.2.get() && there.0 > 0.0);
+        let mut named: Vec<_> = named
+            .map(|(_, there, laid)| (area(laid.0, laid.1), there.0))
+            .collect();
+        named.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+        named
+    }
+
+    /// How this sheet is seen now, if it is at all.
+    #[cfg(test)]
+    pub fn sheet_on_show(&mut self, which: Sheet) -> Option<LaidSheet> {
+        let world = self.app.world_mut();
+        let mut papers = world.query::<(&Paper, &There, &Children)>();
+        let mut boards =
+            world.query_filtered::<(&ComputedNode, &UiGlobalTransform), With<Painted>>();
+        let mut veils = world.query::<(&Veil, &There)>();
+        let papers: Vec<_> = papers.iter(world).filter(|it| it.0.0 == which).collect();
+        assert!(papers.len() < 2, "{which:?} is there twice");
+        let (_, there, holds) = papers.into_iter().next()?;
+        let board = holds.iter().find_map(|it| boards.get(world, it).ok());
+        let (node, place) = board.expect("its board");
+        let veil = veils.iter(world).find(|it| it.0.0 == which);
+        Some(LaidSheet {
+            area: area(node, place),
+            there: there.0,
+            veil: veil.map(|it| it.1.0),
+        })
     }
 
     /// How many cards with this name lie there with their face up.
