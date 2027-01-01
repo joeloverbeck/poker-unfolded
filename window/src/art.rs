@@ -3,7 +3,9 @@
 //! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces), and the pot, the
 //! pans of the side pots and the chips in them are in [`pot`](crate::pot).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
@@ -113,6 +115,8 @@ pub struct Art {
     /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
     /// Several can take one seat.
     brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
+    /// Those that may be worn soon.
+    ahead: Ahead,
     /// The clay chip beside a number, from the first deal on.
     pub chip: Option<Handle<Image>>,
     pub pots: crate::pot::Pots,
@@ -168,6 +172,7 @@ impl Art {
             ],
             table: element!(images, "05-overhaul", "table"),
             brought: BTreeMap::new(),
+            ahead: Ahead::default(),
             chip: None,
             pots: default(),
             you: None,
@@ -179,8 +184,24 @@ impl Art {
     /// Reads this WebP or PNG picture, which somebody of this seat brought along, unless that has
     /// been done.
     pub fn unpack(&mut self, images: &mut Assets<Image>, seat: Seat, bytes: &'static [u8]) {
-        let read = || picture_with_size(images, bytes, &format!("of a face at {seat:?}"));
+        let read = || {
+            let here = self.ahead.take(seat, bytes);
+            let image = here.unwrap_or_else(|| read_a_face(seat, bytes));
+            let size = image.size();
+            (images.add(image), size)
+        };
         self.brought.entry(lies(seat, bytes)).or_insert_with(read);
+    }
+
+    /// Begins to read those of these that nobody has worn yet, and lets go of any other. One takes longer than a
+    /// picture of the window may, and would hold up what moves just then.
+    pub fn unpack_ahead(&mut self, mut faces: Vec<(Seat, &'static [u8])>) {
+        faces.retain(|(seat, bytes)| !self.brought.contains_key(&lies(*seat, bytes)));
+        self.ahead.only(faces);
+    }
+
+    pub fn has_none_ahead(&self) -> bool {
+        self.ahead.soon().wanted.is_empty()
     }
 
     /// The same picture and its pixel dimensions, once it is unpacked.
@@ -198,6 +219,78 @@ impl Art {
     }
 }
 
+/// Pictures that somebody may wear soon. One thread reads them, one after the other, while there are any to read.
+#[derive(Default)]
+struct Ahead(Arc<Mutex<Soon>>);
+
+#[derive(Default)]
+struct Soon {
+    wanted: Vec<(Seat, &'static [u8])>,
+    here: BTreeMap<(Seat, usize), Image>,
+    /// Whether the thread is at it.
+    is_read: bool,
+}
+
+impl Ahead {
+    /// Reads these, and keeps no others.
+    fn only(&self, wanted: Vec<(Seat, &'static [u8])>) {
+        let mut soon = self.soon();
+        soon.wanted = wanted;
+        let wanted: BTreeSet<_> = soon.wanted.iter().map(|it| lies(it.0, it.1)).collect();
+        soon.here.retain(|it, _| wanted.contains(it));
+        if !soon.is_read && soon.next().is_some() {
+            soon.is_read = true;
+            // Nobody wants any more once the window has closed.
+            let all = Arc::downgrade(&self.0);
+            thread::spawn(move || while all.upgrade().is_some_and(|it| read_the_next(&it)) {});
+        }
+    }
+
+    /// This one, if it has been read. It is worn now, so nobody wants it any more.
+    fn take(&self, seat: Seat, bytes: &'static [u8]) -> Option<Image> {
+        let mut soon = self.soon();
+        soon.wanted.retain(|it| *it != (seat, bytes));
+        soon.here.remove(&lies(seat, bytes))
+    }
+
+    fn soon(&self) -> MutexGuard<'_, Soon> {
+        self.0.lock().expect("nobody else failed")
+    }
+}
+
+impl Soon {
+    fn next(&self) -> Option<(Seat, &'static [u8])> {
+        let mut wanted = self.wanted.iter();
+        let next = wanted.find(|it| !self.here.contains_key(&lies(it.0, it.1)));
+        next.copied()
+    }
+}
+
+/// Reads the next of these, unless there is none. Says whether there was one.
+fn read_the_next(all: &Mutex<Soon>) -> bool {
+    let soon = || all.lock().expect("nobody else failed");
+    let next = {
+        let mut soon = soon();
+        let next = soon.next();
+        soon.is_read = next.is_some();
+        next
+    };
+    let Some((seat, bytes)) = next else {
+        return false;
+    };
+    let face = read_a_face(seat, bytes);
+    let mut soon = soon();
+    // Somebody else may have begun to think meanwhile, or this one was worn before it was here.
+    if soon.wanted.contains(&(seat, bytes)) {
+        soon.here.insert(lies(seat, bytes), face);
+    }
+    true
+}
+
+fn read_a_face(seat: Seat, bytes: &[u8]) -> Image {
+    with_smaller_copies(bytes, &format!("of a face at {seat:?}"))
+}
+
 fn lies(seat: Seat, bytes: &'static [u8]) -> (Seat, usize) {
     (seat, bytes.as_ptr().addr())
 }
@@ -211,10 +304,15 @@ pub(crate) fn picture_with_size(
     bytes: &[u8],
     name: &str,
 ) -> (Handle<Image>, UVec2) {
-    let mut image = read(bytes, name);
+    let image = with_smaller_copies(bytes, name);
     let size = image.size();
-    add_smaller_copies(&mut image);
     (images.add(image), size)
+}
+
+fn with_smaller_copies(bytes: &[u8], name: &str) -> Image {
+    let mut image = read(bytes, name);
+    add_smaller_copies(&mut image);
+    image
 }
 
 /// The room as the board shows it behind the sheet between hands: blurred by some 40 pixels of the

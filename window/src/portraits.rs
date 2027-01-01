@@ -82,6 +82,12 @@ impl Portraits {
         others.chain([Expression::AtEase]).collect()
     }
 
+    /// Every face that can go with a line, and the one of whoever has dozed off.
+    fn after_thinking(&self) -> impl Iterator<Item = &Portrait> {
+        let others = self.others.values().chain(&self.sincere_toward_table);
+        others.chain([&self.dozed_off])
+    }
+
     fn of(&self, face: Face, to_owner: bool) -> Portrait {
         match face {
             Face::With(Expression::Sincere) if !to_owner => self
@@ -293,8 +299,25 @@ pub fn round(
         });
 }
 
+/// The faces that may come on show next. Anybody at the table may begin to think, and whoever thinks speaks or dozes
+/// off after it.
+fn may_come(table: &Table) -> Vec<(Seat, &'static [u8])> {
+    let here = MEMBERS.into_iter();
+    let here = here.filter_map(|seat| Some((seat, table.portraits(seat)?)));
+    let thoughtful = here.clone().map(|(seat, it)| (seat, it.thinking));
+    let think = here.filter(|(seat, _)| thinks(table, *seat));
+    let after = think.flat_map(|(seat, it)| it.after_thinking().map(move |face| (seat, *face)));
+    let faces = thoughtful.chain(after);
+    faces.map(|(seat, face)| (seat, face.bytes)).collect()
+}
+
+fn thinks(table: &Table, seat: Seat) -> bool {
+    table.face(seat) == Some(Face::Thinking)
+}
+
 /// Unpacks each picture before the first time that it is drawn, which any change to the table or
-/// the talk brings about. All of them together would hold up the start of the window.
+/// the talk brings about. All of them together would hold up the start of the window, so those that somebody may
+/// wear next are read beside the drawing.
 pub fn unpack(
     table: Res<Table>,
     talk: Res<Talk>,
@@ -308,6 +331,11 @@ pub fn unpack(
         if let Some(portrait) = on_show(&table, seat) {
             art.unpack(&mut images, seat, portrait.bytes);
         }
+    }
+    // With nobody thinking they stay as they are: the line of whoever did last may still wait for the chips.
+    let somebody_thinks = || MEMBERS.into_iter().any(|seat| thinks(&table, seat));
+    if table.hall().is_none() && (art.has_none_ahead() || somebody_thinks()) {
+        art.unpack_ahead(may_come(&table));
     }
     if table.help_open && table.help().outcome.is_some() {
         for (seat, portrait) in &table.faces_in_help {
