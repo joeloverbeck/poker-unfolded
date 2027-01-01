@@ -82,6 +82,8 @@ pub enum Expression {
     BothEarsUp,
     LickingThePencil,
     DelightedOutrage,
+    OverTheRimOfHerMug,
+    GentleNo,
 }
 
 impl Expression {
