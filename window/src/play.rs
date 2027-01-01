@@ -612,9 +612,9 @@ impl Table {
         due.into_iter().flatten().min()
     }
 
-    /// What moves for the moment on show has come to rest so long after it came. The next event waits for that.
-    pub fn moves_for(&mut self, time: Duration) {
-        self.underway_mut().evening.moves_for(time);
+    /// What moves comes to rest then. The next event waits for that.
+    pub fn moves_until(&mut self, at_rest: Duration) {
+        self.underway_mut().evening.moves_until(at_rest);
     }
 
     /// The member whose answer the live moment waits for, and how it is with them.

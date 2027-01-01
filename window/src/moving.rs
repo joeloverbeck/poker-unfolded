@@ -10,6 +10,9 @@
 //! When the next hand begins, all cards that lay on the table go to the deck of whoever deals it, and that deck
 //! comes over from where it was. Before the first hand there was none, so it comes softly with the first blind.
 //!
+//! Where the owner comes back to the table from the sheet, it begins once the table has come near: see
+//! [`going`](crate::going).
+//!
 //! Any press of a button or a key finishes it, and does what it would do anyway. Nothing moves where the table
 //! is out of reach. The next event waits until everything has come to rest.
 
@@ -25,6 +28,7 @@ use poker_unfolded::{Action, Blind, Event, Help, Moment, Seat, View};
 use poker_words::YOU;
 
 use crate::arrivals::Keyed;
+use crate::arriving::Arriving;
 use crate::art::Art;
 use crate::by_itself::Clock;
 use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
@@ -32,6 +36,7 @@ use crate::deciding::Deciding;
 use crate::deck;
 use crate::fading::There;
 use crate::gliding::Gliding;
+use crate::going::Going;
 use crate::gold::Gold;
 use crate::growing::Growing;
 use crate::lying::{Is, Lies, Looks};
@@ -146,7 +151,7 @@ pub const fn ms(milliseconds: u64) -> Duration {
 }
 
 /// The next event waits so much longer than anything moves. One picture shows everything at rest.
-const AT_REST: Duration = ms(20);
+pub const AT_REST: Duration = ms(20);
 
 /// It waits for so long at most until it is known how the chips fall, which takes far less.
 const UNTIL_KNOWN: Duration = Duration::from_secs(60);
@@ -347,7 +352,7 @@ impl Movement {
     fn to(
         table: &Table,
         seen: Box<View>,
-        now: Duration,
+        (now, begins): (Duration, Duration),
         tossing: Option<Arc<Tossing>>,
     ) -> Option<Movement> {
         let view = table.live_view();
@@ -392,7 +397,7 @@ impl Movement {
         let is_awarded = matches!(last, Some(Event::PotAwarded(_)));
         let mut movement = Movement {
             came: now,
-            began: now,
+            began: begins,
             time: Duration::ZERO,
             is_known: tossing.is_none(),
             tossing,
@@ -448,9 +453,9 @@ impl Movement {
         }
     }
 
-    /// Goes on to now, or stays at its beginning while it isn't known how the chips fall. Says whether it has just
-    /// become known.
-    fn go_on(&mut self, now: Duration) -> bool {
+    /// Goes on to now, or stays at its beginning while it isn't known how the chips fall, and until the table has come
+    /// near. Says whether it has just become known.
+    fn go_on(&mut self, now: Duration, begins: Duration) -> bool {
         let chips_take = self.tossing.as_ref().and_then(|it| it.takes());
         let is_news = !self.is_known && chips_take.is_some();
         if is_news {
@@ -458,17 +463,17 @@ impl Movement {
             self.follow_the_chips();
         }
         if is_news || !self.is_known {
-            self.began = now;
+            self.began = begins;
         }
-        self.time = now - self.began;
+        self.time = now.saturating_sub(self.began);
         is_news
     }
 
-    /// How long the next event waits for it, from when its own came on show.
+    /// Until when the next event waits for it.
     fn is_waited_for(&self) -> Duration {
         match self.is_known {
-            true => self.began - self.came + self.takes() + AT_REST,
-            false => UNTIL_KNOWN,
+            true => self.began + self.takes() + AT_REST,
+            false => self.came + UNTIL_KNOWN,
         }
     }
 
@@ -809,7 +814,7 @@ impl Moving {
 
     fn finish(&mut self, table: &mut ResMut<Table>) {
         if self.movement.take().is_some() {
-            table.bypass_change_detection().moves_for(Duration::ZERO);
+            table.bypass_change_detection().moves_until(Duration::ZERO);
         }
     }
 }
@@ -825,15 +830,20 @@ pub fn still_moves(
 }
 
 /// Finishes what moves at the press of any button or key. A key that is held down is pressed only once. What keys
-/// bring about themselves, as they fill the field and scroll, goes on until a click.
+/// bring about themselves, as they fill the field and scroll, goes on until a click. So does the light around whoever
+/// arrives in the hall while the owner writes there.
 pub fn finish_at_a_press(
     (mut buttons, mut touches): (MessageReader<MouseButtonInput>, MessageReader<TouchInput>),
     (mut keys, mut composed): (MessageReader<Keyed>, MessageReader<Ime>),
     (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
-    (mut reacting, mut deciding): (ResMut<Reacting>, ResMut<Deciding>),
+    (mut arriving, mut reacting, mut deciding): (
+        ResMut<Arriving>,
+        ResMut<Reacting>,
+        ResMut<Deciding>,
+    ),
     (mut sheets, mut warnings): (ResMut<Sheets>, ResMut<Warnings>),
     (mut growing, mut gliding, mut read): (ResMut<Growing>, ResMut<Gliding>, ResMut<Read>),
-    mut table: ResMut<Table>,
+    (mut going, mut table): (ResMut<Going>, ResMut<Table>),
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
     let touches = touches.read();
@@ -852,9 +862,11 @@ pub fn finish_at_a_press(
         growing.finish();
         gliding.finish();
         read.finish();
+        arriving.finish();
     }
     if clicks + keys.count() + composed.count() > 0 {
         moving.bypass_change_detection().finish(&mut table);
+        going.finish(&mut table);
         roll.finish();
         reacting.finish();
         sheets.finish();
@@ -867,13 +879,15 @@ pub fn finish_at_a_press(
 /// on for it.
 pub fn go_on(
     mut table: ResMut<Table>,
-    clock: Res<Clock>,
+    (clock, going): (Res<Clock>, Res<Going>),
     mut moving: ResMut<Moving>,
     mut art: ResMut<Art>,
 ) {
     if table.hall().is_some() {
         return;
     }
+    let now = clock.now();
+    let begins = going.arrives().map_or(now, |it| it.max(now));
     let it = moving.bypass_change_detection();
     let view = table.live_view();
     let is_seen = it.seen.as_ref().map(|it| it.moment) == Some(view.moment);
@@ -886,16 +900,16 @@ pub fn go_on(
     } else if let Some(seen) = seen {
         it.finish(&mut table);
         let tossing = art.pots.tossing(&table, &seen);
-        it.movement = Movement::to(&table, seen, clock.now(), tossing);
+        it.movement = Movement::to(&table, seen, (now, begins), tossing);
         if let Some(movement) = &it.movement {
-            let waits = movement.is_waited_for();
-            table.bypass_change_detection().moves_for(waits);
+            let at_rest = movement.is_waited_for();
+            table.bypass_change_detection().moves_until(at_rest);
         }
     } else if let Some(movement) = &mut it.movement
-        && movement.go_on(clock.now())
+        && movement.go_on(now, begins)
     {
-        let waits = movement.is_waited_for();
-        table.bypass_change_detection().moves_for(waits);
+        let at_rest = movement.is_waited_for();
+        table.bypass_change_detection().moves_until(at_rest);
     }
     it.movement.take_if(|it| it.is_over());
     let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);

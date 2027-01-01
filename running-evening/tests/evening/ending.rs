@@ -547,6 +547,42 @@ fn what_others_did_meanwhile_comes_once_the_owner_goes_on() {
     assert!(evening.between_hands());
 }
 
+/// Issue #242: whoever shows the evening can still move something when the owner has gone on from the end of the hand.
+/// What the others do waits for that. The owner can go on at once, and leaves at once if they have settled that.
+#[test]
+fn what_follows_the_hand_waits_for_what_moves() {
+    for leaves in [false, true] {
+        let mut evening = dealt(your_three_sixes());
+        let mut seats = Scripted::new(1.0, all_in);
+        let mut now = seconds(0.0);
+        until_you(&mut evening, &mut seats, &mut now);
+        act(&mut evening, all_in);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.view().settlement.is_some()
+        });
+        let won = evening.view().moment.position;
+        now += seconds(1.1);
+        evening.pass(now, &mut seats);
+        assert!(!leaves || evening.leave_after(1, true));
+
+        assert!(evening.go_on_from_the_end(1));
+        let at_rest = now + seconds(0.8);
+        evening.moves_until(at_rest);
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.ending().is_some(), leaves);
+        if leaves {
+            continue;
+        }
+        assert!(evening.between_hands());
+        assert_eq!(evening.due(&seats), Some(at_rest));
+        evening.pass(at_rest - Duration::from_millis(1), &mut seats);
+        assert_eq!(evening.view().moment.position, won);
+        evening.pass(at_rest, &mut seats);
+        let last = evening.view().history.last();
+        assert!(matches!(last, Some(Event::Rebought { .. })), "{last:?}");
+    }
+}
+
 #[test]
 fn a_deal_can_be_taken_back_until_the_hand_starts() {
     let (mut evening, mut seats, mut now) = everyone_else_at_zero();

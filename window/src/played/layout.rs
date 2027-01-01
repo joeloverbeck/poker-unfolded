@@ -25,6 +25,8 @@ use crate::fading::There;
 #[cfg(test)]
 use crate::fall::Where;
 #[cfg(test)]
+use crate::going::{Going, Part, Place};
+#[cfg(test)]
 use crate::lying::{Lies, Looks};
 use crate::named::{Control, Covers};
 #[cfg(test)]
@@ -112,6 +114,17 @@ pub struct LaidSheet {
     /// How much is seen of it, and of its veil if it has one, from 0 to 1.
     pub there: f32,
     pub veil: Option<f32>,
+}
+
+/// The table or the hall while the window goes from one place to another.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidPlace {
+    /// Where it is drawn.
+    pub area: Rect,
+    /// How much is seen of it, and of the words and buttons around the table, from 0 to 1.
+    pub there: f32,
+    pub around: f32,
 }
 
 /// How a button is seen now, against the area in which it can be pressed.
@@ -1311,6 +1324,67 @@ impl Played {
             area: area(node, place),
             there: there.0,
             veil: veil.map(|it| it.1.0),
+        })
+    }
+
+    /// How this place is drawn while the window leaves it or comes to it, if it does.
+    #[cfg(test)]
+    pub fn on_its_way(&mut self, place: Place) -> Option<LaidPlace> {
+        let world = self.app.world_mut();
+        let going = world.resource::<Going>();
+        if !going.leaves(place) && !going.comes_to(place) {
+            return None;
+        }
+        let mut parts = world.query::<(&Part, &ComputedNode, &UiGlobalTransform, &There)>();
+        let parts: Vec<_> = parts.iter(world).collect();
+        let of = |part: Part| *parts.iter().find(|it| *it.0 == part).expect("this part");
+        let (_, node, at, there) = of(match place {
+            Place::Hall => Part::Hall,
+            Place::Table => Part::Cut,
+            Place::Sheet => panic!("the sheet doesn't move"),
+        });
+        Some(LaidPlace {
+            area: area(node, at),
+            there: there.0,
+            around: of(Part::Around).3.0,
+        })
+    }
+
+    /// What stands in the two fields of the owner's page as long as they are seen.
+    #[cfg(test)]
+    pub fn fields_of_the_hall(&mut self) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut fields = world
+            .query_filtered::<(&EditableText, &InheritedVisibility), With<crate::writing::Writes>>(
+            );
+        let seen = fields.iter(world).filter(|(_, seen)| seen.get());
+        let mut texts: Vec<String> = seen.map(|(text, _)| text.value().to_string()).collect();
+        texts.sort();
+        texts
+    }
+
+    /// Where every card lies on the table that is on its way, and on the small picture on the sheet.
+    #[cfg(test)]
+    pub fn cards_of_both_tables(&mut self) -> [Vec<Rect>; 2] {
+        let world = self.app.world_mut();
+        let mut cards = world.query::<(Entity, &Lies, &ComputedNode, &UiGlobalTransform)>();
+        let mut pictures = world.query_filtered::<&Control, ()>();
+        let mut lies_in = world.query::<&ChildOf>();
+        let (pictures, lies_in) = (pictures.query(world), lies_in.query(world));
+        let (small, large): (Vec<_>, Vec<_>) = cards
+            .iter(world)
+            .filter(|it| it.1.looks.pose().is_some())
+            .partition(|(card, ..)| {
+                let mut around = lies_in.iter_ancestors(*card);
+                around.any(|it| pictures.get(it).is_ok_and(|it| it.0 == "picture"))
+            });
+        [large, small].map(|them| {
+            let mut areas: Vec<Rect> = them.iter().map(|it| area(it.2, it.3)).collect();
+            areas.sort_by(|one, other| {
+                let key = |it: &Rect| (it.min.x, it.min.y, it.max.x);
+                key(one).partial_cmp(&key(other)).expect("a place")
+            });
+            areas
         })
     }
 

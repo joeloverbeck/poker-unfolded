@@ -206,9 +206,10 @@ impl Played {
     /// Clicks this once, and lets the time pass in which another click would still count for what
     /// was there before.
     pub fn chooses(&mut self, control: &str) {
+        let clicked = self.now();
         self.click(control);
         self.next();
-        self.later(crate::JUST_NOW);
+        self.until_it_counts(clicked);
     }
 
     fn is_in_the_hall(&self) -> bool {

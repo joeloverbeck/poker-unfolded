@@ -15,12 +15,12 @@ fn evening_with_faces(deal: StagedDeal, members: Answers) -> Played {
 }
 
 /// The worked cards. With calls all round Bram's three sixes win 8, 2 from each.
-fn known_who_mean(means: Means) -> Played {
+pub fn known_who_mean(means: Means) -> Played {
     evening_with_faces(staged_hand::cards(), Answers::of(slowly, means))
 }
 
 /// Everybody has kings and sixes. The owner's ace is the fifth card, and all four go all-in.
-fn you_win_all(at_zero: Sends, means: Means) -> Played {
+pub fn you_win_all(at_zero: Sends, means: Means) -> Played {
     let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
     let mut hand = evening_with_faces(deal, Answers::of(at_zero, means));
     hand.play_to_the_end(most);
@@ -28,7 +28,7 @@ fn you_win_all(at_zero: Sends, means: Means) -> Played {
 }
 
 /// Goes all-in, and at zero buys in again after four seconds.
-fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+pub fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
         Asks::BuyInOrLeave { .. } => 4 * SECOND,
         _ => SECOND,
@@ -51,6 +51,13 @@ impl Played {
         let after = self.table().live_view().moment.hand;
         self.presses(Press::ToTheSheet { after });
         assert!(self.table().at_the_sheet());
+    }
+
+    /// Is at the sheet before anybody has answered meanwhile.
+    fn comes_to_the_sheet(&mut self) {
+        let after = self.hand();
+        self.does(Press::ToTheSheet { after });
+        self.later(crate::JUST_NOW);
     }
 
     /// Asks for the next hand and lets time pass until it starts.
@@ -304,7 +311,7 @@ fn a_member_who_is_silent_at_zero_is_seen_to_doze_off() {
 #[test]
 fn the_sheet_can_be_paused() {
     let mut hand = you_win_all(buys_in_slowly, |_| None);
-    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.comes_to_the_sheet();
     hand.clicks(Press::Deal { after: 1 }, 1);
     hand.fill("reply", "Somebody is at the d");
     hand.later(crate::JUST_NOW);
@@ -519,7 +526,8 @@ fn leaving_and_closing_ask_once_between_hands() {
             false => hand.presses(Press::AskToEnd),
         };
         let mut hand = known(slowly);
-        hand.plays_up_to_the_sheet(calls);
+        hand.play_to_the_end(calls);
+        hand.comes_to_the_sheet();
         let sheet = hand.words();
         asks(&mut hand);
         hand.says_all(&["End the evening for everyone?", "You leave with 198"]);
@@ -654,11 +662,17 @@ fn the_evening_ends_by_itself_when_the_others_have_gone() {
 #[test]
 fn the_second_click_of_two_does_nothing() {
     let twice = |hand: &mut Played, press: Press| {
+        let clicked = hand.now();
+        hand.stop_on_the_way(Duration::ZERO);
         hand.clicks(press, 1);
-        let words = hand.words();
+        let stands = |hand: &Played| {
+            let table = hand.table();
+            (table.scene(), table.live_view().clone(), table.left)
+        };
+        let before = stands(hand);
         hand.clicks_again();
-        assert_eq!(hand.words(), words, "after {press:?}");
-        hand.later(crate::JUST_NOW);
+        assert_eq!(stands(hand), before, "after {press:?}");
+        hand.until_it_counts(clicked);
     };
     let mut hand = you_win_all(silent_at_zero, |_| None);
     // "Leave" lies where "Continue" and "Back" were, and "Deal" turns into what takes it back.

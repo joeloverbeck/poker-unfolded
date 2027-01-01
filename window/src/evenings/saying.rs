@@ -9,6 +9,8 @@ use running_evening::{Asks, Expression, LETTERS, LONGEST_LINE, Line, To};
 use super::in_the_hall::{a_folder, at_once, seated_with};
 use super::talking::who_say;
 use super::*;
+use crate::going::Place;
+use crate::paint::STILL;
 
 /// The place of "Say" on the page of round 5: "Say, Fold, Call, Raise, 132 high: 2204, 2390, 2590 and
 /// 2814, 1506, widths 176, 190, 214 and 226".
@@ -456,6 +458,7 @@ fn words_wait_while_the_owner_looks_back_and_for_a_press_that_comes_too_soon() {
     hand.writes("reply", "");
     hand.plays_up_to_the_sheet(calls);
     hand.writes("reply", "Too soon");
+    hand.stop_on_the_way(Duration::ZERO);
     hand.clicks(Press::ToTheTable { after: 1 }, 1);
     hand.presses_say();
     assert!(!hand.talk_has("Too soon"));
@@ -514,24 +517,30 @@ impl Played {
         self.button(ButtonState::Released);
         for frame in 0.. {
             let more = self.frame();
+            // On the way back to the table the field comes nearer with it.
+            let near = match self.on_its_way(Place::Table) {
+                Some(table) if !self.table().at_the_sheet() => table.area.width() / STILL.x,
+                _ => 1.0,
+            };
             if self.on_show("field") {
                 let [_, words] = self.reach_in("reply");
-                let rows = (words.height() / 44.0).round().max(1.0);
+                let rows = (words.height() / near / 44.0).round().max(1.0);
                 assert!(rows <= 4.0, "{press:?}, frame {frame}: {rows} rows");
                 let single = match self.table().at_the_sheet() {
                     true => 76.0,
                     false => 86.0,
                 };
-                let tall = self.area_of("field").height();
-                assert_eq!(
-                    tall,
-                    single + (rows - 1.0) * 44.0,
-                    "{press:?}, frame {frame}: {rows} rows"
+                let tall = self.area_of("field").height() / near;
+                let wanted = single + (rows - 1.0) * 44.0;
+                assert!(
+                    (tall - wanted).abs() < 0.1,
+                    "{press:?}, frame {frame}: {tall} for {rows} rows"
                 );
             }
             if !more {
                 break;
             }
+            self.pass(Duration::from_millis(50));
         }
     }
 }

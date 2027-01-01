@@ -10,7 +10,8 @@
 //! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall, [`wall`] for the portraits that hang
-//! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
+//! in it, [`arriving`] for the light on the frame of whoever arrives and [`writing`] for its two fields, [`going`] for
+//! the ways between the hall, the table and the sheet, [`table`] for the room, the members and the board, [`pot`] for
 //! the main pot and the side pots, with [`vessel`] for what they are painted as, [`piles`] for what lies in them,
 //! [`fall`] for how chips fall into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck,
 //! [`cards`] for every card on the table and the sheets, [`gold`] for which of them have a gold edge, [`lying`]
@@ -42,6 +43,7 @@
 #[cfg(test)]
 mod answers;
 mod arrivals;
+mod arriving;
 mod art;
 mod between_hands;
 mod brought;
@@ -59,6 +61,7 @@ mod evenings;
 mod fading;
 mod fall;
 mod gliding;
+mod going;
 mod gold;
 mod growing;
 mod hall;
@@ -123,14 +126,16 @@ use bevy::ui::UiSystems;
 use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 
+use arriving::Arriving;
 use art::{Art, NAVY};
 use buttons::{Area, Buttons};
 use by_itself::Clock;
 use deciding::Deciding;
+use going::{Going, Part, Place};
 use growing::Growing;
 use lying::{Laid, Lies};
 use moving::Moving;
-use opening::{Sheet, Sheets};
+use opening::{Gone, Sheet, Sheets};
 use paint::{STILL, at, set};
 pub use play::Label;
 use play::{AmountSet, Press, Scene, Table};
@@ -203,8 +208,10 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Roll>();
     app.init_resource::<Reacting>();
     app.init_resource::<Deciding>();
+    app.init_resource::<Arriving>();
     app.init_resource::<Warnings>();
     app.init_resource::<Growing>();
+    app.init_resource::<Going>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -220,7 +227,10 @@ fn set_up(app: &mut App, table: Table) {
                 tonight::look_again,
                 leave::asked_to_close,
                 moving::finish_at_a_press,
+                // First for what the owner has just done, then for what follows by itself.
+                going::note,
                 by_itself::go_on,
+                going::note,
                 moving::go_on,
                 (
                     portraits::unpack,
@@ -238,8 +248,8 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_numbers,
                         softly::put,
                         reacting::put,
-                        deciding::put,
-                        opening::put,
+                        (deciding::put, arriving::put).chain(),
+                        (opening::put, going::put).chain(),
                         warning::put,
                         growing::put,
                         fading::fade,
@@ -274,14 +284,35 @@ fn set_up(app: &mut App, table: Table) {
     scrolling::add(app);
 }
 
-/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the
-/// fields the table with "So far", the sheet between hands and the hall, and the other sheets over them.
+/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the fields the sheet
+/// between hands and the table with "So far", and over them the hall, which has fields of its own, and the other sheets.
 #[derive(Component)]
 enum Layer {
-    Table,
     BetweenHands,
+    /// What lies on the table, and what stands around that.
+    Table,
+    AroundTheTable,
+    /// What lies on the table where it becomes the small picture on the sheet, or comes out of that.
+    OnThePicture,
     Hall,
     Sheet(Sheet),
+}
+
+impl Layer {
+    /// The place that it is a picture of.
+    fn place(&self) -> Option<Place> {
+        match self {
+            Layer::BetweenHands => Some(Place::Sheet),
+            Layer::Table | Layer::AroundTheTable => Some(Place::Table),
+            Layer::Hall => Some(Place::Hall),
+            Layer::OnThePicture | Layer::Sheet(_) => None,
+        }
+    }
+
+    /// Whether the fields for words and for an amount lie on it.
+    fn is_behind_the_fields(&self) -> bool {
+        matches!(self, Layer::BetweenHands | Layer::AroundTheTable)
+    }
 }
 
 /// The amount field.
@@ -315,15 +346,37 @@ fn open(mut commands: Commands) {
                 ))
                 .with_children(|still| {
                     let whole = || (at(0.0, 0.0, STILL.x, STILL.y), Pickable::IGNORE);
-                    still.spawn((whole(), Layer::Table));
-                    still.spawn((whole(), Layer::Sheet(Sheet::SoFar)));
                     still.spawn((whole(), Layer::BetweenHands));
-                    still.spawn((whole(), Layer::Hall));
-                    amount_field(still);
-                    keys::reply_field(still);
-                    writing::fields(still);
+                    let mut table = still.spawn((whole(), Part::Table, ZIndex(0)));
+                    table.with_children(|table| {
+                        let cuts = Node {
+                            overflow: Overflow::clip(),
+                            ..at(0.0, 0.0, STILL.x, STILL.y)
+                        };
+                        let mut cut = table.spawn((cuts, Part::Cut, Pickable::IGNORE));
+                        cut.with_children(|cut| {
+                            let mut holds = cut.spawn((whole(), Part::Uncut));
+                            holds.with_children(|holds| {
+                                holds.spawn((whole(), Layer::Table));
+                                holds.spawn((whole(), Layer::AroundTheTable, Part::Around));
+                                holds.spawn((whole(), Layer::Sheet(Sheet::SoFar)));
+                            });
+                        });
+                        table.spawn((whole(), Layer::OnThePicture, Part::OnThePicture));
+                    });
+                    let mut fields = still.spawn((whole(), Part::Fields));
+                    fields.with_children(|fields| {
+                        amount_field(fields);
+                        keys::reply_field(fields);
+                    });
+                    let mut hall = still.spawn((whole(), Part::Hall));
+                    hall.with_children(|hall| {
+                        hall.spawn((whole(), Layer::Hall));
+                        writing::fields(hall);
+                    });
                     for sheet in Sheet::OVER_THE_FIELDS {
-                        still.spawn((whole(), Layer::Sheet(sheet)));
+                        // The table that becomes the small picture passes in front of the fields only.
+                        still.spawn((whole(), Layer::Sheet(sheet), ZIndex(2)));
                     }
                 });
         });
@@ -531,19 +584,27 @@ fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pre
 /// it stays where that hasn't changed.
 fn draw(
     mut commands: Commands,
-    (table, moving): (Res<Table>, Res<Moving>),
+    (table, moving, going): (Res<Table>, Res<Moving>, Res<Going>),
     art: Res<Art>,
     layers: Query<(Entity, &Layer, Option<&Children>)>,
-    lie: Query<&Lies>,
+    lie: Query<&Lies, Without<Gone>>,
     talk: Res<Talk>,
     mut field: Single<&mut Node, With<Amount>>,
 ) {
     if !table.is_changed() && !talk.is_changed() && !moving.is_changed() {
         return;
     }
+    let place = Place::of(&table);
     for (layer, which, children) in &layers {
-        // One that has closed keeps its last picture while it goes.
-        if matches!(which, Layer::Sheet(it) if !it.is_open(&table)) {
+        let keeps_its_last_picture = match which {
+            // The table goes to the sheet as the small picture of it is drawn there.
+            Layer::Table if place == Place::Sheet => !going.leaves(Place::Table),
+            Layer::Sheet(it) => !it.is_open(&table),
+            Layer::OnThePicture => !going.passes_the_picture(),
+            _ => which.place() != Some(place),
+        };
+        // `opening` and `going` take it away once nothing is seen of it any more.
+        if keeps_its_last_picture {
             continue;
         }
         let mut laid = Laid::moving(moving.movement());
@@ -554,9 +615,9 @@ fn draw(
             }
         }
         commands.entity(layer).with_children(|parent| match which {
-            Layer::Table if table.at_the_sheet() || table.hall().is_some() => {}
-            Layer::Table => {
-                table::table(parent, &art, &table, &mut laid);
+            Layer::Table => table::felt(parent, &art, &table, &mut laid),
+            Layer::AroundTheTable => {
+                table::title(parent, &table);
                 sheet::help_button(parent);
                 controls::controls(parent, &table, &talk);
                 so_far::place_to_write(parent, &table, talk.reply_field(&table));
@@ -567,14 +628,12 @@ fn draw(
                 pause::at_the_table(parent);
                 leave::buttons(parent, &table);
             }
-            Layer::BetweenHands if table.at_the_sheet() => {
-                between_hands::sheet(parent, &art, &table, &talk);
+            Layer::OnThePicture => {
+                between_hands::on_the_picture(parent, &table, going.opens_the_table());
             }
-            Layer::BetweenHands => {}
+            Layer::BetweenHands => between_hands::sheet(parent, &art, &table, &talk),
             Layer::Hall => {
-                if let Some(it) = table.hall() {
-                    hall::hall(parent, &art, &table, it);
-                }
+                hall::hall(parent, &art, &table, table.hall().expect("the hall"));
             }
             Layer::Sheet(Sheet::SoFar) => {
                 so_far::panel(parent, &table, talk.reply_field(&table));

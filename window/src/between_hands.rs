@@ -31,6 +31,58 @@ const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
 const RIM: f32 = 30.0;
 const ROUND: f32 = 10.0;
 
+/// What the picture lies in, and how large that is.
+const INSIDE: Vec2 = Vec2::new(FRAME.2 - 2.0 * RIM, FRAME.3 - 2.0 * RIM);
+
+/// How the whole table is drawn so that it is the picture.
+pub struct Drawn {
+    /// How far its middle is from that of the window, and how large it is drawn.
+    off: Vec2,
+    large: f32,
+    /// How much of its height is in the picture. The rest is cut off above and below.
+    high: f32,
+}
+
+pub const PICTURE: Drawn = {
+    let large = INSIDE.x / STILL.x;
+    Drawn {
+        off: Vec2::new(
+            FRAME.0 + RIM + 0.5 * (INSIDE.x - STILL.x),
+            FRAME.1 + RIM + 0.5 * (INSIDE.y - STILL.y),
+        ),
+        large,
+        high: INSIDE.y / (STILL.y * large),
+    }
+};
+
+impl Drawn {
+    /// Draws the whole table so far on its way to the picture.
+    pub fn towards(&self, far: f32) -> UiTransform {
+        let off = far * self.off;
+        UiTransform {
+            translation: Val2::px(off.x, off.y),
+            scale: Vec2::splat(1.0.lerp(self.large, far)),
+            ..default()
+        }
+    }
+
+    /// Cuts the table off above and below so far on its way to the picture, and has what it holds keep its shape.
+    pub fn cut_off(&self, far: f32) -> [UiTransform; 2] {
+        let high = 1.0.lerp(self.high, far);
+        [high, high.recip()].map(|high| UiTransform::from_scale(Vec2::new(1.0, high)))
+    }
+
+    /// Draws something on the table as large as in the window, and where it is there, once the table is the picture.
+    pub fn undone(&self) -> UiTransform {
+        let off = -self.off / self.large;
+        UiTransform {
+            translation: Val2::px(off.x, off.y),
+            scale: Vec2::splat(self.large.recip()),
+            ..default()
+        }
+    }
+}
+
 /// The rows: their left edge, the top of the first, their width and height, and the way from one to
 /// the next.
 const ROWS: (f32, f32, f32, f32) = (64.0, 1077.0, 1689.0, 140.0);
@@ -88,55 +140,70 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table, talk: &Talk) {
 
 // ---- The table as a picture ----
 
-/// The whole table, smaller. It opens the table itself as the hand left it, unless that hand was
-/// cut short: then there is only this picture of it.
+/// Whether the picture opens the table itself, as the hand left it. Of a hand that was cut short there is only the
+/// picture.
+pub fn opens_the_table(table: &Table) -> bool {
+    table.view().settlement.is_some()
+}
+
+/// The whole table, smaller, in its frame.
 fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
-    let view = table.view();
     let (x, y, width, height) = FRAME;
-    let inside = Vec2::new(width, height) - 2.0 * RIM;
-    let opens = Press::ToTheTable {
-        after: view.moment.hand,
+    parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
+    // It is laid out as the whole table is in the window, and cut off and drawn smaller as on the way here. So both
+    // are exactly the same picture.
+    let whole = || at(0.0, 0.0, STILL.x, STILL.y);
+    let cuts = Node {
+        overflow: Overflow::clip(),
+        ..whole()
     };
-    let see_it = Button::new("see the table", opens);
+    let [cut, uncut] = PICTURE.cut_off(1.0);
+    parent
+        .spawn((
+            whole(),
+            PICTURE.towards(1.0),
+            Pickable::IGNORE,
+            Control("picture"),
+        ))
+        .with_children(|picture| {
+            picture
+                .spawn((cuts, cut, Pickable::IGNORE))
+                .with_children(|inside| {
+                    inside
+                        .spawn((whole(), uncut, Pickable::IGNORE))
+                        .with_children(|room| table::felt(room, art, table, &mut Laid::default()));
+                });
+        });
+    on_the_picture(parent, table, opens_the_table(table));
+}
+
+/// What lies on the picture and its frame: its round corners, and what it is pressed for if it can be. It lies on the
+/// table too that becomes the picture or comes out of it.
+pub fn on_the_picture(parent: &mut Parent, table: &Table, can_be_pressed: bool) {
+    let (x, y, width, height) = FRAME;
+    let after = table.view().moment.hand;
+    let see_it = Button::new("see the table", Press::ToTheTable { after });
     let looks = Painted::with(Piece::BlueTag);
-    let mut frame = parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
+    let mut frame = parent.spawn((at(x, y, width, height), Pickable::IGNORE));
     frame.with_children(|frame| {
-        let clips = Node {
-            overflow: Overflow::clip(),
-            ..at(RIM, RIM, inside.x, inside.y)
-        };
-        // It is laid out at its own size around the middle of the frame, and drawn smaller.
-        let corner = (inside - STILL) / 2.0;
-        frame
-            .spawn((clips, Pickable::IGNORE))
-            .with_children(|inside_it| {
-                inside_it
-                    .spawn((
-                        at(corner.x, corner.y, STILL.x, STILL.y),
-                        UiTransform::from_scale(Vec2::splat(inside.x / STILL.x)),
-                        Pickable::IGNORE,
-                        Control("picture"),
-                    ))
-                    .with_children(|room| table::felt(room, art, table, &mut Laid::default()));
-            });
         // It is cut with square corners. A line in the colour of the board covers them.
         let covers = ROUND - 1.0;
         let around = at(
             RIM - covers,
             RIM - covers,
-            inside.x + 2.0 * covers,
-            inside.y + 2.0 * covers,
+            INSIDE.x + 2.0 * covers,
+            INSIDE.y + 2.0 * covers,
         );
         let line = shape(around, ROUND + covers, Color::NONE, covers, SHEET);
         frame.spawn((line, Control("round corners")));
-        if view.settlement.is_some() {
+        if can_be_pressed {
             let node = centred(at(width - 330.0, height - 118.0, 266.0, 62.0));
             frame
                 .spawn(see_it.cap(node, looks))
                 .with_children(|label| placed(label, on_a_tag(Piece::BlueTag), "See the table"));
         }
     });
-    if view.settlement.is_some() {
+    if can_be_pressed {
         see_it.presses(&mut frame, looks);
     }
 }

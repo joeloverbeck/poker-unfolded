@@ -325,7 +325,7 @@ fn only_by_a_fresh_session(_: Seat, how: Wake) -> Option<(Duration, Result<(), T
     ))
 }
 
-fn dorn_speaks_after_the_hand(question: &Question) -> Option<Line> {
+pub fn dorn_speaks_after_the_hand(question: &Question) -> Option<Line> {
     let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
     (question.seat == Seat::D && speaks).then(|| Line {
         to: To::Members(vec![Seat::A, Seat::B]),
@@ -360,10 +360,9 @@ fn every_box_between_hands_is_a_painted_board() {
     let mut hand = first_dealt(staged_hand::cards(), members);
     hand.plays_up_to_the_sheet(calls);
     hand.is_painted_and_read("while somebody looks for something to say");
-    let frame = hand
-        .pieces()
-        .into_iter()
-        .find(|it| it.name == Some("see the table"));
+    let pressed = hand.area_of("see the table");
+    let pieces = hand.pieces();
+    let frame = pieces.iter().find(|it| it.area == pressed);
     assert_eq!(
         frame.expect("the frame round the table").piece,
         Piece::Sheet

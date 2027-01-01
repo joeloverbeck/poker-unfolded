@@ -3,8 +3,8 @@
 //! with its nail, its cord and its shadow. The mirror under them is the owner's. It is painted on the
 //! wall already, as the sign is.
 //!
-//! Light gold around a portrait and a label say that somebody comes tonight. A pale line
-//! goes around whatever has its page open on the board.
+//! Light gold around a portrait and a label say that somebody comes tonight. Their frame lights up as they arrive: see
+//! [`arriving`]. A pale line goes around whatever has its page open on the board.
 
 use bevy::prelude::*;
 use bevy::text::{Justify, LineBreak};
@@ -12,11 +12,12 @@ use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::Arrival;
 
+use crate::arriving::{self, Painting};
 use crate::art::Art;
 use crate::hall::{BEHIND_A_PORTRAIT, HEADING, PALE, PALE_LINE, SOFT, TONIGHT, lettered, written};
 use crate::named::Control;
 use crate::paint::{
-    Parent, Type, at, centred, fitted_shaded_words, picture, placed, shaded, shaded_words, shape,
+    Parent, Type, at, centred, fitted_shaded_words, pictured, placed, shaded, shaded_words, shape,
 };
 use crate::pieces::{Piece, painted};
 use crate::play::{Press, pressed};
@@ -82,8 +83,13 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
                 .spawn(at(place.x, place.y, PORTRAIT.x, PORTRAIT.y))
                 .insert(pressed(names[index], Press::Open(page)))
                 .with_children(|portrait| {
+                    if comes.is_some() {
+                        let (place, size) = (IN_THE_PORTRAIT, FRAME);
+                        arriving::around(portrait, seat, (place.x, place.y, size.x, size.y));
+                    }
                     hang(portrait, art, (seat, member), comes.is_some());
-                    lines(portrait, comes.is_some(), hall.page == page);
+                    let tonight = comes.is_some().then_some(seat);
+                    lines(portrait, tonight, hall.page == page);
                     let lined = comes.is_some() || hall.page == page;
                     name(portrait, member.introduction.name(), lined);
                     if let Some(count) = count {
@@ -150,45 +156,56 @@ fn hang(parent: &mut Parent, art: &Art, (seat, member): (Seat, &Expected), tonig
                 overflow: Overflow::clip(),
                 ..centred(at(WOOD, WOOD, inside.x, inside.y))
             };
-            frame
-                .spawn(shape(opening, 0.0, BEHIND_A_PORTRAIT, 0.0, Color::NONE))
-                .insert(Control("face tile"))
-                .with_children(|opening| match portraits::at_ease(art, seat, member) {
-                    Some(face) => picture(opening, face.place(-22.3, -10.4, 208.6), face.image),
-                    None => {
-                        let name = member.introduction.name();
-                        let large = lettered(44.0, PALE, name);
-                        let small = lettered(26.0, PALE, name);
-                        let (set, name) = in_two_lines(name, inside.x - 12.0, (large, 28.0), small);
-                        two_lines(opening, set, name);
+            let mut tile = frame.spawn(shape(opening, 0.0, BEHIND_A_PORTRAIT, 0.0, Color::NONE));
+            tile.insert(Control("face tile"));
+            if tonight {
+                tile.insert(Painting(seat));
+            }
+            tile.with_children(|opening| match portraits::at_ease(art, seat, member) {
+                Some(face) => {
+                    let place = face.place(-22.3, -10.4, 208.6);
+                    let mut drawn = opening.spawn(pictured(place, face.image));
+                    if tonight {
+                        drawn.insert(Painting(seat));
                     }
-                });
+                }
+                None => {
+                    let name = member.introduction.name();
+                    let large = lettered(44.0, PALE, name);
+                    let small = lettered(26.0, PALE, name);
+                    let (set, name) = in_two_lines(name, inside.x - 12.0, (large, 28.0), small);
+                    two_lines(opening, set, name);
+                }
+            });
             let wood = art.frames[member.frame - 1].clone();
-            frame.spawn((
-                at(0.0, 0.0, FRAME.x, FRAME.y),
-                ImageNode::new(wood),
-                Control("frame"),
-                Pickable::IGNORE,
-            ));
+            let mut wood = frame.spawn(pictured(at(0.0, 0.0, FRAME.x, FRAME.y), wood));
+            wood.insert(Control("frame"));
+            if tonight {
+                wood.insert(Painting(seat));
+            }
         });
 }
 
-/// The gold line of whoever comes `tonight`, and the pale one of whoever has their page `open`. Where
+/// The gold line of whoever comes to this seat `tonight`, and the pale one of whoever has their page `open`. Where
 /// somebody has both, the pale one goes around the other.
-fn lines(parent: &mut Parent, tonight: bool, open: bool) {
-    let mut around = |gap: f32, radius: f32, (stroke, colour): (f32, Color), name| {
+fn lines(parent: &mut Parent, tonight: Option<Seat>, open: bool) {
+    let around = |gap: f32| {
         let (place, size) = (IN_THE_PORTRAIT - gap, FRAME + 2.0 * gap);
-        let line = at(place.x, place.y, size.x, size.y);
-        parent
-            .spawn(shape(line, radius, Color::NONE, stroke, colour))
-            .insert(Control(name));
+        at(place.x, place.y, size.x, size.y)
     };
-    if tonight {
-        around(8.0, 12.0, (8.0, TONIGHT), "tonight");
+    if let Some(seat) = tonight {
+        let (stroke, radius) = (8.0, 12.0);
+        let line = shape(around(8.0), radius, Color::NONE, stroke, TONIGHT);
+        parent.spawn(line).insert(Control("tonight"));
+        arriving::on_the_line(parent, seat, around(8.0), (stroke, radius));
     }
     if open {
-        let (gap, radius) = if tonight { (17.0, 16.0) } else { (8.0, 12.0) };
-        around(gap, radius, (PALE_LINE, PALE), "open");
+        let (gap, radius) = match tonight {
+            Some(_) => (17.0, 16.0),
+            None => (8.0, 12.0),
+        };
+        let line = shape(around(gap), radius, Color::NONE, PALE_LINE, PALE);
+        parent.spawn(line).insert(Control("open"));
     }
 }
 

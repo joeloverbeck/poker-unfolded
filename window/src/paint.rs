@@ -480,7 +480,12 @@ pub fn sized_around(point: Vec2, size: Vec2) -> UiTransform {
 }
 
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {
-    parent.spawn((node, ImageNode::new(image), Pickable::IGNORE));
+    parent.spawn(pictured(node, image));
+}
+
+/// What [`picture`] draws.
+pub fn pictured(node: Node, image: Handle<Image>) -> impl Bundle {
+    (node, ImageNode::new(image), Pickable::IGNORE)
 }
 
 pub fn shadow(down: f32, blur: f32, colour: Color) -> ShadowStyle {

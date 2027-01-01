@@ -301,8 +301,8 @@ fn the_next_event_waits_for_what_moves() {
         let mut now = seconds(0.0);
         until_you(&mut evening, &mut seats, &mut now);
         act(&mut evening, folds);
-        evening.moves_for(seconds(moves));
         let folded = now;
+        evening.moves_until(folded + seconds(moves));
         evening.pass(now, &mut seats);
         assert_eq!(seats.last().seat, Seat::B, "asked at once");
         evening.pass(now, &mut seats);
@@ -312,7 +312,7 @@ fn the_next_event_waits_for_what_moves() {
             now = folded + seconds(finished);
             evening.pass(now, &mut seats);
             assert_eq!(evening.view().moment, fold, "it still moves");
-            evening.moves_for(Duration::ZERO);
+            evening.moves_until(Duration::ZERO);
         }
         let due = evening.due(&seats).expect("B has checked").max(now);
         assert_eq!(due, folded + seconds(follows), "after {moves} s");

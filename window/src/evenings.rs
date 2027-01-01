@@ -7,7 +7,8 @@
 //! `the_next_hand`, what moves on the table in `moving`, how cards come there in `cards_coming` and the labels and
 //! numbers in `coming_softly`, how a button answers the pointer in `buttons`, how a face changes and a balloon
 //! grows in `reacting`, how Help, the other sheets and a warning open in `opening`, the edge around whoever decides
-//! in `deciding`, how what scrolls glides in `gliding`, the private record in `recording`, the field and "Say" in
+//! in `deciding`, how the window goes from place to place in `from_place_to_place`, how what scrolls glides in
+//! `gliding`, the private record in `recording`, the field and "Say" in
 //! `saying`, how that field grows in `growing`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
@@ -32,6 +33,7 @@ mod chips_falling;
 mod coming_softly;
 mod deciding;
 mod faces;
+mod from_place_to_place;
 mod gliding;
 mod growing;
 mod how_a_hand_ends;
@@ -258,8 +260,9 @@ impl Played {
     /// Clicks the control that does this, and lets the time pass in which a second click would
     /// still count for what was there before.
     fn presses(&mut self, press: Press) {
+        let clicked = self.now();
         self.clicks(press, 1);
-        self.later(crate::JUST_NOW);
+        self.until_it_counts(clicked);
     }
 
     /// Does what comes next for an owner who keeps 200 chips and plays on, and says what it was.
