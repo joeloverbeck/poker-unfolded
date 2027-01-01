@@ -258,7 +258,7 @@ fn speaking_or_acting_closes_so_far() {
     assert!(hand.says("Play goes on once you close \u{201c}So far\u{201d}."));
     hand.fill("reply", "write to me at a@b.example");
     hand.enter();
-    hand.next();
+    hand.on_to(Duration::ZERO);
     assert!(hand.says("Not said") && hand.on_show("so far"));
     assert_eq!(hand.has_the_keyboard(), Some("reply"));
     hand.fill("reply", "Good evening.");

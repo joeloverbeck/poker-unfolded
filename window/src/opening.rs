@@ -121,7 +121,7 @@ pub fn sheet(
     });
 }
 
-const OPENS: Duration = ms(400);
+pub const OPENS: Duration = ms(400);
 const CLOSES: Duration = ms(240);
 
 /// How large a sheet is at first that grows out of a button, and one that comes in its own place.
@@ -187,14 +187,25 @@ impl Stands {
             Some(button) => (button, OUT_OF_A_BUTTON),
             None => (Vec2::ZERO, IN_ITS_PLACE),
         };
-        let large = at_first.lerp(1.0, grown);
-        let off = point * (1.0 - large);
-        UiTransform {
-            translation: Val2::px(off.x, off.y),
-            scale: Vec2::splat(large),
-            ..default()
-        }
+        around(point, at_first.lerp(1.0, grown))
     }
+}
+
+/// Draws something so large while this point, seen from its middle, stays where it is.
+fn around(point: Vec2, large: f32) -> UiTransform {
+    let off = point * (1.0 - large);
+    UiTransform {
+        translation: Val2::px(off.x, off.y),
+        scale: Vec2::splat(large),
+        ..default()
+    }
+}
+
+/// How something is drawn that has been opening in its own place for so long, and how much of it is seen.
+pub fn in_its_place(middle: Vec2, time: Duration) -> (UiTransform, f32) {
+    let seen = Seen::opening(time);
+    let large = IN_ITS_PLACE.lerp(1.0, seen.grown);
+    (around(middle, large), seen.there)
 }
 
 /// How it is with every sheet, and which button has just been pressed for what.

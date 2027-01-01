@@ -1,4 +1,5 @@
-//! How Help and the other sheets grow out of the button that opens them and go back into it.
+//! How Help and the other sheets grow out of the button that opens them and go back into it, and how a warning
+//! opens in its place.
 //!
 //! The quotes are from issue #241, and the numbers from
 //! `art/rounds/08-pot-and-movement/movement-around-it.mp4` and the page it was filmed from.
@@ -260,4 +261,46 @@ fn nothing_under_a_sheet_that_grows_can_be_pressed() {
     hand.next();
     assert!(hand.table().so_far_open);
     assert!(hand.sheet(Sheet::SoFar).area.contains(under));
+}
+
+/// "A warning, such as why nothing was placed, opens softly in its place."
+#[test]
+fn a_warning_opens_softly_in_its_place() {
+    let mut hand = to_decide();
+    assert!(!hand.on_show("warning"));
+    hand.fill("amount", "3");
+    hand.next();
+    hand.first_moment_after("raise");
+    assert!(hand.says("Not placed"), "it is there at once");
+    let first = hand.controls_on_their_way("warning");
+    assert_eq!(first[0].there, 0.0);
+    hand.on_to(seconds(0.25 * OPENS));
+    let quarter = hand.controls_on_their_way("warning")[0];
+    assert!((quarter.there - 0.75).abs() < 0.01 && quarter.large > 0.9);
+    hand.next();
+    let rest = hand.controls_on_their_way("warning")[0];
+    assert_eq!((rest.there, rest.large), (1.0, 1.0));
+
+    // The same once more is there already.
+    hand.stop_within(Duration::ZERO);
+    hand.click("raise");
+    hand.next();
+    assert_eq!(hand.controls_on_their_way("warning"), [rest]);
+
+    // Another comes in its place.
+    hand.fill("reply", "write to me at a@b.example");
+    hand.enter();
+    hand.on_to(Duration::ZERO);
+    assert!(hand.says("Not said"));
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 0.0);
+    hand.next();
+
+    // One that is there already does not open again as the owner comes back to it.
+    hand.click("look back");
+    hand.next();
+    assert!(!hand.on_show("warning"));
+    hand.stop_within(Duration::ZERO);
+    hand.click("to now");
+    hand.next();
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 1.0);
 }

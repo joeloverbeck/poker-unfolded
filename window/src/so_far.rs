@@ -25,6 +25,7 @@ use crate::pieces::{Piece, button_tag, painted, painted_at};
 use crate::play::{Press, Table};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
+use crate::warning::{Warning, warning};
 
 // ---- The list ----
 
@@ -210,7 +211,17 @@ fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
 /// Why the owner's words were not said on the sheet.
 fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32) {
     if let Some(not_said) = &talk.not_said {
-        shaded_words(parent, x, y, set(size, 700, WHITE), &*not_said.why);
+        let set = set(size, 700, WHITE);
+        let middle = Vec2::new(x + 0.5 * set.width_of(&not_said.why), y + 0.5 * set.line);
+        warning(
+            parent,
+            Warning::OnTheSheet,
+            &not_said.why,
+            middle,
+            |parent| {
+                shaded_words(parent, x, y, set, &*not_said.why);
+            },
+        );
     }
 }
 

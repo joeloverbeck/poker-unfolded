@@ -36,6 +36,7 @@ mod layout;
 #[cfg(test)]
 pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LaidSheet, LineOnItsWay};
 
+use crate::arrivals::Arrivals;
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::deciding::Deciding;
@@ -47,6 +48,7 @@ use crate::play::{Press, Table, Underway};
 use crate::reacting::Reacting;
 use crate::rolling::Roll;
 use crate::tonight::Tonight;
+use crate::warning::Warnings;
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
@@ -353,13 +355,19 @@ impl Played {
             if moving.waits_for_the_fall() {
                 continue;
             }
+            // Nor does any between two presses that came at once.
+            if self.app.world().resource::<Arrivals>().wait() {
+                continue;
+            }
             let on_the_table = moving.moved_for().zip(moving.still_moves_for());
             let reacting = self.app.world().resource::<Reacting>();
             let sheets = self.app.world().resource::<Sheets>();
             let moves = reacting.moves(self.now()).chain(on_the_table);
             let deciding = self.app.world().resource::<Deciding>();
             let moves = moves.chain(sheets.moves(self.now()));
+            let warnings = self.app.world().resource::<Warnings>();
             let moves = moves.chain(deciding.moves(self.now()));
+            let moves = moves.chain(warnings.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;

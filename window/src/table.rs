@@ -49,6 +49,7 @@ use crate::scrolling::{self, LongText, whole};
 use crate::softly::Soft;
 use crate::tossed::{Counts, GoesWith};
 use crate::tossing::Counted;
+use crate::warning::{Warning, warning};
 
 /// The room and whoever sits in it, behind the table, which covers the lower edge of every portrait.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
@@ -344,15 +345,20 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     };
     let which = LongText::NotWoken(place.seat);
     let Vec2 { x, y } = place.plate - Vec2::new(0.0, ABOVE_THE_PLATE + 128.0);
-    // Its frame is thin, so that three lines have room in it.
-    parent.spawn((at(x, y, PLATE.x, 120.0), painted_at(Piece::Sheet, 0.26)));
     let (shows, bar) = (
         (x + 28.0, y + 15.0, PLATE.x - 70.0, 3.0 * which.line()),
         (x + PLATE.x - 34.0, y + 15.0, 12.0, 3.0 * which.line()),
     );
-    scrolling::column(parent, table, which, shows, bar, |column| {
-        let set = set(24.0, 700, WHITE).line(which.line());
-        text(column, whole(), set, &say::not_woken(why.as_ref()));
+    let says = say::not_woken(why.as_ref());
+    let warns = Warning::NotWoken(place.seat);
+    let middle = Vec2::new(x + 0.5 * PLATE.x, y + 60.0);
+    warning(parent, warns, &says, middle, |parent| {
+        // Its frame is thin, so that three lines have room in it.
+        parent.spawn((at(x, y, PLATE.x, 120.0), painted_at(Piece::Sheet, 0.26)));
+        scrolling::column(parent, table, which, shows, bar, |column| {
+            let set = set(24.0, 700, WHITE).line(which.line());
+            text(column, whole(), set, &says);
+        });
     });
 }
 

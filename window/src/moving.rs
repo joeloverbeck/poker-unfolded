@@ -40,6 +40,7 @@ use crate::rolling::Roll;
 use crate::softly::{Comes, Soft, Softly};
 use crate::table;
 use crate::tossing::{COMES, Tossing};
+use crate::warning::Warnings;
 
 /// The movement to the moment on show, until it has come to rest. It counts as changed when something has to
 /// be drawn that was not there before, or no longer.
@@ -817,7 +818,8 @@ pub fn finish_at_a_press(
     mut keys: MessageReader<Keyed>,
     mut composed: MessageReader<Ime>,
     (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
-    (mut reacting, mut sheets, mut deciding): (ResMut<Reacting>, ResMut<Sheets>, ResMut<Deciding>),
+    (mut reacting, mut deciding): (ResMut<Reacting>, ResMut<Deciding>),
+    (mut sheets, mut warnings): (ResMut<Sheets>, ResMut<Warnings>),
     mut table: ResMut<Table>,
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
@@ -838,6 +840,7 @@ pub fn finish_at_a_press(
         reacting.finish();
         sheets.finish();
         deciding.finish();
+        warnings.finish();
     }
 }
 

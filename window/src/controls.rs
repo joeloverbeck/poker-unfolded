@@ -39,6 +39,7 @@ use crate::so_far;
 use crate::softly::Soft;
 use crate::talk::{self, ReplyField, Talk};
 use crate::tonight::MEMBERS;
+use crate::warning::{Warning, warning};
 
 /// The box that the amount field fills. The field itself outlives every redrawing, so that
 /// typing in it is never cut off.
@@ -93,7 +94,7 @@ pub fn controls(parent: &mut Parent, table: &Table, talk: &Talk) {
     };
     // What the member at the right has won stands down to 1356. The line stays that far below it.
     let lower = if view.settlement.is_some() { 8.0 } else { 0.0 };
-    over_the_field(parent, field, lower, &words);
+    over_the_field(parent, field, lower, &words, refused.is_some());
     say_button(parent, field.has_words);
     if table.is_arriving() {
         arriving(parent, table);
@@ -123,11 +124,20 @@ const LINE: (f32, f32, f32) = (WORDS.0, 1376.0, 654.0);
 
 /// The line above the field, as far up as the field has grown. There it would lie on the cards of the
 /// member at the right, so it has a board of its own then, which reaches down behind the field.
-fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &str) {
+fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &str, warns: bool) {
+    let line = |parent: &mut Parent, place: (f32, f32, f32)| {
+        let says = |parent: &mut Parent| last_done(parent, place, words);
+        let (x, middle, width) = place;
+        let middle = Vec2::new(x + 0.5 * width, middle);
+        match warns {
+            true => warning(parent, Warning::OverTheField, words, middle, says),
+            false => says(parent),
+        }
+    };
     let grown = field.grown();
     if grown == 0.0 {
         let (x, middle, width) = LINE;
-        last_done(parent, (x, middle + lower, width), words);
+        line(parent, (x, middle + lower, width));
         return;
     }
     let (x, y, width, height) = so_far::FIELD;
@@ -140,8 +150,7 @@ fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &st
         .insert((Control("over the field"), Pickable::default()))
         .with_children(|ground| {
             let (x, middle, width) = LINE;
-            let line = (x - left, middle - grown - top, width);
-            last_done(ground, line, words);
+            line(ground, (x - left, middle - grown - top, width));
         });
 }
 
@@ -232,12 +241,16 @@ fn arriving(parent: &mut Parent, table: &Table) {
     let (left, width, height) = (WORDS_BESIDE_SAY.0, WORDS_BESIDE_SAY.1 - 2.0 * BAR, 136.0);
     let shows = (left, BUTTONS.0, width, height);
     let bar = (left + width + BAR, BUTTONS.0, BAR, height);
-    scrolling::column(parent, table, which, shows, bar, |column| {
-        for why in &whys {
-            // The longest name is wider than the column.
-            let small = set(26.0, 600, LILAC).fitted_words_to(shows.2, why);
-            text(column, whole(), small.line(which.line()), why);
-        }
+    let middle = Vec2::new(left + 0.5 * width, BUTTONS.0 + 0.5 * height);
+    let says = whys.join("\n");
+    warning(parent, Warning::NotReady, &says, middle, |parent| {
+        scrolling::column(parent, table, which, shows, bar, |column| {
+            for why in &whys {
+                // The longest name is wider than the column.
+                let small = set(26.0, 600, LILAC).fitted_words_to(shows.2, why);
+                text(column, whole(), small.line(which.line()), why);
+            }
+        });
     });
     for (seat, name) in absent {
         let place = MEMBERS.iter().position(|it| *it == seat).unwrap_or(0);

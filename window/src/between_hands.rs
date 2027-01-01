@@ -24,6 +24,7 @@ use crate::scrolling::{self, LongText, whole};
 use crate::so_far::{self, RIGHT};
 use crate::table;
 use crate::talk::Talk;
+use crate::warning::{Warning, warning};
 
 /// The frame around the table, how wide it is, and how round the corners of the picture in it are.
 const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
@@ -355,9 +356,13 @@ fn asleep(row: &mut Parent, table: &Table, (seat, name): (Seat, &str), dozing: &
             let which = LongText::NotWoken(seat);
             let (x, y, height) = (1136.0, 10.0, 4.0 * which.line());
             let (shows, bar) = ((x, y, 236.0, height), (x + 244.0, y, 12.0, height));
-            scrolling::column(row, table, which, shows, bar, |column| {
-                let set = set(24.0, 700, WHITE).line(which.line());
-                text(column, whole(), set, &say::not_woken(why.as_ref()));
+            let says = say::not_woken(why.as_ref());
+            let middle = Vec2::new(x + 0.5 * shows.2, y + 0.5 * height);
+            warning(row, Warning::NotWoken(seat), &says, middle, |row| {
+                scrolling::column(row, table, which, shows, bar, |column| {
+                    let set = set(24.0, 700, WHITE).line(which.line());
+                    text(column, whole(), set, &says);
+                });
             });
         }
         _ => state(row, Piece::PlumTag, "DOZED OFF"),

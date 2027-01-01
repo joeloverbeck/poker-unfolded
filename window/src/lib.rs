@@ -100,6 +100,7 @@ mod tossing;
 pub mod undrawn;
 mod vessel;
 mod wall;
+mod warning;
 mod writing;
 
 use std::time::Duration;
@@ -134,6 +135,7 @@ use rolling::Roll;
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Lineup, Notice, PLACES, Tonight, Wall, WallMember};
+use warning::Warnings;
 
 const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 
@@ -196,6 +198,7 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Roll>();
     app.init_resource::<Reacting>();
     app.init_resource::<Deciding>();
+    app.init_resource::<Warnings>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -231,6 +234,7 @@ fn set_up(app: &mut App, table: Table) {
                         reacting::put,
                         deciding::put,
                         opening::put,
+                        warning::put,
                         fading::fade,
                         buttons::put,
                     )

@@ -152,6 +152,7 @@ fn a_closed_button_shakes_and_says_why_it_is_closed() {
     assert_eq!(sides.last(), Some(&0.0), "after 0.26 seconds: {sides:?}");
     let says_why = |hand: &mut Played| hand.words().iter().any(|it| it.starts_with("Not placed"));
     assert!(!says_why(&mut hand));
+    hand.stop_within(Duration::ZERO);
     hand.mouse(Released);
     assert!(says_why(&mut hand));
     assert_eq!(hand.button_of("fold, not now"), rest, "once for a press");
