@@ -1,6 +1,6 @@
 # Gundula: the images
 
-The 18 painted portraits of Gundula, ordered on 1 January 2027 for [issue #265](https://github.com/joeloverbeck/poker-unfolded/issues/265), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). Her texts come with [issue #266](https://github.com/joeloverbeck/poker-unfolded/issues/266).
+The 18 painted portraits of Gundula, ordered on 1 January 2027 for [issue #265](https://github.com/joeloverbeck/poker-unfolded/issues/265), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). [Her brief as a member](../../../members/gundula/brief.md) says who she is.
 
 She sits at the left and looks across the table, to the right of the picture. The table hides everything from the lacing of her bodice down.
 

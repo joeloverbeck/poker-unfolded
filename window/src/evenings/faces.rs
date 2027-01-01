@@ -151,6 +151,7 @@ pub fn pictures() -> Portraits {
         ]
         .into(),
         sincere_toward_table: None,
+        balloon_further: 0.0,
     }
 }
 
@@ -607,8 +608,9 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 }
 
 /// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
-/// can be read on." Which places no face reaches into was measured on all 125 portraits.
-/// `balloon_place` names the one tip of an ear that does, and the fur under a pointer.
+/// can be read on." Which places no face reaches into was measured on all 143 portraits.
+/// `balloon_place` names the tip of an ear and the part of a horn that do, and the fur under a
+/// pointer.
 #[test]
 fn balloons_stand_beside_the_three_portraits() {
     let full_still = Rect::from_corners(Vec2::ZERO, crate::paint::STILL);
@@ -645,6 +647,42 @@ fn balloons_stand_beside_the_three_portraits() {
         );
         assert_table_portraits(&mut hand, full_still, 1.0, &format!("{seat:?} speaking"));
         assert_eq!(hand.unreadable(), Vec::<String>::new(), "{seat:?}");
+        hand.read();
+    }
+}
+
+/// Issue #266: a balloon stands where its speaker's own face needs it. Somebody with a wide head
+/// has theirs further away, and nobody else's moves for that.
+#[test]
+fn a_wide_head_has_its_balloon_further_away() {
+    let everybody_speaks: Says = |question| {
+        matches!(question.asks, Asks::Decide(_)).then(|| Line {
+            to: To::Table,
+            words: "I\u{2019}ll look.".to_owned(),
+            expression: Expression::Sly,
+        })
+    };
+    let wide = |balloon_further| Portraits {
+        balloon_further,
+        ..pictures()
+    };
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(everybody_speaks);
+    let mut hand = Played::evening(Underway {
+        portraits: [
+            (Seat::B, wide(46.0)),
+            (Seat::C, pictures()),
+            (Seat::D, wide(30.0)),
+        ]
+        .into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    // C decides first, then D, and B after the owner's call.
+    for (seat, left) in [(Seat::C, 644.0), (Seat::D, 1702.0), (Seat::B, 648.0)] {
+        while !hand.on_show("balloon") {
+            hand.goes_on(calls);
+        }
+        assert_eq!(hand.area_of("balloon").min.x, left, "{seat:?}");
         hand.read();
     }
 }

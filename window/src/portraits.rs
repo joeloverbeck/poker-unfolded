@@ -79,6 +79,9 @@ pub struct Portraits {
     /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
     /// said to the owner alone. Without it, the one sincere picture in `others` shows to everybody.
     pub sincere_toward_table: Option<Portrait>,
+    /// How much further from them than usual their balloon stands, for a head that is wider than
+    /// other people's. It is one place for all their faces, so the balloon stays put all evening.
+    pub balloon_further: f32,
 }
 
 impl Portraits {

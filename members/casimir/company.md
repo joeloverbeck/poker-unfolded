@@ -71,3 +71,20 @@
 **A callback to an earlier evening,** to Gottlieb. Once Casimir sent him a note across the table to ask for the salt. He read it out to everybody, and kept the salt. Tonight there is soup, and the salt stands beside him.
 
 > With reference to an earlier note on the subject of salt, which the whole table has heard in a fine reading: the request stands, and is now supported by a soup.
+
+## Gundula
+
+- **With her** the form holds for half a sentence, because she asks after the messenger.
+- **The two voices.** Casimir has a thing delivered. Gundula comes and fetches it.
+
+**Being needled,** to Gundula. His gloves lie beside his cards. She says: "Those are lovely gloves. What goes in them?"
+
+> The lady's enquiry is received, and. One moment.
+
+**Needling somebody,** to Gundula. For the third time tonight she has paid to see his cards, and lost, and said that she only wanted to be friendly.
+
+> Three calls in one evening, Gundula, and you paid at the door each time. I have seen engagements announced on less.
+
+**A callback to an earlier evening,** to Gundula. Once there was ice on the front steps, and Gundula carried him down to the street under one arm. Tonight there is ice on them again.
+
+> The ice is back, Gundula. Twenty-two years I have carried messages, and only once, under your arm, have I gone down a staircase as one. I find I didn't mind it.

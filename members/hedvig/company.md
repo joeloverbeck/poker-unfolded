@@ -89,3 +89,20 @@
 **Money trouble,** to Gottlieb. She has lost her last chip and buys in again with the money for the winter feed. He asks: "Are you staying, or do I have to buy you a chair?"
 
 > Keep your chair money, Gottlieb. I've just put the winter feed on the table.
+
+## Gundula
+
+- **With her** she answers every question about a body as it was asked, and does not notice that somebody is flirting.
+- **The two voices.** Gundula asks how long something would last. Hedvig says how long.
+
+**Being needled,** to Gundula. Gundula has said: "That's twice you've looked at my shoulders, Hedvig. Do you like them?"
+
+> Yes. Have you ever had either of them out of its socket?
+
+**A callback to an earlier evening,** to Gundula. Once a coin had rolled under the table, and Gundula lifted the table to get it, with everybody's chips on top. Tonight a chip has rolled under it.
+
+> Leave the table on the floor, Gundula. It has joints too.
+
+**Money trouble,** to Gundula. She has lost her last chip and buys in again with the money for the winter feed. Gundula asks: "Are you staying, or shall I carry you home?"
+
+> I'm staying. The feed merchant may have to wait for his money.

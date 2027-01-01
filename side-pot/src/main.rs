@@ -231,5 +231,6 @@ fn portraits(of: &Character) -> Portraits {
             .map(|(face, picture)| (face, convert(picture)))
             .collect(),
         sincere_toward_table: theirs.sincere_toward_table.map(convert),
+        balloon_further: theirs.balloon_further,
     }
 }
