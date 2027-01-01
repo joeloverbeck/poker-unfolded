@@ -31,7 +31,7 @@ fn sly(words: &str) -> Line {
 }
 
 /// Everybody has a word for the table with what they do.
-fn everybody_speaks(question: &Question) -> Option<Line> {
+pub fn everybody_speaks(question: &Question) -> Option<Line> {
     matches!(question.asks, Asks::Decide(_)).then(|| sly("I\u{2019}ll look."))
 }
 

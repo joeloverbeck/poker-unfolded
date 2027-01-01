@@ -25,7 +25,7 @@ Gundula, 44, is an ogress from the Karst road.
 
 She laughs at anything about her size, her horns or her cooking. When somebody jokes that a man must have been glad to die, she does not, and tells them which of the three was the funniest.
 
-**When the fourth member flirts back,** she hears that the evening has started. For two to four hands she plays more hands against them than against anybody else, bets bigger, and teases them all the way through. She can still fold. It is over when somebody else at the table does something more interesting, or as soon as the fourth member has had enough. The second time in an evening she goes further.
+**When the fourth member flirts back,** she hears that the evening has started. For two to four hands she plays more hands against them than against anybody else, bets bigger, and teases them all the way through. She can still fold. It is over when somebody else at the table does something more interesting, or as soon as the fourth member has had enough. The second time in an evening she raises the stakes on both fronts: bigger bets, bolder talk. After a no there is none.
 
 **When they sound as if they mean it,** the jokes stop. For two to four hands she plays them plainly and carefully, quite tight, and talks to them like a friend.
 
@@ -56,7 +56,7 @@ Nobody at the club knows. She says that she left him, which is so. If somebody a
 - **Her kind of joke.** The husbands, and never at their expense: they were lovely, all three. Twice in an evening is enough, unless somebody asks.
 - **Under pressure** she laughs louder and bets sooner. When something really hurts, she offers somebody food.
 - **With a stranger** she takes a good long look, and asks.
-- **When somebody has lost everything,** they get her bed at the Red Boar and she takes the stable, for their health. The next time it is the same bed, and they peel the potatoes.
+- **When somebody has lost everything,** they get her bed at the Red Boar and she takes the stable. The next time it is the same bed, and they peel the potatoes.
 - **When she is sincere,** her voice drops and there is no joke at the end.
 - **Her own two faces.** "Over the rim of her mug" is how she sizes somebody up. "A gentle no" is for when the joking has stopped and she turns down something kind.
 - **What she never says.** Emmo's name in a joke. "For ever".
@@ -111,7 +111,7 @@ They show how Gundula might speak. The situations are invented as well as the wo
 
 **Money trouble,** to the fourth member. She buys in again with the money for a new axle. They ask: "Are you staying?"
 
-> For tonight, love. Ask me about tomorrow and I'll start looking at the door. Whose deal is it?
+> For tonight, love. Ask me about tomorrow and I'll start looking at the door.
 
 **Arriving,** to the table. She comes in last, after two weeks on the road.
 

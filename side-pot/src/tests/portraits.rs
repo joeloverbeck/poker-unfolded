@@ -3,9 +3,9 @@
 //! let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach further
 //! to their side at the table, in the small picture of the table and on the sheet between hands. At
 //! the table the edge of it hides the lower edge of every portrait, and no balloon lies over anybody,
-//! but for the tip of an ear where Leopold is annoyed and the fur on Gottlieb's far shoulder. At a
-//! side seat, sincere faces the owner only when said to the owner by name, and looks toward the table
-//! otherwise.
+//! but for the tip of an ear where Leopold is annoyed, a bit of the far horn where Gundula is furious
+//! and the fur on Gottlieb's far shoulder. At a side seat, sincere faces the owner only when said to
+//! the owner by name, and looks toward the table otherwise.
 
 use std::sync::Mutex;
 
@@ -391,15 +391,10 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let is_the_fur = |&(seat, pixels): &(Seat, usize)| {
                     names[0] == "Gottlieb" && seat == Seat::B && pixels <= 600
                 };
-                // Gundula's head is the widest. Where she is furious or sad, a part of her far horn or
-                // its ribbon goes under. Hedvig leaves her balloon no more room.
-                let of_the_horn = match names[0] == "Gundula" {
-                    true if owner.says("furious") => 8_500,
-                    true if owner.says("sad") => 1_300,
-                    _ => 0,
-                };
+                // When Gundula is furious her head reaches furthest, and a bit of a horn goes under.
+                let a_horn = names[0] == "Gundula" && owner.says("furious");
                 let is_the_horn =
-                    |&(seat, pixels): &(Seat, usize)| seat == Seat::B && pixels <= of_the_horn;
+                    |&(seat, pixels): &(Seat, usize)| a_horn && seat == Seat::B && pixels <= 2_500;
                 assert!(
                     covered
                         .iter()

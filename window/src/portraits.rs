@@ -68,7 +68,7 @@ impl Portrait {
     }
 }
 
-/// One member's pictures, each of them a WebP or PNG.
+/// One member's pictures, each of them a WebP or PNG, and how much room they need at the table.
 pub struct Portraits {
     pub at_ease: Portrait,
     pub thinking: Portrait,
@@ -80,7 +80,8 @@ pub struct Portraits {
     /// said to the owner alone. Without it, the one sincere picture in `others` shows to everybody.
     pub sincere_toward_table: Option<Portrait>,
     /// How much further from them than usual their balloon stands, for a head that is wider than
-    /// other people's. It is one place for all their faces, so the balloon stays put all evening.
+    /// other people's. It counts in the pixels of the table's picture, and is one for all their
+    /// faces, so that the balloon stays put all evening.
     pub balloon_further: f32,
 }
 

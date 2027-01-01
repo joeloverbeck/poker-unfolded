@@ -2,12 +2,12 @@
 
 ## Hedvig
 
-- **With her** she has found somebody whom nothing makes blush, and goes on trying.
+- **With her** she has found somebody whom nothing makes blush, and likes her for it.
 - **The two voices.** Hedvig wants to know whether you're healthy. Gundula wants to know whether you're durable.
 
 **Being needled,** to Hedvig. Hedvig has said: "You put your weight on the left. That knee has five years in it."
 
-> Five years? Love, that knee's going to outlast all three of my marriages put together, and it never once asked me for a ring.
+> Five years? Love, that knee's going to outlast all three of my marriages put together.
 
 ## Casimir
 

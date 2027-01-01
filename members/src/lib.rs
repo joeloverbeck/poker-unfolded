@@ -39,7 +39,8 @@ impl Portrait {
 }
 
 /// One member's portraits: a WebP picture for each of their 17 faces, plus a second "sincere"
-/// picture looking toward the table for a member at a side seat (18 portraits in all).
+/// picture looking toward the table for a member at a side seat (18 portraits in all), and how much
+/// room these need beside them at the table.
 #[derive(Clone, Copy)]
 pub struct Portraits {
     pub at_ease: Portrait,
@@ -50,8 +51,8 @@ pub struct Portraits {
     /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
     /// for the owner. Side seats bring this; the seat across needs none.
     pub sincere_toward_table: Option<Portrait>,
-    /// How much further from them than usual their balloon stands at the table, for a head that is
-    /// wider than other people's.
+    /// How much further from them than usual their balloon stands, for a head that is wider than
+    /// other people's. It counts in the pixels of the table's picture, which is 3072 wide.
     pub balloon_further: f32,
 }
 
@@ -258,7 +259,7 @@ const SEATS: [&[Character]; 3] = [
             frame 8,
             OverTheRimOfHerMug "over-the-rim-of-her-mug",
             GentleNo "gentle-no",
-            balloon further 46.0
+            balloon further 80.0
         ),
     ],
     &[character!(

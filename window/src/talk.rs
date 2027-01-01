@@ -388,8 +388,8 @@ fn set_balloon(words: &str) -> (BalloonType, Vec<String>) {
 /// is beside its speaker and clear of every face that anybody at the table wears while they speak,
 /// Petronella's hair and Hedvig's raised hand included. Whoever has a wider head than others brings
 /// along how much further away theirs stands. What still goes under is the tip of an ear where
-/// Leopold is annoyed, and a part of the far horn or its ribbon where Gundula is furious or sad:
-/// Hedvig sits right beside both balloons. The pointer of Gottlieb's ends on the fur of his far
+/// Leopold is annoyed, a bit of the far horn where Gundula is furious, and the ribbon on that horn
+/// under Hedvig's while Gundula dozes. The pointer of Gottlieb's ends on the fur of his far
 /// shoulder.
 fn balloon_place(table: &Table, seat: Seat) -> (f32, f32, bool) {
     let further = table.portraits(seat).map_or(0.0, |it| it.balloon_further);
