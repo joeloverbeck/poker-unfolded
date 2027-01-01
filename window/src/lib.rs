@@ -619,7 +619,7 @@ fn draw(
             }
             Layer::OnThePicture => {
                 let can_be_pressed = going.picture().expect("the picture");
-                between_hands::on_the_moving_picture(parent, &table, can_be_pressed);
+                between_hands::on_the_picture(parent, &table, can_be_pressed);
             }
             Layer::BetweenHands => between_hands::sheet(parent, &art, &table, &talk),
             Layer::Hall => {

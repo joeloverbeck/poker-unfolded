@@ -199,10 +199,12 @@ impl Played {
         let mut found = controls
             .iter(world)
             .filter(|(control, press, _, _, seen)| seen.get() && is(control, *press));
-        let (_, _, node, place, _) = found
+        let (_, _, _, place, _) = found
             .next()
             .unwrap_or_else(|| panic!("{what} is not on show"));
-        let position = place.translation * node.inverse_scale_factor();
+        let place = place.translation;
+        let window = world.get::<Window>(self.window).expect("the window");
+        let position = place / window.scale_factor();
         if position != self.pointer {
             self.move_to(position);
         }

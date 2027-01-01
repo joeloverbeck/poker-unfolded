@@ -1350,6 +1350,18 @@ impl Played {
         })
     }
 
+    /// What stands in the two fields of the owner's page as long as they are seen.
+    #[cfg(test)]
+    pub fn fields_of_the_hall(&mut self) -> Vec<String> {
+        let world = self.app.world_mut();
+        let mut fields =
+            world.query_filtered::<(&EditableText, &InheritedVisibility), With<crate::writing::Writes>>();
+        let seen = fields.iter(world).filter(|(_, seen)| seen.get());
+        let mut texts: Vec<String> = seen.map(|(text, _)| text.value().to_string()).collect();
+        texts.sort();
+        texts
+    }
+
     /// Where every card lies on the table that is on its way, and on the small picture on the sheet.
     #[cfg(test)]
     pub fn cards_of_both_tables(&mut self) -> [Vec<Rect>; 2] {

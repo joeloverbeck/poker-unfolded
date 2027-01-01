@@ -163,8 +163,8 @@ pub fn note(mut going: ResMut<Going>, mut table: ResMut<Table>, clock: Res<Clock
 /// How everything is drawn at one moment.
 struct Seen {
     table: UiTransform,
-    /// How much of its height the table keeps.
-    high: f32,
+    /// What cuts it off, and what that holds.
+    cut: [UiTransform; 2],
     /// How much is seen of what stands around it, and of what lies on the small picture of it.
     around: f32,
     on_the_picture: f32,
@@ -177,7 +177,7 @@ struct Seen {
 impl Seen {
     const AT_REST: Seen = Seen {
         table: UiTransform::IDENTITY,
-        high: 1.0,
+        cut: [UiTransform::IDENTITY; 2],
         around: 1.0,
         on_the_picture: 0.0,
         hall: UiTransform::IDENTITY,
@@ -202,14 +202,9 @@ impl Seen {
         let part = if back { 1.0 - part } else { part };
         let far = in_and_out(part);
         let picture = between_hands::PICTURE;
-        let off = far * picture.off;
         Seen {
-            table: UiTransform {
-                translation: Val2::px(off.x, off.y),
-                scale: Vec2::splat(1.0.lerp(picture.large, far)),
-                ..default()
-            },
-            high: 1.0.lerp(picture.high, far),
+            table: picture.towards(far),
+            cut: picture.cut_off(far),
             around: 1.0 - in_and_out((2.0 * part).min(1.0)),
             on_the_picture: in_and_out((2.0 * part - 1.0).max(0.0)),
             in_front: !back,
@@ -219,12 +214,11 @@ impl Seen {
 
     /// How this part is drawn, and how much is seen of it.
     fn of(&self, part: Part) -> (UiTransform, f32) {
-        let high = |by: f32| UiTransform::from_scale(Vec2::new(1.0, by));
         match part {
             Part::Hall => (self.hall, self.hall_there),
             Part::Table => (self.table, 1.0),
-            Part::Cut => (high(self.high), 1.0),
-            Part::Uncut => (high(self.high.recip()), 1.0),
+            Part::Cut => (self.cut[0], 1.0),
+            Part::Uncut => (self.cut[1], 1.0),
             Part::Around => (UiTransform::IDENTITY, self.around),
             Part::OnThePicture => (between_hands::PICTURE.undone(), self.on_the_picture),
             Part::Fields if self.in_front => (UiTransform::IDENTITY, 1.0),

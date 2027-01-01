@@ -6,12 +6,16 @@
 use bevy::input::keyboard::Key;
 use bevy::prelude::{KeyCode, Rect, Vec2};
 
+use super::in_the_hall::{a_folder, at_once, hall};
 use super::moving::{near, seconds};
 use super::*;
 use crate::going::Place;
 
 /// How long it takes from the table to the sheet, or back.
 const TO_THE_SHEET: f32 = 0.82;
+
+/// How long it takes from the hall to the table.
+const TO_THE_TABLE: f32 = 0.9;
 
 const STILL: Rect = Rect {
     min: Vec2::ZERO,
@@ -50,6 +54,14 @@ impl Played {
     fn table_on_its_way(&mut self) -> (Rect, f32) {
         let table = self.on_its_way(Place::Table).expect("the table on its way");
         (table.area, table.around)
+    }
+}
+
+/// This place of the window once everything is drawn so large around that point.
+fn drawn_around(point: Vec2, large: f32) -> Rect {
+    Rect {
+        min: point + large * (STILL.min - point),
+        max: point + large * (STILL.max - point),
     }
 }
 
@@ -259,4 +271,99 @@ fn nothing_goes_on_behind_what_opens_by_itself() {
     hand.presses_the_title_bar();
     assert!(hand.on_show("end it"));
     assert_eq!(hand.on_its_way(Place::Table), None);
+}
+
+/// "After 'Sit down' the hall comes nearer and fades, and the table appears behind it, in 0.9 seconds."
+#[test]
+fn the_hall_comes_nearer_and_fades_over_the_table() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.writes("your name", "Robin");
+    // It comes nearer around a place beside the button.
+    let (towards, middle) = (Vec2::new(2519.0, 1071.4), STILL.center());
+    hall.sets_out(Press::SitDown);
+    assert!(hall.table().hall().is_none());
+    // A quarter, half and three quarters of the time: how large the hall is, how much is seen of it, and how large
+    // the table is behind it.
+    let looks = [
+        (0.0, 1.0, 1.0, 0.9),
+        (0.25, 1.078, 1.0, 0.9156),
+        (0.5, 1.25, 0.865, 0.95),
+        (0.75, 1.422, 0.329, 0.9844),
+        (0.999, 1.5, 0.0, 1.0),
+    ];
+    for (part, large, there, table) in looks {
+        hall.on_the_way(part * TO_THE_TABLE);
+        let seen = hall.on_its_way(Place::Hall).expect("the hall");
+        let wanted = drawn_around(towards, large);
+        assert!(seen.area.min.distance(wanted.min) < 2.0, "{part}: {seen:?}");
+        assert!(seen.area.max.distance(wanted.max) < 2.0, "{part}: {seen:?}");
+        assert!((seen.there - there).abs() < 0.01, "{part}: {seen:?}");
+        let (behind, around) = hall.table_on_its_way();
+        let wanted = drawn_around(middle, table);
+        assert!(behind.min.distance(wanted.min) < 1.0, "{part}: {behind:?}");
+        assert_eq!(around, 1.0, "all of it is there");
+        assert_eq!(hall.fields_of_the_hall(), ["", "Robin"], "{part}");
+    }
+    hall.next();
+    assert_eq!(hall.on_its_way(Place::Hall), None);
+    assert_eq!(hall.fields_of_the_hall(), Vec::<String>::new());
+    assert!(!hall.says("Sit down"));
+}
+
+/// The table is where its buttons are found from the first moment, and the hall in front of it takes neither clicks
+/// nor keys any more.
+#[test]
+fn the_hall_that_fades_is_out_of_reach() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.writes("your name", "Robin");
+    let help = Vec2::new(459.0, 1407.0);
+    hall.sets_out(Press::SitDown);
+    hall.keys("x");
+    hall.stop_on_the_way(Duration::ZERO);
+    hall.next();
+    assert_eq!(hall.on_its_way(Place::Hall), None, "the key finishes it");
+    assert_ne!(hall.has_the_keyboard(), Some("your name"));
+
+    let place = a_folder();
+    let mut hall = super::in_the_hall::hall(place.path(), at_once);
+    hall.writes("your name", "Robin");
+    let name = hall.area_of("your name").center();
+    hall.sets_out(Press::SitDown);
+    hall.on_the_way(0.45);
+    hall.move_to(name);
+    hall.stop_on_the_way(Duration::ZERO);
+    hall.next();
+    assert!(!hall.offered().contains(&"your name"));
+    hall.click_at(help);
+    hall.next();
+    assert!(hall.table().help_open);
+    assert_eq!(hall.on_its_way(Place::Hall), None);
+}
+
+/// "It fits a window of another shape too, full screen or not."
+#[test]
+fn it_fits_a_window_of_another_shape() {
+    for (width, height) in [(1280.0, 1024.0), (2560.0, 1080.0)] {
+        let mut hand = over();
+        hand.resize(width, height, 1.0);
+        let scale = (width / STILL.width()).min(height / STILL.height());
+        // The bars at the sides or above and below, in pixels of the still.
+        let bars = 0.5 * (Vec2::new(width, height) / scale - STILL.size());
+        let lies = |it: Rect| Rect {
+            min: bars + it.min,
+            max: bars + it.max,
+        };
+        hand.sets_out(Press::ToTheSheet { after: 1 });
+        let (first, _) = hand.table_on_its_way();
+        assert!(is_at(first, lies(STILL)), "{first:?}");
+        hand.on_the_way(TO_THE_SHEET - 0.001);
+        let (last, _) = hand.table_on_its_way();
+        assert!(is_at(last, lies(PICTURE)), "{last:?}");
+        let [on_its_way, on_the_sheet] = hand.cards_of_both_tables();
+        for (one, other) in on_its_way.iter().zip(&on_the_sheet) {
+            assert!(is_at(*one, *other), "{one:?} for {other:?}");
+        }
+    }
 }
