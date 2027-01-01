@@ -14,6 +14,7 @@ use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
 use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
 use crate::buttons::Button;
+use crate::later::Later;
 use crate::paint::{Parent, Type, at, centred, placed, set, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -341,15 +342,38 @@ pub fn sign<'a>(parent: &'a mut Parent, node: Node) -> EntityCommands<'a> {
 }
 
 /// The pieces that have been shown so far: each as it is painted, and the pictures cut from it.
-#[derive(Resource, Default)]
+#[derive(Resource)]
 struct Pieces {
-    whole: HashMap<Piece, Whole>,
+    whole: HashMap<Piece, Later<Whole>>,
     cut: HashMap<(Piece, UVec2), Handle<Image>>,
     /// Those that go around an outline, which are not cut.
     uncut: HashMap<Piece, Handle<Image>>,
 }
 
+impl Pieces {
+    /// The board of the sheets is by far the largest. Unpacking it and handing it to the graphics card takes longer
+    /// than a picture may when a sheet opens, so that begins with the window.
+    fn begin() -> Self {
+        let sheet = Later::begin(|| unpack(Piece::Sheet));
+        Pieces {
+            whole: [(Piece::Sheet, sheet)].into_iter().collect(),
+            cut: HashMap::default(),
+            uncut: HashMap::default(),
+        }
+    }
+
+    /// Hands on the board of the sheets, which Help has whole, as soon as it is unpacked.
+    fn hand_on_the_sheet(&mut self, images: &mut Assets<Image>) {
+        if let Some(sheet) = self.whole[&Piece::Sheet].if_here() {
+            let whole = (Piece::Sheet, sheet.middle.as_uvec2());
+            let cut = self.cut.entry(whole);
+            cut.or_insert_with(|| images.add(sheet.image.clone()));
+        }
+    }
+}
+
 struct Whole {
+    /// It has its smaller copies with it.
     image: Image,
     /// The part between its corners.
     middle: Vec2,
@@ -359,8 +383,7 @@ struct Whole {
 pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
     world.resource_scope(|world, mut pieces: Mut<Pieces>| {
         let mut read = || {
-            let mut image = unpack(piece).image;
-            art::add_smaller_copies(&mut image);
+            let image = unpack(piece).image;
             world.resource_mut::<Assets<Image>>().add(image)
         };
         pieces.uncut.entry(piece).or_insert_with(&mut read).clone()
@@ -368,7 +391,7 @@ pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
 }
 
 pub fn add(app: &mut App) {
-    app.init_resource::<Pieces>();
+    app.insert_resource(Pieces::begin());
     app.add_systems(
         PostUpdate,
         fit.after(UiSystems::Layout)
@@ -387,6 +410,7 @@ fn fit(
     mut images: ResMut<Assets<Image>>,
     mut boxes: Query<(&Painted, &ComputedNode, &mut ImageNode), Changed<ComputedNode>>,
 ) {
+    pieces.hand_on_the_sheet(&mut images);
     let Pieces { whole, cut, .. } = &mut *pieces;
     for (painted, node, mut shown) in &mut boxes {
         if node.is_empty() {
@@ -394,7 +418,8 @@ fn fit(
         }
         let Painted { piece, scale } = *painted;
         let painting = piece.painting();
-        let whole = whole.entry(piece).or_insert_with(|| unpack(piece));
+        let whole = whole.entry(piece);
+        let whole = whole.or_insert_with(|| Later::known(unpack(piece))).get();
         // As the engine measures it for this: on the still, however large the window is.
         let size = node.size() * node.inverse_scale_factor();
         let as_high = size.y / (whole.middle.y + 2.0 * painting.corners.y);
@@ -405,9 +430,10 @@ fn fit(
         let image = cut
             .entry((piece, kept.as_uvec2()))
             .or_insert_with(|| {
-                let mut image = without(&whole.image, painting.corners, kept);
-                art::add_smaller_copies(&mut image);
-                images.add(image)
+                images.add(match kept == whole.middle {
+                    true => whole.image.clone(),
+                    false => without(&whole.image, painting.corners, kept),
+                })
             })
             .clone();
         let whole_of_it = 2.0 * painting.corners + kept;
@@ -469,6 +495,7 @@ fn unpack(piece: Piece) -> Whole {
     if piece == Piece::GoldRow {
         draw_the_gold_line(&mut image);
     }
+    art::add_smaller_copies(&mut image);
     let middle = image.size().as_vec2() - 2.0 * painting.corners;
     Whole { image, middle }
 }
@@ -513,7 +540,7 @@ impl Tint {
     }
 }
 
-/// The piece with so much less between its corners. What is left goes over from the one end of the
+/// The piece with so much less between its corners, and its smaller copies. What is left goes over from the one end of the
 /// middle to the other, so that no cut shows.
 fn without(whole: &Image, corners: Vec2, kept: Vec2) -> Image {
     let size = whole.size();
@@ -548,6 +575,7 @@ fn without(whole: &Image, corners: Vec2, kept: Vec2) -> Image {
     image.texture_descriptor.size.width = left.x;
     image.texture_descriptor.size.height = left.y;
     image.data = Some(cut);
+    art::add_smaller_copies(&mut image);
     image
 }
 
