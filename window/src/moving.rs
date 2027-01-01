@@ -11,8 +11,8 @@
 //! has it.
 //!
 //! When the next hand begins, all cards that lay on the table go to the deck of whoever deals it, and that deck
-//! is carried over from where it was. Those under it wait until it has gone. Before the first hand there was none,
-//! so it comes softly with the first blind.
+//! is carried over from where it was. None of them leaves while that deck is over it. Before the first hand there
+//! was none, so it comes softly with the first blind.
 //!
 //! Where the owner comes back to the table from the sheet, it begins once the table has come near: see
 //! [`going`](crate::going).
@@ -188,7 +188,8 @@ const SINKS_AFTER: Duration = ms(90);
 const SINKS_FROM: Duration = ms(800);
 const SINKS: Duration = ms(300);
 
-/// The same for cards that are dealt. The owner's take longer and turn over meanwhile.
+/// Cards that are dealt leave one so long after the other, and each is so long on its way. The owner's take longer and
+/// turn over meanwhile.
 const DEALT_APART: Duration = ms(340);
 const DEALT: Duration = ms(920);
 const DEALT_TO_YOU: Duration = ms(1100);
@@ -231,8 +232,8 @@ const CARRIED_OVER: Lift = Lift {
 const CROSSES: (Duration, Duration) = (ms(120), ms(1000));
 
 /// The first card leaves after so long, and arrives as the deck comes down there. The others leave one so long after
-/// the other, and each is so long on its way. It turns over as it rises. Those that lay under the deck wait until it
-/// has been gone from over them for so long.
+/// the other, and each is so long on its way. It turns over as it rises. None leaves before the deck has been gone from
+/// over it for so long, which is longer than a picture.
 const GATHERED_FROM: Duration = ms(200);
 const GATHERED_APART: Duration = ms(100);
 const GATHERED: Duration = ms(1000);
@@ -380,35 +381,43 @@ fn shown<'a>(seats: impl Iterator<Item = &'a Seat>) -> Vec<Way> {
 }
 
 /// What lay on the table as the last hand ended, and its way to the deck of whoever deals this one, which is carried
-/// over from there. Of those under the last deck the uppermost leaves first.
+/// over from there. Those under the last deck leave after all others, the uppermost first. One that the deck is over
+/// lets the next one go before it.
 fn gathered(was: &View, view: &View) -> (Vec<Looks>, Vec<Way>, DeckMoves) {
     let gold = Gold::on_the_table(was, &Help::of(was));
     let cards = table::cards_at_the_end(was, &gold);
     let others = cards.len() - deck::under_the_deck(was).count();
-    let from = deck::top(was.button).middle - deck::top(view.button).middle;
-    let deck = DeckMoves::Over(from);
-    let (rest, lay) = (deck::area(view.button), deck::area_under(was.button));
-    let covers = |time: Duration| !deck.at(time).area(rest).intersect(lay).is_empty();
-    let uncovered = first_time(Duration::ZERO, deck.takes(), |it| !covers(it)) + UNCOVERED_FOR;
-    let first = GATHERED_FROM + GATHERED_APART * others as u32;
-    let waits = uncovered.saturating_sub(first);
-    let ways = cards.iter().enumerate().map(|(index, looks)| {
-        let (leaves, waits) = match index.checked_sub(others) {
-            Some(under_the_deck) => (cards.len() - 1 - under_the_deck, waits),
-            None => (index, Duration::ZERO),
+    let to = deck::top(view.button);
+    let deck = DeckMoves::Over(deck::top(was.button).middle - to.middle);
+    let lies = |index: usize| cards[index].pose().expect("a card");
+    let covers = |time: Duration, index: usize| {
+        let over = deck.at(time).area(deck::area(view.button));
+        !over.intersect(lies(index).room()).is_empty()
+    };
+    let mut left: Vec<usize> = (0..others).chain((others..cards.len()).rev()).collect();
+    let mut leaves = GATHERED_FROM;
+    let mut ways = Vec::new();
+    while !left.is_empty() {
+        // Of those under the deck only the uppermost can leave.
+        let under_the_deck = left.iter().filter(|it| **it >= others).count();
+        let can_leave = left.len() - under_the_deck.saturating_sub(1);
+        let whose_turn = |time: Duration| {
+            let just_before = time.saturating_sub(UNCOVERED_FOR);
+            let mut those = left[..can_leave].iter();
+            those.position(|it| !covers(just_before, *it) && !covers(time, *it))
         };
-        Way {
+        leaves = first_time(leaves, deck.takes(), |it| whose_turn(it).is_some());
+        let index = left.remove(whose_turn(leaves).unwrap_or(0));
+        ways.push(Way {
             card: Is::Gathered(index),
-            from: looks.pose().expect("a card"),
-            path: Path::Gathered {
-                to: deck::top(view.button),
-            },
-            leaves: GATHERED_FROM + GATHERED_APART * leaves as u32 + waits,
+            from: lies(index),
+            path: Path::Gathered { to },
+            leaves,
             takes: GATHERED,
-            turns: matches!(looks, Looks::Card { .. }).then_some(GATHERED_TURNS),
-        }
-    });
-    let ways = ways.collect();
+            turns: matches!(cards[index], Looks::Card { .. }).then_some(GATHERED_TURNS),
+        });
+        leaves += GATHERED_APART;
+    }
     (cards, ways, deck)
 }
 
@@ -778,14 +787,14 @@ fn up_and_onto_the_table(part: f32) -> f32 {
     }
 }
 
-/// The first time from the one to the other at which this is so, or the last of them.
-fn first_time(from: Duration, to: Duration, is_so: impl Fn(Duration) -> bool) -> Duration {
+/// The first time from the one on at which this is so, until the other at most.
+fn first_time(from: Duration, until: Duration, is_so: impl Fn(Duration) -> bool) -> Duration {
     const STEP: Duration = ms(4);
     let mut time = from;
-    while time < to && !is_so(time) {
+    while time < until && !is_so(time) {
         time += STEP;
     }
-    time.min(to)
+    time
 }
 
 /// Which part of this time has passed.

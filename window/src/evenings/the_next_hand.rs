@@ -158,6 +158,39 @@ fn the_deck_is_carried_over_and_the_cards_under_it_wait_until_it_has_gone() {
     }
 }
 
+/// The same holds for every other card that the deck passes over, such as one that a rival has shown: it stays below
+/// until the deck has gone.
+#[test]
+fn no_card_comes_out_in_front_of_a_deck_that_is_over_it() {
+    for button in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let mut hand = dealt_by(button, staged_hand::cards(), slowly);
+        hand.play_to_the_end(calls);
+        deals_the_next(&mut hand, 0.0);
+        let lay = hand.areas_of("gathered card");
+        assert_eq!(lay.len(), 2 + 5 + 6 + 3);
+        let mut is_covered = vec![false; lay.len()];
+        let mut covered = 0;
+        for time in (10..1500).step_by(10) {
+            hand.on_to(Duration::from_millis(time));
+            let (deck, above) = (hand.area_of("deck"), hand.depths_of("deck")[0]);
+            let cards = hand.areas_of("gathered card");
+            let mut depths = hand.depths_of("gathered card");
+            depths.sort();
+            for (lies, is_covered) in lay.iter().zip(&mut is_covered) {
+                let mut all = cards.iter().zip(&depths);
+                let waits =
+                    all.any(|(card, depth)| near(card.center(), lies.center()) && *depth < above);
+                let when = format!("{button:?} has dealt, {time} ms: {lies:?}");
+                assert!(waits || !*is_covered, "{when}");
+                let covers = !lies.intersect(deck.inflate(-4.0)).is_empty();
+                *is_covered = waits && covers;
+                covered += usize::from(*is_covered);
+            }
+        }
+        assert!(covered > 0);
+    }
+}
+
 /// "Words follow the cards": what was said of your last hand goes, and that you have no cards yet is said once they
 /// are on their way to the deck.
 #[test]

@@ -165,6 +165,16 @@ pub struct Pose {
     pub turned: f32,
 }
 
+impl Pose {
+    /// The room that the card takes, which is more than its size where it is turned.
+    pub fn room(&self) -> Rect {
+        let turned = Vec2::from_angle(self.turned.to_radians()).abs();
+        let size = Vec2::new(self.width, self.width * BACK_HEIGHT);
+        let size = Vec2::new(size.dot(turned), size.dot(turned.yx()));
+        Rect::from_center_size(self.middle, size)
+    }
+}
+
 /// How a card is at one moment: where, how far it is lifted off the table, and how far it has turned over, both
 /// from 0 to 1.
 #[derive(Clone, Copy)]

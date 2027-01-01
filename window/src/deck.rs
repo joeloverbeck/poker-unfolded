@@ -75,11 +75,11 @@ pub fn top(button: Seat) -> Pose {
     }
 }
 
-/// Where a burned card has left the deck, so that it can slide under it from there. The name of your hand stands
-/// below yours.
+/// Where a burned card has left the deck, also once that has risen, so that it can slide under it from there. The name
+/// of your hand stands below yours.
 pub fn beside(button: Seat) -> Pose {
     let (corner, under) = place(button);
-    let down = if button == Seat::A { -40.0 } else { 131.0 };
+    let down = if button == Seat::A { -70.0 } else { 131.0 };
     Pose {
         middle: Vec2::new(under.x, corner.y + down),
         width: WIDTH,
@@ -91,12 +91,6 @@ pub fn beside(button: Seat) -> Pose {
 pub fn area(button: Seat) -> Rect {
     let (corner, _) = place(button);
     Rect::from_corners(corner, corner + size())
-}
-
-/// The room that the cards under the deck take, all but their corners.
-pub fn area_under(button: Seat) -> Rect {
-    let (_, middle) = place(button);
-    Rect::from_center_half_size(middle, Vec2::new(48.0, 38.0))
 }
 
 fn size() -> Vec2 {

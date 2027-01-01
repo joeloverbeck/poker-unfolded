@@ -293,6 +293,14 @@ fn the_deck_rises_for_a_burned_card_before_the_flop_the_turn_and_the_river() {
             _ => card.center().y > rest.max.y,
         };
         assert!(is_above && beside, "it is beside the deck");
+        // It goes from in front of the deck to below it while neither covers any of the other.
+        for (time, is_in_front) in [(0.32, true), (0.34, false)] {
+            hand.on_to(seconds(time));
+            let (card, is_above) = last(&mut hand);
+            let over_each_other = card.intersect(hand.area_of("deck"));
+            assert!(over_each_other.is_empty(), "{button:?}, after {time} s");
+            assert_eq!(is_above, is_in_front);
+        }
         for time in [0.34, 0.53] {
             hand.on_to(seconds(time));
             assert!(is_up(&mut hand), "the deck is up after {time} s");
