@@ -13,6 +13,7 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
+use crate::brought::Packed;
 use crate::buttons::Area;
 #[cfg(test)]
 use crate::buttons::Cap;
@@ -1429,7 +1430,7 @@ impl Played {
     /// The size of each picture on show that whoever sits here brought along.
     pub fn wears(&mut self, seat: Seat) -> Vec<UVec2> {
         let world = self.app.world_mut();
-        let brought = world.resource::<Art>().unpacked(seat);
+        let brought = world.resource::<Art>().brought.of(seat);
         let mut images = world.query::<&ImageNode>();
         let shown: Vec<_> = images.iter(world).map(|it| it.image.clone()).collect();
         let shown = shown.iter().filter(|it| brought.contains(it));
@@ -1444,7 +1445,7 @@ impl Played {
     /// hands it is 2 (the row tile and the small picture of the table).
     pub fn wears_picture(&mut self, seat: Seat, bytes: &'static [u8]) -> usize {
         let world = self.app.world_mut();
-        let Some((handle, _)) = world.resource::<Art>().worn(seat, bytes) else {
+        let Some((handle, _)) = world.resource::<Art>().brought.worn(Packed { seat, bytes }) else {
             return 0;
         };
         let mut images = world.query::<(&ImageNode, &InheritedVisibility)>();
@@ -1502,14 +1503,14 @@ impl Played {
     /// Every visible scaled-down portrait of whoever sits at `seat` (such as in the small picture
     /// of the table on the sheet), in physical pixels, narrowest first.
     pub fn miniature_portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
-        let handles = self.app.world().resource::<Art>().unpacked(seat);
+        let handles = self.app.world().resource::<Art>().brought.of(seat);
         self.image_areas(&handles, false)
     }
 
     /// How many distinct pictures of whoever takes `seat` have been unpacked so far.
     #[cfg(feature = "undrawn")]
     pub fn unpacked_count(&self, seat: Seat) -> usize {
-        self.app.world().resource::<Art>().unpacked(seat).len()
+        self.app.world().resource::<Art>().brought.of(seat).len()
     }
 
     /// Where the hall's background lies before the window clips it.
@@ -1538,7 +1539,7 @@ impl Played {
         let art = world.resource::<Art>();
         let mut known = vec![(art.room.clone(), "room".to_owned())];
         for seat in [Seat::B, Seat::C, Seat::D] {
-            let theirs = art.unpacked(seat).into_iter();
+            let theirs = art.brought.of(seat).into_iter();
             known.extend(theirs.map(|it| (it, format!("{seat:?}"))));
         }
         let table = art.table.clone();
@@ -1603,7 +1604,7 @@ impl Played {
         let pointer = pointer.expect("its pointer");
         let mut covered = Vec::new();
         for seat in [Seat::B, Seat::C, Seat::D] {
-            let worn = self.app.world().resource::<Art>().unpacked(seat);
+            let worn = self.app.world().resource::<Art>().brought.of(seat);
             for face in worn {
                 let areas = self.image_areas(std::slice::from_ref(&face), true);
                 let Some(portrait) = areas.first().copied() else {
@@ -1639,7 +1640,7 @@ impl Played {
 
     /// Every visible portrait of whoever sits here at full `UiTransform` scale, in physical pixels.
     pub fn portrait_areas(&mut self, seat: Seat) -> Vec<Rect> {
-        let handles = self.app.world().resource::<Art>().unpacked(seat);
+        let handles = self.app.world().resource::<Art>().brought.of(seat);
         self.image_areas(&handles, true)
     }
 

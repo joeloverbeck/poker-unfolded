@@ -17,6 +17,7 @@ use poker_words::YOU;
 use running_evening::{Expression, Face};
 
 use crate::art::{self, Art, BEHIND_A_FACE, WHITE};
+use crate::brought::Packed;
 use crate::named::Control;
 use crate::paint::{Parent, centred, covering, heading, placed, shape};
 use crate::play::Table;
@@ -60,6 +61,11 @@ impl Portrait {
     pub const fn reaching(bytes: &'static [u8], reach: Reach) -> Self {
         Self { bytes, reach }
     }
+
+    fn of_seat(&self, seat: Seat) -> Packed {
+        let bytes = self.bytes;
+        Packed { seat, bytes }
+    }
 }
 
 /// One member's pictures, each of them a WebP or PNG.
@@ -82,7 +88,7 @@ impl Portraits {
         others.chain([Expression::AtEase]).collect()
     }
 
-    /// Every face that can go with a line, and the one of whoever has dozed off.
+    /// Every face but the one at ease that can go with a line, and the one of whoever has dozed off.
     fn after_thinking(&self) -> impl Iterator<Item = &Portrait> {
         let others = self.others.values().chain(&self.sincere_toward_table);
         others.chain([&self.dozed_off])
@@ -207,7 +213,7 @@ fn on_show(table: &Table, seat: Seat) -> Option<Portrait> {
 }
 
 fn worn(art: &Art, seat: Seat, portrait: Portrait) -> Option<Worn> {
-    let (image, size) = art.worn(seat, portrait.bytes)?;
+    let (image, size) = art.brought.worn(portrait.of_seat(seat))?;
     Some(Worn {
         image,
         size,
@@ -301,14 +307,14 @@ pub fn round(
 
 /// The faces that may come on show next. Anybody at the table may begin to think, and whoever thinks speaks or dozes
 /// off after it.
-fn may_come(table: &Table) -> Vec<(Seat, &'static [u8])> {
+fn may_come(table: &Table) -> Vec<Packed> {
     let here = MEMBERS.into_iter();
     let here = here.filter_map(|seat| Some((seat, table.portraits(seat)?)));
     let thoughtful = here.clone().map(|(seat, it)| (seat, it.thinking));
     let think = here.filter(|(seat, _)| thinks(table, *seat));
     let after = think.flat_map(|(seat, it)| it.after_thinking().map(move |face| (seat, *face)));
     let faces = thoughtful.chain(after);
-    faces.map(|(seat, face)| (seat, face.bytes)).collect()
+    faces.map(|(seat, face)| face.of_seat(seat)).collect()
 }
 
 fn thinks(table: &Table, seat: Seat) -> bool {
@@ -329,17 +335,17 @@ pub fn unpack(
     }
     for seat in MEMBERS {
         if let Some(portrait) = on_show(&table, seat) {
-            art.unpack(&mut images, seat, portrait.bytes);
+            art.brought.unpack(&mut images, portrait.of_seat(seat));
         }
     }
     // With nobody thinking they stay as they are: the line of whoever did last may still wait for the chips.
     let somebody_thinks = || MEMBERS.into_iter().any(|seat| thinks(&table, seat));
-    if table.hall().is_none() && (art.has_none_ahead() || somebody_thinks()) {
-        art.unpack_ahead(may_come(&table));
+    if table.hall().is_none() && (art.brought.has_none_ahead() || somebody_thinks()) {
+        art.brought.read_ahead(may_come(&table));
     }
     if table.help_open && table.help().outcome.is_some() {
         for (seat, portrait) in &table.faces_in_help {
-            art.unpack(&mut images, *seat, portrait.bytes);
+            art.brought.unpack(&mut images, portrait.of_seat(*seat));
         }
     }
     // On the wall they all hang at once.
@@ -349,7 +355,8 @@ pub fn unpack(
     for seat in MEMBERS {
         let there = hall.on_the_wall(seat);
         for theirs in there.filter_map(|(_, it, _)| it.portraits.as_ref()) {
-            art.unpack(&mut images, seat, theirs.at_ease.bytes);
+            art.brought
+                .unpack(&mut images, theirs.at_ease.of_seat(seat));
         }
     }
 }

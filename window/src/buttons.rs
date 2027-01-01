@@ -99,7 +99,8 @@ impl Button {
     }
 
     /// The same for one that is seen only as it grows with something else.
-    pub fn grows(self, grows: Option<Grows>) -> Self {
+    pub fn grows(self, grows: Grows) -> Self {
+        let grows = Some(grows);
         Button { grows, ..self }
     }
 

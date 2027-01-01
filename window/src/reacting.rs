@@ -1,10 +1,11 @@
 //! How the members react, as `art/rounds/08-pot-and-movement` has it: a face changes with one quick bounce, and a
-//! balloon grows out of the tip of its tail. The next words of a long line only fade in. The new face is there at once, so two are never seen at the same time.
-//! What can be pressed on a balloon is there at once too.
+//! balloon grows out of the tip of its tail. The next words of a long line only fade in. The new face is there at
+//! once, so two are never seen at the same time. What can be pressed on a balloon is there at once too.
 //!
 //! Everybody at the table and what they say are drawn afresh after every change. What counts here is which picture
-//! each of them wore in the last one, and what waited to be read there. Nothing waits for any of this, and it waits for nothing that moves on the table. Any press finishes
-//! it, and nothing of it moves where the table is out of reach.
+//! each of them wore before the change, and what waited to be read there. Nothing waits for any of this, and it waits
+//! for nothing that moves on the table. Any press finishes it, and nothing of it moves where the table is out of
+//! reach.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -16,7 +17,7 @@ use poker_unfolded::Seat;
 use crate::by_itself::Clock;
 use crate::fading::There;
 use crate::moving::{in_and_out, ms, part};
-use crate::play::{Press, Shown, Table};
+use crate::play::{Shown, Table};
 
 /// The portrait of whoever sits here at the table.
 #[derive(Component)]
@@ -45,7 +46,7 @@ pub struct Says;
 
 /// How what waits to be read comes on show.
 #[derive(Clone, Copy, PartialEq)]
-enum Comes {
+enum Appears {
     /// The balloon grows.
     Grows,
     /// It said something else before.
@@ -60,7 +61,7 @@ pub struct Reacting {
     /// What waited to be read in the last picture.
     shown: Option<Shown>,
     /// How that came, and since when, if it still moves.
-    came: Option<(Comes, Duration)>,
+    appeared: Option<(Appears, Duration)>,
 }
 
 const BOUNCES: Duration = ms(340);
@@ -108,11 +109,11 @@ impl Reacting {
         for (_, since) in self.faces.values_mut() {
             *since = None;
         }
-        self.came = None;
+        self.appeared = None;
     }
 
     /// Notes what this member wears. It bounces if they wore something else before.
-    fn wears(&mut self, seat: Seat, picture: &Handle<Image>, now: Duration) {
+    fn note_face(&mut self, seat: Seat, picture: &Handle<Image>, now: Duration) {
         match self.faces.get(&seat) {
             Some((before, _)) if before == picture => {}
             before => {
@@ -123,46 +124,37 @@ impl Reacting {
     }
 
     /// Notes what waits to be read. A line that stood whole on the sheet doesn't come again at the table.
-    fn says(&mut self, shown: Option<Shown>, now: Duration) {
+    fn note_line(&mut self, shown: Option<Shown>, now: Duration) {
         let before = std::mem::replace(&mut self.shown, shown);
         if before == shown {
             return;
         }
-        let comes = shown.and_then(|shown| match before.filter(|it| it.line == shown.line) {
-            None => Some(Comes::Grows),
-            Some(before) => before.balloon.map(|_| Comes::FadesIn),
+        let appears = shown.and_then(|shown| match before.filter(|it| it.line == shown.line) {
+            None => Some(Appears::Grows),
+            Some(before) => before.balloon.map(|_| Appears::FadesIn),
         });
-        self.came = comes.map(|it| (it, now));
+        self.appeared = appears.map(|it| (it, now));
     }
 
-    /// For how long what waits to be read has been coming, if this is how.
-    fn comes(&self, how: Comes, now: Duration) -> Option<Duration> {
-        let (_, since) = self.came.filter(|it| it.0 == how)?;
+    /// How long ago what waits to be read appeared, if this is how.
+    fn appeared(&self, how: Appears, now: Duration) -> Option<Duration> {
+        let (_, since) = self.appeared.filter(|it| it.0 == how)?;
         Some(now.saturating_sub(since))
     }
 
     /// Everything that still moves by now, by how long it has moved and how long it still does.
-    fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
+    pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
         let faces = self.faces.values();
         let faces = faces.filter_map(|(_, since)| Some(((*since)?, BOUNCES)));
-        let balloon = self.came.map(|(comes, since)| match comes {
-            Comes::Grows => (since, GROWS),
-            Comes::FadesIn => (since, FADES_IN),
+        let balloon = self.appeared.map(|(how, since)| match how {
+            Appears::Grows => (since, GROWS),
+            Appears::FadesIn => (since, FADES_IN),
         });
         let moved = faces
             .chain(balloon)
             .map(move |(since, takes)| (now.saturating_sub(since), takes));
         let moves = moved.filter(|(moved, takes)| moved < takes);
         moves.map(|(moved, takes)| (moved, takes - moved))
-    }
-
-    /// For how long the longest of it has moved and still moves, if anything does.
-    #[cfg(any(test, feature = "undrawn"))]
-    pub fn moves_for(&self, now: Duration) -> Option<(Duration, Duration)> {
-        let longest = |one: (Duration, Duration), other: (Duration, Duration)| {
-            (one.0.max(other.0), one.1.max(other.1))
-        };
-        self.moves(now).reduce(longest)
     }
 }
 
@@ -173,22 +165,21 @@ pub fn put(
     mut portraits: Query<(&Portrayed, &ImageNode, &mut UiTransform)>,
     mut balloon: Query<(&Grows, &mut UiTransform, &mut There), Without<Portrayed>>,
     mut words: Query<&mut There, (With<Says>, Without<Grows>)>,
-    controls: Query<&Press>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
-    // At an earlier moment the faces are not those of now, and nothing that is said now is on show.
-    if table.looking_back().is_none() {
+    if table.at_the_sheet() {
+        // The small picture there shows faces too. The table comes back with everybody as they are by then.
+        reacting.faces.clear();
+        reacting.note_line(table.shown(), now);
+    } else if table.looking_back().is_none() {
+        // At an earlier moment the faces are not those of now, and nothing that is said now is on show.
         let here = |seat: &Seat| portraits.iter().any(|(it, ..)| it.seat == *seat);
         reacting.faces.retain(|seat, _| here(seat));
         for (it, picture, _) in &portraits {
-            reacting.wears(it.seat, &picture.image, now);
+            reacting.note_face(it.seat, &picture.image, now);
         }
-        let waits = controls.iter().find_map(|it| match it {
-            Press::Next(shown) => Some(*shown),
-            _ => None,
-        });
-        reacting.says(waits, now);
+        reacting.note_line(table.shown(), now);
     }
     if table.frozen() || table.at_the_sheet() {
         reacting.finish();
@@ -198,13 +189,17 @@ pub fn put(
         let size = since.map_or(Vec2::ONE, |since| bounced(now.saturating_sub(since)));
         at.set_if_neq(sized_from(it.foot, size));
     }
-    let (large, seen) = reacting.comes(Comes::Grows, now).map_or((1.0, 1.0), grown);
+    let (large, seen) = reacting
+        .appeared(Appears::Grows, now)
+        .map_or((1.0, 1.0), grown);
     for (it, mut at, mut there) in &mut balloon {
         at.set_if_neq(sized_from(it.0, Vec2::splat(large)));
         there.set_if_neq(There(seen));
     }
     let fades_in = |time| in_and_out(part(time, FADES_IN));
-    let seen = reacting.comes(Comes::FadesIn, now).map_or(1.0, fades_in);
+    let seen = reacting
+        .appeared(Appears::FadesIn, now)
+        .map_or(1.0, fades_in);
     for mut there in &mut words {
         there.set_if_neq(There(seen));
     }

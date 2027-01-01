@@ -28,9 +28,9 @@
 //! what rises there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such
 //! outlines, and [`pieces`] a painted board of any size.
 //!
-//! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
-//! the owner has set, and what each press does, and [`tonight`] the same for the hall.
-//! [`recording`] keeps the evening's private record, and shows why play waits while it cannot be
+//! [`portraits`] says whose picture stands at each place, and with which face, and [`brought`] unpacks those that the
+//! members brought along. [`play`] holds what the owner has set, and what each press does, and [`tonight`] the same
+//! for the hall. [`recording`] keeps the evening's private record, and shows why play waits while it cannot be
 //! written. [`by_itself`] lets an evening run on, also while the window sleeps. [`arrivals`] gives
 //! each frame its presses, and [`keys`] holds Space, the reply field and the keyboard's focus.
 //!
@@ -42,6 +42,7 @@ mod answers;
 mod arrivals;
 mod art;
 mod between_hands;
+mod brought;
 mod buttons;
 mod by_itself;
 mod cards;

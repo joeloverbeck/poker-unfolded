@@ -603,9 +603,11 @@ pub fn next(paper: &mut Parent, (x, y): (f32, f32), shown: Shown, out_of: Option
         column_gap: px(10),
         ..centred(covering(area))
     };
-    Button::new("next", Press::Next(shown))
-        .grows(out_of.map(|point| Grows::out_of(point, area)))
-        .draw(paper, node, Painted::at(Piece::CoralButton, 0.42))
+    let mut next = Button::new("next", Press::Next(shown));
+    if let Some(point) = out_of {
+        next = next.grows(Grows::out_of(point, area));
+    }
+    next.draw(paper, node, Painted::at(Piece::CoralButton, 0.42))
         .with_children(|next| {
             let key = centred(Node {
                 padding: UiRect::axes(px(8), px(2)),

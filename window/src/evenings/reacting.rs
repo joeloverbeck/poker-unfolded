@@ -57,6 +57,12 @@ fn with_pictures(says: Says) -> Played {
     Played::evening(all_bring_pictures(unhurried(says)))
 }
 
+/// Where a portrait of this member stands that is as wide as most.
+fn place_of(seat: Seat) -> Rect {
+    let mut places = SELECTED_PLACES.into_iter();
+    places.find(|it| it.0 == seat).expect("a member's seat").1
+}
+
 impl Played {
     /// Plays on until somebody says something, and stays at the first moment of it.
     fn until_somebody_speaks(&mut self) {
@@ -65,6 +71,15 @@ impl Played {
             self.stop_within(Duration::ZERO);
             self.goes_on(calls);
         }
+    }
+
+    /// Lets time pass until somebody has a word after the hand, and stays at the first moment of it. Says who.
+    fn until_a_word_after_the_hand(&mut self) -> Seat {
+        while self.table().unread().is_none() {
+            self.stop_within(Duration::ZERO);
+            self.until_due();
+        }
+        self.table().unread().expect("a line").by
     }
 
     /// The one picture at this member's place.
@@ -76,7 +91,7 @@ impl Played {
 
     /// Nothing that a member does moves any more: neither their face nor what they say.
     fn stands_still(&mut self, seat: Seat, when: &str) {
-        let (_, place) = SELECTED_PLACES.into_iter().find(|it| it.0 == seat).unwrap();
+        let place = place_of(seat);
         let portrait = self.portrait(seat);
         let off = (portrait.min - place.min).abs() + (portrait.max - place.max).abs();
         assert!(off.max_element() < 2.0, "{when}: {portrait:?}");
@@ -149,7 +164,7 @@ fn a_wider_portrait_bounces_around_the_member() {
         let first = hand.portrait(seat);
         hand.next();
         let rest = hand.portrait(seat);
-        let (_, place) = SELECTED_PLACES.into_iter().find(|it| it.0 == seat).unwrap();
+        let place = place_of(seat);
         assert!(rest.width() > place.width() + 100.0, "{seat:?} is wider");
         let member = place.center().x;
         for (bounces, rests) in [(first.min.x, rest.min.x), (first.max.x, rest.max.x)] {
@@ -190,31 +205,51 @@ fn the_face_beside_a_side_pot_changes_without_bouncing() {
     assert_ne!(first[1], rest[1]);
 }
 
-/// "Neither do the faces [...] on the sheet between hands", in the rows and in the small picture of the table. Nor does
-/// one bounce at the table that was seen there already.
+/// "Neither do the faces in Help".
 #[test]
-fn no_face_bounces_on_the_sheet() {
+fn no_face_bounces_in_help() {
     let mut hand = with_pictures(after_the_hand);
-    hand.plays_up_to_the_sheet(calls);
-    while hand.table().unread().is_none() {
-        hand.stop_within(Duration::ZERO);
-        hand.until_due();
-    }
-    let speaks = hand.table().unread().expect("a line").by;
-    assert_eq!(hand.wears(speaks).len(), 2);
-    let areas = |hand: &mut Played| {
-        let small = hand.miniature_portrait_areas(speaks);
-        (hand.portrait_areas(speaks), small)
-    };
-    let first = areas(&mut hand);
-    assert!(!hand.draws_on(), "nothing moves");
-    assert_eq!(areas(&mut hand), first);
+    hand.play_to_the_end(calls);
+    let speaks = hand.until_a_word_after_the_hand();
+    hand.clicks(Press::OpenHelp, 1);
+    let first = hand.portrait_areas(speaks);
+    assert_eq!(first.len(), 2, "at their place, and in their row");
+    assert!(!hand.frame(), "nothing moves");
+    assert_eq!(hand.portrait_areas(speaks), first);
+}
 
-    hand.stop_within(Duration::ZERO);
-    hand.clicks(Press::ToTheTable { after: 1 }, 1);
-    let first = hand.portrait(speaks);
-    hand.next();
-    assert_eq!(hand.portrait(speaks), first);
+/// "Neither do the faces [...] on the sheet between hands", in the rows and in the small picture of the table. Nor does
+/// one bounce as the table comes back, whether the owner looks at it once more or has the next hand dealt.
+#[test]
+fn no_face_bounces_on_the_sheet_or_as_the_table_comes_back() {
+    for (press, hand_number) in [
+        (Press::ToTheTable { after: 1 }, 1),
+        (Press::Deal { after: 1 }, 2),
+    ] {
+        let mut hand = with_pictures(after_the_hand);
+        hand.plays_up_to_the_sheet(calls);
+        let speaks = hand.until_a_word_after_the_hand();
+        assert_eq!(hand.wears(speaks).len(), 2);
+        let areas = |hand: &mut Played| {
+            let small = hand.miniature_portrait_areas(speaks);
+            (hand.portrait_areas(speaks), small)
+        };
+        let first = areas(&mut hand);
+        assert!(!hand.draws_on(), "nothing moves");
+        assert_eq!(areas(&mut hand), first);
+
+        hand.stop_within(Duration::ZERO);
+        hand.clicks(press, 1);
+        while hand.table().at_the_sheet() {
+            hand.stop_within(Duration::ZERO);
+            hand.until_due();
+        }
+        assert_eq!(hand.hand(), hand_number);
+        let first = hand.portrait(speaks);
+        let worn = hand.wears(speaks);
+        hand.on_to(seconds(0.1));
+        assert_eq!((hand.portrait(speaks), hand.wears(speaks)), (first, worn));
+    }
 }
 
 /// "A balloon grows from the tip of its tail in 0.4 seconds, from the speaker's side at every seat."
@@ -238,7 +273,7 @@ fn a_balloon_grows_out_of_the_tip_of_its_tail() {
             .into_iter()
             .max_by(|one, other| one.y.total_cmp(&other.y));
         let tip = tip.expect("its corners");
-        let (_, place) = SELECTED_PLACES.into_iter().find(|it| it.0 == seat).unwrap();
+        let place = place_of(seat);
         let away = |it: Vec2| (it.x - place.center().x).abs();
         assert!(
             away(tip) < away(rest.middle),
@@ -248,6 +283,8 @@ fn a_balloon_grows_out_of_the_tip_of_its_tail() {
         let (first, _) = seen[0];
         assert!(first.large < 0.5 && first.there < 0.1, "{first:?}");
         assert!(seen.windows(2).all(|it| it[0].0.there <= it[1].0.there));
+        let (late, _) = seen[3];
+        assert!(late.large > 1.01, "a little too large at first: {late:?}");
         for (now, parts) in seen {
             let on_it = [(now, rest)]
                 .into_iter()

@@ -353,9 +353,8 @@ impl Played {
             }
             let on_the_table = moving.moved_for().zip(moving.still_moves_for());
             let reacting = self.app.world().resource::<Reacting>();
-            let members = reacting.moves_for(self.now());
-            let longest = [on_the_table, members].into_iter().flatten();
-            let longest = longest.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
+            let moves = reacting.moves(self.now()).chain(on_the_table);
+            let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;
                 assert!(still < TOO_MANY, "the window asks for frame after frame");

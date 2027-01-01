@@ -1,6 +1,6 @@
 //! What can be seen only in part, as it comes or goes. The engine has nothing for a box with all that is drawn in
-//! it, so every picture, word, line and shadow there gets as faint. Chips are painted in a way of their own, and
-//! [`tossed`](crate::tossed) makes those faint.
+//! it, so every picture, word, fill, line, outline and shadow there gets as faint. Chips are painted in a way of
+//! their own, and [`tossed`](crate::tossed) makes those faint.
 
 use bevy::prelude::*;
 

@@ -230,7 +230,7 @@ fn drawn<'a>(
     drawn
 }
 
-/// Has this shape be drawn so opaque, from 0 to 1.
+/// Draws this shape so opaque from now on, from 0 to 1.
 pub fn fade(shapes: &mut Assets<Outlined>, shape: &MaterialNode<Outlined>, alpha: f32) {
     if shapes
         .get(&shape.0)
