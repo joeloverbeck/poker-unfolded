@@ -293,17 +293,18 @@ impl Stance {
     /// Its shadow at rest falls so far down and is so soft and strong. The higher the card is, the farther down
     /// it falls, and the softer.
     fn shadow(&self, turn: &UiTransform, down: f32, blur: f32, strength: f32) -> ShadowStyle {
-        // It turns with the card, and still falls straight down.
-        let down = turn.rotation.inverse() * Vec2::new(0.0, down + 18.0 * self.lifted) / turn.scale;
-        ShadowStyle {
-            x_offset: px(down.x),
-            y_offset: px(down.y),
-            ..shadow(
-                0.0,
-                blur + 12.0 * self.lifted,
-                Color::BLACK.with_alpha(strength),
-            )
-        }
+        let (down, blur) = (down + 18.0 * self.lifted, blur + 12.0 * self.lifted);
+        shadow_below(turn, down, blur, strength)
+    }
+}
+
+/// The shadow of something that is turned and scaled like this. It turns with it, and still falls straight down.
+pub fn shadow_below(turn: &UiTransform, down: f32, blur: f32, strength: f32) -> ShadowStyle {
+    let down = turn.rotation.inverse() * Vec2::new(0.0, down) / turn.scale;
+    ShadowStyle {
+        x_offset: px(down.x),
+        y_offset: px(down.y),
+        ..shadow(0.0, blur, Color::BLACK.with_alpha(strength))
     }
 }
 
@@ -317,21 +318,15 @@ pub fn covered(middle: Vec2) -> [Pose; 2] {
     })
 }
 
-/// One card of a deck, seen from above. A thin dark line parts it from the one below, and only the lowest
-/// throws a shadow on the table.
-pub fn in_the_deck(deck: &mut Parent, art: &Art, corner: Vec2, width: f32, lowest: bool) {
+/// One card of a deck, seen from above.
+pub fn in_the_deck<'a>(
+    deck: &'a mut Parent,
+    art: &Art,
+    corner: Vec2,
+    width: f32,
+) -> EntityCommands<'a> {
     let picture = ImageNode::new(art.cards().back.clone());
-    let mut card = deck.spawn((of_a_back(corner, width), picture, Pickable::IGNORE));
-    if lowest {
-        card.insert(BoxShadow(vec![shadow(
-            5.0,
-            10.0,
-            Color::BLACK.with_alpha(0.6),
-        )]));
-    } else {
-        let line = Color::srgba_u8(60, 30, 20, 140);
-        card.insert(Outline::new(px(1), px(0), line));
-    }
+    deck.spawn((of_a_back(corner, width), picture, Pickable::IGNORE))
 }
 
 /// The node of a back with its upper left corner here.

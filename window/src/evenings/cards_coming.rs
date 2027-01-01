@@ -5,6 +5,7 @@ use bevy::input::ButtonState;
 use bevy::prelude::{Rect, Vec2};
 use poker_unfolded::StagedMember;
 
+use super::at_the_table::table_with;
 use super::moving::{BOARD, HANDS, near, seconds};
 use super::*;
 
@@ -162,9 +163,16 @@ const ON_THE_BOARD: [Vec2; 5] = [
 
 /// Everybody calls, and so many cards of this board lie there or are on their way for so long.
 fn come(board: &str, count: usize, time: f32) -> Played {
-    let mut hand = dealt(cards(HANDS, board), |question, _| {
-        vec![(SECOND, reply(question, calls))]
-    });
+    come_from(Seat::D, board, count, time)
+}
+
+/// The same when this one has the deck.
+fn come_from(button: Seat, board: &str, count: usize, time: f32) -> Played {
+    let members = Answers::of(
+        |question, _| vec![(SECOND, reply(question, calls))],
+        |_| None,
+    );
+    let mut hand = at_the_table(table_with(button, [200; 4]), cards(HANDS, board), members);
     loop {
         hand.stop_within(seconds(time));
         hand.goes_on(calls);
@@ -198,8 +206,8 @@ fn all_near(cards: &[Vec2], places: &[Vec2]) -> bool {
 }
 
 /// Issue #236: "The flop arrives face down in one place, turns over together and spreads." Round 8: "They turn
-/// over together at 0.9 and spread at 1.4", with 2.1 seconds in all. They leave 0.55 seconds after the burned
-/// card, as in the film.
+/// over together at 0.9 and spread at 1.4", with 2.1 seconds in all. They leave 0.74 seconds after the burned
+/// card, as in round 9.
 #[test]
 fn the_flop_arrives_in_one_place_turns_over_and_spreads() {
     let mut hand = come(BOARD, 3, 0.0);
@@ -207,7 +215,7 @@ fn the_flop_arrives_in_one_place_turns_over_and_spreads() {
         cards.len() == 3 && cards.iter().all(|it| it.distance(ON_THE_BOARD[0]) < 25.0)
     };
     assert_eq!(hand.on_the_board(), (vec![], vec![]));
-    for time in [1.42, 1.64] {
+    for time in [1.61, 1.83] {
         hand.on_to(seconds(time));
         let (backs, faces) = hand.on_the_board();
         assert!(
@@ -215,7 +223,7 @@ fn the_flop_arrives_in_one_place_turns_over_and_spreads() {
             "{time} s: {backs:?} {faces:?}"
         );
     }
-    for time in [1.68, 1.94] {
+    for time in [1.87, 2.13] {
         hand.on_to(seconds(time));
         let (backs, faces) = hand.on_the_board();
         assert!(
@@ -223,10 +231,10 @@ fn the_flop_arrives_in_one_place_turns_over_and_spreads() {
             "{time} s: {backs:?} {faces:?}"
         );
     }
-    hand.on_to(seconds(2.3));
+    hand.on_to(seconds(2.49));
     let (_, faces) = hand.on_the_board();
     assert!(faces[1].x > ON_THE_BOARD[0].x + 50.0 && faces[1].x < ON_THE_BOARD[1].x - 50.0);
-    hand.on_to(seconds(2.64));
+    hand.on_to(seconds(2.83));
     assert!(hand.moves());
     hand.next();
     assert!(all_near(&hand.on_the_board().1, &ON_THE_BOARD[..3]));
@@ -236,10 +244,10 @@ fn the_flop_arrives_in_one_place_turns_over_and_spreads() {
 /// and 1.95 seconds for them.
 #[test]
 fn the_turn_and_the_river_arrive_and_then_turn_over() {
-    for (count, half_over, lies) in [(4, 1.875, 2.15), (5, 2.05, 2.5)] {
+    for (count, half_over, lies) in [(4, 2.065, 2.34), (5, 2.24, 2.69)] {
         let mut hand = come(BOARD, count, 0.0);
         let (before, place) = (&ON_THE_BOARD[..count - 1], ON_THE_BOARD[count - 1]);
-        for time in [1.5, 1.6, half_over - 0.02] {
+        for time in [1.69, 1.79, half_over - 0.02] {
             hand.on_to(seconds(time));
             let (backs, faces) = hand.on_the_board();
             assert!(all_near(&backs, &[place]), "after {time} s: {backs:?}");
@@ -253,34 +261,59 @@ fn the_turn_and_the_river_arrive_and_then_turn_over() {
     }
 }
 
-/// Issue #236: "A burned card slides under the deck before the flop, the turn and the river." Round 8 has 0.6
-/// seconds for it.
+/// Issue #262: "Before the flop, the turn and the river the top card goes beside the deck while the deck rises, slides
+/// under it, and the deck comes down. The new cards for the board leave the deck after that. From the owner's own deck
+/// the burned card still leaves upwards." Round 9 has 0.66 seconds for the card, and the deck comes down from 0.54 to
+/// 0.8.
 #[test]
-fn a_burned_card_goes_under_the_deck_before_the_flop_the_turn_and_the_river() {
-    for (count, burned) in [(3, 1), (4, 2), (5, 3)] {
-        let mut hand = come(BOARD, count, 0.0);
-        let deck = hand.area_of("deck");
-        let on_top = deck.min + 0.5 * Vec2::new(62.0, 86.8);
-        let above = hand.depths_of("deck")[0];
+fn the_deck_rises_for_a_burned_card_before_the_flop_the_turn_and_the_river() {
+    use Seat::{A, D};
+    for (button, count, burned) in [(D, 3, 1), (D, 4, 2), (D, 5, 3), (A, 3, 1)] {
+        let mut hand = come_from(button, BOARD, count, 0.0);
+        let rest = hand.area_of("deck");
+        let on_top = rest.min + 0.5 * Vec2::new(62.0, 86.8);
         let last = |hand: &mut Played| {
             let lie = hand.areas_of("card under the deck");
             assert_eq!(lie.len(), burned);
             let depth = hand.depths_of("card under the deck").into_iter().max();
-            let highest = lie.last().expect("the burned card").center();
-            (highest, depth.expect("the burned card") > above)
+            let highest = *lie.last().expect("the burned card");
+            let deck = hand.depths_of("deck")[0];
+            (highest, depth.expect("the burned card") > deck)
         };
-        let (place, is_above) = last(&mut hand);
-        assert!(near(place, on_top) && is_above, "it lies on the deck");
-        assert_eq!(hand.on_the_board().0, []);
-        hand.on_to(seconds(0.29));
-        let (place, is_above) = last(&mut hand);
-        assert!(is_above && place.y > deck.max.y, "it is beside the deck");
+        let is_up = |hand: &mut Played| {
+            let up = rest.center() - Vec2::new(0.0, 26.0);
+            near(hand.area_of("deck").center(), up)
+        };
+        let (card, is_above) = last(&mut hand);
+        assert!(
+            near(card.center(), on_top) && is_above,
+            "it lies on the deck"
+        );
         hand.on_to(seconds(0.32));
-        assert!(!last(&mut hand).1, "it goes under the deck");
-        hand.on_to(seconds(0.6));
-        let (place, is_above) = last(&mut hand);
+        let (card, is_above) = last(&mut hand);
+        let beside = match button {
+            A => card.center().y < rest.min.y,
+            _ => card.center().y > rest.max.y,
+        };
+        assert!(is_above && beside, "it is beside the deck");
+        for time in [0.34, 0.53] {
+            hand.on_to(seconds(time));
+            assert!(is_up(&mut hand), "the deck is up after {time} s");
+            assert!(!last(&mut hand).1, "it goes under the deck");
+            let softest = hand.shadows_of("card under the deck");
+            assert!(softest.iter().all(|it| *it < 8.1), "flat on the table");
+        }
+        hand.on_to(seconds(0.67));
+        let (card, _) = last(&mut hand);
+        assert!(!card.intersect(rest).is_empty() && !is_up(&mut hand));
+        hand.on_to(seconds(0.73));
+        assert_eq!(hand.how_many("covered board card"), 0, "none has left");
+        hand.on_to(seconds(0.75));
+        assert_eq!(hand.how_many("covered board card"), 1);
+        hand.on_to(seconds(0.81));
+        assert_eq!(hand.area_of("deck"), rest, "it has come down");
         hand.next();
-        assert!(!is_above && near(place, last(&mut hand).0), "it lies there");
+        assert_eq!(last(&mut hand), (card, false), "it lies there");
     }
 }
 
@@ -289,10 +322,10 @@ fn a_burned_card_goes_under_the_deck_before_the_flop_the_turn_and_the_river() {
 fn no_card_of_the_board_is_known_before_it_turns_over() {
     // When the cards have turned halfway. The last king makes your nines the lower of three pairs.
     let boards = [
-        (3, 1.66, [BOARD, "Q♦ T♠ 2♣ K♦ 4♠"]),
-        (4, 1.875, [BOARD, "J♠ 8♠ 6♣ A♥ 4♠"]),
-        (5, 2.05, [BOARD, "J♠ 8♠ 6♣ K♦ A♠"]),
-        (4, 1.875, ["A♥ 9♠ K♦ 3♠ 4♠", "A♥ 9♠ K♦ K♥ 4♠"]),
+        (3, 1.85, [BOARD, "Q♦ T♠ 2♣ K♦ 4♠"]),
+        (4, 2.065, [BOARD, "J♠ 8♠ 6♣ A♥ 4♠"]),
+        (5, 2.24, [BOARD, "J♠ 8♠ 6♣ K♦ A♠"]),
+        (4, 2.065, ["A♥ 9♠ K♦ 3♠ 4♠", "A♥ 9♠ K♦ K♥ 4♠"]),
     ];
     for (count, half_over, boards) in boards {
         let [mut hand, mut other] = boards.map(|board| come(board, count, 0.0));
@@ -402,15 +435,15 @@ fn names_and_gold_wait_until_the_cards_lie_face_up() {
     let yours = ["yours 1", "yours 2"];
     // Each of the five small cards is its paper and its suit.
     let small = Rect::new(44.0, 1572.0, 504.0, 1690.0);
-    for time in [0.0, 1.0, 2.0, 2.64] {
+    for time in [0.0, 1.0, 2.0, 2.83] {
         hand.on_to(seconds(time));
         assert!(!hand.says("Two pair"), "after {time} s");
         assert_eq!(hand.pictures_on(small).len(), 0, "after {time} s");
         assert_eq!(hand.gold(), yours, "after {time} s");
     }
-    // The three cards lie there after 2.65 seconds. The gold of each has come for a while before it is all there.
+    // The three cards lie there after 2.84 seconds. The gold of each has come for a while before it is all there.
     let mut wide = [0.0; 3];
-    for (time, board) in [(2.66, 0), (2.97, 1), (3.06, 2), (3.15, 3)] {
+    for (time, board) in [(2.85, 0), (3.16, 1), (3.25, 2), (3.34, 3)] {
         hand.on_to(seconds(time));
         assert!(hand.says("Two pair"), "after {time} s");
         assert_eq!(hand.pictures_on(small).len(), 10, "after {time} s");
@@ -429,9 +462,9 @@ fn names_and_gold_wait_until_the_cards_lie_face_up() {
     // The third only belongs to the hand. Its edge doesn't glow in the end.
     let light = |hand: &mut Played| hand.gold_around("board 3").expect("a card").1;
     let rises = light(&mut hand);
-    hand.on_to(seconds(3.205));
+    hand.on_to(seconds(3.395));
     let most = light(&mut hand);
-    hand.on_to(seconds(3.5));
+    hand.on_to(seconds(3.69));
     let fades = light(&mut hand);
     assert!(
         rises > 0.0 && most > rises && fades < most,
