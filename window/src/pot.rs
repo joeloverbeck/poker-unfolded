@@ -381,18 +381,19 @@ pub fn fill(
     mut images: ResMut<Assets<Image>>,
     mut paints: ResMut<Assets<Paint>>,
 ) {
-    if !(table.is_changed() || moving.is_changed()) || table.hall().is_some() {
+    if !(table.is_changed() || moving.is_changed()) {
         return;
     }
     let images = &mut *images;
     let pots = &mut art.pots;
-    // All of it before the first hand, because it takes too long for a picture in which something moves.
+    // All of it in the first picture of the hall, because it takes too long for one in which something moves, and the
+    // table comes near as soon as the owner sits down.
     pots.pot.get_or_insert_with(|| POT.unpacked(images));
     pots.pan.get_or_insert_with(|| PAN.unpacked(images));
     let chip_face = || art::picture(images, painting!("chip-face"), "the face of a chip");
     pots.face.get_or_insert_with(chip_face);
     portraits::unpack_yours(&mut art, images);
-    if table.is_arriving() {
+    if table.hall().is_some() || table.is_arriving() {
         return;
     }
     let pots = &mut art.pots;
