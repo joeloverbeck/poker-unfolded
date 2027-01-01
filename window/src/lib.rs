@@ -10,7 +10,8 @@
 //! where the owner introduces themselves while the members arrive.
 //!
 //! The modules follow what is on screen: [`hall`] for the hall, [`wall`] for the portraits that hang
-//! in it and [`writing`] for its two fields, [`table`] for the room, the members and the board, [`pot`] for
+//! in it, [`arriving`] for the light on the frame of whoever arrives and [`writing`] for its two fields, [`going`] for
+//! the ways between the hall, the table and the sheet, [`table`] for the room, the members and the board, [`pot`] for
 //! the main pot and the side pots, with [`vessel`] for what they are painted as, [`piles`] for what lies in them,
 //! [`fall`] for how chips fall into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck,
 //! [`cards`] for every card on the table and the sheets, [`gold`] for which of them have a gold edge, [`lying`]
