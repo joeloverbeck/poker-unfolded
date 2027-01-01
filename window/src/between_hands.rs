@@ -24,7 +24,7 @@ use crate::scrolling::{self, LongText, whole};
 use crate::so_far::{self, RIGHT};
 use crate::table;
 use crate::talk::Talk;
-use crate::warning::{Warning, warning};
+use crate::warning::{Warning, warning, warns};
 
 /// The frame around the table, how wide it is, and how round the corners of the picture in it are.
 const FRAME: (f32, f32, f32, f32) = (56.0, 48.0, 1704.0, 964.0);
@@ -509,7 +509,11 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
             (None, wait) if has_to_wake => say::starts_once_ready(wait),
             (None, wait) => say::starts_once(wait),
         };
-        button(parent, DEAL, Piece::WideCoral, (&deal, &note), deals);
+        let note_of_it = button(parent, DEAL, Piece::WideCoral, (&deal, &note), deals);
+        if table.refusal.is_some() {
+            let warns = warns(Warning::NotDealt, &note);
+            parent.commands().entity(note_of_it).insert(warns);
+        }
     }
     let press = Button::new("leave", Press::AskToEnd);
     let (leave, note) = (
@@ -555,8 +559,9 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
     button(parent, LEAVE, Piece::WideCream, ("Good night", note), press);
 }
 
-fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: Button) {
+/// A button at the right, and its note.
+fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: Button) -> Entity {
     let (x, width) = RIGHT;
     let place = ((x, y, width, BUTTON), 58.0, 1.0);
-    large(parent, piece, place, words, press);
+    large(parent, piece, place, words, press)
 }

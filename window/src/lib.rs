@@ -580,10 +580,10 @@ fn draw(
                 so_far::panel(parent, &table, talk.reply_field(&table));
             }
             Layer::Sheet(Sheet::Help) => sheet::sheet(parent, &art, &table),
-            Layer::Sheet(Sheet::Paused) => pause::veil(parent, &table),
+            Layer::Sheet(Sheet::Paused) => pause::sheet(parent, &table),
             Layer::Sheet(Sheet::NoRecord) => {
                 let why = table.record_trouble().expect("why it waits");
-                recording::veil(parent, why);
+                recording::sheet(parent, why);
             }
             Layer::Sheet(Sheet::Question) => leave::question(parent, &table),
         });

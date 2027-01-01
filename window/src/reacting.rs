@@ -16,7 +16,8 @@ use poker_unfolded::Seat;
 
 use crate::by_itself::Clock;
 use crate::fading::There;
-use crate::moving::{in_and_out, ms, part};
+use crate::moving::{in_and_out, ms, part, still_moves};
+use crate::paint::sized_around;
 use crate::play::{Shown, Table};
 
 /// The portrait of whoever sits here at the table.
@@ -93,16 +94,6 @@ fn grown(time: Duration) -> (f32, f32) {
     (0.25_f32.lerp(1.0, far), (3.5 * part).min(1.0))
 }
 
-/// Draws something so large while this point, seen from its middle, stays where it is.
-fn sized_from(point: Vec2, size: Vec2) -> UiTransform {
-    let off = point * (1.0 - size);
-    UiTransform {
-        translation: Val2::px(off.x, off.y),
-        scale: size,
-        ..default()
-    }
-}
-
 impl Reacting {
     /// Has everything come to rest.
     pub fn finish(&mut self) {
@@ -142,7 +133,7 @@ impl Reacting {
         Some(now.saturating_sub(since))
     }
 
-    /// Everything that still moves by now, by how long it has moved and how long it still does.
+    /// Everything that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
         let faces = self.faces.values();
         let faces = faces.filter_map(|(_, since)| Some(((*since)?, BOUNCES)));
@@ -150,11 +141,8 @@ impl Reacting {
             Appears::Grows => (since, GROWS),
             Appears::FadesIn => (since, FADES_IN),
         });
-        let moved = faces
-            .chain(balloon)
-            .map(move |(since, takes)| (now.saturating_sub(since), takes));
-        let moves = moved.filter(|(moved, takes)| moved < takes);
-        moves.map(|(moved, takes)| (moved, takes - moved))
+        let moved = faces.chain(balloon);
+        moved.filter_map(move |(since, takes)| still_moves(since, takes, now))
     }
 }
 
@@ -187,13 +175,13 @@ pub fn put(
     for (it, _, mut at) in &mut portraits {
         let since = reacting.faces.get(&it.seat).and_then(|it| it.1);
         let size = since.map_or(Vec2::ONE, |since| bounced(now.saturating_sub(since)));
-        at.set_if_neq(sized_from(it.foot, size));
+        at.set_if_neq(sized_around(it.foot, size));
     }
     let (large, seen) = reacting
         .appeared(Appears::Grows, now)
         .map_or((1.0, 1.0), grown);
     for (it, mut at, mut there) in &mut balloon {
-        at.set_if_neq(sized_from(it.0, Vec2::splat(large)));
+        at.set_if_neq(sized_around(it.0, Vec2::splat(large)));
         there.set_if_neq(There(seen));
     }
     let fades_in = |time| in_and_out(part(time, FADES_IN));

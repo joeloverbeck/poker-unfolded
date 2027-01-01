@@ -2,13 +2,13 @@
 //!
 //! What counts is where it shall come to, and that is known at once. Until it is there it is shown a little before,
 //! by what it still lacks. So the next notch of the wheel goes on from where the last one leads, and the words go on
-//! from where they are seen. No press finishes this, and nothing waits for it.
+//! from where they are seen. A click finishes this, but no key, because keys scroll too. Nothing waits for it.
 
 use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::moving::{ms, part};
+use crate::moving::{ms, part, still_moves};
 use crate::play::THE_END;
 use crate::scrolling::LongText;
 use crate::softly::lands;
@@ -38,10 +38,9 @@ impl Glide {
         self.lacked * (1.0 - lands(gone))
     }
 
-    /// Whether it still moves by now, by how long it has moved and how long it still does.
+    /// Whether it [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> Option<(Duration, Duration)> {
-        let moved = now.saturating_sub(self.since);
-        (self.lacked != 0.0 && moved < GLIDES).then(|| (moved, GLIDES - moved))
+        still_moves(self.since, GLIDES, now).filter(|_| self.lacked != 0.0)
     }
 }
 
@@ -136,7 +135,14 @@ impl Gliding {
         }
     }
 
-    /// Everything that still moves by now, by how long it has moved and how long it still does.
+    /// Has every column come to where it is read.
+    pub fn finish(&mut self) {
+        for it in &mut self.columns {
+            it.glide = Glide::default();
+        }
+    }
+
+    /// Everything that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
         self.columns
             .iter()

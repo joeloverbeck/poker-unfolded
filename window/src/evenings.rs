@@ -530,9 +530,16 @@ fn a_hand_that_cannot_be_shuffled_is_not_dealt() {
     let mut hand = Played::evening(underway);
     hand.play_to_the_end(|_| Action::Fold);
     hand.presses(Press::ToTheSheet { after: 1 });
-    hand.presses(Press::Deal { after: 1 });
+    hand.later(crate::JUST_NOW);
+    hand.click("deal");
+    hand.stop_within(Duration::ZERO);
+    hand.next();
     assert_eq!(hand.table().live_view().moment.hand, 1);
     assert!(hand.says("Not dealt.") && hand.says("Try again."));
+    let opens = hand.controls_on_their_way("warning");
+    assert!(matches!(opens[..], [it] if it.there == 0.0), "{opens:?}");
+    hand.next();
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 1.0);
     assert_eq!(hand.unreadable(), Vec::<String>::new());
     hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 2);

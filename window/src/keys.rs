@@ -33,7 +33,7 @@ use running_evening::{Draft, LONGEST_LINE};
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, LILAC, NAVY, WHITE};
-use crate::growing::{self, Opening};
+use crate::growing::{self, Uncovers};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::{ActionButton, Table};
@@ -84,7 +84,7 @@ impl Place {
         at(x, y - grown, width, TYPED.line + grown)
     }
 
-    /// What is typed, within the [`Opening`] that stands there.
+    /// What is typed, in what [`Uncovers`] it there.
     fn words(self, field: ReplyField) -> Node {
         let (.., width) = self.row();
         at(0.0, 0.0, width, TYPED.line + field.grown())
@@ -108,7 +108,7 @@ pub struct Placeholder;
 
 type IsPlaceholder = (With<Placeholder>, Without<Reply>);
 
-type IsOpening = (With<Opening>, Without<Placeholder>, Without<Reply>);
+type IsAroundIt = (With<Uncovers>, Without<Placeholder>, Without<Reply>);
 
 /// What asked to say the words in the reply field and is not handled yet: this frame still puts the
 /// last keys typed into it.
@@ -168,12 +168,12 @@ pub fn reply_field(parent: &mut Parent) {
         Pickable::IGNORE,
         Placeholder,
     ));
-    let mut opening = parent.spawn((growing::opening(place.node(empty)), Pickable::IGNORE));
-    opening.with_children(|opening| typed_words(opening, place, empty));
+    let mut around = parent.spawn((growing::uncovers(place.node(empty)), Pickable::IGNORE));
+    around.with_children(|around| typed_words(around, place, empty));
 }
 
-fn typed_words(opening: &mut Parent, place: Place, empty: ReplyField) {
-    opening
+fn typed_words(parent: &mut Parent, place: Place, empty: ReplyField) {
+    parent
         .spawn((
             place.words(empty),
             Reply {
@@ -220,7 +220,7 @@ pub fn put_the_field(
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
     invitation: Single<(&mut Node, &mut Text, &mut TextFont), IsPlaceholder>,
-    mut opening: Single<&mut Node, IsOpening>,
+    mut around: Single<&mut Node, IsAroundIt>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
@@ -272,7 +272,7 @@ pub fn put_the_field(
     if reply.place != place || reply.rows != rows {
         *reply = Reply { place, rows };
         *node = place.words(talk.typed);
-        **opening = growing::opening(place.node(talk.typed)).0;
+        **around = growing::uncovers(place.node(talk.typed)).0;
     }
 }
 

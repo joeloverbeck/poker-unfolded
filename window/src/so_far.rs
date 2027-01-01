@@ -22,7 +22,7 @@ use crate::look_back;
 use crate::named::Control;
 use crate::opening::{self, Sheet};
 use crate::paint::{Parent, Type, at, heading, placed, set, shaded_words, text, words};
-use crate::pieces::{Piece, button_tag, painted, painted_at};
+use crate::pieces::{Painted, Piece, button_tag, painted, painted_at};
 use crate::play::{Press, Table};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
@@ -270,7 +270,9 @@ fn written_on(
         .insert(GivesWay::grows(top, tall))
         .with_children(|field| {
             let board = at(0.0, 0.0, width, reaches);
-            field.spawn((board, painted(piece), GivesWay::stretches(reaches)));
+            // Its ends stay as they are in a single row, below the rows that it still has to lose.
+            let looks = Painted::as_for(piece, height).looks();
+            field.spawn((board, looks, GivesWay::stretches(reaches)));
         });
     top
 }

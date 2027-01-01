@@ -13,7 +13,7 @@ use poker_unfolded::Seat;
 use crate::art::GOLD;
 use crate::by_itself::Clock;
 use crate::fading::There;
-use crate::moving::{in_and_out, ms, part};
+use crate::moving::{in_and_out, ms, part, still_moves};
 use crate::named::Control;
 use crate::paint::{Parent, at, glow};
 use crate::play::Table;
@@ -74,14 +74,12 @@ impl Deciding {
         goes.map_or(0.0, |(_, since)| 1.0 - far(since, GOES))
     }
 
-    /// Everything that still moves by now, by how long it has moved and how long it still does.
+    /// Everything that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
         let comes = self.since.map(|it| (it, COMES));
         let goes = self.before.map(|(_, it)| (it, GOES));
         let moved = [comes, goes].into_iter().flatten();
-        let moved = moved.map(move |(since, takes)| (now.saturating_sub(since), takes));
-        let moves = moved.filter(|(moved, takes)| moved < takes);
-        moves.map(|(moved, takes)| (moved, takes - moved))
+        moved.filter_map(move |(since, takes)| still_moves(since, takes, now))
     }
 }
 

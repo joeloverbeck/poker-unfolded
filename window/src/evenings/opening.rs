@@ -183,6 +183,100 @@ fn a_question_that_no_button_opened_comes_in_its_place() {
     assert_eq!(hand.sheet_on_show(Sheet::Question), None);
 }
 
+/// It comes over whatever still opens, and nothing goes on moving behind it.
+#[test]
+fn a_question_has_what_still_opens_behind_it_come_to_rest() {
+    let mut hand = to_decide();
+    hand.fill("amount", "3");
+    hand.next();
+    hand.first_moment_after("raise");
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 0.0);
+    hand.stop_within(Duration::ZERO);
+    hand.presses_the_title_bar();
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 1.0);
+    hand.next();
+    hand.later(crate::JUST_NOW);
+    hand.click("stay");
+    hand.next();
+
+    hand.later(crate::JUST_NOW);
+    hand.first_moment_after("help");
+    hand.on_to(seconds(0.25 * OPENS));
+    hand.stop_within(Duration::ZERO);
+    hand.presses_the_title_bar();
+    assert!(hand.sheet(Sheet::Question).is_seen(0.0, 0.0), "it begins");
+    let help = hand.sheet(Sheet::Help);
+    assert!(help.is_seen(1.0, 1.0), "{help:?}");
+    assert!(near(help.area.min, HELP.min) && near(help.area.max, HELP.max));
+}
+
+/// Once its words are said, the field gets lower while "So far" goes. That stays as it lay, and only gets smaller.
+#[test]
+fn so_far_goes_as_it_lay_while_the_field_gets_lower() {
+    let mut hand = to_decide();
+    hand.click("open so far");
+    hand.next();
+    hand.fill("reply", super::growing::THREE_ROWS);
+    hand.next();
+    let lay = hand.sheet(Sheet::SoFar);
+    hand.first_moment_after("say");
+    assert!(!hand.table().so_far_open);
+    assert_eq!(hand.sheet(Sheet::SoFar), lay);
+}
+
+/// The pots on Help's page after a hand come and go with the rest of it, and with all their chips.
+#[test]
+fn the_chips_in_help_are_as_faint_as_their_sheet() {
+    let mut hand = known(slowly);
+    hand.play_to_the_end(calls);
+    hand.next();
+    hand.first_moment_after("help");
+    for part in [0.0, 0.1, 0.25] {
+        hand.on_to(seconds(part * OPENS));
+        let there = hand.sheet(Sheet::Help).there;
+        let chips = hand.chips_seen_in("pot in help");
+        assert!(!chips.is_empty() && there < 1.0);
+        assert!(chips.iter().all(|it| *it == there), "{chips:?} {there}");
+        let others = hand.chips_seen_in("pot");
+        assert!(others.iter().all(|it| *it == 1.0), "on the table");
+    }
+    hand.next();
+    assert!(
+        hand.chips_seen_in("pot in help")
+            .iter()
+            .all(|it| *it == 1.0)
+    );
+}
+
+/// A picture can take longer than a sheet takes to open. What is clicked meanwhile is still found in its place.
+#[test]
+fn a_click_after_a_very_slow_picture_finds_its_button() {
+    let mut hand = to_decide();
+    hand.click("help");
+    hand.next();
+    let close = hand.area_of("close help").center();
+    hand.click("close help");
+    hand.next();
+    hand.first_moment_after("help");
+    hand.pass(SECOND);
+    hand.click_at(close);
+    hand.next();
+    assert!(!hand.table().help_open);
+}
+
+/// Any press finishes what opens or comes, also one that does nothing else.
+#[test]
+fn a_press_finishes_a_warning_that_opens() {
+    let mut hand = to_decide();
+    hand.fill("amount", "3");
+    hand.next();
+    hand.first_moment_after("raise");
+    hand.stop_within(Duration::ZERO);
+    hand.click_at(Vec2::new(1500.0, 1150.0));
+    hand.next();
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 1.0);
+}
+
 /// "Everything on a sheet can be used as soon as it is there, and closing it needs no wait." "Opening and closing
 /// quickly ends as the last press says."
 #[test]

@@ -31,7 +31,9 @@ use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
 use crate::deciding::Deciding;
 use crate::deck;
 use crate::fading::There;
+use crate::gliding::Gliding;
 use crate::gold::Gold;
+use crate::growing::Growing;
 use crate::lying::{Is, Lies, Looks};
 use crate::opening::Sheets;
 use crate::play::Table;
@@ -41,6 +43,7 @@ use crate::softly::{Comes, Soft, Softly};
 use crate::table;
 use crate::tossing::{COMES, Tossing};
 use crate::warning::Warnings;
+use crate::writing::Read;
 
 /// The movement to the moment on show, until it has come to rest. It counts as changed when something has to
 /// be drawn that was not there before, or no longer.
@@ -811,14 +814,25 @@ impl Moving {
     }
 }
 
-/// Finishes what moves at the press of any button or key. A key that is held down is pressed only once.
+/// How long something has moved by now that set out then and takes so long, and how long it still does, if it does.
+pub fn still_moves(
+    since: Duration,
+    takes: Duration,
+    now: Duration,
+) -> Option<(Duration, Duration)> {
+    let moved = now.saturating_sub(since);
+    (moved < takes).then(|| (moved, takes - moved))
+}
+
+/// Finishes what moves at the press of any button or key. A key that is held down is pressed only once. What keys
+/// bring about themselves, as they fill the field and scroll, goes on until a click.
 pub fn finish_at_a_press(
     (mut buttons, mut touches): (MessageReader<MouseButtonInput>, MessageReader<TouchInput>),
-    mut keys: MessageReader<Keyed>,
-    mut composed: MessageReader<Ime>,
+    (mut keys, mut composed): (MessageReader<Keyed>, MessageReader<Ime>),
     (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
     (mut reacting, mut deciding): (ResMut<Reacting>, ResMut<Deciding>),
     (mut sheets, mut warnings): (ResMut<Sheets>, ResMut<Warnings>),
+    (mut growing, mut gliding, mut read): (ResMut<Growing>, ResMut<Gliding>, ResMut<Read>),
     mut table: ResMut<Table>,
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
@@ -833,7 +847,13 @@ pub fn finish_at_a_press(
         Ime::Preedit { value, .. } | Ime::Commit { value, .. } => !value.is_empty(),
         _ => false,
     });
-    if buttons.count() + touches.count() + keys.count() + composed.count() > 0 {
+    let clicks = buttons.count() + touches.count();
+    if clicks > 0 {
+        growing.finish();
+        gliding.finish();
+        read.finish();
+    }
+    if clicks + keys.count() + composed.count() > 0 {
         moving.bypass_change_detection().finish(&mut table);
         roll.finish();
         reacting.finish();

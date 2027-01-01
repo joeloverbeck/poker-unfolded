@@ -89,7 +89,8 @@ impl Played {
         self.app.world().resource::<Clock>().now()
     }
 
-    fn pass(&mut self, time: Duration) {
+    /// The same, and shows nothing of it yet, as when the last picture took that long.
+    pub fn pass(&mut self, time: Duration) {
         let now = self.now() + time;
         self.app.world_mut().insert_resource(Clock::at(now));
     }

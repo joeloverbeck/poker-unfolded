@@ -19,7 +19,7 @@ use crate::buttons::Area;
 use crate::buttons::Cap;
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
-use crate::chip::Chip;
+use crate::chip::{self, Chip};
 #[cfg(test)]
 use crate::fading::There;
 #[cfg(test)]
@@ -1256,6 +1256,41 @@ impl Played {
             .collect();
         named.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
         named
+    }
+
+    /// Where the part of this scrollbar lies that moves.
+    #[cfg(test)]
+    pub fn thumb_of(&mut self, scrollbar: &str) -> Rect {
+        let world = self.app.world_mut();
+        let mut bars = world.query::<(&Control, &Children)>();
+        let mut thumbs = world
+            .query_filtered::<(&ComputedNode, &UiGlobalTransform), With<bevy::ui_widgets::ScrollbarThumb>>();
+        let (_, inside) = bars.iter(world).find(|it| it.0.0 == scrollbar).expect("it");
+        let thumb = inside.iter().find_map(|it| thumbs.get(world, it).ok());
+        let (node, place) = thumb.expect("what moves on it");
+        area(node, place)
+    }
+
+    /// How much is seen of each chip that lies in something of this name.
+    #[cfg(test)]
+    pub fn chips_seen_in(&mut self, name: &str) -> Vec<f32> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(Entity, &Control)>();
+        let mut chips = world.query::<(&MaterialNode<chip::Paint>, &ChildOf)>();
+        let mut lies_in = world.query::<&ChildOf>();
+        let named: Vec<_> = controls
+            .iter(world)
+            .filter(|(_, it)| it.0 == name)
+            .map(|(entity, _)| entity)
+            .collect();
+        let paints = world.resource::<Assets<chip::Paint>>();
+        let lies_in = lies_in.query(world);
+        let there = chips.iter(world).filter(|(_, chip)| {
+            let mut around = lies_in.iter_ancestors(chip.parent());
+            around.any(|it| named.contains(&it))
+        });
+        let there = there.filter_map(|(paint, _)| paints.get(&paint.0));
+        there.map(chip::Paint::there).collect()
     }
 
     /// How this sheet is seen now, if it is at all.

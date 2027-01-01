@@ -2,7 +2,7 @@
 //!
 //! The quotes are from issue #241.
 
-use bevy::prelude::Rect;
+use bevy::prelude::{Rect, Vec2};
 
 use super::at_the_table::plates;
 use super::moving::seconds;
@@ -31,9 +31,7 @@ impl Played {
     }
 }
 
-/// "A gold edge eases in around whoever decides and goes with the decision."
-#[test]
-fn a_gold_edge_eases_in_around_whoever_decides_and_goes_with_the_decision() {
+fn dorn_decides() -> Played {
     let mut hand = known(slowly);
     while hand
         .table()
@@ -43,6 +41,13 @@ fn a_gold_edge_eases_in_around_whoever_decides_and_goes_with_the_decision() {
     {
         hand.until_due();
     }
+    hand
+}
+
+/// "A gold edge eases in around whoever decides and goes with the decision."
+#[test]
+fn a_gold_edge_eases_in_around_whoever_decides_and_goes_with_the_decision() {
+    let mut hand = dorn_decides();
     assert_eq!(hand.gold_edges(), [(Seat::D, 1.0)]);
     // Dorn calls, and the owner decides.
     hand.stop_within(Duration::ZERO);
@@ -62,6 +67,19 @@ fn a_gold_edge_eases_in_around_whoever_decides_and_goes_with_the_decision() {
     hand.act(Action::Call);
     let edges = hand.gold_edges();
     assert!(edges.iter().all(|(seat, _)| *seat == Seat::B), "{edges:?}");
+}
+
+/// Any press has it come to rest.
+#[test]
+fn a_press_finishes_an_edge_that_comes() {
+    let mut hand = dorn_decides();
+    hand.stop_within(Duration::ZERO);
+    hand.until_due();
+    assert_eq!(hand.gold_edges(), [(Seat::D, 1.0)], "at first");
+    hand.stop_within(Duration::ZERO);
+    hand.click_at(Vec2::new(1500.0, 1150.0));
+    hand.next();
+    assert_eq!(hand.gold_edges(), [(Seat::A, 1.0)]);
 }
 
 /// Nothing moves at an earlier moment, where the edge is around whoever decided then, nor as the owner comes back.

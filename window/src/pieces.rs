@@ -15,7 +15,7 @@ use bevy::ui::{AccessibilityUiSystems, UiSystems};
 use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
 use crate::buttons::Button;
 use crate::later::Later;
-use crate::paint::{Parent, Type, at, centred, placed, set, text};
+use crate::paint::{Parent, Type, at, centred, in_one_line, placed, set, wrapping};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -188,18 +188,33 @@ impl Piece {
 pub struct Painted {
     pub piece: Piece,
     scale: Option<f32>,
+    /// A piece without a scale of its own is drawn as for a box of this height, or else as for its own.
+    as_for: Option<f32>,
 }
 
 impl Painted {
     pub fn with(piece: Piece) -> Self {
-        let scale = piece.painting().scale;
-        Painted { piece, scale }
+        Painted {
+            piece,
+            scale: piece.painting().scale,
+            as_for: None,
+        }
     }
 
     /// The same with its corners and its frame drawn at this scale.
     pub fn at(piece: Piece, scale: f32) -> Self {
-        let scale = Some(scale);
-        Painted { piece, scale }
+        Painted {
+            scale: Some(scale),
+            ..Painted::with(piece)
+        }
+    }
+
+    /// The same with its ends as round as in a box of this height, for one that can be higher for a while.
+    pub fn as_for(piece: Piece, height: f32) -> Self {
+        Painted {
+            as_for: Some(height),
+            ..Painted::with(piece)
+        }
     }
 
     /// Makes a box what this says.
@@ -284,14 +299,14 @@ pub const THICKER_BELOW: Val = Val::Px(6.0);
 
 /// A large button that begins its words so far from its ends, with a line under its title that says
 /// what it does. Both are as large as its height allows, up to so many times their usual size. Where
-/// the button is high enough, a long note takes two lines before it is set smaller.
+/// the button is high enough, a long note takes two lines before it is set smaller. It says which the note is.
 pub fn large(
     parent: &mut Parent,
     piece: Piece,
     ((x, y, width, height), inset, at_most): ((f32, f32, f32, f32), f32, f32),
     (title, note): (&str, &str),
     button: Button,
-) {
+) -> Entity {
     let node = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -315,25 +330,28 @@ pub fn large(
         width: percent(100),
         ..default()
     };
+    let mut says = Entity::PLACEHOLDER;
     button
         .draw(parent, node, Painted::at(piece, 0.5))
         .with_children(|button| {
             placed(button, title_set, title);
-            if one_line.size == note_set.size {
-                placed(button, one_line, note);
+            let note = if one_line.size == note_set.size {
+                button.spawn(in_one_line(one_line, note))
             } else if title_set.line + 2.0 * note_set.line <= height - 28.0 {
                 let scale = note_set.two_line_scale(room, note);
-                text(button, whole, note_set.scaled_with_its_line(scale), note);
+                button.spawn(wrapping(whole, note_set.scaled_with_its_line(scale), note))
             } else if one_line.size >= 20.0 {
-                placed(button, one_line.own_line(), note);
+                button.spawn(in_one_line(one_line.own_line(), note))
             } else {
                 // Two lines keep very long waiting lists readable inside the button.
                 let small = set(24.0, 700, piece.ink());
                 let scale = small.two_line_scale(room, note);
                 let two_lines = small.scaled(scale).line(29.0 * scale);
-                text(button, whole, two_lines, note);
-            }
+                button.spawn(wrapping(whole, two_lines, note))
+            };
+            says = note.id();
         });
+    says
 }
 
 /// The board of what stands over everything else, such as the question before the evening ends.
@@ -416,13 +434,17 @@ fn fit(
         if node.is_empty() {
             continue;
         }
-        let Painted { piece, scale } = *painted;
+        let Painted {
+            piece,
+            scale,
+            as_for,
+        } = *painted;
         let painting = piece.painting();
         let whole = whole.entry(piece);
         let whole = whole.or_insert_with(|| Later::known(unpack(piece))).get();
         // As the engine measures it for this: on the still, however large the window is.
         let size = node.size() * node.inverse_scale_factor();
-        let as_high = size.y / (whole.middle.y + 2.0 * painting.corners.y);
+        let as_high = as_for.unwrap_or(size.y) / (whole.middle.y + 2.0 * painting.corners.y);
         let wanted = scale.unwrap_or(as_high);
         // As much of the middle as the box has room for, but for what it takes to fill it.
         let room = size / wanted - 2.0 * painting.corners;

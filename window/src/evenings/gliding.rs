@@ -62,6 +62,15 @@ fn the_wheel_has_a_column_glide() {
     hand.next();
     assert_near(hand.scrolled("so far"), end - 3.0 * LINE);
     assert!(!hand.frame(), "nothing moves");
+
+    // A click finishes it, as it finishes everything.
+    hand.first_moment_of_the_wheel("so far", 1.0);
+    assert_near(hand.scrolled("so far"), end - 3.0 * LINE);
+    hand.stop_within(Duration::ZERO);
+    let list = hand.area_of("so far");
+    hand.click_at(list.center());
+    hand.next();
+    assert_near(hand.scrolled("so far"), end - 2.0 * LINE);
 }
 
 /// A touchpad counts in pixels, and moves a column as the fingers do.
@@ -204,4 +213,16 @@ fn the_owners_words_glide_by_the_wheel_and_the_keys() {
     assert!(dragged < end - 30.0, "{dragged}");
     hall.later(seconds(0.5));
     assert_near(hall.scrolled_in(words), dragged);
+    hall.mouse(Released);
+
+    // A page glides, and so does the part of the scrollbar that moves.
+    hall.edits(words, [TextEdit::TextStart(false)]);
+    hall.next();
+    let thumb = hall.thumb_of("your introduction scrollbar");
+    hall.click_at(at(bar.max.y - 6.0));
+    hall.on_to(Duration::ZERO);
+    assert_eq!(hall.thumb_of("your introduction scrollbar"), thumb);
+    hall.next();
+    assert!(hall.scrolled_in(words) > 5.0 * OWN_LINE, "a page");
+    assert!(hall.thumb_of("your introduction scrollbar").min.y > thumb.min.y + 10.0);
 }

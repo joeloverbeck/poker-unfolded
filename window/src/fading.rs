@@ -1,9 +1,10 @@
 //! What can be seen only in part, as it comes or goes. The engine has nothing for a box with all that is drawn in
-//! it, so every picture, word, fill, line, outline and shadow there gets as faint. Chips are painted in a way of
-//! their own, and [`tossed`](crate::tossed) makes those faint.
+//! it, so every picture, word, fill, line, outline, shadow and chip at rest there gets as faint. Chips that move are
+//! made faint by [`tossed`](crate::tossed).
 
 use bevy::prelude::*;
 
+use crate::chip;
 use crate::outlined::{self, Outlined};
 
 /// How much can be seen of this and of everything drawn in it, from 0 to 1. Of something in it that has its own,
@@ -38,11 +39,11 @@ type Drawn<'a> = (
 pub fn fade(
     mut commands: Commands,
     faint: Query<(Entity, &There)>,
-    lies_in: Query<&ChildOf>,
-    holds: Query<&Children>,
+    (lies_in, holds): (Query<&ChildOf>, Query<&Children>),
     mut drawn: Query<Drawn>,
     outlined: Query<(&outlined::Outline, &MaterialNode<Outlined>)>,
-    mut shapes: ResMut<Assets<Outlined>>,
+    chips: Query<&MaterialNode<chip::Paint>, With<chip::AtRest>>,
+    (mut shapes, mut paints): (ResMut<Assets<Outlined>>, ResMut<Assets<chip::Paint>>),
 ) {
     for (thing, _) in &faint {
         let around = std::iter::once(thing).chain(lies_in.iter_ancestors(thing));
@@ -54,6 +55,9 @@ pub fn fade(
             left.extend(inside.filter(|it| !faint.contains(**it)));
             if let Ok((outline, shape)) = outlined.get(part) {
                 outlined::fade(&mut shapes, shape, there * outline.1.alpha);
+            }
+            if let Ok(chip) = chips.get(part) {
+                chip::fade(&mut paints, chip, there);
             }
             let Ok((full, picture, words, under_words, line, fill, border, shadows)) =
                 drawn.get_mut(part)

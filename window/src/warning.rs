@@ -12,6 +12,7 @@ use poker_unfolded::Seat;
 
 use crate::by_itself::Clock;
 use crate::fading::There;
+use crate::moving::still_moves;
 use crate::named::Control;
 use crate::opening::{OPENS, in_its_place};
 use crate::paint::{Parent, at};
@@ -24,6 +25,8 @@ pub enum Warning {
     OverTheField,
     /// On the sheet between hands: why nothing was said.
     OnTheSheet,
+    /// On the button there that deals: why no hand was dealt.
+    NotDealt,
     /// Why play has not begun.
     NotReady,
     /// Why whoever sits here could not be woken.
@@ -37,6 +40,16 @@ pub struct Warns {
     which: Warning,
     says: String,
     middle: Vec2,
+}
+
+/// For what says this where it stands, around its own middle.
+pub fn warns(which: Warning, says: &str) -> impl Bundle {
+    let warns = Warns {
+        which,
+        says: says.to_owned(),
+        middle: Vec2::ZERO,
+    };
+    (warns, Control("warning"), Pickable::IGNORE)
 }
 
 /// Draws what says this, around this middle.
@@ -59,39 +72,47 @@ pub fn warning(
         .with_children(fill);
 }
 
-/// What every warning on show says, and since when if it still opens.
+/// A warning that was on show in the last picture.
+struct Said {
+    which: Warning,
+    says: String,
+    /// Since when, if it still opens.
+    since: Option<Duration>,
+}
+
 #[derive(Resource, Default)]
-pub struct Warnings(Vec<(Warning, String, Option<Duration>)>);
+pub struct Warnings(Vec<Said>);
 
 impl Warnings {
     /// Has everything come to rest.
     pub fn finish(&mut self) {
-        for (_, _, since) in &mut self.0 {
-            *since = None;
+        for it in &mut self.0 {
+            it.since = None;
         }
     }
 
     /// Notes what one says, and tells since when it opens if it still does.
     fn note(&mut self, warns: &Warns, now: Duration) -> Option<Duration> {
-        match self.0.iter_mut().find(|it| it.0 == warns.which) {
-            Some((_, says, since)) if *says == warns.says => *since,
-            Some(before) => {
-                *before = (warns.which, warns.says.clone(), Some(now));
-                before.2
-            }
-            None => {
-                self.0.push((warns.which, warns.says.clone(), Some(now)));
-                Some(now)
-            }
+        let before = self.0.iter().position(|it| it.which == warns.which);
+        if let Some(same) = before.filter(|it| self.0[*it].says == warns.says) {
+            return self.0[same].since;
         }
+        let now_said = Said {
+            which: warns.which,
+            says: warns.says.clone(),
+            since: Some(now),
+        };
+        match before {
+            Some(before) => self.0[before] = now_said,
+            None => self.0.push(now_said),
+        }
+        Some(now)
     }
 
-    /// Everything that still moves by now, by how long it has moved and how long it still does.
+    /// Everything that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
-        let moved = self.0.iter().filter_map(|it| it.2);
-        let moved = moved.map(move |since| now.saturating_sub(since));
-        let moves = moved.filter(|moved| *moved < OPENS);
-        moves.map(|moved| (moved, OPENS - moved))
+        let on_show = self.0.iter();
+        on_show.filter_map(move |it| still_moves(it.since?, OPENS, now))
     }
 }
 
@@ -106,14 +127,18 @@ pub fn put(
     // While the owner looks back none is drawn. They come back to what they have read.
     if table.looking_back().is_none() {
         let there = |which| on_show.iter().any(|(it, ..)| it.which == which);
-        warnings.0.retain(|it| there(it.0));
+        warnings.0.retain(|it| there(it.which));
     }
     for (it, mut at, mut there) in &mut on_show {
-        let since = warnings.note(it, now);
+        // Behind Help, a question or a pause nothing moves.
+        let since = warnings.note(it, now).filter(|_| !table.frozen());
         let time = since.map_or(Duration::MAX, |since| now.saturating_sub(since));
         let (drawn, much) = in_its_place(it.middle, time);
         at.set_if_neq(drawn);
         there.set_if_neq(There(much));
+    }
+    if table.frozen() {
+        warnings.finish();
     }
     if warnings.moves(now).next().is_some() {
         redraw.write(RequestRedraw);

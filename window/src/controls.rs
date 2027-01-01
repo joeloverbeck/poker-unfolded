@@ -136,28 +136,26 @@ fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &st
         }
     };
     let grown = field.grown();
-    if grown == 0.0 {
-        let (x, middle, width) = LINE;
-        let all = (at(0.0, 0.0, 0.0, 0.0), GivesWay::rises(0.0));
-        parent
-            .spawn((all, Pickable::IGNORE))
-            .with_children(|parent| line(parent, (x, middle + lower, width)));
-        return;
-    }
     let (x, y, width, height) = so_far::FIELD;
     let (left, top) = (x - 18.0, LINE.1 - 44.0 - grown);
     // It ends behind the field, and only its upper part shows.
     let (width, height) = (width + 36.0, y + 0.5 * height - grown - top);
-    let all = (at(left, top, width, height), GivesWay::rises(top));
-    parent
+    let mut all = parent.spawn((at(left, top, width, height), GivesWay::rises(top)));
+    let lower = if grown > 0.0 {
         // Nothing that it covers can be pressed through it.
-        .spawn((all, Control("over the field"), Pickable::default()))
-        .with_children(|ground| {
-            let board = at(0.0, 0.0, width, height);
-            ground.spawn((board, painted_at(Piece::Sheet, 0.3), ComesAlong));
-            let (x, middle, width) = LINE;
-            line(ground, (x - left, middle - grown - top, width));
-        });
+        all.insert((Control("over the field"), Pickable::default()));
+        0.0
+    } else {
+        // The board is there while the field gets lower, and goes with that.
+        all.insert(Pickable::IGNORE);
+        lower
+    };
+    all.with_children(|ground| {
+        let board = (at(0.0, 0.0, width, height), painted_at(Piece::Sheet, 0.3));
+        ground.spawn((board, ComesAlong, Control("behind the line")));
+        let (x, middle, width) = LINE;
+        line(ground, (x - left, middle + lower - grown - top, width));
+    });
 }
 
 /// A line that says what was done last: in one row, or in two where one would be small.

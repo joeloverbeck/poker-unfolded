@@ -85,7 +85,12 @@ pub struct Read {
 }
 
 impl Read {
-    /// Whether they still move by now, by how long they have moved and how long they still do.
+    /// Has the words come to where they are read.
+    pub fn finish(&mut self) {
+        self.glide = Glide::default();
+    }
+
+    /// Whether they [still move](crate::moving::still_moves) by now.
     pub fn moves(&self, now: Duration) -> Option<(Duration, Duration)> {
         self.glide.moves(now)
     }
@@ -366,7 +371,7 @@ type WordsAlone = (With<Writes>, Without<Height>);
 /// The scrollbar has moved the column, and the words go there too. They follow the hand that drags it, with the edits
 /// of this frame, and glide on by a page.
 pub fn moved_by_the_bar(
-    mut column: Single<(&ScrollPosition, &mut Height, &mut Dragged)>,
+    mut column: Single<(&mut ScrollPosition, &mut Height, &mut Dragged)>,
     mut fields: Query<(&Writes, &mut EditableText, &ComputedNode), WordsAlone>,
     mut read: ResMut<Read>,
 ) {
@@ -376,6 +381,10 @@ pub fn moved_by_the_bar(
         return;
     }
     let by = place.y - height.agreed;
+    if glides {
+        // It goes there with the words.
+        place.y = height.agreed;
+    }
     height.agreed = place.y;
     for (writes, mut text, node) in &mut fields {
         if *writes != Writes::Words {

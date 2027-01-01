@@ -20,7 +20,7 @@ fn line(to: To, words: &str) -> Line {
 }
 
 /// Calla speaks to Bram as she calls, and Bram has an answer.
-pub fn calla_and_bram(question: &Question) -> Option<Line> {
+fn calla_and_bram(question: &Question) -> Option<Line> {
     match (question.seat, question.asks, question.view.moment.position) {
         (Seat::C, Asks::Decide(_), 2) => Some(line(To::Member(Seat::B), "Is it a six?")),
         (Seat::B, Asks::Speak, 3) => Some(line(To::Member(Seat::A), "Is she always like this?")),

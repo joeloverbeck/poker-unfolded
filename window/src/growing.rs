@@ -2,7 +2,7 @@
 //! buttons below it: only its box follows, with the line above it, "So far" and whatever else gives way to it.
 //!
 //! All of that is drawn where it will stand, and until then it is put back by as much as the field still lacks.
-//! No press finishes this, because every letter is one. Nothing waits for it.
+//! A click finishes this, but no key, because every letter is one. Nothing waits for it.
 
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use bevy::window::RequestRedraw;
 
 use crate::by_itself::Clock;
 use crate::fading::There;
-use crate::moving::{ms, part};
+use crate::moving::{ms, part, still_moves};
 use crate::play::Table;
 use crate::softly::lands;
 use crate::talk::{ReplyField, Talk};
@@ -56,23 +56,23 @@ impl GivesWay {
     }
 }
 
-/// The board that the line above the field has only while the field is taller than a single row.
+/// The board that the line above the field has only while the field is seen to be taller than a single row.
 #[derive(Component)]
 #[require(There(1.0))]
 pub struct ComesAlong;
 
-/// Through this the words in the field are seen. It is as tall as they are, and for now as much of it is shut at its
-/// upper edge as the field still lacks, so that no row shows above the box.
+/// What the words in the field lie in. It is as tall as they are, and uncovers them with the box that grows: what the
+/// field still lacks is cut off at its upper edge, so that no row shows above the box.
 #[derive(Component)]
-pub struct Opening;
+pub struct Uncovers;
 
-pub fn opening(node: Node) -> (Node, Opening) {
+pub fn uncovers(node: Node) -> (Node, Uncovers) {
     let node = Node {
         overflow: Overflow::clip_y(),
         overflow_clip_margin: OverflowClipMargin::content_box(),
         ..node
     };
-    (node, Opening)
+    (node, Uncovers)
 }
 
 const GROWS: Duration = ms(200);
@@ -95,10 +95,14 @@ impl Growing {
         })
     }
 
-    /// Whether it still moves by now, by how long it has moved and how long it still does.
+    /// Has it come to rest.
+    pub fn finish(&mut self) {
+        self.from = None;
+    }
+
+    /// Whether it [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> Option<(Duration, Duration)> {
-        let moved = now.saturating_sub(self.from?.1);
-        (moved < GROWS).then(|| (moved, GROWS - moved))
+        still_moves(self.from?.1, GROWS, now)
     }
 }
 
@@ -106,8 +110,8 @@ impl Growing {
 pub fn put(
     mut growing: ResMut<Growing>,
     (table, talk, clock): (Res<Table>, Res<Talk>, Res<Clock>),
-    mut around: Query<(&GivesWay, &mut Node), Without<Opening>>,
-    mut opening: Single<&mut Node, With<Opening>>,
+    mut around: Query<(&GivesWay, &mut Node), Without<Uncovers>>,
+    mut words_lie_in: Single<&mut Node, With<Uncovers>>,
     mut boards: Query<&mut There, With<ComesAlong>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
@@ -123,6 +127,9 @@ pub fn put(
         growing.from = Some((growing.seen(now), now));
         growing.to = to;
     }
+    if table.frozen() {
+        growing.finish();
+    }
     let seen = growing.seen(now);
     let lacks = to - seen;
     for (it, mut node) in &mut around {
@@ -137,9 +144,9 @@ pub fn put(
         }
     }
     // A change of the padding moves nothing that lies in it.
-    let shut = px(lacks.max(0.0));
-    if opening.padding.top != shut {
-        opening.padding.top = shut;
+    let cut_off = px(lacks.max(0.0));
+    if words_lie_in.padding.top != cut_off {
+        words_lie_in.padding.top = cut_off;
     }
     for mut there in &mut boards {
         there.set_if_neq(There((seen / ReplyField::ROW).min(1.0)));

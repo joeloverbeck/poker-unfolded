@@ -31,9 +31,9 @@ fn pause(parent: &mut Parent, place: (f32, f32, f32, f32)) {
     button_tag(parent, Piece::BlueTag, place, "Pause", pause);
 }
 
-/// The veil over the whole table while it is paused, which no click goes through, and the board in
+/// The sheet over the whole table while it is paused, whose veil no click goes through, and the board in
 /// the middle with Resume on it.
-pub fn veil(parent: &mut Parent, table: &Table) {
+pub fn sheet(parent: &mut Parent, table: &Table) {
     let next = match table.at_the_sheet() {
         true => "The next hand",
         false if table.is_arriving() => "The first hand",

@@ -384,10 +384,7 @@ fn rival(
     let waited_for = table.waits_for().or(looks);
     let waited_for = waited_for.filter(|(seat, _)| *seat == place.seat);
     let waited_for = waited_for.map(|(_, how)| how);
-    let is_next = table.view().decision;
-    let is_next = is_next.is_some_and(|it| it.seat == place.seat);
-    // Nobody is asked to decide before the talk is over.
-    let deciding = is_next && !table.stops_for_the_talk();
+    let deciding = decides(table) == Some(place.seat);
     let stack = Number::of(laid, Counted::Stack(place.seat), member.stack);
     let (who, stack) = ((&*member.name, WHITE), Some(stack));
     deciding::edge(parent, place.seat, place.on_the_edge());

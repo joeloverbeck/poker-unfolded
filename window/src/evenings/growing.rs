@@ -4,9 +4,10 @@
 
 use bevy::prelude::{Rect, Vec2};
 
-use super::moving::seconds;
+use super::moving::{near, seconds};
 use super::saying::LONG;
 use super::*;
+use crate::pieces::Piece;
 
 /// How long the field takes to grow or shrink, and how much of the way it has come after half of that.
 const GROWS: f32 = 0.2;
@@ -18,7 +19,7 @@ const NOTHING_WRONG: Vec<String> = Vec::new();
 const ROW: f32 = 44.0;
 
 /// More than one row and no more than three, at the table.
-const THREE_ROWS: &str = "I had a hand like that once, on a night when the snow came through the roof, and \
+pub const THREE_ROWS: &str = "I had a hand like that once, on a night when the snow came through the roof, and \
     I have been sorry about it ever since, which is a long time.";
 
 impl Played {
@@ -117,17 +118,54 @@ fn the_field_comes_down_softly_once_its_words_are_said() {
     hand.watch();
     hand.next();
     let single = hand.area_of("field");
+    // The round ends of its board, which lies in it.
+    let ends = |hand: &mut Played| {
+        let on = hand.area_of("field");
+        let pieces = hand.pieces().into_iter();
+        let mut boards = pieces.filter(|it| it.piece == Piece::Plate && it.area.min == on.min);
+        boards.next().expect("its board").corner
+    };
+    let round = ends(&mut hand);
     hand.writes("reply", THREE_ROWS);
     hand.has_grown_by(single, 2.0);
     hand.click("say");
     hand.on_to(Duration::ZERO);
     assert_eq!(hand.typed_in("reply"), "");
     hand.has_grown_by(single, 2.0);
+    let board = hand.seen_by_name("behind the line");
+    assert_eq!(board.len(), 1, "the line above still has its board");
+    assert_eq!(board[0].1, 1.0);
     hand.on_to(seconds(0.5 * GROWS));
     hand.has_grown_by(single, 2.0 * (1.0 - HALFWAY));
+    let board = hand.seen_by_name("behind the line");
+    assert!(0.0 < board[0].1 && board[0].1 < 0.5, "it goes: {board:?}");
+    assert!(near(ends(&mut hand), round), "as round as in a single row");
     hand.next();
     hand.has_grown_by(single, 0.0);
+    assert_eq!(hand.seen_by_name("behind the line"), []);
     assert!(hand.talk_has(THREE_ROWS));
+}
+
+/// A click finishes it, and so does a question that comes up. Nothing moves behind a sheet.
+#[test]
+fn a_click_has_the_field_stand_at_its_height() {
+    for presses in [
+        |hand: &mut Played| hand.click("help"),
+        |hand: &mut Played| hand.click_at(Vec2::new(1500.0, 1150.0)),
+        |hand: &mut Played| hand.presses_the_title_bar(),
+    ] {
+        let mut hand = known(slowly);
+        hand.watch();
+        hand.next();
+        let single = hand.area_of("field");
+        hand.fill("reply", THREE_ROWS);
+        hand.on_to(Duration::ZERO);
+        hand.has_grown_by(single, 0.0);
+        hand.stop_within(Duration::ZERO);
+        presses(&mut hand);
+        hand.next();
+        hand.has_grown_by(single, 2.0);
+    }
 }
 
 /// "So far" gives way to it, at the table and on the sheet.

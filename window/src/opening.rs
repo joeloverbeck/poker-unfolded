@@ -3,8 +3,10 @@
 //! button. One that no button opened comes in its own place.
 //!
 //! A sheet is open or closed at once, and only how it looks comes later. So whatever stands on it can be used from
-//! the first moment, where it will stand: the pointer finds a sheet [`in_place`], however small it is drawn. One that
-//! has closed is out of reach at once, and what is still seen of it is the picture that it had.
+//! the first moment, where it will stand: the pointer finds a sheet [`in_place`], however small it is drawn. Only the
+//! question before the evening ends, and why the record waits, take no click just after they have come up, because
+//! one could be meant for what lay there before (see [`crate::Pressing`]). One that has closed is out of reach at once,
+//! and what is still seen of it is the picture that it had.
 //!
 //! Any press finishes what moves here. Nothing waits for it.
 
@@ -22,14 +24,17 @@ use crate::art::{self, DEEP_NAVY};
 use crate::buttons::{Area, Which};
 use crate::by_itself::Clock;
 use crate::fading::There;
-use crate::moving::{in_and_out, ms, part};
+use crate::gliding::Gliding;
+use crate::growing::GivesWay;
+use crate::moving::{in_and_out, ms, part, still_moves};
 use crate::named::{Control, Covers};
-use crate::paint::{Parent, STILL, at};
+use crate::paint::{Parent, STILL, at, sized_around};
 use crate::play::{Press, Table};
 use crate::scrolling::Column;
 use crate::softly::lands;
 
-/// What opens over the table, from the lowest up.
+/// What opens over the table, from the lowest up. The sheet between two hands is none of them: it takes the place of
+/// the table.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sheet {
     SoFar,
@@ -187,17 +192,7 @@ impl Stands {
             Some(button) => (button, OUT_OF_A_BUTTON),
             None => (Vec2::ZERO, IN_ITS_PLACE),
         };
-        around(point, at_first.lerp(1.0, grown))
-    }
-}
-
-/// Draws something so large while this point, seen from its middle, stays where it is.
-fn around(point: Vec2, large: f32) -> UiTransform {
-    let off = point * (1.0 - large);
-    UiTransform {
-        translation: Val2::px(off.x, off.y),
-        scale: Vec2::splat(large),
-        ..default()
+        sized_around(point, Vec2::splat(at_first.lerp(1.0, grown)))
     }
 }
 
@@ -205,7 +200,7 @@ fn around(point: Vec2, large: f32) -> UiTransform {
 pub fn in_its_place(middle: Vec2, time: Duration) -> (UiTransform, f32) {
     let seen = Seen::opening(time);
     let large = IN_ITS_PLACE.lerp(1.0, seen.grown);
-    (around(middle, large), seen.there)
+    (sized_around(middle, Vec2::splat(large)), seen.there)
 }
 
 /// How it is with every sheet, and which button has just been pressed for what.
@@ -228,21 +223,23 @@ impl Sheets {
         }
     }
 
-    /// Every sheet that still moves by now, by how long it has moved and how long it still does.
+    /// Whether the last picture had one of them on its way.
+    fn are_on_their_way(&self) -> bool {
+        self.stand.values().any(|it| it.since.is_some())
+    }
+
+    /// Every sheet that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
-        let moved = self.stand.values();
-        let moved = moved.filter_map(move |it| Some((now.saturating_sub(it.since?), it.takes())));
-        let moves = moved.filter(|(moved, takes)| moved < takes);
-        moves.map(|(moved, takes)| (moved, takes - moved))
+        let on_their_way = self.stand.values();
+        on_their_way.filter_map(move |it| still_moves(it.since?, it.takes(), now))
     }
 }
 
 pub fn add(app: &mut App) {
     app.init_resource::<Sheets>();
     let in_place = (in_place, update_clipping_system).chain();
-    let in_place = in_place.run_if(|sheets: Res<Sheets>, clock: Res<Clock>| {
-        sheets.moves(clock.now()).next().is_some()
-    });
+    // Also when its time is up by now: what the pointer meets is where the last picture had it.
+    let in_place = in_place.run_if(|sheets: Res<Sheets>| sheets.are_on_their_way());
     let in_place = in_place.before(PickingSystems::Backend);
     app.add_systems(PreUpdate, in_place.before(UiSystems::Focus));
 }
@@ -274,9 +271,10 @@ fn in_place(
     }
 }
 
-/// Notes which sheets have opened or closed, and where the button of each stands. That can move meanwhile.
+/// Notes which sheets have opened or closed, and where the button of each stands. That can move meanwhile. Behind
+/// one that opens nothing else goes on moving, also when no press has brought it up.
 pub fn note(
-    mut sheets: ResMut<Sheets>,
+    (mut sheets, mut gliding): (ResMut<Sheets>, ResMut<Gliding>),
     (table, clock): (Res<Table>, Res<Clock>),
     layers: Query<&UiGlobalTransform, With<Layer>>,
     areas: Query<(&Area, &ComputedNode, &UiGlobalTransform)>,
@@ -286,6 +284,13 @@ pub fn note(
     let pressed = pressed.take();
     // Every layer is as large as the still.
     let middle = layers.iter().next().map_or(Vec2::ZERO, |it| it.translation);
+    let opens = |which: Sheet, it: &Stands| which.is_open(&table) && !it.is_open;
+    if stand.iter().any(|(which, it)| opens(*which, it)) {
+        for it in stand.values_mut() {
+            it.since = None;
+        }
+        gliding.finish();
+    }
     for which in Sheet::ALL {
         let it = stand.entry(which).or_default();
         let is_open = which.is_open(&table);
@@ -347,7 +352,7 @@ pub fn put(
                 for part in all {
                     commands
                         .entity(part)
-                        .remove::<(Press, Area, Control, Covers, Column)>()
+                        .remove::<(Press, Area, Control, Covers, Column, GivesWay)>()
                         .insert(Pickable::IGNORE);
                 }
             }

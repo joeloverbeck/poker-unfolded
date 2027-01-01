@@ -87,8 +87,8 @@ impl Recording {
     }
 }
 
-/// The veil over the whole table while play waits for the record, which no click goes through.
-pub fn veil(parent: &mut Parent, why: &Trouble) {
+/// The sheet over the whole table while play waits for the record. No click goes through its veil.
+pub fn sheet(parent: &mut Parent, why: &Trouble) {
     opening::sheet(
         parent,
         Sheet::NoRecord,
