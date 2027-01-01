@@ -5,7 +5,7 @@
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::ecs::system::SystemParam;
 use bevy::input::mouse::MouseScrollUnit;
-use bevy::picking::events::{PointerPress, PointerScroll};
+use bevy::picking::events::{PointerDrag, PointerScroll};
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
@@ -106,13 +106,13 @@ impl LongText {
     }
 }
 
-/// Whether its scrollbar was pressed in this frame, beside the part that moves.
+/// Whether a column was dragged by its scrollbar in this frame.
 #[derive(Component, Default)]
-pub struct Paged(pub bool);
+pub struct Dragged(pub bool);
 
 /// A column, and where its last layout left it scrolled to.
 #[derive(Component)]
-#[require(Paged)]
+#[require(Dragged)]
 pub struct Column {
     which: LongText,
     laid: Option<f32>,
@@ -224,7 +224,7 @@ pub fn bar(
 pub fn add(app: &mut App) {
     app.init_resource::<Gliding>();
     app.add_observer(scroll);
-    app.add_observer(page);
+    app.add_observer(note_the_hand);
     app.add_systems(
         PostUpdate,
         (
@@ -239,13 +239,19 @@ pub fn add(app: &mut App) {
     );
 }
 
-/// A press on a scrollbar beside the part that moves goes on by a page, which glides. What is dragged follows the
-/// hand.
-fn page(pressed: On<PointerPress>, bars: Query<&Bar>, mut paged: Query<&mut Paged>) {
-    if let Ok(bar) = bars.get(pressed.entity)
-        && let Ok(mut paged) = paged.get_mut(bar.0)
+/// What is dragged follows the hand. A press on a scrollbar beside the part that moves goes on by a page instead, and
+/// that glides.
+fn note_the_hand(
+    drag: On<PointerDrag>,
+    thumbs: Query<&ChildOf, With<ScrollbarThumb>>,
+    bars: Query<&Bar>,
+    mut columns: Query<&mut Dragged>,
+) {
+    if let Ok(track) = thumbs.get(drag.entity)
+        && let Ok(bar) = bars.get(track.parent())
+        && let Ok(mut dragged) = columns.get_mut(bar.0)
     {
-        paged.0 = true;
+        dragged.0 = true;
     }
 }
 
@@ -303,13 +309,13 @@ fn keep_the_place(
         &Node,
         &ComputedNode,
         &Column,
-        &mut Paged,
+        &mut Dragged,
     )>,
     mut reads: Reads,
 ) {
-    for (mut place, node, laid, column, mut paged) in &mut columns {
+    for (mut place, node, laid, column, mut dragged) in &mut columns {
         let which = column.which;
-        let glides = std::mem::take(&mut paged.0);
+        let glides = !std::mem::take(&mut dragged.0);
         // Moved since it was laid out: the owner scrolled it.
         if let Some(before) = column.laid.filter(|it| *it != place.y) {
             let to = match glides {

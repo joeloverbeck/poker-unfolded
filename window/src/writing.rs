@@ -32,7 +32,7 @@ use crate::keys;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
-use crate::scrolling::{self, Paged};
+use crate::scrolling::{self, Dragged};
 use crate::tonight::{Door, InTheHall, Page};
 
 /// The paper of the two fields, as `art/rounds/06-wall/moment-your-page.jpg` has it. The second goes
@@ -66,7 +66,7 @@ pub enum Writes {
 /// The column that the scrollbar takes hold of, and where the two last agreed that the words are
 /// scrolled to.
 #[derive(Component)]
-#[require(Paged)]
+#[require(Dragged)]
 pub struct Height {
     agreed: f32,
 }
@@ -366,12 +366,12 @@ type WordsAlone = (With<Writes>, Without<Height>);
 /// The scrollbar has moved the column, and the words go there too. They follow the hand that drags it, with the edits
 /// of this frame, and glide on by a page.
 pub fn moved_by_the_bar(
-    mut column: Single<(&ScrollPosition, &mut Height, &mut Paged)>,
+    mut column: Single<(&ScrollPosition, &mut Height, &mut Dragged)>,
     mut fields: Query<(&Writes, &mut EditableText, &ComputedNode), WordsAlone>,
     mut read: ResMut<Read>,
 ) {
-    let (place, height, paged) = &mut *column;
-    let glides = std::mem::take(&mut paged.0);
+    let (place, height, dragged) = &mut *column;
+    let glides = !std::mem::take(&mut dragged.0);
     if place.y == height.agreed {
         return;
     }
