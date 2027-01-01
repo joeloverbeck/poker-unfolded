@@ -1,11 +1,10 @@
-//! How a button answers the hand: under the pointer, pressed, and closed. What a press does is in `in_one_frame`,
+//! How a button answers the pointer: under the pointer, pressed, and closed. What a press does is in `in_one_frame`,
 //! and in the file of whatever it belongs to.
 //!
 //! The quotes are from issue #239, and the times from `art/rounds/08-pot-and-movement`. Time passes only as a test
 //! says, so a button stands still at each of these times.
 
 use bevy::input::ButtonState::{Pressed, Released};
-
 use bevy::prelude::{Alpha, Vec2};
 
 use super::another_member::eight_at_the_left;
@@ -46,7 +45,7 @@ impl Played {
         self.later(seconds(LIFTS));
     }
 
-    /// Each of these buttons is on show and answers the hand, and nothing else here can be pressed but pictures.
+    /// Each of these buttons is on show and answers the pointer, and nothing else here can be pressed but pictures.
     pub fn each_answers(&mut self, when: &str, buttons: &[&str]) {
         for picture in self.pressed_without_a_button() {
             let is_one = PICTURES.iter().any(|it| picture.starts_with(it));
@@ -238,7 +237,8 @@ fn a_button_that_closes_when_it_is_pressed_springs_back() {
     assert_eq!(hand.button_of("placed").up, 0.0);
 }
 
-/// "A button that comes under a resting pointer" lifts there, and "one that goes away under it" comes back at rest.
+/// "A button that comes under a resting pointer" lifts there, and can be pressed as before. One that "goes away
+/// under it" is at rest when it comes again.
 #[test]
 fn a_button_lifts_when_it_comes_under_a_resting_pointer() {
     let mut hand = to_decide();
@@ -258,6 +258,40 @@ fn a_button_lifts_when_it_comes_under_a_resting_pointer() {
     assert!(!hand.on_show("resume"), "a press counts there");
     hand.does(Press::Pause);
     assert_eq!(hand.button_of("resume").up, 0.0);
+}
+
+/// A button goes back to its place when the pointer leaves the window over it, or another window covers it.
+#[test]
+fn no_button_stays_up_once_the_pointer_has_left_the_window() {
+    let mut hand = to_decide();
+    hand.rest_on("pause", LIFTS);
+    assert_eq!(hand.button_of("pause").up, 8.0);
+    hand.leaves_the_window();
+    hand.later(seconds(LIFTS));
+    assert_eq!(hand.button_of("pause").up, 0.0);
+    hand.move_a_little();
+    hand.next();
+    hand.later(seconds(LIFTS));
+    assert_eq!(hand.button_of("pause").up, 8.0);
+}
+
+/// The window sleeps only once each button has come to rest, however fast it is pressed.
+#[test]
+fn a_button_pressed_twice_in_a_moment_does_not_stay_down() {
+    let mut hand = to_decide();
+    hand.presses(Press::Earlier);
+    hand.rest_on("earlier", LIFTS);
+    for _ in 0..2 {
+        hand.click("earlier");
+        hand.later(seconds(0.04));
+    }
+    let mut time = 0.0;
+    while hand.draws_on() {
+        assert!(time < 1.0, "it never rests");
+        hand.later(seconds(0.01));
+        time += 0.01;
+    }
+    assert_eq!(hand.button_of("earlier").up, 8.0);
 }
 
 /// "Continue" can be pressed before it is seen. What is seen of it then lifts, with a shadow as faint as itself.
@@ -286,7 +320,7 @@ fn a_button_that_comes_softly_lifts_with_a_faint_shadow() {
 
 /// "This holds for every button in the hall".
 #[test]
-fn every_button_in_the_hall_answers_the_hand() {
+fn every_button_in_the_hall_answers_the_pointer() {
     let place = a_folder();
     let (mut tonight, _) = eight_at_the_left(place.path(), nobody_at_first);
     tonight.draws = Box::new(|| {
@@ -310,7 +344,7 @@ fn every_button_in_the_hall_answers_the_hand() {
 
 /// "At the table, in Help [...] and on the boards that ask something."
 #[test]
-fn every_button_at_the_table_answers_the_hand() {
+fn every_button_at_the_table_answers_the_pointer() {
     let mut hand = to_decide();
     let at_the_table = [
         "help",
@@ -354,7 +388,7 @@ fn every_button_at_the_table_answers_the_hand() {
 
 /// "On the sheet between hands".
 #[test]
-fn every_button_between_hands_answers_the_hand() {
+fn every_button_between_hands_answers_the_pointer() {
     let members = Answers::of(slowly, |_| None);
     let members = members.who_doze(calla_ends_after_the_hand, only_by_a_fresh_session);
     let mut hand = first_dealt(staged_hand::cards(), members);
@@ -388,7 +422,7 @@ fn every_button_between_hands_answers_the_hand() {
 
 /// The same while a hand waits for somebody who sleeps.
 #[test]
-fn every_button_of_a_hand_that_is_held_up_answers_the_hand() {
+fn every_button_of_a_hand_that_is_held_up_answers_the_pointer() {
     let members = Answers::of(slowly, |_| None).who_doze(calla_ends_deciding, |_, _| None);
     let mut hand = first_dealt(staged_hand::cards(), members);
     hand.until_it_says("Calla has dozed off.");

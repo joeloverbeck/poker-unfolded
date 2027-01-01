@@ -97,6 +97,7 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
         after: view.moment.hand,
     };
     let see_it = Button::new("see the table", opens);
+    let looks = Painted::with(Piece::BlueTag);
     let mut frame = parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
     frame.with_children(|frame| {
         let clips = Node {
@@ -130,12 +131,12 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
         if view.settlement.is_some() {
             let node = centred(at(width - 330.0, height - 118.0, 266.0, 62.0));
             frame
-                .spawn(see_it.board(node, Painted::with(Piece::BlueTag)))
+                .spawn(see_it.cap(node, looks))
                 .with_children(|label| placed(label, on_a_tag(Piece::BlueTag), "See the table"));
         }
     });
     if view.settlement.is_some() {
-        see_it.presses(&mut frame, false);
+        see_it.presses(&mut frame, looks);
     }
 }
 

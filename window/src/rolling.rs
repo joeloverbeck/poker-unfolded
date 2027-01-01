@@ -1,7 +1,7 @@
 //! How the amount rolls to a number that a button has set, as `art/rounds/08-pot-and-movement` has it.
 //!
-//! The field has the new amount at once, and so has everything that says it. While a number rolls in the
-//! field's place, the field's own is only not to be seen.
+//! The field has the new amount at once, and so has everything that says it. While the number rolls, it stands
+//! in front of the field, whose own number is invisible.
 
 use std::time::Duration;
 
@@ -62,8 +62,17 @@ impl Roll {
     }
 }
 
+/// How far a number goes up from its place until the next one comes from below, in pixels of the still, and how
+/// much of it fades on the way.
+const ROLLS: f32 = 9.0;
+const FADES: f32 = 0.4;
+
+/// Over a longer way than this, the numbers go by too fast for each to come and go in full. They do so much of it.
+const ONE_BY_ONE: u32 = 9;
+const FAST: f32 = 0.35;
+
 impl Way {
-    /// Longer the further it goes, in milliseconds.
+    /// How long it takes, which is longer the further it goes.
     fn takes(&self) -> Duration {
         let far = u64::from(self.from.abs_diff(self.to));
         ms((150 + 8 * far).min(420))
@@ -78,14 +87,13 @@ impl Way {
         let (from, to) = (f64::from(self.from), f64::from(self.to));
         let number = from + (to - from) * f64::from(in_and_out(passed));
         let seen = number.round();
-        let beside = (number - seen) as f32;
-        // Many numbers go by too fast for each to come and go in full.
-        let strength = match self.from.abs_diff(self.to) {
-            0..=9 => 1.0,
-            _ => 0.35,
+        let in_full = match self.from.abs_diff(self.to) {
+            0..=ONE_BY_ONE => 1.0,
+            _ => FAST,
         };
-        let faint = 0.8 * beside.abs() * strength;
-        Some((seen as u32, 18.0 * beside * strength, 1.0 - faint))
+        // From -1, where it has just come from below, to 1, where it gives way to the next.
+        let away = 2.0 * (number - seen) as f32 * in_full;
+        Some((seen as u32, ROLLS * away, 1.0 - FADES * away.abs()))
     }
 }
 

@@ -36,7 +36,7 @@ mod layout;
 #[cfg(test)]
 pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow};
 
-use crate::buttons::{Board, Buttons};
+use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::moving::Moving;
 use crate::named::Control;
@@ -198,6 +198,15 @@ impl Played {
         }));
     }
 
+    /// The pointer leaves the window, and nothing tells where it has gone.
+    #[cfg(test)]
+    pub fn leaves_the_window(&mut self) {
+        let window = self.window;
+        let left = WindowEvent::CursorLeft(bevy::window::CursorLeft { window });
+        self.coming.push(left);
+        self.next();
+    }
+
     pub fn point(&mut self, control: &str) {
         self.point_at(control, |it, _| it.0 == control);
     }
@@ -294,24 +303,26 @@ impl Played {
     /// Whether another picture is asked for now, also for a button that moves.
     #[cfg(test)]
     pub fn draws_on(&mut self) -> bool {
-        self.frame() || self.answers_the_hand() > 0
+        self.frame() || self.asked_by_buttons() > 0
     }
 
-    /// How many pictures are asked for only because a button or the amount still moves.
-    fn answers_the_hand(&self) -> usize {
+    /// How many pictures are asked for only because a button or the amount still moves. None of that goes on
+    /// before a test moves the clock, and nothing else waits for it.
+    fn asked_by_buttons(&self) -> usize {
         let world = self.app.world();
-        let buttons = world.resource::<Buttons>().move_on();
+        let buttons = world.resource::<Buttons>().only_move();
         usize::from(buttons) + usize::from(world.resource::<Roll>().goes_on())
     }
 
-    /// One frame, with all that comes in it. Says whether the window asks for another, but for what answers the
-    /// hand: a button moves only as far as the clock has gone, and nothing else waits for it.
+    /// One frame, with all that comes in it. Says whether the window asks for another, leaving out what it only
+    /// needs for its buttons.
     pub fn frame(&mut self) -> bool {
         // As Bevy hands on winit's events: each by its kind, and all of them in their order.
         let world = self.app.world_mut();
         for event in self.coming.drain(..) {
             match event.clone() {
                 WindowEvent::CursorMoved(it) => drop(world.write_message(it)),
+                WindowEvent::CursorLeft(it) => drop(world.write_message(it)),
                 WindowEvent::MouseButtonInput(it) => drop(world.write_message(it)),
                 WindowEvent::KeyboardInput(it) => drop(world.write_message(it)),
                 WindowEvent::MouseWheel(it) => drop(world.write_message(it)),
@@ -326,7 +337,7 @@ impl Played {
         let world = self.app.world_mut();
         let asked = world.resource_mut::<Messages<RequestRedraw>>();
         let asked = asked.into_inner().drain().count();
-        asked > self.answers_the_hand()
+        asked > self.asked_by_buttons()
     }
 
     /// A frame, and those after it for as long as the window asks for another, as on a display. While
@@ -495,7 +506,7 @@ impl Played {
     /// have a look of their own: Check and Call are coral, and the others cream.
     pub fn buttons_are_closed(&mut self) -> bool {
         let world = self.app.world_mut();
-        let mut boards = world.query_filtered::<(Entity, &Painted), With<Board>>();
+        let mut boards = world.query_filtered::<(Entity, &Painted), With<Cap>>();
         let actions = ["fold", "check", "call", "bet", "raise", "closed raise"];
         let looks = boards.iter(world).filter(|(board, _)| {
             layout::button_around(world, *board).is_some_and(|it| actions.contains(&it))

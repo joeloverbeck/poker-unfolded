@@ -15,7 +15,7 @@ use super::Played;
 use crate::art::{Art, GOLD};
 use crate::buttons::Area;
 #[cfg(test)]
-use crate::buttons::Board;
+use crate::buttons::Cap;
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
 use crate::chip::Chip;
@@ -205,11 +205,9 @@ struct LaidBox {
     order: u32,
 }
 
-/// Whether a node is drawn at full `UiTransform` scale, rather than inside the sheet's miniature
-/// picture of the table.
-/// What a test calls the button that this board belongs to.
-pub fn button_around(world: &World, board: Entity) -> Option<&'static str> {
-    let area = area_around(world, board)?;
+/// What a test calls the button that this is part of.
+pub fn button_around(world: &World, part: Entity) -> Option<&'static str> {
+    let area = area_around(world, part)?;
     world.get::<Control>(area).map(|it| it.0)
 }
 
@@ -220,6 +218,8 @@ fn area_around(world: &World, part: Entity) -> Option<Entity> {
     around.find(|it| world.entity(*it).contains::<Area>())
 }
 
+/// Whether a node is drawn at full `UiTransform` scale, rather than inside the sheet's miniature
+/// picture of the table.
 fn is_full_size(place: &UiGlobalTransform) -> bool {
     place.to_scale_angle_translation().0.x >= 0.9
 }
@@ -617,7 +617,7 @@ impl Played {
         };
         let world = self.app.world_mut();
         let mut boards =
-            world.query_filtered::<(Entity, &Painted, &UiTransform, &BoxShadow), With<Board>>();
+            world.query_filtered::<(Entity, &Painted, &UiTransform, &BoxShadow), With<Cap>>();
         let named = boards
             .iter(world)
             .filter_map(|(board, painted, at, shadow)| {

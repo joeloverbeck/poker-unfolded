@@ -1,8 +1,8 @@
-//! How every button answers the hand, as `art/rounds/08-pot-and-movement` has it: it lifts under the pointer, goes
+//! How every button answers the pointer, as `art/rounds/08-pot-and-movement` has it: it lifts under the pointer, goes
 //! down when it is pressed and springs back, and a closed one only shakes.
 //!
-//! A [`Button`] is drawn in two boxes. Its area is what the pointer finds, and never moves. The painted board in it
-//! does. So a pointer at the lower edge stays on a button that lifts away from it.
+//! A [`Button`] is drawn in two boxes. Its [`Area`] is what the pointer finds, and never moves. The painted [`Cap`]
+//! in it does. So a pointer at the lower edge stays on a button that lifts away from it.
 //!
 //! All buttons are drawn afresh after every change, and some then say or do something else in the same place. What
 //! counts here is [`Which`] one it is, so it goes on from where it was. None of this does or delays what a press
@@ -11,8 +11,9 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use bevy::picking::hover::HoverMap;
 use bevy::prelude::*;
-use bevy::window::RequestRedraw;
+use bevy::window::{RequestRedraw, WindowEvent};
 use poker_unfolded::Seat;
 
 use crate::art::{self, NEAR_EDGE};
@@ -23,6 +24,7 @@ use crate::paint::{Parent, shadow};
 use crate::pieces::{Painted, Piece};
 use crate::play::Press;
 use crate::softly::Soft;
+use crate::{Pressing, under};
 
 /// Which button it is, whatever it says or does now: a name for its place, and whose it is where several have the
 /// same.
@@ -39,15 +41,18 @@ pub struct Button {
 }
 
 /// What can be pressed of a button.
-#[derive(Component, Clone, Copy)]
+#[derive(Component)]
 pub struct Area {
-    pub which: Which,
-    pub is_closed: bool,
+    which: Which,
+    is_closed: bool,
 }
 
-/// What is seen of a button, and moves.
-#[derive(Component, Clone, Copy)]
-pub struct Board(Area);
+/// What is seen of a button, and moves: a painted board with the words on it.
+#[derive(Component)]
+pub struct Cap {
+    which: Which,
+    is_closed: bool,
+}
 
 impl Button {
     pub fn new(name: &'static str, press: Press) -> Self {
@@ -90,7 +95,7 @@ impl Button {
         Button { soft, ..self }
     }
 
-    /// Draws this button as such a board, which holds its words.
+    /// Draws this button with such a cap, which holds its words.
     pub fn draw<'a>(
         self,
         parent: &'a mut Parent,
@@ -99,7 +104,7 @@ impl Button {
     ) -> EntityCommands<'a> {
         let (around, within) = apart(node);
         let mut area = parent.spawn(around);
-        self.presses(&mut area, looks_closed(painted));
+        self.presses(&mut area, painted);
         let mut around = area.id();
         let commands = parent.commands_mut();
         if let Some(soft) = self.soft {
@@ -111,14 +116,14 @@ impl Button {
             let soft = (soft, Control(self.name), Pickable::IGNORE);
             around = commands.spawn((ChildOf(around), whole, soft)).id();
         }
-        let board = self.board(within, painted);
-        let board = commands.spawn((ChildOf(around), board)).id();
-        commands.entity(board)
+        let cap = self.cap(within, painted);
+        let cap = commands.spawn((ChildOf(around), cap)).id();
+        commands.entity(cap)
     }
 
-    /// Makes something else the area of this button, which stands in it as its [`Self::board`].
-    pub fn presses(self, area: &mut EntityCommands, is_closed: bool) {
-        let which = self.which;
+    /// Makes something else the area of this button, whose [`Self::cap`] stands in it.
+    pub fn presses(self, area: &mut EntityCommands, painted: Painted) {
+        let (which, is_closed) = (self.which, looks_closed(painted));
         let pressed = (Pickable::default(), Control(self.name));
         area.insert((pressed, Area { which, is_closed }));
         if let Some(press) = self.press {
@@ -127,19 +132,20 @@ impl Button {
     }
 
     /// What is seen of this button, without an area of its own.
-    pub fn board(self, node: Node, painted: Painted) -> impl Bundle {
+    pub fn cap(self, node: Node, painted: Painted) -> impl Bundle {
         let (which, is_closed) = (self.which, looks_closed(painted));
         let node = Node {
             border_radius: painted.piece.round(),
             ..node
         };
-        let board = Board(Area { which, is_closed });
+        let cap = Cap { which, is_closed };
         let dark = art::over(NEAR_EDGE, Color::BLACK, 0.5).alpha();
         let shadow = High::AT_REST.shadow(dark);
-        (node, painted.board(), shadow, board)
+        (node, painted.looks(), shadow, cap)
     }
 }
 
+/// A button is closed when it is painted so. Some closed ones have a press all the same, which tells why.
 fn looks_closed(painted: Painted) -> bool {
     painted.piece == Piece::ClosedButton
 }
@@ -171,7 +177,7 @@ fn apart(node: Node) -> (Node, Node) {
     (around, within)
 }
 
-/// How high above its place a board is, in pixels of the still. Its light, its size and its shadow follow from that.
+/// How high above its place a cap is, in pixels of the still. Its light, its size and its shadow follow from that.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct High(f32);
 
@@ -208,7 +214,7 @@ impl High {
         (part(High::LIFTED), part(High::DOWN))
     }
 
-    /// So strong, and at rest the board hides it.
+    /// Its shadow, which is this dark. At rest the cap hides it.
     fn shadow(self, dark: f32) -> BoxShadow {
         let (up, _) = self.parts();
         let below = shadow(16.0 * up, 10.0 * up, Color::BLACK.with_alpha(dark));
@@ -270,9 +276,15 @@ impl Answer {
         self.shaken.map_or(0.0, |at| shaken(now.saturating_sub(at)))
     }
 
+    /// It goes all the way down for the shortest click, also if that has closed it.
+    fn goes_down(&self, now: Duration) -> bool {
+        self.pressed.is_some_and(|at| now < at + GOES_DOWN)
+    }
+
     fn moves(&self, now: Duration) -> bool {
         let shakes = self.shaken.is_some_and(|at| now < at + SHAKES);
-        shakes || (self.from != self.to && now < self.since + self.takes())
+        let goes = self.from != self.to && now < self.since + self.takes();
+        shakes || goes || self.goes_down(now)
     }
 }
 
@@ -308,10 +320,6 @@ pub struct Buttons {
 }
 
 impl Buttons {
-    pub fn are_under(&mut self, under: impl Iterator<Item = (Which, bool)>) {
-        self.under = under.collect();
-    }
-
     /// One has been pressed.
     pub fn press(&mut self, area: &Area, now: Duration) {
         let answer = self.answers.entry(area.which).or_default();
@@ -323,23 +331,53 @@ impl Buttons {
 
     /// Whether another picture has been asked for only because one still moves.
     #[cfg(any(test, feature = "undrawn"))]
-    pub fn move_on(&self) -> bool {
+    pub fn only_move(&self) -> bool {
         self.only_move
     }
 }
 
+/// Notes which buttons the pointers are on by now, and hold down.
+pub fn look_under(
+    mut buttons: ResMut<Buttons>,
+    hovered: Res<HoverMap>,
+    pressing: Res<Pressing>,
+    areas: Query<(&Area, Option<&Press>)>,
+    mut came: MessageReader<WindowEvent>,
+    mut has_left: Local<bool>,
+) {
+    // Bevy has the mouse stay where it was last seen when it leaves the window or another covers that.
+    for event in came.read() {
+        match event {
+            WindowEvent::CursorLeft(_) => *has_left = true,
+            WindowEvent::CursorEntered(_) | WindowEvent::CursorMoved(_) => *has_left = false,
+            _ => {}
+        }
+    }
+    buttons.under.clear();
+    for pointer in hovered.keys() {
+        if *has_left && pointer.is_mouse() {
+            continue;
+        }
+        let down = pressing.down.get(pointer);
+        for (area, press) in under(&hovered, pointer).filter_map(|it| areas.get(it).ok()) {
+            let is_held = press.is_some_and(|it| down.is_some_and(|down| down.contains(it)));
+            buttons.under.push((area.which, is_held));
+        }
+    }
+}
+
 type Drawn<'a> = (
-    Ref<'a, Board>,
+    Ref<'a, Cap>,
     &'a mut UiTransform,
     &'a mut BoxShadow,
     &'a mut ImageNode,
 );
 
-/// Puts each board where it is by now, and asks for the next picture while one moves.
+/// Puts each cap where it is by now, and asks for the next picture while one moves.
 pub fn put(
     mut buttons: ResMut<Buttons>,
     clock: Res<Clock>,
-    mut boards: Query<Drawn>,
+    mut caps: Query<Drawn>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
@@ -349,18 +387,16 @@ pub fn put(
         only_move,
     } = &mut *buttons;
     // One that has gone begins at rest if it comes again.
-    answers.retain(|which, _| boards.iter().any(|(board, ..)| board.0.which == *which));
+    answers.retain(|which, _| caps.iter().any(|(cap, ..)| cap.which == *which));
     // What a pointer that rests is on now is known in the next picture.
     let (mut are_new, mut one_moves) = (false, false);
-    for (board, mut at, mut below, mut picture) in &mut boards {
-        let which = board.0.which;
+    for (cap, mut at, mut below, mut picture) in &mut caps {
+        let which = cap.which;
         let is_under = under.iter().any(|it| it.0 == which);
         let is_held = under.contains(&(which, true));
         let answer = answers.entry(which).or_default();
-        // It goes all the way down for the shortest click, also if that has closed it.
-        let goes_down = answer.pressed.is_some_and(|at| now < at + GOES_DOWN);
-        let to = match board.0.is_closed {
-            _ if goes_down => High::DOWN,
+        let to = match cap.is_closed {
+            _ if answer.goes_down(now) => High::DOWN,
             false if is_held => High::DOWN,
             false if is_under => High::LIFTED,
             _ => High::AT_REST,
@@ -381,7 +417,7 @@ pub fn put(
             picture.color = light;
         }
         one_moves |= answer.moves(now);
-        are_new |= board.is_added();
+        are_new |= cap.is_added();
     }
     *only_move = one_moves && !are_new;
     if one_moves || are_new {

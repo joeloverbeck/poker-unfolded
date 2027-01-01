@@ -365,8 +365,8 @@ fn watching(parent: &mut Parent, table: &Table) {
             _ => {
                 // The decision on show is someone else's, or nobody's.
                 let decision = view.decision.map_or(view.moment, |it| it.moment);
-                let press = place.button(place.not_now(), Press::act(decision, action));
-                button(parent, place.place(), &closed(), (title, "not now"), press);
+                let press = (place.not_now(), Press::act(decision, action));
+                place.draw(parent, &closed(), (title, "not now"), press);
             }
         }
     }
@@ -437,9 +437,8 @@ fn already_placed(parent: &mut Parent, last: &Placed) {
         Action::Bet { to } => ("Bet".to_owned(), format!("to {to} \u{b7} placed")),
         Action::Raise { to } => ("Raise".to_owned(), format!("to {to} \u{b7} placed")),
     };
-    let press = Press::act(last.decision, last.action);
-    let press = place.button("placed", press);
-    button(parent, place.place(), &look, (&title, &note), press);
+    let press = ("placed", Press::act(last.decision, last.action));
+    place.draw(parent, &look, (&title, &note), press);
 }
 
 // ---- At the owner's decision ----
@@ -483,10 +482,9 @@ impl ToDecide<'_> {
 
     fn draw(&self, parent: &mut Parent) {
         let keep = format!("keep {}", self.choices.fold.left);
-        let place = ButtonPlace::Fold;
-        let press = place.button("fold", self.act(Action::Fold));
+        let press = ("fold", self.act(Action::Fold));
         let fold = self.look(light());
-        button(parent, place.place(), &fold, ("Fold", &keep), press);
+        ButtonPlace::Fold.draw(parent, &fold, ("Fold", &keep), press);
 
         // One of the two is always open: a member owes something or owes nothing.
         let coral = self.look(Look {
@@ -499,13 +497,13 @@ impl ToDecide<'_> {
         if let Choice::Offered(call) = &self.choices.call {
             let title = format!("Call {}", call.cost.to_add);
             let note = format!("{} in \u{b7} {} left", call.cost.total, call.cost.left);
-            let press = place.button("call", self.act(Action::Call));
-            button(parent, place.place(), &coral, (&title, &note), press);
+            let press = ("call", self.act(Action::Call));
+            place.draw(parent, &coral, (&title, &note), press);
         }
         if let Choice::Offered(cost) = &self.choices.check {
             let note = format!("free \u{b7} {} left", cost.left);
-            let press = place.button("check", self.act(Action::Check));
-            button(parent, place.place(), &coral, ("Check", &note), press);
+            let press = ("check", self.act(Action::Check));
+            place.draw(parent, &coral, ("Check", &note), press);
         }
         self.wager(parent);
     }
@@ -536,9 +534,8 @@ impl ToDecide<'_> {
             ),
             None => ("no amount".to_owned(), "Type whole chips.".to_owned()),
         };
-        let place = ButtonPlace::Wager;
-        let press = place.button(name, self.press(ActionButton::Wager(wager)));
-        button(parent, place.place(), &open, (title, &note), press);
+        let press = (name, self.press(ActionButton::Wager(wager)));
+        ButtonPlace::Wager.draw(parent, &open, (title, &note), press);
 
         let (least, most) = (sizes.least.total, sizes.most.total);
         let now = self.table.total().unwrap_or(least);
@@ -595,10 +592,8 @@ impl ToDecide<'_> {
     /// A raise that the rules close, with the reason, or with what a call for the whole stack
     /// is for, which leaves nothing to raise with.
     fn no_raise(&self, parent: &mut Parent) {
-        let place = ButtonPlace::Wager;
-        let press = place.button("closed raise", self.act(not_open(self.table)));
-        let words = ("Raise", "not open");
-        button(parent, place.place(), &closed(), words, press);
+        let press = ("closed raise", self.act(not_open(self.table)));
+        ButtonPlace::Wager.draw(parent, &closed(), ("Raise", "not open"), press);
         let view = self.table.view();
         let whole_stack = match &self.choices.call {
             Choice::Offered(call) => call.whole_stack.as_ref(),
@@ -680,9 +675,17 @@ impl ButtonPlace {
         }
     }
 
-    /// What a press on the button here does now. It counts as the same one whatever it does.
-    fn button(self, name: &'static str, press: Press) -> Button {
-        Button::new(name, press).counts_as(self.not_now())
+    /// Draws the button that stands here, which has this name and does this now. It counts as the same one
+    /// whatever it does.
+    fn draw(
+        self,
+        parent: &mut Parent,
+        look: &Look,
+        words: (&str, &str),
+        (name, press): (&'static str, Press),
+    ) {
+        let same = Button::new(name, press).counts_as(self.not_now());
+        button(parent, self.place(), look, words, same);
     }
 
     fn not_now(self) -> &'static str {

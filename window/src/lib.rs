@@ -17,15 +17,15 @@
 //! for what lies on the table from one picture to the next and [`moving`] for what moves there, with [`tossing`]
 //! for the chips of one event on their way and [`tossed`] to draw them, [`softly`] for labels, numbers and the
 //! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
-//! out than a picture may, [`buttons`] for how every button answers the hand, [`controls`] for the action area,
-//! with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
-//! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
-//! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
-//! everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and [`scrolling`]
-//! for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels, whose places and
-//! outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`] what rises
-//! there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such outlines, and
-//! [`pieces`] a painted board of any size.
+//! out than a picture may, [`buttons`] for how every button answers the pointer, [`controls`] for the action
+//! area, with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker,
+//! [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`] for Pause,
+//! [`look_back`] for earlier moments, [`leave`] for leaving and the question before it, [`between_hands`] for
+//! the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and
+//! [`scrolling`] for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels,
+//! whose places and outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`]
+//! what rises there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such
+//! outlines, and [`pieces`] a painted board of any size.
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
@@ -189,7 +189,8 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
-    app.add_systems(PreUpdate, press.after(PickingSystems::Hover));
+    let press = press.after(PickingSystems::Hover);
+    app.add_systems(PreUpdate, (press, buttons::look_under).chain());
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
@@ -379,6 +380,12 @@ impl Pressing {
 /// before: the second time of a double click, or by a hand that was already on its way.
 const JUST_NOW: Duration = Duration::from_millis(400);
 
+/// Everything that lies under a pointer.
+fn under<'a>(hovered: &'a HoverMap, pointer: &PointerId) -> impl Iterator<Item = Entity> + use<'a> {
+    let hits = hovered.get(pointer).into_iter();
+    hits.flat_map(|hits| hits.keys().copied())
+}
+
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
 /// A control counts as the same while it does the same, and not as the same entity: all controls
@@ -400,18 +407,11 @@ fn pressed(
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
-    let under = |pointer: &PointerId| {
-        let hits = hovered
-            .get(pointer)
-            .into_iter()
-            .flat_map(|hits| hits.keys());
-        hits.filter_map(|entity| controls.get(*entity).ok().copied())
-            .collect::<Vec<Press>>()
-    };
-    let on = |pointer: &PointerId| {
-        let hits = hovered.get(pointer).into_iter();
-        let hits = hits.flat_map(|hits| hits.keys());
-        hits.filter_map(|entity| areas.get(*entity).ok())
+    let presses = |pointer: &PointerId| -> Vec<Press> {
+        let there = under(&hovered, pointer);
+        there
+            .filter_map(|it| controls.get(it).ok().copied())
+            .collect()
     };
     for input in inputs.read() {
         let pointer = &input.pointer_id;
@@ -422,7 +422,7 @@ fn pressed(
             PointerAction::Press(PointerButton::Primary) => {
                 // One made on an earlier balloon is no press on the Next that is there now, and
                 // one made on another page none on what this page alone has at its foot.
-                let mut pressed = under(pointer);
+                let mut pressed = presses(pointer);
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
@@ -431,7 +431,7 @@ fn pressed(
                     Press::ToTheSheet { .. } => !pressing.is_just_over(now),
                     _ => true,
                 });
-                for (area, press) in on(pointer) {
+                for (area, press) in under(&hovered, pointer).filter_map(|it| areas.get(it).ok()) {
                     if press.is_none_or(|it| pressed.contains(it)) {
                         buttons.press(area, now);
                     }
@@ -440,7 +440,7 @@ fn pressed(
             }
             PointerAction::Release(PointerButton::Primary) => {
                 let pressed = pressing.down.remove(pointer).unwrap_or_default();
-                let there = under(pointer);
+                let there = presses(pointer);
                 let mut done = Vec::new();
                 for press in pressed {
                     if there.contains(&press) && !done.contains(&press) {
@@ -467,14 +467,6 @@ fn pressed(
             _ => {}
         }
     }
-    let under = hovered.keys().flat_map(|pointer| {
-        let down = pressing.down.get(pointer);
-        on(pointer).map(move |(area, press)| {
-            let is_held = press.is_some_and(|it| down.is_some_and(|down| down.contains(it)));
-            (area.which, is_held)
-        })
-    });
-    buttons.are_under(under);
     // The click must face the line that was waiting when it came. Space reads
     // that same balloon afterwards, if the click has not answered it already.
     if let Some(shown) = pressing.space.take() {

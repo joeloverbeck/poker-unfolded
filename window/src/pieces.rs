@@ -202,7 +202,7 @@ impl Painted {
     }
 
     /// Makes a box what this says.
-    pub fn board(self) -> impl Bundle {
+    pub fn looks(self) -> impl Bundle {
         let image = ImageNode {
             // Until it is laid out it shows nothing, and the picture never says how large the box is.
             image_mode: NodeImageMode::Stretch,
@@ -214,12 +214,12 @@ impl Painted {
 
 /// Makes a box this piece.
 pub fn painted(piece: Piece) -> impl Bundle {
-    Painted::with(piece).board()
+    Painted::with(piece).looks()
 }
 
 /// The same with its corners and its frame drawn at this scale.
 pub fn painted_at(piece: Piece, scale: f32) -> impl Bundle {
-    Painted::at(piece, scale).board()
+    Painted::at(piece, scale).looks()
 }
 
 /// A label with a few words in the middle of it.
