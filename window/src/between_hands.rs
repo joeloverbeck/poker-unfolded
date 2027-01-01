@@ -149,10 +149,7 @@ pub fn opens_the_table(table: &Table) -> bool {
 /// The whole table, smaller, in its frame.
 fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
     let (x, y, width, height) = FRAME;
-    let mut frame = parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
-    if opens_the_table(table) {
-        see_the_table(table).presses(&mut frame, Painted::with(Piece::BlueTag));
-    }
+    parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
     // It is laid out as the whole table is in the window, and cut off and drawn smaller as on the way here. So both
     // are exactly the same picture.
     let whole = || at(0.0, 0.0, STILL.x, STILL.y);
@@ -180,31 +177,34 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
     on_the_picture(parent, table, opens_the_table(table));
 }
 
-fn see_the_table(table: &Table) -> Button {
-    let after = table.view().moment.hand;
-    Button::new("see the table", Press::ToTheTable { after })
-}
-
-/// What lies on the picture: its round corners, and what it is pressed for if it can be. It lies on the table too that
-/// becomes the picture or comes out of it.
+/// What lies on the picture and its frame: its round corners, and what it is pressed for if it can be. It lies on the
+/// table too that becomes the picture or comes out of it.
 pub fn on_the_picture(parent: &mut Parent, table: &Table, can_be_pressed: bool) {
     let (x, y, width, height) = FRAME;
-    // It is cut with square corners. A line in the colour of the board covers them.
-    let covers = ROUND - 1.0;
-    let around = at(
-        x + RIM - covers,
-        y + RIM - covers,
-        INSIDE.x + 2.0 * covers,
-        INSIDE.y + 2.0 * covers,
-    );
-    let line = shape(around, ROUND + covers, Color::NONE, covers, SHEET);
-    parent.spawn((line, Control("round corners")));
+    let after = table.view().moment.hand;
+    let see_it = Button::new("see the table", Press::ToTheTable { after });
+    let looks = Painted::with(Piece::BlueTag);
+    let mut frame = parent.spawn((at(x, y, width, height), Pickable::IGNORE));
+    frame.with_children(|frame| {
+        // It is cut with square corners. A line in the colour of the board covers them.
+        let covers = ROUND - 1.0;
+        let around = at(
+            RIM - covers,
+            RIM - covers,
+            INSIDE.x + 2.0 * covers,
+            INSIDE.y + 2.0 * covers,
+        );
+        let line = shape(around, ROUND + covers, Color::NONE, covers, SHEET);
+        frame.spawn((line, Control("round corners")));
+        if can_be_pressed {
+            let node = centred(at(width - 330.0, height - 118.0, 266.0, 62.0));
+            frame
+                .spawn(see_it.cap(node, looks))
+                .with_children(|label| placed(label, on_a_tag(Piece::BlueTag), "See the table"));
+        }
+    });
     if can_be_pressed {
-        let node = centred(at(x + width - 330.0, y + height - 118.0, 266.0, 62.0));
-        let looks = Painted::with(Piece::BlueTag);
-        parent
-            .spawn(see_the_table(table).cap(node, looks))
-            .with_children(|label| placed(label, on_a_tag(Piece::BlueTag), "See the table"));
+        see_it.presses(&mut frame, looks);
     }
 }
 
