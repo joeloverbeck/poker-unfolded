@@ -388,6 +388,8 @@ fn fit(
             image_mode: NodeImageMode::Sliced(slicer),
             // The padding of the box is a part of the board.
             visual_box: VisualBox::BorderBox,
+            // It can be faint for now.
+            color: shown.color,
             ..default()
         };
     }

@@ -35,6 +35,7 @@ use crate::pieces::{Piece, large, painted, painted_at, tag};
 use crate::play::{ActionButton, Placed, Press, Table, Wager, pressed};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far;
+use crate::softly::Soft;
 use crate::talk::{self, ReplyField, Talk};
 use crate::tonight::MEMBERS;
 
@@ -278,9 +279,7 @@ fn situation(table: &Table) -> String {
 /// one has folded.
 fn only_the_end_is_left(view: &View) -> bool {
     let is_shown = |event: &Event| matches!(event, Event::Showdown { .. });
-    matches!(view.betting, Some(Betting::Uncontested { .. }))
-        || view.settlement.is_some()
-        || view.history.iter().any(is_shown)
+    matches!(view.betting, Some(Betting::Uncontested { .. })) || view.history.iter().any(is_shown)
 }
 
 /// The end of a hand: one large button in place of the actions that goes on to the sheet. For an owner who has
@@ -291,15 +290,20 @@ fn to_the_sheet(parent: &mut Parent, table: &Table) {
         true => ("back", "Back"),
         false => ("continue", "Continue"),
     };
-    let note = match table.has_ended() {
+    let note = match table.has_ended() || table.leaving() {
         true => "Everyone\u{2019}s totals",
         false => "Everyone\u{2019}s chips and the next hand",
     };
-    let place = (BESIDE_SAY.0, BUTTONS.0, BESIDE_SAY.1, ENDS - BUTTONS.0);
-    // Its title is as large as on the boards.
-    let look = (place, 44.0, 60.0 / 52.0);
+    let (width, height) = (BESIDE_SAY.1, ENDS - BUTTONS.0);
+    // It can be pressed before anything is seen of it.
     let press = pressed(name, Press::ToTheSheet { after });
-    large(parent, Piece::WideCoral, look, (title, note), press);
+    let mut place = parent.spawn((at(BESIDE_SAY.0, BUTTONS.0, width, height), press));
+    place.with_children(|place| {
+        // Its title is as large as on the boards.
+        let look = ((0.0, 0.0, width, height), 44.0, 60.0 / 52.0);
+        let soft = (Soft::WayOn, Control(name), Pickable::IGNORE);
+        large(place, Piece::WideCoral, look, (title, note), soft);
+    });
 }
 
 // ---- While the owner decides nothing ----

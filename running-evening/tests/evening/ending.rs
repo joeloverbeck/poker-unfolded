@@ -524,6 +524,29 @@ fn a_deal_waits_for_everyone_at_zero_and_starts_by_itself() {
     assert_eq!(evening.view().moment.hand, 2);
 }
 
+/// What somebody has done by the time the owner goes on from the end comes on show at once.
+#[test]
+fn what_others_did_meanwhile_comes_once_the_owner_goes_on() {
+    let mut evening = dealt(your_three_sixes());
+    let mut seats = Scripted::new(1.0, all_in);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    act(&mut evening, all_in);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().settlement.is_some()
+    });
+    let won = evening.view().moment.position;
+    for later in [0.0, 1.0, 1.1] {
+        evening.pass(now + seconds(later), &mut seats);
+        assert_eq!(evening.view().moment.position, won, "after {later} s");
+    }
+    assert!(evening.go_on_from_the_end(1));
+    evening.pass(now + seconds(1.1), &mut seats);
+    let last = evening.view().history.last();
+    assert!(matches!(last, Some(Event::Rebought { .. })), "{last:?}");
+    assert!(evening.between_hands());
+}
+
 #[test]
 fn a_deal_can_be_taken_back_until_the_hand_starts() {
     let (mut evening, mut seats, mut now) = everyone_else_at_zero();

@@ -476,8 +476,11 @@ fn the_cards_that_win_turn_gold_one_after_the_other() {
     assert_eq!(hand.gold(), yours);
     hand.stop_within(Duration::ZERO);
     hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
+    // They wait for the pot.
+    assert_eq!(hand.gold(), yours);
+    hand.on_to(seconds(0.95));
     assert_eq!(hand.gold(), yours[..3]);
-    hand.on_to(seconds(0.34));
+    hand.on_to(seconds(0.95 + 0.34));
     assert_eq!(hand.gold(), [&yours[..3], &["Dorn 1"]].concat());
     hand.next();
     assert_eq!(hand.gold(), [&yours[..3], &["Dorn 1", "Dorn 2"]].concat());

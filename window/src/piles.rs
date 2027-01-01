@@ -10,13 +10,14 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use poker_unfolded::{Chips, Event, Moment, Seat, View};
+use poker_unfolded::{Award, Chips, Event, Moment, Seat, View};
 
 use crate::chip::Chip;
 use crate::fall::{self, From, Throw, Toss};
 use crate::later::Later;
-use crate::pot::{Places, highest, vessel_of};
-use crate::tossing::{Plan, Share, Stand, Tossing, apart};
+use crate::pot::{Places, at_the_winners, highest, vessel_of};
+use crate::table::lines_of_the_headline;
+use crate::tossing::{Fate, Paid, Plan, Share, Stand, Theirs, Tossing, apart};
 
 /// Where the chips of each member leave, beside their number.
 fn leaves(seat: Seat) -> Vec2 {
@@ -171,25 +172,8 @@ impl After {
         after.piles.truncate(after.held.len());
         if let (Event::PotAwarded(pot), Some(before)) = (event, before)
             // The highest goes first.
-            && let Some((index, pile)) = before.piles.iter().enumerate().next_back()
+            && let Some(index) = before.piles.len().checked_sub(1)
         {
-            let is_shared = pot.awards.len() > 1;
-            let (vessel, place) = Places::of(places).stands(index);
-            let share = |seat: Seat, amount: Chips| {
-                let chips = shown(index, amount);
-                let tosses = (0..chips).map(|chip| Toss {
-                    leaves: apart(chips) * chip as f32,
-                    from: From::Hand(leaves(seat)),
-                });
-                Throw {
-                    into: &vessel.inside,
-                    seen: vessel.seen(place),
-                    tosses: tosses.collect(),
-                    sink: 0,
-                    number: number ^ (index as u64) << 44 ^ (seat as u64) << 40 ^ u64::from(amount),
-                    highest: highest(index, place),
-                }
-            };
             let won = pot.awards.iter().map(|award| Won {
                 by: award.seat,
                 index,
@@ -198,18 +182,188 @@ impl After {
                     eligible: pot.pot.eligible.clone(),
                     from: 0,
                 },
-                is_shared,
-                pile: Arc::new(match is_shared {
-                    true => {
-                        let share = share(award.seat, award.amount);
-                        Later::begin(move || fall::after(&[], &share).pile())
-                    }
-                    false => Later::known(pile.clone()),
-                }),
+                is_shared: pot.awards.len() > 1,
+                pile: before.goes_to(index, award, pot.awards.len() > 1, number),
             });
             after.won.extend(won);
+            let plan = after.award(view, before, index, &pot.awards, number);
+            after.tossing = Some(Arc::new(Tossing::begin(plan)));
+        }
+        if let Event::Rebought { seat, amount } | Event::ToppedUp { seat, amount } = event {
+            let stack = view.members[seat].stack - amount;
+            let plan = Plan {
+                whose: vec![Theirs::after_the_hand(*seat, stack)],
+                paid: vec![Paid {
+                    to: 0,
+                    amount: *amount,
+                    takes: BOUGHT,
+                }],
+                number,
+                ..Plan::default()
+            };
+            after.tossing = Some(Arc::new(Tossing::begin(plan)));
         }
         after
+    }
+
+    /// How the pots come back to the middle for the next hand from whoever has won them in this one. Their chips
+    /// go meanwhile, and the pans go behind the main pot. If nobody has that one, it comes out of nothing.
+    pub fn back_to_the_middle(&self, view: &View) -> Tossing {
+        let (vessel, place) = Places::of(1).stands(0);
+        let main = Stand {
+            index: 0,
+            was: None,
+            vessel,
+            before: None,
+            after: Some(*place),
+            fate: Fate::Stays,
+            held: 0,
+            lay: Vec::new(),
+        };
+        let mut stands = vec![main];
+        let won: Vec<_> = at_the_winners(&self.won, lines_of_the_headline(view)).collect();
+        for (won, place) in won {
+            let stand = Stand {
+                before: Some(place),
+                fate: Fate::ComesBack,
+                ..Stand::at_a_winner(won)
+            };
+            match won.index {
+                0 => {
+                    stands[0] = Stand {
+                        after: stands[0].after,
+                        ..stand
+                    }
+                }
+                _ => stands.push(stand),
+            }
+        }
+        stands[1..].sort_by_key(|it| it.index);
+        Tossing::begin(Plan {
+            stands,
+            empties: true,
+            ..Plan::default()
+        })
+    }
+
+    /// The chips of this pot for whoever wins it. A share of one has some of its own.
+    fn goes_to(
+        &self,
+        index: usize,
+        award: &Award,
+        is_shared: bool,
+        number: u64,
+    ) -> Arc<Later<Vec<Chip>>> {
+        if !is_shared {
+            return Arc::new(Later::known(self.piles[index].clone()));
+        }
+        let (seat, amount) = (award.seat, award.amount);
+        let (vessel, place) = Places::of(self.places).stands(index);
+        let chips = shown(index, amount);
+        let tosses = (0..chips).map(|chip| Toss {
+            leaves: apart(chips) * chip as f32,
+            from: From::Hand(leaves(seat)),
+        });
+        let share = Throw {
+            into: &vessel.inside,
+            seen: vessel.seen(place),
+            tosses: tosses.collect(),
+            sink: 0,
+            number: number ^ (index as u64) << 44 ^ (seat as u64) << 40 ^ u64::from(amount),
+            highest: highest(index, place),
+        };
+        Arc::new(Later::begin(move || fall::after(&[], &share).pile()))
+    }
+
+    /// How the pot with this number goes to whoever won it. What they have won before makes room, and the chips of
+    /// one that is split fly to whoever shares it.
+    fn award(
+        &self,
+        view: &View,
+        before: &After,
+        index: usize,
+        awards: &[Award],
+        number: u64,
+    ) -> Plan {
+        // What stands at the winners by now, and where each stood before.
+        let stood: Vec<_> = at_the_winners(&before.won, 0).collect();
+        let at_the_winners = at_the_winners(&self.won, lines_of_the_headline(view));
+        let (new, old): (Vec<_>, Vec<_>) = at_the_winners.partition(|it| it.0.index == index);
+        let goes_to = new.first().map(|it| it.1);
+        let places = Places::of(self.places);
+        let in_the_middle = before.held.iter().zip(&before.piles).enumerate();
+        let in_the_middle = in_the_middle.map(|(pot, (held, pile))| {
+            let (vessel, place) = places.stands(pot);
+            let goes = pot == index;
+            Stand {
+                index: pot,
+                was: Some(pot),
+                vessel,
+                before: Some(*place),
+                after: if goes { goes_to } else { Some(*place) },
+                fate: match goes_to {
+                    _ if !goes => Fate::Stays,
+                    Some(_) => Fate::IsWon,
+                    None => Fate::PaysOut,
+                },
+                held: held.amount,
+                lay: pile.clone(),
+            }
+        });
+        let won = old.into_iter().map(|(won, place)| {
+            let stood = stood.iter().find(|it| it.0.index == won.index);
+            Stand {
+                before: stood.map(|it| it.1),
+                after: Some(place),
+                ..Stand::at_a_winner(won)
+            }
+        });
+        let stands: Vec<Stand> = in_the_middle.chain(won).collect();
+
+        let whose = awards.iter().map(|award| {
+            let stack = view.members[&award.seat].stack - award.amount;
+            Theirs::after_the_hand(award.seat, stack)
+        });
+        let each = awards.iter().enumerate();
+        let (mut back, mut paid) = (Vec::new(), Vec::new());
+        let mut pay = |to: usize, amount: Chips| {
+            paid.push(Paid {
+                to,
+                amount,
+                takes: COUNTS_UP,
+            });
+        };
+        if goes_to.is_some() {
+            each.for_each(|(to, award)| pay(to, award.amount));
+        } else {
+            let all: Chips = awards.iter().map(|it| it.amount).sum();
+            let chips = stands[index].lay.len();
+            let (mut so_far, mut flown) = (0, 0);
+            for (to, award) in each {
+                so_far += award.amount;
+                let up_to = (chips as u64 * u64::from(so_far)).div_ceil(u64::from(all)) as usize;
+                let share = Share {
+                    pot: index,
+                    chips: up_to - flown,
+                    amount: award.amount,
+                    sink: 0,
+                };
+                flown = up_to;
+                // A pan can show fewer chips than there are winners.
+                match share.chips {
+                    0 => pay(to, award.amount),
+                    _ => back.push((to, share)),
+                }
+            }
+        }
+        Plan {
+            whose: whose.collect(),
+            stands,
+            back,
+            paid,
+            number,
+            ..Plan::default()
+        }
     }
 
     /// How the chips of this event get there, until everything lies still.
@@ -219,7 +373,9 @@ impl After {
 
     /// Waits until it is known how the chips lie.
     pub fn settle(&mut self) {
-        if let Some(tossing) = self.tossing.take() {
+        if let Some(tossing) = self.tossing.take()
+            && !tossing.stands().is_empty()
+        {
             self.piles = tossing.rest();
         }
     }
@@ -278,6 +434,11 @@ impl After {
                 vessel: vessel_of(index),
                 before: old.map(|old| place(then_at, old)),
                 after: new.map(|new| place(now_at, new)),
+                // At the end of a hand nobody gets a pot that is empty then.
+                fate: match view.settlement {
+                    Some(_) => Fate::PaysOut,
+                    None => Fate::Stays,
+                },
                 held: old.and_then(|old| then.get(old)).map_or(0, |it| it.amount),
                 lay: before
                     .zip(old)
@@ -333,16 +494,15 @@ impl After {
             return None;
         }
         let mut plan = Plan {
-            whose,
-            from: leaves(whose),
-            stack,
-            commitment,
+            whose: vec![Theirs {
+                seat: whose,
+                beside: leaves(whose),
+                stack,
+                commitment,
+            }],
             stands,
-            bets: Vec::new(),
-            gathered: Vec::new(),
-            divided: Vec::new(),
-            back: None,
             number,
+            ..Plan::default()
         };
         let ends = pots.iter().map(|(_, new)| {
             let pot = new.and_then(|new| now.get(new));
@@ -350,11 +510,45 @@ impl After {
         });
         let ends: Vec<Chips> = ends.collect();
         plan.count_out(&ends, &bets, &moved, back);
+        // Before the first blind of an evening no pot was there.
+        plan.comes = before.is_none() && view.moment.hand == 1;
         debug_assert!(
             (0..ends.len()).all(|pot| plan.holds_in_the_end(pot) == ends[pot]),
             "every chip is where the game has it"
         );
         Some(plan)
+    }
+}
+
+/// How long a stack counts up for a pot that has come to it, and for chips that somebody has bought.
+const COUNTS_UP: f32 = 1.1;
+const BOUGHT: f32 = 0.6;
+
+impl Stand {
+    /// What somebody has won already, without where it stands.
+    fn at_a_winner(won: &Won) -> Self {
+        Stand {
+            index: won.index,
+            was: None,
+            vessel: vessel_of(won.index),
+            before: None,
+            after: None,
+            fate: Fate::WasWon,
+            held: 0,
+            lay: won.pile().to_vec(),
+        }
+    }
+}
+
+impl Theirs {
+    /// Somebody who has so many chips once the cards are shown. No number of a betting round stands there.
+    fn after_the_hand(seat: Seat, stack: Chips) -> Self {
+        Theirs {
+            seat,
+            beside: leaves(seat),
+            stack,
+            commitment: 0,
+        }
     }
 }
 
@@ -466,12 +660,19 @@ impl Plan {
                 false => self.divided.push((from, share)),
             }
         }
-        self.back = back.map(|(pot, amount)| Share {
-            pot,
-            chips: at_most(lie[pot].saturating_sub(show[pot]), amount).min(lie[pot]),
-            amount,
-            sink: 0,
-        });
+        self.back = back
+            .into_iter()
+            .map(|(pot, amount)| {
+                let chips = at_most(lie[pot].saturating_sub(show[pot]), amount);
+                let share = Share {
+                    pot,
+                    chips: chips.min(lie[pot]),
+                    amount,
+                    sink: 0,
+                };
+                (0, share)
+            })
+            .collect();
     }
 
     /// The amount in this pot once everything has come to rest.
@@ -480,7 +681,8 @@ impl Plan {
         let come = self.bets.iter().chain(moved().map(|it| &it.1));
         let come: Chips = come.filter(|it| it.pot == pot).map(|it| it.amount).sum();
         let gone = moved().filter(|it| it.0 == pot).map(|it| &it.1);
-        let gone = gone.chain(self.back.iter().filter(|it| it.pot == pot));
+        let back = self.back.iter().map(|it| &it.1);
+        let gone = gone.chain(back.filter(|it| it.pot == pot));
         self.stands[pot].held + come - gone.map(|it| it.amount).sum::<Chips>()
     }
 }

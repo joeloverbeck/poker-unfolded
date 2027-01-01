@@ -82,7 +82,10 @@ fn folded_cards_slide_under_the_deck_one_after_the_other() {
     // Beside Dorn's name.
     let begins = [2377.6, 2422.4].map(|x| Vec2::new(x, 1147.0));
     let mut hand = dorn_folded(Duration::ZERO);
-    assert_eq!(hand.words(), words);
+    // The labels come softly, and nothing is seen of them yet.
+    let labels = ["FOLDED", "Your decision"];
+    let others = words.iter().filter(|it| !labels.contains(&&***it));
+    assert!(others.eq(&hand.words()));
     assert_eq!(hand.how_many("covered card"), 4, "those of the two others");
     let cards = hand.under();
     assert!(near(cards[0], begins[0]) && near(cards[1], begins[1]));

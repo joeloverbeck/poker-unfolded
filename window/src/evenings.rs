@@ -3,9 +3,10 @@
 //! asks to come in `another_member`, what happens between the hands in `at_the_sheet`, what is said in
 //! `talking`, what Help shows in `in_help` and after a hand in `shown_hands_in_help`, which pictures of the
 //! members are on show in `faces`, who dozes off and is woken in `waking`, how a hand ends in
-//! `how_a_hand_ends`, what moves on the table in `moving` and how cards come there in `cards_coming`, the
-//! private record in `recording`, the field and "Say" in `saying`, and several presses in one frame in
-//! `in_one_frame`.
+//! `how_a_hand_ends`, how a pot gets to its winner in `to_the_winner` and how it goes on from there in
+//! `the_next_hand`, what moves on the table in `moving`, how cards come there in `cards_coming` and the labels and
+//! numbers in `coming_softly`, the private record in `recording`, the field and "Say" in `saying`, and several
+//! presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -25,6 +26,7 @@ mod at_the_sheet;
 mod at_the_table;
 mod cards_coming;
 mod chips_falling;
+mod coming_softly;
 mod faces;
 mod how_a_hand_ends;
 mod in_help;
@@ -37,7 +39,9 @@ mod saying;
 mod shown_hands_in_help;
 mod so_far;
 mod talking;
+mod the_next_hand;
 mod the_wall;
+mod to_the_winner;
 mod waking;
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -351,8 +355,8 @@ fn an_evening_goes_on_while_the_owner_watches() {
     while hand.table().live_view().settlement.is_none() {
         hand.until_due();
     }
-    // It has just ended. The way on comes two seconds later.
-    assert!(hand.says(" wins ") && !hand.says("Continue"));
+    // It has just ended, and the owner goes on from there when they like.
+    assert!(hand.says(" wins ") && hand.says("Continue"));
 }
 
 /// Issue #86: "An event changes no scroll place, no open Help page and no typed text. The amount

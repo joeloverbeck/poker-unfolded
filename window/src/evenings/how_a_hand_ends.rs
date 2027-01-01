@@ -15,7 +15,7 @@ use crate::played::LaidPot;
 const BOARD: &str = "A♥ J♠ 6♣ K♦ 6♠";
 
 /// Where the pot stands at its winner, from you on around the table: its left edge, its foot and its width.
-const AT_THE_WINNER: [(f32, f32, f32); 4] = [
+pub const AT_THE_WINNER: [(f32, f32, f32); 4] = [
     (868.0, 1360.0, 262.0),
     (230.0, 1356.0, 280.0),
     (1396.0, 1286.0, 270.0),
@@ -23,13 +23,13 @@ const AT_THE_WINNER: [(f32, f32, f32); 4] = [
 ];
 
 /// Deals the pair that makes three sixes on this board to whoever sits here, counted from you.
-fn sixes_for(winner: usize) -> StagedDeal {
+pub fn sixes_for(winner: usize) -> StagedDeal {
     let mut dealt = ["6♥ 5♥", "A♣ 9♦", "A♦ 8♣", "7♣ 2♠"];
     dealt.swap(0, winner);
     cards(dealt, BOARD)
 }
 
-fn chips(pot: &LaidPot) -> Vec<Chip> {
+pub fn chips(pot: &LaidPot) -> Vec<Chip> {
     pot.chips.iter().map(|it| it.1).collect()
 }
 
@@ -41,7 +41,10 @@ fn the_pot_stands_at_whoever_won_it() {
         let mut lay = Vec::new();
         while hand.table().view().settlement.is_none() {
             assert_eq!(hand.won(), [], "nobody has won yet");
-            lay = chips(&hand.pot().expect("the pot"));
+            match hand.pot() {
+                Some(pot) => lay = chips(&pot),
+                None => assert_eq!(hand.table().view().moment.position, 0),
+            }
             hand.goes_on(calls);
         }
         assert_eq!(hand.pot(), None, "the middle is empty");
@@ -56,26 +59,24 @@ fn the_pot_stands_at_whoever_won_it() {
 }
 
 /// The hand of `moment-two-winners.jpg`, in which you fold on the turn.
-fn two_winners() -> Played {
+pub fn two_winners() -> Played {
     let dealt = ["8♠ 7♠", "K♦ J♣", "K♠ Q♣", "A♥ 9♥"];
     let deal = cards(dealt, "K♥ 8♥ 3♠ 5♦ 2♥");
     let table = table_with(Seat::D, [235, 310, 260, 60]);
     at_the_table(table, deal, Answers::of(as_on_the_board, |_| None))
 }
 
-fn folds_on_the_turn(view: &View) -> Action {
+pub fn folds_on_the_turn(view: &View) -> Action {
     match (view.board.len(), view.target) {
         (4, 50) => Action::Fold,
         _ => calls(view),
     }
 }
 
-impl Played {
-    fn watch_for_the_showdown(&mut self, plays: impl Fn(&View) -> Action) {
-        let shown = |event: &Event| matches!(event, Event::Showdown { .. });
-        while !self.table().view().history.last().is_some_and(shown) {
-            self.goes_on(&plays);
-        }
+pub fn watch_for_the_showdown(hand: &mut Played, plays: impl Fn(&View) -> Action) {
+    let shown = |event: &Event| matches!(event, Event::Showdown { .. });
+    while !hand.table().view().history.last().is_some_and(shown) {
+        hand.goes_on(&plays);
     }
 }
 
@@ -92,7 +93,7 @@ fn until_won(hand: &mut Played, pots: usize, plays: impl Fn(&View) -> Action) {
 #[test]
 fn two_pots_go_to_their_winners_one_after_the_other() {
     let mut hand = two_winners();
-    hand.watch_for_the_showdown(folds_on_the_turn);
+    watch_for_the_showdown(&mut hand, folds_on_the_turn);
     let lay = chips(&hand.pans()[0]);
     until_won(&mut hand, 1, folds_on_the_turn);
     let [pan] = &hand.won()[..] else {
@@ -246,7 +247,7 @@ fn the_whole_table_can_go_to_one_member() {
         let table = table_with(Seat::D, [250_000_000; 4]);
         let members = Answers::of(all_in, |_| None);
         let mut hand = at_the_table(table, sixes_for(winner), members);
-        hand.watch_for_the_showdown(most);
+        watch_for_the_showdown(&mut hand, most);
         assert_eq!(hand.pot().expect("the pot").number, "1000000000");
         hand.is_clear("all four stacks in the pot");
         hand.play_to_the_end(calls);
@@ -256,11 +257,8 @@ fn the_whole_table_can_go_to_one_member() {
     }
 }
 
-/// "'You and Petronella split 241' stands there with A♣ 9♦ against A♦ 8♣ on A♥ J♠ 6♣ K♦ 6♠. The pot is gone from
-/// the middle, and no pot stands at either of them." And: "in a tie the cards that count for each winner" are
-/// edged in gold.
-#[test]
-fn a_pot_that_is_split_is_gone() {
+/// The hand in which you and Petronella tie for 241, and 121 of them go to you.
+pub fn a_split_pot() -> Played {
     let names = ["You", "Petronella", "Hedvig", "Casimir"].map(str::to_owned);
     let table = StagedTable::for_a_new_evening(names, Seat::A, Seat::C);
     let deal = cards(["A♣ 9♦", "A♦ 8♣", "7♣ 2♠", "6♥ 5♥"], BOARD);
@@ -272,7 +270,15 @@ fn a_pot_that_is_split_is_gone() {
         };
         vec![(SECOND, reply(question, plays))]
     };
-    let mut hand = at_the_table(table, deal, Answers::of(sends, |_| None));
+    at_the_table(table, deal, Answers::of(sends, |_| None))
+}
+
+/// "'You and Petronella split 241' stands there with A♣ 9♦ against A♦ 8♣ on A♥ J♠ 6♣ K♦ 6♠. The pot is gone from
+/// the middle, and no pot stands at either of them." And: "in a tie the cards that count for each winner" are
+/// edged in gold.
+#[test]
+fn a_pot_that_is_split_is_gone() {
+    let mut hand = a_split_pot();
     hand.play_to_the_end(calls);
     assert_eq!((hand.pot(), hand.won()), (None, Vec::new()));
     let headline = hand.place_of("You and Petronella split 241");
@@ -467,7 +473,7 @@ fn only_continue_stands_beside_say() {
     }
 
     let mut hand = three_pots(Answers::of(all_in, |_| None));
-    hand.watch_for_the_showdown(most);
+    watch_for_the_showdown(&mut hand, most);
     while !hand.table().hand_is_over() {
         assert_eq!(hand.lines_on(beside_say), []);
         assert!(!hand.on_show("fold") && !hand.on_show("continue"));
@@ -491,7 +497,7 @@ fn only_continue_stands_beside_say() {
 fn looking_back_says_only_what_was_done_last() {
     let mut hand = three_pots(Answers::of(all_in, |_| None));
     hand.play_to_the_end(most);
-    // Calla has bought in since the last pot was won.
+    hand.watch_for(|event| matches!(event, Event::Rebought { .. }));
     for (moment, done) in [
         (13, "The main pot, 128, goes to Bram. The hand is over."),
         (

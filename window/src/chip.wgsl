@@ -13,6 +13,8 @@ struct Look {
     buried: f32,
     // So dark is its shadow where that is drawn without the chip, and 0 where the chip is drawn.
     shadow_alone: f32,
+    // How much can be seen of it, from 0 to 1.
+    there: f32,
 }
 
 @group(1) @binding(0)
@@ -180,7 +182,7 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     let face_right = (on_the_face(place + right) - middle) * share;
     let face_down = (on_the_face(place + down) - middle) * share;
     if (look.shadow_alone > 0.0) {
-        return vec4(light(SHADOW), look.shadow_alone * shadow(place));
+        return vec4(light(SHADOW), look.there * look.shadow_alone * shadow(place));
     }
     var sum = vec3(0.0);
     var met = 0.0;
@@ -206,5 +208,5 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
         return vec4(0.0);
     }
     let colour = light(sum / max(met, 1.0)) * chip + light(SHADOW) * under;
-    return vec4(colour / alpha, alpha);
+    return vec4(colour / alpha, look.there * alpha);
 }

@@ -1,6 +1,8 @@
 //! How the chips of one event get where they belong: a bet from beside the number of whoever puts it in into the
 //! pots, chips that no longer belong to a pot from there into the new pan, and chips that nobody matched back to
-//! whoever bet them. [`tossed`](crate::tossed) shows it.
+//! whoever bet them. A pot goes to whoever won it with its chips in it, and comes back empty for the next hand. The
+//! chips of one that is split fly to whoever shares it. Where none fly, because somebody has bought chips, their
+//! stack only counts up. [`tossed`](crate::tossed) shows it.
 //!
 //! What goes where follows from what everybody has put in before and after the event. A pot holds the chips of
 //! each member from one contribution up to another, so the chips that an all-in divides from it are known too.
@@ -23,20 +25,49 @@ use crate::moving::in_and_out;
 use crate::pot::highest;
 use crate::vessel::{Place, Vessel};
 
-/// A pot that stands in the middle before the event or after it, from the main pot up.
+/// A pot that stands on the table before the event or after it: those in the middle from the main pot up, and then
+/// those that somebody has won already.
 #[derive(Clone)]
 pub struct Stand {
     /// Which one it is at the table, counted from the main pot: after the event, or before if it is gone then.
     pub index: usize,
-    /// Which one it was before.
+    /// Which one in the middle it was before.
     pub was: Option<usize>,
     pub vessel: &'static Vessel,
     /// A new one comes from behind the one before it. One whose chips have all gone back goes there again.
     pub before: Option<Place>,
     pub after: Option<Place>,
+    pub fate: Fate,
     /// What it holds before, and how its chips lie.
     pub held: Chips,
     pub lay: Vec<Chip>,
+}
+
+/// What becomes of a pot at the event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fate {
+    /// It stays in the middle, though others can come and go there.
+    Stays,
+    /// It goes to whoever wins it.
+    IsWon,
+    /// It stands at whoever has won it already.
+    WasWon,
+    /// It comes back from there to the middle.
+    ComesBack,
+    /// Its chips fly to everybody who gets some of them, and then it goes away where it stands.
+    PaysOut,
+}
+
+impl Fate {
+    /// Whether it goes to whoever wins it, or comes back from there.
+    fn is_carried(self) -> bool {
+        matches!(self, Fate::IsWon | Fate::ComesBack)
+    }
+
+    /// Whether it has the gold light of one that is won, before the event or after it.
+    pub fn shines(self) -> bool {
+        matches!(self, Fate::IsWon | Fate::WasWon | Fate::ComesBack)
+    }
 }
 
 /// So many chips, which stand for this amount.
@@ -49,15 +80,31 @@ pub struct Share {
     pub sink: usize,
 }
 
-/// What goes where at one event, and everything as it was before.
+/// Somebody whose numbers an event changes.
 #[derive(Clone)]
-pub struct Plan {
-    /// Who puts chips in or gets them back, and beside which place on the still.
-    pub whose: Seat,
-    pub from: Vec2,
+pub struct Theirs {
+    pub seat: Seat,
+    /// Their chips leave beside this place on the still, and come back there.
+    pub beside: Vec2,
     /// Their stack and their commitment before.
     pub stack: Chips,
     pub commitment: Chips,
+}
+
+/// So many chips by which a stack counts up without any in the air, and in how many seconds.
+#[derive(Clone)]
+pub struct Paid {
+    /// Which one of [those](Plan::whose) gets them.
+    pub to: usize,
+    pub amount: Chips,
+    pub takes: f32,
+}
+
+/// What goes where at one event, and everything as it was before.
+#[derive(Clone, Default)]
+pub struct Plan {
+    /// Whoever puts chips in or gets some. Only one puts some in, who is the first.
+    pub whose: Vec<Theirs>,
     pub stands: Vec<Stand>,
     /// What they put into each pot.
     pub bets: Vec<Share>,
@@ -65,17 +112,23 @@ pub struct Plan {
     pub gathered: Vec<(usize, Share)>,
     /// What goes from a pot into a new pan once the bet lies there.
     pub divided: Vec<(usize, Share)>,
-    /// What goes back from a pot.
-    pub back: Option<Share>,
+    /// What goes from a pot to whom of these.
+    pub back: Vec<(usize, Share)>,
+    /// What comes to their stacks once the pots stand where they belong.
+    pub paid: Vec<Paid>,
+    /// The chips in the pots go, as the next hand begins.
+    pub empties: bool,
+    /// The pot was not there before.
+    pub comes: bool,
     /// It makes the falls of one event differ from those of the next.
     pub number: u64,
 }
 
-/// What a number on the table counts: the chips of whoever the event is about, or those in a pot.
+/// What a number on the table counts: the chips of somebody at the table, or those in a pot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Counted {
-    Stack,
-    Commitment,
+    Stack(Seat),
+    Commitment(Seat),
     Pot(usize),
 }
 
@@ -117,6 +170,13 @@ pub struct Now {
     pub seen: Seen,
 }
 
+/// How much can be seen of a pot, of the gold light around it and of its number, each from 0 to 1.
+pub struct ThereOfAPot {
+    pub pot: f32,
+    pub light: f32,
+    pub number: f32,
+}
+
 /// What a number says now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
@@ -144,6 +204,26 @@ fn apart_between_pots(chips: usize) -> f32 {
 const SLIDES: f32 = 0.5;
 /// How long after the last chip has left a pot to go back the pots go to their new places.
 const AFTER_THE_LAST: f32 = 0.3;
+
+/// How long a pot is on its way to whoever won it, how high it is lifted in pixels of the still, and how far it
+/// sways, in radians. And how long it takes to come back, while its chips go faster.
+const TO_THE_WINNER: f32 = 0.95;
+const LIFTED: f32 = 26.0;
+const SWAYS: f32 = 0.045;
+const COMES_BACK: f32 = 0.9;
+const EMPTIES: f32 = 0.35;
+
+/// How long the first pot of an evening takes to come.
+pub const COMES: f32 = 0.5;
+
+/// How long after the pot is awarded the first chip of one that is split leaves, how long the next ones follow, and
+/// when the pot goes: so long before the last chip arrives, and in so many seconds.
+const SPLIT: f32 = 0.15;
+const SPLIT_APART: f32 = 0.021;
+const SPLIT_GOES: (f32, f32) = (0.25, 0.35);
+
+/// A stack that counts up does so in so many steps at most.
+const STEPS: usize = 26;
 
 /// How long a number takes from one chip to the next, and a stack that is empty to stand still again.
 const COUNTS: f32 = 0.16;
@@ -192,8 +272,27 @@ impl Plan {
         !self.divided.is_empty() || !self.gathered.is_empty()
     }
 
-    fn stands_still(&self) -> bool {
-        self.stands.iter().all(|it| it.before == it.after)
+    /// How long a pot takes to whoever won it, or from there back to the middle, if one goes.
+    fn carries(&self) -> Option<f32> {
+        self.stands.iter().find_map(|it| match it.fate {
+            Fate::IsWon => Some(TO_THE_WINNER),
+            Fate::ComesBack => Some(COMES_BACK),
+            Fate::Stays | Fate::WasWon | Fate::PaysOut => None,
+        })
+    }
+
+    /// The pot whose chips all fly away, if there is one.
+    fn pays_out(&self) -> Option<usize> {
+        self.stands.iter().position(|it| it.fate == Fate::PaysOut)
+    }
+
+    /// What new faces beside a pan take to come.
+    fn new_faces(&self) -> f32 {
+        let comes_or_goes = |it: &Stand| it.fate != Fate::PaysOut && it.before != it.after;
+        match self.carries().is_none() && self.stands.iter().any(comes_or_goes) {
+            true => APPEARS,
+            false => 0.0,
+        }
     }
 
     fn lay(&self) -> usize {
@@ -241,7 +340,9 @@ impl Plan {
             let begins = all.ends;
             self.go_over(&mut all, &mut lie, &self.gathered, begins, |it| it.before);
         }
-        if self.divides() {
+        if let Some(takes) = self.carries() {
+            all.slides_for = takes;
+        } else if self.divides() {
             all.slides = all.ends;
         } else {
             // The chips of a bet fly to where the pots stand afterwards.
@@ -254,12 +355,12 @@ impl Plan {
             self.go_over(&mut all, &mut lie, &self.divided, begins, |it| it.after);
         }
         self.go_back(&mut all, &lie);
-        let slid = match self.stands_still() {
-            true => 0.0,
-            false => all.slides + all.slides_for + APPEARS,
-        };
+        if self.stands.iter().any(|it| it.before != it.after) {
+            all.ends = all.ends.max(all.slides + all.slides_for + self.new_faces());
+        }
+        self.pay(&mut all);
         let counted = all.counts.iter().map(|it| it.at + COUNTS);
-        all.ends = counted.fold(all.ends.max(slid), f32::max);
+        all.ends = counted.fold(all.ends, f32::max);
         if let Some(empty) = all.is_empty_from(self) {
             all.ends = all.ends.max(empty + SHAKES);
         }
@@ -270,17 +371,20 @@ impl Plan {
     fn bet(&self, all: &mut WorkedOut, lie: &mut [Vec<(usize, Chip)>]) {
         let mixed = mixed(&self.bets);
         let apart = apart(mixed.len());
+        let Some(whose) = self.whose.first() else {
+            return;
+        };
         let mut falls: Vec<(Vec<usize>, Vec<Toss>)> = vec![default(); self.bets.len()];
         for (index, (share, part)) in mixed.into_iter().enumerate() {
             let leaves = apart * index as f32;
             falls[share].0.push(self.lay() + index);
             falls[share].1.push(Toss {
                 leaves,
-                from: From::Hand(self.from),
+                from: From::Hand(whose.beside),
             });
             all.counts.extend([
-                Count::new(leaves, Counted::Stack, -part),
-                Count::new(leaves, Counted::Commitment, part),
+                Count::new(leaves, Counted::Stack(whose.seat), -part),
+                Count::new(leaves, Counted::Commitment(whose.seat), part),
             ]);
         }
         let falls = self
@@ -345,33 +449,72 @@ impl Plan {
         }
     }
 
-    /// Chips that nobody matched are taken from the top, and fly back.
+    /// Chips that nobody matched are taken from the top, and fly back. So do those of a pot that is split, to one
+    /// after the other.
     fn go_back(&self, all: &mut WorkedOut, lie: &[Vec<(usize, Chip)>]) {
-        let Some(share) = self.back else {
+        let Some((_, Share { pot, .. })) = self.back.first() else {
             return;
         };
-        let stand = &self.stands[share.pot];
+        let stand = &self.stands[*pot];
         let seen = stand.vessel.seen(&stand.before.expect("where they lay"));
-        let leave = from_the_top(&lie[share.pot], share.chips);
-        let apart = apart(leave.len());
-        for (index, ((chip, lies), part)) in leave.into_iter().zip(share.parts()).enumerate() {
-            let leaves = apart * index as f32;
+        let shares: Vec<Share> = self.back.iter().map(|it| it.1).collect();
+        let mixed = mixed(&shares);
+        let leave = from_the_top(&lie[*pot], mixed.len());
+        let (begins, apart) = match stand.fate {
+            Fate::PaysOut => (SPLIT, SPLIT_APART),
+            _ => (0.0, apart(leave.len())),
+        };
+        for (index, ((chip, lies), (share, part))) in leave.into_iter().zip(mixed).enumerate() {
+            let whose = &self.whose[self.back[share].0];
+            let leaves = begins + apart * index as f32;
             let number = self.number ^ (index as u64) << 20;
-            let track = fall::thrown_back(&lies, &seen, self.from, leaves, number);
+            let track = fall::thrown_back(&lies, &seen, whose.beside, leaves, number);
             let arrives = track.lands;
             all.counts.extend([
-                Count::new(leaves, Counted::Pot(share.pot), -part),
-                Count::new(arrives, Counted::Commitment, -part),
-                Count::new(arrives, Counted::Stack, part),
+                Count::new(leaves, Counted::Pot(*pot), -part),
+                Count::new(arrives, Counted::Stack(whose.seat), part),
             ]);
+            if whose.commitment > 0 {
+                let commitment = Counted::Commitment(whose.seat);
+                all.counts.push(Count::new(arrives, commitment, -part));
+            }
             all.ends = all.ends.max(arrives);
             all.slides = leaves + AFTER_THE_LAST;
             all.ways[chip].push(Part {
                 begins: 0.0,
-                pot: share.pot,
+                pot: *pot,
                 seen,
                 track,
             });
+        }
+        if stand.fate == Fate::PaysOut {
+            let (before_the_last, takes) = SPLIT_GOES;
+            (all.slides, all.slides_for) = (all.ends - before_the_last, takes);
+        }
+    }
+
+    /// Stacks count up once what they get has arrived. Whoever shares a pot with fewer chips than winners and gets
+    /// none of them waits for those that fly.
+    fn pay(&self, all: &mut WorkedOut) {
+        let pays_out = self.pays_out();
+        let begins = match pays_out {
+            Some(_) => all.ends,
+            None => self.carries().unwrap_or(0.0),
+        };
+        for Paid { to, amount, takes } in &self.paid {
+            let gone = pays_out.map(|pot| Count::new(SPLIT, Counted::Pot(pot), -(*amount as f32)));
+            all.counts.extend(gone);
+            let steps = Share {
+                pot: 0,
+                chips: STEPS.min(*amount as usize),
+                amount: *amount,
+                sink: 0,
+            };
+            let apart = takes / steps.chips.max(1) as f32;
+            let stack = Counted::Stack(self.whose[*to].seat);
+            let counts = steps.parts().enumerate();
+            let counts = counts.map(|(it, by)| Count::new(begins + apart * it as f32, stack, by));
+            all.counts.extend(counts);
         }
     }
 }
@@ -440,9 +583,11 @@ impl WorkedOut {
     /// When the last chip of a stack leaves, if none is left.
     fn is_empty_from(&self, plan: &Plan) -> Option<f32> {
         let all: Chips = plan.bets.iter().map(|it| it.amount).sum();
-        let leaves = self.counts.iter().filter(|it| it.what == Counted::Stack);
+        let whose = plan.whose.first()?;
+        let stack = Counted::Stack(whose.seat);
+        let leaves = self.counts.iter().filter(|it| it.what == stack);
         let last = leaves.map(|it| it.at).reduce(f32::max);
-        last.filter(|_| all > 0 && all == plan.stack)
+        last.filter(|_| all > 0 && all == whose.stack)
     }
 }
 
@@ -482,13 +627,14 @@ impl Tossing {
         self.worked_out.if_here()
     }
 
-    /// How the chips lie in the end in each pot that stands there then.
+    /// How the chips lie in the end in each pot that stands in the middle then.
     pub fn rest(&self) -> Vec<Vec<Chip>> {
         let ends = self.worked_out.get().ends;
         let lie = (0..self.chips()).filter_map(|chip| self.chip(chip, ends + 1.0));
         let lie: Vec<Now> = lie.collect();
         let stands = self.plan.stands.iter().enumerate();
-        let stands = stands.filter(|(_, stand)| stand.after.is_some());
+        let lies_there = |stand: &Stand| matches!(stand.fate, Fate::Stays | Fate::ComesBack);
+        let stands = stands.filter(|(_, stand)| stand.after.is_some() && lies_there(stand));
         let piles = stands.map(|(pot, _)| {
             let its = lie.iter().filter(|it| it.pot == pot);
             its.map(|it| it.chip).collect()
@@ -496,8 +642,17 @@ impl Tossing {
         piles.collect()
     }
 
-    pub fn whose(&self) -> Seat {
-        self.plan.whose
+    /// The numbers of whoever sits here before, if the event changes them.
+    fn of(&self, seat: Seat) -> Option<&Theirs> {
+        self.plan.whose.iter().find(|it| it.seat == seat)
+    }
+
+    /// Whether this is a number that it changes.
+    pub fn counts(&self, what: Counted) -> bool {
+        match what {
+            Counted::Stack(seat) | Counted::Commitment(seat) => self.of(seat).is_some(),
+            Counted::Pot(pot) => pot < self.plan.stands.len(),
+        }
     }
 
     pub fn stands(&self) -> &[Stand] {
@@ -527,8 +682,19 @@ impl Tossing {
         None
     }
 
+    /// How much can be seen of the chips that lie in the pots, from 0 to 1. Before the next hand they go.
+    pub fn chips_there(&self, time: f32) -> f32 {
+        match self.plan.empties && self.here().is_some() {
+            true => 1.0 - smooth(time / EMPTIES),
+            false => 1.0,
+        }
+    }
+
     /// Where a chip is so many seconds after the first one has left, if it is to be seen.
     pub fn chip(&self, chip: usize, time: f32) -> Option<Now> {
+        if self.chips_there(time) == 0.0 {
+            return None;
+        }
         let parts = self.here().into_iter().flat_map(|it| &it.ways[chip]);
         let begun = parts.take_while(|it| time >= it.begins + it.track.leaves);
         let Some(part) = begun.last() else {
@@ -545,8 +711,7 @@ impl Tossing {
 
     /// How far the pots have come to their new places, from 0 to 1.
     pub fn slid(&self, time: f32) -> f32 {
-        let slid = self.here().map(|it| (time - it.slides) / it.slides_for);
-        smooth(slid.unwrap_or(0.0))
+        in_and_out(self.carried(time))
     }
 
     /// How far whatever comes with a new pan has come, from 0 to 1.
@@ -555,6 +720,63 @@ impl Tossing {
             .here()
             .map(|it| (time - it.slides - it.slides_for) / APPEARS);
         smooth(appeared.unwrap_or(0.0))
+    }
+
+    /// When the pot of this event has come to whoever won it, or is gone from the middle.
+    pub fn has_gone(&self) -> Option<f32> {
+        self.here().map(|it| it.slides + it.slides_for)
+    }
+
+    /// When this number says more than 0 for the first time, if it said 0 before.
+    pub fn counts_from(&self, what: Counted) -> Option<f32> {
+        let counts = self.here().into_iter().flat_map(|it| &it.counts);
+        let its = counts.filter(|it| it.what == what).map(|it| it.at);
+        its.reduce(f32::min).map(|first| first + 0.5 * COUNTS)
+    }
+
+    /// When this number changes for the last time, if it does.
+    pub fn changes_last(&self, what: Counted) -> Option<f32> {
+        let counts = self.here().into_iter().flat_map(|it| &it.counts);
+        let its = counts.filter(|it| it.what == what).map(|it| it.at);
+        its.reduce(f32::max)
+    }
+
+    /// Whether this pot goes to whoever won it or comes back from there. Then it passes in front of everything.
+    pub fn is_carried(&self, pot: usize, time: f32) -> bool {
+        let stand = &self.plan.stands[pot];
+        stand.fate.is_carried() && self.slid(time) < 1.0
+    }
+
+    /// How much can be seen of a pot and of what belongs to it.
+    pub fn there(&self, pot: usize, time: f32) -> ThereOfAPot {
+        let stand = &self.plan.stands[pot];
+        let slid = self.slid(time);
+        ThereOfAPot {
+            pot: match stand.fate {
+                _ if self.plan.comes && self.here().is_none() => 0.0,
+                _ if self.plan.comes => smooth(time / COMES),
+                Fate::PaysOut => 1.0 - slid,
+                // The main pot has nothing to come from behind.
+                _ if stand.before.is_none() && stand.index == 0 => slid,
+                _ => 1.0,
+            },
+            light: match stand.fate {
+                Fate::WasWon => 1.0,
+                Fate::IsWon => slid,
+                Fate::ComesBack => 1.0 - slid,
+                Fate::Stays | Fate::PaysOut => 0.0,
+            },
+            number: match stand.fate {
+                Fate::IsWon | Fate::WasWon => 1.0 - smooth(1.6 * self.carried(time)),
+                Fate::Stays | Fate::ComesBack | Fate::PaysOut => 1.0,
+            },
+        }
+    }
+
+    /// Which part of its time the way of the pots has taken.
+    fn carried(&self, time: f32) -> f32 {
+        let passed = self.here().map(|it| (time - it.slides) / it.slides_for);
+        passed.unwrap_or(0.0).clamp(0.0, 1.0)
     }
 
     /// Where a pot stands now.
@@ -569,7 +791,10 @@ impl Tossing {
                 width,
             })
         };
-        let (before, after) = (stand.before, stand.after);
+        let (before, after) = match stand.fate {
+            Fate::PaysOut => (stand.before, stand.before),
+            _ => (stand.before, stand.after),
+        };
         let its = before.or(after).expect("a place before or after");
         let from = before.or_else(|| behind(its.width, |it| it.before));
         let to = after.or_else(|| behind(its.width, |it| it.after));
@@ -583,8 +808,19 @@ impl Tossing {
         }
     }
 
-    /// How far down a pot is shaken by the chips that land in it, in pixels of the still, and how far it is turned
+    /// How far down a pot is moved on its way to whoever won it, in pixels of the still, and how far it is turned
     /// clockwise, in radians.
+    fn sways(&self, pot: usize, time: f32) -> (f32, f32) {
+        let stand = &self.plan.stands[pot];
+        if stand.fate != Fate::IsWon {
+            return (0.0, 0.0);
+        }
+        let part = self.carried(time);
+        let turned = SWAYS * (8.0 * part).sin() * (1.0 - part);
+        (-LIFTED * (PI * part).sin(), turned)
+    }
+
+    /// The same, and how the chips that land in it shake it.
     pub fn trembles(&self, pot: usize, time: f32) -> (f32, f32) {
         let lands = self.here().into_iter().flat_map(|it| &it.lands).enumerate();
         let lands = lands.filter(|(_, it)| it.1 == pot && time > it.0 && time < it.0 + TREMBLES);
@@ -593,14 +829,16 @@ impl Tossing {
             let by = (-13.0 * passed).exp() * (48.0 * passed).sin();
             (1.5 * by, if index % 2 == 0 { -by } else { by } * 0.0032)
         });
-        trembles.fold((0.0, 0.0), |all, one| (all.0 + one.0, all.1 + one.1))
+        trembles.fold(self.sways(pot, time), |all, one| {
+            (all.0 + one.0, all.1 + one.1)
+        })
     }
 
     /// What a number was before.
     fn was(&self, what: Counted) -> Chips {
         match what {
-            Counted::Stack => self.plan.stack,
-            Counted::Commitment => self.plan.commitment,
+            Counted::Stack(seat) => self.of(seat).map_or(0, |it| it.stack),
+            Counted::Commitment(seat) => self.of(seat).map_or(0, |it| it.commitment),
             Counted::Pot(pot) => self.plan.stands[pot].held,
         }
     }
@@ -609,9 +847,18 @@ impl Tossing {
     pub fn most(&self, what: Counted) -> Chips {
         let sum = |shares: &mut dyn Iterator<Item = &Share>| shares.map(|it| it.amount).sum();
         let plan = &self.plan;
+        let is_theirs = |to: &usize, seat: Seat| plan.whose[*to].seat == seat;
         let comes: Chips = match what {
-            Counted::Stack => sum(&mut plan.back.iter()),
-            Counted::Commitment => sum(&mut plan.bets.iter()),
+            Counted::Stack(seat) => {
+                let back = plan.back.iter().filter(|it| is_theirs(&it.0, seat));
+                let paid = plan.paid.iter().filter(|it| is_theirs(&it.to, seat));
+                let paid: Chips = paid.map(|it| it.amount).sum();
+                sum(&mut back.map(|it| &it.1)) + paid
+            }
+            Counted::Commitment(seat) => match plan.whose.first() {
+                Some(it) if it.seat == seat => sum(&mut plan.bets.iter()),
+                _ => 0,
+            },
             Counted::Pot(pot) => {
                 let moved = plan.gathered.iter().chain(&plan.divided).map(|it| &it.1);
                 sum(&mut plan.bets.iter().chain(moved).filter(|it| it.pot == pot))
@@ -630,8 +877,8 @@ impl Tossing {
             moved += count.by * smooth(passed / COUNTS);
             moved_before += count.by * smooth((passed - 0.05) / COUNTS);
             let strength = match what {
-                Counted::Stack => (count.by.abs() / 16.0).clamp(0.12, 0.8),
-                Counted::Commitment => 0.4,
+                Counted::Stack(_) => (count.by.abs() / 16.0).clamp(0.12, 0.8),
+                Counted::Commitment(_) => 0.4,
                 Counted::Pot(_) if count.by > 0.0 => 0.42,
                 Counted::Pot(_) => 0.1,
             };
@@ -641,7 +888,8 @@ impl Tossing {
         let whole = moved.round();
         let calm = (1.15 - 0.8 * (moved - moved_before).abs()).clamp(0.0, 1.0);
         let empty = self.here().and_then(|it| it.is_empty_from(&self.plan));
-        let empty = empty.filter(|at| what == Counted::Stack && time > *at);
+        let whose = self.plan.whose.first().map(|it| Counted::Stack(it.seat));
+        let empty = empty.filter(|at| whose == Some(what) && time > *at);
         let shakes = empty.map_or(0.0, |at| {
             let passed = time - at;
             5.0 * (20.0 * PI * passed).sin() * (-7.0 * passed).exp()

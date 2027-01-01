@@ -142,6 +142,8 @@ fn the_owner_plays_an_evening_with_any_lineup() {
         // In the middle of a hand this means after it.
         owner.window.click("leave");
         owner.plays_until(|owner| owner.says("Everyone\u{2019}s totals"));
+        // That is written on the button which goes on from the end of the hand.
+        owner.window.click("continue");
         let windows = started.iter().map(|it| it.window.clone());
         let windows: BTreeSet<String> = windows.collect();
         while owner.clients.seen.lock().unwrap().closed != windows {

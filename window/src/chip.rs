@@ -159,6 +159,7 @@ pub struct Look {
     opening: Vec4,
     buried: f32,
     shadow_alone: f32,
+    there: f32,
 }
 
 /// The opening of a pot or a pan, in which the shadows of its chips fall: its middle and its half width and
@@ -220,6 +221,7 @@ impl Look {
             opening,
             buried,
             shadow_alone: 0.0,
+            there: 1.0,
         }
     }
 
@@ -232,7 +234,13 @@ impl Look {
             opening: Vec4::new(0.0, 0.0, 9.0, 9.0),
             buried: 0.0,
             shadow_alone: dark,
+            there: 1.0,
         }
+    }
+
+    /// The same when only so much of it can be seen, from 0 to 1.
+    pub fn faint(self, there: f32) -> Look {
+        Look { there, ..self }
     }
 }
 

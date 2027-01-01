@@ -16,7 +16,7 @@ use crate::played::LaidChip;
 use crate::tossing::Counted;
 
 /// Beside the number of each member, from yours on around the table: where their chips leave on the film.
-const LEAVES: [Vec2; 4] = [
+pub const LEAVES: [Vec2; 4] = [
     Vec2::new(455.0, 1322.0),
     Vec2::new(392.0, 1222.0),
     Vec2::new(1300.0, 1170.0),
@@ -25,17 +25,20 @@ const LEAVES: [Vec2; 4] = [
 
 /// What can be read at one time: a member's stack and their number for the round, and all pots.
 #[derive(Clone, Debug, PartialEq)]
-struct Read {
-    stack: u32,
-    bet: u32,
-    pots: Vec<u32>,
+pub struct Read {
+    pub stack: u32,
+    pub bet: u32,
+    pub pots: Vec<u32>,
 }
 
 impl Played {
     /// What the numbers say of this member, counted from you, and of the pots.
-    fn reads(&mut self, whose: usize) -> Read {
-        let name = ["You", "Bram", "Calla", "Dorn"][whose];
-        let stack = self.stack_beside(name);
+    pub fn reads(&mut self, whose: usize) -> Read {
+        let name = match [Seat::A, Seat::B, Seat::C, Seat::D][whose] {
+            Seat::A => "You".to_owned(),
+            rival => self.table().view().members[&rival].name.clone(),
+        };
+        let stack = self.stack_beside(&name);
         let stack = self.lines_on(stack.inflate(1.0))[0].1.parse();
         let bet = self.commitments(plates(self.you_deal()));
         let bet = bet[whose].as_ref().map_or(0, |it| it.0.parse().unwrap());
@@ -53,7 +56,7 @@ impl Played {
         self.table().view().button == Seat::A
     }
 
-    fn in_the_air(&mut self) -> Vec<LaidChip> {
+    pub fn in_the_air(&mut self) -> Vec<LaidChip> {
         let chips = self.moving_chips().into_iter();
         chips.filter(|it| it.is == Where::InTheAir).collect()
     }
@@ -562,11 +565,11 @@ fn a_number_swells_shakes_and_the_pot_trembles() {
     hand.watch();
     let stands = hand.pot().unwrap().area.center().y;
     hand.begins(most(hand.table().view()));
-    let (_, _, rests) = hand.counting(Counted::Stack).expect("it counts");
+    let (_, _, rests) = hand.counting(Counted::Stack(Seat::A)).expect("it counts");
     let (mut swells, mut trembles, mut shakes) = (1.0_f32, 0.0_f32, 0.0_f32);
     let mut time = 0.0;
     while hand.moves() {
-        let (says, large, middle) = hand.counting(Counted::Stack).expect("it counts");
+        let (says, large, middle) = hand.counting(Counted::Stack(Seat::A)).expect("it counts");
         swells = swells.max(large);
         // The digits end at one place, so that alone moves it once there is no more to count.
         if says == "0" {

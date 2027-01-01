@@ -630,20 +630,14 @@ fn a_label_and_a_closed_button_have_their_colour_and_their_word() {
     assert_eq!(hand.piece_under("FOLDED"), Piece::BlueTag);
 }
 
-/// "Every closed button says in words what its colour says." Once the hand has ended, nobody leaves
-/// after it any more.
+/// Once the hand has ended, nobody leaves after it any more.
 #[test]
-fn leaving_after_the_hand_is_closed_once_it_has_ended() {
+fn nobody_leaves_after_a_hand_that_has_ended() {
     let mut hand = known(slowly);
     while hand.table().live_view().settlement.is_none() {
         hand.goes_on(calls);
     }
-    assert!(!hand.table().hand_is_over());
-    assert_eq!(
-        hand.piece_under("Leave \u{b7} not now"),
-        Piece::ClosedButton
-    );
-    assert!(!hand.on_show("leave"));
+    assert!(!hand.on_show("leave") && !hand.says("Leave"));
 }
 
 /// "Coral is only on what goes on with play." A press that placed nothing doesn't.

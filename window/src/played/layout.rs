@@ -17,7 +17,11 @@ use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
 use crate::chip::Chip;
 #[cfg(test)]
+use crate::fading::There;
+#[cfg(test)]
 use crate::fall::Where;
+#[cfg(test)]
+use crate::lying::{Lies, Looks};
 use crate::named::{Control, Covers};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
@@ -78,6 +82,17 @@ pub struct LaidPot {
     /// The faces beside it, from left to right, and what each shows: the first letter of a name, "you" for the
     /// owner's picture, or "a portrait".
     pub faces: Vec<(Rect, String)>,
+}
+
+/// A line that comes or goes.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub struct LineOnItsWay {
+    /// How much is seen of it, from 0 to 1.
+    pub there: f32,
+    /// How large it is drawn for its size at rest.
+    pub large: f32,
+    pub middle: Vec2,
 }
 
 /// A row on Help's page after a hand: of a hand that was shown, or of somebody who folded.
@@ -1080,6 +1095,49 @@ impl Played {
         Some((says.0.clone(), scale.x, middle))
     }
 
+    /// The same of every control with this name that is seen at all, from left to right.
+    #[cfg(test)]
+    pub fn controls_on_their_way(&mut self, name: &str) -> Vec<LineOnItsWay> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &There, Laid)>();
+        let controls = controls.iter(world);
+        let named = controls.filter(|(control, _, laid)| control.0 == name && laid.2.get());
+        let mut named: Vec<LineOnItsWay> = named
+            .map(|(_, there, laid)| LineOnItsWay {
+                there: there.0,
+                large: laid.1.to_scale_angle_translation().0.x,
+                middle: area(laid.0, laid.1).center(),
+            })
+            .collect();
+        named.sort_by(|one, other| one.middle.x.total_cmp(&other.middle.x));
+        named
+    }
+
+    /// How many cards with this name lie there with their face up.
+    #[cfg(test)]
+    pub fn faces_of(&mut self, name: &str) -> usize {
+        let world = self.app.world_mut();
+        let mut cards = world.query::<(&Control, &Lies)>();
+        let named = cards.iter(world).filter(|(it, _)| it.0 == name);
+        named
+            .filter(|(_, it)| matches!(it.looks, Looks::Card { .. }))
+            .count()
+    }
+
+    /// How this whole line is seen that may be on its way to where it stands at rest, if anything is seen of it.
+    #[cfg(test)]
+    pub fn line_on_its_way(&mut self, words: &str) -> Option<LineOnItsWay> {
+        let world = self.app.world_mut();
+        let mut texts = world.query::<(&Text, &TextColor, Laid)>();
+        let mut texts = texts.iter(world);
+        let (_, colour, laid) = texts.find(|(text, _, laid)| text.0 == words && laid.2.get())?;
+        Some(LineOnItsWay {
+            there: colour.0.alpha(),
+            large: laid.1.to_scale_angle_translation().0.x,
+            middle: area(laid.0, laid.1).center(),
+        })
+    }
+
     /// The pots and pans that stand at whoever won them, from left to right.
     #[cfg(test)]
     pub fn won(&mut self) -> Vec<LaidPot> {
@@ -1681,7 +1739,7 @@ impl Played {
             .collect()
     }
 
-    fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
+    pub fn places_of(&mut self, words: &[&str]) -> Vec<(Rect, String)> {
         self.full_size_texts()
             .into_iter()
             .filter(|(_, _, text)| words.contains(&text.as_str()))

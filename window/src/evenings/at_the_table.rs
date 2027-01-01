@@ -774,8 +774,9 @@ fn pile(hand: &mut Played) -> Vec<Chip> {
 #[test]
 fn looking_back_shows_the_chips_as_they_lay() {
     let mut hand = known(bets_on_the_river);
+    hand.until_due();
     let mut seen = Vec::new();
-    while seen.len() < 12 {
+    while seen.len() < 11 {
         seen.push((hand.table().view().moment, pile(&mut hand)));
         hand.goes_on(calls);
     }
@@ -795,6 +796,8 @@ fn chips_fall_the_same_whatever_the_cards_are() {
     let hands = (0..).map(|deck| Played::evening(shuffled(deck, slowly)));
     let mut hands = hands.filter(|it| it.table().view().button == Seat::D);
     let (mut one, mut other) = (hands.next().unwrap(), hands.next().unwrap());
+    one.until_due();
+    other.until_due();
     while one.table().view().board.len() < 5 {
         assert_eq!(pile(&mut one), pile(&mut other));
         one.goes_on(calls);

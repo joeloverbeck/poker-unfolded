@@ -770,10 +770,11 @@ impl Table {
         &self.running().help
     }
 
-    /// Whether the owner has seen how the hand ended and can go on from it. It ends by itself, so that
-    /// comes a moment later than the end.
+    /// Whether every pot of the hand has gone to whoever won it, or is on its way there. From then on the owner can go
+    /// on from it.
     pub fn hand_is_over(&self) -> bool {
-        self.evening().is_some_and(RunningEvening::between_hands) || self.has_ended()
+        let is_settled = |it: &RunningEvening| it.view().settlement.is_some();
+        self.evening().is_some_and(is_settled) || self.has_ended()
     }
 
     /// Whether the owner has said that they leave after this hand.
@@ -962,7 +963,8 @@ impl Table {
                 self.so_far_open = false;
             }
             Press::Leave if self.has_ended() => self.left = true,
-            Press::ToTheSheet { .. } => {
+            Press::ToTheSheet { after } => {
+                self.underway_mut().evening.go_on_from_the_end(after);
                 // "Back" leads to the sheet as the owner left it.
                 if !self.back_at_the_table() {
                     self.reading.result = 0.0;
