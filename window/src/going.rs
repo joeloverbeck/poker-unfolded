@@ -4,9 +4,11 @@
 //!
 //! The owner is at the new place at once, and only how it looks comes later. So its buttons can be used from the first
 //! moment, where they will be at rest: see [`opening::in_place`](crate::opening). The place that they have left is out
-//! of reach, and what is still seen of it is the last picture that it had.
+//! of reach, and what is still seen of it is the last picture that it had. Only what lies on the table is drawn on as
+//! long as it becomes the small picture, which shows the same.
 //!
-//! What moves on the table waits until it has come near, and the next event waits for both. Any press finishes them.
+//! What moves on the table waits until it has come near, and the next event waits until everything has come to rest.
+//! Any press finishes it.
 
 use std::time::Duration;
 
@@ -69,9 +71,10 @@ pub enum Part {
 const FROM_THE_HALL: Duration = ms(900);
 const TO_THE_SHEET_OR_BACK: Duration = ms(820);
 
-/// The hall grows by so much as it comes nearer, around the button "Sit down". How large the table is meanwhile at first.
+/// The hall grows by so much as it comes nearer, around this place on the board above the button "Sit down".
 const NEARER: f32 = 0.5;
-const SIT_DOWN: Vec2 = Vec2::new(0.82 * STILL.x, 0.62 * STILL.y);
+const ON_THE_BOARD: Vec2 = Vec2::new(0.82 * STILL.x, 0.62 * STILL.y);
+/// How large the table is at first behind the hall.
 const BEHIND_THE_HALL: f32 = 0.9;
 /// The hall begins to fade after this part of the time.
 const FADES: f32 = 0.35;
@@ -97,15 +100,14 @@ impl Way {
 pub struct Going {
     at: Option<Place>,
     way: Option<Way>,
-    /// Whether the small picture on the sheet can be pressed, or could be when the owner left it.
     opens_the_table: bool,
 }
 
 impl Going {
     /// Has the window be where it goes.
     pub fn finish(&mut self, table: &mut impl DetectChangesMut<Inner = Table>) {
-        if self.way.take().is_some_and(|it| it.to == Place::Table) {
-            table.bypass_change_detection().moves_for(Duration::ZERO);
+        if self.way.take().is_some() {
+            table.bypass_change_detection().moves_until(Duration::ZERO);
         }
     }
 
@@ -125,10 +127,14 @@ impl Going {
         self.way.is_some_and(|it| it.to == place)
     }
 
-    /// Whether the label on the small picture says that it can be pressed, if the table comes out of it or goes there.
-    pub fn picture(&self) -> Option<bool> {
-        let way = self.way.as_ref()?;
-        (way.from != Place::Hall).then_some(self.opens_the_table)
+    /// Whether the table becomes the small picture on the sheet, or comes out of it.
+    pub fn passes_the_picture(&self) -> bool {
+        self.way.is_some_and(|it| it.from != Place::Hall)
+    }
+
+    /// Whether that picture can be pressed, or could be when the owner left the sheet.
+    pub fn opens_the_table(&self) -> bool {
+        self.opens_the_table
     }
 
     /// The way if it [still goes on](still_moves) by now.
@@ -169,17 +175,10 @@ pub fn note(
             since: clock.now(),
         };
         going.way = Some(way);
-        if place == Place::Table {
-            let table = table.bypass_change_detection();
-            table.moves_for(way.takes() + AT_REST);
-        }
-        let of_it = |layer: &Layer| match from {
-            Place::Table => matches!(layer, Layer::AroundTheTable),
-            Place::Sheet => matches!(layer, Layer::BetweenHands),
-            // Its own fields go with it.
-            Place::Hall => false,
-        };
-        let layer = layers.iter().find(|(_, layer)| of_it(layer));
+        let at_rest = way.since + way.takes() + AT_REST;
+        table.bypass_change_detection().moves_until(at_rest);
+        let left = |layer: &Layer| layer.place() == Some(from) && layer.is_behind_the_fields();
+        let layer = layers.iter().find(|(_, layer)| left(layer));
         let fields = parts.iter().find(|(_, part, _)| **part == Part::Fields);
         if let Some(((layer, _), (fields, _, middle))) = layer.zip(fields) {
             for it in written.iter_many(holds.iter_descendants(fields)).flatten() {
@@ -236,7 +235,8 @@ struct Seen {
 }
 
 impl Seen {
-    const AT_REST: Seen = Seen {
+    /// Where no way goes on.
+    const IN_ITS_PLACE: Seen = Seen {
         table: UiTransform::IDENTITY,
         cut: [UiTransform::IDENTITY; 2],
         around: 1.0,
@@ -247,29 +247,29 @@ impl Seen {
     };
 
     fn on(way: &Way, now: Duration) -> Seen {
-        let part = part(now.saturating_sub(way.since), way.takes());
+        let time = part(now.saturating_sub(way.since), way.takes());
         if way.from == Place::Hall {
-            let far = in_and_out(part);
-            let fades = ((part - FADES) / (1.0 - FADES)).max(0.0);
+            let far = in_and_out(time);
+            let fades = ((time - FADES) / (1.0 - FADES)).max(0.0);
             return Seen {
                 table: UiTransform::from_scale(Vec2::splat(BEHIND_THE_HALL.lerp(1.0, far))),
-                hall: sized_around(SIT_DOWN - 0.5 * STILL, Vec2::splat(1.0 + NEARER * far)),
+                hall: sized_around(ON_THE_BOARD - 0.5 * STILL, Vec2::splat(1.0 + NEARER * far)),
                 hall_there: 1.0 - in_and_out(fades),
-                ..Seen::AT_REST
+                ..Seen::IN_ITS_PLACE
             };
         }
         // Back is the same way, seen from its end.
         let back = way.to == Place::Table;
-        let part = if back { 1.0 - part } else { part };
-        let far = in_and_out(part);
+        let time = if back { 1.0 - time } else { time };
+        let far = in_and_out(time);
         let picture = between_hands::PICTURE;
         Seen {
             table: picture.towards(far),
             cut: picture.cut_off(far),
-            around: 1.0 - in_and_out((2.0 * part).min(1.0)),
-            on_the_picture: in_and_out((2.0 * part - 1.0).max(0.0)),
+            around: 1.0 - in_and_out((2.0 * time).min(1.0)),
+            on_the_picture: in_and_out((2.0 * time - 1.0).max(0.0)),
             in_front: !back,
-            ..Seen::AT_REST
+            ..Seen::IN_ITS_PLACE
         }
     }
 
@@ -292,7 +292,7 @@ type OfAPart<'a> = (
     &'a Part,
     &'a mut UiTransform,
     &'a mut There,
-    Option<&'a mut ZIndex>,
+    (&'a mut ZIndex, &'a mut Visibility),
 );
 
 /// Draws both places as they are by now, and asks for the next picture while the window is on its way. What the owner
@@ -303,7 +303,7 @@ pub fn put(
     layers: Query<(Entity, &Layer, Option<&Children>)>,
     (holds, gone): (Query<&Children>, Query<(), With<Gone>>),
     mut parts: Query<OfAPart>,
-    mut fields: Single<(Entity, &mut Visibility), With<YourPage>>,
+    page: Single<Entity, With<YourPage>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
@@ -312,17 +312,23 @@ pub fn put(
     }
     let seen = match &going.way {
         Some(way) => Seen::on(way, now),
-        None => Seen::AT_REST,
+        None => Seen::IN_ITS_PLACE,
     };
-    for (part, mut at, mut there, depth) in &mut parts {
+    let place = Place::of(&table);
+    for (part, mut at, mut there, (mut depth, mut visible)) in &mut parts {
         let (drawn, seen_of_it) = seen.of(*part);
         at.set_if_neq(drawn);
         there.set_if_neq(There(seen_of_it));
-        if let Some(mut depth) = depth.filter(|_| *part == Part::Table) {
-            depth.set_if_neq(ZIndex(i32::from(seen.in_front)));
+        match part {
+            Part::Table => {
+                depth.set_if_neq(ZIndex(i32::from(seen.in_front)));
+            }
+            Part::Hall if place != Place::Hall && !going.leaves(Place::Hall) => {
+                visible.set_if_neq(Visibility::Hidden);
+            }
+            _ => {}
         }
     }
-    let place = Place::of(&table);
     for (_, layer, pictures) in &layers {
         // The table is drawn as the small picture on the way to the sheet, and cannot be pressed there.
         let is_left = match layer {
@@ -337,15 +343,8 @@ pub fn put(
             }
         }
     }
-    let (page, visible) = &mut *fields;
-    if place != Place::Hall && **visible != Visibility::Hidden {
-        if going.leaves(Place::Hall) {
-            if !gone.contains(*page) {
-                out_of_reach(&mut commands, &holds, *page);
-            }
-        } else {
-            **visible = Visibility::Hidden;
-        }
+    if place != Place::Hall && !gone.contains(*page) {
+        out_of_reach(&mut commands, &holds, *page);
     }
     if going.way.is_some() {
         redraw.write(RequestRedraw);

@@ -15,12 +15,12 @@ fn evening_with_faces(deal: StagedDeal, members: Answers) -> Played {
 }
 
 /// The worked cards. With calls all round Bram's three sixes win 8, 2 from each.
-fn known_who_mean(means: Means) -> Played {
+pub fn known_who_mean(means: Means) -> Played {
     evening_with_faces(staged_hand::cards(), Answers::of(slowly, means))
 }
 
 /// Everybody has kings and sixes. The owner's ace is the fifth card, and all four go all-in.
-fn you_win_all(at_zero: Sends, means: Means) -> Played {
+pub fn you_win_all(at_zero: Sends, means: Means) -> Played {
     let deal = cards(["A♥ 3♥", "5♣ 4♦", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
     let mut hand = evening_with_faces(deal, Answers::of(at_zero, means));
     hand.play_to_the_end(most);
@@ -28,7 +28,7 @@ fn you_win_all(at_zero: Sends, means: Means) -> Played {
 }
 
 /// Goes all-in, and at zero buys in again after four seconds.
-fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+pub fn buys_in_slowly(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let takes = match question.asks {
         Asks::BuyInOrLeave { .. } => 4 * SECOND,
         _ => SECOND,
@@ -665,9 +665,13 @@ fn the_second_click_of_two_does_nothing() {
         let clicked = hand.now();
         hand.stop_on_the_way(Duration::ZERO);
         hand.clicks(press, 1);
-        let scene = hand.table().scene();
+        let stands = |hand: &Played| {
+            let table = hand.table();
+            (table.scene(), table.live_view().clone(), table.left)
+        };
+        let before = stands(hand);
         hand.clicks_again();
-        assert_eq!(hand.table().scene(), scene, "after {press:?}");
+        assert_eq!(stands(hand), before, "after {press:?}");
         hand.until_it_counts(clicked);
     };
     let mut hand = you_win_all(silent_at_zero, |_| None);

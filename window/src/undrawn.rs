@@ -43,8 +43,7 @@ impl Undrawn {
         let clicked = self.0.now();
         self.0.click(control);
         self.0.next();
-        let passed = self.0.now() - clicked;
-        self.0.later(crate::JUST_NOW.saturating_sub(passed));
+        self.0.until_it_counts(clicked);
     }
 
     /// The controls on show that a click does something to.

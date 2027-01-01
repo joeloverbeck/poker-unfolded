@@ -325,7 +325,7 @@ fn only_by_a_fresh_session(_: Seat, how: Wake) -> Option<(Duration, Result<(), T
     ))
 }
 
-fn dorn_speaks_after_the_hand(question: &Question) -> Option<Line> {
+pub fn dorn_speaks_after_the_hand(question: &Question) -> Option<Line> {
     let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
     (question.seat == Seat::D && speaks).then(|| Line {
         to: To::Members(vec![Seat::A, Seat::B]),

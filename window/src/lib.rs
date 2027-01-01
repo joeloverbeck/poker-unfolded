@@ -227,6 +227,8 @@ fn set_up(app: &mut App, table: Table) {
                 tonight::look_again,
                 leave::asked_to_close,
                 moving::finish_at_a_press,
+                // First for what the owner has just done, then for what follows by itself.
+                going::note,
                 by_itself::go_on,
                 going::note,
                 moving::go_on,
@@ -282,8 +284,8 @@ fn set_up(app: &mut App, table: Table) {
     scrolling::add(app);
 }
 
-/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the
-/// fields the sheet between hands, the table with "So far" and the hall, and the other sheets over them.
+/// What is redrawn whenever the table changes, but for what lies on the table as it did: under the fields the sheet
+/// between hands and the table with "So far", and over them the hall, which has fields of its own, and the other sheets.
 #[derive(Component)]
 enum Layer {
     BetweenHands,
@@ -305,6 +307,11 @@ impl Layer {
             Layer::Hall => Some(Place::Hall),
             Layer::OnThePicture | Layer::Sheet(_) => None,
         }
+    }
+
+    /// Whether the fields for words and for an amount lie on it.
+    fn is_behind_the_fields(&self) -> bool {
+        matches!(self, Layer::BetweenHands | Layer::AroundTheTable)
     }
 }
 
@@ -593,7 +600,7 @@ fn draw(
             // The table goes to the sheet as the small picture of it is drawn there.
             Layer::Table if place == Place::Sheet => !going.leaves(Place::Table),
             Layer::Sheet(it) => !it.is_open(&table),
-            Layer::OnThePicture => going.picture().is_none(),
+            Layer::OnThePicture => !going.passes_the_picture(),
             _ => which.place() != Some(place),
         };
         // `opening` and `going` take it away once nothing is seen of it any more.
@@ -622,8 +629,7 @@ fn draw(
                 leave::buttons(parent, &table);
             }
             Layer::OnThePicture => {
-                let can_be_pressed = going.picture().expect("the picture");
-                between_hands::on_the_picture(parent, &table, can_be_pressed);
+                between_hands::on_the_picture(parent, &table, going.opens_the_table());
             }
             Layer::BetweenHands => between_hands::sheet(parent, &art, &table, &talk),
             Layer::Hall => {

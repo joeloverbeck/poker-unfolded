@@ -467,7 +467,6 @@ impl Played {
 
     /// Lets the rest of the time pass in which another click would still count for what was there at that one. On the
     /// way to another place some of it has passed.
-    #[cfg(test)]
     pub fn until_it_counts(&mut self, clicked: Duration) {
         let passed = self.now() - clicked;
         self.later(crate::JUST_NOW.saturating_sub(passed));

@@ -1,5 +1,6 @@
 //! A member's frame on the wall of the hall lights up as they arrive. The light around it swells quickly, and its gold
-//! line, its wood and the picture in it get brighter with it. Then it settles to how every frame looks whose member comes tonight.
+//! line, its wood and the picture in it get brighter with it. Then it settles to how every frame looks whose member
+//! comes tonight.
 //!
 //! Whoever is there already when the owner comes, or when they are asked to come, lights nothing up. The owner writes
 //! while the members arrive, so no key puts the light out, and nothing waits for it. A click does.
@@ -71,21 +72,28 @@ fn there(time: Duration) -> f32 {
     }
 }
 
-/// Who came to each seat in the last picture, whether they were there, and since when if their frame is still lit.
+/// Who comes to each seat, as the last picture had it.
 #[derive(Resource, Default)]
-pub struct Arriving(BTreeMap<Seat, (usize, bool, Option<Duration>)>);
+pub struct Arriving(BTreeMap<Seat, Comes>);
+
+struct Comes {
+    member: usize,
+    is_here: bool,
+    /// Since when their frame is lit, if it still is.
+    lit: Option<Duration>,
+}
 
 impl Arriving {
     /// Has every frame look as it does at rest.
     pub fn finish(&mut self) {
-        for (.., since) in self.0.values_mut() {
-            *since = None;
+        for it in self.0.values_mut() {
+            it.lit = None;
         }
     }
 
     /// Every light that [still moves](still_moves) by now.
     pub fn moves(&self, now: Duration) -> impl Iterator<Item = (Duration, Duration)> {
-        let lit = self.0.values().filter_map(|it| it.2);
+        let lit = self.0.values().filter_map(|it| it.lit);
         lit.filter_map(move |since| still_moves(since, SWELLS + SETTLES, now))
     }
 }
@@ -106,15 +114,21 @@ pub fn put(
     };
     for (seat, _, arrival) in hall.members() {
         let (member, is_here) = (hall.tonight(seat), arrival == Arrival::Here);
-        let since = match arriving.0.get(&seat) {
-            Some((who, false, _)) if *who == member && is_here => Some(now),
-            Some((who, true, since)) if *who == member && is_here => *since,
+        let before = arriving.0.get(&seat).filter(|it| it.member == member);
+        let lit = match before {
+            Some(before) if is_here && !before.is_here => Some(now),
+            Some(before) if is_here => before.lit,
             _ => None,
         };
-        arriving.0.insert(seat, (member, is_here, since));
+        let comes = Comes {
+            member,
+            is_here,
+            lit,
+        };
+        arriving.0.insert(seat, comes);
     }
     let lit = |seat: Seat| {
-        let since = arriving.0.get(&seat).and_then(|it| it.2);
+        let since = arriving.0.get(&seat).and_then(|it| it.lit);
         since.map_or(0.0, |since| there(now.saturating_sub(since)))
     };
     for (light, mut seen, mut visible) in &mut lights {

@@ -215,7 +215,7 @@ pub fn put_the_fields(
         Some(_) => Visibility::Inherited,
         None => Visibility::Hidden,
     };
-    // Once the owner has left the hall, `going` hides it with that.
+    // It goes with the hall, and keeps its last picture until then.
     if is_the_hall && **page != wanted {
         **page = wanted;
     }

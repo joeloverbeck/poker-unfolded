@@ -16,6 +16,7 @@ use poker_unfolded::Seat;
 
 use crate::by_itself::Clock;
 use crate::fading::There;
+use crate::going::{Going, Place};
 use crate::moving::{in_and_out, ms, part, still_moves};
 use crate::paint::sized_around;
 use crate::play::{Shown, Table};
@@ -149,14 +150,14 @@ impl Reacting {
 /// Draws each face and the balloon as they are by now, and asks for the next picture while one still moves.
 pub fn put(
     mut reacting: ResMut<Reacting>,
-    (table, clock): (Res<Table>, Res<Clock>),
+    (table, clock, going): (Res<Table>, Res<Clock>, Res<Going>),
     mut portraits: Query<(&Portrayed, &ImageNode, &mut UiTransform)>,
     mut balloon: Query<(&Grows, &mut UiTransform, &mut There), Without<Portrayed>>,
     mut words: Query<&mut There, (With<Says>, Without<Grows>)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
-    if table.at_the_sheet() {
+    if table.at_the_sheet() || going.leaves(Place::Sheet) {
         // The small picture there shows faces too. The table comes back with everybody as they are by then.
         reacting.faces.clear();
         reacting.note_line(table.shown(), now);

@@ -469,11 +469,11 @@ impl Movement {
         is_news
     }
 
-    /// How long the next event waits for it, from when its own came on show.
+    /// Until when the next event waits for it.
     fn is_waited_for(&self) -> Duration {
         match self.is_known {
-            true => self.began - self.came + self.takes() + AT_REST,
-            false => UNTIL_KNOWN,
+            true => self.began + self.takes() + AT_REST,
+            false => self.came + UNTIL_KNOWN,
         }
     }
 
@@ -814,7 +814,7 @@ impl Moving {
 
     fn finish(&mut self, table: &mut ResMut<Table>) {
         if self.movement.take().is_some() {
-            table.bypass_change_detection().moves_for(Duration::ZERO);
+            table.bypass_change_detection().moves_until(Duration::ZERO);
         }
     }
 }
@@ -902,14 +902,14 @@ pub fn go_on(
         let tossing = art.pots.tossing(&table, &seen);
         it.movement = Movement::to(&table, seen, (now, begins), tossing);
         if let Some(movement) = &it.movement {
-            let waits = movement.is_waited_for();
-            table.bypass_change_detection().moves_for(waits);
+            let at_rest = movement.is_waited_for();
+            table.bypass_change_detection().moves_until(at_rest);
         }
     } else if let Some(movement) = &mut it.movement
         && movement.go_on(now, begins)
     {
-        let waits = movement.is_waited_for();
-        table.bypass_change_detection().moves_for(waits);
+        let at_rest = movement.is_waited_for();
+        table.bypass_change_detection().moves_until(at_rest);
     }
     it.movement.take_if(|it| it.is_over());
     let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);

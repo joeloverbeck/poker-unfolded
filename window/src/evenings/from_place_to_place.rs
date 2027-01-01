@@ -6,8 +6,11 @@
 use bevy::input::keyboard::Key;
 use bevy::prelude::{KeyCode, Rect, Vec2};
 
+use super::at_the_sheet::{buys_in_slowly, known_who_mean, you_win_all};
 use super::in_the_hall::{a_folder, at_once, hall};
 use super::moving::{near, seconds};
+use super::painted::dorn_speaks_after_the_hand;
+use super::reacting::with_pictures;
 use super::*;
 use crate::going::Place;
 
@@ -281,7 +284,7 @@ fn the_hall_comes_nearer_and_fades_over_the_table() {
     let place = a_folder();
     let mut hall = hall(place.path(), at_once);
     hall.writes("your name", "Robin");
-    // It comes nearer around a place beside the button.
+    // It comes nearer around a place on the board, above the button.
     let (towards, middle) = (Vec2::new(2519.0, 1071.4), STILL.center());
     hall.sets_out(Press::SitDown);
     assert!(hall.table().hall().is_none());
@@ -344,6 +347,75 @@ fn the_hall_that_fades_is_out_of_reach() {
     assert_eq!(hall.on_its_way(Place::Hall), None);
 }
 
+/// "What comes next waits until every chip and card has come to rest and the numbers stand." Calla tops up after the
+/// hand, and the owner goes on before its end has had its time.
+#[test]
+fn what_follows_the_hand_waits_until_the_sheet_is_there() {
+    let mut hand = known_who_mean(|view| (view.seat == Seat::C).then_some(Afterwards::TopUp));
+    while !hand.table().hand_is_over() {
+        hand.next();
+        hand.stop_within(crate::JUST_NOW);
+        hand.goes_on(calls);
+    }
+    assert_eq!(hand.stack(Seat::C), 198);
+    hand.sets_out(Press::ToTheSheet { after: 1 });
+    assert_eq!(
+        hand.stack(Seat::C),
+        198,
+        "the picture that draws back stays"
+    );
+    hand.on_the_way(TO_THE_SHEET - 0.001);
+    assert_eq!(hand.stack(Seat::C), 198);
+    hand.next();
+    hand.until_due();
+    assert_eq!(hand.stack(Seat::C), 200);
+}
+
+/// The next hand can begin by itself just as the owner goes back to the sheet. It waits until that is there, so that
+/// the table doesn't jump.
+#[test]
+fn a_deal_that_waits_lets_the_sheet_come_first() {
+    let mut hand = you_win_all(buys_in_slowly, |_| None);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.presses(Press::Deal { after: 1 });
+    hand.presses(Press::ToTheTable { after: 1 });
+    while hand.stack(Seat::D) == 0 {
+        hand.until_due();
+    }
+    let deals = hand.table().due().expect("the deal") - hand.now();
+    assert!(deals < seconds(0.5), "before the sheet is there");
+    hand.sets_out(Press::ToTheSheet { after: 1 });
+    hand.on_the_way(TO_THE_SHEET - 0.001);
+    assert_eq!(hand.hand(), 1);
+    assert!(is_at(hand.table_on_its_way().0, PICTURE));
+    hand.next();
+    hand.stop_on_the_way(Duration::ZERO);
+    hand.until_due();
+    assert_eq!(hand.hand(), 2);
+    assert!(is_at(hand.table_on_its_way().0, PICTURE));
+}
+
+/// Whoever said the last thing on the sheet wears the face for it there, and another one as the next hand begins. That
+/// is no new face at the table, so it doesn't bounce.
+#[test]
+fn no_face_bounces_as_the_table_comes_nearer() {
+    let mut hand = with_pictures(dorn_speaks_after_the_hand);
+    hand.play_to_the_end(calls);
+    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.listen();
+    hand.sets_out(Press::Deal { after: 1 });
+    assert_eq!(hand.hand(), 2);
+    // A face that bounces is wider and lower at first.
+    let shape = |it: &Rect| it.width() / it.height();
+    let at_first = hand.miniature_portrait_areas(Seat::D);
+    assert_eq!(at_first.len(), 2, "on the sheet and at the table");
+    hand.next();
+    let at_rest = shape(&hand.portrait(Seat::D));
+    for shape in at_first.iter().map(shape) {
+        assert!((shape / at_rest - 1.0).abs() < 0.005, "{shape}, {at_rest}");
+    }
+}
+
 /// "It fits a window of another shape too, full screen or not."
 #[test]
 fn it_fits_a_window_of_another_shape() {
@@ -367,6 +439,26 @@ fn it_fits_a_window_of_another_shape() {
         for (one, other) in on_its_way.iter().zip(&on_the_sheet) {
             assert!(is_at(*one, *other), "{one:?} for {other:?}");
         }
+        hand.next();
+        hand.later(crate::JUST_NOW);
+
+        hand.sets_out(Press::ToTheTable { after: 1 });
+        let (first, _) = hand.table_on_its_way();
+        assert!(is_at(first, lies(PICTURE)), "{first:?}");
+        hand.on_the_way(TO_THE_SHEET - 0.001);
+        let (last, _) = hand.table_on_its_way();
+        assert!(is_at(last, lies(STILL)), "{last:?}");
+
+        let place = a_folder();
+        let mut hall = hall(place.path(), at_once);
+        hall.writes("your name", "Robin");
+        hall.resize(width, height, 1.0);
+        hall.sets_out(Press::SitDown);
+        let first = hall.on_its_way(Place::Hall).expect("the hall");
+        assert!(is_at(first.area, lies(STILL)), "{first:?}");
+        hall.on_the_way(TO_THE_TABLE - 0.001);
+        let (last, _) = hall.table_on_its_way();
+        assert!(is_at(last, lies(STILL)), "{last:?}");
     }
 }
 

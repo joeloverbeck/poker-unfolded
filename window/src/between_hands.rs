@@ -37,10 +37,10 @@ const INSIDE: Vec2 = Vec2::new(FRAME.2 - 2.0 * RIM, FRAME.3 - 2.0 * RIM);
 /// How the whole table is drawn so that it is the picture.
 pub struct Drawn {
     /// How far its middle is from that of the window, and how large it is drawn.
-    pub off: Vec2,
-    pub large: f32,
+    off: Vec2,
+    large: f32,
     /// How much of its height is in the picture. The rest is cut off above and below.
-    pub high: f32,
+    high: f32,
 }
 
 pub const PICTURE: Drawn = {

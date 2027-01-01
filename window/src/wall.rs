@@ -88,13 +88,8 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
                         arriving::around(portrait, seat, (place.x, place.y, size.x, size.y));
                     }
                     hang(portrait, art, (seat, member), comes.is_some());
-                    lines(portrait, comes.is_some(), hall.page == page);
-                    if comes.is_some() {
-                        let (gap, stroke, radius) = GOLD_LINE;
-                        let (place, size) = (IN_THE_PORTRAIT - gap, FRAME + 2.0 * gap);
-                        let line = at(place.x, place.y, size.x, size.y);
-                        arriving::on_the_line(portrait, seat, line, (stroke, radius));
-                    }
+                    let tonight = comes.is_some().then_some(seat);
+                    lines(portrait, tonight, hall.page == page);
                     let lined = comes.is_some() || hall.page == page;
                     name(portrait, member.introduction.name(), lined);
                     if let Some(count) = count {
@@ -191,26 +186,26 @@ fn hang(parent: &mut Parent, art: &Art, (seat, member): (Seat, &Expected), tonig
         });
 }
 
-/// How far the gold line lies around a frame, how wide it is, and how round its corners are.
-const GOLD_LINE: (f32, f32, f32) = (8.0, 8.0, 12.0);
-
-/// The gold line of whoever comes `tonight`, and the pale one of whoever has their page `open`. Where
+/// The gold line of whoever comes to this seat `tonight`, and the pale one of whoever has their page `open`. Where
 /// somebody has both, the pale one goes around the other.
-fn lines(parent: &mut Parent, tonight: bool, open: bool) {
-    let mut around = |gap: f32, radius: f32, (stroke, colour): (f32, Color), name| {
+fn lines(parent: &mut Parent, tonight: Option<Seat>, open: bool) {
+    let around = |gap: f32| {
         let (place, size) = (IN_THE_PORTRAIT - gap, FRAME + 2.0 * gap);
-        let line = at(place.x, place.y, size.x, size.y);
-        parent
-            .spawn(shape(line, radius, Color::NONE, stroke, colour))
-            .insert(Control(name));
+        at(place.x, place.y, size.x, size.y)
     };
-    if tonight {
-        let (gap, stroke, radius) = GOLD_LINE;
-        around(gap, radius, (stroke, TONIGHT), "tonight");
+    if let Some(seat) = tonight {
+        let (stroke, radius) = (8.0, 12.0);
+        let line = shape(around(8.0), radius, Color::NONE, stroke, TONIGHT);
+        parent.spawn(line).insert(Control("tonight"));
+        arriving::on_the_line(parent, seat, around(8.0), (stroke, radius));
     }
     if open {
-        let (gap, radius) = if tonight { (17.0, 16.0) } else { (8.0, 12.0) };
-        around(gap, radius, (PALE_LINE, PALE), "open");
+        let (gap, radius) = match tonight {
+            Some(_) => (17.0, 16.0),
+            None => (8.0, 12.0),
+        };
+        let line = shape(around(gap), radius, Color::NONE, PALE_LINE, PALE);
+        parent.spawn(line).insert(Control("open"));
     }
 }
 

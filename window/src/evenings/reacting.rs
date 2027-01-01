@@ -53,7 +53,7 @@ fn unhurried(says: Says) -> Underway {
 }
 
 /// The same, where everybody brings pictures along.
-fn with_pictures(says: Says) -> Played {
+pub fn with_pictures(says: Says) -> Played {
     Played::evening(all_bring_pictures(unhurried(says)))
 }
 
@@ -83,7 +83,7 @@ impl Played {
     }
 
     /// The one picture at this member's place.
-    fn portrait(&mut self, seat: Seat) -> Rect {
+    pub fn portrait(&mut self, seat: Seat) -> Rect {
         let areas = self.portrait_areas(seat);
         assert_eq!(areas.len(), 1, "never two faces of {seat:?}: {areas:?}");
         areas[0]
