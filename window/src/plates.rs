@@ -40,10 +40,10 @@ const ABOVE_THE_NAME: f32 = 12.0;
 /// The most between the name and the reason. Where a panel has no room to spare, nothing is.
 const BELOW_THE_NAME: f32 = 10.0;
 
-/// Cards and tiles get no smaller than this part of their size, and no smaller than the other where that
-/// only spares the panels an arm.
+/// Cards and tiles get no smaller than this part of their size. They get no smaller than the other where that
+/// only spares the panels an arm, or where the holdings have room in another arrangement.
 const LEAST: f32 = 2.0 / 3.0;
-const LEAST_FOR_NO_ARM: f32 = 0.8;
+const LARGE_ENOUGH: f32 = 0.8;
 
 /// Whose hand a panel shows, which its colour and its corner say.
 struct Whose {
@@ -195,7 +195,7 @@ struct Fitted<'a> {
 /// smaller, holdings of two cards stand in another arrangement or as tiles, on as few of the panels as will do.
 fn fitted<'a>(order: &OrderOfHands, panels: &'a [Panel<'a>]) -> Vec<Fitted<'a>> {
     let scales = (0..=20_u8).map(|step| 1.0 - (1.0 - LEAST) * f32::from(step) / 20.0);
-    let (large, small): (Vec<f32>, Vec<f32>) = scales.partition(|it| *it >= LEAST_FOR_NO_ARM);
+    let (large, small): (Vec<f32>, Vec<f32>) = scales.partition(|it| *it >= LARGE_ENOUGH);
     let all = arrangements(panels);
     let largest = |scales: &[f32]| {
         let mut all = all.iter();
@@ -236,7 +236,7 @@ fn at_the_largest<'a>(
         if !has_room {
             continue;
         }
-        if *scale < LEAST_FOR_NO_ARM || !fitted.iter().any(Fitted::is_beside_an_arm) {
+        if *scale < LARGE_ENOUGH || !fitted.iter().any(Fitted::is_beside_an_arm) {
             return Some(fitted);
         }
         largest.get_or_insert(fitted);

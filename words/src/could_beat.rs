@@ -172,9 +172,8 @@ fn reason(
     let holdings: Vec<Holding> = holdings.copied().collect();
     let they = they(&holdings, picture);
     let is_one_card = |it: &Holding| matches!(it, Holding::One(_));
-    let is_alike = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     // One card that is enough and two alike do it each in its own way.
-    let in_both_ways = holdings.iter().any(is_one_card) && holdings.iter().any(is_alike);
+    let in_both_ways = holdings.iter().any(is_one_card) && holdings.iter().any(is_pair);
     // Two others make both pairs themselves, and need none from the board.
     let with_the_boards_pair = has_one_pair(board) && !holdings.iter().any(is_two_ranks);
     let (one, other) = match threat.makes.category {
@@ -225,9 +224,12 @@ fn is_two_ranks(holding: &Holding) -> bool {
     matches!(holding, Holding::Two(one, other) if one != other)
 }
 
+fn is_pair(holding: &Holding) -> bool {
+    matches!(holding, Holding::Two(one, other) if one == other)
+}
+
 /// The holdings as the subject of a sentence: "a queen and a ten", "any two of these".
 fn they(holdings: &[Holding], picture: &[Row]) -> String {
-    let is_pair = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
     match (holdings, picture) {
         ([Holding::One(Unseen::Suit(of))], _) => format!("any {}", one_of_suit(*of)),
         ([Holding::Two(Unseen::Suit(of), Unseen::Suit(_))], _) => format!("two {}", suit(*of)),

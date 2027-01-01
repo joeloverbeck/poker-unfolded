@@ -3,12 +3,12 @@
 //! in `art/rounds/10-holdings`. One card that is enough and any pair stand side by side as in
 //! `art/rounds/07-warnings`. What belongs together is said in `words/`. Here is where it lies.
 //!
-//! Everything is placed at its full size, counted from the middle of the top, and gets smaller by one scale
+//! Everything is placed at its full size, counted from the upper left corner, and gets smaller by one scale
 //! when it is drawn.
 
 use bevy::prelude::*;
 use poker_unfolded::{Holding, Suit, Unseen};
-use poker_words::{Example, FEW, Row, ToCome, Way, WayShows};
+use poker_words::{Example, FEW, IN_A_ROW, ONE_BY_ONE, Row, ToCome, Way, WayShows};
 
 use crate::art::{Art, WHITE};
 use crate::cards::{Form, PlacedCard};
@@ -28,9 +28,9 @@ const OR_WIDTH: f32 = 62.0;
 const OR: Type = set(36.0, 700, WHITE);
 const OR_WIDTH_OF_TILES: f32 = 38.0;
 const OR_OF_TILES: Type = set(27.0, 700, WHITE);
-/// The same between the tiles of a long line beside a card. They would not have room beside an arm otherwise.
+/// The same where a line beside a card has as many tiles as a row can. They would not have room beside an arm
+/// otherwise.
 const OR_WIDTH_OF_MANY_TILES: f32 = 33.0;
-const MANY_TILES: usize = 6;
 /// From one line of fans to the next, and the same of small ones.
 const FANS_APART: f32 = 12.0;
 const SMALL_FANS_APART: f32 = 8.0;
@@ -41,25 +41,24 @@ const PLUS: Type = set(48.0, 900, WHITE);
 const PLUS_WIDTH_TO_COME: f32 = 66.0;
 const PLUS_TO_COME: Type = set(60.0, 900, WHITE);
 
-/// Between two cards to come, and between two tiles without an "or".
+/// Between two cards that come together, and between two tiles without an "or" and two lines of tiles.
 const CARDS_APART: f32 = 12.0;
 const TILES_APART: f32 = 9.0;
+/// Between two rows of a picture.
+const ROWS_APART: f32 = 12.0;
 /// Between two cards that a sign joins, and how far below their top it lies: on two faces beside their
 /// ranks, and on two backs in the middle.
 const JOINED_APART: f32 = 26.0;
 const BESIDE_THE_RANKS: f32 = 37.0;
-const ROWS_APART: f32 = 12.0;
 
 /// The words over a way, their room, and what lies between them and its cards.
 const CAPTION: Type = set(28.0, 700, WHITE);
 const OVER_A_WAY: f32 = 38.0;
 const BELOW_THE_WORDS: f32 = 9.0;
-/// The room of the "or" between two ways.
+/// The room of the "or" between two ways, and between two cards of which either can come.
 const OR_WIDTH_OF_WAYS: f32 = 72.0;
 /// The most single cards of a way that stand in one line. More of them take another.
 const OF_A_WAY_IN_A_LINE: usize = 3;
-/// The most single cards that stand as whole cards where the panel has nothing else.
-const ONE_BY_ONE: usize = 2;
 
 /// How the holdings of two cards stand on a panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,8 +72,9 @@ pub enum Fans {
 impl Fans {
     /// How those of an example can stand, the best first. Up to three holdings stand in a row, four and six two
     /// to a row, and five three to a row. Where a panel is too low for that, they stand three to a row, and then
-    /// as tiles. More than six are tiles from the start, and so are five on a panel that shares its side: two
-    /// lines of three would leave the other one little room.
+    /// as tiles. Beside a card to come no more than two have room in a row. More than six are tiles from the
+    /// start, and so are five on a panel that shares its side: two lines of three would leave the other one
+    /// little room.
     pub fn to_try(example: &Example, shares_its_side: bool) -> Vec<Fans> {
         let is_two = |it: &Holding| matches!(it, Holding::Two(..));
         let of = |holdings: &[Holding]| match holdings.iter().any(is_two) {
@@ -93,11 +93,14 @@ impl Fans {
             }
         });
         match most.max().unwrap_or(0) {
+            // It has no holding of two cards to arrange.
             0 => vec![Fans::Cards(1)],
+            1 | 2 => vec![Fans::Cards(2), Fans::Tiles],
             5 if shares_its_side => vec![Fans::Tiles],
-            1..=3 | 5 => vec![Fans::Cards(3), Fans::Tiles],
-            few if few <= FEW => vec![Fans::Cards(2), Fans::Cards(3), Fans::Tiles],
-            _ => vec![Fans::Tiles],
+            many if many > FEW => vec![Fans::Tiles],
+            _ if example.to_come != ToCome::Nothing => vec![Fans::Cards(2), Fans::Tiles],
+            3 | 5 => vec![Fans::Cards(3), Fans::Tiles],
+            _ => vec![Fans::Cards(2), Fans::Cards(3), Fans::Tiles],
         }
     }
 
@@ -116,6 +119,18 @@ pub struct Picture {
     scale: f32,
     /// The width that it may take on its panel.
     pub inside: f32,
+}
+
+/// What the rows of a picture have to go by.
+#[derive(Clone, Copy)]
+struct Room {
+    /// What a row may take of the panel's width, at its full size.
+    width: f32,
+    fans: Fans,
+    /// Whether the panel has only one row.
+    is_for_one: bool,
+    /// Whether a card to come stands before the rows, so that they are not in the middle of the panel.
+    is_beside_a_card: bool,
 }
 
 /// Cards that stand together, with what stands among them, from the left end and the top on.
@@ -144,12 +159,12 @@ struct Or {
 
 impl Or {
     const fn between(form: Form) -> Or {
-        match form {
-            Form::Card | Form::ToCome => Or {
+        match form.is_card() {
+            true => Or {
                 width: OR_WIDTH,
                 set: OR,
             },
-            Form::Tile | Form::LargeTile => Or {
+            false => Or {
                 width: OR_WIDTH_OF_TILES,
                 set: OR_OF_TILES,
             },
@@ -175,9 +190,9 @@ impl Group {
 
     /// Two cards that belong together, the first at the left and the other on it.
     fn fan(two: [Unseen; 2], form: Form) -> Group {
-        let (size, covered) = match form {
-            Form::Card | Form::ToCome => (FAN, COVERED),
-            Form::Tile | Form::LargeTile => (SMALL_FAN, COVERED_OF_A_TILE),
+        let (size, covered) = match form.is_card() {
+            true => (FAN, COVERED),
+            false => (SMALL_FAN, COVERED_OF_A_TILE),
         };
         let turned = Vec2::from_angle(TURNED.to_radians());
         let room = form.size().dot(turned);
@@ -229,6 +244,18 @@ impl Group {
         self.add(other, from);
     }
 
+    /// Takes in another below it, so far from it and from the left end, and says at which height.
+    fn add_below(&mut self, other: Group, from_the_left: f32, apart: f32) -> f32 {
+        let size = other.size;
+        let top = match self.size.y > 0.0 {
+            true => self.size.y + apart,
+            false => 0.0,
+        };
+        self.add(other, Vec2::new(from_the_left, top));
+        self.size = Vec2::new(self.size.x.max(from_the_left + size.x), top + size.y);
+        top
+    }
+
     /// Words in the middle of this place.
     fn say(&mut self, says: &str, set: Type, place: Rect) {
         self.captions.push(Caption {
@@ -265,10 +292,7 @@ impl Group {
             if place < last || goes_on {
                 line.or_at_the_end(or);
             }
-            let (size, top) = (line.size, all.size.y);
-            let top = if place > 0 { top + TILES_APART } else { top };
-            all.add(line, Vec2::new(0.0, top));
-            all.size = Vec2::new(all.size.x.max(size.x), top + size.y);
+            all.add_below(line, 0.0, TILES_APART);
         }
         all
     }
@@ -276,23 +300,21 @@ impl Group {
 
 impl Picture {
     pub fn of(example: &Example, inside: f32, scale: f32, fans: Fans) -> Picture {
-        let alone = example.picture.len() == 1;
         let to_come = to_come(&example.to_come, !example.picture.is_empty());
-        let width = inside / scale - to_come.width;
+        let room = Room {
+            width: inside / scale - to_come.width,
+            fans,
+            is_for_one: example.picture.len() == 1,
+            is_beside_a_card: to_come.width > 0.0,
+        };
         let (mut rows, last) = (Group::default(), example.picture.len().saturating_sub(1));
         let groups = example.picture.iter().enumerate();
-        let groups = groups.map(|(place, row)| group_of(row, alone, width, fans, place < last));
+        let groups = groups.map(|(place, row)| group_of(row, room, place < last));
         let groups: Vec<Group> = groups.collect();
         let widest = groups.iter().map(|it| it.size.x).fold(0.0, f32::max);
         for group in groups {
-            let size = group.size;
-            let top = if rows.size.y > 0.0 {
-                rows.size.y + ROWS_APART
-            } else {
-                0.0
-            };
-            rows.add(group, Vec2::new(0.5 * (widest - size.x), top));
-            rows.size = Vec2::new(widest, top + size.y);
+            let in_the_middle = 0.5 * (widest - group.size.x);
+            rows.add_below(group, in_the_middle, ROWS_APART);
         }
         let mut full = to_come.cards;
         if to_come.width > 0.0 {
@@ -395,19 +417,21 @@ fn to_come(cards: &ToCome, beside: bool) -> CardsToCome {
 
 // ---- The holdings ----
 
-/// The cards and tiles of a row. `alone` is whether the panel has no other, `width` is what it may take, and
-/// `goes_on` is whether the next row has more, so that an "or" stands at its end.
-fn group_of(row: &Row, alone: bool, width: f32, fans: Fans, goes_on: bool) -> Group {
+/// The cards and tiles of a row. `goes_on` is whether the next row has more, so that an "or" stands at its end.
+fn group_of(row: &Row, room: Room, goes_on: bool) -> Group {
+    let Room {
+        width, is_for_one, ..
+    } = room;
     let mut group = match row {
         Row::Each(holdings) => match all_single(holdings) {
-            Some(cards) if alone && cards.len() > ONE_BY_ONE => {
+            Some(cards) if is_for_one && cards.len() > ONE_BY_ONE => {
                 in_lines(&cards, Form::LargeTile, width)
             }
             Some(cards) => {
-                let form = if alone { Form::Card } else { Form::Tile };
+                let form = if is_for_one { Form::Card } else { Form::Tile };
                 one_or_another(&cards, form, Or::between(form))
             }
-            None => each(holdings, width, fans),
+            None => each(holdings, room),
         },
         Row::Beside(card, lines) => {
             let mut with = Group::one(*card, Form::Card);
@@ -416,10 +440,10 @@ fn group_of(row: &Row, alone: bool, width: f32, fans: Fans, goes_on: bool) -> Gr
             with.say("+", PLUS, plus);
             let others = match &lines[..] {
                 // Nothing is said of the only line, so a long one can take several.
-                [only] if alone => in_lines(only, Form::Tile, width - plus.max.x),
+                [only] if is_for_one => in_lines(only, Form::Tile, width - plus.max.x),
                 _ => {
                     let mut or = Or::between(Form::Tile);
-                    if lines.iter().any(|line| line.len() >= MANY_TILES) {
+                    if lines.iter().any(|line| line.len() == IN_A_ROW) {
                         or.width = OR_WIDTH_OF_MANY_TILES;
                     }
                     let lines = lines.iter();
@@ -430,7 +454,7 @@ fn group_of(row: &Row, alone: bool, width: f32, fans: Fans, goes_on: bool) -> Gr
             with.add_beside(others, PLUS_WIDTH);
             return with;
         }
-        Row::Ways(ways) => side_by_side(ways, alone, width, fans),
+        Row::Ways(ways) => side_by_side(ways, room),
     };
     if goes_on {
         group.or_at_the_end(Or::between(Form::Tile));
@@ -475,7 +499,8 @@ fn with_room(many: usize, wide: f32, or: Or, width: f32) -> usize {
 }
 
 /// Holdings with "or" between them, those of two cards as fans.
-fn each(holdings: &[Holding], width: f32, fans: Fans) -> Group {
+fn each(holdings: &[Holding], room: Room) -> Group {
+    let Room { width, fans, .. } = room;
     let form = fans.form();
     let or = Or::between(form);
     let (in_a_line, apart) = match fans {
@@ -506,30 +531,31 @@ fn each(holdings: &[Holding], width: f32, fans: Fans) -> Group {
         false => 0.0,
     };
     let mut all = Group::default();
-    let (mut top, last) = (0.0, lines.len() - 1);
+    let last = lines.len() - 1;
     for (place, line) in lines.into_iter().enumerate() {
         let size = line.size;
         let from = beside + 0.5 * (widest - size.x);
+        let top = all.add_below(line, from, apart);
         let level = |x: f32| Rect::new(x, top, x + or.width, top + size.y);
         let (begins, ends) = (level(from - or.width), level(from + size.x));
-        all.add(line, Vec2::new(from, top));
         if before && place > 0 {
             all.say("or", or.set, begins);
         } else if !before && place < last {
             all.say("or", or.set, ends);
             all.size.x = all.size.x.max(ends.max.x);
         }
-        all.size = Vec2::new(all.size.x.max(widest + 2.0 * beside), top + size.y);
-        top += size.y + apart;
     }
+    // As much at the other end keeps them in the middle of the panel.
+    let at_the_other_end = if room.is_beside_a_card { 0.0 } else { beside };
+    all.size.x = all.size.x.max(beside + widest + at_the_other_end);
     all
 }
 
 // ---- Ways side by side ----
 
 /// Ways to one hand, each under its words, with "or" between them. Their cards stand around one middle.
-fn side_by_side(ways: &[Way], alone: bool, width: f32, fans: Fans) -> Group {
-    let tile = match alone && ways.len() == 1 {
+fn side_by_side(ways: &[Way], room: Room) -> Group {
+    let tile = match room.is_for_one && ways.len() == 1 {
         true => Form::LargeTile,
         false => Form::Tile,
     };
@@ -541,7 +567,7 @@ fn side_by_side(ways: &[Way], alone: bool, width: f32, fans: Fans) -> Group {
             WayShows::Each(holdings) => match all_single(holdings) {
                 Some(cards) if cards.len() == 1 => Group::one(cards[0], Form::Card),
                 Some(cards) => tiles(&cards, tile, OF_A_WAY_IN_A_LINE),
-                None => each(holdings, width, fans),
+                None => each(holdings, Room { width, ..room }),
             },
             WayShows::AnyTwo(cards) => tiles(cards, tile, cards.len()),
             WayShows::Alike(card) => joined(*card),
@@ -549,8 +575,8 @@ fn side_by_side(ways: &[Way], alone: bool, width: f32, fans: Fans) -> Group {
         (cards.size.x.max(CAPTION.width_of(&way.says)), cards)
     };
     let others = ways.iter().filter(|way| !takes_the_rest(way));
-    let others: f32 = others.map(|way| of(way, width).0).sum();
-    let left = width - others - OR_WIDTH_OF_WAYS * (ways.len() - 1) as f32;
+    let others: f32 = others.map(|way| of(way, room.width).0).sum();
+    let left = room.width - others - OR_WIDTH_OF_WAYS * (ways.len() - 1) as f32;
     let ways = ways.iter().map(|way| (way, of(way, left)));
     let ways: Vec<(&Way, (f32, Group))> = ways.collect();
 

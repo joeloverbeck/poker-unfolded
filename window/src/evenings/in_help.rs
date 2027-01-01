@@ -1,4 +1,4 @@
-//! Issues #132 to #135 and #216: what stands where on the Help sheet at each moment of a hand, and that
+//! Issues #132 to #135, #216 and #271: what stands where on the Help sheet at each moment of a hand, and that
 //! all of it can be read. What the sentences and the plates say is tested in `words/`.
 
 use bevy::color::Color;
@@ -86,14 +86,17 @@ impl LaidPlate {
         lines.into_iter().map(|it| it.1).collect()
     }
 
-    /// Fails unless just the two cards of a holding lie on each other, turned away from each other, with the
-    /// higher one at the left and both marks in sight, and no sign lies on a card. An "or" stands between any
-    /// two holdings of two cards.
+    /// Fails unless just the two cards of a holding lie on each other, turned away from each other, with both
+    /// marks in sight, and no sign lies on a card. In a line a sign stands between them and whatever is next to
+    /// them, and there are enough of "or" for those that go on in another line.
     #[track_caller]
     fn cards_lie_in_their_holdings(&self) {
         let meet = |one: &Rect, other: &Rect| !one.intersect(*other).inflate(-1.0).is_empty();
         let is_first = |card: &LaidCard| card.turned < -1.0;
-        let mut of_two = 0;
+        let signs = SIGNS.into_iter().flat_map(|it| self.signs(it));
+        let signs: Vec<Rect> = signs.collect();
+        // What each holding takes, and whether it has two cards.
+        let mut holdings: Vec<(Rect, bool)> = Vec::new();
         for (place, card) in self.cards.iter().enumerate() {
             let after = self.cards.get(place + 1);
             if is_first(card) {
@@ -103,7 +106,9 @@ impl LaidPlate {
                 let [left, right] = [card, other].map(|it| it.area.center());
                 assert!(right.x - left.x > 0.6 * card.width, "{self:#?}");
                 assert!((right.y - left.y).abs() <= 1.0, "{self:#?}");
-                of_two += 1;
+                holdings.push((card.area.union(other.area), true));
+            } else if card.turned < 1.0 {
+                holdings.push((card.area, false));
             }
             let others = self
                 .cards
@@ -112,10 +117,22 @@ impl LaidPlate {
             for other in others {
                 assert!(!meet(&card.area, &other.area), "{card:?}, {other:?}");
             }
-            for sign in SIGNS.into_iter().flat_map(|it| self.signs(it)) {
-                assert!(!meet(&card.area, &sign), "{card:?}, {sign:?}: {self:#?}");
+            for sign in &signs {
+                assert!(!meet(&card.area, sign), "{card:?}, {sign:?}: {self:#?}");
             }
         }
+        for two in holdings.windows(2) {
+            let [(one, _), (other, _)] = [two[0], two[1]];
+            let in_a_line = (one.center().y - other.center().y).abs() <= 1.0;
+            if in_a_line && two.iter().any(|it| it.1) {
+                let between = |it: &Rect| one.max.x < it.center().x && it.center().x < other.min.x;
+                let level =
+                    |it: &Rect| (it.center().y - one.center().y).abs() < 0.25 * one.height();
+                let has_one = signs.iter().any(|it| between(it) && level(it));
+                assert!(has_one, "{one:?}, {other:?}: {self:#?}");
+            }
+        }
+        let of_two = holdings.iter().filter(|it| it.1).count();
         assert!(self.signs("or").len() + 1 >= of_two, "{self:#?}");
     }
 }
@@ -1106,8 +1123,23 @@ fn two_cards_that_belong_together_lie_on_each_other() {
     }
 }
 
+/// Issue #271: "The panels for the next card follow the same rules." A heart to come makes a flush that beats A's
+/// for an ace, a king or a queen with any other heart. Three have no room in one line beside the card to come.
+#[test]
+fn a_rivals_two_cards_lie_on_each_other_beside_a_card_to_come_too() {
+    let plate = panel_of("J♥ 9♥", "J♣ 9♠ 5♥ 2♥ 3♣", 4, "At least a flush");
+    let [to_come, holdings @ ..] = &plate.cards[..] else {
+        panic!("{plate:#?}");
+    };
+    assert_eq!(to_come.form, TO_COME);
+    assert!(holdings.iter().all(|it| it.form == "card on a plate"));
+    let lines = [vec!["any"], vec!["A any", "K any"], vec!["Q any"]];
+    assert_eq!(plate.lines_of_holdings(), lines);
+    assert_eq!((plate.signs("+").len(), plate.signs("or").len()), (1, 2));
+}
+
 /// Issue #271: "One card with any of a long list is that card, a plus, and the others as tiles with or between
-/// them", and "each row still holds just the cards that it speaks of". On the second hand nine cards beat one
+/// them", and "each row still holds just the cards that it speaks of". On the second hand eight cards beat one
 /// of the owner's and have no room in one row, so they take two.
 #[test]
 fn a_card_that_goes_with_many_stands_before_them() {

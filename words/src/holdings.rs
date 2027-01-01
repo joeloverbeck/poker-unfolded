@@ -15,8 +15,8 @@ use super::{a, all_of, any_of, plural, rank_mark, singular};
 pub enum Row {
     /// Any one of these, with "or" between them.
     Each(Vec<Holding>),
-    /// The first card with any one of the others. They stand in lines, one for each card of the
-    /// owner's that those beat.
+    /// The first card with any one of the others. They stand in lines, and those of one line beat the same
+    /// card of the owner's.
     Beside(Unseen, Vec<Vec<Unseen>>),
     /// Ways to one hand that stand side by side, with "or" between them. One alone can need its words too.
     Ways(Vec<Way>),
@@ -47,7 +47,7 @@ pub const FEW: usize = 6;
 /// The fewest cards of which "any two" is said. Of fewer, every two are drawn.
 const ANY_TWO_OF: usize = 5;
 /// The most cards of a row that the words speak of. More of them would not fit on a plate, and take another row.
-const IN_A_ROW: usize = 6;
+pub const IN_A_ROW: usize = 6;
 
 /// The rank of every pair that a rival could hold, and whether it would beat the owner.
 pub(super) type PairsOfARival = BTreeMap<Rank, bool>;
@@ -281,8 +281,8 @@ fn rows(holdings: &[Holding], as_one: impl Fn(&[Unseen]) -> Option<Way>) -> Vec<
     picture
 }
 
-/// The most single cards that stand as whole cards beside holdings of two.
-const ONE_BY_ONE: usize = 2;
+/// The most single cards that stand as whole cards, alone or beside holdings of two. More are tiles.
+pub const ONE_BY_ONE: usize = 2;
 
 /// Holdings of two ranks from the highest down. A pair comes before the holdings of its rank with another card.
 /// Those that are about suits stay as they are.

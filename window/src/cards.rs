@@ -682,13 +682,18 @@ pub enum Form {
     Card,
     /// The same for one that is still to come.
     ToCome,
-    /// A tile that stands beside a card or among other rows.
+    /// A tile that stands beside a card or among other rows, or lies on another as the two of a holding.
     Tile,
     /// A tile of a row that has the panel to itself.
     LargeTile,
 }
 
 impl Form {
+    /// Whether it is a whole card and no tile.
+    pub const fn is_card(self) -> bool {
+        matches!(self, Form::Card | Form::ToCome)
+    }
+
     /// The room that it takes. That of a card to come has its dashed edge around it.
     pub const fn size(self) -> Vec2 {
         match self {
@@ -773,7 +778,7 @@ impl PlacedCard {
             row_gap: px(0.08 * wide),
             ..centred(covering(place))
         };
-        let is_card = matches!(self.form, Form::Card | Form::ToCome);
+        let is_card = self.form.is_card();
         let mut face = match is_card {
             true => picture.spawn(paper(art, place, 0.09 * wide, PLAIN)),
             false => picture.spawn(shape(place, 0.14 * wide, PAPER, 0.045 * wide, art::FRAME)),
