@@ -79,7 +79,7 @@ So a face has to work by the head alone. A raised hand helps only close to the c
 
 - **Clothes from another look can be joined in one request.** The owner wanted the head of one look in the clothes of another. Two pictures were attached, the chosen look and the clothes cut out roughly, and the request opened with the new clothes and said that everything above the collarbones stays. Head, horns and place came back exactly as they were.
 - **Say in the first request what the eyebrows do.** Her calm face has lowered eyebrows too. Each description said where they go ("BOTH EYEBROWS ARE RAISED HIGH …"), and only one of 17 faces had to be ordered again. For Gottlieb it had been four.
-- **Heavier lids and one raised corner of the mouth aren't enough for "sly".** At the table it looked like the face at ease. The second request asked for a wink, or for one very high eyebrow and a crooked, open grin.
+- **A closed mouth wasn't enough for "sly".** The first one had heavy lids, a raised eyebrow and one curled corner of the mouth, as ordered, and at the table it still looked like the face at ease. The second request opened the crooked mouth and shut one eye, or raised one eyebrow much higher.
 
 ### From Gottlieb (#226)
 

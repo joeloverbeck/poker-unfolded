@@ -2,13 +2,13 @@
 
 The 18 painted portraits of Gundula, ordered on 1 January 2027 for [issue #265](https://github.com/joeloverbeck/poker-unfolded/issues/265), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). Her texts come with [issue #266](https://github.com/joeloverbeck/poker-unfolded/issues/266).
 
-She sits at the left and looks across the table, to the right of the picture. The table hides everything below the lacing of her bodice.
+She sits at the left and looks across the table, to the right of the picture. The table hides everything from the lacing of her bodice down.
 
-Gundula is a monster who is having a lovely evening. These things are the same in all 18: the rough, brick-red skin with its small bony knobs, the yellow eyes, the two big tusks and the two small ones, the two ridged, ash-grey horns with a black bow on each, the dark brown hair that is pinned up with two long curls left out, the laced leather bodice, and the linen blouse with its lace edge, which leaves her shoulders and their old rope marks bare. Whenever she shows her upper teeth, there is the gap between the front two. The third black ribbon is round her wrist. It can be seen in the three pictures in which she raises that hand: over the rim of her mug, a gentle no, and thinking.
+Gundula is a monster who is having a lovely evening. These things are the same in all 18: the rough, brick-red skin with its small bony knobs, the yellow eyes, the two big tusks and the two small ones, the two ridged, ash-grey horns with a black bow on each, the dark brown hair that is pinned up with two long curls left out, the laced leather bodice, and the linen blouse with its lace edge, which leaves her shoulders and their old rope marks bare. Whenever she shows her upper teeth, there is the gap between the front two. The third black ribbon is round her wrist. It can be seen in the three pictures in which she raises that hand: over the rim of her mug, a gentle no, and thinking. When she has dozed off, one strand more has fallen across her face.
 
 Two faces are hers alone. In **over the rim of her mug** (`gundula-over-the-rim-of-her-mug.webp`) she sizes somebody up like a horse at a market. In **a gentle no** (`gundula-gentle-no.webp`) the joking has suddenly stopped, and she turns somebody down kindly.
 
-All 18 are 1280 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that her far shoulder is whole. Each was cut from a sheet of 1790 × 2240 on which she sits in the lower left corner: scaled to 1463 pixels wide, then the lowest 1502 rows and the left 1280 columns. In 14 of them Gemini had left two small wedges of white paper between the strands beside her neck, at about 390 across and 855 down. Those are cleared.
+All 18 are 1280 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that her far shoulder is whole. Each was cut from a sheet of 1790 × 2240 on which she sits in the lower left corner: scaled to 1463 pixels wide, then the lowest 1502 rows and the left 1280 columns. The face at ease came as 1817 × 2272 and was brought to that size first. In 16 of them Gemini had left small wedges of white paper between the strands beside her neck, at about 390 across and 855 down where the head hasn't moved. Those are cleared, and nothing else is retouched.
 
 ## 1. The face at ease
 
@@ -123,7 +123,7 @@ IMAGE 4, SINCERE, STRONGER: the same as image 3, only stronger: the eyebrows are
 
 ### Sincere, facing you
 
-Four versions of one face. The owner chose image 3, "in which she has tilted her head a bit and is looking intently into your eyes. It feels like her sincerity is her trying to get weirdly intimate with you."
+Four versions of one face. The owner chose image 3, "in which she has tilted her head a bit and is looking intently into your eyes. It feels like her sincerity is her trying to get weirdly intimate with you." In the common end, "The head moves only where it says so." is replaced by "Her head is where it is there, only turned to the viewer."
 
 ```text
 HER WHOLE FACE IS TURNED STRAIGHT TO THE VIEWER. It is seen from the front, with one ear at each side of her head, the nose in the middle, and the two horns and the two big tusks at the same height left and right. Only her body stays turned toward the right side of the picture, as in the attached picture.
@@ -143,7 +143,7 @@ IMAGE 4: the same, softer: the lids are a little heavier and the mouth is a litt
 
 ### Sly
 
-The first sly face came with the merge above (its image 2). At the table it was too close to the face at ease, so it was ordered again. The owner chose image 1.
+The first sly face came with the merge above (its image 2). At the table it was too close to the face at ease, so it was ordered again. The owner chose image 1. In the common end, "The head moves only where it says so." is replaced by "Her head is where it is there."
 
 ```text
 HER EYES ARE TURNED TO THE VIEWER, out of their corners. Her head stays turned toward the right, as far as in the attached picture, and is held HIGH. The mouth is CROOKED: only its nearer corner, at the left side, is pulled far up into the cheek, and the other corner stays down.
