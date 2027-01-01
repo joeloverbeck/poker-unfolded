@@ -27,6 +27,7 @@ use running_evening::{Arrival, State};
 
 use crate::art::{GOLD, LILAC, NAVY, ON_CLOSED, WHITE};
 use crate::buttons::Button;
+use crate::growing::{ComesAlong, GivesWay};
 use crate::named::Control;
 use crate::paint::{
     Parent, Type, at, centred, fitted_words, paragraph, paragraph_width, placed, set, text,
@@ -137,18 +138,23 @@ fn over_the_field(parent: &mut Parent, field: ReplyField, lower: f32, words: &st
     let grown = field.grown();
     if grown == 0.0 {
         let (x, middle, width) = LINE;
-        line(parent, (x, middle + lower, width));
+        let all = (at(0.0, 0.0, 0.0, 0.0), GivesWay::rises(0.0));
+        parent
+            .spawn((all, Pickable::IGNORE))
+            .with_children(|parent| line(parent, (x, middle + lower, width)));
         return;
     }
     let (x, y, width, height) = so_far::FIELD;
     let (left, top) = (x - 18.0, LINE.1 - 44.0 - grown);
     // It ends behind the field, and only its upper part shows.
-    let ground = at(left, top, width + 36.0, y + 0.5 * height - grown - top);
+    let (width, height) = (width + 36.0, y + 0.5 * height - grown - top);
+    let all = (at(left, top, width, height), GivesWay::rises(top));
     parent
-        .spawn((ground, painted_at(Piece::Sheet, 0.3)))
         // Nothing that it covers can be pressed through it.
-        .insert((Control("over the field"), Pickable::default()))
+        .spawn((all, Control("over the field"), Pickable::default()))
         .with_children(|ground| {
+            let board = at(0.0, 0.0, width, height);
+            ground.spawn((board, painted_at(Piece::Sheet, 0.3), ComesAlong));
             let (x, middle, width) = LINE;
             line(ground, (x - left, middle - grown - top, width));
         });

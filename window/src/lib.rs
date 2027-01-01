@@ -57,6 +57,7 @@ mod evenings;
 mod fading;
 mod fall;
 mod gold;
+mod growing;
 mod hall;
 mod keys;
 mod later;
@@ -123,6 +124,7 @@ use art::{Art, NAVY};
 use buttons::{Area, Buttons};
 use by_itself::Clock;
 use deciding::Deciding;
+use growing::Growing;
 use lying::{Laid, Lies};
 use moving::Moving;
 use opening::{Sheet, Sheets};
@@ -199,6 +201,7 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Reacting>();
     app.init_resource::<Deciding>();
     app.init_resource::<Warnings>();
+    app.init_resource::<Growing>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -235,6 +238,7 @@ fn set_up(app: &mut App, table: Table) {
                         deciding::put,
                         opening::put,
                         warning::put,
+                        growing::put,
                         fading::fade,
                         buttons::put,
                     )

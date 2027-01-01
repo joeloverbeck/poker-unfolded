@@ -10,6 +10,7 @@ use bevy::window::RequestRedraw;
 use poker_unfolded::Seat;
 
 use crate::art::{self, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::growing::GivesWay;
 use crate::named::Control;
 use crate::paint::{self, Parent, at};
 use crate::play::{Shown, THE_END, Table};
@@ -121,7 +122,7 @@ pub fn whole() -> Node {
     }
 }
 
-/// Draws a column of what `fill` puts in it, and its scrollbar.
+/// Draws a column of what `fill` puts in it, and its scrollbar. It gives both.
 pub fn column(
     parent: &mut Parent,
     table: &Table,
@@ -129,7 +130,7 @@ pub fn column(
     (x, y, width, height): Area,
     bar: Area,
     fill: impl FnOnce(&mut Parent),
-) {
+) -> [Entity; 2] {
     let shows = Node {
         flex_direction: FlexDirection::Column,
         overflow: Overflow::scroll_y(),
@@ -147,7 +148,7 @@ pub fn column(
         ))
         .with_children(fill)
         .id();
-    self::bar(
+    let bar = self::bar(
         parent,
         column,
         bar,
@@ -155,6 +156,23 @@ pub fn column(
         which.bar(),
         Control(bar_name),
     );
+    [column, bar]
+}
+
+/// The same with a height that gives way to the field for words.
+pub fn column_over_the_field(
+    parent: &mut Parent,
+    table: &Table,
+    which: LongText,
+    shows: Area,
+    bar: Area,
+    fill: impl FnOnce(&mut Parent),
+) {
+    let both = column(parent, table, which, shows, bar, fill);
+    for (it, height) in both.into_iter().zip([shows.3, bar.3]) {
+        let gives_way = GivesWay::shortens(height);
+        parent.commands_mut().entity(it).insert(gives_way);
+    }
 }
 
 /// Draws the scrollbar of a column: where it stands, the least height of the part that moves, the
@@ -166,7 +184,7 @@ pub fn bar(
     thumb: f32,
     [still, moves]: [Color; 2],
     name: Control,
-) {
+) -> Entity {
     let rounded = BorderRadius::all(px(width / 2.0));
     let track = Node {
         border_radius: rounded,
@@ -189,7 +207,8 @@ pub fn bar(
                 },
                 BackgroundColor(moves),
             ));
-        });
+        })
+        .id()
 }
 
 pub fn add(app: &mut App) {

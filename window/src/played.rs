@@ -40,6 +40,7 @@ use crate::arrivals::Arrivals;
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::deciding::Deciding;
+use crate::growing::Growing;
 use crate::moving::Moving;
 use crate::named::Control;
 use crate::opening::Sheets;
@@ -368,6 +369,8 @@ impl Played {
             let warnings = self.app.world().resource::<Warnings>();
             let moves = moves.chain(deciding.moves(self.now()));
             let moves = moves.chain(warnings.moves(self.now()));
+            let growing = self.app.world().resource::<Growing>();
+            let moves = moves.chain(growing.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;

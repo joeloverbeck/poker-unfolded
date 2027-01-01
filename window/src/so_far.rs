@@ -17,6 +17,7 @@ use running_evening::{Entry, HandSoFar, Said};
 use crate::art::{GOLD, GREY_LILAC, LILAC, NAVY, ON_PAPER, PALE_BLUE, RULE, WHITE};
 use crate::buttons::Button;
 use crate::controls::AREA;
+use crate::growing::GivesWay;
 use crate::look_back;
 use crate::named::Control;
 use crate::opening::{self, Sheet};
@@ -266,8 +267,10 @@ fn written_on(
     };
     parent
         .spawn((at(x, top, width, tall), Control("field"), Pickable::IGNORE))
+        .insert(GivesWay::grows(top, tall))
         .with_children(|field| {
-            field.spawn((at(0.0, 0.0, width, reaches), painted(piece)));
+            let board = at(0.0, 0.0, width, reaches);
+            field.spawn((board, painted(piece), GivesWay::stretches(reaches)));
         });
     top
 }
@@ -279,12 +282,17 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
         false => ("open so far", Press::OpenSoFar, "So far"),
     };
     let (mut x, mut y, width, height) = BUTTON;
-    y -= field.grown();
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    let button = Button::new(name, press).counts_as("so far");
-    button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
+    let up = -field.grown();
+    let all = (at(0.0, up, 0.0, 0.0), GivesWay::rises(up));
+    parent
+        .spawn((all, Pickable::IGNORE))
+        .with_children(|parent| {
+            let button = Button::new(name, press).counts_as("so far");
+            button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
+        });
 }
 
 /// The panel at the table while it is open. A field that has grown leaves it less room.
@@ -304,6 +312,7 @@ fn opened(parent: &mut Parent, table: &Table, field: ReplyField) {
     }
     parent
         .spawn((at(x, y, width, height), painted(Piece::Sheet)))
+        .insert(GivesWay::shortens(height))
         // Nothing that it covers can be pressed through it.
         .insert((Control("so far panel"), Pickable::default()))
         .with_children(|panel| {
@@ -330,7 +339,8 @@ fn opened(parent: &mut Parent, table: &Table, field: ReplyField) {
             let written = Written::at_the_table(width);
             let shows = (left, 112.0, written.width, height - 112.0 - 38.0);
             let bar = (width - left - 12.0, shows.1, 12.0, shows.3);
-            scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
+            let which = LongText::SoFar;
+            scrolling::column_over_the_field(panel, table, which, shows, bar, |column| {
                 if is_empty(&hands) {
                     text(
                         column,
@@ -389,7 +399,10 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
             .fitted_to(WORDS.1 - 8.0, &thinking)
             .own_line();
         shows_to -= set.line;
-        words(sheet, WORDS.0, shows_to, set, thinking);
+        let all = (at(0.0, 0.0, 0.0, 0.0), GivesWay::rises(0.0));
+        sheet
+            .spawn((all, Pickable::IGNORE))
+            .with_children(|sheet| words(sheet, WORDS.0, shows_to, set, thinking));
         shows_to -= 12.0;
     }
 
@@ -398,7 +411,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows = (x, shows_from, width, height);
     let bar = (x + width + 24.0, shows_from, 12.0, height);
     let which = LongText::SoFarOnTheSheet;
-    scrolling::column(sheet, table, which, shows, bar, |column| {
+    scrolling::column_over_the_field(sheet, table, which, shows, bar, |column| {
         list(column, table, &hands, &Written::on_the_sheet());
     });
 }
@@ -448,7 +461,7 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
     let paper = at(x, top, width, height);
     sheet
         .spawn((paper, painted_at(Piece::Paper, 0.45)))
-        .insert(Control("line on show"))
+        .insert((Control("line on show"), GivesWay::rises(top)))
         .with_children(|paper| {
             let heading = Node {
                 align_items: AlignItems::Baseline,
