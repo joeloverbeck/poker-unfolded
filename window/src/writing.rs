@@ -208,13 +208,15 @@ pub fn put_the_fields(
     if !table.is_changed() {
         return;
     }
+    let is_the_hall = table.hall().is_some();
     let hall = table.bypass_change_detection().hall_mut();
     let writes = hall.filter(|hall| is_written_on(hall));
     let wanted = match writes {
         Some(_) => Visibility::Inherited,
         None => Visibility::Hidden,
     };
-    if **page != wanted {
+    // Once the owner has left the hall, `going` hides it with that.
+    if is_the_hall && **page != wanted {
         **page = wanted;
     }
     let Some(hall) = writes else {

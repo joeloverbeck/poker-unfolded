@@ -41,6 +41,7 @@ use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::deciding::Deciding;
 use crate::gliding::Gliding;
+use crate::going::Going;
 use crate::growing::Growing;
 use crate::moving::Moving;
 use crate::named::Control;
@@ -65,6 +66,8 @@ pub struct Played {
     pub coming: Vec<WindowEvent>,
     /// How long something has to have moved for the clock to stop. It counts for what moves now or next.
     stop: Option<Duration>,
+    /// The same for the way to another place. What else moves waits for that.
+    stop_on_the_way: Option<Duration>,
 }
 
 impl Played {
@@ -112,6 +115,12 @@ impl Played {
     /// Has the frames stop once what moves then has moved for so long. The next ones go on from there.
     pub fn stop_within(&mut self, time: Duration) {
         self.stop = Some(time);
+    }
+
+    /// The same for the next way from one place to another, and for the one that the window is on.
+    #[cfg(test)]
+    pub fn stop_on_the_way(&mut self, time: Duration) {
+        self.stop_on_the_way = Some(time);
     }
 
     /// Whoever plays the members rings this in place of what wakes a window on a display.
@@ -168,6 +177,7 @@ impl Played {
             pointer: Vec2::ZERO,
             coming: Vec::new(),
             stop: None,
+            stop_on_the_way: None,
         };
         hand.next();
         hand.next();
@@ -363,6 +373,16 @@ impl Played {
             if self.app.world().resource::<Arrivals>().wait() {
                 continue;
             }
+            let going = self.app.world().resource::<Going>();
+            if let Some((moved_for, left)) = going.moves(self.now()) {
+                let stop = self.stop_on_the_way.map(|it| it.saturating_sub(moved_for));
+                if stop == Some(Duration::ZERO) {
+                    self.stop_on_the_way = None;
+                    return;
+                }
+                self.pass(stop.map_or(left, |it| it.min(left)));
+                continue;
+            }
             let on_the_table = moving.moved_for().zip(moving.still_moves_for());
             let reacting = self.app.world().resource::<Reacting>();
             let sheets = self.app.world().resource::<Sheets>();
@@ -425,16 +445,28 @@ impl Played {
     }
 
     /// Has the table do what this press does, without the pointer and what a click takes with it. A sheet opens or
-    /// closes in no time.
+    /// closes in no time, and so does the window go to another place.
     #[cfg(test)]
     pub fn does(&mut self, press: Press) {
         self.app.world_mut().resource_mut::<Table>().press(press);
         self.frame();
-        self.app.world_mut().resource_mut::<Sheets>().finish();
+        let world = self.app.world_mut();
+        world.resource_mut::<Sheets>().finish();
+        world.resource_scope(|world, mut going: Mut<Going>| {
+            going.finish(&mut world.resource_mut::<Table>());
+        });
         self.next();
     }
 
     // ---- What a player does ----
+
+    /// Lets the rest of the time pass in which another click would still count for what was there at that one. On the
+    /// way to another place some of it has passed.
+    #[cfg(test)]
+    pub fn until_it_counts(&mut self, clicked: Duration) {
+        let passed = self.now() - clicked;
+        self.later(crate::JUST_NOW.saturating_sub(passed));
+    }
 
     /// Closes the window by its title bar.
     pub fn asks_to_close(&mut self) {

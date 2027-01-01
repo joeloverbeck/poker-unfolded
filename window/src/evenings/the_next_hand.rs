@@ -313,6 +313,7 @@ impl Film {
     fn does(&mut self, what: impl FnOnce(&mut Played)) {
         if self.presses {
             self.hand.stop_within(seconds(0.3));
+            self.hand.stop_on_the_way(seconds(0.3));
         }
         what(&mut self.hand);
         if self.presses && self.hand.moves() {

@@ -79,12 +79,6 @@ pub fn nothing_is_dealt(view: &View) -> bool {
     view.moment.hand == 1 && view.history.is_empty()
 }
 
-/// The table as it is at the moment on show, with the words around it.
-pub fn table(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
-    felt(parent, art, table, laid);
-    title(parent, table);
-}
-
 /// Everything that lies on the table, and whoever sits at it.
 pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
     let (view, help) = (table.view(), table.help());
@@ -136,7 +130,7 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
     }
 }
 
-fn title(parent: &mut Parent, table: &Table) {
+pub fn title(parent: &mut Parent, table: &Table) {
     let (view, label) = (table.view(), table.label());
     let name = "The Side Pot";
     shaded_words(parent, 44.0, 19.0, heading(54.0, WHITE, name), name);

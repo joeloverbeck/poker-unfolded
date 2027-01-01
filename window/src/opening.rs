@@ -25,11 +25,13 @@ use crate::buttons::{Area, Which};
 use crate::by_itself::Clock;
 use crate::fading::There;
 use crate::gliding::Gliding;
+use crate::going::{Going, Part};
 use crate::growing::GivesWay;
 use crate::moving::{in_and_out, ms, part, still_moves};
 use crate::named::{Control, Covers};
 use crate::paint::{Parent, STILL, at, sized_around};
 use crate::play::{Press, Table};
+use crate::reacting::{Grows, Portrayed, Says};
 use crate::scrolling::Column;
 use crate::softly::lands;
 
@@ -95,9 +97,21 @@ pub struct Paper(pub Sheet);
 #[require(There(1.0))]
 pub struct Veil(pub Sheet);
 
-/// A sheet that has closed and is still seen.
+/// What is only still seen: a sheet that has closed, or a place that the owner has left.
 #[derive(Component)]
 pub struct Gone;
+
+/// Leaves of this only the picture that it had.
+pub fn out_of_reach(commands: &mut Commands, holds: &Query<&Children>, picture: Entity) {
+    type Alive = (Press, Area, Control, Covers, Column, GivesWay);
+    /// What a face, a balloon and its words have to move by.
+    type Moves = (Portrayed, Grows, Says);
+    commands.entity(picture).insert(Gone);
+    for part in std::iter::once(picture).chain(holds.iter_descendants(picture)) {
+        let mut part = commands.entity(part);
+        part.remove::<(Alive, Moves)>().insert(Pickable::IGNORE);
+    }
+}
 
 /// Draws a sheet with all that `fill` draws. What `still` draws lies on its veil and does not move with it. No click
 /// goes through a veil.
@@ -239,15 +253,17 @@ pub fn add(app: &mut App) {
     app.init_resource::<Sheets>();
     let in_place = (in_place, update_clipping_system).chain();
     // Also when its time is up by now: what the pointer meets is where the last picture had it.
-    let in_place = in_place.run_if(|sheets: Res<Sheets>| sheets.are_on_their_way());
+    let in_place = in_place.run_if(|sheets: Res<Sheets>, going: Res<Going>| {
+        sheets.are_on_their_way() || going.arrives().is_some()
+    });
     let in_place = in_place.before(PickingSystems::Backend);
     app.add_systems(PreUpdate, in_place.before(UiSystems::Focus));
 }
 
-/// Puts everything on a sheet where it will stand, before the pointer looks for what is under it. The layout has it
-/// drawn on its way again.
+/// Puts everything on a sheet where it will stand, and at a place where the window still goes, before the pointer
+/// looks for what is under it. The layout has it drawn on its way again.
 fn in_place(
-    papers: Query<(Entity, &UiTransform, &ComputedNode), With<Paper>>,
+    papers: Query<(Entity, &UiTransform, &ComputedNode), Or<(With<Paper>, With<Part>)>>,
     holds: Query<&Children>,
     mut places: Query<&mut UiGlobalTransform>,
 ) {
@@ -276,7 +292,7 @@ fn in_place(
 pub fn note(
     (mut sheets, mut gliding): (ResMut<Sheets>, ResMut<Gliding>),
     (table, clock): (Res<Table>, Res<Clock>),
-    layers: Query<&UiGlobalTransform, With<Layer>>,
+    layers: Query<&UiGlobalTransform, (With<Layer>, Without<Part>)>,
     areas: Query<(&Area, &ComputedNode, &UiGlobalTransform)>,
 ) {
     let now = clock.now();
@@ -347,14 +363,7 @@ pub fn put(
         match stand.get(which) {
             Some(it) if !it.is_open && it.since.is_none() => commands.entity(sheet).despawn(),
             Some(it) if !it.is_open && !is_gone => {
-                commands.entity(sheet).insert(Gone);
-                let all = std::iter::once(sheet).chain(holds.iter_descendants(sheet));
-                for part in all {
-                    commands
-                        .entity(part)
-                        .remove::<(Press, Area, Control, Covers, Column, GivesWay)>()
-                        .insert(Pickable::IGNORE);
-                }
+                out_of_reach(&mut commands, &holds, sheet);
             }
             _ => {}
         }

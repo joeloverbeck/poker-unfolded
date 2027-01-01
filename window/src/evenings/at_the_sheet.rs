@@ -53,6 +53,13 @@ impl Played {
         assert!(self.table().at_the_sheet());
     }
 
+    /// Is at the sheet before anybody has answered meanwhile.
+    fn comes_to_the_sheet(&mut self) {
+        let after = self.hand();
+        self.does(Press::ToTheSheet { after });
+        self.later(crate::JUST_NOW);
+    }
+
     /// Asks for the next hand and lets time pass until it starts.
     pub fn deals(&mut self) {
         let after = self.hand();
@@ -304,7 +311,7 @@ fn a_member_who_is_silent_at_zero_is_seen_to_doze_off() {
 #[test]
 fn the_sheet_can_be_paused() {
     let mut hand = you_win_all(buys_in_slowly, |_| None);
-    hand.presses(Press::ToTheSheet { after: 1 });
+    hand.comes_to_the_sheet();
     hand.clicks(Press::Deal { after: 1 }, 1);
     hand.fill("reply", "Somebody is at the d");
     hand.later(crate::JUST_NOW);
@@ -519,7 +526,8 @@ fn leaving_and_closing_ask_once_between_hands() {
             false => hand.presses(Press::AskToEnd),
         };
         let mut hand = known(slowly);
-        hand.plays_up_to_the_sheet(calls);
+        hand.play_to_the_end(calls);
+        hand.comes_to_the_sheet();
         let sheet = hand.words();
         asks(&mut hand);
         hand.says_all(&["End the evening for everyone?", "You leave with 198"]);
@@ -654,11 +662,13 @@ fn the_evening_ends_by_itself_when_the_others_have_gone() {
 #[test]
 fn the_second_click_of_two_does_nothing() {
     let twice = |hand: &mut Played, press: Press| {
+        let clicked = hand.now();
+        hand.stop_on_the_way(Duration::ZERO);
         hand.clicks(press, 1);
-        let words = hand.words();
+        let scene = hand.table().scene();
         hand.clicks_again();
-        assert_eq!(hand.words(), words, "after {press:?}");
-        hand.later(crate::JUST_NOW);
+        assert_eq!(hand.table().scene(), scene, "after {press:?}");
+        hand.until_it_counts(clicked);
     };
     let mut hand = you_win_all(silent_at_zero, |_| None);
     // "Leave" lies where "Continue" and "Back" were, and "Deal" turns into what takes it back.
