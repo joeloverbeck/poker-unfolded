@@ -33,6 +33,7 @@ use running_evening::{Draft, LONGEST_LINE};
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, LILAC, NAVY, WHITE};
+use crate::growing::{self, Opening};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::{ActionButton, Table};
@@ -83,6 +84,12 @@ impl Place {
         at(x, y - grown, width, TYPED.line + grown)
     }
 
+    /// What is typed, within the [`Opening`] that stands there.
+    fn words(self, field: ReplyField) -> Node {
+        let (.., width) = self.row();
+        at(0.0, 0.0, width, TYPED.line + field.grown())
+    }
+
     /// Whether the words that an empty field shows stand there.
     fn invites(self, empty: bool) -> Display {
         match empty && self != Place::Nowhere {
@@ -100,6 +107,8 @@ pub const TYPED: Type = set(32.0, 600, WHITE).line(ReplyField::ROW);
 pub struct Placeholder;
 
 type IsPlaceholder = (With<Placeholder>, Without<Reply>);
+
+type IsOpening = (With<Opening>, Without<Placeholder>, Without<Reply>);
 
 /// What asked to say the words in the reply field and is not handled yet: this frame still puts the
 /// last keys typed into it.
@@ -159,9 +168,14 @@ pub fn reply_field(parent: &mut Parent) {
         Pickable::IGNORE,
         Placeholder,
     ));
-    parent
+    let mut opening = parent.spawn((growing::opening(place.node(empty)), Pickable::IGNORE));
+    opening.with_children(|opening| typed_words(opening, place, empty));
+}
+
+fn typed_words(opening: &mut Parent, place: Place, empty: ReplyField) {
+    opening
         .spawn((
-            place.node(empty),
+            place.words(empty),
             Reply {
                 place,
                 rows: empty.rows,
@@ -206,6 +220,7 @@ pub fn put_the_field(
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
     invitation: Single<(&mut Node, &mut Text, &mut TextFont), IsPlaceholder>,
+    mut opening: Single<&mut Node, IsOpening>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
@@ -256,7 +271,8 @@ pub fn put_the_field(
     let rows = talk.typed.rows;
     if reply.place != place || reply.rows != rows {
         *reply = Reply { place, rows };
-        *node = place.node(talk.typed);
+        *node = place.words(talk.typed);
+        **opening = growing::opening(place.node(talk.typed)).0;
     }
 }
 

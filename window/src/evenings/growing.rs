@@ -2,7 +2,7 @@
 //!
 //! The quotes are from issue #241.
 
-use bevy::prelude::Rect;
+use bevy::prelude::{Rect, Vec2};
 
 use super::moving::seconds;
 use super::saying::LONG;
@@ -77,6 +77,37 @@ fn the_field_grows_softly_with_its_lines() {
     hand.has_grown_by(single, 0.0);
     assert_eq!(hand.where_all_stands(&buttons), stand, "the buttons stay");
     assert_eq!(hand.area_of("open so far"), so_far);
+}
+
+/// The words stand where they will stay, but are seen only where the box already is: none of them on the table above it.
+#[test]
+fn the_box_uncovers_the_rows_that_it_grows_to() {
+    let mut hand = known(slowly);
+    hand.watch();
+    hand.next();
+    hand.fill("reply", THREE_ROWS);
+    hand.on_to(Duration::ZERO);
+    let words = hand.area_of("reply");
+    let row = |index: u8| {
+        Vec2::new(
+            words.center().x,
+            words.min.y + (f32::from(index) + 0.5) * ROW,
+        )
+    };
+    let seen = |hand: &mut Played| [0, 1, 2].map(|it| hand.is_seen_at("reply", row(it)));
+    assert_eq!(
+        seen(&mut hand),
+        [false, false, true],
+        "the last is typed on"
+    );
+    for part in [0.05, 0.1, 0.2, 0.4, 0.8] {
+        hand.on_to(seconds(part * GROWS));
+        let above = hand.area_of("field").min - Vec2::Y;
+        let above = Vec2::new(words.center().x, above.y);
+        assert!(!hand.is_seen_at("reply", above), "{part}");
+    }
+    hand.next();
+    assert_eq!(seen(&mut hand), [true; 3]);
 }
 
 /// Words that are said are gone at once, and the box comes down softly after them.

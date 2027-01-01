@@ -614,6 +614,22 @@ impl Played {
         areas.map(|(_, node, place, _)| area(node, place)).collect()
     }
 
+    /// Whether the one of this name is seen at this place on the still, and not cut off there by what it lies in.
+    #[cfg(test)]
+    pub fn is_seen_at(&mut self, name: &str, place: Vec2) -> bool {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(
+            &Control,
+            &ComputedNode,
+            &UiGlobalTransform,
+            Option<&CalculatedClip>,
+        )>();
+        let mut named = controls.iter(world).filter(|(it, ..)| it.0 == name);
+        let (_, node, at, clip) = named.next().expect("the control");
+        let physical = place / node.inverse_scale_factor();
+        area(node, at).contains(place) && clip.is_none_or(|it| it.contains_point(physical))
+    }
+
     /// How the one button of this name is seen now.
     #[cfg(test)]
     pub fn button_of(&mut self, name: &str) -> LaidButton {

@@ -61,6 +61,20 @@ impl GivesWay {
 #[require(There(1.0))]
 pub struct ComesAlong;
 
+/// Through this the words in the field are seen. It is as tall as they are, and for now as much of it is shut at its
+/// upper edge as the field still lacks, so that no row shows above the box.
+#[derive(Component)]
+pub struct Opening;
+
+pub fn opening(node: Node) -> (Node, Opening) {
+    let node = Node {
+        overflow: Overflow::clip_y(),
+        overflow_clip_margin: OverflowClipMargin::content_box(),
+        ..node
+    };
+    (node, Opening)
+}
+
 const GROWS: Duration = ms(200);
 
 /// How tall the field is seen to be, as what it has grown by.
@@ -92,7 +106,8 @@ impl Growing {
 pub fn put(
     mut growing: ResMut<Growing>,
     (table, talk, clock): (Res<Table>, Res<Talk>, Res<Clock>),
-    mut around: Query<(&GivesWay, &mut Node)>,
+    mut around: Query<(&GivesWay, &mut Node), Without<Opening>>,
+    mut opening: Single<&mut Node, With<Opening>>,
     mut boards: Query<&mut There, With<ComesAlong>>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
@@ -120,6 +135,11 @@ pub fn put(
         if (node.top, node.height) != (top, height) {
             (node.top, node.height) = (top, height);
         }
+    }
+    // A change of the padding moves nothing that lies in it.
+    let shut = px(lacks.max(0.0));
+    if opening.padding.top != shut {
+        opening.padding.top = shut;
     }
     for mut there in &mut boards {
         there.set_if_neq(There((seen / ReplyField::ROW).min(1.0)));
