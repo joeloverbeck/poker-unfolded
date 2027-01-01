@@ -118,7 +118,8 @@ fn an_action_and_the_words_that_came_with_it_read_as_one_sentence() {
 /// struck by inspiration." Issue #152: "Petronella has taking aim and far away. Caldra has coveting
 /// and outbid." Issue #208: Leopold has his eyes on the exits, counting, and both ears straight up,
 /// not joking now. Issue #226: Gottlieb is licking the pencil, or in delighted outrage at being
-/// defied.
+/// defied. Issue #265: Gundula sizes somebody up over the rim of her mug, or has a sudden gentle no
+/// for them.
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -149,6 +150,8 @@ fn every_face_has_its_own_word() {
         (Expression::BothEarsUp, "both ears up"),
         (Expression::LickingThePencil, "licking the pencil"),
         (Expression::DelightedOutrage, "delighted outrage"),
+        (Expression::OverTheRimOfHerMug, "over the rim of her mug"),
+        (Expression::GentleNo, "a gentle no"),
     ];
     for (face, word) in faces {
         assert_eq!(manner(Seat::B, To::Table, Some(face)), word);

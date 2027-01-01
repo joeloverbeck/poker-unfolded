@@ -72,6 +72,8 @@ pub fn face(expression: Expression) -> &'static str {
         Expression::BothEarsUp => "both ears up",
         Expression::LickingThePencil => "licking the pencil",
         Expression::DelightedOutrage => "delighted outrage",
+        Expression::OverTheRimOfHerMug => "over the rim of her mug",
+        Expression::GentleNo => "a gentle no",
     }
 }
 
