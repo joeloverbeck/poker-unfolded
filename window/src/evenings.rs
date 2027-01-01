@@ -31,6 +31,7 @@ mod chips_falling;
 mod coming_softly;
 mod deciding;
 mod faces;
+mod gliding;
 mod growing;
 mod how_a_hand_ends;
 mod in_help;

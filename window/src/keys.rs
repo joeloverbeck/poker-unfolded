@@ -374,7 +374,7 @@ fn send(
 
 /// Counts the rows that the words in the field take, once they are laid out. Where that changes, the
 /// next frame makes the field as tall.
-fn count_the_rows(
+pub fn count_the_rows(
     field: Single<&EditableText, With<Reply>>,
     mut talk: ResMut<Talk>,
     mut redraw: MessageWriter<RequestRedraw>,

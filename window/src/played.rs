@@ -40,6 +40,7 @@ use crate::arrivals::Arrivals;
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
 use crate::deciding::Deciding;
+use crate::gliding::Gliding;
 use crate::growing::Growing;
 use crate::moving::Moving;
 use crate::named::Control;
@@ -50,6 +51,7 @@ use crate::reacting::Reacting;
 use crate::rolling::Roll;
 use crate::tonight::Tonight;
 use crate::warning::Warnings;
+use crate::writing::Read;
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
@@ -371,6 +373,10 @@ impl Played {
             let moves = moves.chain(warnings.moves(self.now()));
             let growing = self.app.world().resource::<Growing>();
             let moves = moves.chain(growing.moves(self.now()));
+            let gliding = self.app.world().resource::<Gliding>();
+            let moves = moves.chain(gliding.moves(self.now()));
+            let read = self.app.world().resource::<Read>();
+            let moves = moves.chain(read.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;

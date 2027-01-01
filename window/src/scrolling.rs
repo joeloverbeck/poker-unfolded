@@ -1,8 +1,11 @@
 //! A column that scrolls when it holds more than shows, with a scrollbar beside it only then. The
-//! wheel and the scrollbar move it, and it keeps its place while the table is drawn again.
+//! wheel and the scrollbar move it, and it keeps its place while the table is drawn again. It glides to where the
+//! wheel leads (see [`crate::gliding`]), and follows the hand that drags the scrollbar.
 
 use bevy::camera::visibility::VisibilitySystems;
-use bevy::picking::events::PointerScroll;
+use bevy::ecs::system::SystemParam;
+use bevy::input::mouse::MouseScrollUnit;
+use bevy::picking::events::{PointerPress, PointerScroll};
 use bevy::prelude::*;
 use bevy::ui::UiSystems;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
@@ -10,6 +13,8 @@ use bevy::window::RequestRedraw;
 use poker_unfolded::Seat;
 
 use crate::art::{self, GOLD, GREY_LILAC, LILAC, NAVY, WHITE};
+use crate::by_itself::Clock;
+use crate::gliding::{Gliding, Laid};
 use crate::growing::GivesWay;
 use crate::named::Control;
 use crate::paint::{self, Parent, at};
@@ -101,8 +106,13 @@ impl LongText {
     }
 }
 
+/// Whether its scrollbar was pressed in this frame, beside the part that moves.
+#[derive(Component, Default)]
+pub struct Paged(pub bool);
+
 /// A column, and where its last layout left it scrolled to.
 #[derive(Component)]
+#[require(Paged)]
 pub struct Column {
     which: LongText,
     laid: Option<f32>,
@@ -212,7 +222,9 @@ pub fn bar(
 }
 
 pub fn add(app: &mut App) {
+    app.init_resource::<Gliding>();
     app.add_observer(scroll);
+    app.add_observer(page);
     app.add_systems(
         PostUpdate,
         (
@@ -227,61 +239,136 @@ pub fn add(app: &mut App) {
     );
 }
 
-/// Keeps where the owner has scrolled a column to, by the wheel or by the scrollbar, and puts a
-/// column drawn again back there. Runs before the layout.
+/// A press on a scrollbar beside the part that moves goes on by a page, which glides. What is dragged follows the
+/// hand.
+fn page(pressed: On<PointerPress>, bars: Query<&Bar>, mut paged: Query<&mut Paged>) {
+    if let Ok(bar) = bars.get(pressed.entity)
+        && let Ok(mut paged) = paged.get_mut(bar.0)
+    {
+        paged.0 = true;
+    }
+}
+
+/// Where the owner reads, and how every column glides there.
+#[derive(SystemParam)]
+struct Reads<'w> {
+    table: ResMut<'w, Table>,
+    gliding: ResMut<'w, Gliding>,
+    clock: Res<'w, Clock>,
+}
+
+impl Reads<'_> {
+    /// Where this column is read, as far as it reaches.
+    fn place(&self, which: LongText, node: &ComputedNode) -> f32 {
+        self.table.reading.place(which).min(paint::hidden(node))
+    }
+
+    /// The owner reads this column here from now on.
+    fn on_to(&mut self, which: LongText, to: f32, node: &ComputedNode, glides: bool) {
+        let hidden = paint::hidden(node);
+        let to = to.clamp(0.0, hidden);
+        let by = to - self.place(which, node);
+        let at_the_end = which.grows() && to >= hidden;
+        let place = if at_the_end { THE_END } else { to };
+        *self
+            .table
+            .bypass_change_detection()
+            .reading
+            .place_mut(which) = place;
+        let glides = glides.then(|| self.clock.now());
+        self.gliding.read_on(which, place, by, glides);
+    }
+
+    /// Where it is to be shown by now.
+    fn shown(&self, which: LongText, node: &Node) -> f32 {
+        let place = self.table.reading.place(which);
+        self.gliding
+            .shown(which, place, made(node), self.clock.now())
+    }
+}
+
+/// How high a column is made.
+fn made(node: &Node) -> f32 {
+    match node.height {
+        Val::Px(height) => height,
+        _ => unreachable!("every column has its height in pixels"),
+    }
+}
+
+/// Keeps where the owner has scrolled a column to by its scrollbar, and puts every column where it is to be shown by
+/// now. Runs before the layout.
 fn keep_the_place(
-    mut columns: Query<(&mut ScrollPosition, &ComputedNode, &Column)>,
-    mut table: ResMut<Table>,
+    mut columns: Query<(
+        &mut ScrollPosition,
+        &Node,
+        &ComputedNode,
+        &Column,
+        &mut Paged,
+    )>,
+    mut reads: Reads,
 ) {
-    for (mut place, node, column) in &mut columns {
+    for (mut place, node, laid, column, mut paged) in &mut columns {
         let which = column.which;
-        let (now, kept) = (place.y, table.reading.place(which));
-        match column.laid {
-            // Moved since it was laid out: the owner scrolled it.
-            Some(laid) if laid != now => {
-                let reading = &mut table.bypass_change_detection().reading;
-                let at_the_end = which.grows() && now >= paint::hidden(node);
-                *reading.place_mut(which) = if at_the_end { THE_END } else { now };
-            }
-            _ if now != kept => place.y = kept,
-            _ => {}
+        let glides = std::mem::take(&mut paged.0);
+        // Moved since it was laid out: the owner scrolled it.
+        if let Some(before) = column.laid.filter(|it| *it != place.y) {
+            let to = match glides {
+                true => reads.place(which, laid) + place.y - before,
+                false => place.y,
+            };
+            reads.on_to(which, to, laid, glides);
+        }
+        let shown = reads.shown(which, node);
+        if place.y != shown {
+            place.y = shown;
         }
     }
 }
 
-/// Notes where the layout left each column. A column drawn anew is laid out before its words are
-/// measured, which can bring it to its top. Once it can hold the kept place, it is drawn once
-/// more to show it there.
+/// Notes where the layout left each column, and what it holds now. It is drawn once more while it glides on from
+/// there. A column drawn anew is laid out before its words are measured, which can bring it to its top, and is
+/// drawn once more to show the place where it is read.
 fn laid_out(
-    mut columns: Query<(&mut ScrollPosition, &ComputedNode, &mut Column)>,
-    table: Res<Table>,
+    mut columns: Query<(&mut ScrollPosition, &Node, &ComputedNode, &mut Column)>,
+    mut reads: Reads,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
-    for (mut place, node, mut column) in &mut columns {
-        let which = column.which;
-        let kept = table.reading.place(which);
-        let hidden = paint::hidden(node);
-        if which.grows() && kept > hidden {
+    let (looking_back, now) = (reads.table.looking_back().is_some(), reads.clock.now());
+    let Reads { table, gliding, .. } = &mut reads;
+    let on_show = columns.iter().map(|(_, node, laid, column)| {
+        let scale = laid.inverse_scale_factor();
+        let [shows, holds] = [laid.size().y, laid.content_size().y].map(|it| it * scale);
+        let made = made(node);
+        let laid = Laid { made, shows, holds };
+        (column.which, table.reading.place(column.which), laid)
+    });
+    gliding.laid_out(on_show, looking_back, now);
+    for (mut place, node, laid, mut column) in &mut columns {
+        let hidden = paint::hidden(laid);
+        if place.y > hidden {
             // It is laid out at its end, and the scrollbar takes hold of it there.
             place.y = hidden;
         }
-        let now = place.y;
-        column.laid = Some(now);
-        if now != kept && kept <= hidden {
+        column.laid = Some(place.y);
+        if reads.shown(column.which, node).min(hidden) != place.y {
             redraw.write(RequestRedraw);
         }
     }
+    if reads.gliding.moves(now).next().is_some() {
+        redraw.write(RequestRedraw);
+    }
 }
 
-/// Scrolls a column by the wheel. It changes nothing else.
-fn scroll(
-    turned: On<PointerScroll>,
-    mut columns: Query<(&mut ScrollPosition, &ComputedNode, &Column)>,
-) {
-    let Ok((mut position, node, column)) = columns.get_mut(turned.entity) else {
+/// Scrolls a column by the wheel. It changes nothing else. A notch glides, and what counts in pixels, as a touchpad
+/// does, follows the hand.
+fn scroll(turned: On<PointerScroll>, columns: Query<(&ComputedNode, &Column)>, mut reads: Reads) {
+    let Ok((node, column)) = columns.get(turned.entity) else {
         return;
     };
-    position.y = paint::scrolled(position.y, node, &turned, column.which.line());
+    let which = column.which;
+    let to = paint::scrolled(reads.place(which, node), node, &turned, which.line());
+    let glides = turned.unit == MouseScrollUnit::Line;
+    reads.on_to(which, to, node, glides);
 }
 
 /// Shows a scrollbar only while its column holds more than shows. It is known once the column

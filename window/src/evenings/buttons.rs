@@ -31,7 +31,7 @@ fn to_decide() -> Played {
 
 impl Played {
     /// The button of the mouse goes down where the pointer is, or up.
-    fn mouse(&mut self, state: ButtonState) {
+    pub fn mouse(&mut self, state: ButtonState) {
         self.button(state);
         self.next();
     }

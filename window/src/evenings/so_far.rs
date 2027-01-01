@@ -20,7 +20,7 @@ fn line(to: To, words: &str) -> Line {
 }
 
 /// Calla speaks to Bram as she calls, and Bram has an answer.
-fn calla_and_bram(question: &Question) -> Option<Line> {
+pub fn calla_and_bram(question: &Question) -> Option<Line> {
     match (question.seat, question.asks, question.view.moment.position) {
         (Seat::C, Asks::Decide(_), 2) => Some(line(To::Member(Seat::B), "Is it a six?")),
         (Seat::B, Asks::Speak, 3) => Some(line(To::Member(Seat::A), "Is she always like this?")),
@@ -29,12 +29,12 @@ fn calla_and_bram(question: &Question) -> Option<Line> {
 }
 
 impl Played {
-    fn waits_to_be_read(&self) -> bool {
+    pub fn waits_to_be_read(&self) -> bool {
         self.table().unread().is_some()
     }
 
     /// Plays on in the same way, and reads whatever is said, up to this moment of the first hand.
-    fn reads_up_to(&mut self, position: usize) {
+    pub fn reads_up_to(&mut self, position: usize) {
         while self.position() < position || self.waits_to_be_read() {
             match self.waits_to_be_read() {
                 true => self.read(),

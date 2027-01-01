@@ -1779,10 +1779,26 @@ impl Played {
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.
     pub fn turn_the_wheel(&mut self, over: &str, notches: f32) {
         self.point(over);
+        self.turns_the_wheel(notches);
+    }
+
+    /// The same where the pointer is.
+    pub fn turns_the_wheel(&mut self, notches: f32) {
+        self.scroll(MouseScrollUnit::Line, notches);
+    }
+
+    /// Two fingers move a column by so many pixels on a touchpad.
+    #[cfg(test)]
+    pub fn on_the_touchpad(&mut self, over: &str, pixels: f32) {
+        self.point(over);
+        self.scroll(MouseScrollUnit::Pixel, pixels);
+    }
+
+    fn scroll(&mut self, unit: MouseScrollUnit, down: f32) {
         self.coming.push(WindowEvent::MouseWheel(MouseWheel {
-            unit: MouseScrollUnit::Line,
+            unit,
             x: 0.0,
-            y: -notches,
+            y: -down,
             window: self.window,
             phase: TouchPhase::Moved,
         }));

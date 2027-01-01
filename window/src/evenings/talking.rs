@@ -24,7 +24,7 @@ fn evening_of(deal: StagedDeal, sends: Sends, says: Says) -> Played {
 }
 
 /// Calla speaks to Bram as she calls, and Bram has an answer.
-fn calla_and_bram(question: &Question) -> Option<Line> {
+pub fn calla_and_bram(question: &Question) -> Option<Line> {
     match (question.seat, question.asks, question.view.moment.position) {
         (Seat::C, Asks::Decide(_), 2) => {
             let words = "You look like a man with a six.";
@@ -36,7 +36,7 @@ fn calla_and_bram(question: &Question) -> Option<Line> {
 }
 
 /// Everybody has a line of their own for the table whenever they are asked.
-fn chatter(question: &Question) -> Option<Line> {
+pub fn chatter(question: &Question) -> Option<Line> {
     let words = format!("This is what I say to question {}.", question.number);
     Some(line(To::Table, &words))
 }
@@ -71,7 +71,7 @@ impl Played {
         }
     }
 
-    fn goes_to_the_sheet(&mut self) {
+    pub fn goes_to_the_sheet(&mut self) {
         while !self.table().hand_is_over() {
             self.listens_up_to_the_decision();
             if self.table().choices().is_some() {

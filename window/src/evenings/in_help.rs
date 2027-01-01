@@ -1320,7 +1320,8 @@ fn help_says_the_same_when_you_look_back_and_changes_nothing() {
     hand.opens_help();
     hand.turn_the_wheel(SENTENCE, 3.0);
     assert!(hand.scrolled(SENTENCE) > 0.0);
-    hand.presses(Press::CloseHelp);
+    // Before Bram has thought for a second.
+    hand.does(Press::CloseHelp);
     assert_eq!((hand.words(), hand.position()), (before, now));
     while hand.table().view().moment.position > position {
         hand.presses(Press::Earlier);

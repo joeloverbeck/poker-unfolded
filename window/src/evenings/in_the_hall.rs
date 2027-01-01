@@ -117,7 +117,7 @@ fn kept(place: &Path) -> Option<Draft> {
     Folder::at(place).introduction().expect("it can be read")
 }
 
-fn keep(place: &Path, name: &str, words: &str) {
+pub fn keep(place: &Path, name: &str, words: &str) {
     let draft = Draft {
         name: name.to_owned(),
         words: words.to_owned(),
@@ -187,7 +187,7 @@ fn hall_with_faces(place: &Path, comes: Comes) -> Played {
     Played::in_the_hall(with_faces(tonight(place, comes, |_| None).0))
 }
 
-fn hall(place: &Path, comes: Comes) -> Played {
+pub fn hall(place: &Path, comes: Comes) -> Played {
     Played::in_the_hall(tonight(place, comes, |_| None).0)
 }
 
