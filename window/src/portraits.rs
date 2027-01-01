@@ -116,6 +116,14 @@ impl Worn {
         covering(self.area(left, top, width))
     }
 
+    /// The same for a member at the table, with the point that they stand on, seen from the middle of the picture. It
+    /// lies below the middle of a standard portrait, however far this one reaches out.
+    pub fn stands(&self, left: f32, top: f32, width: f32) -> (Node, Vec2) {
+        let area = self.area(left, top, width);
+        let foot = Vec2::new(left + 0.5 * width, area.max.y);
+        (covering(area), foot - area.center())
+    }
+
     fn area(&self, left: f32, top: f32, width: f32) -> Rect {
         let height = width * STANDARD_HEIGHT / STANDARD_WIDTH;
         let wide =

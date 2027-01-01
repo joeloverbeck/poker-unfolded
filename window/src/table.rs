@@ -43,6 +43,7 @@ use crate::pieces::{Painted, Piece, painted, painted_at};
 use crate::play::{Press, Table};
 use crate::portraits;
 use crate::pot;
+use crate::reacting::Portrayed;
 use crate::scrolling::{self, LongText, whole};
 use crate::softly::Soft;
 use crate::tossed::{Counts, GoesWith};
@@ -58,7 +59,9 @@ fn room(parent: &mut Parent, art: &Art, table: &Table) {
         (Seat::D, (2292.0, 98.0, 850.0)),
     ] {
         if let Some(portrait) = portraits::portrait(table, art, seat) {
-            picture(parent, portrait.place(left, top, width), portrait.image);
+            let (place, foot) = portrait.stands(left, top, width);
+            let picture = (ImageNode::new(portrait.image), Pickable::IGNORE);
+            parent.spawn((place, picture, Portrayed { seat, foot }));
         }
     }
     picture(parent, whole(), art.table.clone());

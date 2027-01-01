@@ -34,7 +34,7 @@ use running_evening::Bell;
 mod layout;
 
 #[cfg(test)]
-pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow};
+pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LineOnItsWay};
 
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
@@ -42,6 +42,7 @@ use crate::moving::Moving;
 use crate::named::Control;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
+use crate::reacting::Reacting;
 use crate::rolling::Roll;
 use crate::tonight::Tonight;
 
@@ -350,9 +351,12 @@ impl Played {
             if moving.waits_for_the_fall() {
                 continue;
             }
-            let (Some(moved_for), Some(at_rest_in)) =
-                (moving.moved_for(), moving.still_moves_for())
-            else {
+            let on_the_table = moving.moved_for().zip(moving.still_moves_for());
+            let reacting = self.app.world().resource::<Reacting>();
+            let members = reacting.moves_for(self.now());
+            let longest = [on_the_table, members].into_iter().flatten();
+            let longest = longest.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
+            let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;
                 assert!(still < TOO_MANY, "the window asks for frame after frame");
                 continue;

@@ -461,7 +461,7 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
                 talk::quoted(column, set_, &line.words);
             });
             let next = (width - inset + 4.0 - 212.0, height - 26.0 - 60.0);
-            talk::next(paper, next, line.shown);
+            talk::next(paper, next, line.shown, None);
         });
     top
 }

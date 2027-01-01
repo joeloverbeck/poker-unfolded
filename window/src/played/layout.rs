@@ -91,7 +91,7 @@ pub struct LaidPot {
 
 /// A line that comes or goes.
 #[cfg(test)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LineOnItsWay {
     /// How much is seen of it, from 0 to 1.
     pub there: f32,

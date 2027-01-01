@@ -113,12 +113,12 @@ fn dozed_off_png() -> &'static [u8] {
     blank_png(&BYTES, DOZED_OFF)
 }
 
-fn wide_right_png() -> &'static [u8] {
+pub fn wide_right_png() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     blank_png(&BYTES, WIDE_RIGHT)
 }
 
-fn wide_left_png() -> &'static [u8] {
+pub fn wide_left_png() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     blank_png(&BYTES, WIDE_LEFT)
 }
@@ -509,7 +509,7 @@ const fn in_the_frame(left: f32, top: f32) -> Rect {
 const ON_THE_PAGE: Rect = portrait_rect(2036.0 - 31.9, 290.0 - 17.6, 353.8);
 
 /// The three places of `art/rounds/05-overhaul/README.md#places`.
-const SELECTED_PLACES: [(Seat, Rect); 3] = [
+pub const SELECTED_PLACES: [(Seat, Rect); 3] = [
     (Seat::B, portrait_rect(-70.0, 98.0, 850.0)),
     (Seat::C, portrait_rect(1176.0, 186.0, 720.0)),
     (Seat::D, portrait_rect(2292.0, 98.0, 850.0)),

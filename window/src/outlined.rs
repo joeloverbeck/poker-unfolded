@@ -230,6 +230,17 @@ fn drawn<'a>(
     drawn
 }
 
+/// Has this shape be drawn so opaque, from 0 to 1.
+pub fn fade(shapes: &mut Assets<Outlined>, shape: &MaterialNode<Outlined>, alpha: f32) {
+    if shapes
+        .get(&shape.0)
+        .is_some_and(|it| it.shape.alpha != alpha)
+        && let Some(mut shape) = shapes.get_mut(&shape.0)
+    {
+        shape.shape.alpha = alpha;
+    }
+}
+
 fn stored(colour: Color) -> Vec4 {
     colour.to_srgba().to_vec4()
 }

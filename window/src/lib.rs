@@ -19,6 +19,7 @@
 //! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
 //! out than a picture may, [`buttons`] for how every button answers the pointer, [`controls`] for the action
 //! area, with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker,
+//! [`reacting`] for how that grows out of them and how a new face bounces,
 //! [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`] for Pause,
 //! [`look_back`] for earlier moments, [`leave`] for leaving and the question before it, [`between_hands`] for
 //! the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and
@@ -79,6 +80,7 @@ mod play;
 mod played;
 mod portraits;
 mod pot;
+mod reacting;
 mod recording;
 mod rolling;
 mod rows;
@@ -122,6 +124,7 @@ use paint::{STILL, at, set};
 pub use play::Label;
 use play::{AmountSet, Press, Scene, Table};
 pub use portraits::{Portrait, Portraits, Reach};
+use reacting::Reacting;
 use rolling::Roll;
 use talk::Talk;
 use tonight::Page;
@@ -186,6 +189,7 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Moving>();
     app.init_resource::<Buttons>();
     app.init_resource::<Roll>();
+    app.init_resource::<Reacting>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -217,6 +221,7 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_shadows,
                         tossed::put_the_numbers,
                         softly::put,
+                        reacting::put,
                         fading::fade,
                         buttons::put,
                     )

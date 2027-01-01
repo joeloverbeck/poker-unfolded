@@ -25,9 +25,12 @@ use crate::art::{self, NAVY, ON_PAPER, WHITE};
 use crate::buttons::Button;
 use crate::named::Control;
 use crate::outlined::{self, Paint};
-use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
+use crate::paint::{
+    Parent, Type, at, centred, covering, fitted_words, placed, set, shape, text, words,
+};
 use crate::pieces::{Painted, Piece, painted};
 use crate::play::{Latest, Press, Shown, Table};
+use crate::reacting::{Grows, Says};
 use crate::scrolling::{self, LongText};
 
 /// Which words the presses are for, what the owner could not say, and how the field in which they
@@ -458,28 +461,29 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
     };
     let (x, y, tail_left) = balloon_place(line.speaker);
     // The speaker's tab stands 20 above the picture, and belongs to the balloon.
-    let place = at(x, y - 20.0, BALLOON.x, BALLOON.y + 20.0);
+    let top_left = Vec2::new(x, y - 20.0);
+    let area = Rect::from_corners(top_left, Vec2::new(x, y) + BALLOON);
+    let pointer = POINTER.map(|it| match tail_left {
+        true => Vec2::new(x + BALLOON.x - it.x, y + it.y),
+        false => Vec2::new(x, y) + it,
+    });
+    let [.., tip] = pointer;
+    let left = if tail_left {
+        BALLOON.x - BALLOONS_PAPER.x
+    } else {
+        0.0
+    };
+    let grows = Grows::out_of(tip, area);
     parent
-        .spawn((place, Control("balloon"), Pickable::IGNORE))
+        .spawn((covering(area), Control("balloon"), grows, Pickable::IGNORE))
         .with_children(|balloon| {
-            let corner = |it: Vec2| match tail_left {
-                true => Vec2::new(x + BALLOON.x - it.x, y + it.y),
-                false => Vec2::new(x, y) + it,
-            };
-            let pointer = POINTER.map(corner).to_vec();
             let paint = Paint {
                 stroke: 4.0,
                 edge: art::FRAME,
                 ..Paint::plain(art::PAPER)
             };
-            let (_, mut pointer) =
-                outlined::shape(balloon, Vec2::new(x, y - 20.0), pointer, &paint);
+            let (_, mut pointer) = outlined::shape(balloon, top_left, pointer.to_vec(), &paint);
             pointer.insert(Control(POINTS));
-            let left = if tail_left {
-                BALLOON.x - BALLOONS_PAPER.x
-            } else {
-                0.0
-            };
             let paper = at(left, 20.0, BALLOONS_PAPER.x, BALLOONS_PAPER.y);
             balloon.spawn((paper, painted(Piece::Paper)));
             // Grow with the speaker's name up to the balloon body's width, then fit inside it.
@@ -505,15 +509,20 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
             let shows = (left + 48.0, 66.0, style.wraps, 184.0);
             let bar = (left + 590.0, 70.0, 12.0, 176.0);
             let which = LongText::Line(line.shown);
-            scrolling::column(balloon, table, which, shows, bar, |column| {
-                column.spawn((
-                    scrolling::whole(),
-                    Text::new(lines.join("\n")),
-                    TextLayout::no_wrap(),
-                    style.paint().font(),
-                    Pickable::IGNORE,
-                ));
-            });
+            let whole = at(0.0, 0.0, area.width(), area.height());
+            balloon
+                .spawn((whole, Says, Pickable::IGNORE))
+                .with_children(|words| {
+                    scrolling::column(words, table, which, shows, bar, |column| {
+                        column.spawn((
+                            scrolling::whole(),
+                            Text::new(lines.join("\n")),
+                            TextLayout::no_wrap(),
+                            style.paint().font(),
+                            Pickable::IGNORE,
+                        ));
+                    });
+                });
 
             // Room to the left of Next (which stands at left + 384): 320 px keeps a 14 px gap.
             // Short manners sit on one line beside Next; longer ones wrap onto two inside the
@@ -538,8 +547,10 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
             } else {
                 fitted_words(balloon, left + 50.0, 312.0, 320.0, small, line.manner);
             }
-            next(balloon, (left + 384.0, 282.0), line.shown);
         });
+    // It can be pressed in its place while the balloon still grows.
+    let corner = top_left + Vec2::new(left + 384.0, 282.0);
+    next(parent, corner.into(), line.shown, Some(tip));
 }
 
 /// Which balloon of how many this is: a dot for each, and the count in words. Where one balloon
@@ -585,13 +596,15 @@ pub fn quoted(column: &mut Parent, set: Type, words: &str) {
 }
 
 /// The way on from the line on show, from its upper left corner, with the key that does the same
-/// beside its name.
-pub fn next(paper: &mut Parent, (x, y): (f32, f32), shown: Shown) {
+/// beside its name. On a balloon it is seen to grow out of this point.
+pub fn next(paper: &mut Parent, (x, y): (f32, f32), shown: Shown, out_of: Option<Vec2>) {
+    let area = Rect::new(x, y, x + 212.0, y + 60.0);
     let node = Node {
         column_gap: px(10),
-        ..centred(at(x, y, 212.0, 60.0))
+        ..centred(covering(area))
     };
     Button::new("next", Press::Next(shown))
+        .grows(out_of.map(|point| Grows::out_of(point, area)))
         .draw(paper, node, Painted::at(Piece::CoralButton, 0.42))
         .with_children(|next| {
             let key = centred(Node {

@@ -5,8 +5,9 @@
 //! members are on show in `faces`, who dozes off and is woken in `waking`, how a hand ends in
 //! `how_a_hand_ends`, how a pot gets to its winner in `to_the_winner` and how it goes on from there in
 //! `the_next_hand`, what moves on the table in `moving`, how cards come there in `cards_coming` and the labels and
-//! numbers in `coming_softly`, how a button answers the pointer in `buttons`, the private record in `recording`, the
-//! field and "Say" in `saying`, and several presses in one frame in `in_one_frame`.
+//! numbers in `coming_softly`, how a button answers the pointer in `buttons`, how a face changes and a balloon
+//! grows in `reacting`, the private record in `recording`, the field and "Say" in `saying`, and several presses in one
+//! frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -35,6 +36,7 @@ mod in_one_frame;
 mod in_the_hall;
 mod moving;
 mod painted;
+mod reacting;
 mod recording;
 mod saying;
 mod shown_hands_in_help;
