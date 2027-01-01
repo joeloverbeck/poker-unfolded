@@ -6,9 +6,10 @@
 use bevy::prelude::*;
 
 use crate::art::WHITE;
+use crate::buttons::Button;
 use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, placed, set, veil as veiled};
-use crate::pieces::{Piece, button, sign, tag};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Piece, button, button_tag, sign};
+use crate::play::{Press, Table};
 
 /// Where the button stands at the table.
 const AT_THE_TABLE: (f32, f32, f32, f32) = (2476.0, UPPER_EDGE.0, 148.0, UPPER_EDGE.1);
@@ -25,7 +26,8 @@ pub fn on_the_sheet(parent: &mut Parent) {
 }
 
 fn pause(parent: &mut Parent, place: (f32, f32, f32, f32)) {
-    tag(parent, Piece::BlueTag, place, "Pause").insert(pressed("pause", Press::Pause));
+    let pause = Button::new("pause", Press::Pause);
+    button_tag(parent, Piece::BlueTag, place, "Pause", pause);
 }
 
 /// The veil over the whole table while it is paused, which no click goes through, and the board in
@@ -55,13 +57,13 @@ pub fn veil(parent: &mut Parent, table: &Table) {
             let body = set(30.0, 600, WHITE).line(42.0);
             paragraph(board, Node::default(), body, body, &text)
                 .insert(TextLayout::justify(Justify::Center));
-            let resume = Node {
+            let place = Node {
                 position_type: PositionType::Relative,
                 margin: UiRect::top(px(8)),
                 ..at(0.0, 0.0, 437.0, 105.0)
             };
-            button(board, Piece::WideCoral, resume, 50.0, "Resume")
-                .insert(pressed("resume", Press::Resume));
+            let resume = Button::new("resume", Press::Resume);
+            button(board, Piece::WideCoral, place, (50.0, "Resume"), resume);
         });
     });
 }

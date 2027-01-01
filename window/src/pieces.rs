@@ -13,7 +13,8 @@ use bevy::sprite::{BorderRect, SliceScaleMode, TextureSlicer};
 use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
 use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
-use crate::paint::{Parent, at, centred, placed, set, text};
+use crate::buttons::Button;
+use crate::paint::{Parent, Type, at, centred, placed, set, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -162,6 +163,14 @@ impl Piece {
         (painting.corners, painting.scale.unwrap_or(1.0))
     }
 
+    /// How round its corners are, for the shadow of a button that looks like this.
+    pub fn round(self) -> BorderRadius {
+        match self {
+            Piece::BlueTag | Piece::GoldTag | Piece::GreenTag | Piece::PlumTag => BorderRadius::MAX,
+            _ => BorderRadius::all(px(20)),
+        }
+    }
+
     /// The colour of the words on it.
     pub fn ink(self) -> Color {
         match self {
@@ -180,23 +189,37 @@ pub struct Painted {
     scale: Option<f32>,
 }
 
+impl Painted {
+    pub fn with(piece: Piece) -> Self {
+        let scale = piece.painting().scale;
+        Painted { piece, scale }
+    }
+
+    /// The same with its corners and its frame drawn at this scale.
+    pub fn at(piece: Piece, scale: f32) -> Self {
+        let scale = Some(scale);
+        Painted { piece, scale }
+    }
+
+    /// Makes a box what this says.
+    pub fn board(self) -> impl Bundle {
+        let image = ImageNode {
+            // Until it is laid out it shows nothing, and the picture never says how large the box is.
+            image_mode: NodeImageMode::Stretch,
+            ..default()
+        };
+        (self, image, Pickable::IGNORE)
+    }
+}
+
 /// Makes a box this piece.
 pub fn painted(piece: Piece) -> impl Bundle {
-    drawn(piece, piece.painting().scale)
+    Painted::with(piece).board()
 }
 
 /// The same with its corners and its frame drawn at this scale.
 pub fn painted_at(piece: Piece, scale: f32) -> impl Bundle {
-    drawn(piece, Some(scale))
-}
-
-fn drawn(piece: Piece, scale: Option<f32>) -> impl Bundle {
-    let image = ImageNode {
-        // Until it is laid out it shows nothing, and the picture never says how large the box is.
-        image_mode: NodeImageMode::Stretch,
-        ..default()
-    };
-    (Painted { piece, scale }, image, Pickable::IGNORE)
+    Painted::at(piece, scale).board()
 }
 
 /// A label with a few words in the middle of it.
@@ -207,8 +230,27 @@ pub fn tag<'a>(
     words: &str,
 ) -> EntityCommands<'a> {
     let mut tag = parent.spawn((centred(at(x, y, width, height)), painted(piece)));
-    tag.with_children(|tag| placed(tag, set(27.0, 700, piece.ink()), words));
+    tag.with_children(|tag| placed(tag, on_a_tag(piece), words));
     tag
+}
+
+/// A button that looks like such a label.
+pub fn button_tag(
+    parent: &mut Parent,
+    piece: Piece,
+    (x, y, width, height): (f32, f32, f32, f32),
+    words: &str,
+    button: Button,
+) {
+    let node = centred(at(x, y, width, height));
+    button
+        .draw(parent, node, Painted::with(piece))
+        .with_children(|tag| placed(tag, on_a_tag(piece), words));
+}
+
+/// How the words on a label are set.
+pub fn on_a_tag(piece: Piece) -> Type {
+    set(27.0, 700, piece.ink())
 }
 
 /// A label in capitals, as wide as its words and with its left edge here.
@@ -224,16 +266,16 @@ pub fn mark(parent: &mut Parent, piece: Piece, (x, y): (f32, f32), words: &str) 
 }
 
 /// A button with a few words in the middle of it.
-pub fn button<'a>(
-    parent: &'a mut Parent,
+pub fn button(
+    parent: &mut Parent,
     piece: Piece,
     node: Node,
-    size: f32,
-    words: &str,
-) -> EntityCommands<'a> {
-    let mut button = parent.spawn((centred(node), painted(piece)));
-    button.with_children(|it| placed(it, set(size, 900, piece.ink()), words));
+    (size, words): (f32, &str),
+    button: Button,
+) {
     button
+        .draw(parent, centred(node), Painted::with(piece))
+        .with_children(|it| placed(it, set(size, 900, piece.ink()), words));
 }
 
 /// How much lower a painted button is than what is written on it.
@@ -247,9 +289,9 @@ pub fn large(
     piece: Piece,
     ((x, y, width, height), inset, at_most): ((f32, f32, f32, f32), f32, f32),
     (title, note): (&str, &str),
-    press: impl Bundle,
+    button: Button,
 ) {
-    let button = Node {
+    let node = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
         padding: UiRect {
@@ -272,9 +314,8 @@ pub fn large(
         width: percent(100),
         ..default()
     };
-    parent
-        .spawn((button, painted_at(piece, 0.5)))
-        .insert(press)
+    button
+        .draw(parent, node, Painted::at(piece, 0.5))
         .with_children(|button| {
             placed(button, title_set, title);
             if one_line.size == note_set.size {

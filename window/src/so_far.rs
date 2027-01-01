@@ -15,12 +15,13 @@ use poker_words::{self as say, YOU};
 use running_evening::{Entry, HandSoFar, Said};
 
 use crate::art::{GOLD, GREY_LILAC, LILAC, NAVY, ON_PAPER, PALE_BLUE, RULE, WHITE};
+use crate::buttons::Button;
 use crate::controls::AREA;
 use crate::look_back;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, heading, placed, set, shaded_words, text, words};
-use crate::pieces::{Piece, painted, painted_at, tag};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Piece, button_tag, painted, painted_at};
+use crate::play::{Press, Table};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
 
@@ -270,7 +271,8 @@ pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    tag(parent, Piece::BlueTag, (x, y, width, height), title).insert(pressed(name, press));
+    let button = Button::new(name, press).counts_as("so far");
+    button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
     if table.so_far_open {
         panel(parent, table, field);
     }

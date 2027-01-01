@@ -14,13 +14,14 @@ use poker_words as say;
 use running_evening::{Absence, Arrival, LONGEST_INTRODUCTION, LONGEST_NAME, Who};
 
 use crate::art::{Art, NAVY};
+use crate::buttons::Button;
 use crate::named::Control;
 use crate::paint::{
     Parent, STILL, Type, at, centred, fitted_shaded_words, fitted_words, heading, picture, placed,
     set, shadow, shape, text, words,
 };
-use crate::pieces::{Piece, button, large, painted, painted_at};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Painted, Piece, button, large, painted, painted_at};
+use crate::play::{Press, Table};
 use crate::portraits;
 use crate::scrolling::{self, LongText, whole};
 use crate::tonight::{Door, InTheHall, Page};
@@ -67,8 +68,14 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
             ));
         });
     let label = at(2794.0, 46.0, 232.0, 68.0);
-    button(parent, Piece::BlueTag, label, 32.0, "Not tonight")
-        .insert(pressed("not tonight", Press::NotTonight));
+    let not_tonight = Button::new("not tonight", Press::NotTonight);
+    button(
+        parent,
+        Piece::BlueTag,
+        label,
+        (32.0, "Not tonight"),
+        not_tonight,
+    );
     let cannot_tell;
     let [title, why] = match hall.door() {
         Door::Open => {
@@ -76,8 +83,14 @@ pub fn hall(parent: &mut Parent, art: &Art, table: &Table, hall: &InTheHall) {
             headline(parent, &say::who_is_here(&come));
             if hall.can_draw_again() {
                 let place = at(1530.0, 30.0, 364.0, 82.0);
-                button(parent, Piece::CreamButton, place, 36.0, "Draw again")
-                    .insert(pressed("draw again", Press::DrawAgain));
+                let again = Button::new("draw again", Press::DrawAgain);
+                button(
+                    parent,
+                    Piece::CreamButton,
+                    place,
+                    (36.0, "Draw again"),
+                    again,
+                );
             }
             wall::rows(parent, art, hall);
             wall::mirror(parent, hall);
@@ -141,7 +154,7 @@ fn sit_down(parent: &mut Parent, hall: &InTheHall) {
         // The page says it in full, unless it has something else to tell.
         Err(why) => (Piece::ClosedButton, say::not_yet(&why).to_owned()),
     };
-    let press = pressed("sit down", Press::SitDown);
+    let press = Button::new("sit down", Press::SitDown);
     let place = (2260.0, 1430.0, 758.0, 230.0);
     large(
         parent,
@@ -302,12 +315,9 @@ fn ask(parent: &mut Parent, (seat, member): Who, asked: &str, instead_of: &str) 
     let ask = say::ask_tonight(asked);
     let room = wide - 60.0;
     let one_line = set(37.0, 900, NAVY).fitted_to(room, &ask);
-    parent
-        .spawn((
-            centred(at(x, top, wide, high)),
-            painted_at(Piece::WideCream, 0.4),
-        ))
-        .insert(pressed("ask tonight", Press::AskInstead(seat, member)))
+    let node = centred(at(x, top, wide, high));
+    Button::new("ask tonight", Press::AskInstead(seat, member))
+        .draw(parent, node, Painted::at(Piece::WideCream, 0.4))
         .with_children(|button| match one_line.size >= 28.0 {
             true => placed(button, one_line, &ask),
             false => two_lines(button, set(28.0, 900, NAVY).line(33.0), room, &ask),
@@ -356,7 +366,7 @@ fn cannot_come(parent: &mut Parent, table: &Table, seat: Seat, name: &str, absen
                 text(column, whole(), set, &why);
             });
             let again = at(664.0, 85.0, 250.0, 100.0);
-            button(foot, Piece::CreamButton, again, 36.0, "Call again")
-                .insert(pressed("call again", Press::CallAgain(seat)));
+            let call = Button::new("call again", Press::CallAgain(seat));
+            button(foot, Piece::CreamButton, again, (36.0, "Call again"), call);
         });
 }

@@ -10,11 +10,12 @@ use bevy::prelude::*;
 use poker_words as say;
 
 use crate::art::{LILAC, WHITE};
+use crate::buttons::Button;
 use crate::controls::{self, AREA, ENDS};
 use crate::named::Control;
 use crate::paint::{Parent, UPPER_EDGE, at, centred, fitted_words, heading, placed, set, words};
-use crate::pieces::{Piece, painted, painted_at, tag};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Painted, Piece, button_tag, painted_at};
+use crate::play::{Press, Table};
 
 /// Beside Pause, in its look.
 const BUTTON: (f32, f32, f32, f32) = (2240.0, UPPER_EDGE.0, 220.0, UPPER_EDGE.1);
@@ -32,7 +33,8 @@ pub fn button(parent: &mut Parent, table: &Table) {
         Some(_) => Piece::GoldTag,
         None => Piece::BlueTag,
     };
-    tag(parent, piece, BUTTON, text).insert(pressed(name, press));
+    let button = Button::new(name, press).counts_as("look back");
+    button_tag(parent, piece, BUTTON, text, button);
 }
 
 /// The panel while the owner looks back, where the boards have it: in place of the field and the
@@ -81,9 +83,8 @@ pub fn panel(parent: &mut Parent, table: &Table) {
 
     let mut way = |place: f32, name, press, text, piece: Piece| {
         let node = centred(at(x + 258.0 * place, 1596.0, 240.0, 96.0));
-        parent
-            .spawn((node, painted(piece)))
-            .insert(pressed(name, press))
+        Button::new(name, press)
+            .draw(parent, node, Painted::with(piece))
             .with_children(|way| placed(way, set(36.0, 900, piece.ink()), text));
     };
     if position > 0 {

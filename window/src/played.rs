@@ -36,11 +36,13 @@ mod layout;
 #[cfg(test)]
 pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow};
 
+use crate::buttons::{Board, Buttons};
 use crate::by_itself::Clock;
 use crate::moving::Moving;
 use crate::named::Control;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
+use crate::rolling::Roll;
 use crate::tonight::Tonight;
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
@@ -187,7 +189,7 @@ impl Played {
         }
     }
 
-    fn move_to(&mut self, position: Vec2) {
+    pub fn move_to(&mut self, position: Vec2) {
         self.pointer = position;
         self.coming.push(WindowEvent::CursorMoved(CursorMoved {
             window: self.window,
@@ -289,7 +291,21 @@ impl Played {
 
     // ---- Frames ----
 
-    /// One frame, with all that comes in it. Says whether the window asks for another.
+    /// Whether another picture is asked for now, also for a button that moves.
+    #[cfg(test)]
+    pub fn draws_on(&mut self) -> bool {
+        self.frame() || self.answers_the_hand() > 0
+    }
+
+    /// How many pictures are asked for only because a button or the amount still moves.
+    fn answers_the_hand(&self) -> usize {
+        let world = self.app.world();
+        let buttons = world.resource::<Buttons>().move_on();
+        usize::from(buttons) + usize::from(world.resource::<Roll>().goes_on())
+    }
+
+    /// One frame, with all that comes in it. Says whether the window asks for another, but for what answers the
+    /// hand: a button moves only as far as the clock has gone, and nothing else waits for it.
     pub fn frame(&mut self) -> bool {
         // As Bevy hands on winit's events: each by its kind, and all of them in their order.
         let world = self.app.world_mut();
@@ -309,7 +325,8 @@ impl Played {
         self.app.update();
         let world = self.app.world_mut();
         let asked = world.resource_mut::<Messages<RequestRedraw>>();
-        asked.into_inner().drain().count() > 0
+        let asked = asked.into_inner().drain().count();
+        asked > self.answers_the_hand()
     }
 
     /// A frame, and those after it for as long as the window asks for another, as on a display. While
@@ -478,10 +495,11 @@ impl Played {
     /// have a look of their own: Check and Call are coral, and the others cream.
     pub fn buttons_are_closed(&mut self) -> bool {
         let world = self.app.world_mut();
-        let mut controls = world.query::<(&Control, &Painted)>();
+        let mut boards = world.query_filtered::<(Entity, &Painted), With<Board>>();
         let actions = ["fold", "check", "call", "bet", "raise", "closed raise"];
-        let looks = controls.iter(world);
-        let looks = looks.filter(|(control, _)| actions.contains(&control.0));
+        let looks = boards.iter(world).filter(|(board, _)| {
+            layout::button_around(world, *board).is_some_and(|it| actions.contains(&it))
+        });
         let looks: Vec<_> = looks.map(|(_, painted)| painted.piece).collect();
         assert_eq!(looks.len(), 3, "the owner decides");
         looks.iter().all(|piece| *piece == Piece::ClosedButton)

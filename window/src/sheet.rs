@@ -5,6 +5,7 @@ use poker_unfolded::Help;
 use poker_words::{self as say, RowMark, RowMarks, Side};
 
 use crate::art::{self, Art, GOLD, LILAC, NAVY, PALE_BLUE, WHITE};
+use crate::buttons::Button;
 use crate::cards::{self, edge};
 use crate::climb::Climb;
 use crate::marks;
@@ -14,18 +15,17 @@ use crate::paint::{
     self, Parent, STILL, at, centred, covering, paragraph, placed, set, veil, words,
 };
 use crate::panels::Beside;
-use crate::pieces::{self, Piece, painted};
+use crate::pieces::{self, Painted, Piece, button_tag, painted};
 use crate::plates;
-use crate::play::{Press, Table, pressed};
+use crate::play::{Press, Table};
 use crate::rows::{row, row_of};
 use crate::scrolling::{self, LongText, whole};
 use crate::table;
 
 pub fn help_button(parent: &mut Parent) {
     let node = centred(at(382.0, 1370.0, 154.0, 74.0));
-    parent
-        .spawn((node, painted(Piece::GoldTag)))
-        .insert(pressed("help", Press::OpenHelp))
+    Button::new("help", Press::OpenHelp)
+        .draw(parent, node, Painted::with(Piece::GoldTag))
         .with_children(|button| placed(button, set(34.0, 800, NAVY), "Help"));
 }
 
@@ -41,9 +41,9 @@ pub fn sheet(parent: &mut Parent, art: &Art, table: &Table) {
         table::strip(veil, art, table);
         let place = at(438.0, 14.0, 2196.0, 1350.0);
         veil.spawn((place, painted(Piece::Sheet), Control("help sheet")));
-        let close = (2331.0, 59.0, 183.0, 59.0);
-        pieces::tag(veil, Piece::BlueTag, close, "Close  \u{d7}")
-            .insert(pressed("close help", Press::CloseHelp));
+        let close = Button::new("close help", Press::CloseHelp);
+        let place = (2331.0, 59.0, 183.0, 59.0);
+        button_tag(veil, Piece::BlueTag, place, "Close  \u{d7}", close);
         if let Some(outcome) = &help.outcome {
             return outcome::page(veil, art, table, outcome);
         }
