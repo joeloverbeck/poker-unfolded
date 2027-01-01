@@ -13,7 +13,9 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
-use crate::buttons::{Area, Board};
+use crate::buttons::Area;
+#[cfg(test)]
+use crate::buttons::Board;
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
 use crate::chip::Chip;
