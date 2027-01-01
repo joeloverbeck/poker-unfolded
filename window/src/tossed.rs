@@ -218,9 +218,16 @@ fn shows(is_there: bool) -> Visibility {
 /// How a chip is drawn on its pot now.
 struct Drawn {
     at: UiTransform,
-    /// What it lies on in its pot, or how far in front of everything it is.
-    over: Result<i32, i32>,
+    over: Over,
     look: Look,
+}
+
+/// What a chip passes in front of. Of two the one with the higher number is nearer.
+#[derive(Clone, Copy)]
+enum Over {
+    /// What belongs to its pot and has a lower number.
+    ThePot(i32),
+    Everything(i32),
 }
 
 type AChip<'a> = (
@@ -269,13 +276,15 @@ pub fn put_the_chips(
         at.set_if_neq(drawn.at);
         seen.set_if_neq(visible(now.is));
         match (drawn.over, before_all) {
-            (Ok(on), None) => drop(over.set_if_neq(ZIndex(on))),
-            (Ok(on), Some(_)) => {
-                over.set_if_neq(ZIndex(on));
+            (Over::ThePot(depth), None) => drop(over.set_if_neq(ZIndex(depth))),
+            (Over::ThePot(depth), Some(_)) => {
+                over.set_if_neq(ZIndex(depth));
                 commands.entity(entity).remove::<GlobalZIndex>();
             }
-            (Err(front), Some(mut it)) => drop(it.set_if_neq(GlobalZIndex(front))),
-            (Err(front), None) => drop(commands.entity(entity).insert(GlobalZIndex(front))),
+            (Over::Everything(depth), Some(mut it)) => drop(it.set_if_neq(GlobalZIndex(depth))),
+            (Over::Everything(depth), None) => {
+                commands.entity(entity).insert(GlobalZIndex(depth));
+            }
         }
         if paints
             .get(&paint.0)
@@ -302,8 +311,8 @@ pub fn put_the_chips(
             ChildOf(pot),
         ));
         match drawn.over {
-            Ok(on) => chip.insert(ZIndex(on)),
-            Err(front) => chip.insert((ZIndex::default(), GlobalZIndex(front))),
+            Over::ThePot(depth) => chip.insert(ZIndex(depth)),
+            Over::Everything(depth) => chip.insert((ZIndex::default(), GlobalZIndex(depth))),
         };
     }
 }
@@ -362,9 +371,12 @@ fn drawn(tossing: &Tossing, time: f32) -> Vec<Option<(Now, Drawn)>> {
                     false => INSIDE + below,
                 };
                 let under = Under::Opening(opening, seen);
-                (Ok(over), buried(&now.chip, inside), under)
+                (Over::ThePot(over), buried(&now.chip, inside), under)
             }
-            Where::InTheAir => (Err(in_front(&now.chip)), 0.0, Under::Nothing),
+            Where::InTheAir => {
+                let over = Over::Everything(in_front(&now.chip));
+                (over, 0.0, Under::Nothing)
+            }
             Where::OnTheTable => {
                 let is_behind = now.chip.at.z < 0.0 && !now.chip.is_over_the_rim();
                 let over = if is_behind { BEHIND } else { NEARER };
@@ -372,7 +384,7 @@ fn drawn(tossing: &Tossing, time: f32) -> Vec<Option<(Now, Drawn)>> {
                     true => Under::Table,
                     false => Under::Nothing,
                 };
-                (Ok(over + now.chip.at.z as i32), 0.0, under)
+                (Over::ThePot(over + now.chip.at.z as i32), 0.0, under)
             }
         };
         let drawn = Drawn {

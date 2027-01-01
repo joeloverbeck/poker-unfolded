@@ -3,6 +3,8 @@
 //!
 //! The quotes are from issue #237 unless otherwise marked.
 
+use std::collections::BTreeSet;
+
 use bevy::prelude::{Rect, Vec2};
 
 use super::at_the_table::{numbers, plates, table_with, with_stacks};
@@ -130,7 +132,8 @@ fn a_bet_flies_into_the_pot_chip_by_chip() {
         assert_eq!(now.stack + now.bet, 200, "after {time} s");
         assert!(now.bet >= last.bet && now.pots[0] >= last.pots[0]);
         // What is in the pot has left the stack before.
-        assert!(now.pots[0] - 7 <= now.bet - 1, "{now:?} after {time} s");
+        let (landed, left) = (now.pots[0] - 7, now.bet - 1);
+        assert!(landed <= left, "{now:?} after {time} s");
         last = now;
         time += 0.02;
         hand.on_to(seconds(time));
@@ -290,54 +293,95 @@ fn a_call_can_go_to_two_pots() {
     assert!(after.pots[0] > bram[0] && after.pots[1] > bram[1]);
 }
 
-/// Bram raises to 100, and Dorn goes all-in with 40.
+/// Bram goes all-in with 200, Calla folds, and Dorn goes all-in with less.
 fn divides(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let plays = |view: &View| match (view.seat, view.target) {
-        (Seat::B, 2) => Action::Raise { to: 100 },
+        (Seat::B, 2) => most(view),
+        (Seat::C, _) => Action::Fold,
         _ => calls(view),
     };
     vec![(SECOND, reply(question, plays))]
 }
 
 /// "When an all-in divides the pot, it moves aside and the chips that no longer belong to it fly into the pan." And
-/// of #229: "The pot divides, and no chip is counted twice while the chips move."
+/// of #229: "The pot divides, and no chip is counted twice while the chips move." Two small piles show fewer chips
+/// than a large one, but none of them goes before another one lands.
 #[test]
 fn an_all_in_divides_the_pot() {
-    // Calla deals, so Dorn and you post the blinds and Bram is the first to decide.
-    let mut hand = with_stacks(Seat::C, [200, 200, 200, 40], divides);
-    hand.until_it_begins(|it| matches!(it, Event::Acted { seat: Seat::D, .. }));
-    let before = hand.reads(3);
-    assert_eq!((before.stack, before.bet), (39, 1));
-    assert_eq!(hand.pans(), [], "one pot to begin with");
-    let stood = hand.pot().unwrap().area;
-    let all = before.pots[0];
-    let (mut most, mut flew, mut time) = (0, 0, 0.0);
-    while hand.moves() {
-        let now = hand.reads(3);
-        let middle: u32 = now.pots.iter().sum();
-        assert!(middle <= all + now.bet - before.bet, "{now:?} after {time}");
-        most = most.max(middle);
-        if !hand.pans().is_empty() {
-            let pan = hand.pans()[0].area;
-            let crosses = |it: &LaidChip| it.middle.x > stood.min.x - 250.0;
-            flew += hand.in_the_air().iter().filter(|it| crosses(it)).count();
-            assert!(pan.min.x > stood.min.x, "{pan:?}");
+    // By the formulas of #229, the pots at the end show so many chips.
+    for (stack, shows) in [(40, [34, 24]), (10, [16, 27])] {
+        // Calla deals, so Dorn and you post the blinds and Bram is the first to decide.
+        let mut hand = with_stacks(Seat::C, [200, 200, 200, stack], divides);
+        hand.until_it_begins(|it| matches!(it, Event::Acted { seat: Seat::D, .. }));
+        let before = hand.reads(3);
+        assert_eq!((before.stack, before.bet), (stack - 1, 1));
+        assert_eq!(hand.pans(), [], "one pot to begin with");
+        let stood = hand.pot().unwrap().area;
+        let all = before.pots[0];
+        let (mut all_chips, mut flew, mut time) = (BTreeSet::new(), BTreeSet::new(), 0.0);
+        while hand.moves() {
+            let now = hand.reads(3);
+            let middle: u32 = now.pots.iter().sum();
+            assert!(middle <= all + now.bet - before.bet, "{now:?} at {time} s");
+            let chips = hand.moving_chips();
+            let in_the_air = chips.iter().filter(|it| it.is == Where::InTheAir);
+            let in_the_air: BTreeSet<usize> = in_the_air.map(|it| it.number).collect();
+            all_chips.extend(chips.iter().map(|it| it.number));
+            flew.extend(&in_the_air);
+            let (gone, landed) = (all_chips.len() - chips.len(), flew.difference(&in_the_air));
+            assert!(gone <= landed.count(), "{gone} are gone at {time} s");
+            if let [pan] = &hand.pans()[..] {
+                assert!(pan.area.min.x > stood.min.x, "{pan:?}");
+            }
+            time += 0.05;
+            hand.on_to(seconds(time));
         }
-        time += 0.1;
+        assert!(flew.len() > shows[1], "{} chips fly", flew.len());
+        let piles = hand.piles();
+        assert_eq!([piles[0].len(), piles[1].len()], shows);
+        let after = hand.reads(3);
+        assert_eq!((after.stack, after.bet), (0, stack));
+        let middle = hand.table().view().pot.total();
+        let pots = (after.pots.len(), after.pots.iter().sum::<u32>());
+        assert_eq!(pots, (2, middle));
+        let stands = hand.pot().unwrap().area;
+        assert!(stands.min.x < stood.min.x, "it went aside");
+    }
+}
+
+/// Dorn is all-in before the flop. On it you bet, Bram raises to more than Calla has, and Calla folds. So nobody is
+/// left who could win one pan and not the other, and the chips of one join those of the other.
+#[test]
+fn of_two_pans_that_become_one_the_fuller_stays() {
+    let plays = |question: &Question, _: u32| {
+        let plays = |view: &View| match (view.seat, view.board.len(), view.target) {
+            (Seat::B, 0, 2) => Action::Raise { to: 60 },
+            (Seat::B, 3, 50) => Action::Raise { to: 100 },
+            (Seat::C, 3, 1..) => Action::Fold,
+            _ => calls(view),
+        };
+        vec![(SECOND, reply(question, plays))]
+    };
+    let mut hand = with_stacks(Seat::D, [200, 200, 90, 20], plays);
+    while hand.table().view().board.is_empty() {
+        hand.goes_on(calls);
+    }
+    while hand.table().choices().is_none() {
+        hand.until_due();
+    }
+    hand.act(Action::Bet { to: 50 });
+    hand.until_it_begins(|it| matches!(it, Event::Acted { seat: Seat::C, .. }));
+    let stood: Vec<u32> = hand.reads(0).pots;
+    assert_eq!(stood.len(), 3, "{stood:?}");
+    assert!(stood[1] > stood[2], "{stood:?}");
+    let mut time = 0.0;
+    while hand.moves() {
+        let pots = hand.reads(0).pots;
+        assert!(pots[1] >= stood[1], "{pots:?} at {time} s");
+        time += 0.05;
         hand.on_to(seconds(time));
     }
-    assert!(flew > 3, "chips fly over");
-    let after = hand.reads(3);
-    assert_eq!((after.stack, after.bet), (0, 40));
-    let middle = hand.table().view().pot.total();
-    assert_eq!(
-        (after.pots.len(), after.pots.iter().sum::<u32>()),
-        (2, middle)
-    );
-    assert!(
-        hand.pot().unwrap().area.min.x < stood.min.x,
-        "it went aside"
-    );
+    assert_eq!(hand.reads(0).pots, [stood[0], stood[1] + stood[2]]);
 }
 
 /// "Chips that nobody matched are taken from the top and fly back to whoever bet them, and their stack counts up
@@ -382,25 +426,77 @@ fn chips_that_nobody_matched_fly_back() {
     assert!(lies.iter().all(|it| lay.contains(it)), "the others stay");
 }
 
-/// "Chips in the air pass in front of cards, name plates, the deck and folded cards at every seat."
+impl Played {
+    /// From the back to the front of the window where the cards, the deck, what each member has put in, the name
+    /// plates, the field and the buttons lie.
+    fn depths_around(&mut self) -> Vec<u32> {
+        let things = ["card face up", "deck", "commitment", "reply", "help"];
+        let things = things.map(|it| (it, self.depths_of(it)));
+        let plates = ["You", "Bram", "Calla", "Dorn"].map(|it| (it, self.depths_of_line(it)));
+        let all = things.into_iter().chain(plates);
+        let all = all.inspect(|(name, depths)| assert!(!depths.is_empty(), "{name}"));
+        let mut depths: Vec<u32> = all.flat_map(|it| it.1).collect();
+        depths.extend(self.depths_of("covered card"));
+        depths.extend(self.depths_of("card under the deck"));
+        depths.sort_unstable();
+        depths
+    }
+}
+
+/// "Chips in the air pass in front of cards, name plates, the deck and folded cards at every seat." They do until
+/// they lie in the pot, also over the number of the member across.
 #[test]
 fn chips_in_the_air_pass_in_front_of_everything() {
-    let mut hand = with_stacks(Seat::D, [200; 4], all_in);
-    let mut seats = Vec::new();
-    while seats.len() < 4 {
-        hand.stop_within(seconds(0.8));
-        hand.goes_on(most);
-        let chips = hand.in_the_air();
-        if let Some(Event::Acted { seat, .. }) = hand.table().view().history.last() {
-            seats.push(*seat);
-            assert!(!chips.is_empty(), "{seat:?}");
+    let calla_folds = |question: &Question, _: u32| {
+        let plays = |view: &View| match view.seat {
+            Seat::C => Action::Fold,
+            _ => most(view),
+        };
+        vec![(SECOND, reply(question, plays))]
+    };
+    let hands: [(Sends, &[Seat]); 2] = [
+        (all_in, &[Seat::C, Seat::D, Seat::A, Seat::B]),
+        (calla_folds, &[Seat::D, Seat::A, Seat::B]),
+    ];
+    for (sends, seats) in hands {
+        let mut hand = with_stacks(Seat::D, [200; 4], sends);
+        let mut bets = Vec::new();
+        while bets != seats {
+            hand.stop_within(Duration::ZERO);
+            hand.goes_on(most);
+            let event = hand.table().view().history.last().cloned();
+            if let Some(Event::Acted { seat, cost, .. }) = event
+                && cost.to_add > 0
+            {
+                bets.push(seat);
+                let folded = hand.how_many("card under the deck");
+                assert_eq!(folded, 2 * (4 - seats.len()), "{seat:?}");
+                let (mut time, mut flew) = (0.0, 0);
+                let mut jumped_out = BTreeSet::new();
+                while hand.moves() {
+                    let chips = hand.in_the_air();
+                    flew += chips.len();
+                    let farthest = chips.iter().map(|it| it.depth).min();
+                    let nearest = hand.depths_around().pop();
+                    assert!(farthest.is_none_or(|it| Some(it) > nearest), "{seat:?}");
+                    let numbers = hand.commitments(plates(false));
+                    for chip in hand.moving_chips() {
+                        if chip.is == Where::OnTheTable {
+                            jumped_out.insert(chip.number);
+                        }
+                        // Calla has no number on the second table.
+                        let covered = numbers[2].iter().any(|it| it.1.contains(chip.middle));
+                        let may_be =
+                            chip.is == Where::InTheAir || jumped_out.contains(&chip.number);
+                        assert!(may_be || !covered, "{chip:?} at {time} s of {seat:?}");
+                    }
+                    time += 0.02;
+                    hand.on_to(seconds(time));
+                }
+                assert!(flew > 0, "{seat:?}");
+            }
+            hand.next();
         }
-        let lowest = chips.iter().map(|it| it.depth).min().unwrap_or(u32::MAX);
-        for name in ["deck", "covered card", "card face up", "commitment", "help"] {
-            let depths = hand.depths_of(name);
-            assert!(depths.iter().all(|it| *it < lowest), "{name}");
-        }
-        hand.next();
     }
 }
 
@@ -408,22 +504,20 @@ fn chips_in_the_air_pass_in_front_of_everything() {
 /// "on the table and on its way back".
 #[test]
 fn a_chip_that_jumped_out_stays_on_the_table() {
-    let mut beside = 0;
-    for number in 0.. {
+    for number in 0..12 {
         // Some fall differently in each hand.
         let mut hand = Played::evening(shuffled(number, all_in));
-        while !hand.table().hand_is_over() && beside == 0 {
+        let mut beside = 0;
+        while !hand.table().hand_is_over() {
             hand.stop_within(Duration::ZERO);
             hand.goes_on(most);
             let mut time = 0.5;
-            while hand.moves() && beside < 3 {
+            while hand.moves() {
                 let chips = hand.moving_chips().into_iter();
-                let on_it: Vec<LaidChip> = chips.filter(|it| it.is == Where::OnTheTable).collect();
-                beside += on_it.len();
-                let highest = on_it.iter().map(|it| it.depth).max().unwrap_or(0);
-                for name in ["deck", "covered card", "card face up", "commitment", "help"] {
-                    let depths = hand.depths_of(name);
-                    assert!(depths.iter().all(|it| *it > highest), "{name}");
+                let nearest = chips.filter(|it| it.is == Where::OnTheTable);
+                if let Some(nearest) = nearest.map(|it| it.depth).max() {
+                    beside += 1;
+                    assert!(hand.depths_around()[0] > nearest, "after {time} s");
                 }
                 time += 0.1;
                 hand.on_to(seconds(time));
@@ -431,10 +525,10 @@ fn a_chip_that_jumped_out_stays_on_the_table() {
             hand.next();
         }
         if beside > 0 {
-            break;
+            return;
         }
-        assert!(number < 12, "none jumps out");
     }
+    panic!("none jumps out");
 }
 
 /// Issue #229: "The same evening with other concealed cards. Everything on my screen is the same at the same time".

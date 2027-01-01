@@ -102,8 +102,8 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
         }
     }
     board(parent, art, view, gold, laid);
-    // Help says the same in its rows.
-    if !(table.help_open && help.outcome.is_some()) {
+    // Help says the same in its rows. While chips fly back, the pot still stands where it goes.
+    if !(table.help_open && help.outcome.is_some()) && laid.tossing().is_none() {
         headline(parent, view);
     }
     let help = known.map_or(help, |before| &before.help);

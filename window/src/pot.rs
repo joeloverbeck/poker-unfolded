@@ -1,5 +1,5 @@
 //! The main pot in the middle of the table and the pan of each side pot beside it, as in
-//! `art/rounds/08-pot-and-movement`. Every bet is in them at once, and the amount of each stands on it. The
+//! `art/rounds/08-pot-and-movement`. Every bet goes straight into them, and the amount of each stands on it. The
 //! faces beside a pan are those who can win it. The main pot has none.
 //!
 //! Each goes to whoever won it with the chips that lie in it, and stands there with a gold glow until the next
@@ -408,9 +408,8 @@ pub fn fill(
     let position = table.view().history.len();
     let mut after = pots.of_the_moment(&table);
     let tossing = moving.movement().and_then(Movement::tossing);
-    match (tossing, &mut after) {
-        (None, Some(after)) => after.settle(),
-        _ => {}
+    if let (None, Some(after)) = (tossing, &mut after) {
+        after.settle();
     }
     if let (Some(tossing), Some(after)) = (tossing, pots.after.get(position.wrapping_sub(1))) {
         let before = position.checked_sub(2).and_then(|it| pots.after.get(it));

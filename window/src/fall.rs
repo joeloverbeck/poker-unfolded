@@ -92,7 +92,7 @@ pub struct Throw {
     pub seen: Seen,
     /// The chips in the order in which they leave.
     pub tosses: Vec<Toss>,
-    /// So many chips are taken away from under the others, one as each of the last of them lands.
+    /// So many chips are taken away from under the others, one as each of the last of these lands.
     pub sink: usize,
     /// The same number gives the same fall.
     pub number: u64,
@@ -118,7 +118,7 @@ pub enum From {
 /// Where a chip is, which says what it passes in front of.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where {
-    /// Thrown, and still to come into the pot.
+    /// Thrown, and not yet among the chips in the pot.
     InTheAir,
     InThePot,
     /// Beside the pot, or on its way back from there.
@@ -175,6 +175,12 @@ impl Track {
             }
             _ => Some((chip, is)),
         }
+    }
+
+    /// When it is first among the chips in the pot.
+    pub fn comes_in(&self) -> f32 {
+        let comes_in = self.steps.iter().find(|it| it.2 == Where::InThePot);
+        comes_in.map_or(self.lands, |it| it.0 as f32 * STEP)
     }
 
     /// How it lies in the end.
@@ -287,6 +293,8 @@ struct Falling {
     landed: Option<f32>,
     still_for: f32,
     held: bool,
+    /// It was thrown, and still passes in front of everything.
+    is_in_front: bool,
     track: Track,
 }
 
@@ -421,6 +429,7 @@ impl Fall {
             landed: None,
             still_for: 0.0,
             held: false,
+            is_in_front: matches!(is, Is::Flying { .. }),
             track: Track {
                 leaves: self.time,
                 lands: f32::INFINITY,
@@ -437,6 +446,7 @@ impl Fall {
         let lies = self.lies(chip);
         let is = match chip.is {
             Is::Flying { again: false, .. } => Where::InTheAir,
+            Is::InThePot if chip.is_in_front => Where::InTheAir,
             Is::InThePot => Where::InThePot,
             Is::Flying { again: true, .. } | Is::OnTheTable => Where::OnTheTable,
             Is::Gone => return,
@@ -462,9 +472,10 @@ impl Fall {
         Vector::new(away * angle.cos(), height, away * angle.sin() + middle)
     }
 
-    /// The height of the highest chip near the middle, or of the floor.
+    /// The height of the highest chip that lies near the middle, or of the floor.
     fn top(&self) -> f32 {
         let inside = self.chips.iter().filter(|chip| chip.is == Is::InThePot);
+        let inside = inside.filter(|chip| chip.landed.is_some());
         let places = inside.map(|chip| self.world.bodies[chip.body].translation());
         let near = places.filter(|at| at.x.hypot(at.z) < self.inside.part(0.71));
         near.map(|at| at.y).fold(-self.inside.depth, f32::max)
@@ -522,10 +533,29 @@ impl Fall {
         }
         for index in 0..self.chips.len() {
             if !self.chips[index].held {
+                self.chips[index].is_in_front &= self.passes_in_front(index);
                 self.note(index);
             }
         }
         all_still
+    }
+
+    /// Whether a chip that was thrown can still pass in front of everything: until it lands, comes lower than the
+    /// rim, or has one over it that lies in the pot.
+    fn passes_in_front(&self, index: usize) -> bool {
+        let chip = &self.chips[index];
+        match chip.is {
+            Is::Flying { again, .. } => !again,
+            Is::InThePot if chip.landed.is_none() => {
+                let (it, mut others) = (self.lies(chip), self.chips.iter());
+                let covers = |other: &Falling| {
+                    let lies = other.is == Is::InThePot && other.landed.is_some();
+                    lies && self.lies(other).is_drawn_over(&it)
+                };
+                it.is_over_the_rim() && !others.any(covers)
+            }
+            _ => false,
+        }
     }
 
     /// Lets the chips that come over the pot meet the others, finds those that jump out and those that land,

@@ -5,6 +5,7 @@
 //! A pot holds the chips of every member from one contribution up to another. So each chip that somebody puts in
 //! belongs to one pot, and when an all-in divides a pot it is known how much of what lies there goes.
 
+use std::cmp::Reverse;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -319,9 +320,13 @@ impl After {
         }
 
         let back = match goes {
-            Goes::Back(go) => pots.iter().position(|(old, _)| {
-                old.is_some_and(|old| holds(then, old).contains(&(member.contribution + go - 1)))
-            }),
+            Goes::Back(go) => {
+                let last = member.contribution + go - 1;
+                let lay_in =
+                    |old: &Option<usize>| old.is_some_and(|it| holds(then, it).contains(&last));
+                let pot = pots.iter().position(|(old, _)| lay_in(old));
+                pot.map(|pot| (pot, go))
+            }
             Goes::In(_) => None,
         };
         if come == 0 && moved.is_empty() && back.is_none() {
@@ -340,19 +345,13 @@ impl After {
             number,
         };
         let ends = pots.iter().map(|(_, new)| {
-            let pot = new.and_then(|new| Some((new, now.get(new)?.amount)));
-            pot.map_or(0, |(new, amount)| shown(new, amount))
+            let pot = new.and_then(|new| now.get(new));
+            pot.map_or(0, |it| it.amount)
         });
-        let back = back.zip(match goes {
-            Goes::Back(go) => Some(go),
-            Goes::In(_) => None,
-        });
-        plan.count_out(&ends.collect::<Vec<_>>(), &bets, &moved, back);
+        let ends: Vec<Chips> = ends.collect();
+        plan.count_out(&ends, &bets, &moved, back);
         debug_assert!(
-            pots.iter().enumerate().all(|(pot, (_, new))| {
-                let there = new.and_then(|new| now.get(new)).map_or(0, |it| it.amount);
-                plan.holds_in_the_end(pot) == there
-            }),
+            (0..ends.len()).all(|pot| plan.holds_in_the_end(pot) == ends[pot]),
             "every chip is where the game has it"
         );
         Some(plan)
@@ -371,9 +370,11 @@ fn the_same(
     let (then, now) = (then.max(1), now.max(1));
     let mut was = vec![None; now];
     was[0] = Some(0);
-    for old in (1..then).rev() {
-        let free = (1..now).filter(|new| was[*new].is_none() && stays(old, *new) > 0);
-        if let Some(new) = free.max_by_key(|new| stays(old, *new)) {
+    let pairs = (1..then).flat_map(|old| (1..now).map(move |new| (old, new)));
+    let mut pairs: Vec<_> = pairs.filter(|(old, new)| stays(*old, *new) > 0).collect();
+    pairs.sort_by_key(|(old, new)| Reverse(stays(*old, *new)));
+    for (old, new) in pairs {
+        if was[new].is_none() && !was.contains(&Some(old)) {
             was[new] = Some(old);
         }
     }
@@ -387,69 +388,87 @@ fn the_same(
 }
 
 impl Plan {
-    /// How many chips go which way, if so many shall lie in each pot at the end. At least one goes wherever an
-    /// amount does, and never more than the amount. A bet into a pot that shows few more has at least a tenth of
-    /// the chips that would show it alone, and some of those that lie there make room for them.
+    /// How many chips go which way, if each pot shall hold so much at the end. At least one goes wherever an amount
+    /// does, and never more than the amount. A bet into a pot that shows few more has at least a tenth of the chips
+    /// that would show it alone. Where more come than a pot shall show, one that lies under the others makes room
+    /// for each of them that lands.
+    ///
+    /// Two small piles show fewer chips than a large one. So when a pot is divided, those that are too many for it
+    /// go along into the new pan, and make room there.
     fn count_out(
         &mut self,
-        ends: &[usize],
+        ends: &[Chips],
         bets: &[Chips],
         moved: &[(usize, usize, Chips)],
         back: Option<(usize, Chips)>,
     ) {
         let at_most = |chips: usize, amount: Chips| chips.clamp(1, (amount as usize).max(1));
-        let is_going = |pot: usize, stands: &[Stand]| stands[pot].after.is_none();
+        let is_going: Vec<bool> = self.stands.iter().map(|it| it.after.is_none()).collect();
+        let pots = self.stands.iter().zip(ends);
+        let show: Vec<usize> = pots.map(|(it, end)| shown(it.index, *end)).collect();
+        let pots = self.stands.iter().zip(bets);
+        let least = pots.map(|(it, amount)| match amount {
+            0 => 0,
+            _ => at_most(shown(it.index, *amount).div_ceil(10), *amount),
+        });
+        let least: Vec<usize> = least.collect();
         let mut lie: Vec<usize> = self.stands.iter().map(|it| it.lay.len()).collect();
         // What goes from one pot to another follows from how many shall lie in the other. All that lies in a pan
         // that goes away leaves it.
         let goes = moved.iter().map(|&(from, to, amount)| {
-            let chips = match is_going(from, &self.stands) {
-                true => lie[from],
-                false if self.stands[to].before.is_none() => {
-                    let all: Chips = moved.iter().filter(|it| it.1 == to).map(|it| it.2).sum();
-                    let part = f64::from(amount) / f64::from(all);
-                    (part * ends[to] as f64).round() as usize
-                }
-                false => ends[to].saturating_sub(lie[to]),
+            let chips = if is_going[from] {
+                lie[from]
+            } else if self.stands[to].before.is_none() {
+                let all: Chips = moved.iter().filter(|it| it.1 == to).map(|it| it.2).sum();
+                let part = f64::from(amount) / f64::from(all);
+                (part * show[to] as f64).round() as usize
+            } else {
+                show[to].saturating_sub(lie[to])
             };
             at_most(chips, amount)
         });
-        let goes: Vec<usize> = goes.collect();
-        for (pot, &amount) in bets.iter().enumerate().filter(|it| *it.1 > 0) {
-            let going = moved.iter().zip(&goes);
-            let going: usize = going.filter(|(it, _)| it.0 == pot).map(|it| it.1).sum();
-            let wanted = ends[pot] + going;
-            let at_least = shown(self.stands[pot].index, amount).div_ceil(10);
-            let chips = at_most(wanted.saturating_sub(lie[pot]).max(at_least), amount);
-            let sink = (lie[pot] + chips).saturating_sub(wanted).min(lie[pot]);
-            lie[pot] = lie[pot] + chips - sink;
-            self.bets.push(Share {
+        let mut goes: Vec<usize> = goes.collect();
+        let going = |goes: &[usize], pot: usize| -> usize {
+            let its = moved.iter().zip(goes).filter(|(it, _)| it.0 == pot);
+            its.map(|it| it.1).sum()
+        };
+        for (it, &(from, _, amount)) in moved.iter().enumerate() {
+            if !is_going[from] {
+                let stays = show[from] + going(&goes, from);
+                let too_many = (lie[from] + least[from]).saturating_sub(stays);
+                goes[it] = at_most(goes[it] + too_many, amount);
+            }
+        }
+        // So many come into a pot where some lie, and so many of them shall be there then.
+        let share = |lie: &mut usize, pot: usize, chips: usize, amount: Chips, show: usize| {
+            let sink = (*lie + chips).saturating_sub(show).min(chips);
+            *lie = *lie + chips - sink;
+            Share {
                 pot,
                 chips,
                 amount,
                 sink,
-            });
+            }
+        };
+        for (pot, &amount) in bets.iter().enumerate().filter(|it| *it.1 > 0) {
+            let show = show[pot] + going(&goes, pot);
+            let chips = at_most(show.saturating_sub(lie[pot]).max(least[pot]), amount);
+            self.bets
+                .push(share(&mut lie[pot], pot, chips, amount, show));
         }
         for (&(from, pot, amount), chips) in moved.iter().zip(goes) {
-            let leaves_one = usize::from(!is_going(from, &self.stands));
+            let leaves_one = usize::from(!is_going[from]);
             let chips = chips.min(lie[from].saturating_sub(leaves_one));
             lie[from] -= chips;
-            let sink = (lie[pot] + chips).saturating_sub(ends[pot]).min(lie[pot]);
-            lie[pot] = lie[pot] + chips - sink;
-            let share = Share {
-                pot,
-                chips,
-                amount,
-                sink,
-            };
-            match is_going(from, &self.stands) {
+            let share = share(&mut lie[pot], pot, chips, amount, show[pot]);
+            match is_going[from] {
                 true => self.gathered.push((from, share)),
                 false => self.divided.push((from, share)),
             }
         }
         self.back = back.map(|(pot, amount)| Share {
             pot,
-            chips: at_most(lie[pot].saturating_sub(ends[pot]), amount).min(lie[pot]),
+            chips: at_most(lie[pot].saturating_sub(show[pot]), amount).min(lie[pot]),
             amount,
             sink: 0,
         });

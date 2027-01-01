@@ -13,7 +13,7 @@
 use std::f32::consts::PI;
 use std::thread;
 
-use bevy::math::Vec2;
+use bevy::prelude::{Vec2, default};
 use poker_unfolded::{Chips, Seat};
 
 use crate::chip::{Chip, Seen};
@@ -99,8 +99,9 @@ struct WorkedOut {
     /// For each chip one part after the other: those that lay in the pots, from the main pot up, and then those of
     /// the bet.
     ways: Vec<Vec<Part>>,
-    /// When the pots begin to go to their new places.
+    /// When the pots begin to go to their new places, and how long they take.
     slides: f32,
+    slides_for: f32,
     counts: Vec<Count>,
     /// When a chip lands in which pot.
     lands: Vec<(f32, usize)>,
@@ -134,7 +135,12 @@ pub fn apart(chips: usize) -> f32 {
 }
 const FAST: f32 = 0.07;
 
-/// How long a pot takes to its new place. The first chip of a bet lands later than that.
+/// The same for chips that go from one pot to another. They are all on their way after so long.
+fn apart_between_pots(chips: usize) -> f32 {
+    FAST.min(3.0 / chips as f32)
+}
+
+/// How long a pot takes to its new place, unless a chip comes into it earlier.
 const SLIDES: f32 = 0.5;
 /// How long after the last chip has left a pot to go back the pots go to their new places.
 const AFTER_THE_LAST: f32 = 0.3;
@@ -218,6 +224,7 @@ impl Plan {
         let mut all = WorkedOut {
             ways: (0..self.chips()).map(|_| Vec::new()).collect(),
             slides: 0.0,
+            slides_for: SLIDES,
             counts: Vec::new(),
             lands: Vec::new(),
             ends: 0.0,
@@ -236,6 +243,11 @@ impl Plan {
         }
         if self.divides() {
             all.slides = all.ends;
+        } else {
+            // The chips of a bet fly to where the pots stand afterwards.
+            let bet = all.ways[self.lay()..].iter().flatten();
+            let comes_in = bet.map(|it| it.track.comes_in());
+            all.slides_for = comes_in.fold(SLIDES, f32::min);
         }
         if !self.divided.is_empty() {
             let begins = all.slides + SLIDES;
@@ -244,7 +256,7 @@ impl Plan {
         self.go_back(&mut all, &lie);
         let slid = match self.stands_still() {
             true => 0.0,
-            false => all.slides + SLIDES + APPEARS,
+            false => all.slides + all.slides_for + APPEARS,
         };
         let counted = all.counts.iter().map(|it| it.at + COUNTS);
         all.ends = counted.fold(all.ends.max(slid), f32::max);
@@ -310,15 +322,16 @@ impl Plan {
         let falls = moved.iter().map(|(from, share)| {
             let (_, was_seen) = seen(*from);
             let (place, seen) = seen(share.pot);
+            let apart = apart_between_pots(share.chips);
             let leave = from_the_top(&lie[*from], share.chips);
             lie[*from].retain(|it| !leave.iter().any(|gone| gone.0 == it.0));
             let tosses = leave.iter().enumerate().map(|(index, (_, chip))| Toss {
-                leaves: FAST * index as f32,
+                leaves: apart * index as f32,
                 from: From::Pot(chip.seen_around(&was_seen, &seen)),
             });
             let throw = self.throw(share, &place, tosses.collect(), true);
             for (index, part) in share.parts().enumerate() {
-                let leaves = begins + FAST * index as f32;
+                let leaves = begins + apart * index as f32;
                 all.counts
                     .push(Count::new(leaves, Counted::Pot(*from), -part));
             }
@@ -378,10 +391,6 @@ fn fallen(falls: Vec<Falls>) -> Vec<(Share, Vec<usize>, Throw, Fallen)> {
         let falls = falls.into_iter();
         falls.map(|it| it.join().expect("a fall")).collect()
     })
-}
-
-fn default<T: Default>() -> T {
-    T::default()
 }
 
 /// How long the faces beside a new pan take to come.
@@ -536,14 +545,16 @@ impl Tossing {
 
     /// How far the pots have come to their new places, from 0 to 1.
     pub fn slid(&self, time: f32) -> f32 {
-        let slides = self.here().map_or(f32::INFINITY, |it| it.slides);
-        smooth((time - slides) / SLIDES)
+        let slid = self.here().map(|it| (time - it.slides) / it.slides_for);
+        smooth(slid.unwrap_or(0.0))
     }
 
     /// How far whatever comes with a new pan has come, from 0 to 1.
     pub fn appeared(&self, time: f32) -> f32 {
-        let slides = self.here().map_or(f32::INFINITY, |it| it.slides);
-        smooth((time - slides - SLIDES) / APPEARS)
+        let appeared = self
+            .here()
+            .map(|it| (time - it.slides - it.slides_for) / APPEARS);
+        smooth(appeared.unwrap_or(0.0))
     }
 
     /// Where a pot stands now.
