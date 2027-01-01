@@ -48,7 +48,7 @@ pub struct RunningEvening {
     shown_at: Option<Duration>,
     /// How long it takes until everything that moves with it has come to rest.
     moves: Duration,
-    /// Whether it has been there for its time.
+    /// Whether it has been there for its time, or the owner has gone on from it.
     stood: bool,
     now: Duration,
     held: bool,
@@ -299,7 +299,7 @@ impl RunningEvening {
             {
                 WaitsFor::Answer(seat, self.state(seat))
             }
-            // What the owner can press now was not there a moment ago, so it is not there yet: a
+            // What the owner can do then was not there a moment ago, so it is not there yet: a
             // press that was meant for what stood in its place finds nothing.
             _ if !self.stood || self.has_unannounced_meant() || nobody_stays => WaitsFor::Time,
             None if self.view.members[&self.you].stack == 0 => WaitsFor::YourBuyIn,
@@ -311,14 +311,23 @@ impl RunningEvening {
         }
     }
 
-    /// The hand is over and the owner has had the time to see how it ended. From then on they can
-    /// top up, buy in, deal and leave, whoever still has to say something before the next hand.
+    /// The hand is over and the owner has had the time to see how it ended, or has gone on from it. From
+    /// then on they can top up, buy in, deal and leave, whoever still has to say something before the next
+    /// hand.
     pub fn between_hands(&self) -> bool {
         let done_something = matches!(
             self.view.history.last(),
             Some(Event::ToppedUp { .. } | Event::Rebought { .. } | Event::Left { .. })
         );
         self.view.settlement.is_some() && (self.stood || done_something)
+    }
+
+    /// The owner goes on from the end of the hand with this number, so it needs no more time. Says whether that
+    /// end is on show.
+    pub fn go_on_from_the_end(&mut self, after_hand: u32) -> bool {
+        let on_show = after_hand == self.view.moment.hand && self.view.settlement.is_some();
+        self.stood |= on_show;
+        on_show
     }
 
     /// Everything that is new in the evening since this was last called, for whoever keeps the
@@ -465,7 +474,10 @@ impl RunningEvening {
 
     /// How long the moment on show stays before the next.
     fn stays(&self) -> Duration {
-        stays_at_least(&self.view).max(self.moves)
+        match self.stood {
+            true => Duration::ZERO,
+            false => stays_at_least(&self.view).max(self.moves),
+        }
     }
 
     /// While the evening is held nothing new comes on show and nobody new is asked. An answer that

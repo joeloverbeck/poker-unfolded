@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use poker_unfolded::{Card, Seat};
+use poker_unfolded::{Card, Seat, View};
 use poker_words::YOU;
 
 use crate::art::Art;
@@ -37,6 +37,8 @@ pub enum Is {
     PotOnItsWay(usize),
     /// Under the chips in the air.
     Shadows,
+    /// A card of the last hand, on its way to the deck.
+    Gathered(usize),
 }
 
 impl Is {
@@ -96,6 +98,7 @@ impl Lies {
                     Is::Rivals(..) => "covered card",
                     Is::Yours(_) => "your covered card",
                     Is::Board(_) => "covered board card",
+                    Is::Gathered(_) => "gathered card",
                     _ => unreachable!("nothing else is seen face down"),
                 };
                 let mut back = cards::back(parent, art, *pose);
@@ -110,7 +113,11 @@ impl Lies {
                 dimmed,
             } => {
                 let mut drawn = cards::card(parent, art, *x, *y, face, *card, *edge);
-                drawn.insert((Control("card face up"), Slant::default()));
+                let name = match self.is {
+                    Is::Gathered(_) => "gathered card",
+                    _ => "card face up",
+                };
+                drawn.insert((Control(name), Slant::default()));
                 if *dimmed {
                     cards::dim(&mut drawn, face);
                 }
@@ -188,9 +195,19 @@ impl<'a> Laid<'a> {
         self.movement?.tossing()
     }
 
-    /// What was known before a card that is still on its way.
+    /// What was known before a card or a pot that is still on its way.
     pub fn before(&self) -> Option<&'a Before> {
         self.movement?.before()
+    }
+
+    /// What the owner saw before the event, while something moves for it.
+    pub fn was(&self) -> Option<&'a View> {
+        Some(self.movement?.was())
+    }
+
+    /// The cards of the last hand, which go to the deck.
+    pub fn gathered(&self) -> &'a [Looks] {
+        self.movement.map_or(&[], |it| it.gathered())
     }
 
     /// Whatever has not been laid there again is gone.

@@ -7,6 +7,7 @@ use poker_unfolded::{Event, Seat, Status, View};
 
 use crate::art::Art;
 use crate::cards::{self, Pose};
+use crate::fading::There;
 use crate::lying::{Is, Laid, Looks};
 use crate::named::Control;
 use crate::paint::{Parent, at};
@@ -95,6 +96,7 @@ pub fn draw<'a>(parent: &'a mut Parent, art: &Art, corner: Vec2) -> EntityComman
         at(corner.x, corner.y, size.x, size.y),
         Pickable::IGNORE,
         Control("deck"),
+        There(1.0),
     ));
     deck.with_children(|deck| {
         for card in (0..CARDS).rev() {

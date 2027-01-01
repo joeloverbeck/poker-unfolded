@@ -4,7 +4,11 @@
 //! since then, so a slow picture skips ahead. The game knows nothing of it.
 //!
 //! [`tossing`](crate::tossing) has the chips of an event. How they fall takes some pictures to work out, and until
-//! that is done the movement stands at its beginning.
+//! that is done the movement stands at its beginning. [`softly`](crate::softly) has the labels, the numbers under
+//! the names and the headline.
+//!
+//! When the next hand begins, all cards that lay on the table go to the deck of whoever deals it, and that deck
+//! comes over from where it was. Before the first hand there was none, so it comes softly with the first blind.
 //!
 //! Any press of a button or a key finishes it, and does what it would do anyway. Nothing moves where the table
 //! is out of reach. The next event waits until everything has come to rest.
@@ -25,9 +29,11 @@ use crate::art::Art;
 use crate::by_itself::Clock;
 use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
 use crate::deck;
+use crate::fading::There;
 use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
 use crate::play::Table;
+use crate::softly::{Comes, Soft, Softly};
 use crate::table;
 use crate::tossing::Tossing;
 
@@ -35,8 +41,8 @@ use crate::tossing::Tossing;
 /// be drawn that was not there before, or no longer.
 #[derive(Resource, Default)]
 pub struct Moving {
-    /// The live moment of the last picture.
-    seen: Option<Moment>,
+    /// What the table showed live in the last picture.
+    seen: Option<Box<View>>,
     movement: Option<Movement>,
     /// How often that has still to be done.
     to_draw: usize,
@@ -54,11 +60,29 @@ pub struct Movement {
     is_known: bool,
     /// The cards on their way. Of two in the air the later one is in front.
     ways: Vec<Way>,
-    /// What was known before.
+    /// What the owner saw before.
+    was: Box<View>,
+    /// What was known of the cards then, if that changes.
     before: Option<Box<Before>>,
-    /// The gold edges that come once every card lies where it belongs, one after the other, each with how it was
-    /// before.
+    /// Whether a pot goes to whoever won it, or the last chips go back. That is told once the middle is free of it.
+    pot_goes: bool,
+    /// How long after it has begun everything is there that the event tells of.
+    told: Duration,
+    /// The gold edges that come then, one after the other, each with how it was before.
     edges: Vec<(Is, Edge)>,
+    /// What comes or goes softly.
+    soft: Vec<Comes>,
+    /// The cards of the last hand.
+    gathered: Vec<Looks>,
+    deck: Option<DeckComes>,
+}
+
+/// How the deck comes to where it lies.
+enum DeckComes {
+    /// From so far away, where it lay in the last hand.
+    Over(Vec2),
+    /// Out of nothing. No hand has been played yet.
+    Softly,
 }
 
 /// What the owner knew of their hand before the last event, and which cards had a gold edge.
@@ -86,6 +110,8 @@ enum Path {
     Burned { beside: Pose },
     /// Over beside the name of whoever shows it, where it lay face down.
     Shown,
+    /// To the deck of the next hand, face down.
+    Gathered { to: Pose },
     /// From the deck through the air, where it is after so long. It spins by so many degrees on the way.
     Dealt {
         arrives: Duration,
@@ -98,7 +124,7 @@ enum Path {
 /// What can be seen of a card.
 #[derive(PartialEq)]
 pub enum Seen {
-    /// Nothing: it is still in the deck.
+    /// Nothing: it is in the deck.
     Nothing,
     /// Its back or its face, in the air.
     Back,
@@ -107,7 +133,7 @@ pub enum Seen {
     Lies,
 }
 
-const fn ms(milliseconds: u64) -> Duration {
+pub const fn ms(milliseconds: u64) -> Duration {
     Duration::from_millis(milliseconds)
 }
 
@@ -149,6 +175,15 @@ const RIVER: Duration = ms(1950);
 const SHOWN_APART: Duration = ms(300);
 const SHOWN: Duration = ms(950);
 const SHOWN_TURNS: (Duration, Duration) = (ms(48), ms(760));
+
+/// For the next hand the cards leave one so long after the other, and each is so long on its way. By then the deck
+/// has come over too. A card turns over as it rises.
+const GATHERED_APART: Duration = ms(100);
+const GATHERED: Duration = ms(1000);
+const GATHERED_TURNS: (Duration, Duration) = (ms(0), ms(500));
+
+/// How long the first deck of an evening takes to come.
+const FIRST_DECK: Duration = ms(500);
 
 /// So long after one another gold edges come, and so long each takes.
 const EDGES_APART: Duration = ms(90);
@@ -272,12 +307,107 @@ fn shown<'a>(seats: impl Iterator<Item = &'a Seat>) -> Vec<Way> {
     ways.collect()
 }
 
+/// What lay on the table as the last hand ended, and its way to the deck of whoever deals this one. Of those under
+/// the last deck the uppermost leaves first.
+fn gathered(was: &View, view: &View) -> (Vec<Looks>, Vec<Way>) {
+    let gold = Gold::on_the_table(was, &Help::of(was));
+    let cards = table::cards_at_the_end(was, &gold);
+    let others = cards.len() - deck::under_the_deck(was).count();
+    let ways = cards.iter().enumerate().map(|(index, looks)| {
+        let leaves = match index.checked_sub(others) {
+            Some(under_the_deck) => cards.len() - 1 - under_the_deck,
+            None => index,
+        };
+        Way {
+            card: Is::Gathered(index),
+            from: looks.pose().expect("a card"),
+            path: Path::Gathered {
+                to: deck::top(view.button),
+            },
+            leaves: GATHERED_APART * leaves as u32,
+            takes: GATHERED,
+            turns: matches!(looks, Looks::Card { .. }).then_some(GATHERED_TURNS),
+        }
+    });
+    let ways = ways.collect();
+    (cards, ways)
+}
+
 impl Movement {
-    /// What moves once the last event of the live moment has come on show, and its chips.
-    fn to(table: &Table, now: Duration, tossing: Option<Arc<Tossing>>) -> Option<Movement> {
+    /// What moves once the live moment has come on show, after what was there before, and its chips. Nothing
+    /// does for an event that changes nothing on the table.
+    fn to(
+        table: &Table,
+        seen: Box<View>,
+        now: Duration,
+        tossing: Option<Arc<Tossing>>,
+    ) -> Option<Movement> {
         let view = table.live_view();
-        let last = view.history.last()?;
+        let last = view.history.last();
+        // A slow picture can have missed an event.
+        let position = view.moment.position.checked_sub(1);
+        let then = position.and_then(|position| {
+            table.view_then(Moment {
+                position,
+                ..view.moment
+            })
+        });
+        let was = then.map_or(seen, Box::new);
+        let (mut cards, mut deck) = (Vec::new(), None);
         let ways = match last {
+            None if was.settlement.is_some() => {
+                let (lay, ways) = gathered(&was, view);
+                let comes_from = deck::top(was.button).middle - deck::top(view.button).middle;
+                (cards, deck) = (lay, Some(DeckComes::Over(comes_from)));
+                ways
+            }
+            None => Vec::new(),
+            Some(event) => Self::ways(event, view),
+        };
+        if table::nothing_is_dealt(&was) && last.is_some() {
+            deck = Some(DeckComes::Softly);
+        }
+        let changes_the_cards = matches!(
+            last,
+            Some(
+                Event::BlindPosted {
+                    blind: Blind::Big,
+                    ..
+                } | Event::BoardDealt { .. }
+                    | Event::Showdown { .. }
+                    | Event::PotAwarded(_)
+            )
+        );
+        let before = changes_the_cards.then(|| Before::of(&was));
+        let gold = Gold::on_the_table(view, table.help());
+        let edges = before.iter().flat_map(|it| gold.new_since(&it.gold));
+        let is_awarded = matches!(last, Some(Event::PotAwarded(_)));
+        let mut movement = Movement {
+            came: now,
+            began: now,
+            time: Duration::ZERO,
+            is_known: tossing.is_none(),
+            tossing,
+            ways,
+            edges: edges.collect(),
+            before: before.map(Box::new),
+            pot_goes: is_awarded || (view.settlement.is_some() && was.settlement.is_none()),
+            told: Duration::ZERO,
+            soft: Comes::with(&was, view),
+            was,
+            gathered: cards,
+            deck,
+        };
+        if movement.is_known {
+            movement.follow_the_chips();
+        }
+        let moves = !movement.is_known || movement.takes() > Duration::ZERO;
+        moves.then_some(movement)
+    }
+
+    /// The ways of the cards that this event moves, which is the last one.
+    fn ways(event: &Event, view: &View) -> Vec<Way> {
+        match event {
             Event::Acted {
                 seat,
                 action: Action::Fold,
@@ -288,33 +418,26 @@ impl Movement {
             } => dealt(view),
             Event::BoardDealt { cards, .. } => to_the_board(view, cards.len()),
             Event::Showdown { private_cards } => shown(private_cards.keys()),
-            // The cards that have won it turn gold.
-            Event::PotAwarded(_) => Vec::new(),
-            _ if tossing.is_some() => Vec::new(),
-            _ => return None,
+            _ => Vec::new(),
+        }
+    }
+
+    /// Has what waits for the chips follow them, once it is known how long they take.
+    fn follow_the_chips(&mut self) {
+        let chips_take = self.chips_take();
+        let waits = |way: &&mut Way| !matches!(way.path, Path::Gathered { .. });
+        let ways = self.ways.iter_mut().filter(waits);
+        ways.for_each(|it| it.leaves += chips_take);
+        let goes = self.tossing.as_ref().filter(|_| self.pot_goes);
+        self.told = match goes {
+            Some(tossing) => tossing
+                .has_gone()
+                .map_or(chips_take, Duration::from_secs_f32),
+            None => self.cards_take(),
         };
-        let changes_the_cards = !matches!(
-            last,
-            Event::Acted { .. }
-                | Event::Returned(_)
-                | Event::BlindPosted {
-                    blind: Blind::Small,
-                    ..
-                }
-        );
-        let before = changes_the_cards.then(|| Before::of(table)).flatten();
-        let gold = Gold::on_the_table(view, table.help());
-        let edges = before.iter().flat_map(|it| gold.new_since(&it.gold));
-        Some(Movement {
-            came: now,
-            began: now,
-            time: Duration::ZERO,
-            is_known: tossing.is_none(),
-            tossing,
-            ways,
-            edges: edges.collect(),
-            before: before.map(Box::new),
-        })
+        for comes in &mut self.soft {
+            comes.wait(self.told, self.tossing.as_deref());
+        }
     }
 
     /// Goes on to now, or stays at its beginning while it isn't known how the chips fall. Says whether it has just
@@ -324,9 +447,7 @@ impl Movement {
         let is_news = !self.is_known && chips_take.is_some();
         if is_news {
             self.is_known = true;
-            // The cards come once the chips lie still.
-            let chips_take = self.chips_take();
-            self.ways.iter_mut().for_each(|it| it.leaves += chips_take);
+            self.follow_the_chips();
         }
         if is_news || !self.is_known {
             self.began = now;
@@ -363,9 +484,13 @@ impl Movement {
 
     fn takes(&self) -> Duration {
         let last = self.edges.len().checked_sub(1);
-        let edges = last.map(|it| EDGES_APART * it as u32 + EDGE);
-        let cards_take = self.cards_take() + edges.unwrap_or_default();
-        cards_take.max(self.chips_take())
+        let edges = last.map(|it| self.told + EDGES_APART * it as u32 + EDGE);
+        let soft = self.soft.iter().map(Comes::ends).max();
+        let deck = self.deck.as_ref().map(DeckComes::takes);
+        let all = [edges, soft, deck, Some(self.chips_take())];
+        all.into_iter()
+            .flatten()
+            .fold(self.cards_take(), Duration::max)
     }
 
     fn is_over(&self) -> bool {
@@ -376,8 +501,36 @@ impl Movement {
     fn to_draw(&self) -> usize {
         let changes = self.ways.iter().flat_map(Way::changes);
         let cards = changes.filter(|it| *it > self.time).count();
-        // The pots are drawn in another way once their chips lie still.
-        cards + usize::from(self.tossing().is_some())
+        // The pots are drawn in another way once their chips lie still, and what was known before goes.
+        cards + usize::from(self.tossing().is_some()) + usize::from(self.before().is_some())
+    }
+
+    pub fn was(&self) -> &View {
+        &self.was
+    }
+
+    /// The cards of the last hand, as they lay there.
+    pub fn gathered(&self) -> &[Looks] {
+        &self.gathered
+    }
+
+    /// How something is seen by now that comes or goes softly.
+    pub fn softly(&self, what: Soft) -> Softly {
+        Comes::seen(&self.soft, what, self.time)
+    }
+
+    /// How far from its place the deck is, and how much can be seen of it.
+    fn deck(&self) -> (Vec2, f32) {
+        match &self.deck {
+            None => (Vec2::ZERO, 1.0),
+            Some(it) => {
+                let far = in_and_out(part(self.time, it.takes()));
+                match it {
+                    DeckComes::Over(from) => (*from * (1.0 - far), 1.0),
+                    DeckComes::Softly => (Vec2::ZERO, far),
+                }
+            }
+        }
     }
 
     fn way(&self, card: Is) -> Option<&Way> {
@@ -399,20 +552,29 @@ impl Movement {
         if thing == Is::Deck && self.ways.iter().any(folds) {
             return Some(self.ways.len());
         }
+        // A pot that comes back passes below the cards.
+        let pots = if self.gathered.is_empty() {
+            0
+        } else {
+            MOST_POTS
+        };
+        if thing == Is::Deck && matches!(self.deck, Some(DeckComes::Over(_))) {
+            return Some(pots);
+        }
         let is_it = |way: &Way| way.card == thing && is_in_the_air(way);
-        self.ways.iter().position(is_it)
+        self.ways.iter().position(is_it).map(|it| pots + 1 + it)
     }
 
-    /// What was known before, for as long as a card is on its way that changes it.
+    /// What was known before, for as long as a card or a pot is on its way that changes it.
     pub fn before(&self) -> Option<&Before> {
-        let comes = self.time < self.cards_take();
+        let comes = !self.is_known || self.time < self.told;
         self.before.as_deref().filter(|_| comes)
     }
 
-    /// How far the edge of this card has come. While a card is on its way that changes it, it is as it was.
+    /// How far the edge of this card has come. While something is on its way that changes it, it is as it was.
     fn gilding(&self, card: Is) -> Gilding {
         let index = self.edges.iter().position(|it| it.0 == card);
-        let passed = self.time.checked_sub(self.cards_take());
+        let passed = self.time.checked_sub(self.told);
         let (Some(index), Some(passed)) = (index, passed) else {
             return Gilding::DONE;
         };
@@ -425,19 +587,29 @@ impl Movement {
     }
 }
 
-impl Before {
-    fn of(table: &Table) -> Option<Self> {
-        let now = table.live_view().moment;
-        let position = now.position.checked_sub(1)?;
-        let view = table.view_then(Moment { position, ..now })?;
-        let help = Help::of(&view);
-        let gold = Gold::on_the_table(&view, &help);
-        Some(Before { help, gold })
+impl DeckComes {
+    fn takes(&self) -> Duration {
+        match self {
+            // The first card arrives then.
+            DeckComes::Over(_) => GATHERED,
+            DeckComes::Softly => FIRST_DECK,
+        }
     }
 }
 
-/// How far a card rises on its way, in pixels of the still, and how many degrees whichever slides under the
-/// deck turns back meanwhile.
+impl Before {
+    fn of(was: &View) -> Self {
+        let help = Help::of(was);
+        let gold = Gold::on_the_table(was, &help);
+        Before { help, gold }
+    }
+}
+
+/// So many pots stand on the table at most: the main one and a side pot for everybody but one of four.
+const MOST_POTS: usize = 4;
+
+/// How far a card rises on its way, in pixels of the still, and how many degrees whichever goes under the deck or
+/// on it turns back meanwhile.
 const RISES: f32 = 38.0;
 const TURNS_BACK: f32 = 26.0;
 
@@ -457,7 +629,7 @@ fn arc(part: f32) -> f32 {
 }
 
 /// Which part of this time has passed.
-fn part(passed: Duration, takes: Duration) -> f32 {
+pub fn part(passed: Duration, takes: Duration) -> f32 {
     passed.div_duration_f32(takes).min(1.0)
 }
 
@@ -491,6 +663,13 @@ impl Way {
             // It lies among the others there all the while, and passes in front until it has arrived.
             Path::Folded => vec![(leaves, Seen::Lies), (self.takes, Seen::Lies)],
             Path::Burned { .. } => vec![(leaves, Seen::Back), (self.takes / 2, Seen::Lies)],
+            Path::Gathered { .. } => {
+                let turned = self.turns.map(|(begins, takes)| begins + takes / 2);
+                let mut stages = vec![(leaves, turned.map_or(Seen::Back, |_| Seen::Face))];
+                stages.extend(turned.map(|it| (it, Seen::Back)));
+                stages.push((self.takes, Seen::Nothing));
+                stages
+            }
             Path::Shown | Path::Dealt { .. } => {
                 // Halfway through its turn it is seen from its edge.
                 let turned = self.turns.map(|(begins, takes)| begins + takes / 2);
@@ -506,7 +685,7 @@ impl Way {
     fn seen(&self, time: Duration) -> Seen {
         let Some(passed) = time.checked_sub(self.leaves) else {
             return match self.path {
-                Path::Folded => Seen::Lies,
+                Path::Folded | Path::Gathered { .. } => Seen::Lies,
                 Path::Shown => Seen::Back,
                 Path::Burned { .. } | Path::Dealt { .. } => Seen::Nothing,
             };
@@ -532,8 +711,12 @@ impl Way {
             part(passed.saturating_sub(begins), takes)
         });
         let (pose, lifted) = match &self.path {
-            Path::Folded => {
-                let pose = self.from.towards(rest, in_and_out(on_its_way));
+            Path::Folded | Path::Gathered { .. } => {
+                let to = match &self.path {
+                    Path::Gathered { to } => to,
+                    _ => rest,
+                };
+                let pose = self.from.towards(to, in_and_out(on_its_way));
                 let lifted = arc(on_its_way);
                 (pose.turned_on(-TURNS_BACK * lifted).raised(lifted), lifted)
             }
@@ -660,14 +843,18 @@ pub fn go_on(
         return;
     }
     let it = moving.bypass_change_detection();
-    let moment = table.live_view().moment;
-    let seen = it.seen.replace(moment);
+    let view = table.live_view();
+    let is_seen = it.seen.as_ref().map(|it| it.moment) == Some(view.moment);
+    let seen = match is_seen {
+        true => None,
+        false => it.seen.replace(Box::new(view.clone())),
+    };
     if table.frozen() || table.at_the_sheet() {
         it.finish(&mut table);
-    } else if seen.is_some_and(|it| it != moment) {
+    } else if let Some(seen) = seen {
         it.finish(&mut table);
-        let tossing = art.pots.tossing(&table);
-        it.movement = Movement::to(&table, clock.now(), tossing);
+        let tossing = art.pots.tossing(&table, &seen);
+        it.movement = Movement::to(&table, seen, clock.now(), tossing);
         if let Some(movement) = &it.movement {
             let waits = movement.is_waited_for();
             table.bypass_change_detection().moves_for(waits);
@@ -696,8 +883,18 @@ type Lying<'a> = (
 
 /// Puts what moves where it is by now, and everything else where it lies. Asks for the next picture until all
 /// has come to rest.
-pub fn put(moving: Res<Moving>, mut lying: Query<Lying>, mut redraw: MessageWriter<RequestRedraw>) {
+pub fn put(
+    moving: Res<Moving>,
+    mut lying: Query<Lying>,
+    mut decks: Query<(&Lies, &mut UiTransform, &mut There), Without<Slant>>,
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
     let movement = moving.movement();
+    for (_, mut at, mut there) in decks.iter_mut().filter(|it| it.0.is == Is::Deck) {
+        let (off, seen) = movement.map_or((Vec2::ZERO, 1.0), Movement::deck);
+        at.set_if_neq(UiTransform::from_translation(Val2::px(off.x, off.y)));
+        there.set_if_neq(There(seen));
+    }
     for (lies, mut node, mut turn, mut shadow, mut slant, line) in &mut lying {
         let Some(rest) = lies.looks.pose() else {
             continue;

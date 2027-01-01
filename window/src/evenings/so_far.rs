@@ -185,11 +185,11 @@ fn the_window_says_that_play_waits_for_so_far_to_close() {
         table.until_due();
     }
 
-    // While the pots go to whoever won them.
+    // Before the pot goes to whoever won it.
     let mut hand = known(slowly);
     hand.watch();
     hand.act(Action::Fold);
-    hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
+    hand.watch_for(|event| matches!(event, Event::Showdown { .. }));
     assert!(!hand.says(goes_on) && !hand.says("Continue"));
     hand.opens_so_far();
     hand.later(60 * SECOND);
@@ -206,7 +206,7 @@ fn the_window_says_that_play_waits_for_so_far_to_close() {
         "{unreadable:#?}"
     );
     hand.clicks(Press::CloseSoFar, 1);
-    hand.later(2 * SECOND);
+    hand.watch_for(|event| matches!(event, Event::PotAwarded(_)));
     assert!(hand.says("Continue"));
 }
 

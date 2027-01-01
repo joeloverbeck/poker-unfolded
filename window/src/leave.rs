@@ -35,22 +35,15 @@ pub fn buttons(parent: &mut Parent, table: &Table) {
         // The owner leaves by the sheet, or has just left.
         return;
     }
-    let view = table.live_view();
-    // Once the hand has ended nobody takes it back.
-    let press = view.settlement.is_none().then_some(Press::LeaveAfter {
-        hand: view.moment.hand,
-    });
-    let leaving = table.leaving();
-    let (piece, text) = match leaving {
+    let press = Press::LeaveAfter {
+        hand: table.live_view().moment.hand,
+    };
+    let (piece, text) = match table.leaving() {
         // Gold, as what the owner has chosen.
         true => (Piece::GoldTag, "Leaving after this hand"),
-        false if press.is_some() => (Piece::BlueTag, "Leave after this hand"),
-        false => (Piece::ClosedButton, "Leave \u{b7} not now"),
+        false => (Piece::BlueTag, "Leave after this hand"),
     };
-    let mut leave = tag(parent, piece, LEAVE, text);
-    if let Some(press) = press {
-        leave.insert(pressed("leave", press));
-    }
+    tag(parent, piece, LEAVE, text).insert(pressed("leave", press));
     if table.is_held_up() {
         tag(parent, Piece::BlueTag, END, "End the evening")
             .insert(pressed("end the evening", Press::AskToEnd));

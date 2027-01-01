@@ -49,6 +49,7 @@ mod controls;
 mod deck;
 #[cfg(test)]
 mod evenings;
+mod fading;
 mod fall;
 mod gold;
 mod hall;
@@ -81,6 +82,7 @@ mod rows;
 mod scrolling;
 mod sheet;
 mod so_far;
+mod softly;
 mod table;
 mod talk;
 mod tonight;
@@ -206,6 +208,8 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_chips,
                         tossed::put_the_shadows,
                         tossed::put_the_numbers,
+                        softly::put,
+                        fading::fade,
                     )
                         .chain(),
                     writing::put_the_fields,
@@ -331,6 +335,9 @@ struct Pressing {
     turned: Option<Duration>,
     /// Who was called again last, by that press, and when.
     called: Option<(Press, Duration)>,
+    /// Whether the hand on show is over, and since when.
+    is_over: bool,
+    over: Option<Duration>,
 }
 
 impl Pressing {
@@ -342,6 +349,11 @@ impl Pressing {
     /// Whether another page of the hall has just been opened.
     fn just_turned(&self, now: Duration) -> bool {
         self.turned.is_some_and(|at| now < at + JUST_NOW)
+    }
+
+    /// Whether the last pot of the hand has just begun to go to whoever won it.
+    fn is_just_over(&self, now: Duration) -> bool {
+        self.over.is_some_and(|at| now < at + JUST_NOW)
     }
 
     /// Whether this same press has just called somebody again or tried to wake them. Whoever is
@@ -400,6 +412,7 @@ fn pressed(
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
                     Press::Wake(_) => !pressing.just_called(*it, now),
                     Press::AskInstead(..) => !turned,
+                    Press::ToTheSheet { .. } => !pressing.is_just_over(now),
                     _ => true,
                 });
                 pressing.down.insert(*pointer, pressed);
@@ -440,7 +453,7 @@ fn pressed(
     }
 }
 
-/// Notes when another scene comes up, or another page in the hall.
+/// Notes when another scene comes up, a hand is over, or another page of the hall is opened.
 fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pressing>) {
     if !table.is_changed() {
         return;
@@ -449,6 +462,11 @@ fn note_the_scene(table: Res<Table>, clock: Res<Clock>, mut pressing: ResMut<Pre
     if pressing.scene.replace(scene).is_some_and(|it| it != scene) {
         pressing.changed = Some(clock.now());
     }
+    let is_over = table.hand_is_over();
+    if is_over && !pressing.is_over {
+        pressing.over = Some(clock.now());
+    }
+    pressing.is_over = is_over;
     let page = table.hall().map(|it| it.page);
     if pressing.page != page {
         (pressing.page, pressing.turned) = (page, Some(clock.now()));

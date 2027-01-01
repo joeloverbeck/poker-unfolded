@@ -286,6 +286,27 @@ fn nothing_can_be_chosen_before_the_end_of_a_hand_has_had_its_time() {
     assert_eq!(evening.due(&seats), None, "and now it waits for the owner");
 }
 
+/// Issue #238: "'Continue' can be pressed before that, as every button can." An owner who goes on has seen the end,
+/// so nothing waits for its time any more. That counts for the hand on show alone, and not before it has ended.
+#[test]
+fn an_owner_who_goes_on_has_seen_the_end() {
+    let mut evening = evening(Seat::A, 1);
+    let mut seats = Scripted::new(4.0, folds);
+    let mut now = seconds(0.0);
+    until_you(&mut evening, &mut seats, &mut now);
+    assert!(!evening.go_on_from_the_end(1), "it is being played");
+    crate::support::act(&mut evening, folds);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        matches!(evening.view().history.last(), Some(Event::PotAwarded(_)))
+    });
+    assert!(!evening.go_on_from_the_end(2), "another hand");
+    assert_eq!(evening.waits_for(), WaitsFor::Time);
+    assert!(evening.go_on_from_the_end(1));
+    assert_eq!(evening.waits_for(), WaitsFor::Deal);
+    assert!(evening.between_hands() && evening.deal(1, Seed::recorded(2)));
+    assert_eq!(evening.view().moment.hand, 2);
+}
+
 /// What the owner buys is on show for its second like any other event. A deal waits for that, and
 /// they can leave all the while.
 #[test]

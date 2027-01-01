@@ -11,7 +11,8 @@
 //! cleared away.
 //!
 //! While cards are [on their way](crate::moving), their places are empty, and what tells of them is as it was
-//! before. While chips are, the numbers of whoever they come from or go to count them.
+//! before. While chips are, the numbers of whoever they come from or go to count them. Labels, those numbers and
+//! the headline come and go [softly](crate::softly).
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
@@ -42,6 +43,7 @@ use crate::play::{Press, Table, pressed};
 use crate::portraits;
 use crate::pot;
 use crate::scrolling::{self, LongText, whole};
+use crate::softly::Soft;
 use crate::tossed::{Counts, GoesWith};
 use crate::tossing::Counted;
 
@@ -66,6 +68,11 @@ fn is_seated(table: &Table, seat: Seat) -> bool {
     table.arrival(seat).is_none_or(|it| it == Arrival::Seated)
 }
 
+/// Whether the first blind of the evening is still to come. Until then neither a pot nor the deck is there.
+pub fn nothing_is_dealt(view: &View) -> bool {
+    view.moment.hand == 1 && view.history.is_empty()
+}
+
 /// The table as it is at the moment on show, with the words around it.
 pub fn table(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
     felt(parent, art, table, laid);
@@ -82,7 +89,7 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
         None => &Gold::on_the_table(view, help),
     };
     room(parent, art, table);
-    let dealt = !table.is_arriving();
+    let dealt = !nothing_is_dealt(view);
     if dealt {
         // Chips beside a pot pass behind the plates, the numbers and the cards.
         pot::draw(parent, art, table, laid);
@@ -102,13 +109,22 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
         }
     }
     board(parent, art, view, gold, laid);
-    // Help says the same in its rows. While chips fly back, the pot still stands where it goes.
-    if !(table.help_open && help.outcome.is_some()) && laid.tossing().is_none() {
-        headline(parent, view);
+    // Help says the same in its rows.
+    if !(table.help_open && help.outcome.is_some()) {
+        headline(parent, view, Soft::Headline);
     }
-    let help = known.map_or(help, |before| &before.help);
-    you(parent, art, table, help, gold, laid);
+    let hand = match known.zip(laid.was()) {
+        Some((before, was)) => (was, &before.help),
+        None => (view, help),
+    };
+    you(parent, art, table, hand, gold, laid);
+    if let Some(was) = laid.was() {
+        gone(parent, art, was, view);
+    }
     if dealt {
+        for (index, looks) in laid.gathered().iter().enumerate() {
+            laid.lay(parent, art, Is::Gathered(index), looks.clone());
+        }
         // It lies over the end of the dealer's plate.
         deck::deck(parent, art, view, laid);
     }
@@ -221,9 +237,9 @@ struct Number {
 }
 
 impl Number {
-    /// This many chips at rest, if they are what this member has of these.
-    fn of(laid: &Laid, seat: Seat, what: Counted, chips: Chips) -> Self {
-        let counting = laid.tossing().filter(|it| it.whose() == seat);
+    /// So many chips at rest, which are counted until then if an event changes them.
+    fn of(laid: &Laid, what: Counted, chips: Chips) -> Self {
+        let counting = laid.tossing().filter(|it| it.counts(what));
         Number {
             chips,
             most: counting.map_or(chips, |it| it.most(what)),
@@ -349,7 +365,7 @@ fn rival(
     let is_next = is_next.is_some_and(|it| it.seat == place.seat);
     // Nobody is asked to decide before the talk is over.
     let deciding = is_next && !table.stops_for_the_talk();
-    let stack = Number::of(laid, place.seat, Counted::Stack, member.stack);
+    let stack = Number::of(laid, Counted::Stack(place.seat), member.stack);
     let (who, stack) = ((&*member.name, WHITE), Some(stack));
     plate(
         parent,
@@ -360,11 +376,15 @@ fn rival(
         stack,
     );
     let sleeps = table.dozing(place.seat).is_some();
-    let bought = bought_in(table, place.seat).map(|chips| format!("BOUGHT IN {chips}"));
+    let bought = match table.at_the_sheet() || table.back_at_the_table() {
+        true => None,
+        false => bought_in(table.view(), place.seat),
+    };
+    let mark = bought.or_else(|| Mark::of_the_hand(table.view(), place.seat));
+    let mark = mark.filter(|it| *it != Mark::Decides || deciding);
     let on_the_plate = match waited_for {
         // Whoever has just bought in, folded or put everything in keeps that mark.
-        _ if bought.is_some() => None,
-        _ if is_out(member) => None,
+        _ if mark.is_some_and(|it| it != Mark::Decides) => None,
         _ if sleeps => Some((NOT_PLAYING, "Dozed off")),
         _ if table.comes_back(place.seat) => Some((BUSY, "Coming back")),
         // Without a decision in the hand it is about something to say, or about buying in again.
@@ -372,20 +392,17 @@ fn rival(
         Some(State::Thinking) if !deciding => Some((BUSY, "Thinking")),
         _ => None,
     };
-    labels(parent, table, place, |labels| {
-        match (on_the_plate, &bought) {
-            (Some((piece, text)), _) => drop(label(labels, piece, text, 0.0)),
-            (None, Some(bought)) => drop(label(labels, BUSY, bought, 1.0)),
-            (None, None) => mark(labels, member, deciding, (BUSY, "Deciding")),
-        }
+    labels(parent, table, place, |labels| match (on_the_plate, mark) {
+        (Some((piece, text)), _) => drop(label(labels, piece, text, 0.0)),
+        (None, Some(mark)) => drop(mark.draw(labels, place.seat)),
+        (None, None) => {}
     });
     not_woken(parent, table, place);
     if let Some(chips) = commitment_on_show(table.view(), place.seat, laid) {
-        let Vec2 { x, y } = place.plate;
-        let under = centred(at(x, y + UNDER_THE_PLATE, PLATE.x, NUMBER));
-        parent
-            .spawn((under, Pickable::IGNORE))
-            .with_children(|under| commitment(under, art, (150.0, 300.0), chips));
+        under_the_plate(parent, place, |under| {
+            let soft = Soft::Commitment(place.seat);
+            commitment(under, art, UNDER_A_PLATE, chips).insert(soft);
+        });
     }
 
     // Whoever wins because everybody else folded has no cards beside their name either.
@@ -404,40 +421,67 @@ fn rival(
     }
 }
 
-/// How many chips somebody who had lost everything has bought since, until the owner goes on to the sheet.
-fn bought_in(table: &Table, seat: Seat) -> Option<Chips> {
-    if table.at_the_sheet() || table.back_at_the_table() {
-        return None;
-    }
-    let history = table.view().history.iter();
-    history.rev().find_map(|event| match event {
-        Event::Rebought { seat: who, amount } if *who == seat => Some(*amount),
+/// Where the number of chips that a rival has put in hangs under their plate.
+fn under_the_plate(parent: &mut Parent, place: &Place, number: impl FnOnce(&mut Parent)) {
+    let Vec2 { x, y } = place.plate;
+    let under = centred(at(x, y + UNDER_THE_PLATE, PLATE.x, NUMBER));
+    let mut under = parent.spawn((under, Pickable::IGNORE));
+    under.with_children(number);
+}
+
+/// The mark of somebody who had lost everything and has bought in since.
+fn bought_in(view: &View, seat: Seat) -> Option<Mark> {
+    view.history.iter().rev().find_map(|event| match event {
+        Event::Rebought { seat: who, amount } if *who == seat => Some(Mark::BoughtIn(*amount)),
         _ => None,
     })
 }
 
-/// A member's commitment, if there is one to show. The game keeps it until the first pot is awarded, but
-/// no betting round goes on once the cards are shown.
-fn commitment_on_show(view: &View, seat: Seat, laid: &Laid) -> Option<Number> {
+/// A member's commitment as the table shows it. The game keeps it until the first pot is awarded, but no betting
+/// round goes on once the cards are shown.
+pub fn commitment_of(view: &View, seat: Seat) -> Chips {
     let shown = |event: &Event| matches!(event, Event::Showdown { .. });
-    let goes_on = !view.history.iter().any(shown);
-    let chips = view.members[&seat].commitment;
-    let number = Number::of(laid, seat, Counted::Commitment, chips);
-    (goes_on && number.most > 0).then_some(number)
+    let member = view.members.get(&seat);
+    let member = member.filter(|_| !view.history.iter().any(shown));
+    member.map_or(0, |it| it.commitment)
 }
 
-/// The label with a commitment and a chip beside it. It is at least so wide, and gets wider up to so much
-/// before the digits get smaller.
-fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Number) {
-    const GAP: f32 = 9.0;
-    const ENDS: f32 = 8.0;
-    let room = most - 2.0 * ENDS - chips::SIGN - GAP;
-    let set = set(36.0, 900, WHITE).fitted_to(room, &chips.most.to_string());
+/// The same while chips are on their way, if there is one to show.
+fn commitment_on_show(view: &View, seat: Seat, laid: &Laid) -> Option<Number> {
+    let chips = commitment_of(view, seat);
+    let number = Number::of(laid, Counted::Commitment(seat), chips);
+    (number.most > 0).then_some(number)
+}
+
+/// How wide the label with this number of chips is, and how large its digits are. It is at least so wide, and gets
+/// wider up to so much before the digits get smaller.
+fn of_a_commitment((least, most): (f32, f32), chips: Chips) -> (f32, paint::Type) {
+    let around = 2.0 * COMMITMENT_ENDS + chips::SIGN + BESIDE_THE_SIGN;
+    let digits = chips.to_string();
+    let set = set(36.0, 900, WHITE).fitted_to(most - around, &digits);
+    (least.max(around + set.width_of(&digits)), set.own_line())
+}
+
+const COMMITMENT_ENDS: f32 = 8.0;
+const BESIDE_THE_SIGN: f32 = 9.0;
+
+/// How wide that label is at least and at most, under a rival's plate and above yours.
+const UNDER_A_PLATE: (f32, f32) = (150.0, 300.0);
+const ABOVE_YOUR_PLATE: (f32, f32) = (140.0, 182.0);
+
+/// The label with a commitment and a chip beside it.
+fn commitment<'a>(
+    parent: &'a mut Parent,
+    art: &Art,
+    wide: (f32, f32),
+    chips: Number,
+) -> EntityCommands<'a> {
+    let (_, set) = of_a_commitment(wide, chips.most);
     let label = Node {
         height: px(NUMBER),
-        min_width: px(least),
-        padding: UiRect::horizontal(px(ENDS)),
-        column_gap: px(GAP),
+        min_width: px(wide.0),
+        padding: UiRect::horizontal(px(COMMITMENT_ENDS)),
+        column_gap: px(BESIDE_THE_SIGN),
         flex_shrink: 0.0,
         ..of_a_label()
     };
@@ -447,8 +491,9 @@ fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: 
     }
     label.with_children(|label| {
         chips::sign(label, art);
-        chips.placed(label, set.own_line());
+        chips.placed(label, set);
     });
+    label
 }
 
 /// The cards that a rival has shown.
@@ -460,8 +505,15 @@ fn revealed(
     gold: &Gold,
     laid: &mut Laid,
 ) {
+    for (is, looks) in shown_by(member, place, gold) {
+        laid.lay(parent, art, is, looks);
+    }
+}
+
+fn shown_by(member: &Member, place: &Place, gold: &Gold) -> impl Iterator<Item = (Is, Looks)> {
     let cards = member.revealed_cards.into_iter().flatten();
-    for (index, (card, corner)) in cards.zip(place.cards).enumerate() {
+    cards.zip(place.cards).enumerate().map(|(index, it)| {
+        let (card, corner) = it;
         let is = Is::Rivals(place.seat, index);
         let looks = Looks::Card {
             corner,
@@ -470,8 +522,28 @@ fn revealed(
             edge: gold.edge(is),
             dimmed: false,
         };
-        laid.lay(parent, art, is, looks);
-    }
+        (is, looks)
+    })
+}
+
+/// Every card that lies on the table at the end of a hand: those that the rivals have shown, yours, the board, and
+/// at last those under the deck, from the lowest up.
+pub fn cards_at_the_end(view: &View, gold: &Gold) -> Vec<Looks> {
+    let members = RIVALS.iter().filter_map(|place| {
+        let member = view.members.get(&place.seat);
+        Some((member.or(view.departed.get(&place.seat))?, place))
+    });
+    let shown = members.flat_map(|(member, place)| shown_by(member, place, gold));
+    let yours = yours(view, gold);
+    let folded = you_folded(view)
+        .then(your_folded_cards)
+        .into_iter()
+        .flatten();
+    let board = on_board(view, gold);
+    let all = shown.chain(yours).chain(board).map(|it| it.1);
+    let under_the_deck = deck::under_the_deck(view);
+    let backs = folded.chain(under_the_deck).map(Looks::Back);
+    all.chain(backs).collect()
 }
 
 /// Whether somebody has folded or has no chips left to play with. A member who has won or got chips
@@ -484,16 +556,123 @@ fn is_out(member: &Member) -> bool {
     }
 }
 
-/// The label on a plate: folded, all-in, or as given for whoever decides.
-fn mark(labels: &mut Parent, member: &Member, deciding: bool, decides: (Piece, &str)) {
-    let ((piece, text), spacing) = match member.status {
-        Status::Folded => ((NOT_PLAYING, "FOLDED"), 1.0),
-        Status::AllIn if is_out(member) => ((Piece::PlumTag, "ALL-IN"), 1.0),
-        Status::AllIn => return,
-        Status::In if deciding => (decides, 0.0),
-        Status::In => return,
+/// What the hand says about somebody in the label on their plate.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mark {
+    BoughtIn(Chips),
+    Folded,
+    AllIn,
+    /// They decide now.
+    Decides,
+}
+
+impl Mark {
+    /// The one on this plate. That you have folded stands where your hand is named, and you buy in at the sheet.
+    pub fn of(view: &View, seat: Seat) -> Option<Mark> {
+        let mark = bought_in(view, seat).or_else(|| Mark::of_the_hand(view, seat));
+        let elsewhere = |it: &Mark| matches!(it, Mark::BoughtIn(_) | Mark::Folded);
+        mark.filter(|it| seat != YOU || !elsewhere(it))
+    }
+
+    fn of_the_hand(view: &View, seat: Seat) -> Option<Mark> {
+        let member = view.members.get(&seat)?;
+        match member.status {
+            Status::Folded => Some(Mark::Folded),
+            Status::AllIn => is_out(member).then_some(Mark::AllIn),
+            Status::In => {
+                let decides = view.decision.is_some_and(|it| it.seat == seat);
+                decides.then_some(Mark::Decides)
+            }
+        }
+    }
+
+    /// Its piece, its words and how far apart their letters are.
+    fn looks(self, seat: Seat) -> (Piece, String, f32) {
+        match self {
+            Mark::BoughtIn(chips) => (BUSY, format!("BOUGHT IN {chips}"), 1.0),
+            Mark::Folded => (NOT_PLAYING, "FOLDED".to_owned(), 1.0),
+            Mark::AllIn => (Piece::PlumTag, "ALL-IN".to_owned(), 1.0),
+            Mark::Decides if seat == YOU => (YOURS, "Your decision".to_owned(), 0.0),
+            Mark::Decides => (BUSY, "Deciding".to_owned(), 0.0),
+        }
+    }
+
+    fn draw<'a>(self, labels: &'a mut Parent, seat: Seat) -> EntityCommands<'a> {
+        let (piece, words, spacing) = self.looks(seat);
+        let mut label = label(labels, piece, &words, spacing);
+        label.insert(Soft::Mark(seat));
+        label
+    }
+
+    fn width(self, seat: Seat) -> f32 {
+        let (piece, words, spacing) = self.looks(seat);
+        in_a_label(piece, spacing).width_of(&words) + 2.0 * LABEL_ENDS
+    }
+}
+
+/// What was on a plate, under it or above it in the view before, and is not in this one. Whoever has decided sees
+/// that at once.
+pub fn goes(was: &View, view: &View, seat: Seat) -> (Option<Mark>, Option<Chips>) {
+    let mark = Mark::of(was, seat).filter(|it| *it != Mark::Decides);
+    let mark = mark.filter(|_| Mark::of(view, seat).is_none());
+    let chips = commitment_of(was, seat);
+    let goes = chips > 0 && commitment_of(view, seat) == 0 && !flies_back(view, seat);
+    (mark, goes.then_some(chips))
+}
+
+/// Whether chips have just come back to whoever sits here.
+pub fn flies_back(view: &View, seat: Seat) -> bool {
+    matches!(view.history.last(), Some(Event::Returned(it)) if it.seat == seat)
+}
+
+/// What goes, where it was. It fades there.
+fn gone(parent: &mut Parent, art: &Art, was: &View, view: &View) {
+    let number = |chips: Chips| Number {
+        chips,
+        most: chips,
+        counts: None,
     };
-    label(labels, piece, text, spacing);
+    for place in &RIVALS {
+        let (mark, chips) = goes(was, view, place.seat);
+        if let Some(mark) = mark {
+            let mut row = parent.spawn((on_a_plate(place), Pickable::IGNORE));
+            row.with_children(|row| {
+                mark.draw(row, place.seat)
+                    .insert(Soft::MarkBefore(place.seat));
+            });
+        }
+        if let Some(chips) = chips {
+            let soft = Soft::CommitmentBefore(place.seat);
+            under_the_plate(parent, place, |under| {
+                commitment(under, art, UNDER_A_PLATE, number(chips)).insert(soft);
+            });
+        }
+    }
+    let (mark, chips) = goes(was, view, YOU);
+    if mark.is_some() || chips.is_some() {
+        // What stood beside it keeps its place, and isn't seen there twice.
+        let mut row = parent.spawn((above_yours(was), Pickable::IGNORE));
+        row.with_children(|above| {
+            if let Some(had) = Mark::of(was, YOU) {
+                let mut it = had.draw(above, YOU);
+                it.insert(Soft::MarkBefore(YOU));
+                if mark.is_none() {
+                    it.remove::<Soft>().insert(Visibility::Hidden);
+                }
+            }
+            let lay = commitment_of(was, YOU);
+            if lay > 0 {
+                let mut it = commitment(above, art, ABOVE_YOUR_PLATE, number(lay));
+                match chips {
+                    Some(_) => it.insert(Soft::CommitmentBefore(YOU)),
+                    None => it.insert(Visibility::Hidden),
+                };
+            }
+        });
+    }
+    if was.settlement.is_some() && view.settlement.is_none() {
+        headline(parent, was, Soft::HeadlineBefore);
+    }
 }
 
 /// The labels of somebody who is doing something, of somebody who takes no part, and of what is the
@@ -502,9 +681,10 @@ const BUSY: Piece = Piece::GreenTag;
 const NOT_PLAYING: Piece = Piece::BlueTag;
 const YOURS: Piece = Piece::GoldTag;
 
-/// How high a label is, how far it stands out above the plate that it sits on, and how far apart two on
-/// one plate are.
+/// How high a label is, how far its words stay away from its ends, how far it stands out above the plate that it
+/// sits on, and how far apart two on one plate are.
 const LABEL: f32 = 48.0;
+const LABEL_ENDS: f32 = 20.0;
 const ABOVE_THE_PLATE: f32 = 32.0;
 const BETWEEN_LABELS: f32 = 14.0;
 
@@ -516,13 +696,8 @@ const UNDER_THE_PLATE: f32 = 68.0;
 /// the way to wake them if they sleep.
 fn labels(parent: &mut Parent, table: &Table, place: &Place, how_it_is: impl FnOnce(&mut Parent)) {
     let dozing = place.dozing(table);
-    let Vec2 { x, y } = place.plate;
-    let row = Node {
-        column_gap: px(BETWEEN_LABELS),
-        ..centred(at(x, y - ABOVE_THE_PLATE, PLATE.x, LABEL))
-    };
     parent
-        .spawn((row, Pickable::IGNORE))
+        .spawn((on_a_plate(place), Pickable::IGNORE))
         .with_children(|labels| {
             how_it_is(labels);
             if let Some(dozing) = &dozing {
@@ -531,18 +706,30 @@ fn labels(parent: &mut Parent, table: &Table, place: &Place, how_it_is: impl FnO
         });
 }
 
+fn on_a_plate(place: &Place) -> Node {
+    let Vec2 { x, y } = place.plate;
+    Node {
+        column_gap: px(BETWEEN_LABELS),
+        ..centred(at(x, y - ABOVE_THE_PLATE, PLATE.x, LABEL))
+    }
+}
+
 fn of_a_label() -> Node {
     Node {
         height: px(LABEL),
-        padding: UiRect::horizontal(px(20)),
+        padding: UiRect::horizontal(px(LABEL_ENDS)),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         ..default()
     }
 }
 
+fn in_a_label(piece: Piece, spacing: f32) -> paint::Type {
+    set(26.0, 900, piece.ink()).spaced(spacing)
+}
+
 fn label<'a>(labels: &'a mut Parent, piece: Piece, text: &str, spacing: f32) -> EntityCommands<'a> {
-    let set = set(26.0, 900, piece.ink()).spaced(spacing);
+    let set = in_a_label(piece, spacing);
     let mut label = labels.spawn((of_a_label(), painted(piece)));
     label.with_children(|label| placed(label, set, text));
     label
@@ -556,7 +743,7 @@ const MORE_LINES: f32 = 1352.0;
 
 /// Who won what, in the middle once it is empty. One line is as large as fits. Several share the height that two
 /// have, and where names are so long that two lines for each win are larger, each has two.
-fn headline(parent: &mut Parent, view: &View) {
+fn headline(parent: &mut Parent, view: &View, soft: Soft) {
     let wins = say::headline(view);
     if wins.is_empty() {
         return;
@@ -568,11 +755,16 @@ fn headline(parent: &mut Parent, view: &View) {
     } else {
         MORE_LINES
     };
-    let first = height - 0.5 * (apart * (lines.len() - 1) as f32 + set.line);
-    for (index, line) in lines.into_iter().enumerate() {
-        let left = HEADLINE.0 - 0.5 * set.width_of(line);
-        shaded_words(parent, left, first + apart * index as f32, set, line);
-    }
+    let all = apart * (lines.len() - 1) as f32 + set.line;
+    let (middle, room) = HEADLINE;
+    let around = at(middle - 0.5 * room, height - 0.5 * all, room, all);
+    let mut around = parent.spawn((around, soft, Pickable::IGNORE));
+    around.with_children(|around| {
+        for (index, line) in lines.into_iter().enumerate() {
+            let left = 0.5 * (room - set.width_of(line));
+            shaded_words(around, left, apart * index as f32, set, line);
+        }
+    });
 }
 
 /// How many lines the headline has on the table.
@@ -639,22 +831,27 @@ fn board(parent: &mut Parent, art: &Art, view: &View, gold: &Gold, laid: &mut La
     for index in 0..5 {
         let is = Is::Board(index);
         let corner = corner_on_the_board(index);
-        let card = view.board.get(index);
-        if card.is_none() || laid.is_to_come(is) {
+        if index >= view.board.len() || laid.is_to_come(is) {
             empty_place(parent, corner.x, corner.y, &cards::ON_THE_BOARD);
         }
-        let Some(card) = card else {
-            continue;
-        };
+    }
+    for (is, looks) in on_board(view, gold) {
+        laid.lay(parent, art, is, looks);
+    }
+}
+
+fn on_board(view: &View, gold: &Gold) -> impl Iterator<Item = (Is, Looks)> {
+    view.board.iter().enumerate().map(|(index, card)| {
+        let is = Is::Board(index);
         let looks = Looks::Card {
-            corner,
+            corner: corner_on_the_board(index),
             face: &cards::ON_THE_BOARD,
             card: *card,
             edge: gold.edge(is),
             dimmed: false,
         };
-        laid.lay(parent, art, is, looks);
-    }
+        (is, looks)
+    })
 }
 
 /// The owner's two cards and the five shared ones, or their places, as they lie on the table. Help draws
@@ -667,44 +864,93 @@ pub fn strip(parent: &mut Parent, art: &Art, table: &Table) {
     your_cards(parent, art, view, gold, laid);
 }
 
-fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, gold: &Gold, laid: &mut Laid) {
+/// What stands above the owner's plate has its middle here, or begins here if that is `false`.
+fn above_your_plate(view: &View) -> (f32, bool) {
+    let (left, _, width, _) = your_plate(view);
+    match pot::is_at(view, Seat::B) {
+        // It reaches over the middle of your plate, and by then only "ALL-IN" can stand there.
+        true => (left + 8.0, false),
+        false => (left + 0.5 * width, true),
+    }
+}
+
+/// The line above the owner's plate.
+fn above_yours(view: &View) -> Node {
+    let (top, room) = ABOVE_YOURS;
+    let (left, justify_content) = match above_your_plate(view) {
+        (middle, true) => (middle - 0.5 * room, JustifyContent::Center),
+        (begins, false) => (begins, JustifyContent::Start),
+    };
+    Node {
+        column_gap: px(BETWEEN_LABELS),
+        justify_content,
+        ..centred(at(left, top, room, NUMBER))
+    }
+}
+
+/// How far from the left the middle of the owner's label is above their plate, and that of their commitment.
+pub fn middles_above_yours(view: &View) -> [Option<f32>; 2] {
+    let chips = commitment_of(view, YOU);
+    let number = (chips > 0).then(|| of_a_commitment(ABOVE_YOUR_PLATE, chips).0);
+    let wide = [Mark::of(view, YOU).map(|it| it.width(YOU)), number];
+    let all: f32 = wide.iter().flatten().sum();
+    let apart = BETWEEN_LABELS * wide.iter().flatten().count().saturating_sub(1) as f32;
+    let mut left = match above_your_plate(view) {
+        (middle, true) => middle - 0.5 * (all + apart),
+        (begins, false) => begins,
+    };
+    wide.map(|wide| {
+        let middle = left + 0.5 * wide?;
+        left += wide? + BETWEEN_LABELS;
+        Some(middle)
+    })
+}
+
+fn you_deal(view: &View) -> bool {
+    view.button == YOU && !nothing_is_dealt(view)
+}
+
+fn your_plate(view: &View) -> (f32, f32, f32, f32) {
+    match you_deal(view) {
+        true => YOUR_PLATE_WHILE_DEALING,
+        false => YOUR_PLATE,
+    }
+}
+
+/// The owner's place. Their hand is named by what was known of it then.
+fn you(
+    parent: &mut Parent,
+    art: &Art,
+    table: &Table,
+    (then, help): (&View, &Help),
+    gold: &Gold,
+    laid: &mut Laid,
+) {
     let view = table.view();
     let member = &view.members[&YOU];
-    let deciding = view.decision.is_some_and(|it| it.seat == YOU);
-    let (place, ends) = match view.button == YOU && !table.is_arriving() {
-        true => (YOUR_PLATE_WHILE_DEALING, SHORT_PLATE_ENDS),
-        false => (YOUR_PLATE, PLATE_ENDS),
+    let (place, ends) = match you_deal(view) {
+        true => (your_plate(view), SHORT_PLATE_ENDS),
+        false => (your_plate(view), PLATE_ENDS),
     };
-    let (top, room) = ABOVE_YOURS;
-    let left = place.0 + 0.5 * (place.2 - room);
-    let mut row = Node {
-        column_gap: px(BETWEEN_LABELS),
-        ..centred(at(left, top, room, NUMBER))
-    };
-    if pot::is_at(view, Seat::B) {
-        // It reaches over the middle of your plate, and by then only "ALL-IN" can stand there.
-        row.left = px(place.0 + 8.0);
-        row.justify_content = JustifyContent::Start;
-    }
     parent
-        .spawn((row, Pickable::IGNORE))
+        .spawn((above_yours(view), Pickable::IGNORE))
         .with_children(|above| {
-            // That the owner folded stands where their hand is named.
-            if member.status != Status::Folded {
-                mark(above, member, deciding, (YOURS, "Your decision"));
+            if let Some(mark) = Mark::of(view, YOU) {
+                mark.draw(above, YOU);
             }
             if let Some(chips) = commitment_on_show(view, YOU, laid) {
-                commitment(above, art, (140.0, 182.0), chips);
+                let soft = Soft::Commitment(YOU);
+                commitment(above, art, ABOVE_YOUR_PLATE, chips).insert(soft);
             }
         });
-    let stack = Number::of(laid, YOU, Counted::Stack, member.stack);
+    let stack = Number::of(laid, Counted::Stack(YOU), member.stack);
     let (who, stack) = (("You", WHITE), Some(stack));
     plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_cards(parent, art, view, gold, laid);
     if you_folded(view) {
         your_fold(parent, art, laid);
     } else {
-        your_hand(parent, art, table, help);
+        your_hand(parent, art, table, then, help);
     }
 }
 
@@ -719,18 +965,26 @@ fn your_cards(parent: &mut Parent, art: &Art, view: &View, gold: &Gold, laid: &m
         if view.private_cards.is_none() || laid.is_to_come(is) {
             empty_place(parent, x, y, &cards::YOURS);
         }
-        let Some(cards) = view.private_cards else {
-            continue;
-        };
+    }
+    for (is, looks) in yours(view, gold) {
+        laid.lay(parent, art, is, looks);
+    }
+}
+
+fn yours(view: &View, gold: &Gold) -> impl Iterator<Item = (Is, Looks)> {
+    let (left_edges, top) = YOUR_CARDS;
+    let cards = view.private_cards.into_iter().flatten().zip(left_edges);
+    cards.enumerate().map(move |(index, (card, left))| {
+        let is = Is::Yours(index);
         let looks = Looks::Card {
-            corner: Vec2::new(x, y),
+            corner: Vec2::new(left, top),
             face: &cards::YOURS,
-            card: cards[index],
+            card,
             edge: gold.edge(is),
             dimmed: you_folded(view),
         };
-        laid.lay(parent, art, is, looks);
-    }
+        (is, looks)
+    })
 }
 
 /// Where the name of the owner's hand stands, left of their cards: its left edge, its top, and how wide it may
@@ -742,21 +996,23 @@ fn your_fold(parent: &mut Parent, art: &Art, laid: &mut Laid) {
     let (left, top, _) = YOUR_HAND;
     let words = "Folded";
     shaded_words(parent, left, top, heading(64.0, WHITE, words), words);
-    let lie = [((168.0, 1634.4), -26.0), ((302.0, 1628.4), 12.0)];
-    for (index, (middle, turned)) in lie.into_iter().enumerate() {
-        let pose = Pose {
-            middle: middle.into(),
-            width: 112.0,
-            turned,
-        };
+    for (index, pose) in your_folded_cards().into_iter().enumerate() {
         laid.lay(parent, art, Is::Folded(index), Looks::Back(pose));
     }
 }
 
-/// Left of the owner's cards their hand, by what this help knows of it.
-fn your_hand(parent: &mut Parent, art: &Art, table: &Table, help: &Help) {
-    let view = table.view();
-    if view.private_cards.is_some() && help.private_cards.is_none() {
+fn your_folded_cards() -> [Pose; 2] {
+    let lie = [((168.0, 1634.4), -26.0), ((302.0, 1628.4), 12.0)];
+    lie.map(|(middle, turned)| Pose {
+        middle: middle.into(),
+        width: 112.0,
+        turned,
+    })
+}
+
+/// Left of the owner's cards their hand, by what this view and its help know of it.
+fn your_hand(parent: &mut Parent, art: &Art, table: &Table, view: &View, help: &Help) {
+    if table.view().private_cards.is_some() && help.private_cards.is_none() {
         // They are on their way.
         return;
     }

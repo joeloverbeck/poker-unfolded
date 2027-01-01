@@ -199,34 +199,30 @@ impl After {
         }
     }
 
-    /// What stands at the winners, over a headline of so many lines.
-    fn at_the_winners(
-        &self,
-        lines: usize,
-    ) -> impl Iterator<Item = (&'static Vessel, Place, &[Chip])> {
-        // One that is split goes to nobody.
-        let alone = || self.won.iter().filter(|won| !won.is_shared);
-        alone().map(move |won| {
-            let vessel = vessel_of(won.index);
-            let lower = |other: &&Won| other.by == won.by && other.index < won.index;
-            let after = alone().filter(lower).count();
-            let its = AtTheWinner::of(won.by);
-            let place = match after.checked_sub(1) {
-                Some(beside) => its.beside[beside],
-                None if won.index > 0 => its.pan,
-                None if won.by == Seat::C && lines > 1 => ABOVE_TWO_LINES,
-                None => its.pot,
-            };
-            (vessel, place, won.pile())
-        })
-    }
-
     /// What this member has won, from the main pot up.
     fn won_by(&self, seat: Seat) -> Vec<&Won> {
         let mut won: Vec<&Won> = self.won.iter().filter(|won| won.by == seat).collect();
         won.sort_by_key(|won| won.index);
         won
     }
+}
+
+/// What stands at the winners, and where, over a headline of so many lines.
+pub fn at_the_winners(won: &[Won], lines: usize) -> impl Iterator<Item = (&Won, Place)> {
+    // One that is split goes to nobody.
+    let alone = || won.iter().filter(|won| !won.is_shared);
+    alone().map(move |won| {
+        let lower = |other: &&Won| other.by == won.by && other.index < won.index;
+        let after = alone().filter(lower).count();
+        let its = AtTheWinner::of(won.by);
+        let place = match after.checked_sub(1) {
+            Some(beside) => its.beside[beside],
+            None if won.index > 0 => its.pan,
+            None if won.by == Seat::C && lines > 1 => ABOVE_TWO_LINES,
+            None => its.pot,
+        };
+        (won, place)
+    })
 }
 
 /// The pictures, and what lay in the pots after every event of the hand on show.
@@ -238,6 +234,8 @@ pub struct Pots {
     face: Option<Handle<Image>>,
     hand: u32,
     after: Vec<After>,
+    /// How the pots of the last hand come back to the middle.
+    back: Option<Arc<Tossing>>,
     /// Those of the moment on show, from the farthest to the nearest.
     on_show: Vec<OnShow>,
     /// Those on Help's page after a hand, while it is open.
@@ -287,9 +285,18 @@ impl Pots {
         self.after.get_mut(view.history.len().checked_sub(1)?)
     }
 
-    /// How the chips of the last event get to where they lie, if it moves any.
-    pub fn tossing(&mut self, table: &Table) -> Option<Arc<Tossing>> {
-        self.of_the_moment(table)?.tossing().cloned()
+    /// How the chips of the last event get to where they lie, if it moves any. When the next hand begins, the pots
+    /// come back from where they stood in what was seen last.
+    pub fn tossing(&mut self, table: &Table, seen: &View) -> Option<Arc<Tossing>> {
+        let is_next = table.live_view().moment.hand != seen.moment.hand;
+        if is_next && self.hand == seen.moment.hand && seen.settlement.is_some() {
+            let last = self.after.last().map(|it| it.back_to_the_middle(seen));
+            self.back = last.map(Arc::new);
+        }
+        match self.of_the_moment(table) {
+            Some(after) => after.tossing().cloned(),
+            None => self.back.take(),
+        }
     }
 
     /// The face of a chip, unpacked.
@@ -417,13 +424,15 @@ pub fn fill(
     }
     let after = position.checked_sub(1).and_then(|it| pots.after.get(it));
     let lines = lines_of_the_headline(table.view());
-    for (vessel, place, pile) in after.iter().flat_map(|it| it.at_the_winners(lines)) {
+    let won = after.map_or(&[][..], |it| &it.won);
+    for (won, place) in at_the_winners(won, lines) {
+        let vessel = vessel_of(won.index);
         on_show.push(OnShow {
             vessel,
             place,
             holds: None,
             faces: None,
-            chips: chips_in(vessel, pile),
+            chips: chips_in(vessel, won.pile()),
         });
     }
     // The main pot stands in the middle before anything lies in it, and until it has gone to whoever won it.
@@ -512,7 +521,7 @@ pub fn has_won(view: &View, seat: Seat) -> bool {
 
 /// The pots with their chips, and those in the middle with their amounts and the faces beside them.
 pub fn draw(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
-    if let Some(tossing) = laid.tossing() {
+    if let Some(tossing) = laid.tossing().filter(|it| !it.stands().is_empty()) {
         return tossed::draw(parent, art, table, laid, tossing);
     }
     for (index, on_show) in art.pots.on_show.iter().enumerate() {
@@ -554,7 +563,8 @@ pub fn stand<'a>(
     let mut pot = empty(parent, name, vessel, place);
     pot.with_children(|pot| {
         if on_show.holds.is_none() {
-            shine(pot, painted, on_show, area.min);
+            let chips = on_show.chips.iter().map(|it| &it.0);
+            shine(pot, painted, vessel, place, chips);
         }
         pot.spawn(shadow_of(vessel, size));
         pot.spawn(picture(&painted.whole, vessel, place));
@@ -614,30 +624,37 @@ pub fn picture(painted: &Handle<Image>, vessel: &Vessel, place: &Place) -> impl 
 pub const LIGHT: &str = "light around a pot";
 
 /// The light around a pot that somebody has won, and around the chips that lie higher than its rim.
-fn shine(pot: &mut Parent, painted: &Painted, on_show: &OnShow, from: Vec2) {
-    let OnShow { vessel, place, .. } = on_show;
+pub fn shine<'a, 'b>(
+    pot: &'a mut Parent,
+    painted: &Painted,
+    vessel: &Vessel,
+    place: &Place,
+    chips: impl Iterator<Item = &'b Chip>,
+) -> EntityCommands<'a> {
     let halo = ImageNode {
         image_mode: NodeImageMode::Stretch,
         ..ImageNode::new(painted.halo.clone())
     };
-    let area = covering(vessel.halo(place));
-    pot.spawn((area, halo, Control(LIGHT), Pickable::IGNORE));
-    let seen = vessel.seen(place);
+    let halo = (covering(vessel.halo(place)), halo, Control(LIGHT));
+    let (corner, seen) = (vessel.area(place).min, vessel.seen(place));
     // The pot's own light lies there too.
     let light = art::light_over(art::FELT, GLOW, 0.12);
-    let over = on_show.chips.iter().filter(|it| it.0.is_over_the_rim());
-    for (chip, _) in over {
-        let reach = chip.reach(&seen);
-        let area = Rect::from_corners(reach.min - from, reach.max - from);
-        pot.spawn((
-            Node {
+    let all = Rect::from_corners(Vec2::ZERO, vessel.area(place).size());
+    let mut shines = pot.spawn((covering(all), Pickable::IGNORE));
+    shines.with_children(|shines| {
+        shines.spawn((halo, Pickable::IGNORE));
+        for chip in chips.filter(|it| it.is_over_the_rim()) {
+            let reach = chip.reach(&seen);
+            let area = Rect::from_corners(reach.min - corner, reach.max - corner);
+            let round = Node {
                 border_radius: BorderRadius::all(percent(50)),
                 ..covering(area)
-            },
-            BoxShadow(vec![shadow(0.0, 22.0, light)]),
-            Pickable::IGNORE,
-        ));
-    }
+            };
+            let light = BoxShadow(vec![shadow(0.0, 22.0, light)]);
+            shines.spawn((round, light, Pickable::IGNORE));
+        }
+    });
+    shines
 }
 
 /// The amount on the front of a pot that is so large, as large as that allows. It may count chips.

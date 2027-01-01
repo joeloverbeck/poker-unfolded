@@ -1,5 +1,6 @@
 //! Draws the chips of one event on their way, as [`tossing`](crate::tossing) has them, with the pots between which
-//! they move and the numbers that count them. At rest [`pot`](crate::pot) draws the pots.
+//! they move and the numbers that count them. A pot that goes to whoever won it takes its chips along, and gets its
+//! gold light on the way. At rest [`pot`](crate::pot) draws the pots.
 //!
 //! Chips in the air pass in front of everything in the window. One that has jumped out of a pot lies on the table,
 //! behind the numbers, the plates, the cards and the buttons, and so does it on its way back.
@@ -12,6 +13,7 @@ use poker_unfolded::{Chips, Seat};
 
 use crate::art::Art;
 use crate::chip::{self, Chip, Look, Paint, Under};
+use crate::fading::There;
 use crate::fall::{TABLE, Where};
 use crate::lying::{Is, Laid, Looks};
 use crate::moving::Moving;
@@ -26,6 +28,10 @@ use crate::vessel::Place;
 #[derive(Component)]
 pub struct Pot(usize);
 
+/// The gold light around a pot, which comes and goes with the way to whoever won it.
+#[derive(Component)]
+pub struct Shines(usize);
+
 /// One of the chips in a pot, on its way to one or beside it, by its number.
 #[derive(Component)]
 pub struct OnItsWay(pub usize);
@@ -39,6 +45,7 @@ pub struct ShadowOf(usize);
 
 /// A number that counts chips. Where it says 0, nothing is on show for it, unless it is a stack.
 #[derive(Component, Clone, Copy)]
+#[require(There(1.0))]
 pub struct Counts(pub Counted);
 
 /// The label around such a number, which goes with it.
@@ -121,9 +128,13 @@ pub fn stand<'a>(
     let size = stand.vessel.area(&place).size();
     let painted = art.pots.painted(stand.vessel);
     let mut it = pot::empty(parent, name, stand.vessel, &place);
-    it.insert((UiTransform::default(), Pot(pot)));
+    it.insert((UiTransform::default(), Pot(pot), There(1.0)));
     it.with_children(|it| {
         let drawn = |painted| pot::picture(painted, stand.vessel, &place);
+        if stand.was_won || stand.is_won {
+            let mut light = pot::shine(it, painted, stand.vessel, &place, stand.lay.iter());
+            light.insert((Shines(pot), There(0.0), ZIndex(3 * BEHIND)));
+        }
         it.spawn((pot::shadow_of(stand.vessel, size), ZIndex(2 * BEHIND)));
         it.spawn((drawn(&painted.whole), ZIndex(0)));
         it.spawn((drawn(&painted.front), ZIndex(FRONT)));
@@ -164,15 +175,37 @@ fn as_moved(tossing: &Tossing, pot: usize, time: f32) -> Affine2 {
         * Affine2::from_translation(-middle)
 }
 
+type APot<'a> = (
+    Entity,
+    &'a Pot,
+    &'a mut UiTransform,
+    &'a mut Visibility,
+    &'a mut There,
+    Option<&'a GlobalZIndex>,
+);
+
 pub fn put_the_pots(
+    mut commands: Commands,
     moving: Res<Moving>,
-    mut pots: Query<(&Pot, &mut UiTransform, &mut Visibility)>,
+    mut pots: Query<APot>,
+    mut lights: Query<(&Shines, &mut There), Without<Pot>>,
     mut faces: Query<(&Face, &mut UiTransform, &mut Visibility), Without<Pot>>,
 ) {
     let Some((tossing, time)) = moving.tossing() else {
         return;
     };
-    for (it, mut there, mut seen) in &mut pots {
+    for (light, mut there) in &mut lights {
+        there.set_if_neq(There(tossing.there(light.0, time).light));
+    }
+    for (entity, it, mut there, mut seen, mut faint, over) in &mut pots {
+        faint.set_if_neq(There(tossing.there(it.0, time).pot));
+        // One on its way to a winner or back passes in front of everything, and the main pot in front of a pan.
+        let in_front = (tossing.stands().len() - it.0) as i32;
+        match tossing.is_carried(it.0, time) {
+            true if over.is_none() => drop(commands.entity(entity).insert(GlobalZIndex(in_front))),
+            false if over.is_some() => drop(commands.entity(entity).remove::<GlobalZIndex>()),
+            _ => {}
+        }
         let stand = &tossing.stands()[it.0];
         // Until it comes out from behind another one it isn't there, and not again once it has gone back.
         let slid = tossing.slid(time);
@@ -394,7 +427,7 @@ fn drawn(tossing: &Tossing, time: f32) -> Vec<Option<(Now, Drawn)>> {
                 ..default()
             },
             over,
-            look: Look::of(&now.chip, buried, under),
+            look: Look::of(&now.chip, buried, under).faint(tossing.chips_there(time)),
         };
         Some((now, drawn))
     });
@@ -471,7 +504,7 @@ pub fn put_the_shadows(
 type ANumber<'a> = (
     &'a Counts,
     &'a mut Text,
-    &'a mut TextColor,
+    &'a mut There,
     &'a mut UiTransform,
     &'a mut Visibility,
 );
@@ -488,8 +521,8 @@ pub fn put_the_numbers(
     let Some((tossing, time)) = moving.tossing() else {
         return;
     };
-    let is_there = |what: Counted, chips: Chips| what == Counted::Stack || chips > 0;
-    for (counts, mut text, mut colour, mut at, mut seen) in &mut numbers {
+    let is_there = |what: Counted, chips: Chips| matches!(what, Counted::Stack(_)) || chips > 0;
+    for (counts, mut text, mut there, mut at, mut seen) in &mut numbers {
         let Reading {
             chips,
             between,
@@ -500,8 +533,11 @@ pub fn put_the_numbers(
         if text.0 != words {
             text.0 = words;
         }
-        let faint = colour.0.with_alpha(1.0 - 0.75 * between.abs());
-        colour.set_if_neq(TextColor(faint));
+        let its = match counts.0 {
+            Counted::Pot(pot) => tossing.there(pot, time).number,
+            _ => 1.0,
+        };
+        there.set_if_neq(There(its * (1.0 - 0.75 * between.abs())));
         at.set_if_neq(UiTransform {
             translation: Val2::px(shakes, -ROLLS * between),
             scale: Vec2::splat(swells),
