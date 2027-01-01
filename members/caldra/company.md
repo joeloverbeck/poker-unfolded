@@ -43,3 +43,12 @@
 **Being needled,** to Gottlieb. She has asked whether the brass handles on his garden door are the old ones. He says: "Had them melted down for a spittoon."
 
 > Is the spittoon spoken for?
+
+## Gundula
+
+- **With her** she asks how heavy a thing was and by what road it came, and would hear it twice.
+- **The two voices.** Gundula is fond of whatever is in front of her, and drives on. Caldra is fond of a thing, and stays.
+
+**Being needled,** to Gundula. Caldra has asked whether she could carry half a staircase. Gundula says: "Which half?"
+
+> The half that creaks. I would know it anywhere.

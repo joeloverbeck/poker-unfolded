@@ -43,3 +43,12 @@
 **Being needled,** to Gottlieb. Leopold has folded to the first bet for the fifth time in a row. Gottlieb asks: "What would it cost me to make you stay for one hand?"
 
 > Eleven armies paid me to stay, Gottlieb. Write to any of them and ask what they got for it.
+
+## Gundula
+
+- **With her** he likes to know where the cart stands, and fears the offer that comes with it.
+- **The two voices.** Gundula says what she would like. Leopold says what already happened, and with whom.
+
+**Being needled,** to Gundula. He has said that he and the fourth member were at the tooth-puller's on Tuesday. Gundula asks: "Is there room for me in that story?"
+
+> You were in it all along, holding the lamp while the tooth came out. Your cart stood round the back. Where is it standing now, by the way?

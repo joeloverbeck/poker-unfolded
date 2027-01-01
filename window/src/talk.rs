@@ -386,13 +386,17 @@ fn set_balloon(words: &str) -> (BalloonType, Vec<String>) {
 
 /// Where a speaker's balloon stands: its top left corner, and whether its pointer points left. Each
 /// is beside its speaker and clear of every face that anybody at the table wears while they speak,
-/// Petronella's hair and Hedvig's raised hand included. Only where Leopold is annoyed does the tip
-/// of an ear go under his. The pointer of Gottlieb's ends on the fur of his far shoulder.
-fn balloon_place(seat: Seat) -> (f32, f32, bool) {
+/// Petronella's hair and Hedvig's raised hand included. Whoever has a wider head than others brings
+/// along how much further away theirs stands. What still goes under is the tip of an ear where
+/// Leopold is annoyed, a bit of the far horn where Gundula is furious, and the ribbon on that horn
+/// under Hedvig's while Gundula dozes. The pointer of Gottlieb's ends on the fur of his far
+/// shoulder.
+fn balloon_place(table: &Table, seat: Seat) -> (f32, f32, bool) {
+    let further = table.portraits(seat).map_or(0.0, |it| it.balloon_further);
     match seat {
-        Seat::B => (602.0, 250.0, true),
-        Seat::C => (644.0, 190.0, false),
-        _ => (1732.0, 236.0, false),
+        Seat::B => (602.0 + further, 250.0, true),
+        Seat::C => (644.0 - further, 190.0, false),
+        _ => (1732.0 - further, 236.0, false),
     }
 }
 
@@ -451,7 +455,7 @@ pub const POINTS: &str = "pointer";
 /// The right end of the balloon on show.
 pub fn balloon_ends(table: &Table) -> Option<f32> {
     let speaker = on_show(table)?.speaker;
-    Some(balloon_place(speaker).0 + BALLOON.x)
+    Some(balloon_place(table, speaker).0 + BALLOON.x)
 }
 
 /// The balloon on show, its speaker, its place in the line, how the line is said, and Next.
@@ -459,7 +463,7 @@ pub fn balloon(parent: &mut Parent, table: &Table) {
     let Some(line) = on_show(table) else {
         return;
     };
-    let (x, y, tail_left) = balloon_place(line.speaker);
+    let (x, y, tail_left) = balloon_place(table, line.speaker);
     // The speaker's tab stands 20 above the picture, and belongs to the balloon.
     let top_left = Vec2::new(x, y - 20.0);
     let area = Rect::from_corners(top_left, Vec2::new(x, y) + BALLOON);

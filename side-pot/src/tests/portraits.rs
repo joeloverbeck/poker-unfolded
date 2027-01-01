@@ -1,10 +1,11 @@
-//! Issues #180, #213, #209 and #227: all 125 painted portraits of the real members unpack as WebP
-//! images in the owner's program, keep head and shoulders at the same place across faces, and let
-//! Petronella's "worried", Hedvig's "examining" and all of Gottlieb's reach further to their side at
-//! the table, in the small picture of the table and on the sheet between hands. At the table the
-//! edge of it hides the lower edge of every portrait, and no balloon lies over anybody, but for the
-//! tip of an ear where Leopold is annoyed and the fur on Gottlieb's far shoulder. At a side seat,
-//! sincere faces the owner only when said to the owner by name, and looks toward the table otherwise.
+//! Issues #180, #213, #209, #227 and #266: all 143 painted portraits of the real members unpack as
+//! WebP images in the owner's program, keep head and shoulders at the same place across faces, and
+//! let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach further
+//! to their side at the table, in the small picture of the table and on the sheet between hands. At
+//! the table the edge of it hides the lower edge of every portrait, and no balloon lies over anybody,
+//! but for the tip of an ear where Leopold is annoyed, a bit of the far horn where Gundula is furious
+//! and the fur on Gottlieb's far shoulder. At a side seat, sincere faces the owner only when said to
+//! the owner by name, and looks toward the table otherwise.
 
 use std::sync::Mutex;
 
@@ -21,8 +22,9 @@ const HEDVIG_EXAMINING: UVec2 = UVec2::new(1502, 1502);
 /// How large this member's face at ease is, and all others that don't reach out further.
 fn usual_size(name: &str) -> UVec2 {
     match name {
-        // His shoulders are broader (#226).
+        // Their shoulders are broader (#226, #265).
         "Gottlieb" => UVec2::new(1380, 1502),
+        "Gundula" => UVec2::new(1280, 1502),
         _ => STANDARD,
     }
 }
@@ -138,7 +140,7 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
 }
 
 /// In the hall, every real member's face at ease unpacks at its size and lands in the exact
-/// cropped boxes. At the table, all 125 portraits of all the members (18 for each side-seat member
+/// cropped boxes. At the table, all 143 portraits of all the members (18 for each side-seat member
 /// and 17 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
 /// and Hedvig's "examining" beginning 181 px further left.
 #[test]
@@ -231,6 +233,20 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                     faces_with_first(
                         "delighted outrage",
                         ["licking the pencil", "delighted outrage"],
+                    ),
+                ),
+                (Seat::C, vec![("at ease", "everybody")]),
+                (Seat::D, vec![("at ease", "everybody")]),
+            ],
+        ),
+        (
+            ["Gundula", "Hedvig", "Casimir"],
+            [
+                (
+                    Seat::B,
+                    faces_with_first(
+                        "over the rim of her mug",
+                        ["over the rim of her mug", "a gentle no"],
                     ),
                 ),
                 (Seat::C, vec![("at ease", "everybody")]),
@@ -375,8 +391,14 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let is_the_fur = |&(seat, pixels): &(Seat, usize)| {
                     names[0] == "Gottlieb" && seat == Seat::B && pixels <= 600
                 };
+                // When Gundula is furious her head reaches furthest, and a bit of a horn goes under.
+                let a_horn = names[0] == "Gundula" && owner.says("furious");
+                let is_the_horn =
+                    |&(seat, pixels): &(Seat, usize)| a_horn && seat == Seat::B && pixels <= 2_500;
                 assert!(
-                    covered.iter().all(|it| is_the_ear(it) || is_the_fur(it)),
+                    covered
+                        .iter()
+                        .all(|it| is_the_ear(it) || is_the_fur(it) || is_the_horn(it)),
                     "a balloon at {names:?} lies on {covered:?}"
                 );
             }

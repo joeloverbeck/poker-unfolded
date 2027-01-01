@@ -39,7 +39,8 @@ impl Portrait {
 }
 
 /// One member's portraits: a WebP picture for each of their 17 faces, plus a second "sincere"
-/// picture looking toward the table for a member at a side seat (18 portraits in all).
+/// picture looking toward the table for a member at a side seat (18 portraits in all), and how much
+/// room these need beside them at the table.
 #[derive(Clone, Copy)]
 pub struct Portraits {
     pub at_ease: Portrait,
@@ -50,9 +51,17 @@ pub struct Portraits {
     /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
     /// for the owner. Side seats bring this; the seat across needs none.
     pub sincere_toward_table: Option<Portrait>,
+    /// How much further from them than usual their balloon stands, for a head that is wider than
+    /// other people's. It counts in the pixels of the table's picture, which is 3072 wide.
+    pub balloon_further: f32,
 }
 
 impl Portraits {
+    const fn with_balloon_further(mut self, by: f32) -> Self {
+        self.balloon_further = by;
+        self
+    }
+
     const fn with_reach(mut self, face: Face, reach: Reach) -> Self {
         match face {
             Face::With(AtEase) => {
@@ -105,6 +114,7 @@ macro_rules! portraits {
                 ($second, portraits!(@ $member $second_file)),
             ],
             sincere_toward_table: $sincere_table,
+            balloon_further: 0.0,
         }
     };
     (@ $member:literal $face:literal) => {
@@ -157,22 +167,26 @@ macro_rules! character {
         side, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
+        $(, balloon further $further:literal)?
     ) => {
         character!(
             @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             Some(portraits!(@ $member "sincere-table"))
             $(, reaches: [$($wide => $side),*])?
+            $(, balloon further $further)?
         )
     };
     (
         across, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
+        $(, balloon further $further:literal)?
     ) => {
         character!(
             @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             None
             $(, reaches: [$($wide => $side),*])?
+            $(, balloon further $further)?
         )
     };
     (
@@ -180,6 +194,7 @@ macro_rules! character {
         $first:ident $first_file:literal, $second:ident $second_file:literal,
         $sincere_table:expr
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
+        $(, balloon further $further:literal)?
     ) => {
         Character::new(
             $name,
@@ -188,7 +203,8 @@ macro_rules! character {
             include_str!(concat!("../", $member, "/brief.md")),
             include_str!(concat!("../", $member, "/company.md")),
             portraits!($member, $first $first_file, $second $second_file, $sincere_table)
-                $($(.with_reach($wide, Reach::$side))*)?,
+                $($(.with_reach($wide, Reach::$side))*)?
+                $(.with_balloon_further($further))?,
             $frame,
         )
     };
@@ -235,6 +251,15 @@ const SEATS: [&[Character]; 3] = [
             frame 2,
             LickingThePencil "licking-the-pencil",
             DelightedOutrage "delighted-outrage"
+        ),
+        character!(
+            side,
+            "Gundula",
+            "gundula",
+            frame 8,
+            OverTheRimOfHerMug "over-the-rim-of-her-mug",
+            GentleNo "gentle-no",
+            balloon further 80.0
         ),
     ],
     &[character!(
