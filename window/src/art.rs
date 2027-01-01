@@ -3,13 +3,12 @@
 //! that it opens from any folder. The painted boards are in [`pieces`](crate::pieces), and the pot, the
 //! pans of the side pots and the chips in them are in [`pot`](crate::pot).
 
-use std::collections::BTreeMap;
-
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use poker_unfolded::Seat;
+
+use crate::brought::Brought;
 
 pub const NAVY: Color = Color::srgb_u8(0x1a, 0x14, 0x33);
 pub const DEEP_NAVY: Color = Color::srgb_u8(0x0d, 0x0a, 0x1f);
@@ -109,10 +108,7 @@ pub struct Art {
     /// The edge and the felt of the table once more, clear above the edge, so that they cover the
     /// lower edge of the portraits.
     pub table: Handle<Image>,
-    /// The pictures that members brought along, from the first time that each was worn: whose seat
-    /// it is, and where the picture lies in the program, with its unpacked pixel dimensions.
-    /// Several can take one seat.
-    brought: BTreeMap<(Seat, usize), (Handle<Image>, UVec2)>,
+    pub brought: Brought,
     /// The clay chip beside a number, from the first deal on.
     pub chip: Option<Handle<Image>>,
     pub pots: crate::pot::Pots,
@@ -167,7 +163,7 @@ impl Art {
                 element!(images, "06-wall", "frames/frame-8"),
             ],
             table: element!(images, "05-overhaul", "table"),
-            brought: BTreeMap::new(),
+            brought: Brought::default(),
             chip: None,
             pots: default(),
             you: None,
@@ -175,31 +171,6 @@ impl Art {
         };
         app.insert_resource(art);
     }
-
-    /// Reads this WebP or PNG picture, which somebody of this seat brought along, unless that has
-    /// been done.
-    pub fn unpack(&mut self, images: &mut Assets<Image>, seat: Seat, bytes: &'static [u8]) {
-        let read = || picture_with_size(images, bytes, &format!("of a face at {seat:?}"));
-        self.brought.entry(lies(seat, bytes)).or_insert_with(read);
-    }
-
-    /// The same picture and its pixel dimensions, once it is unpacked.
-    pub fn worn(&self, seat: Seat, bytes: &'static [u8]) -> Option<(Handle<Image>, UVec2)> {
-        self.brought
-            .get(&lies(seat, bytes))
-            .map(|(picture, size)| (picture.clone(), *size))
-    }
-
-    /// All the pictures of whoever takes this seat that are unpacked.
-    #[cfg(any(test, feature = "undrawn"))]
-    pub fn unpacked(&self, seat: Seat) -> Vec<Handle<Image>> {
-        let brought = self.brought.iter().filter(|((whose, _), _)| *whose == seat);
-        brought.map(|(_, (picture, _))| picture.clone()).collect()
-    }
-}
-
-fn lies(seat: Seat, bytes: &'static [u8]) -> (Seat, usize) {
-    (seat, bytes.as_ptr().addr())
 }
 
 pub(crate) fn picture(images: &mut Assets<Image>, bytes: &[u8], name: &str) -> Handle<Image> {
@@ -211,10 +182,15 @@ pub(crate) fn picture_with_size(
     bytes: &[u8],
     name: &str,
 ) -> (Handle<Image>, UVec2) {
-    let mut image = read(bytes, name);
+    let image = with_smaller_copies(bytes, name);
     let size = image.size();
-    add_smaller_copies(&mut image);
     (images.add(image), size)
+}
+
+pub(crate) fn with_smaller_copies(bytes: &[u8], name: &str) -> Image {
+    let mut image = read(bytes, name);
+    add_smaller_copies(&mut image);
+    image
 }
 
 /// The room as the board shows it behind the sheet between hands: blurred by some 40 pixels of the

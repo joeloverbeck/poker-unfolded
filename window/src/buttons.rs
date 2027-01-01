@@ -23,6 +23,7 @@ use crate::named::Control;
 use crate::paint::{Parent, shadow};
 use crate::pieces::{Painted, Piece};
 use crate::play::Press;
+use crate::reacting::Grows;
 use crate::softly::Soft;
 use crate::{Pressing, under};
 
@@ -38,6 +39,7 @@ pub struct Button {
     press: Option<Press>,
     which: Which,
     soft: Option<Soft>,
+    grows: Option<Grows>,
 }
 
 /// What can be pressed of a button.
@@ -68,6 +70,7 @@ impl Button {
                 },
             ),
             soft: None,
+            grows: None,
         }
     }
 
@@ -95,6 +98,12 @@ impl Button {
         Button { soft, ..self }
     }
 
+    /// The same for one that is seen only as it grows with something else.
+    pub fn grows(self, grows: Grows) -> Self {
+        let grows = Some(grows);
+        Button { grows, ..self }
+    }
+
     /// Draws this button with such a cap, which holds its words.
     pub fn draw<'a>(
         self,
@@ -107,14 +116,18 @@ impl Button {
         self.presses(&mut area, painted);
         let mut around = area.id();
         let commands = parent.commands_mut();
+        let whole = Node {
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        };
         if let Some(soft) = self.soft {
-            let whole = Node {
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            };
             let soft = (soft, Control(self.name), Pickable::IGNORE);
-            around = commands.spawn((ChildOf(around), whole, soft)).id();
+            around = commands.spawn((ChildOf(around), whole.clone(), soft)).id();
+        }
+        if let Some(grows) = self.grows {
+            let grows = (grows, Pickable::IGNORE);
+            around = commands.spawn((ChildOf(around), whole, grows)).id();
         }
         let cap = self.cap(within, painted);
         let cap = commands.spawn((ChildOf(around), cap)).id();

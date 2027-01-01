@@ -33,6 +33,7 @@ use crate::fading::There;
 use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
 use crate::play::Table;
+use crate::reacting::Reacting;
 use crate::rolling::Roll;
 use crate::softly::{Comes, Soft, Softly};
 use crate::table;
@@ -813,7 +814,7 @@ pub fn finish_at_a_press(
     mut touches: MessageReader<TouchInput>,
     mut keys: MessageReader<Keyed>,
     mut composed: MessageReader<Ime>,
-    (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
+    (mut moving, mut roll, mut reacting): (ResMut<Moving>, ResMut<Roll>, ResMut<Reacting>),
     mut table: ResMut<Table>,
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
@@ -831,6 +832,7 @@ pub fn finish_at_a_press(
     if buttons.count() + touches.count() + keys.count() + composed.count() > 0 {
         moving.bypass_change_detection().finish(&mut table);
         roll.finish();
+        reacting.finish();
     }
 }
 

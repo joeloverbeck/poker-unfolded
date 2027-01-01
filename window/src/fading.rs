@@ -1,8 +1,10 @@
 //! What can be seen only in part, as it comes or goes. The engine has nothing for a box with all that is drawn in
-//! it, so every picture, word, line and shadow there gets as faint. Chips are painted in a way of their own, and
-//! [`tossed`](crate::tossed) makes those faint.
+//! it, so every picture, word, fill, line, outline and shadow there gets as faint. Chips are painted in a way of
+//! their own, and [`tossed`](crate::tossed) makes those faint.
 
 use bevy::prelude::*;
+
+use crate::outlined::{self, Outlined};
 
 /// How much can be seen of this and of everything drawn in it, from 0 to 1. Of something in it that has its own,
 /// both count.
@@ -16,6 +18,8 @@ pub struct AtFull {
     words: f32,
     under_words: f32,
     line: f32,
+    fill: f32,
+    border: Option<BorderColor>,
     shadows: Vec<f32>,
 }
 
@@ -25,6 +29,8 @@ type Drawn<'a> = (
     Option<&'a mut TextColor>,
     Option<&'a mut TextShadow>,
     Option<&'a mut Outline>,
+    Option<&'a mut BackgroundColor>,
+    Option<&'a mut BorderColor>,
     Option<&'a mut BoxShadow>,
 );
 
@@ -35,6 +41,8 @@ pub fn fade(
     lies_in: Query<&ChildOf>,
     holds: Query<&Children>,
     mut drawn: Query<Drawn>,
+    outlined: Query<(&outlined::Outline, &MaterialNode<Outlined>)>,
+    mut shapes: ResMut<Assets<Outlined>>,
 ) {
     for (thing, _) in &faint {
         let around = std::iter::once(thing).chain(lies_in.iter_ancestors(thing));
@@ -44,7 +52,12 @@ pub fn fade(
         while let Some(part) = left.pop() {
             let inside = holds.get(part).into_iter().flatten();
             left.extend(inside.filter(|it| !faint.contains(**it)));
-            let Ok((full, picture, words, under_words, line, shadows)) = drawn.get_mut(part) else {
+            if let Ok((outline, shape)) = outlined.get(part) {
+                outlined::fade(&mut shapes, shape, there * outline.1.alpha);
+            }
+            let Ok((full, picture, words, under_words, line, fill, border, shadows)) =
+                drawn.get_mut(part)
+            else {
                 continue;
             };
             let full = match full {
@@ -56,6 +69,8 @@ pub fn fade(
                         words: words.as_ref().map_or(0.0, |it| it.alpha()),
                         under_words: under_words.as_ref().map_or(0.0, |it| it.color.alpha()),
                         line: line.as_ref().map_or(0.0, |it| it.color.alpha()),
+                        fill: fill.as_ref().map_or(0.0, |it| it.0.alpha()),
+                        border: border.as_ref().map(|it| **it),
                         shadows: shadows
                             .iter()
                             .flat_map(|it| it.iter().map(|it| it.color.alpha()))
@@ -76,6 +91,18 @@ pub fn fade(
             }
             if let Some(mut it) = line {
                 it.color.set_alpha(there * full.line);
+            }
+            if let Some(mut it) = fill {
+                it.0.set_alpha(there * full.fill);
+            }
+            if let Some((mut it, full)) = border.zip(full.border) {
+                let faint = |side: Color| side.with_alpha(there * side.alpha());
+                *it = BorderColor {
+                    top: faint(full.top),
+                    right: faint(full.right),
+                    bottom: faint(full.bottom),
+                    left: faint(full.left),
+                };
             }
             if let Some(mut it) = shadows {
                 for (shadow, full) in it.iter_mut().zip(full.shadows) {

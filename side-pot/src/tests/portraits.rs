@@ -826,7 +826,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                                 &format!("{names:?} multi-balloon 2 kept picture"),
                             );
                             owner.window.click("next");
-                            assert!(!owner.window.on_show("balloon"));
+                            assert!(!owner.says("2 of 2"), "{names:?} read to its end");
                             assert_eq!(
                                 owner
                                     .window
@@ -839,7 +839,8 @@ fn sincere_looks_at_whoever_the_words_are_for() {
                         break;
                     }
                 }
-                if owner.window.on_show("balloon") {
+                // The next line may be here already.
+                if owner.window.words().join(" ").replace('\n', " ") == shown {
                     owner.window.click("next");
                 }
                 continue;

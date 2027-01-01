@@ -55,7 +55,7 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
     owner.window.fill("reply", "Not this time, Petronella.");
     assert!(!owner.window.buttons_are_closed());
     owner.window.click("fold");
-    assert!(!owner.window.on_show("balloon"));
+    assert!(!owner.says("One more, Robin?"), "it is read");
     assert!(owner.window.on_show("say, closed"));
     owner.plays_until(|it| it.window.on_show("balloon") || it.window.on_show("continue"));
     owner.says_each(&["Next time, then."]);
