@@ -10,7 +10,10 @@
 
 use std::time::Duration;
 
+use bevy::ecs::query::QueryItem;
 use bevy::prelude::*;
+use bevy::text::{EditableText, LetterSpacing, LineHeight};
+use bevy::ui::UiGlobalTransform;
 use bevy::window::RequestRedraw;
 
 use crate::Layer;
@@ -19,7 +22,7 @@ use crate::by_itself::Clock;
 use crate::fading::There;
 use crate::moving::{AT_REST, in_and_out, ms, part, still_moves};
 use crate::opening::{Gone, out_of_reach};
-use crate::paint::{STILL, sized_around};
+use crate::paint::{STILL, at, sized_around};
 use crate::play::Table;
 use crate::writing::YourPage;
 
@@ -135,9 +138,28 @@ impl Going {
     }
 }
 
+/// What is written in a field, or stands in an empty one.
+type Written<'a> = (
+    (&'a ComputedNode, &'a UiGlobalTransform),
+    &'a InheritedVisibility,
+    AnyOf<(&'a Text, &'a EditableText)>,
+    (&'a TextFont, &'a TextColor, &'a TextLayout),
+    (&'a LetterSpacing, &'a LineHeight),
+);
+
 /// Notes when the owner has come to another place, and has the next event wait until the window is there too. Where
 /// something opens over that place by itself it is there at once.
-pub fn note(mut going: ResMut<Going>, mut table: ResMut<Table>, clock: Res<Clock>) {
+///
+/// The fields go on to the new place at once, so the last picture of the old one keeps a copy of the words in them.
+pub fn note(
+    mut commands: Commands,
+    (mut going, mut table): (ResMut<Going>, ResMut<Table>),
+    clock: Res<Clock>,
+    layers: Query<(Entity, &Layer)>,
+    parts: Query<(Entity, &Part, &UiGlobalTransform)>,
+    holds: Query<&Children>,
+    written: Query<Written>,
+) {
     let place = Place::of(&table);
     let from = going.at.replace(place);
     if let Some(from) = from.filter(|it| *it != place) {
@@ -151,6 +173,21 @@ pub fn note(mut going: ResMut<Going>, mut table: ResMut<Table>, clock: Res<Clock
             let table = table.bypass_change_detection();
             table.moves_for(way.takes() + AT_REST);
         }
+        let of_it = |layer: &Layer| match from {
+            Place::Table => matches!(layer, Layer::AroundTheTable),
+            Place::Sheet => matches!(layer, Layer::BetweenHands),
+            // Its own fields go with it.
+            Place::Hall => false,
+        };
+        let layer = layers.iter().find(|(_, layer)| of_it(layer));
+        let fields = parts.iter().find(|(_, part, _)| **part == Part::Fields);
+        if let Some(((layer, _), (fields, _, middle))) = layer.zip(fields) {
+            for it in written.iter_many(holds.iter_descendants(fields)).flatten() {
+                if let Some(copy) = copied(it, middle.translation) {
+                    commands.entity(layer).with_child(copy);
+                }
+            }
+        }
     }
     if place == Place::Sheet {
         going.opens_the_table = between_hands::opens_the_table(&table);
@@ -158,6 +195,30 @@ pub fn note(mut going: ResMut<Going>, mut table: ResMut<Table>, clock: Res<Clock
     if place != Place::Hall && table.frozen() {
         going.finish(&mut table);
     }
+}
+
+/// The same words where they stand in the window, whose middle is this, if they are seen.
+fn copied(
+    ((node, place), is_seen, (stands, typed), look, lines): QueryItem<Written>,
+    middle: Vec2,
+) -> Option<impl Bundle> {
+    let words = match (stands, typed) {
+        (Some(stands), _) => stands.0.clone(),
+        (None, typed) => typed?.value().to_string(),
+    };
+    if !is_seen.get() || node.is_empty() || words.is_empty() {
+        return None;
+    }
+    let scale = node.inverse_scale_factor();
+    let size = scale * node.size();
+    let corner = scale * (place.translation - middle) + 0.5 * (STILL - size);
+    let (font, colour, layout) = look;
+    Some((
+        at(corner.x, corner.y, size.x, size.y),
+        Text(words),
+        (font.clone(), *colour, *layout, *lines.0, *lines.1),
+        Pickable::IGNORE,
+    ))
 }
 
 /// How everything is drawn at one moment.

@@ -367,3 +367,33 @@ fn it_fits_a_window_of_another_shape() {
         }
     }
 }
+
+/// The words in the field stay in the picture that goes, where they stood, and the field itself is at the new place.
+#[test]
+fn what_stands_in_the_field_goes_with_the_place_that_is_left() {
+    let empty = "Say something to the table\u{2026}";
+    for typed in ["", "I knew it"] {
+        let stands = if typed.is_empty() { empty } else { typed };
+        let mut hand = over();
+        hand.writes("reply", typed);
+        let field = hand.area_of("reply");
+        hand.sets_out(Press::ToTheSheet { after: 1 });
+        let left = |hand: &mut Played| {
+            let all = hand.all_places_of(stands);
+            all.iter().any(|it| near(it.min, field.min))
+        };
+        assert!(left(&mut hand), "{stands:?} stays where it was");
+        assert!(!near(hand.area_of("reply").min, field.min));
+        assert_eq!(hand.typed_in("reply"), typed);
+        hand.next();
+        assert!(!left(&mut hand));
+
+        let field = hand.area_of("reply");
+        hand.later(crate::JUST_NOW);
+        hand.sets_out(Press::ToTheTable { after: 1 });
+        let left = hand.all_places_of(stands);
+        assert!(left.iter().any(|it| near(it.min, field.min)), "{left:?}");
+        hand.next();
+        assert_eq!(hand.times(stands), usize::from(typed.is_empty()));
+    }
+}
