@@ -75,6 +75,13 @@ All in the 3072 × 1728 of the boards, before a low panel makes its cards smalle
 
 No colour is new, so the colours were not compared again.
 
-## What is still open
+## Where the built sheet differs
 
-The drawing was measured on 11,863 sides of the sheet, from 2,000 shuffled hands. On 55 of them its cards came out a little smaller than the game allows today, and on 5 it had no room. All five have a panel of a made hand like yours with a long list. Today's sheet always has room, and the one that gets built needs it too.
+The drawing for this study was measured on 11,863 sides of the sheet, from 2,000 shuffled hands. On 55 of them its cards came out smaller than the game allows, which is two thirds of their full size, and on 5 it had no room. All five have a panel of a made hand like yours with a long list.
+
+The sheet that [#271](https://github.com/joeloverbeck/poker-unfolded/issues/271) built was measured in the same way on 24,000 shuffled hands. It has room on every side, and no card is smaller than two thirds. It does four things that the boards do not show:
+
+- **A row that its sentence speaks of holds six cards at the most.** A longer one takes two rows, and the sentence counts both: "from the top, the rows would beat your five, five and three".
+- **Six tiles in such a row** stand 33 apart in place of 38.
+- **A panel counts as too low for cards** once they would be smaller than four fifths of their full size and small fans would not. Five holdings are small fans wherever two panels share a side, as on [this board](moment-many-pairs.jpg). On a side of their own they are cards, three to a row.
+- **Beside a card to come** three holdings or more stand two to a row, because three have no room there.

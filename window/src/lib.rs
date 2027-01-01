@@ -65,6 +65,7 @@ mod going;
 mod gold;
 mod growing;
 mod hall;
+mod holdings;
 mod keys;
 mod later;
 mod leave;

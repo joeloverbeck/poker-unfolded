@@ -170,7 +170,9 @@ fn every_box_in_help_is_a_painted_board() {
                     false => "Sansita",
                 };
                 assert_eq!(hand.typeface_of(&example.name), expected, "{moment:?}");
-                assert_eq!(hand.typeface_of(&example.reason[0]), "Nunito");
+                for line in &example.reason {
+                    assert_eq!(hand.typeface_of(line), "Nunito");
+                }
             }
         }
         if help.private_cards.is_some() {

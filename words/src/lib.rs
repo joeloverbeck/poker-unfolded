@@ -50,7 +50,7 @@ pub use could_beat::{Example, ForARival, Plate, ToCome};
 pub use dozing::{COMING_BACK, asleep, dozed_off, not_woken, play_waits, starts_once_ready};
 pub use hand::{Side, hand_line, hand_name, sides, source, your_hand};
 pub use happening::{after_the_latest, betting_is_over, closing_stacks, happened, pots, situation};
-pub use holdings::{Row, Way, WayShows};
+pub use holdings::{FEW, IN_A_ROW, ONE_BY_ONE, Row, Way, WayShows};
 pub use outcome::{Between, EVERYONE_ELSE_FOLDED, between, folded_when, title};
 pub use record::{NO_RECORD, record_not_finished, record_waits};
 pub use rows::{RowMark, RowMarks, row_marks};

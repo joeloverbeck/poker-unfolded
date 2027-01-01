@@ -682,13 +682,18 @@ pub enum Form {
     Card,
     /// The same for one that is still to come.
     ToCome,
-    /// A tile that stands beside a card or among other rows.
+    /// A tile that stands beside a card or among other rows, or lies on another as the two of a holding.
     Tile,
     /// A tile of a row that has the panel to itself.
     LargeTile,
 }
 
 impl Form {
+    /// Whether it is a whole card and no tile.
+    pub const fn is_card(self) -> bool {
+        matches!(self, Form::Card | Form::ToCome)
+    }
+
     /// The room that it takes. That of a card to come has its dashed edge around it.
     pub const fn size(self) -> Vec2 {
         match self {
@@ -717,12 +722,27 @@ pub struct PlacedCard {
     /// The suits that do not count, of a card of any suit.
     pub struck: Vec<Suit>,
     pub form: Form,
+    /// Its upper left corner before it is turned.
     pub at: Vec2,
+    /// By how many degrees it is turned clockwise around its middle.
+    pub turned: f32,
     /// How much of its right lies under another.
     pub covered: f32,
 }
 
 impl PlacedCard {
+    /// One that lies straight and whole.
+    pub fn new(shows: Option<Unseen>, form: Form, at: Vec2) -> Self {
+        PlacedCard {
+            shows,
+            struck: Vec::new(),
+            form,
+            at,
+            turned: 0.0,
+            covered: 0.0,
+        }
+    }
+
     /// At this place, which is as large as the scale makes it. What it shows stands in the middle of
     /// what no other card covers.
     pub fn draw(&self, picture: &mut Parent, art: &Art, mut place: Rect, scale: f32) {
@@ -734,7 +754,8 @@ impl PlacedCard {
             place = place.inflate(-scale * AROUND);
         }
         let wide = place.width();
-        let under_it = shadow(4.0, 7.0, Color::BLACK.with_alpha(0.45));
+        let turn = UiTransform::from_rotation(Rot2::degrees(self.turned));
+        let under_it = shadow_below(&turn, 4.0, 7.0, 0.45);
         let Some(shows) = self.shows else {
             let place = Node {
                 border_radius: BorderRadius::all(px(0.09 * wide)),
@@ -757,14 +778,14 @@ impl PlacedCard {
             row_gap: px(0.08 * wide),
             ..centred(covering(place))
         };
-        let is_card = matches!(self.form, Form::Card | Form::ToCome);
+        let is_card = self.form.is_card();
         let mut face = match is_card {
             true => picture.spawn(paper(art, place, 0.09 * wide, PLAIN)),
             false => picture.spawn(shape(place, 0.14 * wide, PAPER, 0.045 * wide, art::FRAME)),
         };
         // Even a ten and its suit must fit in the uncovered part of a pair.
         let marks = wide - 0.5 * covered;
-        face.insert((BoxShadow(vec![under_it]), Control(self.form.name())))
+        face.insert((BoxShadow(vec![under_it]), turn, Control(self.form.name())))
             .with_children(|face| match (shows, is_card) {
                 (Unseen::Rank(rank), true) => {
                     face.spawn(rank_mark(art, 0.54 * marks, NAVY, rank));

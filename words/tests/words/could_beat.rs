@@ -1,9 +1,10 @@
 //! The plates of what could beat the owner now: which hand each names, the cards it draws and why
 //! they beat the owner. Issue #133 has the worked cases, and round 3 of `art/rounds` the wording
-//! that these are taken from. Where pairs are among the cards, both are those of issue #216 and round 7.
+//! that these are taken from. Where one card is enough and two alike are too, both are those of issue #216
+//! and round 7. Which cards stand together, and where no sentence does, is that of issue #271 and round 10.
 //! What a rival makes is author-derived from "High-hand order" in `house-rules.md`.
 
-use poker_unfolded::{Action, Card, Evening, Help, Rank, Suit, Unseen};
+use poker_unfolded::{Action, Card, Evening, Help, Holding, Rank, Suit, Unseen};
 use poker_words as words;
 use words::{Example, Plate, Row, Side, ToCome, Way, WayShows};
 
@@ -22,21 +23,30 @@ fn ranks(ranks: &[Rank]) -> Vec<Unseen> {
     ranks.iter().map(|it| rank(*it)).collect()
 }
 
-fn both(one: Rank, other: Rank) -> [Unseen; 2] {
-    [rank(one), rank(other)]
+fn both(one: Rank, other: Rank) -> Holding {
+    Holding::Two(rank(one), rank(other))
+}
+
+/// Holdings of two cards, the first of each named first.
+fn each(two: &[(Rank, Rank)]) -> Row {
+    Row::Each(two.iter().map(|(one, other)| both(*one, *other)).collect())
 }
 
 fn pairs(of: &[Rank]) -> Row {
-    Row::Pairs(of.iter().map(|it| both(*it, *it)).collect())
+    Row::Each(of.iter().map(|it| both(*it, *it)).collect())
 }
 
 fn singles(of: &[Rank]) -> Row {
-    Row::Ones(ranks(of))
+    Row::Each(ranks(of).into_iter().map(Holding::One).collect())
 }
 
 /// The single cards of a way.
 fn one_of(these: &[Rank]) -> WayShows {
-    WayShows::Ones(ranks(these))
+    WayShows::Each(ranks(these).into_iter().map(Holding::One).collect())
+}
+
+fn any_two_of(these: &[Rank]) -> Row {
+    ways(&[("any two of these", WayShows::AnyTwo(ranks(these)))])
 }
 
 /// Ways to one hand, each under its own words.
@@ -73,38 +83,25 @@ fn example(name: &str, reason: &[&str], picture: Vec<Row>) -> Plate {
     })
 }
 
-/// The ticket's three hands with something above them, drawn as on the boards of T: two cards, three
-/// pairs of cards, and one card that stays the same with a line of tiles for each card of A's.
+/// The ticket's three hands with something above them: two cards, three pairs of cards, and one card that
+/// stays the same with a line of tiles for each card of A's. Issue #271: a sentence that only says what the
+/// cards do with the board isn't there.
 #[test]
 fn the_worked_hands_have_the_plates_of_the_boards() {
     let [easy, _] = against("A♣ 9♦", BOARD_WITH_A_FOUR, 4);
-    let straight = example(
-        "Ace-high straight",
-        &[
-            "a queen and a ten would join",
-            "the board\u{2019}s ace, king and jack",
-        ],
-        vec![Row::Pairs(vec![both(Queen, Ten)])],
-    );
+    let straight = example("Ace-high straight", &[], vec![each(&[(Queen, Ten)])]);
     let like_yours = example(
         "Pair of aces, like yours",
         &[
             "a queen would beat your jack,",
             "a ten would beat your nine",
         ],
-        vec![Row::Beside(rank(Ace), vec![ranks(&[Queen]), ranks(&[Ten])])],
+        vec![each(&[(Ace, Queen), (Ace, Ten)])],
     );
     assert_eq!(easy, [straight, like_yours]);
 
     let [long, _] = against("T♠ 3♠", "T♦ 8♠ 2♠ K♥ 5♦", 3);
-    let three = example(
-        "Three of a kind",
-        &[
-            "two tens, two eights or two twos",
-            "would match one on the board",
-        ],
-        vec![pairs(&[Ten, Eight, Two])],
-    );
+    let three = example("Three of a kind", &[], vec![pairs(&[Ten, Eight, Two])]);
     let tens = example(
         "Pair of tens, like yours",
         &[
@@ -122,18 +119,16 @@ fn the_worked_hands_have_the_plates_of_the_boards() {
     assert_eq!(long, [three, tens]);
 
     let [far, _] = against("8♦ 9♦", "8♠ A♥ 3♣ A♦ 2♠", 4);
-    let four = example(
-        "Four aces",
-        &["two aces would join", "the two on the board"],
-        vec![pairs(&[Ace])],
-    );
+    let four = example("Four aces", &[], vec![pairs(&[Ace])]);
     let two_pair = example(
         "Two pair, like yours",
-        &["any one beside it would beat", "your nine"],
-        vec![Row::Beside(
-            rank(Eight),
-            vec![ranks(&[King, Queen, Jack, Ten])],
-        )],
+        &["any of these would beat", "your nine"],
+        vec![each(&[
+            (King, Eight),
+            (Queen, Eight),
+            (Jack, Eight),
+            (Ten, Eight),
+        ])],
     );
     assert_eq!(far, [four, two_pair]);
 }
@@ -153,22 +148,11 @@ fn on_the_river_four_plates_are_read_across() {
     let on_the_board = [Ace, King, Jack, Six, Four];
     assert_eq!(
         left[1],
-        example(
-            "Two pair",
-            &["any two of these would match", "two on the board"],
-            vec![Row::AnyTwo(ranks(&on_the_board))]
-        )
+        example("Two pair", &[], vec![any_two_of(&on_the_board)])
     );
     assert_eq!(
         right[0],
-        example(
-            "Three of a kind",
-            &["any of them would match", "one on the board"],
-            vec![ways(&[(
-                "a pair of these",
-                WayShows::TwoOf(ranks(&on_the_board))
-            )])]
-        )
+        example("Three of a kind", &[], vec![pairs(&on_the_board)])
     );
 }
 
@@ -186,7 +170,8 @@ fn name(plate: &Plate) -> String {
 
 /// Key, "The hand as each member can see it": "A six in a rival's hand gives at least three sixes."
 /// With a six and a two of their own, A has three sixes on that board. A pair of kings, jacks or aces makes
-/// a full house there, and so does a six with one of them, so that kind has a line for each.
+/// a full house there, and so does a six with one of them: "a pair stands before the holding of that rank
+/// with another card", and the higher card of two comes first.
 #[test]
 fn a_plate_says_when_some_of_its_holdings_make_more() {
     let evening = at_88_then(DEAL, &[Action::Call, Action::Check, Action::Check]);
@@ -199,25 +184,19 @@ fn a_plate_says_when_some_of_its_holdings_make_more() {
         "Two pair",
     ];
     assert_eq!(names, shown);
-    let sixes = example(
-        "At least three sixes",
-        &["a six would join", "the two on the board"],
-        vec![singles(&[Six])],
-    );
+    let sixes = example("At least three sixes", &[], vec![singles(&[Six])]);
     assert_eq!(left[1], sixes);
 
     let [left, _] = against("6♥ 2♣", "A♥ J♠ 6♣ K♦ 6♠", 5);
-    let full_house = example(
-        "Full house",
-        &[
-            "any of these would make three",
-            "of one rank and two of another",
-        ],
-        vec![
-            pairs(&[Ace, King, Jack]),
-            Row::Beside(rank(Six), vec![ranks(&[Ace, King, Jack])]),
-        ],
-    );
+    let holdings = [
+        (Ace, Ace),
+        (Ace, Six),
+        (King, King),
+        (King, Six),
+        (Jack, Jack),
+        (Jack, Six),
+    ];
+    let full_house = example("Full house", &[], vec![each(&holdings)]);
     assert_eq!(left[0], full_house);
 }
 
@@ -232,11 +211,11 @@ fn your_own_hand_is_named_as_yours_also_when_it_is_the_least() {
         left[1],
         example(
             "Two pair",
-            &["any of them would make", "a higher two pair than yours"],
-            vec![ways(&[(
-                "a pair of these",
-                WayShows::TwoOf(ranks(&[Ace, Queen, Jack, Ten, Nine, Eight, Seven, Six]))
-            )])]
+            &[
+                "any of these pairs would make",
+                "a higher two pair than yours"
+            ],
+            vec![pairs(&[Ace, Queen, Jack, Ten, Nine, Eight, Seven, Six])]
         )
     );
     assert_eq!(
@@ -250,20 +229,18 @@ fn your_own_hand_is_named_as_yours_also_when_it_is_the_least() {
 }
 
 /// Author-derived from "High-hand order". A's sixes and twos on 6♠ 5♥ 2♠ 2♦ are beaten by every pair above
-/// the sixes, with the twos on the board, and by a six and a five. Those two are another way, so they stand
-/// beside the pairs.
+/// the sixes, with the twos on the board, and by a six and a five. Each is two cards, so they stand in one
+/// row, the highest first.
 #[test]
-fn two_different_cards_are_a_way_beside_many_pairs() {
+fn two_different_cards_stand_among_many_pairs() {
     let [turn, _] = against("6♥ A♣", "5♥ 2♠ 6♠ 2♦ K♣", 4);
     let higher = [Ace, King, Queen, Jack, Ten, Nine, Eight, Seven];
-    let expected = ways(&[
-        ("a pair of these", WayShows::TwoOf(ranks(&higher))),
-        ("these two", WayShows::Pairs(vec![both(Six, Five)])),
-    ]);
-    assert_eq!(rival(&turn[1]).picture, [expected]);
+    let higher = higher.map(|it| (it, it));
+    let expected = [&higher[..], &[(Six, Five)]].concat();
+    assert_eq!(rival(&turn[1]).picture, [each(&expected)]);
     assert_eq!(
         rival(&turn[1]).reason,
-        ["either would make", "a higher two pair than yours"]
+        ["any of these would make", "a higher two pair than yours"]
     );
 }
 
@@ -354,7 +331,8 @@ fn pairs_that_are_the_only_way_stand_under_their_words() {
 }
 
 /// "A full house lists its pairs, because a higher pair may not make one." On 8♠ 8♣ 9♥ 3♦ 3♥ an eight or a
-/// three makes one, and so do two nines. On 9♥ 9♣ 6♦ 2♠ 9♦ every pair above the tens does, more than three.
+/// three makes one, and so do two nines. On 9♥ 9♣ 6♦ 2♠ 9♦ every pair above the tens does. What makes three of
+/// one rank and two of another is for the cards to show.
 #[test]
 fn a_full_house_lists_its_pairs_beside_the_single_cards() {
     let full_house = |plates: [Vec<Plate>; 2]| {
@@ -364,22 +342,25 @@ fn a_full_house_lists_its_pairs_beside_the_single_cards() {
         found.expect("one").clone()
     };
     let few = full_house(against("5♣ A♦", "8♠ 8♣ 9♥ 3♦ 3♥", 5));
-    let either = ["either would make three", "of one rank and two of another"];
     let expected = ways(&[
         ("one of these", one_of(&[Eight, Three])),
-        ("this pair", WayShows::Pairs(vec![both(Nine, Nine)])),
+        ("this pair", WayShows::Each(vec![both(Nine, Nine)])),
     ]);
     assert_eq!(few.picture, [expected]);
-    assert_eq!(few.reason, either);
+    assert!(few.reason.is_empty());
 
     let many = full_house(against("8♠ T♠", "9♥ 9♣ 6♦ 2♠ 9♦", 5));
     let [Row::Ways(ways)] = &many.picture[..] else {
         panic!("{many:?}");
     };
     let says: Vec<&str> = ways.iter().map(|it| &*it.says).collect();
-    assert_eq!(says, ["one of these", "a pair of these"]);
-    assert!(matches!(ways[1].shows, WayShows::TwoOf(_)), "{many:?}");
-    assert_eq!(many.reason, either);
+    assert_eq!(says, ["one of these", "one of these pairs"]);
+    let WayShows::Each(pairs) = &ways[1].shows else {
+        panic!("{many:?}");
+    };
+    let is_pair = |it: &Holding| matches!(it, Holding::Two(one, other) if one == other);
+    assert!(pairs.len() > 3 && pairs.iter().all(is_pair), "{many:?}");
+    assert!(many.reason.is_empty());
 }
 
 /// Author-derived from "High-hand order". Q♦ T♠ on Q♣ 2♦ 6♦ 2♥ K♠ are queens and twos with a king. A king
@@ -396,7 +377,7 @@ fn a_third_way_stands_beside_the_two() {
     let expected = ways(&[
         ("this card", one_of(&[King])),
         ("this pair", WayShows::Alike(Some(rank(Ace)))),
-        ("these two", WayShows::Pairs(vec![both(Queen, Six)])),
+        ("these two", WayShows::Each(vec![both(Queen, Six)])),
     ]);
     assert_eq!(two_pair.picture, [expected]);
     assert_eq!(
@@ -462,11 +443,7 @@ fn a_flush_names_a_suit_or_a_card() {
     let [turn, _] = against("A♣ A♦", "K♥ 8♥ 3♥ 2♥ 9♣", 4);
     assert_eq!(
         turn[0],
-        example(
-            "Flush",
-            &["any heart would make five", "with the four on the board"],
-            vec![Row::Ones(vec![hearts])]
-        )
+        example("Flush", &[], vec![Row::Each(vec![Holding::One(hearts)])])
     );
     let [flop, _] = against("Q♥ 5♥", "K♥ 8♥ 3♥ 2♣ 9♣", 3);
     let ace = Unseen::Card(Card {
@@ -478,7 +455,7 @@ fn a_flush_names_a_suit_or_a_card() {
         [example(
             "Ace-high flush",
             &["these two would make", "a higher flush than yours"],
-            vec![Row::Pairs(vec![[ace, hearts]])]
+            vec![Row::Each(vec![Holding::Two(ace, hearts)])]
         )]
     );
 }
@@ -526,10 +503,112 @@ fn every_line_is_told_where_two_of_them_beat_one_card_of_yours() {
             vec![
                 singles(&[Ace, King, Queen, Jack, Ten, Nine]),
                 singles(&[Six]),
-                Row::Pairs(vec![both(Eight, Seven)]),
+                each(&[(Eight, Seven)]),
             ]
         )
     );
+}
+
+/// Issue #271, "Hands to check".
+#[test]
+fn the_cards_of_each_holding_stand_together() {
+    // Four holdings on the turn, and the kicker beside the fours.
+    let (own, board) = ("J♦ 4♠", "4♥ K♠ 9♠ 4♦ 6♣");
+    let [turn, _] = against(own, board, 4);
+    let of_kings_and_nines = [(King, King), (King, Four), (Nine, Nine), (Nine, Four)];
+    let like_yours = example(
+        "Three fours, like yours",
+        &[
+            "an ace would beat your king,",
+            "a queen would beat your jack",
+        ],
+        vec![each(&[(Ace, Four), (Queen, Four)])],
+    );
+    let full_house = example("Full house", &[], vec![each(&of_kings_and_nines)]);
+    assert_eq!(turn, [full_house, like_yours.clone()]);
+    let [left, right] = against(own, board, 5);
+    let with_sixes = [&of_kings_and_nines[..], &[(Six, Six), (Six, Four)]].concat();
+    assert_eq!(left, [example("Full house", &[], vec![each(&with_sixes)])]);
+    assert_eq!(right, [like_yours]);
+
+    let [left, right] = against("A♥ 7♦", "2♥ T♠ K♥ 9♦ Q♥", 5);
+    let on_the_board = [King, Queen, Ten, Nine, Two];
+    let hearts = Unseen::Suit(Suit::Hearts);
+    let flush = Row::Each(vec![Holding::Two(hearts, hearts)]);
+    assert_eq!(left[0], example("King-high flush", &[], vec![flush]));
+    let two_pair = vec![any_two_of(&on_the_board)];
+    assert_eq!(left[1], example("At least two pair", &[], two_pair));
+    let three = vec![pairs(&on_the_board)];
+    assert_eq!(right[0], example("Three of a kind", &[], three));
+    let pair = ways(&[
+        ("one of these", one_of(&on_the_board)),
+        ("any pair", WayShows::Alike(None)),
+    ]);
+    assert_eq!(rival(&right[1]).picture, [pair]);
+
+    // "K, Q, J or 10, then 8, then a 6 with 5, 4 or 3, each in a row of its own."
+    let [flop, _] = against("2♦ 6♥", "7♠ 9♥ A♠ K♣ Q♦", 3);
+    let high = rival(&flop[1]);
+    assert_eq!(high.name, "At least your ace high");
+    let rows = vec![
+        singles(&[King, Queen, Jack, Ten]),
+        singles(&[Eight]),
+        Row::Beside(rank(Six), vec![ranks(&[Five, Four, Three])]),
+    ];
+    assert_eq!(high.picture, rows);
+}
+
+/// Issue #271: "Any two of three or four cards are drawn as every holding. Five or more stand in one row under
+/// any two of these." A's king is the best kicker beside the aces, so two pair is the kind just above theirs.
+#[test]
+fn any_two_of_a_few_cards_are_every_holding() {
+    let (own, board) = ("A♣ K♦", "A♥ T♣ 6♠ 3♦ 8♥");
+    let two_pair = |cards| {
+        let plates = against(own, board, cards).concat();
+        let mut examples = plates.iter().filter_map(|plate| match plate {
+            Plate::Rival(example) => Some(example),
+            _ => None,
+        });
+        let found = examples.find(|it| it.name == "Two pair");
+        found.expect("the plate").clone()
+    };
+    let of_three = [(Ace, Ten), (Ace, Six), (Ten, Six)];
+    assert_eq!(two_pair(3).picture, [each(&of_three)]);
+    let of_four = [
+        (Ace, Ten),
+        (Ace, Six),
+        (Ace, Three),
+        (Ten, Six),
+        (Ten, Three),
+        (Six, Three),
+    ];
+    assert_eq!(two_pair(4).picture, [each(&of_four)]);
+    let of_five = any_two_of(&[Ace, Ten, Eight, Six, Three]);
+    assert_eq!(two_pair(5).picture, [of_five]);
+}
+
+/// Issue #271: "Where the sentence speaks of rows, each row still holds just the cards that it speaks of", and
+/// "everything fits". Eight ranks beat A's five on 2♥ 5♦ 9♥, more than a row has room for, so they take two
+/// rows, and the sentence counts both.
+#[test]
+fn a_row_with_no_room_is_two_that_the_sentence_counts() {
+    let [flop, _] = against("9♣ 3♦", "2♥ 5♦ 9♥ J♠ K♣", 3);
+    let nines = example(
+        "Pair of nines, like yours",
+        &[
+            "from the top, the rows would beat",
+            "your five, five and three",
+        ],
+        vec![Row::Beside(
+            rank(Nine),
+            vec![
+                ranks(&[Ace, King, Queen, Jack]),
+                ranks(&[Ten, Eight, Seven, Six]),
+                ranks(&[Four]),
+            ],
+        )],
+    );
+    assert_eq!(flop[1], nines);
 }
 
 /// `house-rules.md`, "House information boundary": "Concealed cards of other members" cannot affect
