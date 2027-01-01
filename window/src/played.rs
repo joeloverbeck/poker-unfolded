@@ -34,7 +34,7 @@ use running_evening::Bell;
 mod layout;
 
 #[cfg(test)]
-pub use layout::{LaidCard, LaidPlate, LaidPot, LaidRow};
+pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow};
 
 use crate::by_itself::Clock;
 use crate::moving::Moving;
@@ -42,10 +42,6 @@ use crate::named::Control;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
 use crate::tonight::Tonight;
-
-/// How far the clock goes on from one frame to the next while something moves. The movement stands where it
-/// would with more frames, and these are fewer to lay out.
-const FRAME: Duration = Duration::from_millis(150);
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
@@ -93,6 +89,13 @@ impl Played {
     pub fn moves(&self) -> bool {
         let moving = self.app.world().resource::<Moving>();
         moving.moved_for().is_some()
+    }
+
+    /// How long after what moves has begun the cards come, which wait for the chips of the same event.
+    #[cfg(test)]
+    pub fn cards_wait(&self) -> Duration {
+        let movement = self.app.world().resource::<Moving>().movement();
+        movement.map_or(Duration::ZERO, |it| it.chips_take())
     }
 
     /// Has the frames stop once what moves then has moved for so long. The next ones go on from there.
@@ -310,11 +313,15 @@ impl Played {
     }
 
     /// A frame, and those after it for as long as the window asks for another, as on a display. While
-    /// something moves the clock goes on from one to the next.
+    /// something moves the clock goes on from one to the next, as far as to the end or to where they shall stop.
     pub fn next(&mut self) {
         let mut still = 0;
         while self.frame() {
             let moving = self.app.world().resource::<Moving>();
+            // The time for that differs, so none passes.
+            if moving.waits_for_the_fall() {
+                continue;
+            }
             let (Some(moved_for), Some(at_rest_in)) =
                 (moving.moved_for(), moving.still_moves_for())
             else {
@@ -327,7 +334,8 @@ impl Played {
                 self.stop = None;
                 return;
             }
-            self.pass(left.unwrap_or(at_rest_in).min(at_rest_in).min(FRAME));
+            // It stands where it would with more frames in between, and they take long to lay out.
+            self.pass(left.map_or(at_rest_in, |left| left.min(at_rest_in)));
         }
     }
 

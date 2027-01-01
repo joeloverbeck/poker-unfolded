@@ -16,6 +16,8 @@ use crate::art::{Art, GOLD};
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
 use crate::chip::Chip;
+#[cfg(test)]
+use crate::fall::Where;
 use crate::named::{Control, Covers};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
@@ -23,6 +25,10 @@ use crate::pieces::{Painted, Piece};
 use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
 #[cfg(test)]
 use crate::pot::LIGHT;
+#[cfg(test)]
+use crate::tossed::{Counts, OnItsWay};
+#[cfg(test)]
+use crate::tossing::Counted;
 
 /// Where each card of the table lies: the board, yours, and the others' once they are shown.
 const CARDS: [(&str, f32, f32); 13] = [
@@ -47,6 +53,18 @@ type Laid<'a> = (
     &'a UiGlobalTransform,
     &'a InheritedVisibility,
 );
+
+/// A chip of an event that moves some, in its pot or on its way.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub struct LaidChip {
+    /// Which one of them it is.
+    pub number: usize,
+    pub is: Where,
+    pub middle: Vec2,
+    /// The higher, the nearer to the front of the window.
+    pub depth: u32,
+}
 
 /// The pot or the pan of a side pot, with what stands on it and every chip in it, from the back to the front.
 #[cfg(test)]
@@ -1026,6 +1044,33 @@ impl Played {
         marked
     }
 
+    /// Every chip that is to be seen while some move, by its number.
+    #[cfg(test)]
+    pub fn moving_chips(&mut self) -> Vec<LaidChip> {
+        let world = self.app.world_mut();
+        let mut chips = world.query::<(&OnItsWay, &Where, Laid, &ComputedStackIndex)>();
+        let seen = chips.iter(world).filter(|(_, _, laid, _)| laid.2.get());
+        let chips = seen.map(|(number, is, laid, depth)| LaidChip {
+            number: number.0,
+            is: *is,
+            middle: area(laid.0, laid.1).center(),
+            depth: depth.0,
+        });
+        let mut chips: Vec<_> = chips.collect();
+        chips.sort_by_key(|it| it.number);
+        chips
+    }
+
+    /// What a number says that counts chips on their way, how large it is for its size at rest, and its middle.
+    #[cfg(test)]
+    pub fn counting(&mut self, what: Counted) -> Option<(String, f32, Vec2)> {
+        let world = self.app.world_mut();
+        let mut numbers = world.query::<(&Counts, &Text, &UiGlobalTransform)>();
+        let (_, says, place) = numbers.iter(world).find(|it| it.0.0 == what)?;
+        let (scale, _, middle) = place.to_scale_angle_translation();
+        Some((says.0.clone(), scale.x, middle))
+    }
+
     /// The pots and pans that stand at whoever won them, from left to right.
     #[cfg(test)]
     pub fn won(&mut self) -> Vec<LaidPot> {
@@ -1044,7 +1089,8 @@ impl Played {
         let you = world.resource::<Art>().you.clone();
         let mut controls = world.query::<(Entity, &Control, Laid, &ComputedStackIndex)>();
         let faces = controls.iter(world).filter(|it| {
-            it.1.0 == "round face" && cover.is_some_and(|cover| it.3.0 > cover) == in_help
+            let is_there = it.1.0 == "round face" && it.2.2.get();
+            is_there && cover.is_some_and(|cover| it.3.0 > cover) == in_help
         });
         let faces: Vec<_> = faces
             .map(|(it, _, laid, _)| (it, area(laid.0, laid.1)))
@@ -1073,19 +1119,31 @@ impl Played {
     fn pots_called(&mut self, name: &str) -> Vec<LaidPot> {
         let world = self.app.world_mut();
         let mut controls = world.query::<(Entity, &Control, Laid)>();
-        let pots = controls.iter(world).filter(|(_, it, _)| it.0 == name);
+        let pots = controls.iter(world);
+        let pots = pots.filter(|(_, it, laid)| it.0 == name && laid.2.get());
         let pots: Vec<_> = pots
             .map(|(it, _, laid)| (it, area(laid.0, laid.1)))
             .collect();
-        let drawn = world.query::<(Option<&Chip>, Has<ImageNode>, Laid)>();
+        let drawn = world.query::<(
+            Option<(&Chip, Option<&Where>)>,
+            Has<ImageNode>,
+            Option<&ZIndex>,
+            Laid,
+        )>();
         let mut found = Vec::new();
         for (pot, area_of_it) in pots {
             let world = self.app.world();
             let (mut chips, mut behind_the_front) = (Vec::new(), 0);
-            for on_it in world.get::<Children>(pot).expect("its parts") {
-                let (chip, is_picture, laid) = drawn.get_manual(world, *on_it).expect("a part");
-                if let Some(chip) = chip {
-                    chips.push((area(laid.0, laid.1), *chip));
+            let parts = world.get::<Children>(pot).expect("its parts").iter();
+            let parts = parts.map(|it| drawn.get_manual(world, it).expect("a part"));
+            let mut parts: Vec<_> = parts.collect();
+            parts.sort_by_key(|(_, _, over, _)| over.map_or(0, |it| it.0));
+            for (chip, is_picture, _, laid) in parts {
+                if let Some((chip, is)) = chip {
+                    // Those on their way are not in it.
+                    if laid.2.get() && is.is_none_or(|it| *it == Where::InThePot) {
+                        chips.push((area(laid.0, laid.1), *chip));
+                    }
                 } else if is_picture {
                     // The front of the pot is the last picture.
                     behind_the_front = chips.len();

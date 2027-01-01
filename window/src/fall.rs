@@ -1,6 +1,6 @@
 //! How chips fall into the pot or into the pan of a side pot, by the physics library Rapier. A fall is worked
-//! out at once, in steps of a fixed length, and it tells how the chips lie once everything is still or the time
-//! for it is up. It never knows a card.
+//! out before any of it is seen, in steps of a fixed length, until everything is still or the time for it is up.
+//! It tells where each chip is at any time on the way, and so how they lie in the end. It never knows a card.
 //!
 //! It counts as [`chip`](crate::chip) does, from the middle of the rim. What is said of the pot here holds for a
 //! pan too.
@@ -8,10 +8,14 @@
 //! Some chips miss the pot, or jump over the rim onto the table. Some come to rest on the rim, where only the
 //! unseen ring over it holds them, or so high that they would cover the number of the member across. They are
 //! picked up and tossed in once more, as anybody at the table would. None is left on the table.
+//!
+//! A pot shows no more than so many chips. Where more fall in, some that lie hidden under the others are taken
+//! away as they land, and the pile sinks a little.
 
 use std::f32::consts::{PI, TAU};
 
-use bevy::math::{Quat, Vec2, Vec3};
+use bevy::math::{Quat, Rect, Vec2, Vec3};
+use bevy::prelude::Component;
 use rapier3d::prelude::*;
 use unfolded_random::SeededRandom;
 
@@ -43,18 +47,13 @@ impl Inside {
 }
 
 /// The height of the table under the pot.
-const TABLE: f32 = -6.5;
+pub const TABLE: f32 = -6.5;
 
 /// So long is a step, and so strong gravity.
 const STEP: f32 = 1.0 / 90.0;
 const GRAVITY: f32 = 270.0;
 const FRICTION: f32 = 0.45;
 const BOUNCE: f32 = 0.28;
-
-/// The time from one chip to the next, and the most that a whole bet takes to leave. A bet of 200 still has 0.07
-/// seconds from chip to chip.
-const BETWEEN_CHIPS: f32 = 0.1;
-const BET: f32 = 3.8;
 
 /// How much of its speed across a chip keeps when it comes into the pot.
 const KEPT: f32 = 0.62;
@@ -85,18 +84,185 @@ const POT: Group = Group::GROUP_1;
 const CHIP: Group = Group::GROUP_2;
 const FELT: Group = Group::GROUP_3;
 
-/// Chips that somebody throws into a pot.
+/// Chips that are thrown into a pot.
+#[derive(Clone)]
 pub struct Throw {
     pub into: &'static Inside,
     /// How it is seen on the still, where it stands.
     pub seen: Seen,
-    /// Where they leave, on the still.
-    pub from: Vec2,
-    pub chips: usize,
+    /// The chips in the order in which they leave.
+    pub tosses: Vec<Toss>,
+    /// So many chips are taken away from under the others, one as each of the last of them lands.
+    pub sink: usize,
     /// The same number gives the same fall.
     pub number: u64,
     /// What comes to rest above this height on the still is tossed in once more.
     pub highest: f32,
+}
+
+/// One chip that leaves so many seconds after the fall has begun.
+#[derive(Clone, Copy)]
+pub struct Toss {
+    pub leaves: f32,
+    pub from: From,
+}
+
+#[derive(Clone, Copy)]
+pub enum From {
+    /// From about here on the still, a little over the table.
+    Hand(Vec2),
+    /// From where it lay in another pot, as it is seen around this one.
+    Pot(Chip),
+}
+
+/// Where a chip is, which says what it passes in front of.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    /// Thrown, and still to come into the pot.
+    InTheAir,
+    InThePot,
+    /// Beside the pot, or on its way back from there.
+    OnTheTable,
+}
+
+/// Where one chip is from when it leaves on.
+#[derive(Clone)]
+pub struct Track {
+    /// When it leaves and when it first lies in the pot, in seconds since the fall has begun. One that lay there
+    /// before has always been there.
+    pub leaves: f32,
+    pub lands: f32,
+    /// When it is taken away from under the others, or is back in a hand.
+    pub gone: Option<f32>,
+    /// By the step. While it stays as it is there are none.
+    steps: Vec<(usize, Chip, Where)>,
+}
+
+/// A fall that is worked out: a track for each chip that lay there, in their order, and then for each that was
+/// thrown.
+pub struct Fallen {
+    pub tracks: Vec<Track>,
+    /// When everything is still.
+    pub ends: f32,
+}
+
+impl Fallen {
+    /// How the chips lie in the end.
+    pub fn pile(&self) -> Vec<Chip> {
+        let lie = self.tracks.iter().filter(|it| it.gone.is_none());
+        lie.map(Track::end).collect()
+    }
+}
+
+impl Track {
+    /// Where it is so long after the fall has begun, if it is anywhere.
+    pub fn at(&self, time: f32) -> Option<(Chip, Where)> {
+        if time < self.leaves || self.gone.is_some_and(|gone| time >= gone) {
+            return None;
+        }
+        let steps = time / STEP;
+        let after = self.steps.partition_point(|it| it.0 as f32 <= steps);
+        let (step, chip, is) = self.steps[after.saturating_sub(1)];
+        match self.steps.get(after) {
+            // Between two steps it is between two places.
+            Some((next, then, _)) if *next == step + 1 && steps > step as f32 => {
+                let part = steps - step as f32;
+                let chip = Chip {
+                    at: chip.at.lerp(then.at, part),
+                    turn: chip.turn.slerp(then.turn, part),
+                };
+                Some((chip, is))
+            }
+            _ => Some((chip, is)),
+        }
+    }
+
+    /// How it lies in the end.
+    pub fn end(&self) -> Chip {
+        self.steps.last().expect("where it is").1
+    }
+
+    fn goes_on(&mut self, step: usize, chip: Chip, is: Where) {
+        if self
+            .steps
+            .last()
+            .is_none_or(|it| (it.1, it.2) != (chip, is))
+        {
+            self.steps.push((step, chip, is));
+        }
+    }
+
+    /// Has its emblem lie nearly upright in the end. Both faces of a chip are round, so a thrown one can leave
+    /// turned by as much as that takes. One that has lain there is turned only while it moves anyway.
+    fn end_upright(&mut self, askew: f32, was_thrown: bool) {
+        let leans = self.end().leans();
+        let turn_by = match was_thrown {
+            true => askew - leans,
+            false => leans.clamp(-ASKEW, ASKEW) - leans,
+        };
+        let end = self.end();
+        // The side that is up in the end is the one that counts.
+        let turn_by = if end.shows_its_back() {
+            -turn_by
+        } else {
+            turn_by
+        };
+        let turns = self
+            .steps
+            .windows(2)
+            .map(|it| it[0].1.turn.angle_between(it[1].1.turn));
+        let turns: Vec<f32> = std::iter::once(0.0).chain(turns).collect();
+        let all: f32 = turns.iter().sum();
+        if turn_by == 0.0 || (!was_thrown && all == 0.0) {
+            return;
+        }
+        let mut so_far = 0.0;
+        for ((_, chip, _), turn) in self.steps.iter_mut().zip(turns) {
+            so_far += turn;
+            let part = if was_thrown { 1.0 } else { so_far / all };
+            chip.turn *= Quat::from_rotation_y(-turn_by * part);
+        }
+    }
+}
+
+/// How far an emblem is turned from upright at most, in radians.
+pub const ASKEW: f32 = 0.42;
+
+/// The way of a chip from where it lay in a pot back to a place on the still, and how long after the throw it
+/// gets there. `number` gives its turns.
+pub fn thrown_back(chip: &Chip, seen: &Seen, to: Vec2, leaves: f32, number: u64) -> Track {
+    let mut random = SeededRandom::new(number);
+    let mut about = |width: f32| (random.index(1 << 16) as f32 / 65536.0 - 0.5) * width;
+    let takes = 0.6 + about(0.08);
+    let to = on_the_table(seen, to) + Vector::new(about(2.0), 0.0, about(1.0));
+    let from = vector(chip.at);
+    let speed = speed(from, to, takes);
+    let spins = Vec3::new(about(22.0), about(8.0), about(22.0));
+    let first = (leaves / STEP).ceil() as usize;
+    let steps = (0..=(takes / STEP).ceil() as usize).map(|step| {
+        let passed = (step as f32 * STEP).min(takes);
+        let falls = Vector::new(0.0, 0.5 * GRAVITY * passed * passed, 0.0);
+        let at = from + speed * passed - falls;
+        let chip = Chip {
+            at: Vec3::new(at.x, at.y, at.z),
+            turn: Quat::from_scaled_axis(spins * passed) * chip.turn,
+        };
+        (first + step, chip, Where::InTheAir)
+    });
+    Track {
+        leaves,
+        lands: leaves + takes,
+        gone: Some(leaves + takes),
+        steps: steps.collect(),
+    }
+}
+
+/// The place a little over the table that is seen here on the still.
+fn on_the_table(seen: &Seen, place: Vec2) -> Vector {
+    let height = TABLE + 0.6;
+    let Seen { up, toward, .. } = *seen;
+    let away = (place - seen.middle) / seen.scale;
+    Vector::new(away.x, height, (away.y + up * height) / toward)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -104,9 +270,13 @@ enum Is {
     /// It meets nothing on its way until then, and until it is over the pot or has missed it.
     Flying {
         until: f32,
+        /// It was picked up beside the pot or in it.
+        again: bool,
     },
     InThePot,
     OnTheTable,
+    /// It was taken away from under the others.
+    Gone,
 }
 
 struct Falling {
@@ -117,33 +287,47 @@ struct Falling {
     landed: Option<f32>,
     still_for: f32,
     held: bool,
+    track: Track,
 }
 
-/// The chips in the pot once these have fallen on those that lay there. Those that lay there come first, in
-/// their order.
-pub fn after(lying: &[Chip], throw: &Throw) -> Vec<Chip> {
+impl Falling {
+    /// Whether it has lain in the pot by now.
+    fn has_landed(&self) -> bool {
+        self.track.lands < f32::INFINITY
+    }
+}
+
+/// How these chips fall on those that lay there.
+pub fn after(lying: &[Chip], throw: &Throw) -> Fallen {
     let mut fall = Fall::onto(lying, throw);
-    let between = BETWEEN_CHIPS.min(BET / throw.chips.max(1) as f32);
-    let mut thrown = 0;
+    let mut coming = throw.tosses.iter().peekable();
     let mut still_for = 0.0;
-    let mut ends = throw.chips as f32 * between + AT_THE_LATEST;
+    let last = throw.tosses.last().map_or(0.0, |it| it.leaves);
+    let mut ends = last + AT_THE_LATEST;
     loop {
-        if thrown < throw.chips && fall.time >= thrown as f32 * between {
-            fall.throw(throw.from);
-            thrown += 1;
+        while let Some(toss) = coming.next_if(|it| fall.time >= it.leaves) {
+            fall.throw(toss);
         }
-        fall.is_last_thrown = thrown == throw.chips;
+        fall.is_last_thrown = coming.peek().is_none();
         let is_still = fall.step();
         still_for = match fall.is_last_thrown && is_still {
             true => still_for + STEP,
             false => 0.0,
         };
         let is_over = still_for > STILL_FOR || fall.time > ends;
-        if fall.pick_up(is_over, throw.highest) {
+        let to_land = match is_over {
+            true => 0,
+            false => coming.len() + fall.chips.iter().filter(|it| !it.has_landed()).count(),
+        };
+        let sinks = fall.sunk + to_land < throw.sink;
+        if sinks {
+            fall.sink_one();
+        }
+        if fall.pick_up(is_over, throw.highest) || sinks {
             still_for = 0.0;
             ends = ends.max(fall.time + AT_THE_LATEST);
         } else if is_over {
-            return fall.chips();
+            return fall.worked_out(lying.len(), throw);
         }
     }
 }
@@ -161,6 +345,10 @@ struct Fall {
     picked_up: usize,
     picked_up_outside: usize,
     is_last_thrown: bool,
+    /// Whether any chip has come over those that lay there.
+    is_reached: bool,
+    /// What has been taken away from under the others.
+    sunk: usize,
 }
 
 impl Fall {
@@ -194,17 +382,24 @@ impl Fall {
             picked_up: 0,
             picked_up_outside: 0,
             is_last_thrown: false,
+            is_reached: false,
+            sunk: 0,
         };
         for chip in lying {
-            let [x, y, z, w] = chip.turn.to_array();
-            let turn = Rotation::from_xyzw(x, y, z, w);
-            let place = Pose::from_parts(vector(chip.at), turn);
-            fall.add(RigidBodyBuilder::dynamic().pose(place), Is::InThePot);
+            fall.add(
+                RigidBodyBuilder::dynamic().pose(self::lying(chip)),
+                Is::InThePot,
+            );
         }
-        for chip in &mut fall.chips {
+        for (chip, lies) in fall.chips.iter_mut().zip(lying) {
             // It has lain there for long.
+            chip.track.steps = vec![(0, *lies, Where::InThePot)];
             chip.landed = Some(-9.0);
             chip.still_for = 9.0;
+            (chip.track.leaves, chip.track.lands) = (0.0, 0.0);
+            // It lies still until something falls on it.
+            chip.held = true;
+            fall.world.bodies[chip.body].set_body_type(RigidBodyType::Fixed, false);
         }
         fall
     }
@@ -226,7 +421,27 @@ impl Fall {
             landed: None,
             still_for: 0.0,
             held: false,
+            track: Track {
+                leaves: self.time,
+                lands: f32::INFINITY,
+                gone: None,
+                steps: Vec::new(),
+            },
         });
+        self.note(self.chips.len() - 1);
+    }
+
+    /// Notes where this chip is now.
+    fn note(&mut self, index: usize) {
+        let chip = &self.chips[index];
+        let lies = self.lies(chip);
+        let is = match chip.is {
+            Is::Flying { again: false, .. } => Where::InTheAir,
+            Is::InThePot => Where::InThePot,
+            Is::Flying { again: true, .. } | Is::OnTheTable => Where::OnTheTable,
+            Is::Gone => return,
+        };
+        self.chips[index].track.goes_on(self.steps, lies, is);
     }
 
     /// A number from 0 to 1.
@@ -255,27 +470,36 @@ impl Fall {
         near.map(|at| at.y).fold(-self.inside.depth, f32::max)
     }
 
-    /// One more chip leaves from here on the still, a little over the table.
-    fn throw(&mut self, from: Vec2) {
-        let height = TABLE + 0.6;
-        let Seen { up, toward, .. } = self.seen;
-        let away = (from - self.seen.middle) / self.seen.scale;
-        let toward = (away.y + up * height) / toward;
+    /// One more chip leaves.
+    fn throw(&mut self, toss: &Toss) {
         let takes = 0.56 + 0.09 * self.some();
         // The floor is seen best at the back. A heap has to be lower there than at the front, so that it
         // stays clear of the number of the member across.
         let inside = self.inside;
         let middle = (0.5 * self.top()).clamp(-inside.part(0.21), inside.part(0.17));
         let to = self.over_the_pot(middle, inside.part(0.74));
-        let from = Vector::new(away.x + self.about(3.0), height, toward + self.about(2.0));
+        let from = match toss.from {
+            From::Hand(place) => {
+                let off = Vector::new(self.about(3.0), 0.0, self.about(2.0));
+                Pose::from_translation(on_the_table(&self.seen, place) + off)
+            }
+            From::Pot(chip) => lying(&chip),
+        };
         let turns = Vector::new(self.about(22.0), self.about(8.0), self.about(22.0));
         let body = RigidBodyBuilder::dynamic()
-            .translation(from)
-            .linvel(speed(from, to, takes))
+            .pose(from)
+            .linvel(speed(from.translation, to, takes))
             .angvel(turns)
             .ccd_enabled(true);
         let until = self.time + 0.6 * takes;
-        self.add(body, Is::Flying { until });
+        self.add(
+            body,
+            Is::Flying {
+                until,
+                again: false,
+            },
+        );
+        self.chips.last_mut().expect("the new one").track.leaves = toss.leaves;
     }
 
     /// Goes on by one step, and says whether everything is still.
@@ -296,12 +520,18 @@ impl Fall {
             chip.still_for = if is_still { chip.still_for + STEP } else { 0.0 };
             all_still &= is_still;
         }
+        for index in 0..self.chips.len() {
+            if !self.chips[index].held {
+                self.note(index);
+            }
+        }
         all_still
     }
 
     /// Lets the chips that come over the pot meet the others, finds those that jump out and those that land,
     /// and slows what has landed.
     fn come_down(&mut self) {
+        let mut is_reached = self.is_reached;
         let top = self.top();
         let time = self.time;
         let inside = self.inside;
@@ -312,14 +542,15 @@ impl Fall {
             let away = at.x.hypot(at.z);
             let was = chip.is;
             match chip.is {
-                Is::Flying { until } if away < inside.over() && time >= until => {
+                Is::Flying { until, .. } if away < inside.over() && time >= until => {
                     chip.is = Is::InThePot;
+                    is_reached = true;
                     let speed = body.linvel();
                     let slower = Vector::new(KEPT * speed.x, speed.y, KEPT * speed.z);
                     body.set_linvel(slower, false);
                 }
                 // It has missed the pot, and lands beside it.
-                Is::Flying { until } if at.y < -inside.depth && time >= until => {
+                Is::Flying { until, .. } if at.y < -inside.depth && time >= until => {
                     chip.is = Is::OnTheTable;
                 }
                 Is::InThePot if inside.has_left(at) => {
@@ -333,13 +564,16 @@ impl Fall {
                 world.colliders[chip.collider].set_collision_groups(meets(chip.is));
             }
             let is_low = match chip.is {
-                Is::Flying { .. } => continue,
+                Is::Flying { .. } | Is::Gone => continue,
                 Is::InThePot => at.y < top + 2.5,
                 Is::OnTheTable => true,
             };
             let mut pairs = world.narrow_phase.contact_pairs_with(chip.collider);
             if chip.landed.is_none() && is_low && pairs.any(|it| it.has_any_active_contact()) {
                 chip.landed = Some(time);
+                if chip.is == Is::InThePot {
+                    chip.track.lands = chip.track.lands.min(time);
+                }
             }
             let Some(landed) = chip.landed else {
                 continue;
@@ -356,6 +590,10 @@ impl Fall {
             let slower = Vector::new(across * speed.x, speed.y, across * speed.z);
             body.set_linvel(slower, false);
             body.set_angvel(turns * (1.0 - 1.25 * slowed), false);
+        }
+        if is_reached && !self.is_reached {
+            self.is_reached = true;
+            self.let_go(HELD_AFTER);
         }
     }
 
@@ -393,6 +631,7 @@ impl Fall {
                 Is::Flying { .. } => is_over,
                 Is::OnTheTable => is_over || (chip.landed.is_some() && chip.still_for > STILL_FOR),
                 Is::InThePot => is_over && self.lies_wrong(chip, highest),
+                Is::Gone => false,
             };
             let (picked_up, most) = match chip.is {
                 Is::InThePot => (&mut self.picked_up, PICKED_UP),
@@ -434,6 +673,7 @@ impl Fall {
         let turns = Vector::new(self.about(16.0), self.about(6.0), self.about(16.0));
         let is = Is::Flying {
             until: self.time + 0.6 * takes,
+            again: true,
         };
         let chip = &mut self.chips[index];
         let body = &mut self.world.bodies[chip.body];
@@ -455,9 +695,77 @@ impl Fall {
         }
     }
 
-    fn chips(&self) -> Vec<Chip> {
-        self.chips.iter().map(|chip| self.lies(chip)).collect()
+    /// Takes the chip away that the others and the front of the pot hide best. Whatever lay on it comes down.
+    fn sink_one(&mut self) {
+        let inside = self.chips.iter().enumerate();
+        let inside = inside.filter(|(_, chip)| chip.is == Is::InThePot && chip.has_landed());
+        let inside: Vec<(usize, Chip)> = inside.map(|(it, chip)| (it, self.lies(chip))).collect();
+        let hidden = inside
+            .iter()
+            .map(|(index, chip)| (*index, self.hidden(chip, &inside)));
+        let best = hidden.max_by(|one, other| one.1.total_cmp(&other.1));
+        let Some((index, _)) = best else {
+            return;
+        };
+        self.sunk += 1;
+        let chip = &mut self.chips[index];
+        (chip.is, chip.held) = (Is::Gone, true);
+        chip.track.gone = Some(self.time);
+        self.world.remove_body(chip.body);
+        self.let_go(0.0);
     }
+
+    /// Lets the chips that are held move again. They have been still for so long then.
+    fn let_go(&mut self, still_for: f32) {
+        let held = self.chips.iter_mut().filter(|it| it.held);
+        for chip in held.filter(|it| it.is == Is::InThePot) {
+            (chip.held, chip.still_for) = (false, still_for);
+            self.world.bodies[chip.body].set_body_type(RigidBodyType::Dynamic, true);
+        }
+    }
+
+    /// How much of this chip cannot be seen, and a little more for one that lies deeper.
+    fn hidden(&self, chip: &Chip, inside: &[(usize, Chip)]) -> f32 {
+        const LOOKS: usize = 16;
+        let reach = chip.reach(&self.seen);
+        let over = inside.iter().filter(|(_, it)| it.is_drawn_over(chip));
+        let over: Vec<Rect> = over.map(|(_, it)| it.reach(&self.seen)).collect();
+        let rim = self.inside.rim * self.seen.scale * Vec2::new(1.0, self.seen.toward);
+        let is_hidden = |look: &usize| {
+            let (sin, cos) = (*look as f32 / LOOKS as f32 * TAU).sin_cos();
+            let place = reach.center() + 0.9 * reach.half_size() * Vec2::new(cos, sin);
+            let from_the_rim = (place - self.seen.middle) / rim;
+            let is_behind_the_front = from_the_rim.y > 0.0 && from_the_rim.length() > 1.0;
+            let covers = |it: &Rect| ((place - it.center()) / it.half_size()).length() < 0.95;
+            is_behind_the_front || over.iter().any(covers)
+        };
+        let hidden = (0..LOOKS).filter(is_hidden).count();
+        hidden as f32 - 0.01 * chip.at.y
+    }
+
+    /// The tracks of all chips. So many lay there before.
+    fn worked_out(self, lay: usize, throw: &Throw) -> Fallen {
+        let ends = self.time;
+        let tracks = self.chips.into_iter().enumerate().map(|(index, chip)| {
+            let mut track = chip.track;
+            track.lands = track.lands.min(ends);
+            // No two emblems beside each other stand alike.
+            let askew = ((index * 37 % 41) as f32 - 20.0) / 20.0 * ASKEW;
+            let toss = index.checked_sub(lay).map(|it| throw.tosses[it].from);
+            track.end_upright(askew, matches!(toss, Some(From::Hand(_))));
+            track
+        });
+        Fallen {
+            tracks: tracks.collect(),
+            ends,
+        }
+    }
+}
+
+/// How a chip lies there, for the library.
+fn lying(chip: &Chip) -> Pose {
+    let [x, y, z, w] = chip.turn.to_array();
+    Pose::from_parts(vector(chip.at), Rotation::from_xyzw(x, y, z, w))
 }
 
 /// How fast something has to leave there to be here after so long.
@@ -473,7 +781,7 @@ fn vector(at: Vec3) -> Vector {
 /// What a chip meets where it is.
 fn meets(is: Is) -> InteractionGroups {
     let others = match is {
-        Is::Flying { .. } => Group::NONE,
+        Is::Flying { .. } | Is::Gone => Group::NONE,
         Is::InThePot => POT | CHIP,
         Is::OnTheTable => FELT,
     };

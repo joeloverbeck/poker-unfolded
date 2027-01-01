@@ -41,6 +41,12 @@ overflow-checks = true
 [profile.dev.package.poker-unfolded]
 opt-level = 1
 
+# The same for the library that works out how chips fall. Unoptimised it takes seconds for a large bet.
+[profile.dev.package.rapier3d]
+opt-level = 2
+[profile.dev.package.parry3d]
+opt-level = 2
+
 # The family's repair to Bevy's graphics on the owner's card. A patch counts only in the
 # workspace's root manifest, and only the window's packages are built with it.
 [patch.crates-io]

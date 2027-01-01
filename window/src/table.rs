@@ -11,7 +11,7 @@
 //! cleared away.
 //!
 //! While cards are [on their way](crate::moving), their places are empty, and what tells of them is as it was
-//! before.
+//! before. While chips are, the numbers of whoever they come from or go to count them.
 //!
 //! Between hands the same table is the picture on the sheet. The place of somebody who has left is
 //! empty in both.
@@ -35,13 +35,15 @@ use crate::named::Control;
 use crate::outlined;
 use crate::paint::{
     self, Parent, UPPER_EDGE, at, centred, covering, fitted_shaded_words, fitted_words, heading,
-    picture, placed, set, shaded_words, shape, text, words,
+    picture, placed, set, shaded_words, shape, text,
 };
 use crate::pieces::{Piece, painted, painted_at};
 use crate::play::{Press, Table, pressed};
 use crate::portraits;
 use crate::pot;
 use crate::scrolling::{self, LongText, whole};
+use crate::tossed::{Counts, GoesWith};
+use crate::tossing::Counted;
 
 /// The room and whoever sits in it, behind the table, which covers the lower edge of every portrait.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
@@ -80,6 +82,11 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
         None => &Gold::on_the_table(view, help),
     };
     room(parent, art, table);
+    let dealt = !table.is_arriving();
+    if dealt {
+        // Chips beside a pot pass behind the plates, the numbers and the cards.
+        pot::draw(parent, art, table, laid);
+    }
     for place in &RIVALS {
         let member = view.members.get(&place.seat);
         if let (Some(member), false) = (member, is_seated(table, place.seat)) {
@@ -94,11 +101,7 @@ pub fn felt(parent: &mut Parent, art: &Art, table: &Table, laid: &mut Laid) {
             revealed(parent, art, member, place, gold, laid);
         }
     }
-    let dealt = !table.is_arriving();
     board(parent, art, view, gold, laid);
-    if dealt {
-        pot::draw(parent, art, table, laid);
-    }
     // Help says the same in its rows.
     if !(table.help_open && help.outcome.is_some()) {
         headline(parent, view);
@@ -207,6 +210,41 @@ const YOUR_CARDS: ([f32; 2], f32) = ([560.0, 814.0], 1378.0);
 const PLATE_ENDS: f32 = 46.0;
 const SHORT_PLATE_ENDS: f32 = 35.0;
 
+/// A number of chips at a member's place.
+#[derive(Clone, Copy)]
+struct Number {
+    chips: Chips,
+    /// The most that it says while chips are on their way. It has room for that.
+    most: Chips,
+    /// What it counts meanwhile.
+    counts: Option<Counts>,
+}
+
+impl Number {
+    /// This many chips at rest, if they are what this member has of these.
+    fn of(laid: &Laid, seat: Seat, what: Counted, chips: Chips) -> Self {
+        let counting = laid.tossing().filter(|it| it.whose() == seat);
+        Number {
+            chips,
+            most: counting.map_or(chips, |it| it.most(what)),
+            counts: counting.map(|_| Counts(what)),
+        }
+    }
+
+    /// Its words, in a parent that places them.
+    fn placed(self, parent: &mut Parent, set: paint::Type) {
+        let node = Node {
+            flex_shrink: 0.0,
+            ..default()
+        };
+        let words = (Text::new(self.chips.to_string()), TextLayout::no_wrap());
+        let mut text = parent.spawn((node, words, set.font(), Pickable::IGNORE));
+        if let Some(counts) = self.counts {
+            text.insert(counts);
+        }
+    }
+}
+
 /// A plate with a name and, once they have sat down, the chips behind it, which end at its right.
 /// The name takes the room that they leave.
 fn plate(
@@ -215,22 +253,28 @@ fn plate(
     (x, y, width, height): (f32, f32, f32, f32),
     ends: f32,
     (name, ink): (&str, Color),
-    stack: Option<Chips>,
+    stack: Option<Number>,
 ) {
     parent.spawn((at(x, y, width, height), painted(piece)));
     let room = width - 2.0 * ends;
     let large = set(48.0, 800, ink);
     let top = y + 0.5 * (height - large.line);
-    let stack = stack.map(|stack| stack.to_string()).unwrap_or_default();
+    let most = stack.map(|stack| stack.most.to_string());
+    let most = most.unwrap_or_default();
     // Even when all four stacks end up here, leave room for the name and the gap.
-    let gap = if stack.is_empty() { 0.0 } else { 20.0 };
+    let gap = if stack.is_none() { 0.0 } else { 20.0 };
     let gold = set(48.0, 900, GOLD)
-        .fitted_to(0.6 * (room - gap), &stack)
+        .fitted_to(0.6 * (room - gap), &most)
         .own_line();
-    let taken = gold.width_of(&stack);
-    if !stack.is_empty() {
+    let taken = gold.width_of(&most);
+    if let Some(stack) = stack {
         let stack_top = y + 0.5 * (height - gold.line);
-        words(parent, x + ends + room - taken, stack_top, gold, stack);
+        let to_the_right = Node {
+            justify_content: JustifyContent::End,
+            ..at(x + ends + room - taken, stack_top, taken, gold.line)
+        };
+        let mut line = parent.spawn((to_the_right, Pickable::IGNORE));
+        line.with_children(|line| stack.placed(line, gold));
     }
     fitted_words(parent, x + ends, top, room - taken - gap, large, name);
 }
@@ -305,7 +349,8 @@ fn rival(
     let is_next = is_next.is_some_and(|it| it.seat == place.seat);
     // Nobody is asked to decide before the talk is over.
     let deciding = is_next && !table.stops_for_the_talk();
-    let (who, stack) = ((&*member.name, WHITE), Some(member.stack));
+    let stack = Number::of(laid, place.seat, Counted::Stack, member.stack);
+    let (who, stack) = ((&*member.name, WHITE), Some(stack));
     plate(
         parent,
         Piece::Plate,
@@ -335,7 +380,7 @@ fn rival(
         }
     });
     not_woken(parent, table, place);
-    if let Some(chips) = commitment_on_show(table.view(), member) {
+    if let Some(chips) = commitment_on_show(table.view(), place.seat, laid) {
         let Vec2 { x, y } = place.plate;
         let under = centred(at(x, y + UNDER_THE_PLATE, PLATE.x, NUMBER));
         parent
@@ -373,20 +418,21 @@ fn bought_in(table: &Table, seat: Seat) -> Option<Chips> {
 
 /// A member's commitment, if there is one to show. The game keeps it until the first pot is awarded, but
 /// no betting round goes on once the cards are shown.
-fn commitment_on_show(view: &View, member: &Member) -> Option<Chips> {
+fn commitment_on_show(view: &View, seat: Seat, laid: &Laid) -> Option<Number> {
     let shown = |event: &Event| matches!(event, Event::Showdown { .. });
     let goes_on = !view.history.iter().any(shown);
-    (goes_on && member.commitment > 0).then_some(member.commitment)
+    let chips = view.members[&seat].commitment;
+    let number = Number::of(laid, seat, Counted::Commitment, chips);
+    (goes_on && number.most > 0).then_some(number)
 }
 
 /// The label with a commitment and a chip beside it. It is at least so wide, and gets wider up to so much
 /// before the digits get smaller.
-fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Chips) {
+fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: Number) {
     const GAP: f32 = 9.0;
     const ENDS: f32 = 8.0;
-    let chips = chips.to_string();
     let room = most - 2.0 * ENDS - chips::SIGN - GAP;
-    let set = set(36.0, 900, WHITE).fitted_to(room, &chips).own_line();
+    let set = set(36.0, 900, WHITE).fitted_to(room, &chips.most.to_string());
     let label = Node {
         height: px(NUMBER),
         min_width: px(least),
@@ -395,12 +441,14 @@ fn commitment(parent: &mut Parent, art: &Art, (least, most): (f32, f32), chips: 
         flex_shrink: 0.0,
         ..of_a_label()
     };
-    parent
-        .spawn((label, painted(Piece::BlueTag), Control("commitment")))
-        .with_children(|label| {
-            chips::sign(label, art);
-            placed(label, set, chips);
-        });
+    let mut label = parent.spawn((label, painted(Piece::BlueTag), Control("commitment")));
+    if let Some(Counts(what)) = chips.counts {
+        label.insert(GoesWith(what));
+    }
+    label.with_children(|label| {
+        chips::sign(label, art);
+        chips.placed(label, set.own_line());
+    });
 }
 
 /// The cards that a rival has shown.
@@ -645,11 +693,12 @@ fn you(parent: &mut Parent, art: &Art, table: &Table, help: &Help, gold: &Gold, 
             if member.status != Status::Folded {
                 mark(above, member, deciding, (YOURS, "Your decision"));
             }
-            if let Some(chips) = commitment_on_show(view, member) {
+            if let Some(chips) = commitment_on_show(view, YOU, laid) {
                 commitment(above, art, (140.0, 182.0), chips);
             }
         });
-    let (who, stack) = (("You", WHITE), Some(member.stack));
+    let stack = Number::of(laid, YOU, Counted::Stack, member.stack);
+    let (who, stack) = (("You", WHITE), Some(stack));
     plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_cards(parent, art, view, gold, laid);
     if you_folded(view) {

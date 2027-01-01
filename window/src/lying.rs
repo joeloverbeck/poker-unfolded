@@ -3,6 +3,8 @@
 //! words and everything else around them are drawn afresh. Of a card on its way it lays what can be seen by then,
 //! so nothing that lies there knows its card while its back shows.
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 use poker_unfolded::{Card, Seat};
 use poker_words::YOU;
@@ -14,6 +16,8 @@ use crate::moving::{Before, Movement, Seen};
 use crate::named::Control;
 use crate::paint::Parent;
 use crate::pot::{self, OnShow};
+use crate::tossed;
+use crate::tossing::Tossing;
 
 /// Which thing on the table it is. What there are several of is counted from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +33,10 @@ pub enum Is {
     Deck,
     /// From the farthest to the nearest.
     Pot(usize),
+    /// While chips are on their way, from the main pot up.
+    PotOnItsWay(usize),
+    /// Under the chips in the air.
+    Shadows,
 }
 
 impl Is {
@@ -56,6 +64,8 @@ pub enum Looks {
     /// The deck, by its upper left corner.
     Deck(Vec2),
     Pot(OnShow),
+    /// All that moves with the chips of one event.
+    OnTheirWay(Arc<Tossing>),
 }
 
 impl Looks {
@@ -108,6 +118,10 @@ impl Lies {
             }
             Looks::Deck(corner) => deck::draw(parent, art, *corner),
             Looks::Pot(on_show) => pot::stand(parent, art, on_show.name(), on_show),
+            Looks::OnTheirWay(tossing) => match self.is {
+                Is::PotOnItsWay(pot) => tossed::stand(parent, art, tossing, pot),
+                _ => tossed::shadows(parent),
+            },
         };
         thing.insert(self.clone()).id()
     }
@@ -167,6 +181,11 @@ impl<'a> Laid<'a> {
     /// Whether this card is still to come to its place.
     pub fn is_to_come(&self, card: Is) -> bool {
         self.seen(card) != Seen::Lies
+    }
+
+    /// The chips that are on their way.
+    pub fn tossing(&self) -> Option<&'a Arc<Tossing>> {
+        self.movement?.tossing()
     }
 
     /// What was known before a card that is still on its way.

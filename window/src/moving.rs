@@ -3,10 +3,14 @@
 //! and what tells of a card waits for that card. It is worked out from what has come on show and from the time
 //! since then, so a slow picture skips ahead. The game knows nothing of it.
 //!
+//! [`tossing`](crate::tossing) has the chips of an event. How they fall takes some pictures to work out, and until
+//! that is done the movement stands at its beginning.
+//!
 //! Any press of a button or a key finishes it, and does what it would do anyway. Nothing moves where the table
 //! is out of reach. The next event waits until everything has come to rest.
 
 use std::f32::consts::PI;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::input::mouse::MouseButtonInput;
@@ -17,6 +21,7 @@ use poker_unfolded::{Action, Blind, Event, Help, Moment, Seat, View};
 use poker_words::YOU;
 
 use crate::arrivals::Keyed;
+use crate::art::Art;
 use crate::by_itself::Clock;
 use crate::cards::{self, Edge, Gilding, Pose, Slant, Stance};
 use crate::deck;
@@ -24,6 +29,7 @@ use crate::gold::Gold;
 use crate::lying::{Is, Lies, Looks};
 use crate::play::Table;
 use crate::table;
+use crate::tossing::Tossing;
 
 /// The movement to the moment on show, until it has come to rest. It counts as changed when something has to
 /// be drawn that was not there before, or no longer.
@@ -37,9 +43,15 @@ pub struct Moving {
 }
 
 pub struct Movement {
+    /// When its event came on show, and when it could begin.
+    came: Duration,
     began: Duration,
     /// How long after that this picture is.
     time: Duration,
+    /// The chips that the event moves.
+    tossing: Option<Arc<Tossing>>,
+    /// Whether it is known by now how long they take.
+    is_known: bool,
     /// The cards on their way. Of two in the air the later one is in front.
     ways: Vec<Way>,
     /// What was known before.
@@ -101,6 +113,9 @@ const fn ms(milliseconds: u64) -> Duration {
 
 /// The next event waits so much longer than anything moves. One picture shows everything at rest.
 const AT_REST: Duration = ms(20);
+
+/// It waits for so long at most until it is known how the chips fall, which takes far less.
+const UNTIL_KNOWN: Duration = Duration::from_secs(60);
 
 /// The two cards of whoever folds leave one so long after the other, and each is so long on its way.
 const FOLDED_APART: Duration = ms(120);
@@ -258,8 +273,8 @@ fn shown<'a>(seats: impl Iterator<Item = &'a Seat>) -> Vec<Way> {
 }
 
 impl Movement {
-    /// What moves once the last event of the live moment has come on show.
-    fn to(table: &Table, began: Duration) -> Option<Movement> {
+    /// What moves once the last event of the live moment has come on show, and its chips.
+    fn to(table: &Table, now: Duration, tossing: Option<Arc<Tossing>>) -> Option<Movement> {
         let view = table.live_view();
         let last = view.history.last()?;
         let ways = match last {
@@ -275,19 +290,69 @@ impl Movement {
             Event::Showdown { private_cards } => shown(private_cards.keys()),
             // The cards that have won it turn gold.
             Event::PotAwarded(_) => Vec::new(),
+            _ if tossing.is_some() => Vec::new(),
             _ => return None,
         };
-        let is_a_fold = matches!(last, Event::Acted { .. });
-        let before = (!is_a_fold).then(|| Before::of(table)).flatten();
+        let changes_the_cards = !matches!(
+            last,
+            Event::Acted { .. }
+                | Event::Returned(_)
+                | Event::BlindPosted {
+                    blind: Blind::Small,
+                    ..
+                }
+        );
+        let before = changes_the_cards.then(|| Before::of(table)).flatten();
         let gold = Gold::on_the_table(view, table.help());
         let edges = before.iter().flat_map(|it| gold.new_since(&it.gold));
         Some(Movement {
-            began,
+            came: now,
+            began: now,
             time: Duration::ZERO,
+            is_known: tossing.is_none(),
+            tossing,
             ways,
             edges: edges.collect(),
             before: before.map(Box::new),
         })
+    }
+
+    /// Goes on to now, or stays at its beginning while it isn't known how the chips fall. Says whether it has just
+    /// become known.
+    fn go_on(&mut self, now: Duration) -> bool {
+        let chips_take = self.tossing.as_ref().and_then(|it| it.takes());
+        let is_news = !self.is_known && chips_take.is_some();
+        if is_news {
+            self.is_known = true;
+            // The cards come once the chips lie still.
+            let chips_take = self.chips_take();
+            self.ways.iter_mut().for_each(|it| it.leaves += chips_take);
+        }
+        if is_news || !self.is_known {
+            self.began = now;
+        }
+        self.time = now - self.began;
+        is_news
+    }
+
+    /// How long the next event waits for it, from when its own came on show.
+    fn is_waited_for(&self) -> Duration {
+        match self.is_known {
+            true => self.began - self.came + self.takes() + AT_REST,
+            false => UNTIL_KNOWN,
+        }
+    }
+
+    /// How long the chips are on their way, once that is known.
+    pub fn chips_take(&self) -> Duration {
+        let takes = self.tossing.as_ref().and_then(|it| it.takes());
+        Duration::from_secs_f32(takes.unwrap_or_default())
+    }
+
+    /// The chips on their way, until they lie still.
+    pub fn tossing(&self) -> Option<&Arc<Tossing>> {
+        let lie = self.is_known && self.time >= self.chips_take();
+        self.tossing.as_ref().filter(|_| !lie)
     }
 
     /// How long it takes until every card lies where it belongs.
@@ -299,17 +364,20 @@ impl Movement {
     fn takes(&self) -> Duration {
         let last = self.edges.len().checked_sub(1);
         let edges = last.map(|it| EDGES_APART * it as u32 + EDGE);
-        self.cards_take() + edges.unwrap_or_default()
+        let cards_take = self.cards_take() + edges.unwrap_or_default();
+        cards_take.max(self.chips_take())
     }
 
     fn is_over(&self) -> bool {
-        self.time >= self.takes()
+        self.is_known && self.time >= self.takes()
     }
 
     /// How often something has still to be drawn that was not there before, or no longer.
     fn to_draw(&self) -> usize {
         let changes = self.ways.iter().flat_map(Way::changes);
-        changes.filter(|it| *it > self.time).count()
+        let cards = changes.filter(|it| *it > self.time).count();
+        // The pots are drawn in another way once their chips lie still.
+        cards + usize::from(self.tossing().is_some())
     }
 
     fn way(&self, card: Is) -> Option<&Way> {
@@ -374,7 +442,7 @@ const RISES: f32 = 38.0;
 const TURNS_BACK: f32 = 26.0;
 
 /// How far something has come after this part of its time, if it starts and stops gently.
-fn in_and_out(part: f32) -> f32 {
+pub fn in_and_out(part: f32) -> f32 {
     part * part * (3.0 - 2.0 * part)
 }
 
@@ -532,6 +600,21 @@ impl Moving {
         self.movement.as_ref()
     }
 
+    /// The chips on their way, and for how many seconds they have been.
+    pub fn tossing(&self) -> Option<(&Tossing, f32)> {
+        let movement = self.movement.as_ref()?;
+        let tossing = movement.tossing()?;
+        Some((tossing, movement.time.as_secs_f32()))
+    }
+
+    /// Waits until it is known how the chips fall, if it isn't. Says whether it had to.
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn waits_for_the_fall(&self) -> bool {
+        let movement = self.movement.as_ref().filter(|it| !it.is_known);
+        let tossing = movement.and_then(|it| it.tossing.as_ref());
+        tossing.map(|it| it.wait()).is_some()
+    }
+
     fn finish(&mut self, table: &mut ResMut<Table>) {
         if self.movement.take().is_some() {
             table.bypass_change_detection().moves_for(Duration::ZERO);
@@ -567,7 +650,12 @@ pub fn finish_at_a_press(
 
 /// Begins what moves for an event that has just come on show, in place of what still did, and lets the time go
 /// on for it.
-pub fn go_on(mut table: ResMut<Table>, clock: Res<Clock>, mut moving: ResMut<Moving>) {
+pub fn go_on(
+    mut table: ResMut<Table>,
+    clock: Res<Clock>,
+    mut moving: ResMut<Moving>,
+    mut art: ResMut<Art>,
+) {
     if table.hall().is_some() {
         return;
     }
@@ -578,13 +666,17 @@ pub fn go_on(mut table: ResMut<Table>, clock: Res<Clock>, mut moving: ResMut<Mov
         it.finish(&mut table);
     } else if seen.is_some_and(|it| it != moment) {
         it.finish(&mut table);
-        it.movement = Movement::to(&table, clock.now());
+        let tossing = art.pots.tossing(&table);
+        it.movement = Movement::to(&table, clock.now(), tossing);
         if let Some(movement) = &it.movement {
-            let waits = movement.takes() + AT_REST;
+            let waits = movement.is_waited_for();
             table.bypass_change_detection().moves_for(waits);
         }
-    } else if let Some(movement) = &mut it.movement {
-        movement.time = clock.now() - movement.began;
+    } else if let Some(movement) = &mut it.movement
+        && movement.go_on(clock.now())
+    {
+        let waits = movement.is_waited_for();
+        table.bypass_change_detection().moves_for(waits);
     }
     it.movement.take_if(|it| it.is_over());
     let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);
