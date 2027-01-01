@@ -107,8 +107,8 @@ pub struct Table {
     pub left: bool,
     /// What stands in the amount field: the total to bet or raise to, as it is typed.
     pub amount: String,
-    /// The amount was set by a control, so the field has to follow it.
-    pub amount_set: bool,
+    /// What has set the amount, if that wasn't the field, which then has to follow it.
+    pub amount_set: Option<AmountSet>,
     /// The line that says why the last press placed nothing.
     pub refusal: Option<String>,
     pub help_open: bool,
@@ -239,6 +239,13 @@ pub type Latest = (Moment, Option<Shown>);
 /// Past the end of everything done and said. The layout brings it back to the end, and keeps it there
 /// when that grows.
 pub const THE_END: f32 = 100_000.0;
+
+/// What has set the amount other than typing: a button beside the field, or a new decision.
+#[derive(Clone, Copy)]
+pub enum AmountSet {
+    ByAButton,
+    Afresh,
+}
 
 /// What a control does when it is pressed. An action carries the decision it was drawn for,
 /// so a press that comes late answers no other decision.
@@ -396,7 +403,7 @@ impl Table {
             asks_to_end: false,
             left: false,
             amount: String::new(),
-            amount_set: false,
+            amount_set: None,
             refusal: None,
             help_open: false,
             faces_in_help: BTreeMap::new(),
@@ -918,7 +925,7 @@ impl Table {
             }
             Press::Amount(total) => {
                 self.amount = total.to_string();
-                self.amount_set = true;
+                self.amount_set = Some(AmountSet::ByAButton);
                 self.refusal = None;
             }
             Press::OpenHelp => {
@@ -1159,7 +1166,7 @@ impl Table {
         self.refusal = None;
         if let Some((_, sizes)) = self.wager() {
             self.amount = sizes.least.total.to_string();
-            self.amount_set = true;
+            self.amount_set = Some(AmountSet::Afresh);
         }
     }
 
@@ -1171,7 +1178,7 @@ impl Table {
             Some((_, sizes)) => sizes.least.total.to_string(),
             None => String::new(),
         };
-        self.amount_set = true;
+        self.amount_set = Some(AmountSet::Afresh);
     }
 }
 

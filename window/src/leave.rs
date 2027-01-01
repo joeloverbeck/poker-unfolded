@@ -15,11 +15,12 @@ use poker_words::{self as say, YOU};
 
 use crate::Pressing;
 use crate::art::{GOLD, WHITE};
+use crate::buttons::Button;
 use crate::by_itself::Clock;
 use crate::named::Control;
 use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, set, veil};
-use crate::pieces::{Piece, button, sign, tag};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Piece, button, button_tag, sign};
+use crate::play::{Press, Table};
 
 /// At the right end of the upper edge.
 const LEAVE: (f32, f32, f32, f32) = (2640.0, UPPER_EDGE.0, 390.0, UPPER_EDGE.1);
@@ -28,7 +29,8 @@ const END: (f32, f32, f32, f32) = (1964.0, UPPER_EDGE.0, 260.0, UPPER_EDGE.1);
 
 pub fn buttons(parent: &mut Parent, table: &Table) {
     if table.is_arriving() && !table.has_ended() {
-        tag(parent, Piece::BlueTag, LEAVE, "Leave").insert(pressed("leave", Press::AskToEnd));
+        let leave = Button::new("leave", Press::AskToEnd);
+        button_tag(parent, Piece::BlueTag, LEAVE, "Leave", leave);
         return;
     }
     if table.hand_is_over() {
@@ -43,10 +45,10 @@ pub fn buttons(parent: &mut Parent, table: &Table) {
         true => (Piece::GoldTag, "Leaving after this hand"),
         false => (Piece::BlueTag, "Leave after this hand"),
     };
-    tag(parent, piece, LEAVE, text).insert(pressed("leave", press));
+    button_tag(parent, piece, LEAVE, text, Button::new("leave", press));
     if table.is_held_up() {
-        tag(parent, Piece::BlueTag, END, "End the evening")
-            .insert(pressed("end the evening", Press::AskToEnd));
+        let end = Button::new("end the evening", Press::AskToEnd);
+        button_tag(parent, Piece::BlueTag, END, "End the evening", end);
     }
 }
 
@@ -78,7 +80,7 @@ pub fn question(parent: &mut Parent, table: &Table) {
                 ];
                 for (piece, name, press, text, x) in answers {
                     let node = at(x, 316.0, 520.0, 100.0);
-                    button(sign, piece, node, 46.0, text).insert(pressed(name, press));
+                    button(sign, piece, node, (46.0, text), Button::new(name, press));
                 }
             });
     });

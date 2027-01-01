@@ -17,15 +17,15 @@
 //! for what lies on the table from one picture to the next and [`moving`] for what moves there, with [`tossing`]
 //! for the chips of one event on their way and [`tossed`] to draw them, [`softly`] for labels, numbers and the
 //! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
-//! out than a picture may, [`controls`] for the action area,
-//! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
-//! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,
-//! [`leave`] for leaving and the question before it, [`between_hands`] for the sheet with
-//! everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and [`scrolling`]
-//! for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels, whose places and
-//! outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`] what rises
-//! there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such outlines, and
-//! [`pieces`] a painted board of any size.
+//! out than a picture may, [`buttons`] for how every button answers the pointer, [`controls`] for the action
+//! area, with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker,
+//! [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`] for Pause,
+//! [`look_back`] for earlier moments, [`leave`] for leaving and the question before it, [`between_hands`] for
+//! the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and
+//! [`scrolling`] for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels,
+//! whose places and outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`]
+//! what rises there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such
+//! outlines, and [`pieces`] a painted board of any size.
 //!
 //! [`portraits`] says whose picture stands at each place, and with which face. [`play`] holds what
 //! the owner has set, and what each press does, and [`tonight`] the same for the hall.
@@ -41,6 +41,7 @@ mod answers;
 mod arrivals;
 mod art;
 mod between_hands;
+mod buttons;
 mod by_itself;
 mod cards;
 mod chip;
@@ -79,6 +80,7 @@ mod played;
 mod portraits;
 mod pot;
 mod recording;
+mod rolling;
 mod rows;
 mod scrolling;
 mod sheet;
@@ -112,13 +114,15 @@ use bevy::ui_widgets::TextInput;
 use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, WindowResolution};
 
 use art::{Art, NAVY};
+use buttons::{Area, Buttons};
 use by_itself::Clock;
 use lying::{Laid, Lies};
 use moving::Moving;
 use paint::{STILL, at, set};
 pub use play::Label;
-use play::{Press, Scene, Table};
+use play::{AmountSet, Press, Scene, Table};
 pub use portraits::{Portrait, Portraits, Reach};
+use rolling::Roll;
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Lineup, Notice, PLACES, Tonight, Wall, WallMember};
@@ -180,10 +184,13 @@ fn set_up(app: &mut App, table: Table) {
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Moving>();
+    app.init_resource::<Buttons>();
+    app.init_resource::<Roll>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
-    app.add_systems(PreUpdate, press.after(PickingSystems::Hover));
+    let press = press.after(PickingSystems::Hover);
+    app.add_systems(PreUpdate, (press, buttons::look_under).chain());
     app.add_systems(Startup, open);
     app.add_systems(
         Update,
@@ -211,6 +218,7 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_numbers,
                         softly::put,
                         fading::fade,
+                        buttons::put,
                     )
                         .chain(),
                     writing::put_the_fields,
@@ -219,6 +227,7 @@ fn set_up(app: &mut App, table: Table) {
                 )
                     .chain(),
                 set_the_field,
+                rolling::put,
                 keys::keep_focus,
                 writing::moved_by_the_bar,
             )
@@ -298,8 +307,9 @@ fn open(mut commands: Commands) {
 fn amount_field(parent: &mut paint::Parent) {
     let (x, y, width, height) = controls::FIELD;
     let dark = set(38.0, 800, NAVY).line(44.0);
+    let place = at(x + 20.0, y + 7.0, width - 40.0, height - 14.0);
     parent.spawn((
-        at(x + 20.0, y + 7.0, width - 40.0, height - 14.0),
+        place.clone(),
         Amount,
         named::Control("amount"),
         TextInput,
@@ -320,6 +330,7 @@ fn amount_field(parent: &mut paint::Parent) {
         dark.font(),
         TextLayout::justify(Justify::Center),
     ));
+    rolling::number(parent, place, dark.font());
 }
 
 /// What each pointer pressed its primary button on, by what those controls do.
@@ -369,6 +380,12 @@ impl Pressing {
 /// before: the second time of a double click, or by a hand that was already on its way.
 const JUST_NOW: Duration = Duration::from_millis(400);
 
+/// Everything that lies under a pointer.
+fn under<'a>(hovered: &'a HoverMap, pointer: &PointerId) -> impl Iterator<Item = Entity> + use<'a> {
+    let hits = hovered.get(pointer).into_iter();
+    hits.flat_map(|hits| hits.keys().copied())
+}
+
 /// Does what the pressed control does. The pointer has to press and let go on the same one.
 ///
 /// A control counts as the same while it does the same, and not as the same entity: all controls
@@ -379,8 +396,8 @@ const JUST_NOW: Duration = Duration::from_millis(400);
 fn pressed(
     mut inputs: MessageReader<PointerInput>,
     hovered: Res<HoverMap>,
-    controls: Query<&Press>,
-    (mut pressing, clock): (ResMut<Pressing>, Res<Clock>),
+    (controls, areas): (Query<&Press>, Query<(&Area, Option<&Press>)>),
+    (mut pressing, mut buttons, clock): (ResMut<Pressing>, ResMut<Buttons>, Res<Clock>),
     mut table: ResMut<Table>,
     (mut talk, mut on_its_way): (ResMut<Talk>, ResMut<keys::ReplyOnItsWay>),
     (mut writing, mut reply): (
@@ -390,13 +407,11 @@ fn pressed(
 ) {
     let now = clock.now();
     let (too_soon, turned) = (pressing.just_changed(now), pressing.just_turned(now));
-    let under = |pointer: &PointerId| {
-        let hits = hovered
-            .get(pointer)
-            .into_iter()
-            .flat_map(|hits| hits.keys());
-        hits.filter_map(|entity| controls.get(*entity).ok().copied())
-            .collect::<Vec<Press>>()
+    let presses = |pointer: &PointerId| -> Vec<Press> {
+        let there = under(&hovered, pointer);
+        there
+            .filter_map(|it| controls.get(it).ok().copied())
+            .collect()
     };
     for input in inputs.read() {
         let pointer = &input.pointer_id;
@@ -407,7 +422,7 @@ fn pressed(
             PointerAction::Press(PointerButton::Primary) => {
                 // One made on an earlier balloon is no press on the Next that is there now, and
                 // one made on another page none on what this page alone has at its foot.
-                let mut pressed = under(pointer);
+                let mut pressed = presses(pointer);
                 pressed.retain(|it| match it {
                     Press::Next(shown) => *shown == talk.seen(),
                     Press::CallAgain(_) => !turned && !pressing.just_called(*it, now),
@@ -416,11 +431,16 @@ fn pressed(
                     Press::ToTheSheet { .. } => !pressing.is_just_over(now),
                     _ => true,
                 });
+                for (area, press) in under(&hovered, pointer).filter_map(|it| areas.get(it).ok()) {
+                    if press.is_none_or(|it| pressed.contains(it)) {
+                        buttons.press(area, now);
+                    }
+                }
                 pressing.down.insert(*pointer, pressed);
             }
             PointerAction::Release(PointerButton::Primary) => {
                 let pressed = pressing.down.remove(pointer).unwrap_or_default();
-                let there = under(pointer);
+                let there = presses(pointer);
                 let mut done = Vec::new();
                 for press in pressed {
                     if there.contains(&press) && !done.contains(&press) {
@@ -555,20 +575,28 @@ fn typed(
 ) {
     for field in &fields {
         let amount = field.value().to_string();
-        if !table.amount_set && table.amount != amount {
+        if table.amount_set.is_none() && table.amount != amount {
             table.typed(amount);
             redraw.write(RequestRedraw);
         }
     }
 }
 
-/// Puts an amount that a control has set into the field.
-fn set_the_field(mut table: ResMut<Table>, mut field: Single<&mut EditableText, With<Amount>>) {
-    if !table.amount_set {
+/// Puts an amount that a control or a new decision has set into the field. Only the first rolls.
+fn set_the_field(
+    mut table: ResMut<Table>,
+    mut field: Single<&mut EditableText, With<Amount>>,
+    (mut roll, clock): (ResMut<Roll>, Res<Clock>),
+) {
+    let Some(set) = table.bypass_change_detection().amount_set.take() else {
         return;
-    }
-    table.bypass_change_detection().amount_set = false;
-    if field.value().to_string() != table.amount {
+    };
+    let before = field.value().to_string();
+    if before != table.amount {
+        match set {
+            AmountSet::ByAButton => roll.begin(&before, &table.amount, clock.now()),
+            AmountSet::Afresh => roll.finish(),
+        }
         field.editor_mut().set_text(&table.amount);
         field.queue_edit(TextEdit::TextEnd(false));
     }

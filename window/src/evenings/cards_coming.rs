@@ -492,6 +492,7 @@ fn the_cards_that_win_turn_gold_one_after_the_other() {
 fn help_finishes_what_is_on_its_way() {
     let mut rest = come(TWO_PAIR, 3, 0.0);
     rest.next();
+    rest.lets_go_of_the_buttons();
     for time in [0.0, 0.3, 1.2, 2.0, 2.8] {
         let mut hand = come(TWO_PAIR, 3, time);
         assert!(hand.moves());
@@ -499,10 +500,9 @@ fn help_finishes_what_is_on_its_way() {
         assert!(!hand.moves(), "after {time} s");
         assert!(hand.on_the_board().0.is_empty() && hand.says("Two pair"));
         hand.clicks(Press::CloseHelp, 1);
-        assert!(
-            !hand.moves() && hand.everything() == rest.everything(),
-            "after {time} s"
-        );
+        assert!(!hand.moves(), "after {time} s");
+        hand.lets_go_of_the_buttons();
+        assert!(hand.everything() == rest.everything(), "after {time} s");
     }
 }
 

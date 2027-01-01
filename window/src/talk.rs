@@ -22,11 +22,12 @@ use poker_words::{self as say, YOU};
 
 use crate::arrivals;
 use crate::art::{self, NAVY, ON_PAPER, WHITE};
+use crate::buttons::Button;
 use crate::named::Control;
 use crate::outlined::{self, Paint};
 use crate::paint::{Parent, Type, at, centred, fitted_words, placed, set, shape, text, words};
-use crate::pieces::{Piece, painted, painted_at};
-use crate::play::{Latest, Press, Shown, Table, pressed};
+use crate::pieces::{Painted, Piece, painted};
+use crate::play::{Latest, Press, Shown, Table};
 use crate::scrolling::{self, LongText};
 
 /// Which words the presses are for, what the owner could not say, and how the field in which they
@@ -590,9 +591,8 @@ pub fn next(paper: &mut Parent, (x, y): (f32, f32), shown: Shown) {
         column_gap: px(10),
         ..centred(at(x, y, 212.0, 60.0))
     };
-    paper
-        .spawn((node, painted_at(Piece::CoralButton, 0.42)))
-        .insert(pressed("next", Press::Next(shown)))
+    Button::new("next", Press::Next(shown))
+        .draw(paper, node, Painted::at(Piece::CoralButton, 0.42))
         .with_children(|next| {
             let key = centred(Node {
                 padding: UiRect::axes(px(8), px(2)),

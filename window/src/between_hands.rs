@@ -9,6 +9,7 @@ use poker_words::{self as say, YOU};
 use running_evening::{Doing, Dozing, Ending, RunningEvening, Standing, State};
 
 use crate::art::{Art, BEHIND_A_FACE, GOLD, LILAC, NAVY, ON_CLOSED, SHEET, WHITE};
+use crate::buttons::Button;
 use crate::lying::Laid;
 use crate::named::{Control, Covers};
 use crate::paint::{
@@ -16,8 +17,8 @@ use crate::paint::{
     shaded, shaded_words, shape, text, words,
 };
 use crate::pause;
-use crate::pieces::{Piece, large, mark, painted, painted_at, tag};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Painted, Piece, large, mark, on_a_tag, painted, painted_at};
+use crate::play::{Press, Table};
 use crate::portraits::{self, Worn};
 use crate::scrolling::{self, LongText, whole};
 use crate::so_far::{self, RIGHT};
@@ -92,6 +93,11 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
     let view = table.view();
     let (x, y, width, height) = FRAME;
     let inside = Vec2::new(width, height) - 2.0 * RIM;
+    let opens = Press::ToTheTable {
+        after: view.moment.hand,
+    };
+    let see_it = Button::new("see the table", opens);
+    let looks = Painted::with(Piece::BlueTag);
     let mut frame = parent.spawn((at(x, y, width, height), painted_at(Piece::Sheet, 0.45)));
     frame.with_children(|frame| {
         let clips = Node {
@@ -123,13 +129,14 @@ fn the_table(parent: &mut Parent, art: &Art, table: &Table) {
         let line = shape(around, ROUND + covers, Color::NONE, covers, SHEET);
         frame.spawn((line, Control("round corners")));
         if view.settlement.is_some() {
-            let label = (width - 330.0, height - 118.0, 266.0, 62.0);
-            tag(frame, Piece::BlueTag, label, "See the table");
+            let node = centred(at(width - 330.0, height - 118.0, 266.0, 62.0));
+            frame
+                .spawn(see_it.cap(node, looks))
+                .with_children(|label| placed(label, on_a_tag(Piece::BlueTag), "See the table"));
         }
     });
     if view.settlement.is_some() {
-        let after = view.moment.hand;
-        frame.insert(pressed("see the table", Press::ToTheTable { after }));
+        see_it.presses(&mut frame, looks);
     }
 }
 
@@ -356,29 +363,33 @@ fn asleep(row: &mut Parent, table: &Table, (seat, name): (Seat, &str), dozing: &
         _ => state(row, Piece::PlumTag, "DOZED OFF"),
     }
     let after = table.view().moment.hand;
+    let wake = Button::new("wake", Press::Wake(seat));
     match dozing {
         Dozing::BeingWoken => {
             let title = format!("Waking {name}\u{2026}");
-            way_on(row, 13.0, Piece::ClosedButton, &title).insert(Control("waking"));
+            way_on(
+                row,
+                13.0,
+                Piece::ClosedButton,
+                &title,
+                wake.closes("waking"),
+            );
         }
-        _ => {
-            let wake = pressed("wake", Press::Wake(seat));
-            way_on(row, 13.0, Piece::GoldTag, &format!("Wake {name}")).insert(wake);
-        }
+        _ => way_on(row, 13.0, Piece::GoldTag, &format!("Wake {name}"), wake),
     }
-    let go_on = pressed("go on without", Press::GoOnWithout { after, seat });
-    way_on(row, 71.0, Piece::BlueTag, "Go on without them").insert(go_on);
+    let go_on = Button::new("go on without", Press::GoOnWithout { after, seat });
+    way_on(row, 71.0, Piece::BlueTag, "Go on without them", go_on);
 }
 
 /// One of the two buttons beside somebody who has dozed off.
-fn way_on<'a>(row: &'a mut Parent, y: f32, piece: Piece, title: &str) -> EntityCommands<'a> {
+fn way_on(row: &mut Parent, y: f32, piece: Piece, title: &str, button: Button) {
     let (x, width) = (1400.0, 274.0);
     let set = set(27.0, 800, piece.ink())
         .fitted_to(width - 44.0, title)
         .own_line();
-    let mut button = row.spawn((centred(at(x, y, width, 56.0)), painted(piece)));
-    button.with_children(|button| placed(button, set, title));
     button
+        .draw(row, centred(at(x, y, width, 56.0)), Painted::with(piece))
+        .with_children(|button| placed(button, set, title));
 }
 
 /// What the owner can add to their own stack.
@@ -419,8 +430,8 @@ fn your_chips(row: &mut Parent, view: &View) {
             ..default()
         };
         let gold = Piece::GoldTag;
-        line.spawn((label, painted(gold)))
-            .insert(pressed(name, press))
+        Button::new(name, press)
+            .draw(line, label, Painted::with(gold))
             .with_children(|label| placed(label, set(29.0, 800, gold.ink()), text));
         if !note.is_empty() {
             placed(line, set(28.0, 600, LILAC), note);
@@ -470,9 +481,10 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
     let wait: Vec<String> = wait.map(|(_, it)| it.name.clone()).collect();
     let chips = view.members[&YOU].stack;
     let deal = format!("Deal hand {}", after + 1);
+    let deals = Button::new("deal", Press::Deal { after });
     if evening.deal_waits() {
         let title = format!("Hand {} is next", after + 1);
-        let press = pressed("take back", Press::TakeBackTheDeal { after });
+        let press = Button::new("take back", Press::TakeBackTheDeal { after }).counts_as("deal");
         let unread = table.unread().map(|line| standings[&line.by].name.as_str());
         let note = say::deal_waits(&wait, unread);
         // It has the gold line of what the owner has chosen.
@@ -483,7 +495,7 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
         } else {
             "You have no chips left. Buy in again, or leave."
         };
-        let closed = Control("deal, closed");
+        let closed = deals.closes("deal, closed");
         button(parent, DEAL, Piece::ClosedButton, (&deal, why), closed);
     } else {
         let note = match (&table.refusal, &wait[..]) {
@@ -492,10 +504,9 @@ fn go_on(parent: &mut Parent, table: &Table, evening: &RunningEvening) {
             (None, wait) if has_to_wake => say::starts_once_ready(wait),
             (None, wait) => say::starts_once(wait),
         };
-        let press = pressed("deal", Press::Deal { after });
-        button(parent, DEAL, Piece::WideCoral, (&deal, &note), press);
+        button(parent, DEAL, Piece::WideCoral, (&deal, &note), deals);
     }
-    let press = pressed("leave", Press::AskToEnd);
+    let press = Button::new("leave", Press::AskToEnd);
     let (leave, note) = (
         format!("Leave with {chips}"),
         "ends the evening for everyone",
@@ -534,12 +545,12 @@ fn the_end(parent: &mut Parent, table: &Table, ending: &Ending) {
             paragraph(column, whole, *set_, *set_, text).insert(shaded(*set_));
         }
     });
-    let press = pressed("close", Press::Leave);
+    let press = Button::new("close", Press::Leave);
     let note = "closes the window";
     button(parent, LEAVE, Piece::WideCream, ("Good night", note), press);
 }
 
-fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: impl Bundle) {
+fn button(parent: &mut Parent, y: f32, piece: Piece, words: (&str, &str), press: Button) {
     let (x, width) = RIGHT;
     let place = ((x, y, width, BUTTON), 58.0, 1.0);
     large(parent, piece, place, words, press);

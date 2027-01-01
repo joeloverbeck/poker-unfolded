@@ -15,9 +15,10 @@ use poker_words as say;
 use running_evening::{Noted, Seen};
 
 use crate::art::WHITE;
+use crate::buttons::Button;
 use crate::paint::{Parent, at, heading, paragraph, set, veil as veiled};
 use crate::pieces::{Piece, button, sign};
-use crate::play::{Press, pressed};
+use crate::play::Press;
 use crate::tonight::FirstHand;
 
 /// How long it takes until a record that could not be written is tried again.
@@ -106,8 +107,15 @@ pub fn veil(parent: &mut Parent, why: &Trouble) {
                 position_type: PositionType::Relative,
                 ..at(0.0, 0.0, 340.0, 80.0)
             };
-            button(sign, Piece::WideCream, place, 30.0, "End the evening")
-                .insert(pressed("end the evening", Press::AskToEnd));
+            // The table can have one of this name too, behind the veil.
+            let end = Button::new("end the evening", Press::AskToEnd).counts_as("end it here");
+            button(
+                sign,
+                Piece::WideCream,
+                place,
+                (30.0, "End the evening"),
+                end,
+            );
         });
     });
 }

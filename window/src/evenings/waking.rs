@@ -18,7 +18,7 @@ const REMEDY: &str = "Wait until it is allowed to go on, which its own window te
 type Woken = Option<(Duration, Result<(), TurnedAway>)>;
 
 /// Their own session cannot be woken, which is known after three seconds. A fresh one can.
-fn only_by_a_fresh_session(_: Seat, how: Wake) -> Woken {
+pub fn only_by_a_fresh_session(_: Seat, how: Wake) -> Woken {
     let away = TurnedAway {
         why: WHY.to_owned(),
         remedy: REMEDY.to_owned(),
@@ -30,19 +30,19 @@ fn only_by_a_fresh_session(_: Seat, how: Wake) -> Woken {
 }
 
 /// Calla's first session ends over her first decision. She decides first in the hand.
-fn calla_ends_deciding(question: &Question) -> Option<Duration> {
+pub fn calla_ends_deciding(question: &Question) -> Option<Duration> {
     let decides = matches!(question.asks, Asks::Decide(_)) && question.session == 1;
     (question.seat == Seat::C && decides).then_some(SECOND)
 }
 
 /// Calla's first session ends when she looks for something to say after the hand.
-fn calla_ends_after_the_hand(question: &Question) -> Option<Duration> {
+pub fn calla_ends_after_the_hand(question: &Question) -> Option<Duration> {
     let speaks = question.asks == Asks::Speak && question.view.settlement.is_some();
     (question.seat == Seat::C && speaks && question.session == 1).then_some(SECOND)
 }
 
 impl Played {
-    fn until_it_says(&mut self, words: &str) {
+    pub fn until_it_says(&mut self, words: &str) {
         for _ in 0..FOR_EVER {
             if self.says(words) {
                 return;

@@ -13,6 +13,9 @@ use poker_unfolded::Seat;
 
 use super::Played;
 use crate::art::{Art, GOLD};
+use crate::buttons::Area;
+#[cfg(test)]
+use crate::buttons::Cap;
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
 use crate::chip::Chip;
@@ -29,6 +32,8 @@ use crate::pieces::{Painted, Piece};
 use crate::plates::{BUT, PLAIN_PLATE, RIVALS_HAND, YOUR_HAND};
 #[cfg(test)]
 use crate::pot::LIGHT;
+#[cfg(test)]
+use crate::rolling::Rolling;
 #[cfg(test)]
 use crate::tossed::{Counts, OnItsWay};
 #[cfg(test)]
@@ -93,6 +98,20 @@ pub struct LineOnItsWay {
     /// How large it is drawn for its size at rest.
     pub large: f32,
     pub middle: Vec2,
+}
+
+/// How a button is seen now, against the area in which it can be pressed.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidButton {
+    pub area: Rect,
+    pub is_closed: bool,
+    /// How far it stands above that, and how far to the right.
+    pub up: f32,
+    pub aside: f32,
+    /// How far its shadow reaches out below it, and how strong it is.
+    pub shadow: f32,
+    pub dark: f32,
 }
 
 /// A row on Help's page after a hand: of a hand that was shown, or of somebody who folded.
@@ -184,6 +203,19 @@ struct Line {
 struct LaidBox {
     area: Rect,
     order: u32,
+}
+
+/// What a test calls the button that this is part of.
+pub fn button_around(world: &World, part: Entity) -> Option<&'static str> {
+    let area = area_around(world, part)?;
+    world.get::<Control>(area).map(|it| it.0)
+}
+
+/// The area of the button that this is part of.
+fn area_around(world: &World, part: Entity) -> Option<Entity> {
+    let around = |it: &Entity| Some(world.get::<ChildOf>(*it)?.0);
+    let mut around = std::iter::successors(Some(part), around);
+    around.find(|it| world.entity(*it).contains::<Area>())
 }
 
 /// Whether a node is drawn at full `UiTransform` scale, rather than inside the sheet's miniature
@@ -568,6 +600,75 @@ impl Played {
         areas.map(|(_, node, place, _)| area(node, place)).collect()
     }
 
+    /// How the one button of this name is seen now.
+    #[cfg(test)]
+    pub fn button_of(&mut self, name: &str) -> LaidButton {
+        let buttons = self.buttons_of(name);
+        assert_eq!(buttons.len(), 1, "{name}");
+        buttons[0]
+    }
+
+    /// How each button of this name is seen now, from the top to the bottom and from the left to the right.
+    #[cfg(test)]
+    pub fn buttons_of(&mut self, name: &str) -> Vec<LaidButton> {
+        let pixels = |it: Val| match it {
+            Val::Px(it) => it,
+            other => panic!("{other:?} is no number of pixels"),
+        };
+        let world = self.app.world_mut();
+        let mut boards =
+            world.query_filtered::<(Entity, &Painted, &UiTransform, &BoxShadow), With<Cap>>();
+        let named = boards
+            .iter(world)
+            .filter_map(|(board, painted, at, shadow)| {
+                let around = area_around(world, board)?;
+                (world.get::<Control>(around)?.0 == name).then_some((around, painted, at, shadow))
+            });
+        let mut laid: Vec<LaidButton> = named
+            .map(|(around, painted, at, shadow)| {
+                let node = world.get::<ComputedNode>(around).expect("a box");
+                let place = world.get::<UiGlobalTransform>(around).expect("its place");
+                let below = shadow.iter().map(|it| {
+                    let reach = [it.y_offset, it.spread_radius, it.blur_radius];
+                    reach.map(pixels).iter().sum::<f32>()
+                });
+                LaidButton {
+                    area: area(node, place),
+                    is_closed: painted.piece == Piece::ClosedButton,
+                    up: -pixels(at.translation.y),
+                    aside: pixels(at.translation.x),
+                    shadow: below.fold(0.0, f32::max),
+                    dark: shadow.iter().map(|it| it.color.alpha()).sum(),
+                }
+            })
+            .collect();
+        laid.sort_by(|one, other| {
+            let place = |it: &LaidButton| it.area.min;
+            let (one, other) = (place(one), place(other));
+            one.y.total_cmp(&other.y).then(one.x.total_cmp(&other.x))
+        });
+        laid
+    }
+
+    /// Which amount is seen on its way to the one in the field, and how strong.
+    #[cfg(test)]
+    pub fn rolls(&mut self) -> Option<(u32, f32)> {
+        let world = self.app.world_mut();
+        let mut numbers = world.query_filtered::<(&Node, &Text, &TextColor), With<Rolling>>();
+        let (node, text, ink) = numbers.single(world).expect("one number");
+        let is_seen = node.display != Display::None;
+        is_seen.then(|| (text.0.parse().expect("a number"), ink.0.alpha()))
+    }
+
+    /// What can be pressed here without being a button.
+    #[cfg(test)]
+    pub fn pressed_without_a_button(&mut self) -> Vec<&'static str> {
+        let world = self.app.world_mut();
+        let mut pressed =
+            world.query_filtered::<&Control, (With<crate::play::Press>, Without<Area>)>();
+        pressed.iter(world).map(|it| it.0).collect()
+    }
+
     /// Where everything of this name lies from the back to the front of the window.
     #[cfg(test)]
     pub fn depths_of(&mut self, name: &str) -> Vec<u32> {
@@ -653,7 +754,7 @@ impl Played {
                 let laid = LaidPiece {
                     piece: painted.piece,
                     area: area(node, place),
-                    name: control.map(|it| it.0),
+                    name: control.map(|it| it.0).or_else(|| button_around(world, it)),
                     words: Vec::new(),
                     corner,
                     picture: pictures[&image.image.id()],

@@ -27,6 +27,7 @@ use poker_words::{self as say, YOU};
 use running_evening::{Arrival, Dozing, State};
 
 use crate::art::{self, Art, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
+use crate::buttons::Button;
 use crate::cards::{self, Pose, edge};
 use crate::chips;
 use crate::deck;
@@ -38,8 +39,8 @@ use crate::paint::{
     self, Parent, UPPER_EDGE, at, centred, covering, fitted_shaded_words, fitted_words, heading,
     picture, placed, set, shaded_words, shape, text,
 };
-use crate::pieces::{Piece, painted, painted_at};
-use crate::play::{Press, Table, pressed};
+use crate::pieces::{Painted, Piece, painted, painted_at};
+use crate::play::{Press, Table};
 use crate::portraits;
 use crate::pot;
 use crate::scrolling::{self, LongText, whole};
@@ -323,10 +324,13 @@ fn coming(parent: &mut Parent, table: &Table, member: &Member, place: &Place) {
 /// folded or are all-in, which whoever is out of the hand keeps. An attempt that runs
 /// is on show in its place, and one that has failed says why above the plate.
 fn wake(labels: &mut Parent, dozing: &Dozing, seat: Seat) {
-    match dozing {
-        Dozing::BeingWoken => label(labels, BUSY, "Waking\u{2026}", 0.0).insert(Control("waking")),
-        _ => label(labels, YOURS, "Wake", 0.0).insert(pressed("wake", Press::Wake(seat))),
-    };
+    if matches!(dozing, Dozing::BeingWoken) {
+        label(labels, BUSY, "Waking\u{2026}", 0.0).insert(Control("waking"));
+        return;
+    }
+    Button::new("wake", Press::Wake(seat))
+        .draw(labels, of_a_label(), Painted::with(YOURS))
+        .with_children(|label| placed(label, in_a_label(YOURS, 0.0), "Wake"));
 }
 
 /// Why whoever sits here could not be woken, above their label.
