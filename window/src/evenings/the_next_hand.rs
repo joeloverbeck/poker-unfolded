@@ -112,9 +112,7 @@ fn the_deck_is_carried_over_and_the_cards_under_it_wait_until_it_has_gone() {
     for (button, next, leaves) in [(A, B, 500), (B, C, 400), (C, D, 400), (D, A, 400)] {
         // You win at once, so that only your two cards leave before those under the deck.
         let folds = |question: &Question, _: u32| vec![(SECOND, reply(question, |_| Action::Fold))];
-        let members = Answers::of(folds, |_| None);
-        let table = table_with(button, [200; 4]);
-        let mut hand = at_the_table(table, staged_hand::cards(), members);
+        let mut hand = dealt_by(button, staged_hand::cards(), folds);
         hand.play_to_the_end(calls);
         let rest = hand.area_of("deck");
         let lay = hand.areas_of("card under the deck");

@@ -93,7 +93,7 @@ pub fn area(button: Seat) -> Rect {
     Rect::from_corners(corner, corner + size())
 }
 
-/// The room that the cards under the deck take.
+/// The room that the cards under the deck take, all but their corners.
 pub fn area_under(button: Seat) -> Rect {
     let (_, middle) = place(button);
     Rect::from_center_half_size(middle, Vec2::new(48.0, 38.0))

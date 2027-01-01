@@ -5,7 +5,6 @@ use bevy::input::ButtonState;
 use bevy::prelude::{Rect, Vec2};
 use poker_unfolded::StagedMember;
 
-use super::at_the_table::table_with;
 use super::moving::{BOARD, HANDS, near, seconds};
 use super::*;
 
@@ -168,11 +167,9 @@ fn come(board: &str, count: usize, time: f32) -> Played {
 
 /// The same when this one has the deck.
 fn come_from(button: Seat, board: &str, count: usize, time: f32) -> Played {
-    let members = Answers::of(
-        |question, _| vec![(SECOND, reply(question, calls))],
-        |_| None,
-    );
-    let mut hand = at_the_table(table_with(button, [200; 4]), cards(HANDS, board), members);
+    let mut hand = dealt_by(button, cards(HANDS, board), |question, _| {
+        vec![(SECOND, reply(question, calls))]
+    });
     loop {
         hand.stop_within(seconds(time));
         hand.goes_on(calls);
@@ -300,8 +297,8 @@ fn the_deck_rises_for_a_burned_card_before_the_flop_the_turn_and_the_river() {
             hand.on_to(seconds(time));
             assert!(is_up(&mut hand), "the deck is up after {time} s");
             assert!(!last(&mut hand).1, "it goes under the deck");
-            let softest = hand.shadows_of("card under the deck");
-            assert!(softest.iter().all(|it| *it < 8.1), "flat on the table");
+            let shadows = hand.shadows_of("card under the deck");
+            assert!(shadows.iter().all(|it| *it < 8.1), "flat on the table");
         }
         hand.on_to(seconds(0.67));
         let (card, _) = last(&mut hand);

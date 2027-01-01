@@ -6,7 +6,6 @@ use bevy::prelude::{KeyCode, MouseButton, Vec2};
 use bevy::window::WindowEvent;
 use running_evening::{Expression, Line, To};
 
-use super::at_the_table::table_with;
 use super::*;
 
 /// Before the flop Calla calls, and Dorn folds at once before the owner decides.
@@ -136,8 +135,7 @@ fn folded_by(folder: Seat, button: Seat) -> Played {
         Seat::C => |question, _| folds(question, Seat::C),
         Seat::D => |question, _| folds(question, Seat::D),
     };
-    let members = Answers::of(sends, |_| None);
-    let mut hand = at_the_table(table_with(button, [200; 4]), cards(HANDS, BOARD), members);
+    let mut hand = dealt_by(button, cards(HANDS, BOARD), sends);
     loop {
         hand.stop_within(Duration::ZERO);
         hand.goes_on(|view| folds_or_calls(view, folder));
@@ -150,8 +148,8 @@ fn folded_by(folder: Seat, button: Seat) -> Played {
 
 /// Issue #262: "The deck is up when the first of the two cards reaches it, and comes down once both are below it.
 /// The cards slide in flat on the table. It is so for every seat that folds and every seat that has the deck, also
-/// for a dealer who folds." The times are those of the film of round 9: when the first card gets to the deck, when
-/// the deck begins to come down, and when it lies there.
+/// for a dealer who folds." The times are those of the page with which the film of round 9 was drawn, worked out there
+/// for each of them: when the first card gets to the deck, when the deck begins to come down, and when it lies there.
 #[test]
 fn the_deck_rises_for_the_cards_of_whoever_folds() {
     use Seat::{A, B, C, D};

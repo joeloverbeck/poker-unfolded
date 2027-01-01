@@ -721,6 +721,15 @@ impl Played {
         named.map(|(_, depth)| depth.0).collect()
     }
 
+    /// The same of every line that says just this.
+    #[cfg(test)]
+    pub fn depths_of_line(&mut self, says: &str) -> Vec<u32> {
+        let world = self.app.world_mut();
+        let mut lines = world.query::<(&Text, &ComputedStackIndex)>();
+        let those = lines.iter(world).filter(|(it, _)| it.0 == says);
+        those.map(|(_, depth)| depth.0).collect()
+    }
+
     /// How soft the shadow of each one of this name is, from the back to the front of the window. It grows softer the
     /// higher something is in the air.
     #[cfg(test)]
@@ -735,15 +744,6 @@ impl Played {
             other => panic!("{other:?} is no number of pixels"),
         };
         named.iter().map(|(_, shadow, _)| blur(shadow)).collect()
-    }
-
-    /// The same of every line that says just this.
-    #[cfg(test)]
-    pub fn depths_of_line(&mut self, says: &str) -> Vec<u32> {
-        let world = self.app.world_mut();
-        let mut lines = world.query::<(&Text, &ComputedStackIndex)>();
-        let those = lines.iter(world).filter(|(it, _)| it.0 == says);
-        those.map(|(_, depth)| depth.0).collect()
     }
 
     /// Every word, picture, edge and shadow in the window, with where it is, on show or not.

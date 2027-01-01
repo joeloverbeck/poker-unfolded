@@ -183,6 +183,12 @@ fn dealt(deal: StagedDeal, sends: Sends) -> Played {
     first_dealt(deal, Answers::of(sends, |_| None))
 }
 
+/// The same when this one has the deck.
+fn dealt_by(button: Seat, deal: StagedDeal, sends: Sends) -> Played {
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, button);
+    at_the_table(table, deal, Answers::of(sends, |_| None))
+}
+
 /// An evening whose first hand has these cards, with 200 for everyone and the button at D.
 fn first_dealt(deal: StagedDeal, members: Answers) -> Played {
     let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
