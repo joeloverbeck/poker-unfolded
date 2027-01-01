@@ -12,12 +12,12 @@ use poker_unfolded::Seat;
 use poker_words as say;
 use running_evening::Arrival;
 
-use crate::arriving;
+use crate::arriving::{self, Painting};
 use crate::art::Art;
 use crate::hall::{BEHIND_A_PORTRAIT, HEADING, PALE, PALE_LINE, SOFT, TONIGHT, lettered, written};
 use crate::named::Control;
 use crate::paint::{
-    Parent, Type, at, centred, fitted_shaded_words, picture, placed, shaded, shaded_words, shape,
+    Parent, Type, at, centred, fitted_shaded_words, pictured, placed, shaded, shaded_words, shape,
 };
 use crate::pieces::{Piece, painted};
 use crate::play::{Press, pressed};
@@ -92,8 +92,8 @@ pub fn rows(parent: &mut Parent, art: &Art, hall: &InTheHall) {
                     if comes.is_some() {
                         let (gap, stroke, radius) = GOLD_LINE;
                         let (place, size) = (IN_THE_PORTRAIT - gap, FRAME + 2.0 * gap);
-                        let line = (place.x, place.y, size.x, size.y);
-                        arriving::on(portrait, seat, line, (stroke, radius));
+                        let line = at(place.x, place.y, size.x, size.y);
+                        arriving::on_the_line(portrait, seat, line, (stroke, radius));
                     }
                     let lined = comes.is_some() || hall.page == page;
                     name(portrait, member.introduction.name(), lined);
@@ -161,26 +161,33 @@ fn hang(parent: &mut Parent, art: &Art, (seat, member): (Seat, &Expected), tonig
                 overflow: Overflow::clip(),
                 ..centred(at(WOOD, WOOD, inside.x, inside.y))
             };
-            frame
-                .spawn(shape(opening, 0.0, BEHIND_A_PORTRAIT, 0.0, Color::NONE))
-                .insert(Control("face tile"))
-                .with_children(|opening| match portraits::at_ease(art, seat, member) {
-                    Some(face) => picture(opening, face.place(-22.3, -10.4, 208.6), face.image),
-                    None => {
-                        let name = member.introduction.name();
-                        let large = lettered(44.0, PALE, name);
-                        let small = lettered(26.0, PALE, name);
-                        let (set, name) = in_two_lines(name, inside.x - 12.0, (large, 28.0), small);
-                        two_lines(opening, set, name);
+            let mut tile = frame.spawn(shape(opening, 0.0, BEHIND_A_PORTRAIT, 0.0, Color::NONE));
+            tile.insert(Control("face tile"));
+            if tonight {
+                tile.insert(Painting(seat));
+            }
+            tile.with_children(|opening| match portraits::at_ease(art, seat, member) {
+                Some(face) => {
+                    let place = face.place(-22.3, -10.4, 208.6);
+                    let mut drawn = opening.spawn(pictured(place, face.image));
+                    if tonight {
+                        drawn.insert(Painting(seat));
                     }
-                });
+                }
+                None => {
+                    let name = member.introduction.name();
+                    let large = lettered(44.0, PALE, name);
+                    let small = lettered(26.0, PALE, name);
+                    let (set, name) = in_two_lines(name, inside.x - 12.0, (large, 28.0), small);
+                    two_lines(opening, set, name);
+                }
+            });
             let wood = art.frames[member.frame - 1].clone();
-            frame.spawn((
-                at(0.0, 0.0, FRAME.x, FRAME.y),
-                ImageNode::new(wood),
-                Control("frame"),
-                Pickable::IGNORE,
-            ));
+            let mut wood = frame.spawn(pictured(at(0.0, 0.0, FRAME.x, FRAME.y), wood));
+            wood.insert(Control("frame"));
+            if tonight {
+                wood.insert(Painting(seat));
+            }
         });
 }
 

@@ -148,7 +148,9 @@ fn the_cards_wait_until_the_table_has_come_near() {
     assert_eq!(hand.now(), arrived + seconds(0.05));
     let moved = |hand: &mut Played| {
         let now = hand.areas_of("gathered card");
-        let moved = now.iter().filter(|it| !lie.iter().any(|lay| is_at(**it, *lay)));
+        let moved = now
+            .iter()
+            .filter(|it| !lie.iter().any(|lay| is_at(**it, *lay)));
         moved.count()
     };
     assert_eq!(moved(&mut hand), 1, "the first one leaves");
@@ -400,7 +402,11 @@ fn what_stands_in_the_field_goes_with_the_place_that_is_left() {
 
 /// Dorn needs half a minute, and the others are there when the owner comes.
 fn dorn_arrives(seat: Seat, _: u32) -> Option<(Duration, Result<(), running_evening::TurnedAway>)> {
-    let after = if seat == Seat::D { 30 * SECOND } else { Duration::ZERO };
+    let after = if seat == Seat::D {
+        30 * SECOND
+    } else {
+        Duration::ZERO
+    };
     Some((after, Ok(())))
 }
 
@@ -419,7 +425,11 @@ fn a_frame_lights_up_as_its_member_arrives() {
         assert!(hall.says("Everybody is here"));
     };
     arrives(&mut hall, 0.0);
-    assert_eq!(hall.seen_by_name("light"), [], "it begins with the next picture");
+    assert_eq!(
+        hall.seen_by_name("light"),
+        [],
+        "it begins with the next picture"
+    );
     // So much is seen of it after so long.
     let frame = hall.area_of("right 1");
     for (time, there) in [(0.125, 0.5), (0.25, 1.0), (0.725, 0.5), (1.1, 0.03)] {

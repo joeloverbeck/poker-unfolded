@@ -1,5 +1,5 @@
 //! A member's frame on the wall of the hall lights up as they arrive. The light around it swells quickly, and its gold
-//! line and the picture get brighter with it. Then it settles to how every frame looks whose member comes tonight.
+//! line, its wood and the picture in it get brighter with it. Then it settles to how every frame looks whose member comes tonight.
 //!
 //! Whoever is there already when the owner comes, or when they are asked to come, lights nothing up. The owner writes
 //! while the members arrive, so no key puts the light out, and nothing waits for it. A click does.
@@ -14,7 +14,7 @@ use running_evening::Arrival;
 
 use crate::by_itself::Clock;
 use crate::fading::There;
-use crate::hall::TONIGHT;
+use crate::hall::{BEHIND_A_PORTRAIT, TONIGHT};
 use crate::moving::{in_and_out, ms, part, still_moves};
 use crate::named::Control;
 use crate::paint::{Parent, at, shape};
@@ -29,9 +29,16 @@ pub struct Light(Seat);
 const REACHES: f32 = 30.0;
 const SOFT: f32 = 62.0;
 
-/// The gold line at its brightest, and how much the light lies on the picture.
+/// The gold line at its brightest.
 const BRIGHT: Color = Color::srgb_u8(0xff, 0xf6, 0xcf);
-const ON_THE_PICTURE: f32 = 0.24;
+
+/// What gets brighter in the light, of whoever comes to this seat tonight: the paint of their frame and their picture,
+/// and the colour behind them.
+#[derive(Component)]
+pub struct Painting(pub Seat);
+
+/// How much more light there is on that at its brightest. It is the warm light of a lamp.
+const MORE_LIGHT: Vec3 = Vec3::new(0.62, 0.5, 0.26);
 
 /// Draws the light behind a frame that lies here.
 pub fn around(parent: &mut Parent, seat: Seat, (x, y, width, height): (f32, f32, f32, f32)) {
@@ -46,22 +53,10 @@ pub fn around(parent: &mut Parent, seat: Seat, (x, y, width, height): (f32, f32,
     parent.spawn((at(x, y, width, height), BoxShadow(vec![light]), named));
 }
 
-/// Draws the light on a frame and its gold line, which is so wide and lies here.
-pub fn on(
-    parent: &mut Parent,
-    seat: Seat,
-    (x, y, width, height): (f32, f32, f32, f32),
-    (stroke, radius): (f32, f32),
-) {
-    let fill = TONIGHT.with_alpha(ON_THE_PICTURE);
+/// Draws the light on the gold line that lies here, which is so wide and has such corners.
+pub fn on_the_line(parent: &mut Parent, seat: Seat, line: Node, (stroke, radius): (f32, f32)) {
     parent
-        .spawn(shape(
-            at(x, y, width, height),
-            radius,
-            fill,
-            stroke,
-            BRIGHT,
-        ))
+        .spawn(shape(line, radius, Color::NONE, stroke, BRIGHT))
         .insert((Light(seat), Control("light")));
 }
 
@@ -100,6 +95,7 @@ pub fn put(
     mut arriving: ResMut<Arriving>,
     (table, clock): (Res<Table>, Res<Clock>),
     mut lights: Query<(&Light, &mut There, &mut Visibility)>,
+    mut paintings: Query<(&Painting, AnyOf<(&mut ImageNode, &mut BackgroundColor)>)>,
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
@@ -117,14 +113,36 @@ pub fn put(
         };
         arriving.0.insert(seat, (member, is_here, since));
     }
+    let lit = |seat: Seat| {
+        let since = arriving.0.get(&seat).and_then(|it| it.2);
+        since.map_or(0.0, |since| there(now.saturating_sub(since)))
+    };
     for (light, mut seen, mut visible) in &mut lights {
-        let since = arriving.0.get(&light.0).and_then(|it| it.2);
-        let much = since.map_or(0.0, |since| there(now.saturating_sub(since)));
-        seen.set_if_neq(There(much));
-        visible.set_if_neq(match much > 0.0 {
+        let lit = lit(light.0);
+        seen.set_if_neq(There(lit));
+        visible.set_if_neq(match lit > 0.0 {
             true => Visibility::Inherited,
             false => Visibility::Hidden,
         });
+    }
+    for (painting, (image, behind)) in &mut paintings {
+        let light = Vec3::ONE + lit(painting.0) * MORE_LIGHT;
+        let in_the_light = |colour: Color| {
+            let colour = colour.to_linear();
+            Color::linear_rgb(
+                colour.red * light.x,
+                colour.green * light.y,
+                colour.blue * light.z,
+            )
+        };
+        if let Some(mut image) = image {
+            let colour = in_the_light(Color::WHITE);
+            if image.color != colour {
+                image.color = colour;
+            }
+        } else if let Some(mut behind) = behind {
+            behind.set_if_neq(BackgroundColor(in_the_light(BEHIND_A_PORTRAIT)));
+        }
     }
     if arriving.moves(now).next().is_some() {
         redraw.write(RequestRedraw);
