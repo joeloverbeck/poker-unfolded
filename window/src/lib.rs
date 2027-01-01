@@ -15,7 +15,8 @@
 //! [`fall`] for how chips fall into them and [`chip`] for how one is drawn, [`deck`] for the dealer's deck,
 //! [`cards`] for every card on the table and the sheets, [`gold`] for which of them have a gold edge, [`lying`]
 //! for what lies on the table from one picture to the next and [`moving`] for what moves there, with [`tossing`]
-//! for the chips of one event on their way and [`tossed`] to draw them, [`later`] for what takes longer to work
+//! for the chips of one event on their way and [`tossed`] to draw them, [`softly`] for labels, numbers and the
+//! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
 //! out than a picture may, [`controls`] for the action area,
 //! [`talk`] for a line beside its speaker, [`so_far`] for everything done and said this evening, at
 //! the table and on the sheet, [`pause`] for Pause, [`look_back`] for earlier moments,

@@ -41,8 +41,10 @@ fn the_pot_stands_at_whoever_won_it() {
         let mut lay = Vec::new();
         while hand.table().view().settlement.is_none() {
             assert_eq!(hand.won(), [], "nobody has won yet");
-            // It comes with the first blind.
-            lay = hand.pot().map_or(Vec::new(), |pot| chips(&pot));
+            match hand.pot() {
+                Some(pot) => lay = chips(&pot),
+                None => assert_eq!(hand.table().view().moment.position, 0),
+            }
             hand.goes_on(calls);
         }
         assert_eq!(hand.pot(), None, "the middle is empty");

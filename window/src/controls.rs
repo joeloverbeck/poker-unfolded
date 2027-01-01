@@ -279,9 +279,7 @@ fn situation(table: &Table) -> String {
 /// one has folded.
 fn only_the_end_is_left(view: &View) -> bool {
     let is_shown = |event: &Event| matches!(event, Event::Showdown { .. });
-    matches!(view.betting, Some(Betting::Uncontested { .. }))
-        || view.settlement.is_some()
-        || view.history.iter().any(is_shown)
+    matches!(view.betting, Some(Betting::Uncontested { .. })) || view.history.iter().any(is_shown)
 }
 
 /// The end of a hand: one large button in place of the actions that goes on to the sheet. For an owner who has

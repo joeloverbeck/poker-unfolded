@@ -610,14 +610,22 @@ impl Mark {
     }
 }
 
-/// What was on a plate, under it or above it in the view before, and is not in this one. Whoever has decided sees
-/// that at once.
-pub fn goes(was: &View, view: &View, seat: Seat) -> (Option<Mark>, Option<Chips>) {
-    let mark = Mark::of(was, seat).filter(|it| *it != Mark::Decides);
-    let mark = mark.filter(|_| Mark::of(view, seat).is_none());
+/// What was on a plate, under it or above it in the view before, and is no longer there in this one. Whoever has
+/// decided sees that at once, and that somebody has bought in went as the owner continued to the sheet.
+pub fn what_goes(was: &View, view: &View, seat: Seat) -> (Option<Mark>, Option<Chips>) {
+    let fades = |it: &Mark| matches!(it, Mark::Folded | Mark::AllIn);
+    let mark = Mark::of(was, seat).filter(fades);
+    // Whoever has left takes their plate along.
+    let is_here = view.members.contains_key(&seat);
+    let mark = mark.filter(|_| is_here && Mark::of(view, seat).is_none());
     let chips = commitment_of(was, seat);
     let goes = chips > 0 && commitment_of(view, seat) == 0 && !flies_back(view, seat);
     (mark, goes.then_some(chips))
+}
+
+/// Whether the hand before has ended and this is the next one.
+pub fn is_the_next_hand(was: &View, view: &View) -> bool {
+    was.settlement.is_some() && view.settlement.is_none()
 }
 
 /// Whether chips have just come back to whoever sits here.
@@ -633,7 +641,7 @@ fn gone(parent: &mut Parent, art: &Art, was: &View, view: &View) {
         counts: None,
     };
     for place in &RIVALS {
-        let (mark, chips) = goes(was, view, place.seat);
+        let (mark, chips) = what_goes(was, view, place.seat);
         if let Some(mark) = mark {
             let mut row = parent.spawn((on_a_plate(place), Pickable::IGNORE));
             row.with_children(|row| {
@@ -648,7 +656,7 @@ fn gone(parent: &mut Parent, art: &Art, was: &View, view: &View) {
             });
         }
     }
-    let (mark, chips) = goes(was, view, YOU);
+    let (mark, chips) = what_goes(was, view, YOU);
     if mark.is_some() || chips.is_some() {
         // What stood beside it keeps its place, and isn't seen there twice.
         let mut row = parent.spawn((above_yours(was), Pickable::IGNORE));
@@ -670,8 +678,12 @@ fn gone(parent: &mut Parent, art: &Art, was: &View, view: &View) {
             }
         });
     }
-    if was.settlement.is_some() && view.settlement.is_none() {
+    if is_the_next_hand(was, view) {
         headline(parent, was, Soft::HeadlineBefore);
+        beside_your_cards(parent, Soft::HandBefore, |parent| match you_folded(was) {
+            true => your_fold(parent),
+            false => your_hand(parent, art, false, was, &Help::of(was)),
+        });
     }
 }
 
@@ -947,11 +959,24 @@ fn you(
     let (who, stack) = (("You", WHITE), Some(stack));
     plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_cards(parent, art, view, gold, laid);
+    // They are on their way.
+    let are_dealt = view.private_cards.is_some() && help.private_cards.is_none();
+    beside_your_cards(parent, Soft::Hand, |parent| match you_folded(view) {
+        true => your_fold(parent),
+        false if are_dealt => {}
+        false => your_hand(parent, art, table.is_arriving(), then, help),
+    });
     if you_folded(view) {
-        your_fold(parent, art, laid);
-    } else {
-        your_hand(parent, art, table, then, help);
+        for (index, pose) in your_folded_cards().into_iter().enumerate() {
+            laid.lay(parent, art, Is::Folded(index), Looks::Back(pose));
+        }
     }
+}
+
+/// What is said left of the owner's cards, which comes and goes as a whole.
+fn beside_your_cards(parent: &mut Parent, soft: Soft, says: impl FnOnce(&mut Parent)) {
+    let all = (at(0.0, 0.0, 0.0, 0.0), soft, Pickable::IGNORE);
+    parent.spawn(all).with_children(says);
 }
 
 pub fn you_folded(view: &View) -> bool {
@@ -991,16 +1016,14 @@ fn yours(view: &View, gold: &Gold) -> impl Iterator<Item = (Is, Looks)> {
 /// get.
 const YOUR_HAND: (f32, f32, f32) = (44.0, 1443.0, 488.0);
 
-/// Left of the owner's cards that they have folded, and two cards face down below it.
-fn your_fold(parent: &mut Parent, art: &Art, laid: &mut Laid) {
+/// Left of the owner's cards that they have folded.
+fn your_fold(parent: &mut Parent) {
     let (left, top, _) = YOUR_HAND;
     let words = "Folded";
     shaded_words(parent, left, top, heading(64.0, WHITE, words), words);
-    for (index, pose) in your_folded_cards().into_iter().enumerate() {
-        laid.lay(parent, art, Is::Folded(index), Looks::Back(pose));
-    }
 }
 
+/// Two cards face down lie below that.
 fn your_folded_cards() -> [Pose; 2] {
     let lie = [((168.0, 1634.4), -26.0), ((302.0, 1628.4), 12.0)];
     lie.map(|(middle, turned)| Pose {
@@ -1011,13 +1034,9 @@ fn your_folded_cards() -> [Pose; 2] {
 }
 
 /// Left of the owner's cards their hand, by what this view and its help know of it.
-fn your_hand(parent: &mut Parent, art: &Art, table: &Table, view: &View, help: &Help) {
-    if table.view().private_cards.is_some() && help.private_cards.is_none() {
-        // They are on their way.
-        return;
-    }
+fn your_hand(parent: &mut Parent, art: &Art, is_arriving: bool, view: &View, help: &Help) {
     let is_over = view.settlement.is_some();
-    let line = match table.is_arriving() {
+    let line = match is_arriving {
         true => "the first hand is still to come".to_owned(),
         // What the last card changed no longer matters.
         false if is_over => String::new(),

@@ -1,7 +1,8 @@
 //! How the chips of one event get where they belong: a bet from beside the number of whoever puts it in into the
 //! pots, chips that no longer belong to a pot from there into the new pan, and chips that nobody matched back to
 //! whoever bet them. A pot goes to whoever won it with its chips in it, and comes back empty for the next hand. The
-//! chips of one that is split fly to whoever shares it. [`tossed`](crate::tossed) shows it.
+//! chips of one that is split fly to whoever shares it. Where none fly, because somebody has bought chips, their
+//! stack only counts up. [`tossed`](crate::tossed) shows it.
 //!
 //! What goes where follows from what everybody has put in before and after the event. A pot holds the chips of
 //! each member from one contribution up to another, so the chips that an all-in divides from it are known too.
@@ -36,14 +37,37 @@ pub struct Stand {
     /// A new one comes from behind the one before it. One whose chips have all gone back goes there again.
     pub before: Option<Place>,
     pub after: Option<Place>,
-    /// Whether it stands at whoever won it, before the event and after it.
-    pub was_won: bool,
-    pub is_won: bool,
-    /// Its chips fly to everybody who shares it, and then it goes away where it stands.
-    pub is_split: bool,
+    pub fate: Fate,
     /// What it holds before, and how its chips lie.
     pub held: Chips,
     pub lay: Vec<Chip>,
+}
+
+/// What becomes of a pot at the event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fate {
+    /// It stays in the middle, though others can come and go there.
+    Stays,
+    /// It goes to whoever wins it.
+    IsWon,
+    /// It stands at whoever has won it already.
+    WasWon,
+    /// It comes back from there to the middle.
+    ComesBack,
+    /// Its chips fly to everybody who gets some of them, and then it goes away where it stands.
+    PaysOut,
+}
+
+impl Fate {
+    /// Whether it goes to whoever wins it, or comes back from there.
+    fn is_carried(self) -> bool {
+        matches!(self, Fate::IsWon | Fate::ComesBack)
+    }
+
+    /// Whether it has the gold light of one that is won, before the event or after it.
+    pub fn shines(self) -> bool {
+        matches!(self, Fate::IsWon | Fate::WasWon | Fate::ComesBack)
+    }
 }
 
 /// So many chips, which stand for this amount.
@@ -190,7 +214,7 @@ const COMES_BACK: f32 = 0.9;
 const EMPTIES: f32 = 0.35;
 
 /// How long the first pot of an evening takes to come.
-const COMES: f32 = 0.5;
+pub const COMES: f32 = 0.5;
 
 /// How long after the pot is awarded the first chip of one that is split leaves, how long the next ones follow, and
 /// when the pot goes: so long before the last chip arrives, and in so many seconds.
@@ -250,17 +274,21 @@ impl Plan {
 
     /// How long a pot takes to whoever won it, or from there back to the middle, if one goes.
     fn carries(&self) -> Option<f32> {
-        let goes = self.stands.iter().find(|it| it.was_won != it.is_won)?;
-        Some(if goes.is_won {
-            TO_THE_WINNER
-        } else {
-            COMES_BACK
+        self.stands.iter().find_map(|it| match it.fate {
+            Fate::IsWon => Some(TO_THE_WINNER),
+            Fate::ComesBack => Some(COMES_BACK),
+            Fate::Stays | Fate::WasWon | Fate::PaysOut => None,
         })
+    }
+
+    /// The pot whose chips all fly away, if there is one.
+    fn pays_out(&self) -> Option<usize> {
+        self.stands.iter().position(|it| it.fate == Fate::PaysOut)
     }
 
     /// What new faces beside a pan take to come.
     fn new_faces(&self) -> f32 {
-        let comes_or_goes = |it: &Stand| !it.is_split && it.before != it.after;
+        let comes_or_goes = |it: &Stand| it.fate != Fate::PaysOut && it.before != it.after;
         match self.carries().is_none() && self.stands.iter().any(comes_or_goes) {
             true => APPEARS,
             false => 0.0,
@@ -432,9 +460,9 @@ impl Plan {
         let shares: Vec<Share> = self.back.iter().map(|it| it.1).collect();
         let mixed = mixed(&shares);
         let leave = from_the_top(&lie[*pot], mixed.len());
-        let (begins, apart) = match stand.is_split {
-            true => (SPLIT, SPLIT_APART),
-            false => (0.0, apart(leave.len())),
+        let (begins, apart) = match stand.fate {
+            Fate::PaysOut => (SPLIT, SPLIT_APART),
+            _ => (0.0, apart(leave.len())),
         };
         for (index, ((chip, lies), (share, part))) in leave.into_iter().zip(mixed).enumerate() {
             let whose = &self.whose[self.back[share].0];
@@ -446,7 +474,7 @@ impl Plan {
                 Count::new(leaves, Counted::Pot(*pot), -part),
                 Count::new(arrives, Counted::Stack(whose.seat), part),
             ]);
-            if !stand.is_split {
+            if whose.commitment > 0 {
                 let commitment = Counted::Commitment(whose.seat);
                 all.counts.push(Count::new(arrives, commitment, -part));
             }
@@ -459,16 +487,23 @@ impl Plan {
                 track,
             });
         }
-        if stand.is_split {
+        if stand.fate == Fate::PaysOut {
             let (before_the_last, takes) = SPLIT_GOES;
             (all.slides, all.slides_for) = (all.ends - before_the_last, takes);
         }
     }
 
-    /// Stacks count up once what they get has arrived.
+    /// Stacks count up once what they get has arrived. Whoever shares a pot with fewer chips than winners and gets
+    /// none of them waits for those that fly.
     fn pay(&self, all: &mut WorkedOut) {
-        let begins = self.carries().unwrap_or(0.0);
+        let pays_out = self.pays_out();
+        let begins = match pays_out {
+            Some(_) => all.ends,
+            None => self.carries().unwrap_or(0.0),
+        };
         for Paid { to, amount, takes } in &self.paid {
+            let gone = pays_out.map(|pot| Count::new(SPLIT, Counted::Pot(pot), -(*amount as f32)));
+            all.counts.extend(gone);
             let steps = Share {
                 pot: 0,
                 chips: STEPS.min(*amount as usize),
@@ -598,7 +633,8 @@ impl Tossing {
         let lie = (0..self.chips()).filter_map(|chip| self.chip(chip, ends + 1.0));
         let lie: Vec<Now> = lie.collect();
         let stands = self.plan.stands.iter().enumerate();
-        let stands = stands.filter(|(_, stand)| stand.after.is_some() && !stand.is_won);
+        let lies_there = |stand: &Stand| matches!(stand.fate, Fate::Stays | Fate::ComesBack);
+        let stands = stands.filter(|(_, stand)| stand.after.is_some() && lies_there(stand));
         let piles = stands.map(|(pot, _)| {
             let its = lie.iter().filter(|it| it.pot == pot);
             its.map(|it| it.chip).collect()
@@ -708,7 +744,7 @@ impl Tossing {
     /// Whether this pot goes to whoever won it or comes back from there. Then it passes in front of everything.
     pub fn is_carried(&self, pot: usize, time: f32) -> bool {
         let stand = &self.plan.stands[pot];
-        stand.was_won != stand.is_won && self.slid(time) < 1.0
+        stand.fate.is_carried() && self.slid(time) < 1.0
     }
 
     /// How much can be seen of a pot and of what belongs to it.
@@ -716,23 +752,23 @@ impl Tossing {
         let stand = &self.plan.stands[pot];
         let slid = self.slid(time);
         ThereOfAPot {
-            pot: match stand.is_split {
+            pot: match stand.fate {
                 _ if self.plan.comes && self.here().is_none() => 0.0,
                 _ if self.plan.comes => smooth(time / COMES),
-                true => 1.0 - slid,
+                Fate::PaysOut => 1.0 - slid,
                 // The main pot has nothing to come from behind.
-                false if stand.before.is_none() && stand.index == 0 => slid,
-                false => 1.0,
+                _ if stand.before.is_none() && stand.index == 0 => slid,
+                _ => 1.0,
             },
-            light: match (stand.was_won, stand.is_won) {
-                (true, true) => 1.0,
-                (false, true) => slid,
-                (true, false) => 1.0 - slid,
-                (false, false) => 0.0,
+            light: match stand.fate {
+                Fate::WasWon => 1.0,
+                Fate::IsWon => slid,
+                Fate::ComesBack => 1.0 - slid,
+                Fate::Stays | Fate::PaysOut => 0.0,
             },
-            number: match stand.is_won {
-                true => 1.0 - smooth(1.6 * self.carried(time)),
-                false => 1.0,
+            number: match stand.fate {
+                Fate::IsWon | Fate::WasWon => 1.0 - smooth(1.6 * self.carried(time)),
+                Fate::Stays | Fate::ComesBack | Fate::PaysOut => 1.0,
             },
         }
     }
@@ -755,9 +791,9 @@ impl Tossing {
                 width,
             })
         };
-        let (before, after) = match stand.is_split {
-            true => (stand.before, stand.before),
-            false => (stand.before, stand.after),
+        let (before, after) = match stand.fate {
+            Fate::PaysOut => (stand.before, stand.before),
+            _ => (stand.before, stand.after),
         };
         let its = before.or(after).expect("a place before or after");
         let from = before.or_else(|| behind(its.width, |it| it.before));
@@ -776,7 +812,7 @@ impl Tossing {
     /// clockwise, in radians.
     fn sways(&self, pot: usize, time: f32) -> (f32, f32) {
         let stand = &self.plan.stands[pot];
-        if stand.was_won || !stand.is_won {
+        if stand.fate != Fate::IsWon {
             return (0.0, 0.0);
         }
         let part = self.carried(time);

@@ -35,7 +35,7 @@ use crate::lying::{Is, Lies, Looks};
 use crate::play::Table;
 use crate::softly::{Comes, Soft, Softly};
 use crate::table;
-use crate::tossing::Tossing;
+use crate::tossing::{COMES, Tossing};
 
 /// The movement to the moment on show, until it has come to rest. It counts as changed when something has to
 /// be drawn that was not there before, or no longer.
@@ -182,8 +182,8 @@ const GATHERED_APART: Duration = ms(100);
 const GATHERED: Duration = ms(1000);
 const GATHERED_TURNS: (Duration, Duration) = (ms(0), ms(500));
 
-/// How long the first deck of an evening takes to come.
-const FIRST_DECK: Duration = ms(500);
+/// The first deck of an evening takes as long to come as the first pot.
+const FIRST_DECK: Duration = Duration::from_millis((1000.0 * COMES) as u64);
 
 /// So long after one another gold edges come, and so long each takes.
 const EDGES_APART: Duration = ms(90);
@@ -542,7 +542,8 @@ impl Movement {
     }
 
     /// How far in front of everything else in the window this is now, from 0 up, or `None` where it lies as it does
-    /// at rest. Whatever is in the air is in front, and so is the deck while folded cards go under it.
+    /// at rest. Whatever is in the air is in front. So is the deck while folded cards go under it, in front of them,
+    /// and while it comes over to whoever deals next. The cards of the last hand go on top of it then.
     pub fn in_front(&self, thing: Is) -> Option<usize> {
         let is_in_the_air = |way: &Way| match way.path {
             Path::Folded => self.time < way.leaves + way.takes,
@@ -550,7 +551,7 @@ impl Movement {
         };
         let folds = |way: &Way| matches!(way.path, Path::Folded) && is_in_the_air(way);
         if thing == Is::Deck && self.ways.iter().any(folds) {
-            return Some(self.ways.len());
+            return Some(self.ways.len() + 1);
         }
         // A pot that comes back passes below the cards.
         let pots = if self.gathered.is_empty() {
@@ -605,8 +606,8 @@ impl Before {
     }
 }
 
-/// So many pots stand on the table at most: the main one and a side pot for everybody but one of four.
-const MOST_POTS: usize = 4;
+/// So many pots stand on the table at most: the main one and two side pots.
+const MOST_POTS: usize = 3;
 
 /// How far a card rises on its way, in pixels of the still, and how many degrees whichever goes under the deck or
 /// on it turns back meanwhile.

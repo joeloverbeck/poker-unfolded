@@ -118,7 +118,7 @@ struct Coming {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WaitsFor {
     /// Only time. The next public event follows by itself, or the last one has not had its time
-    /// yet and the owner cannot go on.
+    /// yet and the owner has not gone on either.
     Time,
     /// Whoever has not taken their seat. No hand is dealt before that.
     Arrivals,
@@ -971,7 +971,8 @@ impl RunningEvening {
     // ---- Leaving ----
 
     /// Has the owner leave after the hand with this number, with their whole stack, or takes that
-    /// back. Says whether it was taken, which it is until the end of that hand has had its time.
+    /// back. Says whether it was taken, which it is until the end of that hand has had its time or the
+    /// owner has gone on from it.
     pub fn leave_after(&mut self, hand: u32, leaving: bool) -> bool {
         let on_show = hand == self.view.moment.hand && !self.between_hands();
         if self.is_over() || !on_show {
@@ -1281,8 +1282,8 @@ impl RunningEvening {
 
     // ---- After the hand ----
 
-    /// What was settled during the hand comes about once its end has had its time: the owner
-    /// leaves, or members show that they are going home, or one tops up, or whoever is going home
+    /// What was settled during the hand comes about once its end has had its time, or the owner has gone
+    /// on from it: the owner leaves, or members show that they are going home, or one tops up, or whoever is going home
     /// leaves once the talk has ended, or the hand starts that the owner asked for.
     fn go_on_after_the_hand(&mut self) {
         while let Some(step) = self.after_hand_step() {
@@ -1982,7 +1983,7 @@ impl RunningEvening {
     }
 }
 
-/// One step that runs after a hand is settled once its end has had its time.
+/// One step that runs after a hand is settled, once its end has had its time or the owner has gone on from it.
 enum AfterHand {
     OwnerLeaves,
     AnnounceGoing(Vec<Seat>),

@@ -74,10 +74,7 @@ fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
             let same = |it: &&Rect| near(it.center(), card.center());
             assert!(lay.iter().any(|it| same(&it)), "{card:?} lay elsewhere");
         }
-        assert!(near(
-            hand.area_of("deck").center() - deck_size(),
-            deck_at(Seat::D)
-        ));
+        assert!(near(top_of_the_deck(&mut hand), deck_at(Seat::D)));
         let pot = hand.pot().expect("the pot").area;
         assert!(pot.min.distance(won.min) < 1.0 && pot.max.distance(won.max) < 1.0);
         assert_eq!(hand.areas_of("covered card"), []);
@@ -95,10 +92,7 @@ fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
                 "{gone} later ones have arrived"
             );
             // You deal now.
-            assert!(near(
-                hand.area_of("deck").center() - deck_size(),
-                deck_at(Seat::A)
-            ));
+            assert!(near(top_of_the_deck(&mut hand), deck_at(Seat::A)));
         }
         hand.next();
         let pot = hand.pot().expect("the pot");
@@ -108,9 +102,55 @@ fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
     }
 }
 
-/// From the middle of the card on top to the middle of the whole deck.
-fn deck_size() -> Vec2 {
-    0.5 * 5.0 * Vec2::new(2.6, 2.2)
+/// "Words follow the cards": what was said of your last hand goes, and that you have no cards yet is said once they
+/// are on their way to the deck.
+#[test]
+fn what_is_said_of_your_hand_follows_your_cards() {
+    for (you_fold, said) in [(false, "Two pair, aces and fives"), (true, "Folded")] {
+        let yours = |view: &View| match you_fold && view.board.len() == 3 {
+            true => Action::Fold,
+            false => calls(view),
+        };
+        let mut hand = at_the_table(
+            table_with(Seat::D, [200; 4]),
+            cards(["J♣ 5♠", "T♠ J♥", "8♣ 9♦", "Q♦ 3♣"], "5♥ 2♣ 4♣ A♥ A♠"),
+            Answers::of(slowly, |_| None),
+        );
+        hand.play_to_the_end(yours);
+        deals_the_next(&mut hand, 0.0);
+        let next = "No cards yet";
+        assert_eq!(hand.line_on_its_way(said).expect(said).there, 1.0);
+        assert!(!hand.says(next));
+        hand.on_to(seconds(0.15));
+        let there = hand.line_on_its_way(said).expect(said).there;
+        assert!((0.2..0.8).contains(&there), "{there}");
+        hand.on_to(seconds(0.4));
+        assert!(!hand.says(said) && !hand.says(next));
+        hand.next();
+        assert!(!hand.says(said));
+        assert_eq!(hand.line_on_its_way(next).expect(next).there, 1.0);
+    }
+}
+
+/// Round 8: "with a green 'BOUGHT IN 200' on the plate until you press 'Continue'".
+#[test]
+fn who_has_bought_in_is_not_said_again_for_the_next_hand() {
+    let mut hand = three_pots(Answers::of(all_in, |_| None));
+    hand.play_to_the_end(most);
+    while !hand.says("BOUGHT IN 200") {
+        hand.until_due();
+    }
+    deals_the_next(&mut hand, 0.0);
+    for time in [0.0, 0.1, 0.2, 0.3] {
+        hand.on_to(seconds(time));
+        assert!(!hand.says("BOUGHT IN 200"), "after {time} s");
+    }
+}
+
+/// The middle of the card on top of the deck where it is drawn now.
+fn top_of_the_deck(hand: &mut Played) -> Vec2 {
+    let to_the_middle_of_it_all = 0.5 * 5.0 * Vec2::new(2.6, 2.2);
+    hand.area_of("deck").center() - to_the_middle_of_it_all
 }
 
 /// A card that lies face up turns over on its way, and arrives with its back up.
@@ -234,10 +274,7 @@ fn the_deck_comes_to_a_place_that_a_member_has_left() {
     assert_eq!(last.len(), 1);
     assert!(last[0].center().distance(deck_at(Seat::D)) < 30.0);
     hand.next();
-    assert!(near(
-        hand.area_of("deck").center() - deck_size(),
-        deck_at(Seat::D)
-    ));
+    assert!(near(top_of_the_deck(&mut hand), deck_at(Seat::D)));
 }
 
 /// How Petronella, Hedvig and Casimir play the hand of the film.
@@ -322,10 +359,7 @@ fn the_hand_of_the_film_runs_from_the_first_blind_to_the_next_deal() {
         // "Casimir puts in 1 and I put in 2."
         film.until(|it| matches!(it, Event::BlindPosted { .. }));
         film.has([200, 200, 200, 199], [0, 0, 0, 1], &[1]);
-        assert!(near(
-            film.hand.area_of("deck").center() - deck_size(),
-            deck_at(Seat::C)
-        ));
+        assert!(near(top_of_the_deck(&mut film.hand), deck_at(Seat::C)));
         film.does(Played::until_due);
         film.has([198, 200, 200, 199], [2, 0, 0, 1], &[3]);
         assert_eq!(film.hand.how_many("covered card"), 6);
@@ -393,10 +427,7 @@ fn the_hand_of_the_film_runs_from_the_first_blind_to_the_next_deal() {
                 hand.until_due();
             }
         });
-        assert!(near(
-            film.hand.area_of("deck").center() - deck_size(),
-            deck_at(Seat::D)
-        ));
+        assert!(near(top_of_the_deck(&mut film.hand), deck_at(Seat::D)));
         assert_eq!(
             (numbers(&mut film.hand), lie(&mut film.hand)),
             (vec![String::new()], Vec::new())

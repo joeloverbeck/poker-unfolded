@@ -17,7 +17,7 @@ use crate::fall::{self, From, Throw, Toss};
 use crate::later::Later;
 use crate::pot::{Places, at_the_winners, highest, vessel_of};
 use crate::table::lines_of_the_headline;
-use crate::tossing::{Paid, Plan, Share, Stand, Theirs, Tossing, apart};
+use crate::tossing::{Fate, Paid, Plan, Share, Stand, Theirs, Tossing, apart};
 
 /// Where the chips of each member leave, beside their number.
 fn leaves(seat: Seat) -> Vec2 {
@@ -216,9 +216,7 @@ impl After {
             vessel,
             before: None,
             after: Some(*place),
-            was_won: false,
-            is_won: false,
-            is_split: false,
+            fate: Fate::Stays,
             held: 0,
             lay: Vec::new(),
         };
@@ -227,6 +225,7 @@ impl After {
         for (won, place) in won {
             let stand = Stand {
                 before: Some(place),
+                fate: Fate::ComesBack,
                 ..Stand::at_a_winner(won)
             };
             match won.index {
@@ -302,9 +301,11 @@ impl After {
                 vessel,
                 before: Some(*place),
                 after: if goes { goes_to } else { Some(*place) },
-                was_won: false,
-                is_won: goes && goes_to.is_some(),
-                is_split: goes && goes_to.is_none(),
+                fate: match goes_to {
+                    _ if !goes => Fate::Stays,
+                    Some(_) => Fate::IsWon,
+                    None => Fate::PaysOut,
+                },
                 held: held.amount,
                 lay: pile.clone(),
             }
@@ -314,7 +315,6 @@ impl After {
             Stand {
                 before: stood.map(|it| it.1),
                 after: Some(place),
-                is_won: true,
                 ..Stand::at_a_winner(won)
             }
         });
@@ -434,9 +434,11 @@ impl After {
                 vessel: vessel_of(index),
                 before: old.map(|old| place(then_at, old)),
                 after: new.map(|new| place(now_at, new)),
-                was_won: false,
-                is_won: false,
-                is_split: false,
+                // At the end of a hand nobody gets a pot that is empty then.
+                fate: match view.settlement {
+                    Some(_) => Fate::PaysOut,
+                    None => Fate::Stays,
+                },
                 held: old.and_then(|old| then.get(old)).map_or(0, |it| it.amount),
                 lay: before
                     .zip(old)
@@ -531,9 +533,7 @@ impl Stand {
             vessel: vessel_of(won.index),
             before: None,
             after: None,
-            was_won: true,
-            is_won: false,
-            is_split: false,
+            fate: Fate::WasWon,
             held: 0,
             lay: won.pile().to_vec(),
         }

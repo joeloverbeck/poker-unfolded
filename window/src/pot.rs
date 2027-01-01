@@ -435,7 +435,8 @@ pub fn fill(
             chips: chips_in(vessel, won.pile()),
         });
     }
-    // The main pot stands in the middle before anything lies in it, and until it has gone to whoever won it.
+    // The main pot stands in the middle before anything of this hand lies in it, and until it has gone to whoever won
+    // it. Only before the first blind of an evening no pot is drawn.
     if table.view().settlement.is_none() {
         let places = Places::of(after.map_or(0, |it| it.places));
         for index in 0..after.map_or(1, |it| it.held.len().max(1)) {

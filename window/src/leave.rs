@@ -32,7 +32,7 @@ pub fn buttons(parent: &mut Parent, table: &Table) {
         return;
     }
     if table.hand_is_over() {
-        // The owner leaves by the sheet, or has just left.
+        // The owner leaves by the sheet, or is about to, or has just left.
         return;
     }
     let press = Press::LeaveAfter {

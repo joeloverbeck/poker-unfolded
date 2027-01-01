@@ -192,6 +192,55 @@ fn a_side_pot_can_be_split_while_the_main_pot_waits() {
     assert_eq!([after[0] - before[0], after[1] - before[1]], [102, 102]);
 }
 
+/// A pan with fewer chips than there are winners: whoever gets none of them has to wait for those that fly.
+#[test]
+fn nobody_gets_their_share_before_a_chip_has_flown() {
+    // You and Petronella put in one more than the others, and tie for those 2 and for the rest.
+    let deal = cards(["A♣ 9♦", "A♦ 8♣", "7♣ 2♠", "6♥ 5♥"], "A♥ J♠ 6♣ K♦ 6♠");
+    let table = table_with(Seat::D, [101, 101, 100, 100]);
+    let mut hand = at_the_table(table, deal, Answers::of(all_in, |_| None));
+    until_it_goes(&mut hand, 1, most);
+    let (mut time, mut flew) = (0.0, false);
+    while [0, 1].iter().all(|who| hand.reads(*who).stack == 0) {
+        flew |= !hand.in_the_air().is_empty();
+        time += 0.02;
+        hand.on_to(seconds(time));
+    }
+    assert!(flew && time > 0.3, "{time} s");
+    hand.next();
+    assert_eq!([0, 1].map(|who| hand.reads(who).stack), [1, 1]);
+}
+
+/// Nobody has won the big blind that flies back where nobody posted the small one. The pot is empty then, and goes
+/// away as one does that was split.
+#[test]
+fn a_pot_that_nobody_wins_goes_away_softly() {
+    // Calla posted the last big blind and has left since.
+    let mut table = table_with(Seat::B, [200; 4]);
+    table.members.remove(&Seat::C);
+    table.previous_big_blind = Some(Seat::C);
+    let folds = |question: &Question, _: u32| vec![(SECOND, reply(question, |_| Action::Fold))];
+    let mut deal = sixes_for(0);
+    deal.private_cards.remove(&Seat::C);
+    let mut hand = at_the_table(table, deal, Answers::of(folds, |_| None));
+    while hand.table().live_view().settlement.is_none() {
+        hand.next();
+        hand.stop_within(Duration::ZERO);
+        hand.goes_on(|_| Action::Fold);
+    }
+    let mut seen = Vec::new();
+    let mut time = 0.0;
+    while hand.moves() {
+        seen.extend(hand.controls_on_their_way("pot").first().map(|it| it.there));
+        time += 0.02;
+        hand.on_to(seconds(time));
+    }
+    assert_eq!(hand.pot(), None);
+    assert_eq!(seen[0], 1.0);
+    assert!(seen.iter().any(|it| (0.2..0.8).contains(it)), "{seen:?}");
+    assert!(seen.is_sorted_by(|one, other| one >= other), "{seen:?}");
+}
+
 /// "The headline rises and grows into its place once the middle is empty, and 'Continue' follows half a second
 /// later."
 #[test]

@@ -131,7 +131,7 @@ pub fn stand<'a>(
     it.insert((UiTransform::default(), Pot(pot), There(1.0)));
     it.with_children(|it| {
         let drawn = |painted| pot::picture(painted, stand.vessel, &place);
-        if stand.was_won || stand.is_won {
+        if stand.fate.shines() {
             let mut light = pot::shine(it, painted, stand.vessel, &place, stand.lay.iter());
             light.insert((Shines(pot), There(0.0), ZIndex(3 * BEHIND)));
         }

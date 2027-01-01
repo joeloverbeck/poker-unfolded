@@ -1,6 +1,6 @@
 //! What comes softly on the table or goes, beside the cards and the chips that move there: the labels on the
-//! plates, the numbers under the names, the headline and "Continue". It says what comes with an event and how that
-//! looks. [`moving`](crate::moving) has the time for it.
+//! plates, the numbers under the names, what is said beside the owner's cards, the headline and "Continue". It says
+//! what comes with an event and how that looks. [`moving`](crate::moving) has the time for it.
 //!
 //! What can be pressed is there from the first moment, and only how it looks comes later.
 
@@ -28,7 +28,10 @@ pub enum Soft {
     MarkBefore(Seat),
     CommitmentBefore(Seat),
     HeadlineBefore,
+    HandBefore,
     Headline,
+    /// What is said beside the owner's cards of the hand that they have.
+    Hand,
     /// What "Continue" looks like.
     WayOn,
 }
@@ -83,6 +86,9 @@ const COMMITMENT: Duration = ms(500);
 const SLIDES: Duration = ms(350);
 const GOES: Duration = ms(300);
 const HEADLINE: Duration = ms(800);
+/// What is said beside the owner's cards comes for the next hand as soon as their last ones are on their way.
+const HAND_LATER: Duration = ms(500);
+const HAND: Duration = ms(400);
 /// So long after the headline "Continue" comes.
 const WAY_ON_LATER: Duration = ms(500);
 const WAY_ON: Duration = ms(500);
@@ -103,7 +109,10 @@ impl Softly {
     fn at_rest(what: Soft) -> Self {
         let is_gone = matches!(
             what,
-            Soft::MarkBefore(_) | Soft::CommitmentBefore(_) | Soft::HeadlineBefore
+            Soft::MarkBefore(_)
+                | Soft::CommitmentBefore(_)
+                | Soft::HeadlineBefore
+                | Soft::HandBefore
         );
         Softly {
             there: if is_gone { 0.0 } else { 1.0 },
@@ -159,7 +168,7 @@ impl Comes {
                 let after = After::TheirChips(seat);
                 all.push(Comes::new(its, How::Goes, after, none, GOES));
             }
-            let (mark, chips) = table::goes(was, view, seat);
+            let (mark, chips) = table::what_goes(was, view, seat);
             let mark = mark.map(|_| match view.history.last() {
                 // Whoever wins has chips again once the pot has come.
                 Some(Event::PotAwarded(_)) => (Soft::MarkBefore(seat), After::ThePot),
@@ -169,9 +178,20 @@ impl Comes {
             let goes = mark.into_iter().chain(chips);
             all.extend(goes.map(|(what, after)| Comes::new(what, How::Goes, after, none, GOES)));
         }
-        if was.settlement.is_some() && view.settlement.is_none() {
-            let goes = Comes::new(Soft::HeadlineBefore, How::Goes, After::Nothing, none, GOES);
-            all.push(goes);
+        if table::is_the_next_hand(was, view) {
+            let goes = |what| Comes::new(what, How::Goes, After::Nothing, none, GOES);
+            all.extend([goes(Soft::HeadlineBefore), goes(Soft::HandBefore)]);
+            let how = How::Rises {
+                from: 0.0,
+                large: 1.0,
+            };
+            all.push(Comes::new(
+                Soft::Hand,
+                how,
+                After::Nothing,
+                HAND_LATER,
+                HAND,
+            ));
         }
         // What stands above your plate stays centred there.
         let middles = [was, view].map(table::middles_above_yours);
