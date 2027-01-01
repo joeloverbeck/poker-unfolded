@@ -290,7 +290,7 @@ fn a_rivals_two_cards_stand_beside_their_name() {
 impl Played {
     /// The number of this betting round on show at each plate, from yours on around the table: what it
     /// says, and where it stands.
-    fn commitments(&mut self, plates: [Rect; 4]) -> [Option<(String, Rect)>; 4] {
+    pub fn commitments(&mut self, plates: [Rect; 4]) -> [Option<(String, Rect)>; 4] {
         let pieces = self.pieces().into_iter();
         let numbers = pieces.filter(|it| it.name == Some("commitment"));
         let mut there = [None, None, None, None];
@@ -470,7 +470,7 @@ fn labels_sit_in_the_middle_of_the_upper_edge_of_a_plate() {
     // A second or so after the cards have been dealt.
     let ends = |question: &Question| {
         let decides = matches!(question.asks, running_evening::Asks::Decide(_));
-        (question.seat == Seat::C && decides).then_some(5 * SECOND)
+        (question.seat == Seat::C && decides).then_some(7 * SECOND)
     };
     let members = Answers::of(never, |_| None).who_doze(ends, |_, _| None);
     let mut hand = first_dealt(staged_hand::cards(), members);
@@ -601,7 +601,7 @@ fn bets_beyond_two(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
 }
 
 /// A hand in which you and the others have these chips, from you on around the table.
-fn with_stacks(button: Seat, stacks: [u32; 4], sends: Sends) -> Played {
+pub fn with_stacks(button: Seat, stacks: [u32; 4], sends: Sends) -> Played {
     let table = table_with(button, stacks);
     at_the_table(table, staged_hand::cards(), Answers::of(sends, |_| None))
 }

@@ -27,17 +27,25 @@ impl Played {
         let all = names.map(|name| self.areas_of(name)).into_iter().flatten();
         all.map(|card| card.center()).collect()
     }
+
+    /// Goes on to so long after the first card could leave the deck.
+    fn deals_on_to(&mut self, time: f32) {
+        self.on_to(self.cards_wait() + seconds(time));
+    }
 }
 
-/// A hand at the moment when its two cards come to everybody.
+/// A hand when its two cards have been coming to everybody for so long. The chips of the big blind lie in the pot
+/// before the first one leaves (issue #237).
 fn at_the_deal(table: StagedTable, mut deal: StagedDeal, time: f32) -> Played {
     deal.private_cards
         .retain(|seat, _| table.members.contains_key(seat));
     let mut hand = at_the_table(table, deal, Answers::of(never, |_| None));
     while hand.table().due().is_some() && hand.table().view().private_cards.is_none() {
-        hand.stop_within(seconds(time));
+        hand.stop_within(Duration::ZERO);
         hand.until_due();
     }
+    assert_eq!(hand.held(), [], "no card comes with the chips");
+    hand.deals_on_to(time);
     hand
 }
 
@@ -76,7 +84,7 @@ fn cards_are_dealt_one_at_a_time_clockwise_from_the_button() {
         }
         comes.sort_by(|one, other| one.0.total_cmp(&other.0));
         for (time, index, has_come) in comes {
-            hand.on_to(seconds(time));
+            hand.deals_on_to(time);
             let held = hand.held();
             if has_come {
                 let lies = |(seat, second): &&(Seat, bool)| {
@@ -120,7 +128,7 @@ fn your_cards_are_not_known_before_they_turn_over_on_the_way() {
         (2.5, 2),
     ] {
         for hand in [&mut hand, &mut other_second, &mut both_other] {
-            hand.on_to(seconds(time));
+            hand.deals_on_to(time);
             assert_eq!(hand.how_many("card face up"), face_up, "after {time} s");
         }
         let seen = hand.everything();
@@ -443,7 +451,7 @@ fn your_first_cards_turn_gold_once_all_are_dealt() {
     let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
     let mut hand = at_the_deal(table, cards(HANDS, BOARD), 0.0);
     for time in [0.0, 2.0, 3.29] {
-        hand.on_to(seconds(time));
+        hand.deals_on_to(time);
         for words in [
             "No cards yet",
             "both blinds are posted first",

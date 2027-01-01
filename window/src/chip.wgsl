@@ -11,6 +11,8 @@ struct Look {
     opening: vec4<f32>,
     // How much of the light what lies over it takes away.
     buried: f32,
+    // So dark is its shadow where that is drawn without the chip, and 0 where the chip is drawn.
+    shadow_alone: f32,
 }
 
 @group(1) @binding(0)
@@ -36,6 +38,7 @@ const TO_THE_EYE = vec3(0.0, 0.52, 0.854);
 const LIGHT = vec3(-0.4196, 0.7992, 0.4296);
 
 const INKED = vec3(0.114, 0.051, 0.090);
+const SHADOW = vec3(0.078, 0.024, 0.063);
 
 // Each pixel is looked at in so many places across and down.
 const LOOKS = 4;
@@ -176,6 +179,9 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     let share = 1.4 / f32(LOOKS);
     let face_right = (on_the_face(place + right) - middle) * share;
     let face_down = (on_the_face(place + down) - middle) * share;
+    if (look.shadow_alone > 0.0) {
+        return vec4(light(SHADOW), look.shadow_alone * shadow(place));
+    }
     var sum = vec3(0.0);
     var met = 0.0;
     for (var i = 0; i < LOOKS * LOOKS; i++) {
@@ -199,6 +205,6 @@ fn fragment(in: Pixel) -> @location(0) vec4<f32> {
     if (alpha < 0.001) {
         return vec4(0.0);
     }
-    let colour = light(sum / max(met, 1.0)) * chip + light(vec3(0.078, 0.024, 0.063)) * under;
+    let colour = light(sum / max(met, 1.0)) * chip + light(SHADOW) * under;
     return vec4(colour / alpha, alpha);
 }

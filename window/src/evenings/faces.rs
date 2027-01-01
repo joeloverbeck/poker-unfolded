@@ -303,7 +303,12 @@ fn square(x: f32, y: f32, side: f32) -> Rect {
 #[test]
 fn the_face_beside_a_side_pot_is_the_one_at_the_table() {
     let table = table_with(Seat::A, [235, 310, 260, 60]);
-    let members = Answers::of(as_on_the_board, |_| None);
+    // She thinks for longer than it takes until the chips lie in the pan.
+    let sends = |question: &Question, refused: u32| {
+        let sends = as_on_the_board(question, refused).into_iter();
+        sends.map(|(_, reply)| (9 * SECOND, reply)).collect()
+    };
+    let members = Answers::of(sends, |_| None);
     let mut hand = Played::evening(Underway {
         portraits: [(Seat::C, pictures())].into(),
         ..underway(table, staged_hand::cards(), members)

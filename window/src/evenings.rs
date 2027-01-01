@@ -24,6 +24,7 @@ mod another_member;
 mod at_the_sheet;
 mod at_the_table;
 mod cards_coming;
+mod chips_falling;
 mod faces;
 mod how_a_hand_ends;
 mod in_help;
@@ -379,11 +380,11 @@ fn an_event_takes_nothing_from_the_owner() {
 /// arriving answer is neither lost nor shown, and nobody after it is asked. What came meanwhile
 /// then appears one event after another."
 fn nothing_comes_between(away: Press, back: Press) {
-    let mut hand = known(slowly);
+    let mut hand = known(|question, _| vec![(7 * SECOND, reply(question, calls))]);
     while hand.position() < 2 {
         hand.until_due();
     }
-    // C has been asked, and answers in four seconds. The deal has taken more than three of them.
+    // C has been asked, and answers in seven seconds. The blind and the deal have taken about five of them.
     hand.clicks(away, 1);
     let words = hand.words();
     for _ in 0..20 {
@@ -391,10 +392,11 @@ fn nothing_comes_between(away: Press, back: Press) {
         assert_eq!(hand.position(), 2);
         assert_eq!(hand.words(), words);
     }
+    let asked = hand.now();
     hand.clicks(back, 1);
     assert_eq!(hand.position(), 3, "the call of C");
-    // D is asked only now that the owner can see that call.
-    hand.later(3 * SECOND);
+    // D is asked only now that the owner can see that call, while its chips are on their way.
+    hand.later(asked + 6 * SECOND - hand.now());
     assert_eq!(hand.position(), 3);
     hand.later(SECOND);
     assert_eq!(hand.position(), 4, "the call of D");
