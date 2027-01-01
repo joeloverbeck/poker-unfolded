@@ -33,7 +33,8 @@ Dealt cards, the board and the cards that go back for the next hand touch only t
 | A burned card | leaves the top of the deck to a place beside it, while the deck rises. It slides under, and the deck comes down from 0.54 to 0.8 | 0.66 for the card, before 0.6 |
 | The flop, the turn and the river | leave the deck once it is almost down again, and then move as before | begin at 0.74, before 0.55 |
 | The next hand | the deck rises in 0.26, crosses in the air in one second from 0.12 on, and comes down on its new place | 1.2, before 1 |
-| The cards that lay under it | wait until the deck has gone from over them, and then follow as before, the uppermost first | from 0.5 at your seat, earlier at the others |
+| The cards of the last hand | go to it as before, but each leaves 0.2 later, so that none is there before the deck | 1 a card |
+| Those that lay under the deck | the same, and they wait until it has gone from over them | the first from 0.5 at your seat |
 
 Whoever folds, one fold makes the deck rise once, for both cards. The next fold makes it rise again.
 
