@@ -836,12 +836,14 @@ pub fn finish_at_a_press(
     (mut buttons, mut touches): (MessageReader<MouseButtonInput>, MessageReader<TouchInput>),
     (mut keys, mut composed): (MessageReader<Keyed>, MessageReader<Ime>),
     (mut moving, mut roll): (ResMut<Moving>, ResMut<Roll>),
-    (mut reacting, mut deciding): (ResMut<Reacting>, ResMut<Deciding>),
+    (mut arriving, mut reacting, mut deciding): (
+        ResMut<Arriving>,
+        ResMut<Reacting>,
+        ResMut<Deciding>,
+    ),
     (mut sheets, mut warnings): (ResMut<Sheets>, ResMut<Warnings>),
-    mut going: ResMut<Going>,
     (mut growing, mut gliding, mut read): (ResMut<Growing>, ResMut<Gliding>, ResMut<Read>),
-    mut arriving: ResMut<Arriving>,
-    mut table: ResMut<Table>,
+    (mut going, mut table): (ResMut<Going>, ResMut<Table>),
 ) {
     let buttons = buttons.read().filter(|it| it.state.is_pressed());
     let touches = touches.read();

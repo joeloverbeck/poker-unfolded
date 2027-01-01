@@ -307,7 +307,9 @@ pub fn put(
     mut redraw: MessageWriter<RequestRedraw>,
 ) {
     let now = clock.now();
-    going.way.take_if(|it| now >= it.since + it.takes());
+    if going.moves(now).is_none() {
+        going.way = None;
+    }
     let seen = match &going.way {
         Some(way) => Seen::on(way, now),
         None => Seen::AT_REST,

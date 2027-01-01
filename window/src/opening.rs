@@ -260,10 +260,13 @@ pub fn add(app: &mut App) {
     app.add_systems(PreUpdate, in_place.before(UiSystems::Focus));
 }
 
+/// What is drawn on its way: a sheet, or a part of a place.
+type Drawn = Or<(With<Paper>, With<Part>)>;
+
 /// Puts everything on a sheet where it will stand, and at a place where the window still goes, before the pointer
 /// looks for what is under it. The layout has it drawn on its way again.
 fn in_place(
-    papers: Query<(Entity, &UiTransform, &ComputedNode), Or<(With<Paper>, With<Part>)>>,
+    papers: Query<(Entity, &UiTransform, &ComputedNode), Drawn>,
     holds: Query<&Children>,
     mut places: Query<&mut UiGlobalTransform>,
 ) {
