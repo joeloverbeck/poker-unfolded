@@ -94,7 +94,7 @@ const WAY_ON_LATER: Duration = ms(500);
 const WAY_ON: Duration = ms(500);
 
 /// A soft landing after a quick start.
-fn lands(part: f32) -> f32 {
+pub fn lands(part: f32) -> f32 {
     1.0 - (1.0 - part).powi(4)
 }
 

@@ -6,8 +6,9 @@
 //! `how_a_hand_ends`, how a pot gets to its winner in `to_the_winner` and how it goes on from there in
 //! `the_next_hand`, what moves on the table in `moving`, how cards come there in `cards_coming` and the labels and
 //! numbers in `coming_softly`, how a button answers the pointer in `buttons`, how a face changes and a balloon
-//! grows in `reacting`, the private record in `recording`, the field and "Say" in `saying`, and several presses in one
-//! frame in `in_one_frame`.
+//! grows in `reacting`, how Help, the other sheets and a warning open in `opening`, the edge around whoever decides
+//! in `deciding`, how what scrolls glides in `gliding`, the private record in `recording`, the field and "Say" in
+//! `saying`, how that field grows in `growing`, and several presses in one frame in `in_one_frame`.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -29,12 +30,16 @@ mod buttons;
 mod cards_coming;
 mod chips_falling;
 mod coming_softly;
+mod deciding;
 mod faces;
+mod gliding;
+mod growing;
 mod how_a_hand_ends;
 mod in_help;
 mod in_one_frame;
 mod in_the_hall;
 mod moving;
+mod opening;
 mod painted;
 mod reacting;
 mod recording;
@@ -525,9 +530,16 @@ fn a_hand_that_cannot_be_shuffled_is_not_dealt() {
     let mut hand = Played::evening(underway);
     hand.play_to_the_end(|_| Action::Fold);
     hand.presses(Press::ToTheSheet { after: 1 });
-    hand.presses(Press::Deal { after: 1 });
+    hand.later(crate::JUST_NOW);
+    hand.click("deal");
+    hand.stop_within(Duration::ZERO);
+    hand.next();
     assert_eq!(hand.table().live_view().moment.hand, 1);
     assert!(hand.says("Not dealt.") && hand.says("Try again."));
+    let opens = hand.controls_on_their_way("warning");
+    assert!(matches!(opens[..], [it] if it.there == 0.0), "{opens:?}");
+    hand.next();
+    assert_eq!(hand.controls_on_their_way("warning")[0].there, 1.0);
     assert_eq!(hand.unreadable(), Vec::<String>::new());
     hand.presses(Press::Deal { after: 1 });
     assert_eq!(hand.table().live_view().moment.hand, 2);

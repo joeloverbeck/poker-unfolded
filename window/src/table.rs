@@ -30,6 +30,7 @@ use crate::art::{self, Art, GOLD, GREY_LILAC, LILAC, NAVY, PALE_BLUE, WHITE};
 use crate::buttons::Button;
 use crate::cards::{self, Pose, edge};
 use crate::chips;
+use crate::deciding;
 use crate::deck;
 use crate::gold::Gold;
 use crate::lying::{Is, Laid, Looks};
@@ -48,6 +49,7 @@ use crate::scrolling::{self, LongText, whole};
 use crate::softly::Soft;
 use crate::tossed::{Counts, GoesWith};
 use crate::tossing::Counted;
+use crate::warning::{Warning, warning};
 
 /// The room and whoever sits in it, behind the table, which covers the lower edge of every portrait.
 fn room(parent: &mut Parent, art: &Art, table: &Table) {
@@ -343,16 +345,30 @@ fn not_woken(parent: &mut Parent, table: &Table, place: &Place) {
     };
     let which = LongText::NotWoken(place.seat);
     let Vec2 { x, y } = place.plate - Vec2::new(0.0, ABOVE_THE_PLATE + 128.0);
-    // Its frame is thin, so that three lines have room in it.
-    parent.spawn((at(x, y, PLATE.x, 120.0), painted_at(Piece::Sheet, 0.26)));
     let (shows, bar) = (
         (x + 28.0, y + 15.0, PLATE.x - 70.0, 3.0 * which.line()),
         (x + PLATE.x - 34.0, y + 15.0, 12.0, 3.0 * which.line()),
     );
-    scrolling::column(parent, table, which, shows, bar, |column| {
-        let set = set(24.0, 700, WHITE).line(which.line());
-        text(column, whole(), set, &say::not_woken(why.as_ref()));
+    let says = say::not_woken(why.as_ref());
+    let warns = Warning::NotWoken(place.seat);
+    let middle = Vec2::new(x + 0.5 * PLATE.x, y + 60.0);
+    warning(parent, warns, &says, middle, |parent| {
+        // Its frame is thin, so that three lines have room in it.
+        parent.spawn((at(x, y, PLATE.x, 120.0), painted_at(Piece::Sheet, 0.26)));
+        scrolling::column(parent, table, which, shows, bar, |column| {
+            let set = set(24.0, 700, WHITE).line(which.line());
+            text(column, whole(), set, &says);
+        });
     });
+}
+
+/// Whoever is asked to decide now. Nobody is before the talk is over, but for the owner, who can answer with what
+/// they do. Nor is anybody who sleeps.
+pub fn decides(table: &Table) -> Option<Seat> {
+    let seat = table.view().decision?.seat;
+    let sleeps = table.dozing(seat).is_some() || table.comes_back(seat);
+    let is_asked = seat == YOU || !table.stops_for_the_talk() && !sleeps;
+    is_asked.then_some(seat)
 }
 
 fn rival(
@@ -368,12 +384,10 @@ fn rival(
     let waited_for = table.waits_for().or(looks);
     let waited_for = waited_for.filter(|(seat, _)| *seat == place.seat);
     let waited_for = waited_for.map(|(_, how)| how);
-    let is_next = table.view().decision;
-    let is_next = is_next.is_some_and(|it| it.seat == place.seat);
-    // Nobody is asked to decide before the talk is over.
-    let deciding = is_next && !table.stops_for_the_talk();
+    let deciding = decides(table) == Some(place.seat);
     let stack = Number::of(laid, Counted::Stack(place.seat), member.stack);
     let (who, stack) = ((&*member.name, WHITE), Some(stack));
+    deciding::edge(parent, place.seat, place.on_the_edge());
     plate(
         parent,
         Piece::Plate,
@@ -964,6 +978,7 @@ fn you(
         });
     let stack = Number::of(laid, Counted::Stack(YOU), member.stack);
     let (who, stack) = (("You", WHITE), Some(stack));
+    deciding::edge(parent, YOU, place);
     plate(parent, Piece::YourPlate, place, ends, who, stack);
     your_cards(parent, art, view, gold, laid);
     // They are on their way.

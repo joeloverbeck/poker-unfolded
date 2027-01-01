@@ -19,11 +19,13 @@
 //! headline as they come and go, with [`fading`] for what is seen only in part, [`later`] for what takes longer to work
 //! out than a picture may, [`buttons`] for how every button answers the pointer, [`controls`] for the action
 //! area, with [`rolling`] for the amount on its way to another, [`talk`] for a line beside its speaker,
-//! [`reacting`] for how that grows out of them and how a new face bounces,
-//! [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`] for Pause,
-//! [`look_back`] for earlier moments, [`leave`] for leaving and the question before it, [`between_hands`] for
-//! the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand has come out, and
-//! [`scrolling`] for the columns that can hold more than shows. On Help's sheet [`plates`] has the panels,
+//! [`reacting`] for how that grows out of them and how a new face bounces, [`deciding`] for the gold edge around
+//! whoever decides, [`so_far`] for everything done and said this evening, at the table and on the sheet, [`pause`]
+//! for Pause, [`look_back`] for earlier moments, [`leave`] for leaving and the question before it,
+//! [`between_hands`] for the sheet with everyone's chips, [`sheet`] for Help, [`outcome`] for its page once a hand
+//! has come out, [`opening`] for how Help and the other sheets open and close, [`warning`] for why something was
+//! not done, [`growing`] for what gives way to the field for words, and [`scrolling`] for the columns that can hold
+//! more than shows, with [`gliding`] for how they get to their place. On Help's sheet [`plates`] has the panels,
 //! whose places and outlines [`panels`] works out. [`rows`] has the places in the order of hands, and [`climb`]
 //! what rises there to the owner's next hand and what tears it open for a rival's. [`outlined`] draws such
 //! outlines, and [`pieces`] a painted board of any size.
@@ -50,12 +52,15 @@ mod chip;
 mod chips;
 mod climb;
 mod controls;
+mod deciding;
 mod deck;
 #[cfg(test)]
 mod evenings;
 mod fading;
 mod fall;
+mod gliding;
 mod gold;
+mod growing;
 mod hall;
 mod keys;
 mod later;
@@ -65,6 +70,7 @@ mod lying;
 mod marks;
 mod moving;
 mod named;
+mod opening;
 #[cfg(any(test, feature = "undrawn"))]
 mod orders;
 mod outcome;
@@ -98,6 +104,7 @@ mod tossing;
 pub mod undrawn;
 mod vessel;
 mod wall;
+mod warning;
 mod writing;
 
 use std::time::Duration;
@@ -119,8 +126,11 @@ use bevy::window::{MonitorSelection, PrimaryWindow, RequestRedraw, WindowMode, W
 use art::{Art, NAVY};
 use buttons::{Area, Buttons};
 use by_itself::Clock;
+use deciding::Deciding;
+use growing::Growing;
 use lying::{Laid, Lies};
 use moving::Moving;
+use opening::{Sheet, Sheets};
 use paint::{STILL, at, set};
 pub use play::Label;
 use play::{AmountSet, Press, Scene, Table};
@@ -130,6 +140,7 @@ use rolling::Roll;
 use talk::Talk;
 use tonight::Page;
 pub use tonight::{Expected, Lineup, Notice, PLACES, Tonight, Wall, WallMember};
+use warning::Warnings;
 
 const KEYS: &str = "F11 changes between the full screen and a window with a title bar.";
 
@@ -191,6 +202,9 @@ fn set_up(app: &mut App, table: Table) {
     app.init_resource::<Buttons>();
     app.init_resource::<Roll>();
     app.init_resource::<Reacting>();
+    app.init_resource::<Deciding>();
+    app.init_resource::<Warnings>();
+    app.init_resource::<Growing>();
     app.init_resource::<Pressing>();
     // An action can clear the reply field. Let Bevy finish handling composition first.
     let press = pressed.after(bevy::ui_widgets::ImeSystems::HandleEvents);
@@ -213,6 +227,7 @@ fn set_up(app: &mut App, table: Table) {
                     cards::unpack,
                     chips::unpack,
                     pot::fill,
+                    opening::note,
                     keys::put_the_field,
                     draw,
                     moving::put.after(redrawn),
@@ -223,6 +238,10 @@ fn set_up(app: &mut App, table: Table) {
                         tossed::put_the_numbers,
                         softly::put,
                         reacting::put,
+                        deciding::put,
+                        opening::put,
+                        warning::put,
+                        growing::put,
                         fading::fade,
                         buttons::put,
                     )
@@ -248,6 +267,7 @@ fn set_up(app: &mut App, table: Table) {
     talk::add(app);
     keys::add(app);
     writing::add(app);
+    opening::add(app);
     // Once the edits of the frame are in the field, and before Bevy lays out what stands in it.
     let typed = typed.after(EditableTextSystems);
     app.add_systems(PostUpdate, typed.before(UiSystems::PostLayout));
@@ -255,15 +275,13 @@ fn set_up(app: &mut App, table: Table) {
 }
 
 /// What is redrawn whenever the table changes, but for what lies on the table as it did: under the
-/// fields the table, the sheet between hands and the hall, and the rest over them.
+/// fields the table with "So far", the sheet between hands and the hall, and the other sheets over them.
 #[derive(Component)]
 enum Layer {
     Table,
     BetweenHands,
     Hall,
-    Help,
-    Pause,
-    Question,
+    Sheet(Sheet),
 }
 
 /// The amount field.
@@ -298,14 +316,15 @@ fn open(mut commands: Commands) {
                 .with_children(|still| {
                     let whole = || (at(0.0, 0.0, STILL.x, STILL.y), Pickable::IGNORE);
                     still.spawn((whole(), Layer::Table));
+                    still.spawn((whole(), Layer::Sheet(Sheet::SoFar)));
                     still.spawn((whole(), Layer::BetweenHands));
                     still.spawn((whole(), Layer::Hall));
                     amount_field(still);
                     keys::reply_field(still);
                     writing::fields(still);
-                    still.spawn((whole(), Layer::Help));
-                    still.spawn((whole(), Layer::Pause));
-                    still.spawn((whole(), Layer::Question));
+                    for sheet in Sheet::OVER_THE_FIELDS {
+                        still.spawn((whole(), Layer::Sheet(sheet)));
+                    }
                 });
         });
 }
@@ -404,7 +423,7 @@ fn pressed(
     hovered: Res<HoverMap>,
     (controls, areas): (Query<&Press>, Query<(&Area, Option<&Press>)>),
     (mut pressing, mut buttons, clock): (ResMut<Pressing>, ResMut<Buttons>, Res<Clock>),
-    mut table: ResMut<Table>,
+    (mut sheets, mut table): (ResMut<Sheets>, ResMut<Table>),
     (mut talk, mut on_its_way): (ResMut<Talk>, ResMut<keys::ReplyOnItsWay>),
     (mut writing, mut reply): (
         ResMut<keys::Writing>,
@@ -464,6 +483,14 @@ fn pressed(
                                 if matches!(press, Press::CallAgain(_) | Press::Wake(_)) {
                                     pressing.called = Some((press, now));
                                 }
+                                let mut there = under(&hovered, pointer);
+                                let area = there.find_map(|it| {
+                                    let (area, does) = areas.get(it).ok()?;
+                                    (does == Some(&press)).then_some(area)
+                                });
+                                if let Some(area) = area {
+                                    sheets.press(press, area.which());
+                                }
                                 table.press(press);
                             }
                         }
@@ -515,6 +542,10 @@ fn draw(
         return;
     }
     for (layer, which, children) in &layers {
+        // One that has closed keeps its last picture while it goes.
+        if matches!(which, Layer::Sheet(it) if !it.is_open(&table)) {
+            continue;
+        }
         let mut laid = Laid::moving(moving.movement());
         for &child in children.into_iter().flatten() {
             match lie.get(child) {
@@ -536,8 +567,6 @@ fn draw(
                 pause::at_the_table(parent);
                 leave::buttons(parent, &table);
             }
-            Layer::Help if table.help_open => sheet::sheet(parent, &art, &table),
-            Layer::Help => {}
             Layer::BetweenHands if table.at_the_sheet() => {
                 between_hands::sheet(parent, &art, &table, &talk);
             }
@@ -547,14 +576,16 @@ fn draw(
                     hall::hall(parent, &art, &table, it);
                 }
             }
-            Layer::Pause if table.waits_for_the_record() => {
-                let why = table.record_trouble().expect("why it waits");
-                recording::veil(parent, why);
+            Layer::Sheet(Sheet::SoFar) => {
+                so_far::panel(parent, &table, talk.reply_field(&table));
             }
-            Layer::Pause if table.paused => pause::veil(parent, &table),
-            Layer::Pause => {}
-            Layer::Question if table.asks_to_end() => leave::question(parent, &table),
-            Layer::Question => {}
+            Layer::Sheet(Sheet::Help) => sheet::sheet(parent, &art, &table),
+            Layer::Sheet(Sheet::Paused) => pause::sheet(parent, &table),
+            Layer::Sheet(Sheet::NoRecord) => {
+                let why = table.record_trouble().expect("why it waits");
+                recording::sheet(parent, why);
+            }
+            Layer::Sheet(Sheet::Question) => leave::question(parent, &table),
         });
         for thing in laid.gone() {
             commands.entity(thing).despawn();

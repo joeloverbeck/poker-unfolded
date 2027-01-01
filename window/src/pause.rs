@@ -7,7 +7,8 @@ use bevy::prelude::*;
 
 use crate::art::WHITE;
 use crate::buttons::Button;
-use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, placed, set, veil as veiled};
+use crate::opening::{self, Sheet};
+use crate::paint::{Parent, UPPER_EDGE, at, heading, paragraph, placed, set};
 use crate::pieces::{Piece, button, button_tag, sign};
 use crate::play::{Press, Table};
 
@@ -30,9 +31,9 @@ fn pause(parent: &mut Parent, place: (f32, f32, f32, f32)) {
     button_tag(parent, Piece::BlueTag, place, "Pause", pause);
 }
 
-/// The veil over the whole table while it is paused, which no click goes through, and the board in
+/// The sheet over the whole table while it is paused, whose veil no click goes through, and the board in
 /// the middle with Resume on it.
-pub fn veil(parent: &mut Parent, table: &Table) {
+pub fn sheet(parent: &mut Parent, table: &Table) {
     let next = match table.at_the_sheet() {
         true => "The next hand",
         false if table.is_arriving() => "The first hand",
@@ -50,20 +51,25 @@ pub fn veil(parent: &mut Parent, table: &Table) {
         row_gap: px(20),
         ..at(1036.0, 603.0, 1000.0, 0.0)
     };
-    parent.spawn(veiled()).with_children(|veil| {
-        sign(veil, node).with_children(|board| {
-            let title = "Paused";
-            placed(board, heading(86.0, WHITE, title), title);
-            let body = set(30.0, 600, WHITE).line(42.0);
-            paragraph(board, Node::default(), body, body, &text)
-                .insert(TextLayout::justify(Justify::Center));
-            let place = Node {
-                position_type: PositionType::Relative,
-                margin: UiRect::top(px(8)),
-                ..at(0.0, 0.0, 437.0, 105.0)
-            };
-            let resume = Button::new("resume", Press::Resume);
-            button(board, Piece::WideCoral, place, (50.0, "Resume"), resume);
-        });
-    });
+    opening::sheet(
+        parent,
+        Sheet::Paused,
+        |_| {},
+        |paper| {
+            sign(paper, node).with_children(|board| {
+                let title = "Paused";
+                placed(board, heading(86.0, WHITE, title), title);
+                let body = set(30.0, 600, WHITE).line(42.0);
+                paragraph(board, Node::default(), body, body, &text)
+                    .insert(TextLayout::justify(Justify::Center));
+                let place = Node {
+                    position_type: PositionType::Relative,
+                    margin: UiRect::top(px(8)),
+                    ..at(0.0, 0.0, 437.0, 105.0)
+                };
+                let resume = Button::new("resume", Press::Resume);
+                button(board, Piece::WideCoral, place, (50.0, "Resume"), resume);
+            });
+        },
+    );
 }

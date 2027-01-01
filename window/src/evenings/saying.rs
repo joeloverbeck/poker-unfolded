@@ -114,7 +114,7 @@ fn say_opens_whenever_the_owner_can_speak() {
 }
 
 /// What a sentence of 200 characters looks like.
-const LONG: &str = "Not this time. Watch me be sensible, and all of you can write it down. Petronella \
+pub const LONG: &str = "Not this time. Watch me be sensible, and all of you can write it down. Petronella \
                     may laugh as much as she likes, because tomorrow I shall still have my chips and \
                     she will only have her good mood.";
 
@@ -536,8 +536,8 @@ impl Played {
     }
 }
 
-/// The field is as tall as its words from the first frame on, wherever it comes on show again, and as
-/// low as an empty one from the first frame without them.
+/// The field is as tall as its words from the first frame on, wherever it comes on show again. Where it stays on
+/// show it grows and shrinks softly, as `growing` tests.
 #[test]
 fn the_field_fits_its_words_in_every_frame() {
     let mut hand = known(slowly);
@@ -550,7 +550,4 @@ fn the_field_fits_its_words_in_every_frame() {
     hand.fits_in_every_frame(Press::ToTheSheet { after: 1 });
     hand.later(crate::JUST_NOW);
     hand.fits_in_every_frame(Press::ToTheTable { after: 1 });
-    hand.later(crate::JUST_NOW);
-    hand.fits_in_every_frame(Press::Say);
-    assert_eq!(hand.typed_in("reply"), "");
 }

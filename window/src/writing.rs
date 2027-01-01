@@ -26,10 +26,13 @@ use bevy::ui_widgets::TextInput;
 use bevy::window::RequestRedraw;
 
 use crate::art::{self, NAVY};
+use crate::by_itself::Clock;
+use crate::gliding::Glide;
+use crate::keys;
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::Table;
-use crate::scrolling;
+use crate::scrolling::{self, Dragged};
 use crate::tonight::{Door, InTheHall, Page};
 
 /// The paper of the two fields, as `art/rounds/06-wall/moment-your-page.jpg` has it. The second goes
@@ -63,8 +66,34 @@ pub enum Writes {
 /// The column that the scrollbar takes hold of, and where the two last agreed that the words are
 /// scrolled to.
 #[derive(Component)]
+#[require(Dragged)]
 pub struct Height {
     agreed: f32,
+}
+
+/// Where the words are to be scrolled to, in the window's own pixels, and how they glide there. Bevy's field knows
+/// only where they are shown, so that a click finds the letter that is seen.
+#[derive(Resource, Default)]
+pub struct Read {
+    to: f32,
+    shown: f32,
+    glide: Glide,
+    /// What the wheel or a press on the scrollbar adds in this frame.
+    further: f32,
+    /// The next edit that scrolls them does so at once.
+    at_once: bool,
+}
+
+impl Read {
+    /// Has the words come to where they are read.
+    pub fn finish(&mut self) {
+        self.glide = Glide::default();
+    }
+
+    /// Whether they [still move](crate::moving::still_moves) by now.
+    pub fn moves(&self, now: Duration) -> Option<(Duration, Duration)> {
+        self.glide.moves(now)
+    }
 }
 
 /// All of it, which is seen only on the owner's own page.
@@ -72,13 +101,17 @@ pub struct Height {
 pub struct YourPage;
 
 pub fn add(app: &mut App) {
+    app.init_resource::<Read>();
     app.add_observer(wheel);
     // The edits of the frame are in the fields by then, and the rest of the window is laid out.
-    let taken = (written, follow).chain().after(crate::typed);
-    let taken = taken.before(UiSystems::PostLayout);
+    let taken = written.after(crate::typed).before(UiSystems::PostLayout);
     // This one lays out words that are no part of a page. The window has none of those, but both
     // use the typefaces.
     app.add_systems(PostUpdate, taken.before(update_text2d_layout));
+    // Bevy brings the caret of a field that has just got the keyboard into view only as it lays out the words.
+    let scrolled = (glide, follow).chain().after(UiSystems::PostLayout);
+    let scrolled = scrolled.after(keys::count_the_rows);
+    app.add_systems(PostUpdate, scrolled.after(scrolling::show_the_scrollbar));
 }
 
 pub fn fields(parent: &mut Parent) {
@@ -170,6 +203,7 @@ pub fn put_the_fields(
     mut fields: Query<(Entity, &Writes, &mut EditableText)>,
     mut page: Single<&mut Visibility, With<YourPage>>,
     mut focus: ResMut<InputFocus>,
+    mut read: ResMut<Read>,
 ) {
     if !table.is_changed() {
         return;
@@ -194,6 +228,7 @@ pub fn put_the_fields(
         return;
     }
     let draft = hall.draft();
+    read.at_once = true;
     for (_, writes, mut text) in &mut fields {
         let kept = match writes {
             Writes::Name => &draft.name,
@@ -311,42 +346,97 @@ fn on_one_line(name: &str) -> String {
     in_lines(name).replace('\n', " ")
 }
 
-/// Scrolls the words by the wheel, a line at each notch.
+/// Scrolls the words by the wheel, a line at each notch. What counts in pixels, as a touchpad does, follows the hand.
 fn wheel(
     turned: On<PointerScroll>,
     mut fields: Query<(&Writes, &mut EditableText, &ComputedNode)>,
+    mut read: ResMut<Read>,
 ) {
     let Ok((Writes::Words, mut text, node)) = fields.get_mut(turned.entity) else {
         return;
     };
-    let by = match turned.unit {
-        MouseScrollUnit::Line => TYPED.line,
-        MouseScrollUnit::Pixel => 1.0,
-    };
     // The field counts in the window's own pixels.
-    let down = -turned.y * by / node.inverse_scale_factor();
-    text.queue_edit(TextEdit::ScrollBy(Vec2::new(0.0, down)));
+    let down = |by: f32| -turned.y * by / node.inverse_scale_factor();
+    match turned.unit {
+        MouseScrollUnit::Line => read.further += down(TYPED.line),
+        MouseScrollUnit::Pixel => {
+            read.at_once = true;
+            text.queue_edit(TextEdit::ScrollBy(Vec2::new(0.0, down(1.0))));
+        }
+    }
 }
 
 type WordsAlone = (With<Writes>, Without<Height>);
 
-/// The scrollbar has moved the column, and the words go there too. The field does so with the edits
-/// of this frame.
+/// The scrollbar has moved the column, and the words go there too. They follow the hand that drags it, with the edits
+/// of this frame, and glide on by a page.
 pub fn moved_by_the_bar(
-    mut column: Single<(&ScrollPosition, &mut Height)>,
+    mut column: Single<(&mut ScrollPosition, &mut Height, &mut Dragged)>,
     mut fields: Query<(&Writes, &mut EditableText, &ComputedNode), WordsAlone>,
+    mut read: ResMut<Read>,
 ) {
-    let (place, height) = &mut *column;
+    let (place, height, dragged) = &mut *column;
+    let glides = !std::mem::take(&mut dragged.0);
     if place.y == height.agreed {
         return;
     }
+    let by = place.y - height.agreed;
+    if glides {
+        // It goes there with the words.
+        place.y = height.agreed;
+    }
     height.agreed = place.y;
     for (writes, mut text, node) in &mut fields {
-        if *writes == Writes::Words {
-            // Bevy's edit that scrolls to a point leaves one alone that is in view already.
-            let down = place.y / node.inverse_scale_factor() - text.viewport.offset.y;
-            text.queue_edit(TextEdit::ScrollBy(Vec2::new(0.0, down)));
+        if *writes != Writes::Words {
+            continue;
         }
+        let scale = node.inverse_scale_factor();
+        if glides {
+            read.further += by / scale;
+            continue;
+        }
+        read.at_once = true;
+        // Bevy's edit that scrolls to a point leaves one alone that is in view already.
+        let down = place.y / scale - text.viewport.offset.y;
+        text.queue_edit(TextEdit::ScrollBy(Vec2::new(0.0, down)));
+    }
+}
+
+/// Shows the words where they are by now on their way. The edits of this frame are in by then, and where one has
+/// scrolled them, as the caret does that goes out of sight, they glide there from where they were.
+fn glide(
+    mut fields: Query<(&Writes, &mut EditableText), WordsAlone>,
+    (mut read, clock): (ResMut<Read>, Res<Clock>),
+    mut redraw: MessageWriter<RequestRedraw>,
+) {
+    let words = fields.iter_mut().find(|(it, _)| **it == Writes::Words);
+    let Some((_, mut text)) = words else {
+        return;
+    };
+    let Some(layout) = text.editor().try_layout() else {
+        return;
+    };
+    let most = (layout.height() - text.viewport.size.y).max(0.0);
+    let (now, scrolled) = (clock.now(), text.viewport.offset.y);
+    let at_once = std::mem::take(&mut read.at_once);
+    if at_once {
+        (read.to, read.glide) = (scrolled, Glide::default());
+    } else if scrolled != read.shown {
+        let lacks = scrolled - read.shown;
+        (read.to, read.glide) = (scrolled, Glide::from(lacks, now));
+    }
+    let to = (read.to + std::mem::take(&mut read.further)).clamp(0.0, most);
+    let by = to - read.to;
+    if by != 0.0 {
+        read.to = to;
+        read.glide.goes_on_by(by, now);
+    }
+    read.shown = (to - read.glide.lacks(now)).clamp(0.0, most);
+    if read.shown != scrolled {
+        text.bypass_change_detection().viewport.offset.y = read.shown;
+    }
+    if read.moves(now).is_some() {
+        redraw.write(RequestRedraw);
     }
 }
 

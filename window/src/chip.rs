@@ -195,6 +195,12 @@ impl Paint {
         self.look == *look
     }
 
+    /// How much can be seen of it, from 0 to 1.
+    #[cfg(test)]
+    pub fn there(&self) -> f32 {
+        self.look.there
+    }
+
     pub fn look_like(&mut self, look: Look) {
         self.look = look;
     }
@@ -255,6 +261,19 @@ const EXACTLY_THERE: LayoutConfig = LayoutConfig {
     use_rounding: false,
 };
 
+/// A chip at rest, which is as faint as what it lies in. `tossed` makes one faint that moves.
+#[derive(Component)]
+pub struct AtRest;
+
+/// Draws this chip so opaque from now on, from 0 to 1.
+pub fn fade(paints: &mut Assets<Paint>, chip: &MaterialNode<Paint>, there: f32) {
+    if paints.get(&chip.0).is_some_and(|it| it.look.there != there)
+        && let Some(mut paint) = paints.get_mut(&chip.0)
+    {
+        paint.look.there = there;
+    }
+}
+
 /// Draws a chip where it lies, in a parent whose corner is at `from` on the still.
 pub fn draw(parent: &mut Parent, from: Vec2, seen: &Seen, chip: &Chip, paint: &Handle<Paint>) {
     let reach = chip.reach(seen);
@@ -268,6 +287,7 @@ pub fn draw(parent: &mut Parent, from: Vec2, seen: &Seen, chip: &Chip, paint: &H
                 at(corner.x, corner.y, 2.0 * half, 2.0 * half),
                 EXACTLY_THERE,
                 MaterialNode(paint.clone()),
+                AtRest,
                 Pickable::IGNORE,
             ));
         });

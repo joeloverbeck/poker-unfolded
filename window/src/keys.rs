@@ -33,6 +33,7 @@ use running_evening::{Draft, LONGEST_LINE};
 use crate::Amount;
 use crate::arrivals::Keyed;
 use crate::art::{self, LILAC, NAVY, WHITE};
+use crate::growing::{self, Uncovers};
 use crate::named::Control;
 use crate::paint::{Parent, Type, at, set};
 use crate::play::{ActionButton, Table};
@@ -83,6 +84,12 @@ impl Place {
         at(x, y - grown, width, TYPED.line + grown)
     }
 
+    /// What is typed, in what [`Uncovers`] it there.
+    fn words(self, field: ReplyField) -> Node {
+        let (.., width) = self.row();
+        at(0.0, 0.0, width, TYPED.line + field.grown())
+    }
+
     /// Whether the words that an empty field shows stand there.
     fn invites(self, empty: bool) -> Display {
         match empty && self != Place::Nowhere {
@@ -100,6 +107,8 @@ pub const TYPED: Type = set(32.0, 600, WHITE).line(ReplyField::ROW);
 pub struct Placeholder;
 
 type IsPlaceholder = (With<Placeholder>, Without<Reply>);
+
+type IsAroundIt = (With<Uncovers>, Without<Placeholder>, Without<Reply>);
 
 /// What asked to say the words in the reply field and is not handled yet: this frame still puts the
 /// last keys typed into it.
@@ -159,9 +168,14 @@ pub fn reply_field(parent: &mut Parent) {
         Pickable::IGNORE,
         Placeholder,
     ));
+    let mut around = parent.spawn((growing::uncovers(place.node(empty)), Pickable::IGNORE));
+    around.with_children(|around| typed_words(around, place, empty));
+}
+
+fn typed_words(parent: &mut Parent, place: Place, empty: ReplyField) {
     parent
         .spawn((
-            place.node(empty),
+            place.words(empty),
             Reply {
                 place,
                 rows: empty.rows,
@@ -206,6 +220,7 @@ pub fn put_the_field(
     >,
     inks: Single<(&mut TextColor, &mut TextCursorStyle), With<Reply>>,
     invitation: Single<(&mut Node, &mut Text, &mut TextFont), IsPlaceholder>,
+    mut around: Single<&mut Node, IsAroundIt>,
     (mut fonts, mut layouts): (ResMut<FontCx>, ResMut<LayoutCx>),
 ) {
     let place = Place::at(&table);
@@ -256,7 +271,8 @@ pub fn put_the_field(
     let rows = talk.typed.rows;
     if reply.place != place || reply.rows != rows {
         *reply = Reply { place, rows };
-        *node = place.node(talk.typed);
+        *node = place.words(talk.typed);
+        **around = growing::uncovers(place.node(talk.typed)).0;
     }
 }
 
@@ -374,7 +390,7 @@ fn send(
 
 /// Counts the rows that the words in the field take, once they are laid out. Where that changes, the
 /// next frame makes the field as tall.
-fn count_the_rows(
+pub fn count_the_rows(
     field: Single<&EditableText, With<Reply>>,
     mut talk: ResMut<Talk>,
     mut redraw: MessageWriter<RequestRedraw>,

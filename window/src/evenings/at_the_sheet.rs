@@ -307,7 +307,7 @@ fn the_sheet_can_be_paused() {
     hand.presses(Press::ToTheSheet { after: 1 });
     hand.clicks(Press::Deal { after: 1 }, 1);
     hand.fill("reply", "Somebody is at the d");
-    hand.later(SECOND);
+    hand.later(crate::JUST_NOW);
     let sheet = hand.words();
     hand.says_all(&["waits for Bram, Calla and Dorn."]);
     assert_eq!(hand.unreadable(), NOTHING_WRONG);

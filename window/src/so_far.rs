@@ -17,13 +17,16 @@ use running_evening::{Entry, HandSoFar, Said};
 use crate::art::{GOLD, GREY_LILAC, LILAC, NAVY, ON_PAPER, PALE_BLUE, RULE, WHITE};
 use crate::buttons::Button;
 use crate::controls::AREA;
+use crate::growing::GivesWay;
 use crate::look_back;
 use crate::named::Control;
+use crate::opening::{self, Sheet};
 use crate::paint::{Parent, Type, at, heading, placed, set, shaded_words, text, words};
-use crate::pieces::{Piece, button_tag, painted, painted_at};
+use crate::pieces::{Painted, Piece, button_tag, painted, painted_at};
 use crate::play::{Press, Table};
 use crate::scrolling::{self, LongText, whole};
 use crate::talk::{self, ReplyField, Talk};
+use crate::warning::{Warning, warning};
 
 // ---- The list ----
 
@@ -209,7 +212,17 @@ fn the_hand_ended(column: &mut Parent, hand: u32, written: &Written) {
 /// Why the owner's words were not said on the sheet.
 fn why_not_said(parent: &mut Parent, talk: &Talk, (x, y): (f32, f32), size: f32) {
     if let Some(not_said) = &talk.not_said {
-        shaded_words(parent, x, y, set(size, 700, WHITE), &*not_said.why);
+        let set = set(size, 700, WHITE);
+        let middle = Vec2::new(x + 0.5 * set.width_of(&not_said.why), y + 0.5 * set.line);
+        warning(
+            parent,
+            Warning::OnTheSheet,
+            &not_said.why,
+            middle,
+            |parent| {
+                shaded_words(parent, x, y, set, &*not_said.why);
+            },
+        );
     }
 }
 
@@ -254,31 +267,43 @@ fn written_on(
     };
     parent
         .spawn((at(x, top, width, tall), Control("field"), Pickable::IGNORE))
+        .insert(GivesWay::grows(top, tall))
         .with_children(|field| {
-            field.spawn((at(0.0, 0.0, width, reaches), painted(piece)));
+            let board = at(0.0, 0.0, width, reaches);
+            // Its ends stay as they are in a single row, below the rows that it still has to lose.
+            let looks = Painted::as_for(piece, height).looks();
+            field.spawn((board, looks, GivesWay::stretches(reaches)));
         });
     top
 }
 
-/// The button "So far", and the panel while it is open. A field that has grown pushes both up.
+/// The button "So far". A field that has grown pushes it up.
 pub fn at_the_table(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (name, press, title) = match table.so_far_open {
         true => ("close so far", Press::CloseSoFar, "Close"),
         false => ("open so far", Press::OpenSoFar, "So far"),
     };
     let (mut x, mut y, width, height) = BUTTON;
-    y -= field.grown();
     if table.looking_back().is_some() {
         (x, y) = look_back::SO_FAR;
     }
-    let button = Button::new(name, press).counts_as("so far");
-    button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
-    if table.so_far_open {
-        panel(parent, table, field);
-    }
+    let up = -field.grown();
+    let all = (at(0.0, up, 0.0, 0.0), GivesWay::rises(up));
+    parent
+        .spawn((all, Pickable::IGNORE))
+        .with_children(|parent| {
+            let button = Button::new(name, press).counts_as("so far");
+            button_tag(parent, Piece::BlueTag, (x, y, width, height), title, button);
+        });
 }
 
-fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
+/// The panel at the table while it is open. A field that has grown leaves it less room.
+pub fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
+    let fill = |paper: &mut Parent| opened(paper, table, field);
+    opening::sheet(parent, Sheet::SoFar, |_| {}, fill);
+}
+
+fn opened(parent: &mut Parent, table: &Table, field: ReplyField) {
     let (mut x, y, mut width, height) = PANEL;
     let height = height - field.grown();
     // A line that the member at the right has said can still be read beside it. Nothing new comes on
@@ -289,6 +314,7 @@ fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
     }
     parent
         .spawn((at(x, y, width, height), painted(Piece::Sheet)))
+        .insert(GivesWay::shortens(height))
         // Nothing that it covers can be pressed through it.
         .insert((Control("so far panel"), Pickable::default()))
         .with_children(|panel| {
@@ -315,7 +341,8 @@ fn panel(parent: &mut Parent, table: &Table, field: ReplyField) {
             let written = Written::at_the_table(width);
             let shows = (left, 112.0, written.width, height - 112.0 - 38.0);
             let bar = (width - left - 12.0, shows.1, 12.0, shows.3);
-            scrolling::column(panel, table, LongText::SoFar, shows, bar, |column| {
+            let which = LongText::SoFar;
+            scrolling::column_over_the_field(panel, table, which, shows, bar, |column| {
                 if is_empty(&hands) {
                     text(
                         column,
@@ -374,7 +401,10 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
             .fitted_to(WORDS.1 - 8.0, &thinking)
             .own_line();
         shows_to -= set.line;
-        words(sheet, WORDS.0, shows_to, set, thinking);
+        let all = (at(0.0, 0.0, 0.0, 0.0), GivesWay::rises(0.0));
+        sheet
+            .spawn((all, Pickable::IGNORE))
+            .with_children(|sheet| words(sheet, WORDS.0, shows_to, set, thinking));
         shows_to -= 12.0;
     }
 
@@ -383,7 +413,7 @@ pub fn on_the_sheet(sheet: &mut Parent, table: &Table, talk: &Talk) {
     let shows = (x, shows_from, width, height);
     let bar = (x + width + 24.0, shows_from, 12.0, height);
     let which = LongText::SoFarOnTheSheet;
-    scrolling::column(sheet, table, which, shows, bar, |column| {
+    scrolling::column_over_the_field(sheet, table, which, shows, bar, |column| {
         list(column, table, &hands, &Written::on_the_sheet());
     });
 }
@@ -433,7 +463,7 @@ fn on_show(sheet: &mut Parent, table: &Table, line: &talk::OnShow, bottom: f32) 
     let paper = at(x, top, width, height);
     sheet
         .spawn((paper, painted_at(Piece::Paper, 0.45)))
-        .insert(Control("line on show"))
+        .insert((Control("line on show"), GivesWay::rises(top)))
         .with_children(|paper| {
             let heading = Node {
                 align_items: AlignItems::Baseline,

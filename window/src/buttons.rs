@@ -56,6 +56,12 @@ pub struct Cap {
     is_closed: bool,
 }
 
+impl Area {
+    pub fn which(&self) -> Which {
+        self.which
+    }
+}
+
 impl Button {
     pub fn new(name: &'static str, press: Press) -> Self {
         Button {

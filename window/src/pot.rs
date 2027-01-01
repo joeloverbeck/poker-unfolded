@@ -397,10 +397,11 @@ pub fn fill(
     }
     let pots = &mut art.pots;
     let face = pots.face();
-    let mut were = std::mem::take(&mut pots.on_show);
-    were.append(&mut pots.in_help);
-    // The same chips keep the way they are painted, wherever they stand.
-    let mut chips_in = |vessel: &'static Vessel, pile: &[Chip]| {
+    let were_on_show = std::mem::take(&mut pots.on_show);
+    let were_in_help = std::mem::take(&mut pots.in_help);
+    // The same chips keep the way they are painted, wherever they stand. Those in Help have their own, because they
+    // come and go with its sheet.
+    let mut chips_in = |were: &[OnShow], vessel: &'static Vessel, pile: &[Chip]| {
         let same = |it: &OnShow| {
             let same = it.chips.len() == pile.len();
             *it.vessel == *vessel && same && it.chips.iter().all(|it| pile.contains(&it.0))
@@ -432,7 +433,7 @@ pub fn fill(
             place,
             holds: None,
             faces: None,
-            chips: chips_in(vessel, won.pile()),
+            chips: chips_in(&were_on_show, vessel, won.pile()),
         });
     }
     // The main pot stands in the middle before anything of this hand lies in it, and until it has gone to whoever won
@@ -448,7 +449,7 @@ pub fn fill(
                 place: *place,
                 holds: Some(holds.unwrap_or_default()),
                 faces: (index > 0).then_some(places.faces),
-                chips: chips_in(vessel, pile),
+                chips: chips_in(&were_on_show, vessel, pile),
             });
         }
     }
@@ -467,7 +468,7 @@ pub fn fill(
                     place,
                     holds: Some(won.holds.clone()),
                     faces: (won.index > 0).then_some(faces),
-                    chips: chips_in(vessel, won.pile()),
+                    chips: chips_in(&were_in_help, vessel, won.pile()),
                 });
             }
         }

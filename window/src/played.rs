@@ -34,17 +34,24 @@ use running_evening::Bell;
 mod layout;
 
 #[cfg(test)]
-pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LineOnItsWay};
+pub use layout::{LaidCard, LaidChip, LaidPlate, LaidPot, LaidRow, LaidSheet, LineOnItsWay};
 
+use crate::arrivals::Arrivals;
 use crate::buttons::{Buttons, Cap};
 use crate::by_itself::Clock;
+use crate::deciding::Deciding;
+use crate::gliding::Gliding;
+use crate::growing::Growing;
 use crate::moving::Moving;
 use crate::named::Control;
+use crate::opening::Sheets;
 use crate::pieces::{Painted, Piece};
 use crate::play::{Press, Table, Underway};
 use crate::reacting::Reacting;
 use crate::rolling::Roll;
 use crate::tonight::Tonight;
+use crate::warning::Warnings;
+use crate::writing::Read;
 
 /// More frames than the window ever asks for after one frame's input while nothing moves.
 const TOO_MANY: usize = 200;
@@ -82,7 +89,8 @@ impl Played {
         self.app.world().resource::<Clock>().now()
     }
 
-    fn pass(&mut self, time: Duration) {
+    /// The same, and shows nothing of it yet, as when the last picture took that long.
+    pub fn pass(&mut self, time: Duration) {
         let now = self.now() + time;
         self.app.world_mut().insert_resource(Clock::at(now));
     }
@@ -351,9 +359,25 @@ impl Played {
             if moving.waits_for_the_fall() {
                 continue;
             }
+            // Nor does any between two presses that came at once.
+            if self.app.world().resource::<Arrivals>().wait() {
+                continue;
+            }
             let on_the_table = moving.moved_for().zip(moving.still_moves_for());
             let reacting = self.app.world().resource::<Reacting>();
+            let sheets = self.app.world().resource::<Sheets>();
             let moves = reacting.moves(self.now()).chain(on_the_table);
+            let deciding = self.app.world().resource::<Deciding>();
+            let moves = moves.chain(sheets.moves(self.now()));
+            let warnings = self.app.world().resource::<Warnings>();
+            let moves = moves.chain(deciding.moves(self.now()));
+            let moves = moves.chain(warnings.moves(self.now()));
+            let growing = self.app.world().resource::<Growing>();
+            let moves = moves.chain(growing.moves(self.now()));
+            let gliding = self.app.world().resource::<Gliding>();
+            let moves = moves.chain(gliding.moves(self.now()));
+            let read = self.app.world().resource::<Read>();
+            let moves = moves.chain(read.moves(self.now()));
             let longest = moves.reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             let Some((moved_for, at_rest_in)) = longest else {
                 still += 1;
@@ -400,10 +424,13 @@ impl Played {
         self.next();
     }
 
-    /// Has the table do what this press does, without the pointer and what a click takes with it.
+    /// Has the table do what this press does, without the pointer and what a click takes with it. A sheet opens or
+    /// closes in no time.
     #[cfg(test)]
     pub fn does(&mut self, press: Press) {
         self.app.world_mut().resource_mut::<Table>().press(press);
+        self.frame();
+        self.app.world_mut().resource_mut::<Sheets>().finish();
         self.next();
     }
 

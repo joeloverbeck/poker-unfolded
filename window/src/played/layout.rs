@@ -19,7 +19,7 @@ use crate::buttons::Area;
 use crate::buttons::Cap;
 use crate::cards::{self, CARD, LARGE_TILE, NEXT_CARD, TILE};
 #[cfg(test)]
-use crate::chip::Chip;
+use crate::chip::{self, Chip};
 #[cfg(test)]
 use crate::fading::There;
 #[cfg(test)]
@@ -27,6 +27,8 @@ use crate::fall::Where;
 #[cfg(test)]
 use crate::lying::{Lies, Looks};
 use crate::named::{Control, Covers};
+#[cfg(test)]
+use crate::opening::{Paper, Sheet, Veil};
 use crate::outlined::{Outline, Paint};
 use crate::paint::STILL;
 use crate::pieces::{Painted, Piece};
@@ -99,6 +101,17 @@ pub struct LineOnItsWay {
     /// How large it is drawn for its size at rest.
     pub large: f32,
     pub middle: Vec2,
+}
+
+/// A sheet that is open or still closes.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LaidSheet {
+    /// Where its board is drawn.
+    pub area: Rect,
+    /// How much is seen of it, and of its veil if it has one, from 0 to 1.
+    pub there: f32,
+    pub veil: Option<f32>,
 }
 
 /// How a button is seen now, against the area in which it can be pressed.
@@ -599,6 +612,22 @@ impl Played {
         named.sort_by_key(|(.., depth)| depth.0);
         let areas = named.into_iter();
         areas.map(|(_, node, place, _)| area(node, place)).collect()
+    }
+
+    /// Whether the one of this name is seen at this place on the still, and not cut off there by what it lies in.
+    #[cfg(test)]
+    pub fn is_seen_at(&mut self, name: &str, place: Vec2) -> bool {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(
+            &Control,
+            &ComputedNode,
+            &UiGlobalTransform,
+            Option<&CalculatedClip>,
+        )>();
+        let mut named = controls.iter(world).filter(|(it, ..)| it.0 == name);
+        let (_, node, at, clip) = named.next().expect("the control");
+        let physical = place / node.inverse_scale_factor();
+        area(node, at).contains(place) && clip.is_none_or(|it| it.contains_point(physical))
     }
 
     /// How the one button of this name is seen now.
@@ -1215,6 +1244,76 @@ impl Played {
         named
     }
 
+    /// Where everything of this name lies of which something is seen, and how much, from left to right.
+    #[cfg(test)]
+    pub fn seen_by_name(&mut self, name: &str) -> Vec<(Rect, f32)> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &There, Laid)>();
+        let named = controls.iter(world);
+        let named = named.filter(|(it, there, laid)| it.0 == name && laid.2.get() && there.0 > 0.0);
+        let mut named: Vec<_> = named
+            .map(|(_, there, laid)| (area(laid.0, laid.1), there.0))
+            .collect();
+        named.sort_by(|one, other| one.0.min.x.total_cmp(&other.0.min.x));
+        named
+    }
+
+    /// Where the part of this scrollbar lies that moves.
+    #[cfg(test)]
+    pub fn thumb_of(&mut self, scrollbar: &str) -> Rect {
+        let world = self.app.world_mut();
+        let mut bars = world.query::<(&Control, &Children)>();
+        let mut thumbs = world
+            .query_filtered::<(&ComputedNode, &UiGlobalTransform), With<bevy::ui_widgets::ScrollbarThumb>>();
+        let (_, inside) = bars.iter(world).find(|it| it.0.0 == scrollbar).expect("it");
+        let thumb = inside.iter().find_map(|it| thumbs.get(world, it).ok());
+        let (node, place) = thumb.expect("what moves on it");
+        area(node, place)
+    }
+
+    /// How much is seen of each chip that lies in something of this name.
+    #[cfg(test)]
+    pub fn chips_seen_in(&mut self, name: &str) -> Vec<f32> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(Entity, &Control)>();
+        let mut chips = world.query::<(&MaterialNode<chip::Paint>, &ChildOf)>();
+        let mut lies_in = world.query::<&ChildOf>();
+        let named: Vec<_> = controls
+            .iter(world)
+            .filter(|(_, it)| it.0 == name)
+            .map(|(entity, _)| entity)
+            .collect();
+        let paints = world.resource::<Assets<chip::Paint>>();
+        let lies_in = lies_in.query(world);
+        let there = chips.iter(world).filter(|(_, chip)| {
+            let mut around = lies_in.iter_ancestors(chip.parent());
+            around.any(|it| named.contains(&it))
+        });
+        let there = there.filter_map(|(paint, _)| paints.get(&paint.0));
+        there.map(chip::Paint::there).collect()
+    }
+
+    /// How this sheet is seen now, if it is at all.
+    #[cfg(test)]
+    pub fn sheet_on_show(&mut self, which: Sheet) -> Option<LaidSheet> {
+        let world = self.app.world_mut();
+        let mut papers = world.query::<(&Paper, &There, &Children)>();
+        let mut boards =
+            world.query_filtered::<(&ComputedNode, &UiGlobalTransform), With<Painted>>();
+        let mut veils = world.query::<(&Veil, &There)>();
+        let papers: Vec<_> = papers.iter(world).filter(|it| it.0.0 == which).collect();
+        assert!(papers.len() < 2, "{which:?} is there twice");
+        let (_, there, holds) = papers.into_iter().next()?;
+        let board = holds.iter().find_map(|it| boards.get(world, it).ok());
+        let (node, place) = board.expect("its board");
+        let veil = veils.iter(world).find(|it| it.0.0 == which);
+        Some(LaidSheet {
+            area: area(node, place),
+            there: there.0,
+            veil: veil.map(|it| it.1.0),
+        })
+    }
+
     /// How many cards with this name lie there with their face up.
     #[cfg(test)]
     pub fn faces_of(&mut self, name: &str) -> usize {
@@ -1731,10 +1830,26 @@ impl Played {
     /// Turns the wheel over a column by so many notches, down where that is more than nothing.
     pub fn turn_the_wheel(&mut self, over: &str, notches: f32) {
         self.point(over);
+        self.turns_the_wheel(notches);
+    }
+
+    /// The same where the pointer is.
+    pub fn turns_the_wheel(&mut self, notches: f32) {
+        self.scroll(MouseScrollUnit::Line, notches);
+    }
+
+    /// Two fingers move a column by so many pixels on a touchpad.
+    #[cfg(test)]
+    pub fn on_the_touchpad(&mut self, over: &str, pixels: f32) {
+        self.point(over);
+        self.scroll(MouseScrollUnit::Pixel, pixels);
+    }
+
+    fn scroll(&mut self, unit: MouseScrollUnit, down: f32) {
         self.coming.push(WindowEvent::MouseWheel(MouseWheel {
-            unit: MouseScrollUnit::Line,
+            unit,
             x: 0.0,
-            y: -notches,
+            y: -down,
             window: self.window,
             phase: TouchPhase::Moved,
         }));

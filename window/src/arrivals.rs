@@ -69,6 +69,14 @@ pub struct Arrivals {
     modified: bool,
 }
 
+impl Arrivals {
+    /// Whether some of what has come is left for the next frame.
+    #[cfg(any(test, feature = "undrawn"))]
+    pub fn wait(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+}
+
 pub fn add(app: &mut App) {
     app.init_resource::<Arrivals>();
     app.add_message::<Keyed>();

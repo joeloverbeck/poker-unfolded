@@ -8,8 +8,7 @@ use bevy::text::{FontSize, FontSource, FontWeight, LetterSpacing, LineHeight};
 use skrifa::instance::Size;
 use skrifa::{FontRef, MetadataProvider, Tag};
 
-use crate::art::{self, DEEP_NAVY};
-use crate::named::Covers;
+use crate::art;
 
 pub const STILL: Vec2 = Vec2::new(3072.0, 1728.0);
 
@@ -421,17 +420,12 @@ pub fn two_line_paragraph_scale(set: Type, gold: Type, width: f32, words: &str) 
 /// Words that wrap within `node`, exactly as they are. A [`paragraph`] would take asterisks in them
 /// for its marks.
 pub fn text(parent: &mut Parent, node: Node, set: Type, words: &str) {
-    parent.spawn((node, Text::new(words), set.font(), Pickable::IGNORE));
+    parent.spawn(wrapping(node, set, words));
 }
 
-/// A veil over the whole table, which no click goes through.
-pub fn veil() -> impl Bundle {
-    (
-        at(0.0, 0.0, STILL.x, STILL.y),
-        BackgroundColor(art::over(art::FELT, DEEP_NAVY, 0.78)),
-        Pickable::default(),
-        Covers,
-    )
+/// What [`text`] draws.
+pub fn wrapping(node: Node, set: Type, words: &str) -> impl Bundle {
+    (node, Text::new(words), set.font(), Pickable::IGNORE)
 }
 
 /// A rounded shape with a line around it.
@@ -462,12 +456,27 @@ pub fn centred(node: Node) -> Node {
 
 /// Words that a [`centred`] box or a column places.
 pub fn placed(parent: &mut Parent, set: Type, words: impl Into<String>) {
-    parent.spawn((
+    parent.spawn(in_one_line(set, words));
+}
+
+/// What [`placed`] draws.
+pub fn in_one_line(set: Type, words: impl Into<String>) -> impl Bundle {
+    (
         Text::new(words),
         TextLayout::no_wrap(),
         set.font(),
         Pickable::IGNORE,
-    ));
+    )
+}
+
+/// Draws something so large while this point, seen from its middle, stays where it is.
+pub fn sized_around(point: Vec2, size: Vec2) -> UiTransform {
+    let off = point * (1.0 - size);
+    UiTransform {
+        translation: Val2::px(off.x, off.y),
+        scale: size,
+        ..default()
+    }
 }
 
 pub fn picture(parent: &mut Parent, node: Node, image: Handle<Image>) {

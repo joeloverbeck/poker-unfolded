@@ -14,7 +14,8 @@ use bevy::ui::{AccessibilityUiSystems, UiSystems};
 
 use crate::art::{self, NAVY, ON_CLOSED, ON_PAPER, WHITE};
 use crate::buttons::Button;
-use crate::paint::{Parent, Type, at, centred, placed, set, text};
+use crate::later::Later;
+use crate::paint::{Parent, Type, at, centred, in_one_line, placed, set, wrapping};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -187,18 +188,33 @@ impl Piece {
 pub struct Painted {
     pub piece: Piece,
     scale: Option<f32>,
+    /// A piece without a scale of its own is drawn as for a box of this height, or else as for its own.
+    as_for: Option<f32>,
 }
 
 impl Painted {
     pub fn with(piece: Piece) -> Self {
-        let scale = piece.painting().scale;
-        Painted { piece, scale }
+        Painted {
+            piece,
+            scale: piece.painting().scale,
+            as_for: None,
+        }
     }
 
     /// The same with its corners and its frame drawn at this scale.
     pub fn at(piece: Piece, scale: f32) -> Self {
-        let scale = Some(scale);
-        Painted { piece, scale }
+        Painted {
+            scale: Some(scale),
+            ..Painted::with(piece)
+        }
+    }
+
+    /// The same with its ends as round as in a box of this height, for one that can be higher for a while.
+    pub fn as_for(piece: Piece, height: f32) -> Self {
+        Painted {
+            as_for: Some(height),
+            ..Painted::with(piece)
+        }
     }
 
     /// Makes a box what this says.
@@ -283,14 +299,14 @@ pub const THICKER_BELOW: Val = Val::Px(6.0);
 
 /// A large button that begins its words so far from its ends, with a line under its title that says
 /// what it does. Both are as large as its height allows, up to so many times their usual size. Where
-/// the button is high enough, a long note takes two lines before it is set smaller.
+/// the button is high enough, a long note takes two lines before it is set smaller. It says which the note is.
 pub fn large(
     parent: &mut Parent,
     piece: Piece,
     ((x, y, width, height), inset, at_most): ((f32, f32, f32, f32), f32, f32),
     (title, note): (&str, &str),
     button: Button,
-) {
+) -> Entity {
     let node = Node {
         flex_direction: FlexDirection::Column,
         justify_content: JustifyContent::Center,
@@ -314,25 +330,28 @@ pub fn large(
         width: percent(100),
         ..default()
     };
+    let mut says = Entity::PLACEHOLDER;
     button
         .draw(parent, node, Painted::at(piece, 0.5))
         .with_children(|button| {
             placed(button, title_set, title);
-            if one_line.size == note_set.size {
-                placed(button, one_line, note);
+            let note = if one_line.size == note_set.size {
+                button.spawn(in_one_line(one_line, note))
             } else if title_set.line + 2.0 * note_set.line <= height - 28.0 {
                 let scale = note_set.two_line_scale(room, note);
-                text(button, whole, note_set.scaled_with_its_line(scale), note);
+                button.spawn(wrapping(whole, note_set.scaled_with_its_line(scale), note))
             } else if one_line.size >= 20.0 {
-                placed(button, one_line.own_line(), note);
+                button.spawn(in_one_line(one_line.own_line(), note))
             } else {
                 // Two lines keep very long waiting lists readable inside the button.
                 let small = set(24.0, 700, piece.ink());
                 let scale = small.two_line_scale(room, note);
                 let two_lines = small.scaled(scale).line(29.0 * scale);
-                text(button, whole, two_lines, note);
-            }
+                button.spawn(wrapping(whole, two_lines, note))
+            };
+            says = note.id();
         });
+    says
 }
 
 /// The board of what stands over everything else, such as the question before the evening ends.
@@ -341,15 +360,38 @@ pub fn sign<'a>(parent: &'a mut Parent, node: Node) -> EntityCommands<'a> {
 }
 
 /// The pieces that have been shown so far: each as it is painted, and the pictures cut from it.
-#[derive(Resource, Default)]
+#[derive(Resource)]
 struct Pieces {
-    whole: HashMap<Piece, Whole>,
+    whole: HashMap<Piece, Later<Whole>>,
     cut: HashMap<(Piece, UVec2), Handle<Image>>,
     /// Those that go around an outline, which are not cut.
     uncut: HashMap<Piece, Handle<Image>>,
 }
 
+impl Pieces {
+    /// The board of the sheets is by far the largest. Unpacking it and handing it to the graphics card takes longer
+    /// than a picture may when a sheet opens, so that begins with the window.
+    fn begin() -> Self {
+        let sheet = Later::begin(|| unpack(Piece::Sheet));
+        Pieces {
+            whole: [(Piece::Sheet, sheet)].into_iter().collect(),
+            cut: HashMap::default(),
+            uncut: HashMap::default(),
+        }
+    }
+
+    /// Hands on the board of the sheets, which Help has whole, as soon as it is unpacked.
+    fn hand_on_the_sheet(&mut self, images: &mut Assets<Image>) {
+        if let Some(sheet) = self.whole[&Piece::Sheet].if_here() {
+            let whole = (Piece::Sheet, sheet.middle.as_uvec2());
+            let cut = self.cut.entry(whole);
+            cut.or_insert_with(|| images.add(sheet.image.clone()));
+        }
+    }
+}
+
 struct Whole {
+    /// It has its smaller copies with it.
     image: Image,
     /// The part between its corners.
     middle: Vec2,
@@ -359,8 +401,7 @@ struct Whole {
 pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
     world.resource_scope(|world, mut pieces: Mut<Pieces>| {
         let mut read = || {
-            let mut image = unpack(piece).image;
-            art::add_smaller_copies(&mut image);
+            let image = unpack(piece).image;
             world.resource_mut::<Assets<Image>>().add(image)
         };
         pieces.uncut.entry(piece).or_insert_with(&mut read).clone()
@@ -368,7 +409,7 @@ pub fn uncut_picture(world: &mut World, piece: Piece) -> Handle<Image> {
 }
 
 pub fn add(app: &mut App) {
-    app.init_resource::<Pieces>();
+    app.insert_resource(Pieces::begin());
     app.add_systems(
         PostUpdate,
         fit.after(UiSystems::Layout)
@@ -387,17 +428,23 @@ fn fit(
     mut images: ResMut<Assets<Image>>,
     mut boxes: Query<(&Painted, &ComputedNode, &mut ImageNode), Changed<ComputedNode>>,
 ) {
+    pieces.hand_on_the_sheet(&mut images);
     let Pieces { whole, cut, .. } = &mut *pieces;
     for (painted, node, mut shown) in &mut boxes {
         if node.is_empty() {
             continue;
         }
-        let Painted { piece, scale } = *painted;
+        let Painted {
+            piece,
+            scale,
+            as_for,
+        } = *painted;
         let painting = piece.painting();
-        let whole = whole.entry(piece).or_insert_with(|| unpack(piece));
+        let whole = whole.entry(piece);
+        let whole = whole.or_insert_with(|| Later::known(unpack(piece))).get();
         // As the engine measures it for this: on the still, however large the window is.
         let size = node.size() * node.inverse_scale_factor();
-        let as_high = size.y / (whole.middle.y + 2.0 * painting.corners.y);
+        let as_high = as_for.unwrap_or(size.y) / (whole.middle.y + 2.0 * painting.corners.y);
         let wanted = scale.unwrap_or(as_high);
         // As much of the middle as the box has room for, but for what it takes to fill it.
         let room = size / wanted - 2.0 * painting.corners;
@@ -405,9 +452,10 @@ fn fit(
         let image = cut
             .entry((piece, kept.as_uvec2()))
             .or_insert_with(|| {
-                let mut image = without(&whole.image, painting.corners, kept);
-                art::add_smaller_copies(&mut image);
-                images.add(image)
+                images.add(match kept == whole.middle {
+                    true => whole.image.clone(),
+                    false => without(&whole.image, painting.corners, kept),
+                })
             })
             .clone();
         let whole_of_it = 2.0 * painting.corners + kept;
@@ -469,6 +517,7 @@ fn unpack(piece: Piece) -> Whole {
     if piece == Piece::GoldRow {
         draw_the_gold_line(&mut image);
     }
+    art::add_smaller_copies(&mut image);
     let middle = image.size().as_vec2() - 2.0 * painting.corners;
     Whole { image, middle }
 }
@@ -513,7 +562,7 @@ impl Tint {
     }
 }
 
-/// The piece with so much less between its corners. What is left goes over from the one end of the
+/// The piece with so much less between its corners, and its smaller copies. What is left goes over from the one end of the
 /// middle to the other, so that no cut shows.
 fn without(whole: &Image, corners: Vec2, kept: Vec2) -> Image {
     let size = whole.size();
@@ -548,6 +597,7 @@ fn without(whole: &Image, corners: Vec2, kept: Vec2) -> Image {
     image.texture_descriptor.size.width = left.x;
     image.texture_descriptor.size.height = left.y;
     image.data = Some(cut);
+    art::add_smaller_copies(&mut image);
     image
 }
 
