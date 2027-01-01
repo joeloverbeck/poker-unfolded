@@ -388,7 +388,13 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
             let offered = owner.window.offered();
             let goes_on = ["next", "check", "call", "continue", "buy in", "deal"];
             match goes_on.iter().find(|it| offered.contains(it)) {
-                Some(control) => owner.window.click(control),
+                Some(control) => {
+                    owner.window.click(control);
+                    // What somebody said meanwhile comes on show once the sheet is there. "Deal" would skip it.
+                    if *control == "continue" {
+                        owner.window.later(Duration::from_millis(20));
+                    }
+                }
                 None => owner.waits(),
             }
         }
