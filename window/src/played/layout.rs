@@ -730,6 +730,22 @@ impl Played {
         those.map(|(_, depth)| depth.0).collect()
     }
 
+    /// How soft the shadow of each one of this name is, from the back to the front of the window. It grows softer the
+    /// higher something is in the air.
+    #[cfg(test)]
+    pub fn shadows_of(&mut self, name: &str) -> Vec<f32> {
+        let world = self.app.world_mut();
+        let mut controls = world.query::<(&Control, &BoxShadow, &ComputedStackIndex)>();
+        let named = controls.iter(world).filter(|(it, ..)| it.0 == name);
+        let mut named: Vec<_> = named.collect();
+        named.sort_by_key(|(.., depth)| depth.0);
+        let blur = |shadow: &BoxShadow| match shadow[0].blur_radius {
+            Val::Px(it) => it,
+            other => panic!("{other:?} is no number of pixels"),
+        };
+        named.iter().map(|(_, shadow, _)| blur(shadow)).collect()
+    }
+
     /// Every word, picture, edge and shadow in the window, with where it is, on show or not.
     #[cfg(test)]
     pub fn everything(&mut self) -> Vec<String> {

@@ -1,6 +1,7 @@
 //! The dealer's deck at the end of their name plate, and the folded and burned cards that lie face down
 //! and crosswise under it, where `art/rounds/08-pot-and-movement` has them. The picture counts the cards
-//! that are out. It knows neither which they are nor whose they were.
+//! that are out. It knows neither which they are nor whose they were. For a card that goes under it the deck
+//! rises, as `art/rounds/09-under-the-deck` has it. When it does is in [`moving`](crate::moving).
 
 use bevy::prelude::*;
 use poker_unfolded::{Event, Seat, Status, View};
@@ -11,6 +12,12 @@ use crate::fading::There;
 use crate::lying::{Is, Laid, Looks};
 use crate::named::Control;
 use crate::paint::{Parent, at};
+
+/// How far the deck rises for a card that goes under it, by which part of its size it grows meanwhile, and how many
+/// degrees it turns.
+const RISES: f32 = 26.0;
+const GROWS: f32 = 0.08;
+const TURNS: f32 = -2.0;
 
 /// How wide its cards are, how many of them can be seen, and how far each lies from the one above it.
 const WIDTH: f32 = 62.0;
@@ -68,17 +75,74 @@ pub fn top(button: Seat) -> Pose {
     }
 }
 
-/// Where a burned card has left the deck, so that it can slide under it from there. The name of your hand stands
-/// below yours.
+/// Where a burned card has left the deck, also once that has risen, so that it can slide under it from there. The name
+/// of your hand stands below yours.
 pub fn beside(button: Seat) -> Pose {
     let (corner, under) = place(button);
-    let down = if button == Seat::A { -40.0 } else { 131.0 };
+    let down = if button == Seat::A { -70.0 } else { 131.0 };
     Pose {
         middle: Vec2::new(under.x, corner.y + down),
         width: WIDTH,
         turned: 90.0,
     }
 }
+
+/// The room that the deck takes where it lies.
+pub fn area(button: Seat) -> Rect {
+    let (corner, _) = place(button);
+    Rect::from_corners(corner, corner + size())
+}
+
+fn size() -> Vec2 {
+    Vec2::new(WIDTH, WIDTH * cards::BACK_HEIGHT) + f32::from(CARDS - 1) * APART
+}
+
+/// How the deck is seen: how far from its place, how high in the air from 0 to 1, and how much of it.
+pub struct Stance {
+    pub off: Vec2,
+    pub lifted: f32,
+    pub there: f32,
+}
+
+impl Stance {
+    pub const AT_REST: Self = Stance {
+        off: Vec2::ZERO,
+        lifted: 0.0,
+        there: 1.0,
+    };
+
+    /// The room that it takes then, if this is where it lies.
+    pub fn area(&self, rest: Rect) -> Rect {
+        let middle = rest.center() + self.risen();
+        Rect::from_center_size(middle, rest.size() * self.scale())
+    }
+
+    /// How far it is from where it lies.
+    fn risen(&self) -> Vec2 {
+        self.off - Vec2::new(0.0, RISES * self.lifted)
+    }
+
+    fn scale(&self) -> f32 {
+        1.0 + GROWS * self.lifted
+    }
+
+    /// How it is moved and turned, and the shadow of its lowest card.
+    pub fn seen(&self) -> (UiTransform, BoxShadow) {
+        let off = self.risen();
+        let turn = UiTransform {
+            translation: Val2::px(off.x, off.y),
+            scale: Vec2::splat(self.scale()),
+            rotation: Rot2::degrees(TURNS * self.lifted),
+        };
+        let (down, blur) = (5.0 + 30.0 * self.lifted, 10.0 + 16.0 * self.lifted);
+        let shadow = cards::shadow_below(&turn, down, blur, 0.6 - 0.16 * self.lifted);
+        (turn, BoxShadow(vec![shadow]))
+    }
+}
+
+/// The lowest card of the deck. Only this one throws a shadow on the table.
+#[derive(Component)]
+pub struct Lowest;
 
 /// The deck of whoever deals. Where nobody sits any more it lies alone.
 pub fn deck(parent: &mut Parent, art: &Art, view: &View, laid: &mut Laid) {
@@ -91,7 +155,7 @@ pub fn deck(parent: &mut Parent, art: &Art, view: &View, laid: &mut Laid) {
 
 /// The deck alone, with its upper left corner here.
 pub fn draw<'a>(parent: &'a mut Parent, art: &Art, corner: Vec2) -> EntityCommands<'a> {
-    let size = Vec2::new(WIDTH, WIDTH * cards::BACK_HEIGHT) + f32::from(CARDS - 1) * APART;
+    let size = size();
     let mut deck = parent.spawn((
         at(corner.x, corner.y, size.x, size.y),
         Pickable::IGNORE,
@@ -100,7 +164,14 @@ pub fn draw<'a>(parent: &'a mut Parent, art: &Art, corner: Vec2) -> EntityComman
     ));
     deck.with_children(|deck| {
         for card in (0..CARDS).rev() {
-            cards::in_the_deck(deck, art, f32::from(card) * APART, WIDTH, card + 1 == CARDS);
+            let mut drawn = cards::in_the_deck(deck, art, f32::from(card) * APART, WIDTH);
+            if card + 1 == CARDS {
+                drawn.insert((Lowest, Stance::AT_REST.seen().1));
+            } else {
+                // A thin dark line parts it from the one below.
+                let line = Color::srgba_u8(60, 30, 20, 140);
+                drawn.insert(Outline::new(px(1), px(0), line));
+            }
         }
     });
     deck

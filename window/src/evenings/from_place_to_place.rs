@@ -144,11 +144,12 @@ fn the_cards_wait_until_the_table_has_come_near() {
     hand.on_the_way(TO_THE_SHEET - 0.001);
     let lie = hand.areas_of("gathered card");
     assert!(lie.len() > 10 && hand.moves());
-    let all_move = 1.0 + 0.1 * (lie.len() - 1) as f32;
+    // The first leaves 0.2 seconds after the deck has begun to rise.
+    let all_move = 1.2 + 0.1 * (lie.len() - 1) as f32;
     let arrived = hand.now() + seconds(0.001);
 
-    hand.on_to(seconds(0.05));
-    assert_eq!(hand.now(), arrived + seconds(0.05));
+    hand.on_to(seconds(0.25));
+    assert_eq!(hand.now(), arrived + seconds(0.25));
     let moved = |hand: &mut Played| {
         let now = hand.areas_of("gathered card");
         let moved = now
@@ -157,7 +158,7 @@ fn the_cards_wait_until_the_table_has_come_near() {
         moved.count()
     };
     assert_eq!(moved(&mut hand), 1, "the first one leaves");
-    hand.on_to(seconds(0.35));
+    hand.on_to(seconds(0.55));
     assert_eq!(moved(&mut hand), 4);
     // The first blind comes once the last card is in the deck.
     hand.next();

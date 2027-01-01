@@ -111,10 +111,93 @@ fn folded_cards_slide_under_the_deck_one_after_the_other() {
         assert_eq!(hand.words(), words, "after {time} s");
     }
     assert!(near(hand.under()[0], ends[0]), "the first has arrived");
-    let began = hand.now() - seconds(0.8);
-    hand.next();
-    assert_eq!(hand.now() - began, seconds(0.92));
-    assert_eq!(hand.under(), ends);
+    hand.on_to(seconds(0.92));
+    assert_eq!(hand.under(), ends, "and the second");
+}
+
+/// Everybody else calls.
+fn folds(question: &Question, folder: Seat) -> Vec<(Duration, Reply)> {
+    vec![(SECOND, reply(question, |view| folds_or_calls(view, folder)))]
+}
+
+fn folds_or_calls(view: &View, folder: Seat) -> Action {
+    match view.seat == folder {
+        true => Action::Fold,
+        false => calls(view),
+    }
+}
+
+/// The first picture of a fold in this place, when this one has the deck.
+fn folded_by(folder: Seat, button: Seat) -> Played {
+    let sends: Sends = match folder {
+        Seat::A => slowly,
+        Seat::B => |question, _| folds(question, Seat::B),
+        Seat::C => |question, _| folds(question, Seat::C),
+        Seat::D => |question, _| folds(question, Seat::D),
+    };
+    let mut hand = dealt_by(button, cards(HANDS, BOARD), sends);
+    loop {
+        hand.stop_within(Duration::ZERO);
+        hand.goes_on(|view| folds_or_calls(view, folder));
+        if hand.how_many("card under the deck") == 2 {
+            return hand;
+        }
+        hand.next();
+    }
+}
+
+/// Issue #262: "The deck is up when the first of the two cards reaches it, and comes down once both are below it.
+/// The cards slide in flat on the table. It is so for every seat that folds and every seat that has the deck, also
+/// for a dealer who folds." The times are those of the page with which the film of round 9 was drawn, worked out there
+/// for each of them: when the first card gets to the deck, when the deck begins to come down, and when it lies there.
+#[test]
+fn the_deck_rises_for_the_cards_of_whoever_folds() {
+    use Seat::{A, B, C, D};
+    for (button, folder, gets_there, sinks, lies) in [
+        (A, A, 0.595, 0.840, 1.140),
+        (A, B, 0.608, 0.821, 1.121),
+        (A, C, 0.694, 0.901, 1.201),
+        (A, D, 0.707, 0.917, 1.217),
+        (B, A, 0.598, 0.834, 1.134),
+        (B, B, 0.579, 0.800, 1.100),
+        (B, C, 0.685, 0.895, 1.195),
+        (B, D, 0.701, 0.911, 1.211),
+        (C, A, 0.659, 0.850, 1.150),
+        (C, B, 0.666, 0.879, 1.179),
+        (C, C, 0.579, 0.800, 1.100),
+        (C, D, 0.656, 0.863, 1.163),
+        (D, A, 0.701, 0.908, 1.208),
+        (D, B, 0.704, 0.917, 1.217),
+        (D, C, 0.662, 0.872, 1.172),
+        (D, D, 0.598, 0.802, 1.102),
+    ] {
+        let which = format!("{folder:?} folds and {button:?} has the deck");
+        let mut hand = folded_by(folder, button);
+        let (began, rest) = (hand.now(), hand.area_of("deck"));
+        let lying = 8.0;
+        hand.on_to(seconds(0.2));
+        assert_eq!(hand.area_of("deck"), rest, "{which}: it waits");
+        assert!(hand.shadows_of("card under the deck")[0] > lying + 5.0);
+        for time in [gets_there, sinks - 0.02] {
+            hand.on_to(seconds(time));
+            let up = rest.center() - Vec2::new(0.0, 26.0);
+            let deck = hand.area_of("deck");
+            assert!(near(deck.center(), up), "{which}: up after {time} s");
+            assert!(deck.width() > 1.08 * rest.width());
+            let first = hand.shadows_of("card under the deck")[0];
+            assert!(first < lying + 0.1, "{which}: flat after {time} s");
+        }
+        assert!(hand.shadows_of("card under the deck")[1] < lying + 0.1);
+        for card in hand.areas_of("card under the deck") {
+            assert!(!card.intersect(rest).is_empty(), "{which}: both are there");
+        }
+        hand.on_to(seconds(lies - 0.05));
+        assert!(hand.area_of("deck").min.y < rest.min.y, "{which}");
+        hand.next();
+        assert_eq!(hand.area_of("deck"), rest);
+        let took = (hand.now() - began).as_secs_f32();
+        assert!((took - lies).abs() < 0.015, "{which}: {took} s");
+    }
 }
 
 /// Issue #235: "The two cards [...] end under the deck, the owner's included. Their faces don't show on the

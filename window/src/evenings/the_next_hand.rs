@@ -44,7 +44,7 @@ fn lie(hand: &mut Played) -> Vec<Rect> {
 }
 
 /// "For the next hand all cards on the table, the burned and folded ones too, go to the new dealer's deck, 0.1
-/// seconds apart. The pot comes back empty to the middle."
+/// seconds apart. The pot comes back empty to the middle." In round 9 the first leaves after 0.2 seconds.
 #[test]
 fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
     let folds = |question: &Question, _: u32| {
@@ -85,7 +85,7 @@ fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
             hand.areas_of("gathered card").len()
         };
         for gone in [0, 1, 5, cards.len() - 1] {
-            let left = arrive(&mut hand, 1.0 + 0.1 * gone as f32 + 0.05);
+            let left = arrive(&mut hand, 1.2 + 0.1 * gone as f32 + 0.05);
             assert_eq!(
                 left,
                 cards.len() - 1 - gone,
@@ -99,6 +99,95 @@ fn every_card_goes_to_the_next_deck_and_the_pot_comes_back() {
         assert_eq!((pot.chips.len(), &*pot.number), (0, ""));
         assert_eq!(lie(&mut hand), []);
         assert_eq!(hand.table().live_view().moment.position, 0);
+    }
+}
+
+/// Issue #262: "The deck rises, crosses in the air to whoever deals next, and comes down there. The cards that lay under
+/// it stay until it has gone from over them, and then follow. None of them passes in front of it while it still covers
+/// them. No card gets to the new place before the deck does." In round 9 that takes the deck 1.2 seconds, and the first
+/// of those cards leaves 0.5 seconds after it has begun when the deck was yours.
+#[test]
+fn the_deck_is_carried_over_and_the_cards_under_it_wait_until_it_has_gone() {
+    use Seat::{A, B, C, D};
+    for (button, next, leaves) in [(A, B, 500), (B, C, 400), (C, D, 400), (D, A, 400)] {
+        // You win at once, so that only your two cards leave before those under the deck.
+        let folds = |question: &Question, _: u32| vec![(SECOND, reply(question, |_| Action::Fold))];
+        let mut hand = dealt_by(button, staged_hand::cards(), folds);
+        hand.play_to_the_end(calls);
+        let rest = hand.area_of("deck");
+        let lay = hand.areas_of("card under the deck");
+        assert_eq!(lay.len(), 6);
+        deals_the_next(&mut hand, 0.0);
+        assert!(near(top_of_the_deck(&mut hand), deck_at(button)));
+        let mut covered = 0;
+        for time in (20..1200).step_by(20) {
+            let when = format!("{button:?} has dealt, {time} ms");
+            hand.on_to(Duration::from_millis(time));
+            let (deck, above) = (hand.area_of("deck"), hand.depths_of("deck")[0]);
+            // All the way up it is 8% larger, and takes a little more room because it is turned.
+            let is_up = deck.width() > 1.12 * rest.width();
+            assert!(is_up || !(260..940).contains(&time), "{when}");
+            let cards = hand.areas_of("gathered card");
+            assert_eq!(cards.len(), 8, "{when}: none is there before the deck");
+            let mut depths = hand.depths_of("gathered card");
+            depths.sort();
+            let waits = |lies: &Rect| {
+                let mut all = cards.iter().zip(&depths);
+                all.any(|(card, depth)| near(card.center(), lies.center()) && *depth < above)
+            };
+            // The corners of the turned deck are not quite where its area has them.
+            let covers = |card: &Rect| !card.intersect(deck.inflate(-4.0)).is_empty();
+            if lay.iter().any(covers) {
+                covered += 1;
+                assert!(lay.iter().all(waits), "{when}: they wait under it");
+            }
+            let uppermost = lay.last().expect("a card");
+            match time {
+                it if it < leaves => assert!(waits(uppermost), "{when}"),
+                it if it > leaves + 100 => assert!(!waits(uppermost), "{when}"),
+                _ => {}
+            }
+        }
+        assert!(covered > 5, "it covered them at first");
+        hand.on_to(seconds(1.21));
+        assert!(near(top_of_the_deck(&mut hand), deck_at(next)));
+        assert_eq!(hand.area_of("deck").size(), rest.size());
+        assert_eq!(hand.how_many("gathered card"), 7);
+        hand.next();
+        assert_eq!(hand.how_many("gathered card"), 0);
+    }
+}
+
+/// The same holds for every other card that the deck passes over, such as one that a rival has shown: it stays below
+/// until the deck has gone.
+#[test]
+fn no_card_comes_out_in_front_of_a_deck_that_is_over_it() {
+    for button in [Seat::A, Seat::B, Seat::C, Seat::D] {
+        let mut hand = dealt_by(button, staged_hand::cards(), slowly);
+        hand.play_to_the_end(calls);
+        deals_the_next(&mut hand, 0.0);
+        let lay = hand.areas_of("gathered card");
+        assert_eq!(lay.len(), 2 + 5 + 6 + 3);
+        let mut is_covered = vec![false; lay.len()];
+        let mut covered = 0;
+        for time in (10..1500).step_by(10) {
+            hand.on_to(Duration::from_millis(time));
+            let (deck, above) = (hand.area_of("deck"), hand.depths_of("deck")[0]);
+            let cards = hand.areas_of("gathered card");
+            let mut depths = hand.depths_of("gathered card");
+            depths.sort();
+            for (lies, is_covered) in lay.iter().zip(&mut is_covered) {
+                let mut all = cards.iter().zip(&depths);
+                let waits =
+                    all.any(|(card, depth)| near(card.center(), lies.center()) && *depth < above);
+                let when = format!("{button:?} has dealt, {time} ms: {lies:?}");
+                assert!(waits || !*is_covered, "{when}");
+                let covers = !lies.intersect(deck.inflate(-4.0)).is_empty();
+                *is_covered = waits && covers;
+                covered += usize::from(*is_covered);
+            }
+        }
+        assert!(covered > 0);
     }
 }
 
@@ -161,8 +250,8 @@ fn a_card_on_its_way_to_the_deck_turns_over_and_comes_ever_nearer() {
     deals_the_next(&mut hand, 0.0);
     let faces = hand.faces_of("gathered card");
     assert_eq!(faces, 2 + 5 + 6);
-    // The last of those that lay face up leaves after 1.2 seconds.
-    hand.on_to(seconds(1.2 + 0.26));
+    // The last of those that lay face up leaves after 1.4 seconds.
+    hand.on_to(seconds(1.4 + 0.26));
     assert_eq!(hand.faces_of("gathered card"), 0);
 
     let mut hand = known(slowly);
@@ -170,7 +259,7 @@ fn a_card_on_its_way_to_the_deck_turns_over_and_comes_ever_nearer() {
     deals_the_next(&mut hand, 0.0);
     let to = deck_at(Seat::A);
     let mut away = f32::MAX;
-    for time in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0] {
+    for time in [0.0, 0.3, 0.5, 0.7, 0.9, 1.1, 1.6, 2.1] {
         hand.on_to(seconds(time));
         let cards = hand.areas_of("gathered card");
         let now: f32 = cards.iter().map(|it| it.center().distance(to)).sum();
@@ -269,7 +358,7 @@ fn the_deck_comes_to_a_place_that_a_member_has_left() {
     assert_eq!(hand.table().live_view().button, Seat::D);
     // What Dorn has shown goes too.
     assert_eq!(hand.areas_of("gathered card").len(), lay);
-    hand.on_to(seconds(0.97 + 0.1 * (lay - 1) as f32));
+    hand.on_to(seconds(1.17 + 0.1 * (lay - 1) as f32));
     let last = hand.areas_of("gathered card");
     assert_eq!(last.len(), 1);
     assert!(last[0].center().distance(deck_at(Seat::D)) < 30.0);
