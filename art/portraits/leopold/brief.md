@@ -1,15 +1,15 @@
 # Leopold: the images
 
-The 18 painted portraits of Leopold, with the prompts that they came from. His faces were ordered on 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208). His body, his clothes and his hands were painted anew on 2 January 2027 for [issue #302](https://github.com/joeloverbeck/poker-unfolded/issues/302). What holds for everybody stands in [the portraits' own page](../README.md). His texts are in [`members/leopold/`](../../../members/leopold/brief.md).
+The 24 painted portraits of Leopold, with the prompts that they came from. His faces were ordered on 31 December 2026 for [issue #208](https://github.com/joeloverbeck/poker-unfolded/issues/208). His body, his clothes and his hands were painted anew on 2 January 2027 for [issue #302](https://github.com/joeloverbeck/poker-unfolded/issues/302), and on the same day he got [six quiet faces](#7-the-six-quiet-faces-issue-283) for [issue #283](https://github.com/joeloverbeck/poker-unfolded/issues/283). What holds for everybody stands in [the portraits' own page](../README.md). His texts are in [`members/leopold/`](../../../members/leopold/brief.md).
 
-He sits at the right, leans on the table with his forearms and looks across it. Leopold is mostly a hare, in an old red coat that was made for a bigger man. These things are the same in all 18:
+He sits at the right, leans on the table with his forearms and looks across it. Leopold is mostly a hare, in an old red coat that was made for a bigger man. These things are the same in all 24, except where a hand or the coat covers them:
 
 - one notch, in the ear nearer to you
 - a fringed epaulette on the far shoulder and a torn seam on the near one
-- odd buttons down the front of the coat, and four small badges on the chest, where no arm covers them
+- odd buttons down the front of the coat, and four small badges on the chest. In "impressed" one of them, the gold star, is in his hand
 - a creased, sand-coloured shirt and three scarves, blue, ochre and green. The ochre one runs into the green one behind his neck, and the owner leaves it like that.
 
-His ears move with every face, and in seven of them he talks with his hands as well. They are a man's hands, long and lean, with four fingers and a thumb, short brown fur and short nails. The requests asked for dark nails, and in most pictures they came out about as light as the fingers.
+His ears move with every face, and in twelve of them he talks with his hands as well. They are a man's hands, long and lean, with four fingers and a thumb, short brown fur and short nails. The requests asked for dark nails, and in most pictures they came out about as light as the fingers.
 
 | Face | What he does |
 | --- | --- |
@@ -20,8 +20,13 @@ His ears move with every face, and in seven of them he talks with his hands as w
 | Smug | his thumbs behind his collar, like a general |
 | Flustered | pulls the scarves away from his neck, far too hot |
 | Thinking | counts on his fingers, and has got to three |
+| Touched | a hand on his head, between the ears |
+| Downcast | holds the coat closed at his throat, with the collar up |
+| Daring | salutes, with one eyebrow up |
+| Impressed | holds out his gold star: you've earned it |
+| Curious | bends his own ear over toward whoever is talking |
 
-The other eleven show no hand.
+The other twelve show no hand. In one of them, the faint smile, he chews a stalk of grass.
 
 Two faces are his alone. In **eyes on the exits** (`leopold-eyes-on-the-exits.webp`) he counts the ways out of the room. In **both ears up** (`leopold-both-ears-up.webp`) he isn't joking for once. The prompts below call them COUNTING THE EXITS and NOT JOKING NOW.
 
@@ -281,4 +286,71 @@ On 31 December 2026 the owner chose the faces, and on 2 January 2027 the new bod
 - **In "annoyed" and "laughing"** the tip of one ear reaches a little past the right edge of the screen. In "annoyed" the other ear overlaps the door behind him as well, and its tip goes under his own balloon. All of that was so in the old pictures too, and the owner keeps it, because the ears look natural that way.
 - **Three faces aren't quite the old ones.** In "worried" the closed mouth is the calm one and no longer turns down, so the eyes, the eyebrows and the hand have to say it. In "thinking" he looks level to the left and not up, and the near eyebrow is lower. In "eyes on the exits" the eyes are narrower.
 - **The buttons on his cuffs** change from picture to picture, gold in one and silver in the next.
-- **His six quiet faces** (issue #283) still need signs of their own beside these. A hand at the nearer ear is close to "worried", and hands at the collar are close to "smug".
+
+## 7. The six quiet faces (issue #283)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took five requests, each a chat of its own for four pictures, with only the new `leopold-at-ease` attached. Nothing was drawn as a guide. The owner had chosen before what his hands do, as starting ideas.
+
+The requests began like this:
+
+```text
+HE SAYS NOTHING, AND HIS FACE SAYS IT. The attached picture shows Leopold, a lanky man of the hare people, calm, in his old red soldier's coat, leaning on a card table. Paint four more pictures of the same man at the same table: three versions of one feeling, and one picture of another. Somebody else is talking, or nobody is, and his lips are closed in all four.
+
+WHO HE IS: a rascal with a good heart, who has run away from eleven armies and is rather proud of it. He sits with friends. What he feels is quiet and can last for minutes, but anybody can read it at a glance, also when the picture is very small, and nobody would take it for the calm face in the attached picture.
+
+HIS EARS: he has exactly TWO EARS. Count them in every picture before it is finished. They keep their length, and the nearer one keeps its one notch. Where an ear has moved, it is gone from its old place, and there is only empty background there. Where nothing is said about his ears, both lie back as in the attached picture.
+
+HIS HANDS are a man's hands, long, lean and nimble, with four fingers and a thumb. The backs are covered with short brown fur like his cheeks, the palms are paler and bare, and the nails are short and dark. They are no paws. They come out of the coat's too-long red sleeves, whose worn cuffs have one button each, and a little of the sand-coloured shirt cuff shows below them. Each arm runs from the shoulder through a bent elbow to the hand, in the right length, and the coat creases and pulls along with it. A hand can be seen only where it says so.
+
+MAKE FOUR SEPARATE IMAGES, in this order. Find in each the pose that a good actor would find, natural and unposed:
+```
+
+And they ended like this:
+
+```text
+WHAT STAYS THE SAME in all four: the man and his clothes, exactly as in the attached picture. His fur, his amber eyes and his whiskers, the red coat with its collar, the epaulette on the far shoulder, the torn seam on the near one, the different buttons, the four small badges, the creased sand-coloured shirt and the three scarves, blue, ochre and green, keep their colours, their wear and their place, except where it says that something has moved. He stays turned toward the LEFT side of the picture, where the others sit, and never looks at the viewer. The head has the same size and the same place as in the attached picture.
+
+HOW IT IS DRAWN: exactly like the attached picture, in opaque watercolour on paper, with soft visible brush strokes, warm clear light from the upper left and a thin dark brush line around the figure. Hands, sleeves and scarves are painted as carefully as the face. Face and coat are one painting by one hand. It never looks like a photograph or a 3D render.
+
+FRAMING: as in the attached picture. Ears, hands and sleeves are whole and inside the picture, and nothing of him touches its left or its right edge above the shoulders. The body runs out at the bottom edge in full colour, right into both lower corners, and never fades into white. One person only, with two ears, two arms and two hands. No tear, no drop of sweat, no chair, no table, no cards, no writing, no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind him.
+```
+
+Between the two stood the pictures. These are the descriptions of the ones that the owner chose.
+
+**A faint smile,** the second of three versions. "The same feeling": somebody told something very good a minute ago. The others have long gone on, and he is still enjoying it by himself. "The same face": both cheeks are pushed up, so that the lower lids rise and the eyes become narrow and warm, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP. No tooth can be seen. Both eyes are open and look down at the table, toward the lower left. The eyebrows are smooth, relaxed and at the same height. It is much less than a grin and plainly more than the calm face, and it is neither sly nor smug.
+
+```text
+IMAGE 2, A FAINT SMILE, the same feeling and the same face. HE CHEWS ON A LONG STALK OF DRY YELLOW GRASS with a feathery tuft at its end, as one does on a warm day in a meadow. It sticks out of the corner of his closed mouth, points to the left and a little upward, is about as long as his face, and can be seen clearly against the empty background. It ends well before the left edge of the picture. No hand can be seen.
+```
+
+**Touched,** the first of three versions:
+
+```text
+IMAGE 1, TOUCHED: somebody has said something kind to him and meant it, and for once he has no answer ready. HIS FACE: THE INNER ENDS OF BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The eyes are wide open and shining, with a large clear highlight in each. The closed mouth has a small, moved, crooked smile, with both corners turned up. He is glad: he is neither worried nor sad nor afraid. He looks toward the left edge, at whoever said it. WHAT HE DOES: bashful, he has put ONE HAND ON TOP OF HIS OWN HEAD, BETWEEN HIS TWO EARS, and ruffles the fur there. One ear is at each side of the hand. Both lean outward to make room for it, and both can be seen whole.
+```
+
+**Downcast,** the second of three versions. "The same feeling": something has really hurt him, and he doesn't talk about it. "As in image 1": both hang down behind his head to the right, much lower than in the attached picture, and none hangs beside his face.
+
+```text
+IMAGE 2, DOWNCAST, the same feeling. HIS FACE: BOTH EYES LOOK DOWN at the table in front of him under heavy lids, tired and dry. The inner ends of the eyebrows are drawn up, and both corners of the closed mouth point down. He doesn't weep. WHAT HE DOES: the collar of the red coat is turned up, and WITH ONE HAND, the nearer one, HE HOLDS IT CLOSED UNDER HIS CHIN, as one does in the rain. Its two points stand up beside his cheeks. His mouth can be seen above it. Both ears hang down limply behind his head, as in image 1.
+```
+
+**Impressed,** the first of two versions:
+
+```text
+IMAGE 4, IMPRESSED: somebody beyond the left edge has just done something better than he could have done it. HIS FACE: BOTH EYEBROWS ARE RAISED VERY HIGH IN TWO WIDE ROUND ARCHES, far above where they are in the attached picture, and the skin between them is smooth. Under them the eyes are wide open and full of respect and look toward the left edge. The closed lips are pushed up in the middle: not bad at all. WHAT HE DOES: HE HOLDS OUT ONE OF HIS OWN BADGES TO THEM: you've earned it. It is the gold star. He has unpinned it from his chest and offers it between finger and thumb, just in front of his chin, toward the left. Held there it is nearer to us than on the coat, so it looks about as large as his eye, and it shines. It can be seen whole, and the hand covers nothing of his face. Three badges are left on his chest, and the place of the star is empty. Hand and star stay well away from the left edge of the picture.
+```
+
+**Daring and curious** were ordered again, in a fifth request for two more versions of each. It began with "two versions of one feeling, and two of another", and was otherwise framed like the others. The owner chose the first of each:
+
+```text
+IMAGE 1, DARING: he has pushed a great many chips into the middle and waits for an answer from somebody beyond the left edge. He always says that he has no nerve, and just now he has some. HIS FACE, which matters most: ONE EYEBROW IS RAISED, as somebody does who says: well? It is the dark eyebrow above the large eye, the eye nearer to us. It has gone FAR UP HIS FOREHEAD IN A HIGH ROUND ARCH, much higher than in the attached picture, with a broad strip of fur between it and the eye, and two creases in the forehead above it. The other eyebrow stays where it is, flat and calm. No eyebrow is pulled down, nothing is creased between the eyes, and there is no frown: he isn't angry and isn't thinking. He enjoys this. Both eyes are wide awake and look straight toward the left edge, with a clear sharp highlight in each, and the near corner of the closed mouth is drawn up a little. WHAT HE DOES: HE SALUTES, as sloppily as any army has ever seen it. His nearer hand is raised to the edge of his forehead, beside the raised eyebrow, with the palm half turned toward us. The fingers are loose, a little apart and not quite straight, the wrist is crooked and the elbow hangs. Everybody sees at once that it is a soldier's salute, and that he doesn't mean it. He doesn't point at his head, and the hand covers neither his eyes nor his eyebrows.
+IMAGE 3, CURIOUS: somebody beyond the left edge is telling a story, and he has to know how it goes on. HIS FACE: both eyes are wide open and bright, with a clear highlight in each, and look toward the left edge. BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The closed mouth has the beginning of a smile. He likes what he hears and isn't afraid of anything. WHAT HE DOES: HE BENDS HIS OWN NEARER EAR OVER TO THE LEFT, TOWARD WHOEVER IS TALKING. It is the ear with the notch. With his nearer hand he holds it at its middle, above his head, and has pushed it over, so that its tip now points to the LEFT edge of the picture and no longer to the right. At the right of his head, where this ear was, there is only his raised arm and empty background. The farther ear lies back as in the attached picture.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at the pictures at the size of his seat, behind the real table, and of the small tile between hands, beside the faces that he already had. At the first sitting they chose the faint smile, touched, downcast and impressed, and at the second daring and curious. All are stored as they were painted, and body and clothes lie exactly where his face at ease has them. In "downcast" the coat is pulled closed, so the front of it, the shirt and the scarves look different there. In "daring" and "curious" the sleeve of the raised arm reaches the right edge of the picture, which lies outside the screen at his seat.
+
+- **The stalk of grass can hardly be seen on the small tile,** because the edge cuts off its tuft. For that reason the version with one ear tipped over was recommended. The owner preferred the stalk and finds that it looks fine.
+- **His salute in "daring" is nearly Petronella's in "impressed".** The owner knew that when they chose it. His first two salutes, with two fingers, kept away from hers, but the eyebrow that was to go up came down, and he looked stern.
+
+**What was left aside:** in "a faint smile", both ears crossed above his head, which came back as three ears, and the ear tipped over. In "touched", the same hand with lower eyes, and both ears drawn down beside his cheeks like the flaps of a cap, which comes close to "sad" on the tile. In "downcast", both hands pulling the collar up, and a collar like a wall, for which Gemini gave the coat a second collar and a second row of buttons. In "daring", two fingers at his temple, where he seemed to point at his own head, and two salutes that are just over, one with a frown and one more like a wave. In "impressed", the star on his open palm, too low for the tile. In "curious", a hand that only touches the ear, the farther ear in his hand and the nearer one held like an ear trumpet, both with three ears, and two ears pointing forward, which came back as "both ears up".

@@ -31,6 +31,8 @@ He agrees warmly with anybody who calls him a coward, a thief or a disgrace. Whe
 
 Both rest on what everybody has heard, never on his own cards. They are leanings of somebody who still plays well. He never says that he plays differently now, or why.
 
+**Faces.** He shows fear gladly, because it costs him nothing: he looks worried over good cards as easily as over bad ones. "Eyes on the exits" is for a knock, for praise of his courage, and for a win that people will remember. "Both ears up" is for when the jokes stop: he is cornered, or somebody is really in trouble. Called a coward, he keeps a faint smile. Told that he left somebody behind, he laughs, and is downcast after it for several hands, or until somebody agrees to be his witness. Now and then he looks daring by mistake, and then at the door.
+
 <details>
 <summary><strong>Spoiler:</strong> what Leopold keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 
