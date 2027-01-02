@@ -196,3 +196,50 @@ fn an_evening_can_end_without_its_record() {
     assert!(read(&to_read).contains("All together: "));
     assert_eq!(hand.table().due(), None);
 }
+
+/// #289. Apart from the date and time of writing, both files must tell
+/// exactly the same evening, including the seeds and choices for replay.
+#[test]
+fn the_horn_changes_neither_the_hand_nor_what_is_kept_of_it() {
+    let play = |level: &str| {
+        let place = a_folder();
+        fs::write(place.path().join("volume.txt"), level).unwrap();
+        let mut hand = hall_with_late_company(place.path());
+        let mut room = hand.speakers();
+        let mut views = Vec::new();
+        let mut leaving = false;
+        while !hand.table().has_ended() {
+            room.play(&mut [0.; 1024]);
+            views.push(hand.table().view().clone());
+            if !leaving && hand.table().choices().is_some() {
+                hand.presses(Press::LeaveAfter { hand: 1 });
+                leaving = true;
+            } else {
+                hand.goes_on(calls);
+            }
+        }
+        let ending = hand.table().evening().unwrap().ending().unwrap();
+        let kept = record(place.path()).map(|file| {
+            read(&file)
+                .lines()
+                .skip(2)
+                .map(|line| {
+                    let timed = line.as_bytes().get(2) == Some(&b':')
+                        && line.as_bytes().get(5) == Some(&b':');
+                    if timed { &line[8..] } else { line }
+                })
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        });
+        (views, ending, kept)
+    };
+    assert_eq!(play("50 on"), play("50 muted"));
+}
+
+fn hall_with_late_company(place: &Path) -> Played {
+    let late = |_, _| Some((3 * SECOND, Ok(())));
+    let mut hand = Played::in_the_hall(tonight(place, late, |_| None).0);
+    hand.writes("your name", "Nia");
+    hand.chooses("sit down");
+    hand
+}

@@ -1,8 +1,9 @@
-//! #274. The output of the window, with the same samples as the speakers receive.
+//! #274 and #289. The output of the window, with the same samples as the speakers receive.
 use bevy::prelude::Vec2;
 
 use super::in_the_hall::{a_folder, at_once, hall};
 use super::*;
+use crate::room::Start;
 
 #[test]
 fn the_two_sounds_keep_their_own_time_while_the_hall_rests() {
@@ -352,4 +353,394 @@ fn the_hall_waves_and_sock_reverse_in_flight_and_come_to_rest() {
     hall.later(ms(270));
     assert_eq!(wave(&mut hall), still);
     assert!(!hall.draws_on());
+}
+
+/// #289. With the window asleep, the next room goes on in the device's time.
+#[test]
+fn the_house_can_be_heard_at_long_intervals_without_another_picture() {
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.later(SECOND);
+    assert!(!hall.draws_on());
+    let mut room = hall.speakers();
+    let mut second = vec![0.; 96000];
+    let mut heard = Vec::new();
+    for time in 0..1200 {
+        room.play(&mut second);
+        for Start {
+            sound,
+            take,
+            gain,
+            pan,
+        } in room.starts()
+        {
+            assert!(second.iter().all(|v| v.abs() < 1.));
+            match sound {
+                "kitchen" => assert_eq!((gain, pan), (0.61, 0.21)),
+                "floor" => assert_eq!((gain, pan), (0.44, 0.08)),
+                _ => panic!("unexpected {sound}"),
+            }
+            heard.push((time, sound, take));
+        }
+    }
+    assert!(
+        heard
+            .windows(2)
+            .all(|pair| (60..=100).contains(&(pair[1].0 - pair[0].0)))
+    );
+    let count = |sound| {
+        let takes: Vec<_> = heard.iter().filter(|s| s.1 == sound).map(|s| s.2).collect();
+        assert!(takes.windows(2).all(|pair| pair[0] != pair[1]));
+        for take in 1..=3 {
+            assert!(takes.contains(&take), "{sound} {take} missing in {heard:?}");
+        }
+        takes.len()
+    };
+    assert!(count("kitchen") > count("floor"));
+    assert!(!hall.draws_on());
+}
+
+fn starts(room: &mut crate::room::Mixer) -> Vec<Start> {
+    room.play(&mut [0.; 1024]);
+    room.starts()
+}
+
+#[test]
+fn one_door_for_a_group_and_a_chair_for_each_newly_occupied_seat() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |seat, _| {
+        let when = if seat == Seat::D { 30 } else { 5 };
+        Some((when * SECOND, Ok(())))
+    });
+    let mut room = hand.speakers();
+    hand.writes("your name", "Nia");
+    hand.pass(5 * SECOND);
+    hand.frame(); // When the two frames light up, before their glow settles.
+    assert_eq!(hand.times("HERE"), 2);
+    let door = starts(&mut room);
+    assert_eq!(door.len(), 1);
+    assert_eq!(door[0].sound, "door");
+    assert_eq!((door[0].gain, door[0].pan), (0.78, 0.29));
+    hand.next();
+    hand.chooses("sit down");
+    assert!(hand.says("Taking a seat"));
+    assert!(starts(&mut room).is_empty());
+    hand.later(SECOND);
+    assert!(hand.says("On the way"));
+    let chairs = starts(&mut room);
+    assert_eq!(chairs.len(), 2);
+    assert!(chairs.iter().all(|start| start.sound == "chair"));
+    assert!(chairs[0].pan < 0.);
+    assert_eq!(chairs[1].pan, 0.);
+    hand.later(30 * SECOND);
+    assert!(hand.says("Taking a seat"));
+    let alone = starts(&mut room);
+    assert_eq!(alone.len(), 1);
+    assert_eq!(alone[0].sound, "door");
+    assert_ne!(door[0].take, alone[0].take);
+    hand.later(SECOND);
+    let last = starts(&mut room);
+    assert_eq!(last.len(), 1);
+    assert_eq!((last[0].sound, last[0].gain), ("chair", 0.70));
+    assert!(last[0].pan > 0.);
+    let mut takes = [chairs[0].take, chairs[1].take, last[0].take];
+    takes.sort();
+    assert_eq!(takes, [1, 2, 3]);
+    hand.next();
+    assert!(starts(&mut room).is_empty());
+}
+
+#[test]
+fn the_door_and_chairs_wait_for_the_departure_after_the_goodbyes() {
+    use super::at_the_sheet::known_who_mean;
+    let leaving = || known_who_mean(|view| (view.seat != Seat::B).then_some(Afterwards::Leave));
+    let together = |loud: bool| {
+        let mut hand = leaving();
+        let mut room = hand.speakers();
+        if loud {
+            hand.move_to(TABLE);
+            hand.turns_the_wheel(-10.);
+        }
+        hand.plays_up_to_the_sheet(calls);
+        hand.until_it_says("GOING HOME");
+        assert!(starts(&mut room).is_empty());
+        // Deal sends both away at once, before the talk would have ended.
+        hand.click("deal");
+        hand.frame();
+        assert!(hand.table().has_left(Seat::C) && hand.table().has_left(Seat::D));
+        let mut sound = vec![0.; 2 * 96000];
+        room.play(&mut sound);
+        let sounds = room.starts();
+        assert!(
+            sounds
+                .iter()
+                .map(|start| start.sound)
+                .eq(["door", "chair", "chair"])
+        );
+        hand.next();
+        assert!(starts(&mut room).is_empty());
+        sound
+    };
+    // Both chairs, the door and the continuous room share one horn.
+    let (ordinary, loud) = (together(false), together(true));
+    assert!(loud.iter().all(|v| v.abs() < 1.));
+    let at_fifty = 10_f32.powf(-9.57447 / 20.);
+    assert!(
+        ordinary
+            .iter()
+            .zip(loud)
+            .all(|(a, b)| (a - b * at_fifty).abs() < 0.00001)
+    );
+
+    // Without Deal the same two leave separately, each in their own picture.
+    let mut hand = leaving();
+    let mut room = hand.speakers();
+    hand.plays_up_to_the_sheet(calls);
+    for seat in [Seat::C, Seat::D] {
+        while !hand.table().has_left(seat) {
+            assert!(starts(&mut room).is_empty());
+            let due = hand.table().due().unwrap();
+            hand.pass(due.saturating_sub(hand.now()));
+            hand.frame();
+            if !hand.table().has_left(seat) {
+                hand.next();
+            }
+        }
+        let sounds = starts(&mut room);
+        assert_eq!(sounds.len(), 2, "{seat:?} {sounds:?}");
+        assert_eq!(sounds[0].sound, "door");
+        assert_eq!(sounds[1].sound, "chair");
+        hand.next();
+    }
+}
+
+#[test]
+fn browsing_changing_the_lineup_and_reconnecting_are_quiet() {
+    use super::another_member::three_at_the_left;
+    use super::waking::{calla_ends_deciding, only_by_a_fresh_session};
+    let place = a_folder();
+    let mut hall = Played::in_the_hall(three_at_the_left(place.path(), at_once, |_| None).0);
+    let mut room = hall.speakers();
+    for button in ["left 2", "ask tonight", "right 1"] {
+        hall.click(button);
+        hall.frame();
+        assert!(starts(&mut room).is_empty());
+        hall.later(crate::JUST_NOW);
+    }
+    assert!(hall.says("Everybody is here"));
+
+    let members =
+        Answers::of(slowly, |_| None).who_doze(calla_ends_deciding, only_by_a_fresh_session);
+    let mut hand = first_dealt(staged_hand::cards(), members);
+    let mut room = hand.speakers();
+    assert!(starts(&mut room).is_empty());
+    hand.until_it_says("Calla has dozed off.");
+    for _ in 0..2 {
+        hand.clicks(Press::Wake(Seat::C), 1);
+        assert!(starts(&mut room).is_empty());
+        hand.later(3 * SECOND);
+        assert!(starts(&mut room).is_empty());
+    }
+    hand.until_it_says("Deciding");
+    assert!(starts(&mut room).is_empty());
+}
+
+const TWO_THEN_DORN: crate::answers::Comes = |seat, _| {
+    let when = if seat == Seat::D { 8 } else { 5 };
+    Some((when * SECOND, Ok(())))
+};
+
+#[test]
+fn finishing_a_light_before_the_device_plays_it_discards_only_that_arrival() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), TWO_THEN_DORN);
+    let mut room = hand.speakers();
+    hand.pass(5 * SECOND);
+    hand.frame();
+    hand.click("left 1");
+    hand.frame();
+    assert!(starts(&mut room).is_empty());
+    hand.pass(3 * SECOND);
+    hand.frame();
+    assert_eq!(starts(&mut room).len(), 1);
+    hand.next();
+    assert!(starts(&mut room).is_empty());
+}
+
+#[test]
+fn a_new_light_does_not_keep_a_finished_one_alive() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |seat, _| {
+        let later = if seat == Seat::D { 40 } else { 0 };
+        Some((5 * SECOND + Duration::from_millis(later), Ok(())))
+    });
+    let mut room = hand.speakers();
+    hand.pass(5 * SECOND);
+    hand.frame();
+    assert_eq!(hand.times("HERE"), 2);
+    hand.pass(Duration::from_millis(40));
+    hand.click("left 1");
+    hand.frame();
+    assert!(hand.says("Everybody is here"));
+    assert_eq!(starts(&mut room).len(), 1);
+}
+
+#[test]
+fn even_a_brief_loss_of_focus_cuts_off_the_door() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |_, _| Some((5 * SECOND, Ok(()))));
+    let mut room = hand.speakers();
+    let mut loops = hand.speakers();
+    hand.pass(5 * SECOND);
+    hand.frame();
+    let mut sound = vec![0.; 16000];
+    let mut reference = sound.clone();
+    room.play(&mut sound);
+    loops.play(&mut reference);
+    assert!(sound != reference);
+    hand.gets_the_keyboard_back();
+    room.play(&mut sound);
+    loops.play(&mut reference);
+    assert!(sound == reference);
+}
+
+#[test]
+fn a_new_arrival_in_the_picture_that_regains_focus_still_sounds() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |_, _| Some((5 * SECOND, Ok(()))));
+    let mut room = hand.speakers();
+    hand.pass(5 * SECOND);
+    hand.stop_within(Duration::ZERO);
+    hand.gets_the_keyboard_back();
+    assert!(hand.says("Everybody is here"));
+    assert!(matches!(
+        starts(&mut room).as_slice(),
+        [Start { sound: "door", .. }]
+    ));
+}
+
+#[test]
+fn an_arrival_behind_the_hall_waits_until_the_table_shows() {
+    use crate::going::Place;
+    for finish_early in [false, true] {
+        let place = a_folder();
+        let mut hand = hall(place.path(), |_, _| Some((5 * SECOND, Ok(()))));
+        let mut room = hand.speakers();
+        hand.writes("your name", "Nia");
+        hand.pass(Duration::from_millis(4900) - hand.now());
+        hand.click("sit down");
+        hand.frame();
+        hand.pass(Duration::from_millis(150));
+        hand.frame();
+        assert_eq!(hand.on_its_way(Place::Hall).unwrap().there, 1.);
+        assert!(starts(&mut room).is_empty());
+        if finish_early {
+            hand.keys("x");
+        } else {
+            hand.pass(Duration::from_millis(300));
+        }
+        hand.frame();
+        assert!(
+            hand.on_its_way(Place::Hall)
+                .is_none_or(|hall| hall.there < 1.)
+        );
+        assert!(hand.says("Taking a seat"));
+        assert!(matches!(
+            starts(&mut room).as_slice(),
+            [Start { sound: "door", .. }]
+        ));
+        hand.next();
+        assert!(starts(&mut room).is_empty());
+    }
+}
+
+#[test]
+fn the_door_and_chairs_never_catch_up_after_silence() {
+    for pause in [false, true] {
+        let place = a_folder();
+        let mut hand = hall(place.path(), TWO_THEN_DORN);
+        let mut room = hand.speakers();
+        hand.writes("your name", "Nia");
+        hand.chooses("sit down");
+        hand.later(5 * SECOND);
+        assert!(matches!(
+            starts(&mut room).as_slice(),
+            [Start { sound: "door", .. }]
+        ));
+        room.play(&mut vec![0.; 9600]);
+        if pause {
+            hand.presses(Press::Pause);
+        } else {
+            hand.focus(false);
+        }
+        let mut sound = vec![1.; 18000];
+        room.play(&mut sound);
+        assert!(sound[14400..].iter().all(|&s| s == 0.));
+        assert_eq!(sound[..14400].iter().any(|&s| s != 0.), pause);
+        hand.later(10 * SECOND);
+        assert!(starts(&mut room).is_empty());
+        if pause {
+            hand.click("resume");
+            hand.frame();
+        } else {
+            hand.focus(true);
+        }
+        assert!(starts(&mut room).is_empty(), "pause: {pause}");
+    }
+}
+
+#[test]
+fn the_sock_cuts_off_a_chair_and_a_missed_entrance_stays_quiet() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |seat, _| {
+        let when = if seat == Seat::D { 8 } else { 0 };
+        Some((when * SECOND, Ok(())))
+    });
+    let mut room = hand.speakers();
+    let mut loops = hand.speakers();
+    hand.writes("your name", "Nia");
+    hand.chooses("sit down");
+    hand.later(SECOND);
+    let mut sound = vec![0.; 32000];
+    let mut reference = sound.clone();
+    room.play(&mut sound);
+    loops.play(&mut reference);
+    assert!(sound != reference);
+    assert_eq!(room.starts().len(), 2);
+    hand.click_at(TABLE);
+    hand.next();
+    hand.later(10 * SECOND);
+    room.play(&mut sound);
+    loops.play(&mut reference);
+    assert!(sound.iter().all(|&sample| sample == 0.));
+    hand.click_at(TABLE);
+    hand.next();
+    room.play(&mut sound);
+    loops.play(&mut reference);
+    assert!(sound == reference);
+    assert!(room.starts().is_empty());
+}
+
+#[test]
+fn a_cup_missed_while_away_does_not_wait_for_focus() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), at_once);
+    let mut uninterrupted = hand.speakers();
+    let mut second = vec![0.; 96000];
+    let first = (1..=120)
+        .find(|_| {
+            uninterrupted.play(&mut second);
+            !uninterrupted.starts().is_empty()
+        })
+        .expect("a cup in the first two minutes");
+    let mut away = hand.speakers();
+    for _ in 0..first - 1 {
+        away.play(&mut second);
+    }
+    hand.focus(false);
+    away.play(&mut second);
+    assert!(second.iter().all(|&sample| sample == 0.));
+    hand.focus(true);
+    away.play(&mut second);
+    assert!(away.starts().is_empty());
 }
