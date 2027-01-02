@@ -359,7 +359,8 @@ const SEATS: [&[Character]; 3] = [
             "caldra",
             frame 3,
             Coveting "coveting",
-            Outbid "outbid"
+            Outbid "outbid",
+            quiet faces
         ),
         character!(
             side,
