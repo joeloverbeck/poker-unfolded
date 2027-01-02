@@ -149,7 +149,7 @@ In every image the head and the body have exactly the size, the proportions and 
 
 A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took four requests, each a chat of its own for four pictures, with only the painted `caldra-at-ease` attached. Nothing was drawn as a guide.
 
-**She has no fire in her.** The owner decided that on 2 January 2027: among the dragon folk she stands at the human side. So no smoke, no sparks and no flame in any picture of hers.
+**She has no fire in her.** The owner decided that on 2 January 2027: among the dragon folk she stands at the human side, and her [character brief](../../../members/caldra/brief.md) says so too. So no smoke, no sparks and no flame in any picture of hers.
 
 Every request begins like this:
 
