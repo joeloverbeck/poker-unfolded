@@ -3,7 +3,7 @@
 use poker_unfolded::{
     Action, BetweenHands, Card, Evening, Moment, Seat, Seed, Submission, SubmissionBetweenHands,
 };
-use running_evening::{Asks, Reply, Sent, WaitsFor};
+use running_evening::{Answer, Asks, Expression, Reply, Sent, WaitsFor};
 
 use super::playing::*;
 use super::support::*;
@@ -17,13 +17,20 @@ fn the_full_file_adds_what_the_table_did_not_see() {
     // The first full raise is to 4.
     let too_little = to(it.seats.last(), Reply::Act(Action::Raise { to: 3 }));
     it.seats.coming.push((it.now + seconds(1.0), too_little));
+    let laughing = Answer {
+        wears: Some(Expression::Laughing),
+        ..to(it.seats.last(), Reply::Act(Action::Call))
+    };
+    it.seats.coming.push((it.now + seconds(1.0), laughing));
     it.until_you();
     let (to_read, full) = (it.to_read(), it.with_every_card());
 
     let cards = "Everybody\u{2019}s cards: you A\u{2663} 9\u{2666}, Bram 6\u{2665} 5\u{2665}, \
                  Calla A\u{2666} 8\u{2663}, Dorn 7\u{2663} 2\u{2660}.";
     let refused = "21:30:03  \u{b7} Calla answers question 1 and is refused. The least here is 4.";
-    for only_there in [cards, refused] {
+    let unwearable =
+        "Calla answers question 1 and is refused. This face only goes with a line: laughing.";
+    for only_there in [cards, refused, unwearable] {
         assert!(full.contains(only_there), "{only_there} is not in {full}");
         assert!(!to_read.contains(only_there));
     }

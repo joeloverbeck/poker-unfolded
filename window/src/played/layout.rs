@@ -1657,6 +1657,13 @@ impl Played {
             .count()
     }
 
+    /// Whether this picture can be drawn at once if whoever sits here wears it next.
+    #[cfg(test)]
+    pub fn has_ready(&self, seat: Seat, bytes: &'static [u8]) -> bool {
+        let art = self.app.world().resource::<Art>();
+        art.brought.is_ready(Packed { seat, bytes })
+    }
+
     /// How many pictures show in this place, whatever they are of. The room does not count, and
     /// neither do the wall with its frames and the table with the cards and the chips on it: they are
     /// there whoever comes.

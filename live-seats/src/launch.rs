@@ -8,6 +8,8 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+use poker_words as say;
+use running_evening::Expressions;
 use serde::{Deserialize, Serialize};
 use unfolded_client_launch::{Client, Seat, Start};
 
@@ -33,6 +35,8 @@ pub struct Launch {
     pub instructions: String,
     /// The faces that the member can put on.
     pub faces: Vec<String>,
+    /// Those among them that they can go on wearing.
+    pub standing_faces: Vec<String>,
 }
 
 /// The folder of an evening's sessions, and where the evening listens.
@@ -70,8 +74,9 @@ impl Launch {
         (name, number): (&str, u32),
         client: Client,
         instructions: String,
-        faces: Vec<String>,
+        faces: &Expressions,
     ) -> io::Result<Self> {
+        let words = |it| say::face(it).to_owned();
         let window = format!("{name}-{number}");
         Ok(Launch {
             client: client.name().to_owned(),
@@ -81,7 +86,8 @@ impl Launch {
             terminals: rooms.terminals(),
             key: key()?,
             instructions,
-            faces,
+            faces: faces.all().map(words).collect(),
+            standing_faces: faces.standing().map(words).collect(),
             window,
         })
     }
@@ -103,6 +109,7 @@ impl Launch {
             key: String::new(),
             instructions: "You play a member of the club.".to_owned(),
             faces: Vec::new(),
+            standing_faces: Vec::new(),
         }
     }
 

@@ -105,7 +105,7 @@ pub(crate) fn server(launch: &Launch) -> Server<Call> {
             name: GAME.server.to_owned(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
             instructions: "The table at which you sit tonight.".to_owned(),
-            tools: tools::offered(&launch.faces),
+            tools: tools::offered(launch),
         },
         protocol: Call {
             key: launch.key.clone(),
@@ -197,6 +197,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
+    use running_evening::Expressions;
     use unfolded_client_launch::{Client, Machine, admission_path, started_path};
 
     use super::*;
@@ -298,7 +299,7 @@ esac
                 (name, 1),
                 client,
                 "You play a member.".to_owned(),
-                vec!["at ease".to_owned()],
+                &Expressions::default(),
             )
             .expect("launch");
             launch.write().expect("write launch");
@@ -443,6 +444,39 @@ esac
             &launcher,
         )
         .expect("wanted launch succeeds");
+    }
+
+    /// Issue #276: "The tool for answering asks for the standing face with every answer", and
+    /// "lists only those of this member that can stand, and says that it may be the very face of
+    /// the line."
+    #[test]
+    fn the_tool_for_answering_lists_the_faces_that_can_stand() {
+        let machine = StandInMachine::new();
+        let launch = machine.make_launch("a-1", Client::ClaudeCode);
+        let offered = server(&launch).offer.tools;
+        let answer = offered.iter().find(|it| it.name == tools::ANSWER);
+        let arguments = &answer.expect("the tool for answering").arguments;
+        let required = arguments["required"].as_array().expect("a list");
+        assert!(required.iter().any(|it| it == "face_from_then_on"));
+        let lists = |field: &str, face: &str| {
+            let faces = arguments["properties"][field]["enum"].as_array();
+            faces.expect("a list").iter().any(|it| it == face)
+        };
+        for (face, can_stand) in [
+            ("at ease", true),
+            ("sad", true),
+            ("laughing", false),
+            ("surprised", false),
+            ("sincere", false),
+        ] {
+            assert!(lists("face", face), "{face}");
+            assert_eq!(lists("face_from_then_on", face), can_stand, "{face}");
+        }
+        let says = arguments["properties"]["face_from_then_on"]["description"].as_str();
+        assert!(
+            says.expect("words")
+                .contains("the very face that you spoke with")
+        );
     }
 
     #[test]

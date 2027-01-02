@@ -5,19 +5,33 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Evening, Event, Seat, Seed};
 use running_evening::{
-    Absence, Answer, Arrival, Doing, Dozing, Hall, Introduction, News, Question, Refused,
-    RunningEvening, Said, Seats, State, To, TurnedAway, WaitsFor, Wake,
+    Absence, Answer, Arrival, Doing, Dozing, Expression, Hall, Introduction, News, Noted, Question,
+    Refused, RunningEvening, Said, Seats, Seen, State, To, TurnedAway, WaitsFor, Wake,
 };
 use scripted_members::{Arrives, Dozes, ScriptedMembers, TAKES};
 
 /// The members, and everything the evening asks and refuses.
 struct Watched {
     members: ScriptedMembers,
+    questions: Vec<Question>,
     asked: Vec<Duration>,
     took: Vec<Duration>,
     refused: usize,
     /// Why the last answer was refused.
     why: Option<Refused>,
+}
+
+impl Watched {
+    fn new(members: ScriptedMembers) -> Self {
+        Watched {
+            members,
+            questions: Vec::new(),
+            asked: Vec::new(),
+            took: Vec::new(),
+            refused: 0,
+            why: None,
+        }
+    }
 }
 
 impl Seats for Watched {
@@ -38,6 +52,7 @@ impl Seats for Watched {
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
+        self.questions.push(question.clone());
         self.asked.push(now);
         self.members.ask(question, now);
         let comes = self.members.next_answer().expect("an answer is on its way");
@@ -186,13 +201,7 @@ fn four_hands_hold_every_kind_of_talk() {
 
 fn play(seed: u64, did: &mut BTreeMap<&str, usize>, took: &mut Vec<Duration>) {
     let mut evening = evening(seed);
-    let mut seats = Watched {
-        members: ScriptedMembers::new(seed),
-        asked: Vec::new(),
-        took: Vec::new(),
-        refused: 0,
-        why: None,
-    };
+    let mut seats = Watched::new(ScriptedMembers::new(seed));
     let mut now = Duration::ZERO;
     let mut last = evening.view().moment;
     for turn in 0..20_000 {
@@ -304,13 +313,7 @@ fn they_doze_off_in_every_way_that_a_script_can_say() {
         (Seat::C, Dozes::UntilAFreshSession),
         (Seat::D, Dozes::ForGood),
     ];
-    let mut seats = Watched {
-        members: ScriptedMembers::new(3).dozing(dozes.into()),
-        asked: Vec::new(),
-        took: Vec::new(),
-        refused: 0,
-        why: None,
-    };
+    let mut seats = Watched::new(ScriptedMembers::new(3).dozing(dozes.into()));
     let mut evening = evening(3);
     let mut now = Duration::ZERO;
     let mut slept: BTreeMap<Seat, Vec<Dozing>> = BTreeMap::new();
@@ -409,4 +412,59 @@ fn the_hall() -> Hall {
     let introduction = |name| Introduction::new(name, "").expect("an introduction");
     let members = ["Bram", "Calla", "Dorn"];
     Hall::open(Seat::A, members.map(|name| vec![introduction(name)]))
+}
+
+/// Issue #276: "The scripted members choose standing faces too, from what was public and by
+/// chance." In four hands their faces change many times, and the same question with other cards in
+/// it is answered with the same face.
+#[test]
+fn they_choose_their_faces_from_what_everybody_sees() {
+    let mut evening = evening(7);
+    let mut members = Watched::new(ScriptedMembers::new(7));
+    let mut now = Duration::ZERO;
+    let mut faces: Vec<Expression> = Vec::new();
+    for turn in 0..2_000 {
+        evening.pass(now, &mut members);
+        for note in evening.take_notes() {
+            if let Noted::Seen(Seen::Looks { expression, .. }) = note {
+                faces.push(expression);
+            }
+        }
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+            continue;
+        }
+        match evening.waits_for() {
+            WaitsFor::YourDecision => act(&mut evening, turn),
+            WaitsFor::Deal if evening.view().moment.hand == 4 => break,
+            WaitsFor::Deal => {
+                let hand = evening.view().moment.hand;
+                assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
+            }
+            WaitsFor::YourBuyIn => break,
+            _ => {
+                now = evening
+                    .due(&members)
+                    .unwrap_or(now + Duration::from_secs(1))
+            }
+        }
+    }
+    assert_eq!(members.why, None, "every answer counts");
+    assert!(faces.len() >= 8, "{faces:?}");
+    faces.sort_unstable();
+    faces.dedup();
+    assert!(faces.len() >= 4, "{faces:?}");
+
+    let other = ["Q\u{2665}", "4\u{2665}"].map(|it| it.parse().expect("a card"));
+    let chosen = |question: &Question| {
+        let mut alone = ScriptedMembers::new(11);
+        alone.ask(question, Duration::ZERO);
+        let answers = alone.answers(Duration::from_secs(60));
+        answers[0].wears.expect("a face with every answer")
+    };
+    for question in &members.questions {
+        let mut otherwise = question.clone();
+        otherwise.view.private_cards = Some(other);
+        assert_eq!(chosen(question), chosen(&otherwise));
+    }
 }

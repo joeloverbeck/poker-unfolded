@@ -19,8 +19,10 @@
 //! is said before play goes on is decided here too. Words change nothing else.
 //!
 //! Everybody at the table sees a [`Face`] on each member, which [`RunningEvening::face`] tells: the
-//! [`Expression`] that they chose for the line on show, or that they think or have dozed off. A
-//! member may have expressions of their own, by [`Hall::with_expressions`].
+//! [`Expression`] that they chose for the line on show, or that they think or have dozed off, and
+//! otherwise the one that stands. They choose that with every answer, and it comes on show together
+//! with what they did, or once their line is read. A member may have expressions of their own, by
+//! [`Hall::with_expressions`], and [`Expressions`] says which of them can stand.
 //!
 //! Whoever does not answer dozes off, and at once when their session has ended. Nobody decides
 //! anything for them. The owner wakes them with [`RunningEvening::wake`], one attempt at a time:
@@ -52,7 +54,7 @@ mod waking;
 pub use evening::{Draft, NotPlaced, RunningEvening, WaitsFor};
 pub use hall::{Absence, Arrival, Hall};
 pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIntroduction};
-pub use noted::{CameBack, Concealed, Noted, Seen};
+pub use noted::{CameBack, CameWith, Concealed, Noted, Seen};
 pub use open::State;
 pub use seats::{
     Afterwards, Answer, Asks, Bell, Happened, News, Question, Recalls, Refused, Reply, Seats, Sent,
@@ -60,5 +62,8 @@ pub use seats::{
 };
 pub use so_far::{Entry, HandSoFar};
 pub use standing::{Doing, Ending, Standing};
-pub use talk::{Expression, Face, Invitation, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable};
+pub use talk::{
+    Expression, Expressions, Face, Invitation, LETTERS, LONGEST_LINE, Line, Said, To, Unsayable,
+    Unwearable,
+};
 pub use waking::Dozing;

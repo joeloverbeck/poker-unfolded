@@ -9,12 +9,12 @@
 //! Beside a side pot the faces are small and round. The owner has one there too, a picture that shows no face. On
 //! Help's page after a hand the faces are those of the moment when it was opened.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use poker_unfolded::Seat;
 use poker_words::YOU;
-use running_evening::{Expression, Face};
+use running_evening::{Arrival, Expression, Expressions, Face};
 
 use crate::art::{self, Art, BEHIND_A_FACE, WHITE};
 use crate::brought::Packed;
@@ -73,9 +73,10 @@ pub struct Portraits {
     pub at_ease: Portrait,
     pub thinking: Portrait,
     pub dozed_off: Portrait,
-    /// The other expressions that they choose among for their lines. They have none but these and
-    /// at ease.
+    /// The other expressions that they choose among. They have none but these and at ease.
     pub others: BTreeMap<Expression, Portrait>,
+    /// Those of their own that make sense only with a line, and so cannot stand after it.
+    pub only_with_a_line: &'static [Expression],
     /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
     /// said to the owner alone. Without it, the one sincere picture in `others` shows to everybody.
     pub sincere_toward_table: Option<Portrait>,
@@ -86,16 +87,23 @@ pub struct Portraits {
 }
 
 impl Portraits {
-    /// The expressions that they choose among.
-    pub(crate) fn expressions(&self) -> BTreeSet<Expression> {
-        let others = self.others.keys().copied();
-        others.chain([Expression::AtEase]).collect()
+    /// The expressions that they choose among, and which of them can stand.
+    pub(crate) fn expressions(&self) -> Expressions {
+        Expressions::new(self.others.keys().copied(), self.only_with_a_line)
     }
 
     /// Every face but the one at ease that can go with a line, and the one of whoever has dozed off.
     fn after_thinking(&self) -> impl Iterator<Item = &Portrait> {
         let others = self.others.values().chain(&self.sincere_toward_table);
         others.chain([&self.dozed_off])
+    }
+
+    /// Every face that can be worn without a line.
+    fn that_can_stand(&self) -> impl Iterator<Item = Portrait> {
+        let standing: Vec<Expression> = self.expressions().standing().collect();
+        standing
+            .into_iter()
+            .map(|it| self.of(Face::With(it), false))
     }
 
     fn of(&self, face: Face, to_owner: bool) -> Portrait {
@@ -309,20 +317,31 @@ pub fn round(
         });
 }
 
-/// The faces that may come on show next. Anybody at the table may begin to think, and whoever thinks speaks or dozes
-/// off after it.
+/// The faces that may come on show next, and the surest first. Everybody has one that stands once their line is read
+/// or what they did is on show. Anybody at the table may begin to think, whoever thinks speaks or dozes off after
+/// it, and whoever takes their seat does so with a face that can stand.
 fn may_come(table: &Table) -> Vec<Packed> {
     let here = MEMBERS.into_iter();
     let here = here.filter_map(|seat| Some((seat, table.portraits(seat)?)));
+    let stands = here.clone();
+    let stands =
+        stands.filter_map(|(seat, it)| Some((seat, it.of(table.face_to_come(seat)?, false))));
     let thoughtful = here.clone().map(|(seat, it)| (seat, it.thinking));
+    let sit_down = here.clone().filter(|(seat, _)| sits_down(table, *seat));
+    let first = sit_down.flat_map(|(seat, it)| it.that_can_stand().map(move |face| (seat, face)));
     let think = here.filter(|(seat, _)| thinks(table, *seat));
     let after = think.flat_map(|(seat, it)| it.after_thinking().map(move |face| (seat, *face)));
-    let faces = thoughtful.chain(after);
+    let faces = stands.chain(thoughtful).chain(first).chain(after);
     faces.map(|(seat, face)| face.of_seat(seat)).collect()
 }
 
 fn thinks(table: &Table, seat: Seat) -> bool {
     table.face(seat) == Some(Face::Thinking)
+}
+
+/// Whether this member has been asked to take their seat, and has not done it yet.
+fn sits_down(table: &Table, seat: Seat) -> bool {
+    matches!(table.arrival(seat), Some(Arrival::TakingTheirSeat(_)))
 }
 
 /// Unpacks each picture before the first time that it is drawn, which any change to the table or
@@ -342,9 +361,10 @@ pub fn unpack(
             art.brought.unpack(&mut images, portrait.of_seat(seat));
         }
     }
-    // With nobody thinking they stay as they are: the line of whoever did last may still wait for the chips.
-    let somebody_thinks = || MEMBERS.into_iter().any(|seat| thinks(&table, seat));
-    if table.hall().is_none() && (art.brought.has_none_ahead() || somebody_thinks()) {
+    // While nobody chooses one they stay as they are: the line of whoever did last may still wait for the chips.
+    let chooses = |seat| thinks(&table, seat) || sits_down(&table, seat);
+    let somebody_chooses = || MEMBERS.into_iter().any(chooses);
+    if table.hall().is_none() && (art.brought.has_none_ahead() || somebody_chooses()) {
         art.brought.read_ahead(may_come(&table));
     }
     if table.help_open && table.help().outcome.is_some() {

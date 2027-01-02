@@ -31,8 +31,8 @@ use poker_files::Folder;
 use poker_unfolded::{Card, Evening, Seat, StagedDeal, StagedTable};
 use poker_words::mark;
 use running_evening::{
-    Answer, Asks, Expression, Introduction, LONGEST_INTRODUCTION, News, Question, Said, Seats, To,
-    TurnedAway, Wake, Who,
+    Answer, Asks, Expression, Expressions, Introduction, LONGEST_INTRODUCTION, News, Question,
+    Said, Seats, To, TurnedAway, Wake, Who,
 };
 use serde_json::json;
 use unfolded_client_check::{Call, Check, Handed, Moment, Owner, Part, Stuck, Table};
@@ -115,6 +115,7 @@ fn question(number: u32, seat: Seat, asks: Asks) -> Question {
         introductions: BTreeMap::new(),
         recalls: None,
         invitation: None,
+        wears: Expression::AtEase,
     }
 }
 
@@ -189,7 +190,7 @@ impl Tonight {
             name: name.to_owned(),
             client,
             brief: format!("{name} plays patiently, and likes to talk about the weather."),
-            faces: Expression::EVERYBODYS.to_vec(),
+            faces: Expressions::default(),
         };
         let mut members: BTreeMap<Seat, Member> =
             PLAYED.map(|(seat, name)| (seat, member(name))).into();

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use poker_unfolded::{Event, Seat, Seed, StagedDeal, View};
-use running_evening::{Asks, Dozing, Face, News, Question, Said, TurnedAway, WaitsFor};
+use running_evening::{Asks, Dozing, Expression, Face, News, Question, Said, TurnedAway, WaitsFor};
 
 use crate::support::{
     Plays, SEATS, Scripted, act, dealt, diagnostic_deal, everybody_always_talks, folds, seconds,
@@ -12,17 +12,30 @@ use crate::support::{
 
 type Shown = (View, Vec<Said>, [Option<Face>; 4], [Option<Dozing>; 4]);
 
-/// Two hands, the first with these cards and the second the same for every caller. Everybody
-/// always talks, and the owner says something at each of their decisions. Gives what each member
-/// was asked, and what was on show with everything said by then, the face at each seat and how it
-/// is with waking whoever sits there.
+/// A face to wear that follows from nothing but what everybody sees, and often changes.
+fn by_the_table(question: &Question) -> Option<Expression> {
+    use Expression::{Amused, AtEase, Smug, Worried};
+    let view = &question.view;
+    let turn = view.moment.position + view.pot.total() as usize + question.seat as usize;
+    [None, Some(Amused), Some(AtEase), Some(Smug), Some(Worried)][turn % 5]
+}
+
+/// Two hands, the first with these cards and the second the same for every caller. The owner says
+/// something at each of their decisions. Gives what each member was asked, and what was on show with
+/// everything said by then, the face at each seat and how it is with waking whoever sits there.
 ///
 /// Where sessions `end`, each member's does over their first decision in each hand. The first
 /// attempt to wake them fails, and the second brings a fresh one.
-fn played(deal: StagedDeal, plays: Plays, end: bool) -> (Vec<Question>, Vec<Shown>) {
+///
+/// Where the members are `silent`, their faces alone change, and otherwise they all always talk.
+fn played(deal: StagedDeal, plays: Plays, end: bool, silent: bool) -> (Vec<Question>, Vec<Shown>) {
     let mut evening = dealt(deal);
     let mut seats = Scripted::new(4.0, plays);
-    seats.says = everybody_always_talks;
+    seats.says = match silent {
+        true => |_| None,
+        false => everybody_always_talks,
+    };
+    seats.wears = by_the_table;
     let not_awake = TurnedAway {
         why: "Nobody opens.".to_owned(),
         remedy: "Try again.".to_owned(),
@@ -88,25 +101,27 @@ fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
 /// gives every other seat the same questions, and the owner the same picture, until a showdown
 /// reveals the difference." Nothing that is said gives it away either, before a hand is over or
 /// after it. Issue #96: nor does a face, because "nothing reads a hand to choose" one. Issue #97:
-/// nor does it when members lose their sessions, "fresh ones included".
+/// nor does it when members lose their sessions, "fresh ones included". Issue #276: "The same
+/// evening with other concealed cards and the same answers shows the same faces."
 #[test]
 fn concealed_cards_change_nothing_for_anybody_else() {
     // The board and everybody else's cards stay the same. These lie nowhere in the deal.
     let others = [cards(["Q♥", "4♥"]), cards(["T♣", "3♦"])];
-    let plays: [(&str, Plays, bool); 4] = [
-        ("by folds", folds, false),
-        ("varied", varies, false),
-        ("by folds, with fresh sessions", folds, true),
-        ("varied, with fresh sessions", varies, true),
+    let plays: [(&str, Plays, bool, bool); 5] = [
+        ("by folds", folds, false, false),
+        ("varied", varies, false, false),
+        ("by folds, with fresh sessions", folds, true, false),
+        ("varied, with fresh sessions", varies, true, false),
+        ("varied, without a word", varies, false, true),
     ];
     let mut without_a_showdown = 0;
-    for (how, plays, end) in plays {
+    for (how, plays, end, silent) in plays {
         for seat in SEATS {
             for pair in others {
                 let mut otherwise = diagnostic_deal();
                 otherwise.private_cards.insert(seat, pair);
-                let (asked, shown) = played(diagnostic_deal(), plays, end);
-                let (asked_otherwise, shown_otherwise) = played(otherwise, plays, end);
+                let (asked, shown) = played(diagnostic_deal(), plays, end, silent);
+                let (asked_otherwise, shown_otherwise) = played(otherwise, plays, end, silent);
 
                 let showdown = |view: &View| {
                     let events = view.history.iter();
@@ -164,8 +179,8 @@ fn concealed_cards_change_nothing_for_anybody_else() {
 #[test]
 fn a_question_holds_only_its_members_cards() {
     let deal = diagnostic_deal();
-    let (to_the_end, _) = played(diagnostic_deal(), varies, false);
-    let (asked, _) = played(diagnostic_deal(), folds, true);
+    let (to_the_end, _) = played(diagnostic_deal(), varies, false, false);
+    let (asked, _) = played(diagnostic_deal(), folds, true, false);
     for question in to_the_end
         .iter()
         .chain(&asked)

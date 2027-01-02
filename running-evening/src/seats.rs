@@ -7,7 +7,7 @@ use std::time::Duration;
 use poker_unfolded::{Action, BetweenHands, Card, Event, Moment, Refusal, Seat, View};
 
 use crate::introduction::Introduction;
-use crate::talk::{Invitation, Line, Said, Unsayable};
+use crate::talk::{Expression, Invitation, Line, Said, Unsayable, Unwearable};
 
 /// What one member is asked. There is one open question at a time, but for those to take a seat or to
 /// come back to it: everybody who is here gets one at once.
@@ -46,6 +46,8 @@ pub struct Question {
     /// Why this member is invited to answer a line. It can already have been delivered,
     /// and other lines in `said` may belong to a previous exchange.
     pub invitation: Option<Invitation>,
+    /// The standing expression that this member chose last.
+    pub wears: Expression,
 }
 
 impl Question {
@@ -102,6 +104,10 @@ pub struct Answer {
     pub reply: Reply,
     /// What they say with it, if anything. It comes on show together with what they do.
     pub line: Option<Line>,
+    /// Their standing expression from now on, until they answer again. It comes on show together
+    /// with what they do, and after a line once that is read. If they name none, the one of their
+    /// line stands, or at ease where that one cannot, and without a line they look as they did.
+    pub wears: Option<Expression>,
     /// What they mean to do once the hand they are playing is over, if they say so.
     pub afterwards: Option<Afterwards>,
 }
@@ -148,6 +154,9 @@ pub enum Refused {
     ByTheGame(Refusal),
     /// Its line may not be said, and so its action does not count either. The question stays open.
     Unsayable(Unsayable),
+    /// Its standing expression cannot be worn, and so nothing else of it counts either. The
+    /// question stays open.
+    Unwearable(Unwearable),
 }
 
 /// Why somebody who was called cannot come, or cannot be woken, for the owner to read. Whoever plays

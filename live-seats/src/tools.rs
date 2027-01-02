@@ -8,9 +8,11 @@ use std::collections::BTreeMap;
 
 use poker_unfolded::{Action, BetweenHands, Seat};
 use poker_words as say;
-use running_evening::{Afterwards, Expression, LONGEST_LINE, Line, Reply, To};
+use running_evening::{Afterwards, Expression, Expressions, LONGEST_LINE, Line, Reply, To};
 use serde_json::{Value, json};
 use unfolded_tool_server::Tool;
+
+use crate::launch::Launch;
 
 pub const WAIT: &str = "wait_for_question";
 pub const ANSWER: &str = "answer";
@@ -40,8 +42,8 @@ pub const AFTER_THE_HAND: [(&str, Afterwards); 3] = [
 /// Whom a line is said to that is for nobody in particular.
 const EVERYBODY: &str = "everybody";
 
-/// The tools for a member who can put on these faces.
-pub fn offered(faces: &[String]) -> Vec<Tool> {
+/// The tools of this session, with the faces that its member can put on and those that can stand.
+pub fn offered(launch: &Launch) -> Vec<Tool> {
     let after_the_hand = AFTER_THE_HAND.map(|(word, _)| word);
     let nothing = json!({"type": "object", "properties": {}, "additionalProperties": false});
     let answer = json!({
@@ -78,8 +80,15 @@ pub fn offered(faces: &[String]) -> Vec<Tool> {
             },
             "face": {
                 "type": "string",
-                "enum": faces,
+                "enum": launch.faces,
                 "description": "The face that you put on as you say it. Everybody sees it."
+            },
+            "face_from_then_on": {
+                "type": "string",
+                "enum": launch.standing_faces,
+                "description": "With every answer: the face that you wear from then on, until your \
+                                next one. Everybody sees it, whether you speak or not. It may be \
+                                the very face that you spoke with."
             },
             "after_the_hand": {
                 "type": "string",
@@ -89,7 +98,7 @@ pub fn offered(faces: &[String]) -> Vec<Tool> {
                                 Nobody is told before."
             }
         },
-        "required": ["question", "action"],
+        "required": ["question", "action", "face_from_then_on"],
         "additionalProperties": false
     });
     let tool = |name: &str, description: &str, arguments: Value| Tool {
@@ -120,21 +129,24 @@ pub struct Given {
     pub question: u32,
     pub reply: Reply,
     pub line: Option<Line>,
+    pub wears: Option<Expression>,
     pub afterwards: Option<Afterwards>,
 }
 
 /// Reads an answer of somebody who can put on these `faces`, at a table where everybody has one of
-/// these `names`. Otherwise it says what is wrong with it.
+/// these `names`. Otherwise it says what is wrong with it. Whether they can go on wearing a face of
+/// theirs is for the evening to say, and so is which one they wear if they name none.
 pub fn read(
     arguments: &Value,
     names: &BTreeMap<Seat, String>,
-    faces: &[Expression],
+    faces: &Expressions,
 ) -> Result<Given, String> {
     let question = question(arguments);
     Ok(Given {
         question: question.ok_or("Give the number of the question that you answer.")?,
         reply: reply(arguments)?,
         line: line(arguments, names, faces)?,
+        wears: face(arguments, "face_from_then_on", faces)?,
         afterwards: match text(arguments, "after_the_hand") {
             None => None,
             Some(word) => {
@@ -185,23 +197,26 @@ fn reply(arguments: &Value) -> Result<Reply, String> {
 fn line(
     arguments: &Value,
     names: &BTreeMap<Seat, String>,
-    faces: &[Expression],
+    faces: &Expressions,
 ) -> Result<Option<Line>, String> {
     let Some(words) = text(arguments, "say") else {
         return Ok(None);
     };
-    let expression = match text(arguments, "face") {
-        None => Expression::AtEase,
-        Some(face) => {
-            let known = faces.iter().find(|it| say::face(**it) == face);
-            *known.ok_or("You have no such face.")?
-        }
-    };
+    let expression = face(arguments, "face", faces)?;
     Ok(Some(Line {
         to: listener(text(arguments, "to"), names)?,
         words: words.to_owned(),
-        expression,
+        expression: expression.unwrap_or(Expression::AtEase),
     }))
+}
+
+/// The face of these that is named there, if one is.
+fn face(arguments: &Value, name: &str, faces: &Expressions) -> Result<Option<Expression>, String> {
+    let Some(face) = text(arguments, name) else {
+        return Ok(None);
+    };
+    let known = faces.all().find(|it| say::face(*it) == face);
+    Ok(Some(known.ok_or("You have no such face.")?))
 }
 
 fn listener(to: Option<&str>, names: &BTreeMap<Seat, String>) -> Result<To, String> {

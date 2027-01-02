@@ -7,8 +7,8 @@ use std::time::Duration;
 use live_seats::{Client, LiveSeats, Member, Rooms};
 use poker_unfolded::{Action, Card, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
 use running_evening::{
-    Answer, Asks, Dozing, Expression, Hall, Introduction, News, Question, Refused, RunningEvening,
-    Seats, Sent, WaitsFor, Wake, Who,
+    Answer, Asks, Dozing, Expression, Expressions, Hall, Introduction, News, Question, Refused,
+    RunningEvening, Seats, Sent, WaitsFor, Wake, Who,
 };
 
 use crate::stand_ins::{Plays, StandIns, calls};
@@ -61,7 +61,10 @@ fn an_evening(plays: Plays, evening: &str, data: Arc<tempfile::TempDir>) -> Tabl
         name: name.to_owned(),
         client,
         brief: format!("{name} plays patiently."),
-        faces: vec![Expression::AtEase, Expression::Sly],
+        faces: Expressions::new(
+            [Expression::Sly, Expression::Laughing, Expression::Bored],
+            &[],
+        ),
     };
     let members = [
         (Seat::B, member("Lucian Vale", Client::ClaudeCode)),
@@ -256,6 +259,7 @@ impl Table {
             introductions: BTreeMap::new(),
             recalls: None,
             invitation: None,
+            wears: Expression::AtEase,
         }
     }
 

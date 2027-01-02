@@ -8,6 +8,7 @@ use poker_unfolded::Seat;
 
 use crate::open::{Open, PATIENCE};
 use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway, Wake};
+use crate::talk::Expressions;
 
 /// Why a member has dozed off, or how far the owner has come with waking them. They sleep until they
 /// answer after all or come back to their seat.
@@ -224,8 +225,13 @@ impl Sessions {
     }
 
     /// Takes an answer to one of these questions, or refuses it and changes nothing. Nothing comes
-    /// back where it answers none of them, and otherwise who has come back.
-    pub(crate) fn take(&mut self, answer: &Answer) -> Option<Result<Seat, Refused>> {
+    /// back where it answers none of them, and otherwise who has come back, who has `theirs` to
+    /// wear.
+    pub(crate) fn take(
+        &mut self,
+        answer: &Answer,
+        theirs: &Expressions,
+    ) -> Option<Result<Seat, Refused>> {
         let mut sessions = self.0.values_mut();
         let asked = sessions.find_map(|session| {
             let asked = session.asked.as_ref()?.question.number;
@@ -233,7 +239,7 @@ impl Sessions {
         })?;
         let open = asked.as_mut()?;
         let seat = open.question.seat;
-        let taken = open.takes_the_seat(answer);
+        let taken = open.takes_the_seat(answer, theirs);
         if taken.is_ok() {
             *asked = None;
         }

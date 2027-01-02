@@ -14,7 +14,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use poker_unfolded::Seat;
-use running_evening::{Answer, Expression, Question, Refused, Sent};
+use running_evening::{Answer, Expressions, Question, Refused, Sent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use unfolded_agent_players::seats::{Event, Heard, Joining, Pending, Seats, Waiting};
@@ -121,7 +121,7 @@ pub struct Desk {
 /// The place that one session has at the table, and what it has been told there.
 struct Place {
     key: String,
-    faces: Vec<Expression>,
+    faces: Expressions,
     /// Which run of the session has it: a client that is started again calls as a new one.
     held: Seats<(), (), Reply>,
     /// That run's identity, once it has called.
@@ -161,7 +161,7 @@ impl Desk {
     // ---- Who has a place ----
 
     /// The session with this key has a place from now on.
-    pub fn hand_over(&mut self, session: Session, key: &str, faces: Vec<Expression>) {
+    pub fn hand_over(&mut self, session: Session, key: &str, faces: Expressions) {
         self.take_back(session);
         let mut held = Seats::new([()]);
         held.hand_over(&());
@@ -458,6 +458,7 @@ impl Desk {
                     .unwrap_or(0),
                 reply: running_evening::Reply::Unclear(arguments.to_string()),
                 line: None,
+                wears: None,
                 afterwards: None,
             }
         });
@@ -470,6 +471,7 @@ impl Desk {
             session: session.1,
             reply: given.reply,
             line: given.line,
+            wears: given.wears,
             afterwards: given.afterwards,
         });
     }

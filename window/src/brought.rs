@@ -85,6 +85,16 @@ impl Brought {
         self.unpacked.get(&packed.which()).cloned()
     }
 
+    /// Whether this picture is there for whoever wears it next, once all that can be read by now has been.
+    #[cfg(test)]
+    pub fn is_ready(&self, packed: Packed) -> bool {
+        while lock(&self.soon).is_reading {
+            thread::yield_now();
+        }
+        let here = lock(&self.soon).here.contains_key(&packed.which());
+        here || self.unpacked.contains_key(&packed.which())
+    }
+
     /// All the pictures of whoever takes this seat that are unpacked.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn of(&self, seat: Seat) -> Vec<Handle<Image>> {

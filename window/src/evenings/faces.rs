@@ -10,10 +10,10 @@ use bevy::prelude::{Rect, UVec2, Vec2};
 use running_evening::{Asks, Expression, Face, Line, State, To};
 
 use super::at_the_table::{as_on_the_board, table_with};
-use super::in_the_hall::{a_folder, at_once, tonight};
+use super::in_the_hall::{a_folder, at_once, tonight, tonight_of};
 use super::reacting::everybody_speaks;
 use super::*;
-use crate::answers::Says;
+use crate::answers::{Says, Wears};
 use crate::portraits::{Portrait, Portraits, Reach};
 use crate::tonight::{Page, Tonight};
 
@@ -22,6 +22,7 @@ use crate::tonight::{Page, Tonight};
 const AT_EASE: UVec2 = UVec2::new(600, 751);
 const SLY: UVec2 = UVec2::new(1200, 1502);
 const EXAMINING: UVec2 = UVec2::new(240, 300);
+const BORED: UVec2 = UVec2::new(360, 450);
 const THINKING: UVec2 = UVec2::new(160, 200);
 const DOZED_OFF: UVec2 = UVec2::new(200, 250);
 const SINCERE_FACING: UVec2 = UVec2::new(280, 350);
@@ -104,6 +105,11 @@ fn examining_png() -> &'static [u8] {
     blank_png(&BYTES, EXAMINING)
 }
 
+fn bored_png() -> &'static [u8] {
+    static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
+    blank_png(&BYTES, BORED)
+}
+
 fn thinking_png() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
     blank_png(&BYTES, THINKING)
@@ -148,9 +154,11 @@ pub fn pictures() -> Portraits {
         others: [
             (Expression::Sly, Portrait::new(sly_png())),
             (Expression::Examining, Portrait::new(examining_png())),
+            (Expression::Bored, Portrait::new(bored_png())),
             (Expression::Sincere, Portrait::new(sincere_facing_png())),
         ]
         .into(),
+        only_with_a_line: &[],
         sincere_toward_table: None,
         balloon_further: 0.0,
     }
@@ -454,6 +462,180 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [AT_EASE]);
     hand.presses(Press::BackToNow);
     assert_eq!(hand.wears(Seat::C), [SLY]);
+}
+
+/// Issue #276: "A face that came without words shows together with what its member did, never before." It stands at
+/// the table and, once the hand is over, "on the sheet between hands and in its small picture of the table". Looking
+/// back is as before.
+#[test]
+fn a_face_stands_at_the_table_and_on_the_sheet_without_a_word() {
+    let wears: Wears = |question| match question.asks {
+        Asks::Decide(_) => Some(Expression::Sly),
+        _ => Some(Expression::Bored),
+    };
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_wear(wears);
+    let mut hand = Played::evening(Underway {
+        portraits: [(Seat::C, pictures())].into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    while !matches!(
+        hand.table().view().history.last(),
+        Some(Event::Acted { seat: Seat::C, .. })
+    ) {
+        assert_ne!(hand.wears(Seat::C), [SLY], "not before her call");
+        hand.until_due();
+    }
+    assert_eq!(hand.wears(Seat::C), [SLY]);
+    assert!(!hand.on_show("balloon") && !hand.on_show("next"));
+    hand.presses(Press::Earlier);
+    assert_eq!(hand.wears(Seat::C), [AT_EASE]);
+    hand.presses(Press::BackToNow);
+    assert_eq!(hand.wears(Seat::C), [SLY]);
+
+    hand.plays_up_to_the_sheet(calls);
+    while hand.wears(Seat::C) != [BORED; 2] {
+        // She is asked for a word, and has none.
+        assert!([[SLY; 2], [THINKING; 2]].contains(&hand.wears(Seat::C)[..].try_into().unwrap()));
+        hand.until_due();
+    }
+    assert!(hand.table().at_the_sheet());
+}
+
+/// Spec #275: "Sincere at a side seat, to me and to somebody else, and then a standing face: three different
+/// pictures, in the right order." Dorn sits at the right, and speaks before the flop and on it.
+#[test]
+fn a_standing_face_follows_either_sincere_picture() {
+    let says: Says = |question| {
+        let to = match question.view.board.len() {
+            0 => To::Member(Seat::A),
+            3 => To::Member(Seat::B),
+            _ => return None,
+        };
+        let says = question.seat == Seat::D && matches!(question.asks, Asks::Decide(_));
+        says.then(|| Line {
+            to,
+            words: "On my honour.".to_owned(),
+            expression: Expression::Sincere,
+        })
+    };
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_say(says);
+    let members = members.who_wear(|_| Some(Expression::Sly));
+    let mut hand = Played::evening(Underway {
+        portraits: [(Seat::D, side_pictures())].into(),
+        ..underway(table, staged_hand::cards(), members)
+    });
+    for sincere in [SINCERE_FACING, SINCERE_TABLE] {
+        while !hand.on_show("balloon") {
+            hand.goes_on(calls);
+        }
+        assert_eq!(hand.wears(Seat::D), [sincere]);
+        hand.read();
+        assert_eq!(hand.wears(Seat::D), [SLY]);
+    }
+}
+
+/// Issue #276: "No picture is late the first time that it is worn, also when everybody changes their face within
+/// one hand." Each is there before the moment that brings it on show.
+#[test]
+fn every_picture_is_there_before_it_is_worn() {
+    let wears: Wears = |question| {
+        Some(match question.view.board.len() {
+            0 => Expression::Sly,
+            _ => Expression::Bored,
+        })
+    };
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let members = Answers::of(slowly, |_| None).who_wear(wears);
+    let hand = underway(table, staged_hand::cards(), members);
+    let mut hand = Played::evening(all_bring_pictures(hand));
+    let members = [Seat::B, Seat::C, Seat::D];
+    let mut worn = members.map(|seat| (seat, vec![AT_EASE]));
+    while !hand.table().hand_is_over() {
+        let faces = [(SLY, sly_png()), (BORED, bored_png())];
+        let faces = faces.into_iter().chain([(THINKING, thinking_png())]);
+        let ready: Vec<(Seat, UVec2)> = members
+            .into_iter()
+            .flat_map(|seat| faces.clone().map(move |(size, bytes)| (seat, size, bytes)))
+            .filter(|&(seat, _, bytes)| hand.has_ready(seat, bytes))
+            .map(|(seat, size, _)| (seat, size))
+            .collect();
+        hand.goes_on(calls);
+        for (seat, before) in &mut worn {
+            let wears = hand.wears(*seat)[0];
+            if !before.contains(&wears) {
+                assert!(ready.contains(&(*seat, wears)), "{seat:?} wears {wears}");
+                before.push(wears);
+            }
+        }
+    }
+    assert!(worn.iter().all(|(_, it)| it.len() == 4), "{worn:?}");
+}
+
+/// The same as they sit down, all three with a face of their choice.
+#[test]
+fn the_first_picture_is_there_before_anybody_sits_down() {
+    let place = a_folder();
+    let members = Answers::of(slowly, |_| None).who_come(at_once);
+    let (mut tonight, _) = tonight_of(place.path(), members.who_wear(|_| Some(Expression::Sly)));
+    for seat in &mut tonight.members {
+        seat[0].portraits = Some(pictures());
+    }
+    let mut table = Played::in_the_hall(tonight);
+    table.writes("your name", "Robin");
+    table.presses(Press::SitDown);
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        assert_eq!(table.wears(seat), [], "{seat:?} has not sat down yet");
+        assert!(table.has_ready(seat, sly_png()), "{seat:?}");
+        assert!(table.has_ready(seat, bored_png()), "{seat:?}");
+    }
+    while table.wears(Seat::D).is_empty() {
+        table.until_due();
+    }
+    assert_eq!(table.wears(Seat::D), [SLY]);
+}
+
+/// The same when somebody is woken while a line of somebody else waits to be read. Of the one who begins to think
+/// then, every picture is wanted, and of the one who spoke the next.
+#[test]
+fn the_face_after_a_line_is_there_although_somebody_else_begins_to_think() {
+    fn says_after_the_hand(question: &Question) -> Option<Line> {
+        let speaks = question.asks == Asks::Speak && question.seat != Seat::B;
+        speaks.then(|| Line {
+            to: To::Table,
+            words: "Quiet tonight.".to_owned(),
+            expression: Expression::Sly,
+        })
+    }
+    fn bram_ends_after_the_hand(question: &Question) -> Option<Duration> {
+        let speaks = question.asks == Asks::Speak && question.session == 1;
+        (question.seat == Seat::B && speaks).then_some(SECOND)
+    }
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::B);
+    let members = Answers::of(slowly, |_| None).who_say(says_after_the_hand);
+    let members = members.who_doze(bram_ends_after_the_hand, |_, _| Some((SECOND, Ok(()))));
+    let members = members.who_wear(|question| match question.asks {
+        Asks::Speak => Some(Expression::Bored),
+        _ => Some(Expression::AtEase),
+    });
+    let hand = underway(table, staged_hand::cards(), members);
+    let mut hand = Played::evening(all_bring_pictures(hand));
+    hand.plays_up_to_the_sheet(calls);
+    while !(hand.on_show("wake") && hand.table().unread().is_some()) {
+        match hand.table().unread() {
+            Some(_) => hand.read(),
+            None => hand.until_due(),
+        }
+    }
+    let speaker = hand.table().unread().expect("a line").by;
+    hand.presses(Press::Wake(Seat::B));
+    while hand.wears(Seat::B) != [THINKING; 2] {
+        hand.until_due();
+    }
+    assert!(hand.has_ready(speaker, bored_png()));
+    hand.read();
+    assert_eq!(hand.wears(speaker), [BORED; 2]);
 }
 
 /// In the hall the wall and the page have the face at ease. At the table C greets

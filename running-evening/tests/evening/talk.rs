@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Event, Moment, Refusal, Seat, Seed};
 use running_evening::{
-    Afterwards, Answer, Asks, Draft, Expression, Invitation, Line, NotPlaced, Noted, Question,
-    Refused, Reply, RunningEvening, Seen, State, To, Unsayable, WaitsFor,
+    Afterwards, Answer, Asks, CameWith, Draft, Expression, Invitation, Line, NotPlaced, Noted,
+    Question, Refused, Reply, RunningEvening, Seen, State, To, Unsayable, WaitsFor,
 };
 
 use crate::support::{
@@ -398,10 +398,10 @@ fn a_raise_and_its_words_answer_the_line_together() {
         .iter()
         .filter(|it| matches!(it, Noted::Seen(_)))
         .collect();
-    assert!(
-        matches!(seen.as_slice(), [Noted::Seen(Seen::Happened { view, said: Some(line), .. })]
-        if *line == said && view.moment == said.at)
-    );
+    assert!(matches!(seen.as_slice(), [
+            Noted::Seen(Seen::Looks { seat: Seat::D, with: CameWith::TheirLine, .. }),
+            Noted::Seen(Seen::Happened { view, said: Some(line), .. }),
+        ] if *line == said && view.moment == said.at));
 
     evening.pass(now, &mut seats);
     let asked = seats.last();
@@ -1357,6 +1357,7 @@ fn latest_line_falls_back_to_silent_longest_when_that_member_dozed_off_or_left()
                 session: open.session,
                 reply: Reply::Act(Action::Check),
                 line: None,
+                wears: None,
                 afterwards: None,
             },
         ));

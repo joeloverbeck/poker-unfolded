@@ -11,9 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use poker_unfolded::Seat;
-use poker_words as say;
 use running_evening::{
-    Answer, Bell, Expression, News, Question, Refused, Seats, Sent, TurnedAway, Wake, Who,
+    Answer, Bell, Expressions, News, Question, Refused, Seats, Sent, TurnedAway, Wake, Who,
 };
 use unfolded_client_launch::{Client, Start};
 
@@ -36,7 +35,7 @@ pub struct Member {
     /// Everything that whoever plays them has to know of them, whoever else comes.
     pub brief: String,
     /// The faces that they can put on.
-    pub faces: Vec<Expression>,
+    pub faces: Expressions,
 }
 
 /// What this member is told of these others. It is asked for with the first question that a session
@@ -283,13 +282,12 @@ impl LiveSeats {
         let first_name = first_name.to_lowercase();
         let sessions = self.sessions.entry(first_name.clone()).or_default();
         *sessions += 1;
-        let faces = member.faces.iter().map(|it| say::face(*it).to_owned());
         let launch = Launch::new(
             &self.rooms,
             (&first_name, *sessions),
             member.client,
             asked::seat_brief(&member.name, &member.brief),
-            faces.collect(),
+            &member.faces,
         )?;
         launch.write()?;
         Ok(launch)
