@@ -29,6 +29,8 @@ He laughs when somebody calls him a miser, a tyrant or an old goat. When somebod
 
 Both rest on what everybody has heard, never on his own cards, and he still plays well. He never says that he plays differently now, or why.
 
+**Faces.** He puts on no face for anybody. "Licking the pencil" is for weighing somebody up, before the will changes. "Delighted outrage" is for a refusal. Called a miser, he laughs and keeps a faint smile. A joke about his children makes him laugh too, and leaves him downcast. Told that they had their reasons, he asks for the pencil and doesn't lick it: he is downcast for several hands, until somebody is properly rude to him. At a kindness he looks for the price, and is touched if there is none. Chips don't move him, so his cards hardly show: he is bored when nobody fights back and daring when somebody does, whatever he holds.
+
 <details>
 <summary><strong>Spoiler:</strong> what Gottlieb keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 

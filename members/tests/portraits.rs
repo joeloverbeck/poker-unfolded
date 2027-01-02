@@ -13,14 +13,15 @@ use running_evening::Expression::{self, *};
 /// "A faint smile, touched, downcast, daring, impressed, curious" of spec #275.
 const QUIET: [Expression; 6] = [FaintSmile, Touched, Downcast, Daring, Impressed, Curious];
 
-/// Whose six quiet faces are painted. The others follow one by one, in issues #284 and #285.
-const HAVE_QUIET_FACES: [&str; 6] = [
+/// Whose six quiet faces are painted. Gundula's follow in issue #285.
+const HAVE_QUIET_FACES: [&str; 7] = [
     "Hedvig",
     "Casimir",
     "Lucian",
     "Petronella",
     "Caldra",
     "Leopold",
+    "Gottlieb",
 ];
 
 /// The quiet faces that this member has: all six or none.
