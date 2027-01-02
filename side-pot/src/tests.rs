@@ -3,7 +3,7 @@
 //! it fails, because the owner has chosen not to read the spoilers.
 //!
 //! `hall` has what happens before the owner sits down, `evening` what comes after, and `draw` who
-//! comes and what is noted of it. `whole` is the first end-to-end check of issue #147.
+//! comes and what is noted of it. `whole` has the first end-to-end checks of the specs.
 
 mod draw;
 mod evening;

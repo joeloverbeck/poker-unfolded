@@ -1,5 +1,7 @@
 //! What is said at the table.
 
+use std::collections::BTreeMap;
+
 use poker_unfolded::{Moment, Seat};
 
 /// The most characters that a line may have.
@@ -50,8 +52,8 @@ impl To {
     }
 }
 
-/// The face that goes with a line. The speaker chooses it as they choose the words, so it can
-/// deceive as well as they can.
+/// What a member's face shows, with a line or while none of theirs is on show. They choose it as they
+/// choose their words, so it can deceive as well as these can.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Expression {
     AtEase,
@@ -103,15 +105,90 @@ impl Expression {
         Expression::Bored,
         Expression::Sincere,
     ];
+
+    /// Those among them that make sense only with words.
+    const ONLY_WITH_A_LINE: [Expression; 3] = [
+        Expression::Laughing,
+        Expression::Surprised,
+        Expression::Sincere,
+    ];
+}
+
+/// The expressions that one member has. Each can go with a line of theirs, and most of them can also
+/// stand while no line is on show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Expressions {
+    /// Whether each of them can stand.
+    can_stand: BTreeMap<Expression, bool>,
+}
+
+impl Expressions {
+    /// At ease, which everybody has, and these. Of the ones that everybody has it is known which
+    /// cannot stand, and `only_with_a_line` names those among the rest.
+    pub fn new(
+        these: impl IntoIterator<Item = Expression>,
+        only_with_a_line: &[Expression],
+    ) -> Self {
+        let can_stand =
+            |it| !Expression::ONLY_WITH_A_LINE.contains(&it) && !only_with_a_line.contains(&it);
+        let all = these.into_iter().chain([Expression::AtEase]);
+        Expressions {
+            can_stand: all.map(|it| (it, can_stand(it))).collect(),
+        }
+    }
+
+    /// All of them.
+    pub fn all(&self) -> impl Iterator<Item = Expression> {
+        self.can_stand.keys().copied()
+    }
+
+    /// Those that can stand.
+    pub fn standing(&self) -> impl Iterator<Item = Expression> {
+        let can_stand = self.can_stand.iter().filter(|(_, can)| **can);
+        can_stand.map(|(&it, _)| it)
+    }
+
+    /// Whether this one can go with a line of theirs.
+    pub(crate) fn can_speak(&self, with: Expression) -> Result<(), Unsayable> {
+        match self.can_stand.contains_key(&with) {
+            true => Ok(()),
+            false => Err(Unsayable::NotTheirFace(with)),
+        }
+    }
+
+    /// Whether this one can stand.
+    pub(crate) fn can_wear(&self, it: Expression) -> Result<(), Unwearable> {
+        match self.can_stand.get(&it) {
+            Some(true) => Ok(()),
+            Some(false) => Err(Unwearable::OnlyWithALine(it)),
+            None => Err(Unwearable::NotTheirFace(it)),
+        }
+    }
+}
+
+impl Default for Expressions {
+    /// Those that everybody has.
+    fn default() -> Self {
+        Self::new(Expression::EVERYBODYS, &[])
+    }
+}
+
+/// Why a member cannot wear an expression from their answer on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unwearable {
+    /// They do not have it.
+    NotTheirFace(Expression),
+    /// It makes sense only with words, so it ends with its line.
+    OnlyWithALine(Expression),
 }
 
 /// What a member's face shows to everybody at the table. It follows from what is public there, and
 /// no card has a part in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Face {
-    /// The one that they chose for the line on show, or at ease where they have nothing to say.
+    /// The one that they chose for their line on show, and otherwise their standing one.
     With(Expression),
-    /// While a question to them is open.
+    /// While a question to them is open, and until what they answered comes on show.
     Thinking,
     /// Once they have stopped answering it.
     DozedOff,

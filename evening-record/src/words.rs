@@ -7,7 +7,8 @@ use std::time::Duration;
 use poker_unfolded::{Action, BetweenHands, Chips, Event, Moment, Seat, View};
 use poker_words::{self as say, YOU};
 use running_evening::{
-    Asks, CameBack, Concealed, Ending, Introduction, Question, Refused, Said, Seen, To, Wake,
+    Asks, CameBack, CameWith, Concealed, Ending, Introduction, Question, Refused, Said, Seen, To,
+    Unwearable, Wake,
 };
 
 use crate::DateTime;
@@ -127,6 +128,26 @@ impl Words {
             Seen::SaidNothing { seat, took } => {
                 let nothing = format!("{} has nothing to say.", self.name(*seat));
                 line(now, &nothing, Some(*took))
+            }
+            Seen::Looks {
+                seat,
+                expression,
+                with,
+            } => {
+                let with = match with {
+                    CameWith::TakingTheirSeat => "as they took their seat",
+                    CameWith::ComingBack => "as they came back",
+                    CameWith::WhatTheyDid => "with what they did",
+                    CameWith::TheirLine => "after their line",
+                    CameWith::NothingToSay => "with nothing to say",
+                    CameWith::GoingHome => "as they chose to go home",
+                };
+                let (name, face) = (self.name(*seat), say::face(*expression));
+                line(
+                    now,
+                    &format!("{name}\u{2019}s face now: {face}, {with}."),
+                    None,
+                )
             }
             Seen::DozedOff { seat, why } => {
                 let (name, why) = (self.name(*seat), say::asleep(why));
@@ -346,6 +367,12 @@ impl Words {
                 None => format!("{refusal:?}."),
             },
             Refused::Unsayable(why) => format!("{}.", say::not_said(why)),
+            Refused::Unwearable(Unwearable::NotTheirFace(face)) => {
+                format!("They have no such face: {}.", say::face(face))
+            }
+            Refused::Unwearable(Unwearable::OnlyWithALine(face)) => {
+                format!("This face only goes with a line: {}.", say::face(face))
+            }
         }
     }
 

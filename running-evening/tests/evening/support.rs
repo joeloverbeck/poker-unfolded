@@ -97,6 +97,9 @@ pub type Means = fn(&View) -> Option<Afterwards>;
 /// What a scripted member says to the others with an answer.
 pub type Says = fn(&Question) -> Option<Line>;
 
+/// The face that a scripted member wears from an answer on, if they say so.
+pub type Wears = fn(&Question) -> Option<Expression>;
+
 /// How a scripted member comes to the club each time that they are called.
 #[derive(Clone)]
 pub enum Arrives {
@@ -116,6 +119,7 @@ pub struct Scripted {
     pub plays: Plays,
     pub means: Means,
     pub says: Says,
+    pub wears: Wears,
     pub asked: Vec<Question>,
     pub refused: Vec<(Answer, Refused)>,
     pub withdrawn: Vec<u32>,
@@ -146,6 +150,7 @@ impl Scripted {
             plays,
             means: |_| None,
             says: |_| None,
+            wears: |_| None,
             asked: Vec::new(),
             refused: Vec::new(),
             withdrawn: Vec::new(),
@@ -237,6 +242,7 @@ impl Seats for Scripted {
                 Asks::ComeBack => None,
                 _ => (self.says)(question),
             },
+            wears: (self.wears)(question),
             ..to(question, reply)
         };
         self.asked.push(question.clone());
@@ -299,6 +305,7 @@ pub fn to(question: &Question, reply: Reply) -> Answer {
         session: question.session,
         reply,
         line: None,
+        wears: None,
         afterwards: None,
     }
 }

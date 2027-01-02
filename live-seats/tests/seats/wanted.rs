@@ -12,7 +12,9 @@ use live_seats::{
     Client, Clients, Launch, LiveSeats, Member, Request, Rooms, Running, Stopped, Told, WentOn, why,
 };
 use poker_unfolded::{Evening, Seat, Seed};
-use running_evening::{Asks, Expression, News, Question, Seats, TurnedAway, Wake, Who};
+use running_evening::{
+    Asks, Expression, Expressions, News, Question, Seats, TurnedAway, Wake, Who,
+};
 
 use crate::support::names;
 
@@ -24,7 +26,7 @@ fn members() -> BTreeMap<Seat, Vec<Member>> {
         name: name.to_owned(),
         client,
         brief: format!("{name} plays patiently."),
-        faces: vec![Expression::AtEase],
+        faces: Expressions::default(),
     };
     [
         (
@@ -248,6 +250,7 @@ fn speak_question(seat: Seat, number: u32) -> Question {
         introductions: BTreeMap::new(),
         recalls: None,
         invitation: None,
+        wears: Expression::AtEase,
     }
 }
 

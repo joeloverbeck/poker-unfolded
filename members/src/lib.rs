@@ -8,7 +8,7 @@ mod pasts;
 mod told;
 
 use running_evening::Expression::{self, *};
-use running_evening::Face;
+use running_evening::{Expressions, Face};
 
 pub use pasts::{Matter, Pair, Past};
 
@@ -46,8 +46,10 @@ pub struct Portraits {
     pub at_ease: Portrait,
     pub thinking: Portrait,
     pub dozed_off: Portrait,
-    /// The other expressions that they choose among for their lines.
+    /// The other expressions that they have.
     pub others: [(Expression, Portrait); 14],
+    /// Those of their own two that make sense only with a line, and so cannot stand after it.
+    pub only_with_a_line: &'static [Expression],
     /// A second picture for [`Expression::Sincere`], looking toward the table when the line is not
     /// for the owner. Side seats bring this; the seat across needs none.
     pub sincere_toward_table: Option<Portrait>,
@@ -57,6 +59,17 @@ pub struct Portraits {
 }
 
 impl Portraits {
+    /// The expressions that they choose among, and which of them can stand.
+    pub fn expressions(&self) -> Expressions {
+        let others = self.others.iter().map(|(face, _)| *face);
+        Expressions::new(others, self.only_with_a_line)
+    }
+
+    const fn that_need_a_line(mut self, these: &'static [Expression]) -> Self {
+        self.only_with_a_line = these;
+        self
+    }
+
     const fn with_balloon_further(mut self, by: f32) -> Self {
         self.balloon_further = by;
         self
@@ -113,6 +126,7 @@ macro_rules! portraits {
                 ($first, portraits!(@ $member $first_file)),
                 ($second, portraits!(@ $member $second_file)),
             ],
+            only_with_a_line: &[],
             sincere_toward_table: $sincere_table,
             balloon_further: 0.0,
         }
@@ -166,12 +180,14 @@ macro_rules! character {
     (
         side, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
+        $(, only with a line: [$($spoken:ident),* $(,)?])?
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
         $(, balloon further $further:literal)?
     ) => {
         character!(
             @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             Some(portraits!(@ $member "sincere-table"))
+            $(, only with a line: [$($spoken),*])?
             $(, reaches: [$($wide => $side),*])?
             $(, balloon further $further)?
         )
@@ -179,12 +195,14 @@ macro_rules! character {
     (
         across, $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal
+        $(, only with a line: [$($spoken:ident),* $(,)?])?
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
         $(, balloon further $further:literal)?
     ) => {
         character!(
             @build $name, $member, frame $frame, $first $first_file, $second $second_file,
             None
+            $(, only with a line: [$($spoken),*])?
             $(, reaches: [$($wide => $side),*])?
             $(, balloon further $further)?
         )
@@ -193,6 +211,7 @@ macro_rules! character {
         @build $name:literal, $member:literal, frame $frame:literal,
         $first:ident $first_file:literal, $second:ident $second_file:literal,
         $sincere_table:expr
+        $(, only with a line: [$($spoken:ident),* $(,)?])?
         $(, reaches: [$($wide:expr => $side:ident),* $(,)?])?
         $(, balloon further $further:literal)?
     ) => {
@@ -203,6 +222,7 @@ macro_rules! character {
             include_str!(concat!("../", $member, "/brief.md")),
             include_str!(concat!("../", $member, "/company.md")),
             portraits!($member, $first $first_file, $second $second_file, $sincere_table)
+                $(.that_need_a_line(&[$($spoken),*]))?
                 $($(.with_reach($wide, Reach::$side))*)?
                 $(.with_balloon_further($further))?,
             $frame,
@@ -233,7 +253,8 @@ const SEATS: [&[Character]; 3] = [
             "lucian",
             frame 4,
             MortallyWounded "mortally-wounded",
-            StruckByInspiration "struck-by-inspiration"
+            StruckByInspiration "struck-by-inspiration",
+            only with a line: [MortallyWounded, StruckByInspiration]
         ),
         character!(
             side,
@@ -250,7 +271,8 @@ const SEATS: [&[Character]; 3] = [
             "gottlieb",
             frame 2,
             LickingThePencil "licking-the-pencil",
-            DelightedOutrage "delighted-outrage"
+            DelightedOutrage "delighted-outrage",
+            only with a line: [DelightedOutrage]
         ),
         character!(
             side,
@@ -259,6 +281,7 @@ const SEATS: [&[Character]; 3] = [
             frame 8,
             OverTheRimOfHerMug "over-the-rim-of-her-mug",
             GentleNo "gentle-no",
+            only with a line: [GentleNo],
             balloon further 80.0
         ),
     ],
@@ -278,7 +301,8 @@ const SEATS: [&[Character]; 3] = [
             "casimir",
             frame 1,
             SalesmansRegret "salesmans-regret",
-            LittleBow "little-bow"
+            LittleBow "little-bow",
+            only with a line: [LittleBow]
         ),
         character!(
             side,

@@ -28,6 +28,7 @@ fn call(question: u32, seat: Seat) -> Answer {
         session: 1,
         reply: Reply::Act(Action::Call),
         line: None,
+        wears: None,
         afterwards: None,
     }
 }

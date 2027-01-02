@@ -40,6 +40,33 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     }
 }
 
+/// "Which faces can stand" of spec #275: ten of those that everybody has, and of the sixteen that are somebody's own
+/// all but these five.
+#[test]
+fn a_face_that_needs_words_cannot_stand() {
+    let common = [
+        AtEase, Amused, Smug, Sly, Worried, Annoyed, Furious, Sad, Flustered, Bored,
+    ];
+    for (name, own) in [
+        ("Lucian", &[][..]),
+        ("Petronella", &[TakingAim, FarAway]),
+        ("Gottlieb", &[LickingThePencil]),
+        ("Gundula", &[OverTheRimOfHerMug]),
+        ("Hedvig", &[Examining, FlatStare]),
+        ("Casimir", &[SalesmansRegret]),
+        ("Caldra", &[Coveting, Outbid]),
+        ("Leopold", &[EyesOnTheExits, BothEarsUp]),
+    ] {
+        let mut members = everybody();
+        let member = members.find(|it| it.name == name).expect("a member");
+        let theirs = member.portraits.expressions();
+        let stand: BTreeSet<Expression> = theirs.standing().collect();
+        let expected = common.iter().chain(own).copied().collect();
+        assert_eq!(stand, expected, "{name}");
+        assert_eq!(theirs.all().count(), 15, "{name}");
+    }
+}
+
 /// Issue #206: "Each member keeps the same one of the eight frames from evening to evening." These are
 /// the ones that they have on `art/rounds/06-wall/selected-wall.jpg`.
 #[test]

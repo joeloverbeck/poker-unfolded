@@ -14,7 +14,7 @@ use crate::hall::Absence;
 use crate::introduction::Introduction;
 use crate::seats::{Answer, Question, Refused, Sent, TurnedAway, Wake};
 use crate::standing::Ending;
-use crate::talk::Said;
+use crate::talk::{Expression, Said};
 use crate::waking::Dozing;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,6 +64,13 @@ pub enum Seen {
         seat: Seat,
         took: Duration,
     },
+    /// This member wears this standing expression from now on. It stands here where it changes how
+    /// they look, and after a line also where they keep the face that they spoke with.
+    Looks {
+        seat: Seat,
+        expression: Expression,
+        with: CameWith,
+    },
     /// This member has dozed off, and why.
     DozedOff {
         seat: Seat,
@@ -91,6 +98,21 @@ pub enum Seen {
     },
     /// The evening is over.
     Ended(Ending),
+}
+
+/// What a standing expression came with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameWith {
+    TakingTheirSeat,
+    /// They have come back to it.
+    ComingBack,
+    /// An action, or buying in again.
+    WhatTheyDid,
+    /// Something that they said, alone or with what they did. It has been read by now.
+    TheirLine,
+    /// They were asked for something to say, and had nothing.
+    NothingToSay,
+    GoingHome,
 }
 
 /// How a member who had dozed off came back.

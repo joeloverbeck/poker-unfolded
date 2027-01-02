@@ -10,6 +10,7 @@
 use std::sync::Mutex;
 
 use bevy::prelude::{Rect, UVec2, Vec2};
+use running_evening::Expression;
 use serde_json::json;
 
 use super::stand_ins::answer;
@@ -507,7 +508,7 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
 }
 
 /// Advances play until the sheet between hands opens, clicking "continue" as soon as it appears.
-fn play_to_sheet(owner: &mut Owner) {
+pub fn play_to_sheet(owner: &mut Owner) {
     for _ in 0..500 {
         if owner.window.on_show("sheet") {
             break;
@@ -717,12 +718,12 @@ fn sincere_looks_at_whoever_the_words_are_for() {
     ] {
         for character in CLUB.seats[seat_idx] {
             let offered = member(character, client);
-            assert_eq!(offered.faces.len(), 15, "{}", character.name);
+            assert_eq!(offered.faces.all().count(), 15, "{}", character.name);
             assert_eq!(
                 offered
                     .faces
-                    .iter()
-                    .filter(|&&face| face == Expression::Sincere)
+                    .all()
+                    .filter(|&face| face == Expression::Sincere)
                     .count(),
                 1,
                 "{}",

@@ -71,6 +71,14 @@ _Avoid_: Message, bark, bubble
 **Mention**:
 A **member**'s name in a **line** that is said to somebody else.
 
+**Expression**:
+What a **member**'s face shows, chosen by whoever plays them from those that this character has. One goes with each **line** of theirs, and one stands while none is on show.
+_Avoid_: Emotion, emote
+
+**Standing expression**:
+The expression that a recurring character wears while no **line** of theirs is on show. They choose it with every answer, and it stands until their next one, also into the next **hand**. It may be honest or not, and the club never derives it from **private cards**.
+_Avoid_: Mood, resting face
+
 **Balloon**:
 What shows a waiting **line** beside its speaker at the table: one whole sentence, or several short ones together. A long **line** takes several balloons, one after another.
 _Avoid_: Speech bubble, bubble

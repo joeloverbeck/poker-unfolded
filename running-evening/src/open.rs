@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::seats::{Answer, Asks, Question, Refused, Reply};
+use crate::talk::Expressions;
 use crate::waking::Dozing;
 
 /// How long a member can be silent before they count as dozed off, and how long they can be on
@@ -49,8 +50,12 @@ impl Open {
     }
 
     /// Takes the answer to this question if it is one to take a seat or to come back to it, or
-    /// refuses it. Such an answer brings nothing else along.
-    pub(crate) fn takes_the_seat(&mut self, answer: &Answer) -> Result<(), Refused> {
+    /// refuses it. Such an answer brings nothing else along but one of `theirs` to wear.
+    pub(crate) fn takes_the_seat(
+        &mut self,
+        answer: &Answer,
+        theirs: &Expressions,
+    ) -> Result<(), Refused> {
         debug_assert!(matches!(
             self.question.asks,
             Asks::TakeSeat | Asks::ComeBack
@@ -59,7 +64,10 @@ impl Open {
             return Err(Refused::NotAskedOfYou);
         }
         let why = match answer.reply {
-            Reply::TakeSeat if answer.line.is_none() => return Ok(()),
+            Reply::TakeSeat if answer.line.is_none() => match answer.wears {
+                Some(it) if let Err(why) = theirs.can_wear(it) => Refused::Unwearable(why),
+                _ => return Ok(()),
+            },
             Reply::Unclear(_) => Refused::Unclear,
             _ => Refused::NotWhatWasAsked,
         };

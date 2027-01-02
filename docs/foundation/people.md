@@ -42,6 +42,8 @@ Keep earlier lines readable. No conversation can take away a legal turn or deman
 
 An expression is part of the performance. A confident smile can accompany a bluff. Let the speaker choose from their available expressions using their own perspective. Never map hidden hand strength directly to a face. Keep the expression attached to the right line when advancing or resuming.
 
+Between lines a member wears the expression that they chose for it. They choose one with every answer, so it can change without words, and then it shows together with what they did, never before. It stands until their next answer, also into the next hand. It may slip, hide or bluff about their cards as that person would.
+
 ## The person survives the client
 
 Use a separate, isolated official Claude Code or Codex session per opponent. Support a mix or a single client family via the owner's subscription sign-ins. Make setup and connection state legible, with a prepared seat brief and a clear way to resume. No custom paid API fallback, silent extra spend, substitute bot or repeated model calls just to see if anything changed. Live trials and costs require explicit owner scope. Test stand-ins cannot establish character quality, client isolation or real waiting time.

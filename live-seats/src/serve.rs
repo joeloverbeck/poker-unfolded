@@ -105,7 +105,7 @@ pub(crate) fn server(launch: &Launch) -> Server<Call> {
             name: GAME.server.to_owned(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
             instructions: "The table at which you sit tonight.".to_owned(),
-            tools: tools::offered(&launch.faces),
+            tools: tools::offered(&launch.faces, &launch.standing_faces),
         },
         protocol: Call {
             key: launch.key.clone(),
@@ -197,6 +197,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
+    use running_evening::Expressions;
     use unfolded_client_launch::{Client, Machine, admission_path, started_path};
 
     use super::*;
@@ -298,7 +299,7 @@ esac
                 (name, 1),
                 client,
                 "You play a member.".to_owned(),
-                vec!["at ease".to_owned()],
+                &Expressions::default(),
             )
             .expect("launch");
             launch.write().expect("write launch");

@@ -112,17 +112,49 @@ fn every_line_is_there_with_who_said_it_to_whom_and_how() {
     let expected = [
         "21:30:04  Calla folds, and says, sly, to Dorn: \u{201c}Would you?\u{201d} (after 2.0 s)",
         "21:30:04  You, to Calla: \u{201c}Calla, do you ever call?\u{201d}",
+        "21:30:04  Calla\u{2019}s face now: sly, after their line.",
         "21:30:06  Calla, amused, to you: \u{201c}Never in winter.\u{201d} (after 2.0 s)",
         "21:30:06  You, to everybody: \u{201c}Good.\u{201d}",
+        "21:30:06  Calla\u{2019}s face now: amused, after their line.",
         "21:30:08  Calla has nothing to say (after 2.0 s).",
         "21:30:10  Dorn folds, and says, bored, to everybody: \u{201c}I would.\u{201d} (after 2.0 s)",
         "",
     ];
     assert_eq!(lines(&written, "Would you?", "BROKE OFF"), expected);
     let full = it.with_every_card();
-    for entry in [expected[0], expected[5]] {
+    for entry in [expected[0], expected[7]] {
         assert!(full.contains(entry), "{entry:?} missing from:\n{full}");
     }
+}
+
+/// Issue #276: "The private record says of every change when it happened and what it came with", and nothing of an
+/// answer that changes none. Dorn's fold leaves him as he was.
+#[test]
+fn every_face_that_changes_without_a_word_is_there_with_what_it_came_with() {
+    let mut seats = Scripted::new(4.2, folds);
+    seats.wears = |question| match (question.asks, question.seat) {
+        (Asks::TakeSeat, Seat::D) => Some(Expression::Smug),
+        (Asks::Speak, Seat::B) => Some(Expression::Amused),
+        (Asks::Decide(_), Seat::C) => Some(Expression::Sad),
+        _ => None,
+    };
+    let mut it = Playing::from_the_hall(seats);
+    it.until_you();
+    let written = it.to_read();
+    let faces: Vec<&str> = written
+        .lines()
+        .filter(|it| it.contains("face now"))
+        .collect();
+    assert_eq!(
+        faces,
+        [
+            "21:30:04  Dorn\u{2019}s face now: smug, as they took their seat.",
+            "21:30:08  Bram\u{2019}s face now: amused, with nothing to say.",
+            "21:30:22  Calla\u{2019}s face now: sad, with what they did.",
+        ]
+    );
+    let calla = lines(&written, "Calla folds", "Dorn folds");
+    assert_eq!(calla, ["21:30:22  Calla folds (after 4.2 s).", faces[2]]);
 }
 
 /// Issue #190: words that come with a rebuy or an owner action stand with it in both files of the
@@ -428,6 +460,7 @@ fn unnamed_line_after_reading_asks_the_last_speaker_and_is_recorded_to_everybody
         lines(&written, "Easy fold.", "Dorn folds"),
         [
             "21:30:04  Calla folds, and says, sly, to you: \u{201c}Easy fold.\u{201d} (after 2.0 s)",
+            "21:30:04  Calla\u{2019}s face now: sly, after their line.",
             "21:30:04  You, to everybody: \u{201c}You\u{2019}re very sure of yourself.\u{201d}",
             "21:30:06  Calla has nothing to say (after 2.0 s).",
         ]

@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 use std::time::Duration;
 
 use poker_unfolded::{
@@ -8,7 +9,7 @@ use poker_unfolded::{
 
 use crate::hall::{Arrival, Arrivals, SEATS};
 use crate::introduction::Introduction;
-use crate::noted::{Concealed, Noted, Notes, Seen, Whereabouts};
+use crate::noted::{CameWith, Concealed, Noted, Notes, Seen, Whereabouts};
 use crate::open::{Open, State};
 use crate::seats::{
     Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
@@ -16,7 +17,7 @@ use crate::seats::{
 use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
 use crate::talk::{
-    self, Expression, Face, Floor, Invitation, Line, OwnerLine, Said, To, Unsayable,
+    self, Expression, Expressions, Face, Floor, Invitation, Line, OwnerLine, Said, To, Unsayable,
 };
 use crate::waking::{Became, Dozing, Sessions};
 
@@ -34,8 +35,12 @@ pub struct RunningEvening {
     sat_down: BTreeMap<Seat, Member>,
     /// What everybody lets the others know about themselves, if they came by the hall.
     introductions: BTreeMap<Seat, Introduction>,
-    /// Which expressions a member chooses among. Whoever is not in it has those that everybody has.
-    expressions: BTreeMap<Seat, BTreeSet<Expression>>,
+    /// The expressions that whoever takes each seat has.
+    expressions: BTreeMap<Seat, Expressions>,
+    /// The standing expression of each member as it has come on show. Whoever is not in it is at ease.
+    standing: BTreeMap<Seat, Expression>,
+    /// What a member has chosen to wear with an answer, until it comes on show.
+    chosen: BTreeMap<Seat, Chosen>,
     /// The members on their way to the table, until the first hand is dealt. The evening stands at
     /// the first moment of that hand meanwhile, before the blinds.
     arrivals: Option<Arrivals>,
@@ -100,6 +105,15 @@ pub struct RunningEvening {
 struct Told {
     events: usize,
     lines: usize,
+}
+
+/// A standing expression that waits to be shown, and what it came with.
+#[derive(Clone, Copy)]
+struct Chosen {
+    expression: Expression,
+    with: CameWith,
+    /// The face of the line that came with it.
+    spoken_with: Option<Expression>,
 }
 
 /// A line that waits to be shown, and what its speaker was asked. Together with an action or a
@@ -183,7 +197,9 @@ impl RunningEvening {
         RunningEvening {
             sat_down: view.members.clone(),
             introductions: BTreeMap::new(),
-            expressions: BTreeMap::new(),
+            expressions: SEATS.map(|seat| (seat, Expressions::default())).into(),
+            standing: BTreeMap::new(),
+            chosen: BTreeMap::new(),
             arrivals: None,
             sessions: Sessions::default(),
             view,
@@ -227,7 +243,7 @@ impl RunningEvening {
         you: Seat,
         arrivals: Arrivals,
         introductions: BTreeMap<Seat, Introduction>,
-        expressions: BTreeMap<Seat, BTreeSet<Expression>>,
+        expressions: BTreeMap<Seat, Expressions>,
     ) -> Self {
         let mut evening = Self::at_the_start(evening, you);
         evening.notes.sat_down(&evening.view, &introductions);
@@ -237,7 +253,7 @@ impl RunningEvening {
         evening.sat_down.retain(|seat, _| *seat == you);
         evening.arrivals = Some(arrivals);
         evening.introductions = introductions;
-        evening.expressions = expressions;
+        evening.expressions.extend(expressions);
         evening
     }
 
@@ -392,7 +408,7 @@ impl RunningEvening {
             && let Some(last) = self.coming.take()
         {
             self.hear(last);
-            self.unread = None;
+            self.has_been_read();
         }
         // Three refusals can also end the chance to speak.
         if self.speaks() == Some(State::DozedOff) {
@@ -616,6 +632,7 @@ impl RunningEvening {
         left.expect("anybody can leave between hands");
         self.meant.remove(&seat);
         self.going.remove(&seat);
+        self.chosen.remove(&seat);
         if self.asks(seat) {
             self.withdraw();
         }
@@ -714,8 +731,92 @@ impl RunningEvening {
         Some(match self.dozing(seat) {
             Some(_) => Face::DozedOff,
             None if self.asks(seat) || self.comes_back(seat) => Face::Thinking,
-            None => Face::AT_EASE,
+            // Once the evening is over, nothing more comes on show.
+            None if self.chosen.contains_key(&seat) && !self.is_over() => Face::Thinking,
+            None => Face::With(self.stands(seat)),
         })
+    }
+
+    /// The standing expression of this member that is on show, or was before they began to think or
+    /// to speak.
+    fn stands(&self, seat: Seat) -> Expression {
+        let standing = self.standing.get(&seat).copied();
+        standing.unwrap_or(Expression::AtEase)
+    }
+
+    /// The standing expression that this member chose last. It may still be to come on show, so it is
+    /// for getting its picture ready, and [`Self::face`] says what shows.
+    pub fn wears(&self, seat: Seat) -> Expression {
+        let chosen = self.chosen.get(&seat).map(|it| it.expression);
+        chosen.unwrap_or_else(|| self.stands(seat))
+    }
+
+    /// This member has given this answer, which comes on show `with` this. From then on they have a
+    /// standing expression of their choice.
+    fn chooses(&mut self, answer: &Answer, with: CameWith) {
+        let seat = answer.seat;
+        let spoken_with = answer.line.as_ref().map(|line| line.expression);
+        let without_their_word = || match spoken_with {
+            Some(it) if self.expressions[&seat].can_wear(it).is_ok() => it,
+            Some(_) => Expression::AtEase,
+            None => self.wears(seat),
+        };
+        let chosen = Chosen {
+            expression: answer.wears.unwrap_or_else(without_their_word),
+            with,
+            spoken_with,
+        };
+        self.chosen.insert(seat, chosen);
+        self.faces_come_on_show();
+    }
+
+    /// Each standing expression comes on show once what was answered with it has done so, and a line
+    /// of its member's is read.
+    fn faces_come_on_show(&mut self) {
+        let chosen: Vec<Seat> = self.chosen.keys().copied().collect();
+        for seat in chosen {
+            if self.has_more_to_show(seat) {
+                continue;
+            }
+            let Some(chosen) = self.chosen.remove(&seat) else {
+                continue;
+            };
+            let (expression, with) = (chosen.expression, chosen.with);
+            let before = self.stands(seat);
+            self.standing.insert(seat, expression);
+            if [before, chosen.spoken_with.unwrap_or(before)] != [expression; 2] {
+                self.notes.seen(Seen::Looks {
+                    seat,
+                    expression,
+                    with,
+                });
+            }
+        }
+    }
+
+    /// Whether something that this member has answered is still to come on show, or a line of theirs
+    /// is still to be read.
+    fn has_more_to_show(&self, seat: Seat) -> bool {
+        let is_unread = self.unread().is_some_and(|line| line.by == seat);
+        let comes = self.coming.as_ref().is_some_and(|it| it.by == seat);
+        let goes_home =
+            self.view.settlement.is_some() && self.meant.get(&seat) == Some(&Afterwards::Leave);
+        let to_come = iter::successors(self.next_view(), |view| {
+            self.evening.view_at(self.you, after(view.moment))
+        });
+        let mut to_come = to_come.filter_map(|mut view| view.history.pop());
+        let does = |event| {
+            matches!(event, Event::Acted { seat: who, .. } | Event::Rebought { seat: who, .. }
+                if who == seat)
+        };
+        is_unread || comes || goes_home || to_come.any(does)
+    }
+
+    /// The line on show is read, or nothing waits for that any more.
+    fn has_been_read(&mut self) {
+        if self.unread.take().is_some() {
+            self.faces_come_on_show();
+        }
     }
 
     /// Everything that has been said this evening, in the order it was heard.
@@ -779,7 +880,7 @@ impl RunningEvening {
     pub fn read(&mut self, line: u32) -> bool {
         let waits = self.unread == Some(line);
         if waits {
-            self.unread = None;
+            self.has_been_read();
         }
         waits
     }
@@ -923,7 +1024,7 @@ impl RunningEvening {
             }
             self.let_going_leave();
             if self.evening.is_over() {
-                self.unread = None;
+                self.has_been_read();
                 self.note_the_end();
                 return Ok(self
                     .evening
@@ -962,7 +1063,7 @@ impl RunningEvening {
         if let Some(line) = self.coming.take_if(|it| !it.with_event) {
             self.hear(line);
         }
-        self.unread = None;
+        self.has_been_read();
         self.nobody_looks_for_words();
         let ready = self.ready_to_deal();
         self.let_going_leave();
@@ -1016,7 +1117,7 @@ impl RunningEvening {
             return;
         }
         // A line on show stays among all that was said. There is nothing left to go on with.
-        self.unread = None;
+        self.has_been_read();
         if self.view.settlement.is_some() {
             self.leave();
         } else {
@@ -1081,7 +1182,7 @@ impl RunningEvening {
             }
             self.let_going_leave();
             if self.evening.is_over() {
-                self.unread = None;
+                self.has_been_read();
                 return;
             }
         }
@@ -1094,7 +1195,7 @@ impl RunningEvening {
         self.left = true;
         // What another member has just done can be on its way. It happened before the end.
         while self.show_next() {}
-        self.unread = None;
+        self.has_been_read();
     }
 
     // ---- What the game takes ----
@@ -1219,7 +1320,7 @@ impl RunningEvening {
         self.arrivals = None;
         let with_action = if let Some(words) = owner_words {
             let said = self.owner_line(words, true);
-            self.unread = None;
+            self.has_been_read();
             Some(said)
         } else if let Some(coming) = self.coming.take_if(|it| it.with_event) {
             debug_assert!(matches!(
@@ -1235,6 +1336,7 @@ impl RunningEvening {
         if let Some(coming) = self.coming.take() {
             self.hear(coming);
         }
+        self.faces_come_on_show();
         true
     }
 
@@ -1443,12 +1545,14 @@ impl RunningEvening {
         if self.nobody_else_stays() {
             self.dealing = None;
         }
+        self.faces_come_on_show();
     }
 
     /// Submits this member's departure to the game and puts it on show.
     fn leave_seat(&mut self, seat: Seat) {
         self.going.remove(&seat);
         self.meant.remove(&seat);
+        self.chosen.remove(&seat);
         let left = self.choose_for(SubmissionBetweenHands {
             after_hand: self.view.moment.hand,
             seat,
@@ -1835,6 +1939,7 @@ impl RunningEvening {
                     (Asks::Speak, _) | (_, Some(Invitation::MayBeFrom(_))) => why,
                     _ => None,
                 },
+                wears: self.wears(seat),
             },
             asked_at: self.now,
             refused: 0,
@@ -1877,19 +1982,22 @@ impl RunningEvening {
         if answer.session != self.sessions.number(answer.seat) {
             return Err(Refused::Replaced);
         }
+        let theirs = &self.expressions[&answer.seat];
         let arrivals = self.arrivals.as_mut();
-        if let Some(seated) = arrivals.and_then(|it| it.take(answer)) {
+        if let Some(seated) = arrivals.and_then(|it| it.take(answer, theirs)) {
             let seat = seated?;
             self.is_seated(seat);
             let took = self.notes.answered(answer, self.now);
             self.notes.took_their_seat(seat, took);
+            self.chooses(answer, CameWith::TakingTheirSeat);
             return Ok(());
         }
-        if let Some(back) = self.sessions.take(answer) {
+        if let Some(back) = self.sessions.take(answer, theirs) {
             let seat = back?;
             self.has_answered(seat, true);
             let took = self.notes.answered(answer, self.now);
             self.notes.woken(seat, answer.question, took);
+            self.chooses(answer, CameWith::ComingBack);
             return Ok(());
         }
         let open = self.open.as_mut().ok_or(Refused::NotOpen)?;
@@ -1908,10 +2016,16 @@ impl RunningEvening {
         // The line comes first, so that an action goes nowhere without its own.
         if let Some(line) = &answer.line
             && let Err(why) = may_say(seat, line, &self.view, &self.sat_down)
-                .and_then(|()| has_the_face(self.expressions.get(&seat), line.expression))
+                .and_then(|()| theirs.can_speak(line.expression))
         {
             open.refused += 1;
             return Err(Refused::Unsayable(why));
+        }
+        if let Some(expression) = answer.wears
+            && let Err(why) = theirs.can_wear(expression)
+        {
+            open.refused += 1;
+            return Err(Refused::Unwearable(why));
         }
         enum Taken {
             Event(Concealed),
@@ -1960,24 +2074,28 @@ impl RunningEvening {
                 self.open = None;
                 let took = self.notes.answered(answer, self.now);
                 self.notes.is_awake(seat);
-                let with_event = match taken {
+                let (with_event, with) = match taken {
                     Taken::Event(done) => {
                         self.notes.comes_on_show(seat, took);
                         self.notes.concealed(done);
-                        true
+                        (true, CameWith::WhatTheyDid)
                     }
                     Taken::GoingHome => {
                         self.notes.comes_on_show(seat, took);
                         self.meant.insert(seat, Afterwards::Leave);
-                        false
+                        (false, CameWith::GoingHome)
                     }
                     Taken::Spoke => {
                         match answer.line.is_some() {
                             true => self.notes.comes_on_show(seat, took),
                             false => self.notes.seen(Seen::SaidNothing { seat, took }),
                         }
-                        false
+                        (false, CameWith::NothingToSay)
                     }
+                };
+                let with = match answer.line {
+                    Some(_) => CameWith::TheirLine,
+                    None => with,
                 };
                 let line = answer.line.clone();
                 self.coming = line.map(|line| Coming {
@@ -1995,6 +2113,7 @@ impl RunningEvening {
                     self.meant.insert(seat, afterwards);
                 }
                 self.has_answered(seat, false);
+                self.chooses(answer, with);
                 Ok(())
             }
             Err(refusal) => {
@@ -2037,20 +2156,6 @@ fn may_say(
         return Err(Unsayable::ToNobody);
     }
     Ok(())
-}
-
-/// Whether whoever chooses among these expressions has this one. `None` stands for what everybody
-/// has.
-fn has_the_face(own: Option<&BTreeSet<Expression>>, chosen: Expression) -> Result<(), Unsayable> {
-    let has = match own {
-        Some(own) => own.contains(&chosen),
-        None => Expression::EVERYBODYS.contains(&chosen),
-    };
-    if has {
-        Ok(())
-    } else {
-        Err(Unsayable::NotTheirFace(chosen))
-    }
 }
 
 /// The moment after this one in the same hand.

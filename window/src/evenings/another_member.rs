@@ -436,10 +436,12 @@ fn whoever_was_asked_sits_at_the_table_with_their_own_name_and_face() {
     }
     // On the sheet her row and the picture of the table each have one.
     table.plays_up_to_the_sheet(calls);
-    let worn = table.wears(Seat::B);
-    let hers = [sizes[1].at_ease, sizes[1].sly];
-    assert_eq!(worn.len(), 2, "{worn:?}");
-    assert!(worn.iter().all(|it| hers.contains(it)), "{worn:?}");
+    while table.table().unread().is_none() {
+        table.until_due();
+    }
+    assert_eq!(table.wears(Seat::B), [sizes[1].sly; 2]);
+    table.read();
+    assert_eq!(table.wears(Seat::B), [sizes[1].at_ease; 2]);
     assert!(table.says("Edda") && !table.says("Bram"));
     let evenings = std::fs::read_dir(place.path().join("evenings")).expect("a record");
     let evening = evenings.flatten().next().expect("an evening").path();

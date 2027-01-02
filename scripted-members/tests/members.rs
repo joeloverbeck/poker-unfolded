@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Evening, Event, Seat, Seed};
 use running_evening::{
-    Absence, Answer, Arrival, Doing, Dozing, Hall, Introduction, News, Question, Refused,
-    RunningEvening, Said, Seats, State, To, TurnedAway, WaitsFor, Wake,
+    Absence, Answer, Arrival, Doing, Dozing, Expression, Hall, Introduction, News, Noted, Question,
+    Refused, RunningEvening, Said, Seats, Seen, State, To, TurnedAway, WaitsFor, Wake,
 };
 use scripted_members::{Arrives, Dozes, ScriptedMembers, TAKES};
 
@@ -409,4 +409,105 @@ fn the_hall() -> Hall {
     let introduction = |name| Introduction::new(name, "").expect("an introduction");
     let members = ["Bram", "Calla", "Dorn"];
     Hall::open(Seat::A, members.map(|name| vec![introduction(name)]))
+}
+
+/// Keeps every question, and answers it as the members do.
+struct Asked {
+    members: ScriptedMembers,
+    questions: Vec<Question>,
+}
+
+impl Seats for Asked {
+    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
+        self.members.call(seat, member, now);
+    }
+
+    fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
+        self.members.wake(seat, how, now);
+    }
+
+    fn stop_waking(&mut self, seat: Seat) {
+        self.members.stop_waking(seat);
+    }
+
+    fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
+        self.members.news(now)
+    }
+
+    fn ask(&mut self, question: &Question, now: Duration) {
+        self.questions.push(question.clone());
+        self.members.ask(question, now);
+    }
+
+    fn withdraw(&mut self, question: u32) {
+        self.members.withdraw(question);
+    }
+
+    fn answers(&mut self, now: Duration) -> Vec<Answer> {
+        self.members.answers(now)
+    }
+
+    fn refuse(&mut self, answer: &Answer, why: Refused, _: Duration) {
+        panic!("{answer:?} does not count: {why:?}");
+    }
+
+    fn next_answer(&self) -> Option<Duration> {
+        self.members.next_answer()
+    }
+}
+
+/// Issue #276: "The scripted members choose standing faces too, from what was public and by chance." In four hands their
+/// faces change many times, and the same question with other cards in it is answered with the same face.
+#[test]
+fn they_choose_their_faces_from_what_everybody_sees() {
+    let mut evening = evening(7);
+    let mut members = Asked {
+        members: ScriptedMembers::new(7),
+        questions: Vec::new(),
+    };
+    let mut now = Duration::ZERO;
+    let mut faces: Vec<Expression> = Vec::new();
+    for turn in 0..2_000 {
+        evening.pass(now, &mut members);
+        for note in evening.take_notes() {
+            if let Noted::Seen(Seen::Looks { expression, .. }) = note {
+                faces.push(expression);
+            }
+        }
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+            continue;
+        }
+        match evening.waits_for() {
+            WaitsFor::YourDecision => act(&mut evening, turn),
+            WaitsFor::Deal if evening.view().moment.hand == 4 => break,
+            WaitsFor::Deal => {
+                let hand = evening.view().moment.hand;
+                assert!(evening.deal(hand, Seed::recorded(u64::from(hand))));
+            }
+            WaitsFor::YourBuyIn => break,
+            _ => {
+                now = evening
+                    .due(&members)
+                    .unwrap_or(now + Duration::from_secs(1))
+            }
+        }
+    }
+    assert!(faces.len() >= 8, "{faces:?}");
+    faces.sort_unstable();
+    faces.dedup();
+    assert!(faces.len() >= 4, "{faces:?}");
+
+    let other = ["Q\u{2665}", "4\u{2665}"].map(|it| it.parse().expect("a card"));
+    let chosen = |question: &Question| {
+        let mut alone = ScriptedMembers::new(11);
+        alone.ask(question, Duration::ZERO);
+        let answers = alone.answers(Duration::from_secs(60));
+        answers[0].wears.expect("a face with every answer")
+    };
+    for question in &members.questions {
+        let mut otherwise = question.clone();
+        otherwise.view.private_cards = Some(other);
+        assert_eq!(chosen(question), chosen(&otherwise));
+    }
 }

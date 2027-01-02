@@ -1,19 +1,28 @@
 //! The face that everybody at the table sees on each member.
 //!
-//! Issue #96 and "The members, their voices and faces" of spec #85 say which one it is and when.
+//! "Which face shows" of spec #275 says which one it is and when, and issue #276 what a member can
+//! choose. Issue #96 and "The members, their voices and faces" of spec #85 came before them.
 
-use poker_unfolded::{Action, Seat};
+use std::time::Duration;
+
+use poker_unfolded::{Action, BetweenHands, Choice, Event, Seat, Seed, View};
 use running_evening::{
-    Afterwards, Answer, Arrival, Asks, Expression, Face, Line, Question, Refused, Reply,
-    RunningEvening, State, To, Unsayable, WaitsFor,
+    Afterwards, Answer, Arrival, Asks, CameWith, Draft, Expression, Expressions, Face, Line, News,
+    Noted, Question, Refused, Reply, RunningEvening, Seen, State, To, Unsayable, Unwearable,
+    WaitsFor,
 };
 
 use crate::support::{
-    Arrives, SEATS, Scripted, act, calls, evening, seconds, sit_down, the_hall, to, to_the_end,
-    until,
+    Arrives, SEATS, Scripted, act, all_in, calls, dealt, diagnostic_deal, evening, folds, seconds,
+    sit_down, the_hall, to, to_the_end, until,
 };
 
 const AT_EASE: Option<Face> = Some(Face::AT_EASE);
+const THINKING: Option<Face> = Some(Face::Thinking);
+
+const fn wears(expression: Expression) -> Option<Face> {
+    Some(Face::With(expression))
+}
 
 fn faces(evening: &RunningEvening) -> [Option<Face>; 4] {
     SEATS.map(|seat| evening.face(seat))
@@ -28,35 +37,39 @@ fn calla_is_sly(question: &Question) -> Option<Line> {
     })
 }
 
-/// "The speaker wears it from the moment the line comes on show until the line is read", and
-/// "thinking while a question to them is open". C is asked first, and D after C.
+/// Issue #276: "Somebody who has answered looks thoughtful until what they did comes on show", and "after a line, the
+/// standing face shows as soon as the owner has read it". It stands "until their next answer, also through other
+/// lines". C is asked first, and D after C.
 #[test]
-fn a_face_stays_with_its_line_until_that_is_read() {
+fn a_line_keeps_its_face_and_another_stands_after_it() {
     let mut evening = evening(Seat::D, 1);
     let mut seats = Scripted::new(4.0, calls);
     seats.says = calla_is_sly;
+    seats.wears = |question| (question.seat == Seat::C).then_some(Expression::Sad);
     let mut now = seconds(0.0);
     assert_eq!(faces(&evening), [None, AT_EASE, AT_EASE, AT_EASE]);
     until(&mut evening, &mut seats, &mut now, |_, seats| {
         !seats.asked.is_empty()
     });
-    let thinking = Some(Face::Thinking);
-    assert_eq!(faces(&evening), [None, AT_EASE, thinking, AT_EASE]);
+    assert_eq!(faces(&evening), [None, AT_EASE, THINKING, AT_EASE]);
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         // Between the answer and the line that comes with it, nothing of it can be seen.
-        let seen = faces(evening)[2];
-        assert!(evening.unread().is_some() || seen == thinking || seen == AT_EASE);
+        assert!(evening.unread().is_some() || faces(evening)[2] == THINKING);
         evening.unread().is_some()
     });
-    let sly = Some(Face::With(Expression::Sly));
     for later in [0.0, 1.0, 40_000.0] {
         evening.pass(now + seconds(later), &mut seats);
-        assert_eq!(faces(&evening), [None, AT_EASE, sly, AT_EASE]);
+        assert_eq!(
+            faces(&evening),
+            [None, AT_EASE, wears(Expression::Sly), AT_EASE]
+        );
     }
     let line = evening.unread().expect("a line").number;
     assert!(evening.read(line));
+    let sad = wears(Expression::Sad);
+    assert_eq!(faces(&evening), [None, AT_EASE, sad, AT_EASE]);
     evening.pass(now + seconds(40_000.0), &mut seats);
-    assert_eq!(faces(&evening), [None, AT_EASE, AT_EASE, thinking]);
+    assert_eq!(faces(&evening), [None, AT_EASE, sad, THINKING]);
 }
 
 /// "Dozed off when they have stopped answering", which is after two minutes, by answer 6 of spec
@@ -162,7 +175,8 @@ fn a_member_has_only_their_own_faces() {
     let hers = Expression::EVERYBODYS
         .into_iter()
         .chain([Examining, FlatStare]);
-    let hall = the_hall().with_expressions([((Seat::C, 0), hers.collect())].into());
+    let hers = Expressions::new(hers, &[]);
+    let hall = the_hall().with_expressions([((Seat::C, 0), hers)].into());
     let mut evening = sit_down(hall);
     let mut seats = Scripted::new(1.0, calls);
     let mut now = seconds(0.0);
@@ -223,4 +237,590 @@ fn a_member_has_only_their_own_faces() {
     evening.pass(now, &mut seats);
     let why = Refused::Unsayable(Unsayable::NotTheirFace(Examining));
     assert_eq!(seats.refused, [(answer, why)]);
+}
+
+/// The changes of a standing expression that are new for the record.
+fn changes(evening: &mut RunningEvening) -> Vec<(Seat, Expression, CameWith)> {
+    let notes = evening.take_notes().into_iter();
+    let changes = notes.filter_map(|note| match note {
+        Noted::Seen(Seen::Looks {
+            seat,
+            expression,
+            with,
+        }) => Some((seat, expression, with)),
+        _ => None,
+    });
+    changes.collect()
+}
+
+/// Passes time until the last event on show is one that this member brought about.
+fn until_they_act(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    seat: Seat,
+) {
+    until(evening, seats, now, |evening, _| {
+        let last = evening.view().history.last();
+        matches!(last, Some(Event::Acted { seat: who, .. }) if *who == seat)
+    });
+}
+
+/// The same until this member is asked, and for what.
+fn until_asked(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    whom: Seat,
+    for_what: fn(Asks) -> bool,
+) -> Question {
+    let before = seats.asked.len();
+    until(evening, seats, now, |_, seats| {
+        let mut new = seats.asked[before..].iter();
+        new.any(|it| it.seat == whom && for_what(it.asks))
+    });
+    seats.last().clone()
+}
+
+fn decides(asks: Asks) -> bool {
+    matches!(asks, Asks::Decide(_))
+}
+
+/// The first end-to-end check of spec #275, with sly, sad and amused in place of daring, downcast and
+/// a faint smile. Hedvig sits at C and decides first, then Casimir at D, and Lucian at B after the
+/// owner.
+#[test]
+fn faces_outlast_the_line_and_change_without_a_word() {
+    use Expression::{Amused, Laughing, Sad, Sly};
+    const HEDVIG: Seat = Seat::C;
+    const CASIMIR: Seat = Seat::D;
+    const LUCIAN: Seat = Seat::B;
+    fn first(view: &View) -> bool {
+        view.moment.hand == 1 && view.board.is_empty()
+    }
+    fn plays(view: &View) -> Reply {
+        let raise = view.choices.as_ref().map(|it| &it.raise);
+        match (view.seat, raise) {
+            (HEDVIG, Some(Choice::Offered(sizes))) if first(view) => Reply::Act(Action::Raise {
+                to: sizes.least.total,
+            }),
+            (CASIMIR, _) if view.moment.hand == 2 => folds(view),
+            _ => calls(view),
+        }
+    }
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, plays);
+    seats.says = |question| {
+        (question.seat == CASIMIR && first(&question.view)).then(|| Line {
+            to: To::Table,
+            words: "A raise! Naturally.".to_owned(),
+            expression: Laughing,
+        })
+    };
+    seats.wears = |question| match (question.seat, question.view.moment.hand) {
+        (HEDVIG, 1) => Some(Sly),
+        (CASIMIR, 1) => Some(Sad),
+        (CASIMIR, 2) => Some(Expression::AtEase),
+        (LUCIAN, _) if question.asks == Asks::Speak => Some(Amused),
+        _ => None,
+    };
+    let mut now = seconds(0.0);
+    assert_eq!(faces(&evening), [None, AT_EASE, AT_EASE, AT_EASE]);
+
+    until_asked(&mut evening, &mut seats, &mut now, HEDVIG, decides);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        let raised = matches!(evening.view().history.last(), Some(Event::Acted { .. }));
+        assert_eq!(
+            evening.face(HEDVIG),
+            [THINKING, wears(Sly)][usize::from(raised)]
+        );
+        raised
+    });
+    assert_eq!(
+        changes(&mut evening),
+        [(HEDVIG, Sly, CameWith::WhatTheyDid)]
+    );
+
+    until_they_act(&mut evening, &mut seats, &mut now, CASIMIR);
+    let laughs = [None, AT_EASE, wears(Sly), wears(Laughing)];
+    assert_eq!(faces(&evening), laughs);
+    now += seconds(3600.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(faces(&evening), laughs, "while his line waits");
+    assert_eq!(changes(&mut evening), []);
+    let line = evening.unread().expect("his line").number;
+    evening.read(line);
+    let is_sad = [None, AT_EASE, wears(Sly), wears(Sad)];
+    assert_eq!(faces(&evening), is_sad);
+    assert_eq!(changes(&mut evening), [(CASIMIR, Sad, CameWith::TheirLine)]);
+    now += seconds(180.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(faces(&evening), is_sad, "while the owner thinks");
+
+    act(&mut evening, calls);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().board.len() == 3
+    });
+    assert_eq!(faces(&evening), is_sad, "a new card changes no face");
+
+    evening.say("Bram, and you?", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.looks_for_words(), Some(LUCIAN));
+    assert_eq!(evening.face(LUCIAN), THINKING);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.looks_for_words().is_none()
+    });
+    assert_eq!(evening.face(LUCIAN), wears(Amused));
+    assert_eq!(
+        changes(&mut evening),
+        [(LUCIAN, Amused, CameWith::NothingToSay)]
+    );
+
+    to_the_end(&mut evening, &mut seats, &mut now, calls);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.looks_for_words().is_none()
+    });
+    let after_the_hand = [None, wears(Amused), wears(Sly), wears(Sad)];
+    assert_eq!(faces(&evening), after_the_hand);
+    assert!(evening.deal(1, Seed::recorded(77)));
+    // The button is at the owner then, so Casimir decides first.
+    while evening.waits_for() != WaitsFor::Answer(CASIMIR, State::Thinking) {
+        assert_eq!(evening.face(CASIMIR), wears(Sad), "while the cards come");
+        now += seconds(0.1);
+        evening.pass(now, &mut seats);
+    }
+    assert_eq!(evening.view().moment.hand, 2);
+    assert_eq!(seats.last().wears, Sad, "he knows which face he wears");
+    until_they_act(&mut evening, &mut seats, &mut now, CASIMIR);
+    assert_eq!(evening.face(CASIMIR), AT_EASE, "with his fold");
+}
+
+/// Every face that this member wears until `done`, one after the other. The owner calls or checks, and reads each line
+/// half a second after it has come.
+fn worn_by(
+    seat: Seat,
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+    done: impl Fn(&RunningEvening, &Scripted) -> bool,
+) -> Vec<Face> {
+    let mut worn = Vec::new();
+    for _ in 0..20_000 {
+        evening.pass(*now, seats);
+        worn.extend(evening.face(seat));
+        if done(evening, seats) {
+            worn.dedup();
+            return worn;
+        }
+        *now += seconds(0.5);
+        if let Some(line) = evening.unread().map(|it| it.number) {
+            evening.read(line);
+            worn.extend(evening.face(seat));
+        } else if evening.waits_for() == WaitsFor::YourDecision {
+            act(evening, calls);
+        }
+    }
+    panic!("it never came, at {:?}", evening.view().moment);
+}
+
+/// "The face is left out: after an annoyed line, after a laughing line, and without a line. The member is annoyed, at
+/// ease, and as before." C speaks before the flop and on the turn.
+#[test]
+fn a_face_that_is_left_out_follows_from_the_line() {
+    use Expression::{Annoyed, AtEase, Laughing};
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.says = |question| {
+        let expression = match question.view.board.len() {
+            0 => Annoyed,
+            4 => Laughing,
+            _ => return None,
+        };
+        (question.seat == Seat::C && decides(question.asks)).then(|| Line {
+            to: To::Table,
+            words: "Quiet tonight.".to_owned(),
+            expression,
+        })
+    };
+    let mut now = seconds(0.0);
+    let over = |evening: &RunningEvening, _: &Scripted| evening.view().settlement.is_some();
+    let worn = worn_by(Seat::C, &mut evening, &mut seats, &mut now, over);
+    let thinks = Face::Thinking;
+    assert_eq!(
+        worn,
+        [
+            Face::With(AtEase),
+            thinks, // before the flop
+            Face::With(Annoyed),
+            thinks, // on the flop
+            Face::With(Annoyed),
+            thinks, // on the turn
+            Face::With(Laughing),
+            Face::With(AtEase),
+            thinks, // on the river
+            Face::With(AtEase),
+        ]
+    );
+}
+
+/// "Laughing is named as the standing one, or another member's own face. The answer doesn't count, nothing of it
+/// shows, its action included, and the session is told why." C has Casimir's two, of which "a little bow" ends with
+/// its line.
+#[test]
+fn a_face_that_cannot_stand_counts_as_little_as_its_action() {
+    use Expression::{
+        AtEase, Examining, Laughing, LittleBow, MortallyWounded, SalesmansRegret, Sincere,
+        Surprised,
+    };
+    let his = Expression::EVERYBODYS.into_iter();
+    let his = Expressions::new(his.chain([SalesmansRegret, LittleBow]), &[LittleBow]);
+    let hall = the_hall().with_expressions([((Seat::C, 0), his)].into());
+    let mut evening = sit_down(hall);
+    let mut seats = Scripted::new(1.0, calls);
+    let mut now = seconds(0.0);
+    let only_with_a_line = [Laughing, Surprised, Sincere, LittleBow];
+    let only_with_a_line = only_with_a_line.map(|it| (it, Unwearable::OnlyWithALine(it)));
+    let not_his = [Examining, MortallyWounded].map(|it| (it, Unwearable::NotTheirFace(it)));
+
+    let refuses = |evening: &mut RunningEvening, seats: &mut Scripted, now, answer: Answer| {
+        seats.coming.retain(|(_, it)| it.seat != Seat::C);
+        for (face, why) in only_with_a_line.into_iter().chain(not_his) {
+            let shown = (evening.view().clone(), evening.said().len());
+            let answer = Answer {
+                wears: Some(face),
+                ..answer.clone()
+            };
+            seats.refused.clear();
+            seats.coming.push((now, answer.clone()));
+            evening.pass(now, seats);
+            assert_eq!(seats.refused, [(answer, Refused::Unwearable(why))]);
+            assert_eq!((evening.view(), evening.said().len()), (&shown.0, shown.1));
+        }
+        let now_his = Answer {
+            wears: Some(SalesmansRegret),
+            ..answer
+        };
+        seats.coming.push((now, now_his));
+    };
+
+    // Taking a seat is an answer like any other. Asked for something to say, he is at ease again.
+    seats.wears = |question| (question.asks == Asks::Speak).then_some(AtEase);
+    until(&mut evening, &mut seats, &mut now, |_, seats| {
+        seats.asked_of(Seat::C).len() == 1
+    });
+    let to_sit = to(seats.asked_of(Seat::C)[0], Reply::TakeSeat);
+    refuses(&mut evening, &mut seats, now, to_sit);
+    assert_eq!(evening.face(Seat::C), None, "he has not sat down by it");
+    evening.pass(now, &mut seats);
+    let as_he_sits_down = (Seat::C, SalesmansRegret, CameWith::TakingTheirSeat);
+    assert_eq!(changes(&mut evening), [as_he_sits_down]);
+
+    let question = until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    let with_words = Answer {
+        line: Some(Line {
+            to: To::Table,
+            words: "Quiet tonight.".to_owned(),
+            expression: LittleBow,
+        }),
+        ..to(&question, Reply::Act(Action::Call))
+    };
+    refuses(&mut evening, &mut seats, now, with_words);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    assert_eq!(
+        evening.face(Seat::C),
+        wears(LittleBow),
+        "it can be spoken with"
+    );
+    let line = evening.unread().expect("his line").number;
+    evening.read(line);
+    assert_eq!(evening.face(Seat::C), wears(SalesmansRegret));
+}
+
+/// "The game refuses the action, or the answer comes too late. The face stays as it was."
+#[test]
+fn an_answer_that_does_not_count_changes_no_face() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.wait = None;
+    let mut now = seconds(0.0);
+    let question = until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    let furious = |question: &Question, reply| Answer {
+        wears: Some(Expression::Furious),
+        ..to(question, reply)
+    };
+    let no_check = furious(&question, Reply::Act(Action::Check));
+    let call = to(&question, Reply::Act(Action::Call));
+    let too_late = furious(&question, Reply::Act(Action::Call));
+    seats.coming = vec![(now, no_check), (now, call), (now, too_late)];
+    evening.pass(now, &mut seats);
+    let why: Vec<Refused> = seats.refused.iter().map(|it| it.1).collect();
+    assert!(
+        matches!(why[..], [Refused::ByTheGame(_), Refused::NotOpen]),
+        "{why:?}"
+    );
+    until_they_act(&mut evening, &mut seats, &mut now, Seat::C);
+    assert_eq!(evening.face(Seat::C), AT_EASE);
+    assert_eq!(changes(&mut evening), []);
+}
+
+/// "I act while somebody looks for words. They look again as they did before they were asked." C is annoyed since
+/// their call.
+#[test]
+fn whoever_is_no_longer_asked_looks_as_before() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(4.0, calls);
+    seats.wears = |question| match question.asks {
+        Asks::Speak => Some(Expression::Furious),
+        _ => Some(Expression::Annoyed),
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    evening.say("Calla, are you awake?", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.face(Seat::C), THINKING);
+    act(&mut evening, calls);
+    assert_eq!(evening.face(Seat::C), wears(Expression::Annoyed));
+}
+
+/// "Somebody dozes off with a face on, and is woken in the same session, or in a fresh one. They wear it again, and
+/// the fresh session is told which it is." And "the tool for answering asks for the standing face with every answer,
+/// also when somebody takes their seat or comes back to it".
+#[test]
+fn whoever_comes_back_wears_the_face_from_before() {
+    use Expression::{Bored, Worried};
+    for fresh in [false, true] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(1.0, calls);
+        seats.wears = |question| (question.view.board.is_empty()).then_some(Worried);
+        let mut now = seconds(0.0);
+        // D dozes off over the flop, and has been worried since before it.
+        until(&mut evening, &mut seats, &mut now, |evening, seats| {
+            if evening.waits_for() == WaitsFor::YourDecision {
+                return true;
+            }
+            !seats.asked.is_empty() && evening.view().board.len() == 3
+        });
+        while evening.view().board.is_empty() {
+            act(&mut evening, calls);
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                evening.waits_for() == WaitsFor::YourDecision
+            });
+        }
+        act(&mut evening, calls);
+        until_asked(&mut evening, &mut seats, &mut now, Seat::D, decides);
+        seats.ends(Seat::D, 1, now);
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.face(Seat::D), Some(Face::DozedOff));
+
+        let fails = News::TurnedAway(running_evening::TurnedAway {
+            why: "Nobody opens.".to_owned(),
+            remedy: "Try again.".to_owned(),
+        });
+        let wakings = [
+            fresh.then_some(Some((0.0, fails))),
+            Some(Some((1.0, News::Here))),
+        ];
+        seats.wakings = wakings.into_iter().flatten().collect();
+        for _ in 0..=usize::from(fresh) {
+            assert!(evening.wake(Seat::D));
+            evening.pass(now, &mut seats);
+        }
+        until(&mut evening, &mut seats, &mut now, |_, seats| {
+            seats.last().asks == Asks::ComeBack
+        });
+        assert_eq!(evening.face(Seat::D), THINKING);
+        let asked = seats.last().clone();
+        assert_eq!((asked.wears, asked.recalls.is_some()), (Worried, fresh));
+        changes(&mut evening);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            !evening.comes_back(Seat::D)
+        });
+        // The decision is still open, so they think about it again.
+        assert_eq!(evening.face(Seat::D), THINKING);
+        assert_eq!(seats.last().wears, Worried);
+        until_they_act(&mut evening, &mut seats, &mut now, Seat::D);
+        assert_eq!(evening.face(Seat::D), wears(Worried));
+        assert_eq!(changes(&mut evening), []);
+    }
+
+    // They can also come back with another.
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.wears = |question| (question.asks == Asks::ComeBack).then_some(Bored);
+    let mut now = seconds(0.0);
+    until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    seats.ends(Seat::C, 1, now);
+    evening.pass(now, &mut seats);
+    assert!(evening.wake(Seat::C));
+    until(&mut evening, &mut seats, &mut now, |evening, seats| {
+        seats.asked.len() == 3 && !evening.comes_back(Seat::C)
+    });
+    assert_eq!(seats.last().wears, Bored);
+    assert_eq!(
+        changes(&mut evening),
+        [(Seat::C, Bored, CameWith::ComingBack)]
+    );
+}
+
+/// "Help or a pause comes between an answer and its event. Nothing is lost, and nothing shows too early."
+#[test]
+fn a_face_waits_for_its_event_through_a_pause() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.wears = |_| Some(Expression::Smug);
+    let mut now = seconds(0.0);
+    until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    evening.hold(true);
+    for later in [1.0, 2.0, 3600.0] {
+        evening.pass(now + seconds(later), &mut seats);
+        assert!(seats.coming.is_empty(), "their answer has come");
+        assert_eq!(evening.face(Seat::C), THINKING, "after {later} s");
+    }
+    now += seconds(3600.0);
+    evening.hold(false);
+    until_they_act(&mut evening, &mut seats, &mut now, Seat::C);
+    assert_eq!(evening.face(Seat::C), wears(Expression::Smug));
+}
+
+/// "Somebody who has answered looks thoughtful until what they did comes on show", also if the owner speaks to them before
+/// that and they have nothing to say. Their last choice stands then, and it shows once.
+#[test]
+fn words_between_an_answer_and_its_event_give_no_face_away() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.wears = |question| match question.asks {
+        Asks::Speak => Some(Expression::Amused),
+        _ => Some(Expression::Smug),
+    };
+    let mut now = seconds(0.0);
+    until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    evening.hold(true);
+    now += seconds(1.0);
+    evening.pass(now, &mut seats);
+    evening.hold(false);
+    evening.say("Calla, still with us?", None).expect("words");
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.looks_for_words(), Some(Seat::C));
+    assert_eq!(seats.last().wears, Expression::Smug, "what they chose last");
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        let acted = |event: &Event| matches!(event, Event::Acted { seat: Seat::C, .. });
+        let acted = evening.view().history.iter().any(acted);
+        assert_eq!(evening.face(Seat::C) == THINKING, !acted);
+        acted
+    });
+    assert_eq!(evening.face(Seat::C), wears(Expression::Amused));
+}
+
+/// "After a line, the standing face shows as soon as the owner has read it, also when they act or reply." C speaks as
+/// they answer the owner's check or call, and the owner has all three ways of going on.
+#[test]
+fn a_face_stands_however_the_owner_goes_on_from_the_line() {
+    let ways: [fn(&mut RunningEvening, u32); 3] = [
+        |evening, line| assert!(evening.read(line)),
+        |evening, line| evening.say("Is it?", Some(line)).expect("words"),
+        |evening, line| {
+            let decision = evening.view().decision.expect("the owner's").moment;
+            let draft = Draft {
+                words: "Is it?",
+                began_at: Some(line),
+            };
+            let Reply::Act(action) = calls(evening.view()) else {
+                panic!("no action");
+            };
+            let done = evening.submit_with_words(decision, action, draft);
+            done.expect("a legal action");
+        },
+    ];
+    for goes_on in ways {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(1.0, calls);
+        // The owner's decision follows that of D.
+        seats.says = |question| {
+            (question.seat == Seat::D && decides(question.asks)).then(|| Line {
+                to: To::Table,
+                words: "Quiet tonight.".to_owned(),
+                expression: Expression::Sly,
+            })
+        };
+        seats.wears = |question| (question.seat == Seat::D).then_some(Expression::Bored);
+        let mut now = seconds(0.0);
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.unread().is_some() && evening.view().decision.is_some()
+        });
+        assert_eq!(evening.face(Seat::D), wears(Expression::Sly));
+        let line = evening.unread().expect("their line").number;
+        goes_on(&mut evening, line);
+        assert_eq!(evening.face(Seat::D), wears(Expression::Bored));
+        let their_line = (Seat::D, Expression::Bored, CameWith::TheirLine);
+        assert_eq!(changes(&mut evening), [their_line]);
+    }
+}
+
+/// "I want it to be able to change as somebody buys in again or says with an action that they go home." Everybody goes
+/// all-in, and B wins. C buys in again, and D goes home.
+#[test]
+fn a_face_changes_with_a_buy_in_and_with_going_home() {
+    let mut evening = dealt(diagnostic_deal());
+    fn plays(view: &View) -> Reply {
+        match (view.choices.is_some(), view.seat) {
+            (true, _) => all_in(view),
+            (false, Seat::D) => Reply::BetweenHands(BetweenHands::Leave),
+            (false, _) => Reply::BetweenHands(BetweenHands::Rebuy),
+        }
+    }
+    let mut seats = Scripted::new(4.0, plays);
+    seats.wears = |question| match (question.asks, question.seat) {
+        (Asks::BuyInOrLeave { .. }, Seat::C) => Some(Expression::Furious),
+        (Asks::BuyInOrLeave { .. }, _) => Some(Expression::Sad),
+        _ => None,
+    };
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    act(&mut evening, all_in);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().settlement.is_some()
+    });
+    for (seat, expression, with) in [
+        (Seat::C, Expression::Furious, CameWith::WhatTheyDid),
+        (Seat::D, Expression::Sad, CameWith::GoingHome),
+    ] {
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            let doing = evening.standings()[&seat].doing;
+            let did = match seat {
+                Seat::C => matches!(doing, running_evening::Doing::BoughtInAgain(_)),
+                _ => doing == running_evening::Doing::GoingHome,
+            };
+            assert_eq!(evening.face(seat) == wears(expression), did, "{doing:?}");
+            did
+        });
+        assert_eq!(changes(&mut evening), [(seat, expression, with)]);
+    }
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.view().members.contains_key(&Seat::D)
+    });
+    assert_eq!(evening.face(Seat::D), None);
+    assert_eq!(evening.face(Seat::C), wears(Expression::Furious));
+}
+
+/// A hand that the owner breaks off never shows what was still to come, so it shows no face of it either.
+#[test]
+fn a_hand_that_is_broken_off_shows_no_face_that_was_still_to_come() {
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, calls);
+    seats.wears = |_| Some(Expression::Smug);
+    let mut now = seconds(0.0);
+    until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    evening.hold(true);
+    now += seconds(1.0);
+    evening.pass(now, &mut seats);
+    evening.end();
+    evening.pass(now, &mut seats);
+    assert_eq!(evening.face(Seat::C), AT_EASE);
+    assert_eq!(changes(&mut evening), []);
 }

@@ -19,6 +19,8 @@ Every member has 17 faces, with a second `sincere` picture at each side seat (18
 
 A member chooses among 15 for their own lines: at ease, amused, laughing, smug, sly, surprised, worried, annoyed, furious, sad, flustered, bored and sincere, and two that only they have.
 
+Most of them can also stand while no line is on show. Laughing, surprised and sincere end with their line, and so do mortally wounded, struck by inspiration, a little bow, delighted outrage and a gentle no.
+
 | Member | Their own two |
 | --- | --- |
 | Lucian | mortally wounded, struck by inspiration |

@@ -1,9 +1,10 @@
 //! What a scripted member does. The numbers are made up, on a scale from 0 to about 100.
 
 use poker_unfolded::{
-    Action, BetweenHands, Card, Category, Chips, Choice, Help, PlaceOnBoard, Sizes, View,
+    Action, BetweenHands, Card, Category, Chips, Choice, Help, PlaceOnBoard, Settlement, Sizes,
+    Status, View,
 };
-use running_evening::{Afterwards, Reply};
+use running_evening::{Afterwards, Expression, Question, Reply};
 
 /// Nobody goes home before this many hands have been played.
 const EVERYONE_PLAYS: u32 = 3;
@@ -47,6 +48,28 @@ pub fn reply(view: &View, chance: u32) -> Reply {
         _ => Action::Fold,
     };
     Reply::Act(action)
+}
+
+/// The face that somebody wears from their answer to this question on. It follows from what everybody
+/// sees, and not from their cards. `chance` is a number below 100.
+pub fn face(question: &Question, chance: u32) -> Expression {
+    use Expression::{Amused, Annoyed, AtEase, Bored, Flustered, Furious, Sad, Sly, Smug, Worried};
+    let view = &question.view;
+    let own = &view.members[&view.seat];
+    let as_before = question.wears;
+    let wins = |it: &Settlement| {
+        let awards = it.pots.iter().flat_map(|pot| &pot.awards);
+        awards.into_iter().any(|award| award.seat == view.seat)
+    };
+    let faces = match &view.settlement {
+        Some(it) if wins(it) => [Smug, Amused, Smug, AtEase],
+        Some(_) if own.stack == 0 => [Furious, Sad, Flustered, Sad],
+        Some(_) => [Annoyed, Sad, as_before, AtEase],
+        None if own.status == Status::Folded => [Bored, Amused, as_before, AtEase],
+        None if view.target > view.blinds.big => [Worried, Sly, Flustered, as_before],
+        None => [Amused, AtEase, as_before, as_before],
+    };
+    faces[chance as usize * faces.len() / 100]
 }
 
 fn within(sizes: &Sizes, total: Chips) -> Chips {

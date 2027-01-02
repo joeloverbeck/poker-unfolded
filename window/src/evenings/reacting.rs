@@ -139,6 +139,56 @@ fn a_new_face_is_there_at_once_and_bounces_once() {
     }
 }
 
+/// Issue #276: a face that comes without a word does the same. "At the table it bounces once; elsewhere it only
+/// changes." And "the owner presses nothing for it".
+#[test]
+fn a_face_without_a_word_bounces_once_too() {
+    let members = Answers::of(at_leisure, |_| None).who_wear(|question| match question.asks {
+        Asks::Decide(_) => Some(Expression::Sly),
+        _ => Some(Expression::AtEase),
+    });
+    let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+    let hand = underway(table, staged_hand::cards(), members);
+    let mut hand = Played::evening(all_bring_pictures(hand));
+    let calls_now = |hand: &Played| {
+        let last = hand.table().view().history.last();
+        matches!(last, Some(Event::Acted { seat: Seat::C, .. }))
+    };
+    while !calls_now(&hand) {
+        hand.next();
+        hand.stop_within(Duration::ZERO);
+        hand.until_due();
+    }
+    let (first, worn) = (hand.portrait(Seat::C), hand.wears(Seat::C));
+    hand.on_to(seconds(BOUNCES));
+    let rest = hand.portrait(Seat::C);
+    assert_eq!(
+        worn,
+        hand.wears(Seat::C),
+        "the new one from the first moment"
+    );
+    let wider = first.size() / rest.size();
+    assert!(wider.distance(AT_FIRST) < 0.001, "{wider}");
+    hand.next();
+    assert_eq!(hand.portrait(Seat::C), rest, "once");
+    assert!(!hand.on_show("next"));
+
+    hand.plays_up_to_the_sheet(calls);
+    let at_first = hand.wears(Seat::C);
+    while hand.wears(Seat::C) == at_first {
+        hand.next();
+        hand.stop_within(Duration::ZERO);
+        hand.until_due();
+    }
+    let changed = hand.portrait_areas(Seat::C);
+    hand.on_to(seconds(BOUNCES));
+    assert_eq!(
+        hand.portrait_areas(Seat::C),
+        changed,
+        "nothing bounces there"
+    );
+}
+
 /// "A portrait that is wider than the others bounces around the member and not around the middle of its picture."
 #[test]
 fn a_wider_portrait_bounces_around_the_member() {

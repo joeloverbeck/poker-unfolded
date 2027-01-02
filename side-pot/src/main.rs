@@ -22,7 +22,7 @@ use poker_files::Folder;
 use poker_members::{CLUB, Character, Club};
 use poker_unfolded::{Seat, Seed};
 use poker_window::{Expected, Label, Notice, Portrait, Portraits, Reach, Tonight, run_evening};
-use running_evening::{Expression, Introduction, Who};
+use running_evening::{Introduction, Who};
 
 use crate::draw::{Draw, who_comes};
 
@@ -203,12 +203,11 @@ fn company(club: Club, draw: Arc<Draw>) -> Company {
 }
 
 fn member(it: &Character, client: Client) -> Member {
-    let others = it.portraits.others.iter().map(|(face, _)| *face);
     Member {
         name: it.name.to_owned(),
         client,
         brief: it.brief(),
-        faces: std::iter::once(Expression::AtEase).chain(others).collect(),
+        faces: it.portraits.expressions(),
     }
 }
 
@@ -230,6 +229,7 @@ fn portraits(of: &Character) -> Portraits {
             .into_iter()
             .map(|(face, picture)| (face, convert(picture)))
             .collect(),
+        only_with_a_line: theirs.only_with_a_line,
         sincere_toward_table: theirs.sincere_toward_table.map(convert),
         balloon_further: theirs.balloon_further,
     }

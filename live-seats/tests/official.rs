@@ -29,7 +29,7 @@ use live_seats::{
 use poker_unfolded::{Action, Card, Choice, Evening, Seat, Seed, StagedDeal, StagedTable};
 use poker_words::mark;
 use running_evening::{
-    Answer, Arrival, Dozing, Expression, Hall, Introduction, News, Question, Refused,
+    Answer, Arrival, Dozing, Expression, Expressions, Hall, Introduction, News, Question, Refused,
     RunningEvening, Seats, Sent, WaitsFor, Wake, Who,
 };
 use serde::{Deserialize, Serialize};
@@ -968,7 +968,7 @@ impl OfficialTable {
             name: name.to_owned(),
             client,
             brief: format!("{name} plays patiently."),
-            faces: vec![Expression::AtEase, Expression::Sly],
+            faces: Expressions::new([Expression::Sly], &[]),
         };
         let mut seat_b = vec![member("Lucian Vale", Client::ClaudeCode)];
         if with_alternate_seat_b {
@@ -1304,7 +1304,7 @@ fn run_lost_game_open(data: &Path, seat: &str) {
         (seat, 1),
         Client::ClaudeCode,
         "You play a member.".to_owned(),
-        vec!["at ease".to_owned()],
+        &Expressions::default(),
     )
     .expect("launch");
     launch.write().expect("write launch");
@@ -2127,7 +2127,7 @@ fn case_unreadable_record_end_credits_no_earlier_requests() {
         ("dorn", 1),
         Client::ClaudeCode,
         "You play Dorn.".to_owned(),
-        vec!["at ease".to_owned()],
+        &Expressions::default(),
     )
     .expect("unreadable launch");
     unreadable_launch.write().expect("write unreadable launch");

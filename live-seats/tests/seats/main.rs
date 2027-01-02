@@ -4,6 +4,7 @@
 
 mod company;
 mod evening;
+mod faces;
 mod one_list;
 mod profile;
 mod secrets;

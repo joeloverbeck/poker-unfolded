@@ -10,7 +10,7 @@ use crate::evening::RunningEvening;
 use crate::introduction::Introduction;
 use crate::open::{Open, PATIENCE, State};
 use crate::seats::{Answer, News, Question, Refused, Seats, TurnedAway, Who};
-use crate::talk::Expression;
+use crate::talk::Expressions;
 use crate::waking::Dozing;
 
 pub(crate) const SEATS: [Seat; 4] = [Seat::A, Seat::B, Seat::C, Seat::D];
@@ -44,8 +44,8 @@ pub struct Hall {
     you: Seat,
     /// Everybody who takes each seat, as they introduce themselves.
     members: BTreeMap<Seat, Vec<Introduction>>,
-    /// Which expressions a member chooses among, where they are not those that everybody has.
-    expressions: BTreeMap<Who, BTreeSet<Expression>>,
+    /// Which expressions a member has, where they are not those that everybody has.
+    expressions: BTreeMap<Who, Expressions>,
     arrivals: Arrivals,
 }
 
@@ -70,10 +70,10 @@ impl Hall {
         }
     }
 
-    /// These members, each named by their seat and their place among everybody who takes it, choose
-    /// among these expressions for their lines. Whoever is not named has
-    /// [`Expression::EVERYBODYS`].
-    pub fn with_expressions(self, expressions: BTreeMap<Who, BTreeSet<Expression>>) -> Self {
+    /// These members, each named by their seat and their place among everybody who takes it, have
+    /// these expressions. Whoever is not named has
+    /// [`Expression::EVERYBODYS`](crate::Expression::EVERYBODYS).
+    pub fn with_expressions(self, expressions: BTreeMap<Who, Expressions>) -> Self {
         Hall {
             expressions,
             ..self
@@ -322,8 +322,13 @@ impl Arrivals {
     }
 
     /// Takes an answer to one of these questions, or refuses it and changes nothing. Nothing comes
-    /// back where it answers none of them, and otherwise who has taken their seat.
-    pub(crate) fn take(&mut self, answer: &Answer) -> Option<Result<Seat, Refused>> {
+    /// back where it answers none of them, and otherwise who has taken their seat, who has `theirs` to
+    /// wear.
+    pub(crate) fn take(
+        &mut self,
+        answer: &Answer,
+        theirs: &Expressions,
+    ) -> Option<Result<Seat, Refused>> {
         let stage = self.members.values_mut().find(
             |stage| matches!(stage, Stage::Asked(open) if open.question.number == answer.question),
         )?;
@@ -331,7 +336,7 @@ impl Arrivals {
             return None;
         };
         let seat = open.question.seat;
-        if let Err(why) = open.takes_the_seat(answer) {
+        if let Err(why) = open.takes_the_seat(answer, theirs) {
             return Some(Err(why));
         }
         *stage = Stage::Seated;

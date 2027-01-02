@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use poker_unfolded::{Action, BetweenHands, Choice, Seat, View};
 use running_evening::{
-    Afterwards, Answer, Asks, Line, News, Question, Refused, Reply, Seats, TurnedAway, Wake, Who,
+    Afterwards, Answer, Asks, Expression, Line, News, Question, Refused, Reply, Seats, TurnedAway,
+    Wake, Who,
 };
 
 /// The answers that a member sends, and how long each takes, once they are asked or the game has
@@ -17,6 +18,9 @@ pub type Means = fn(&View) -> Option<Afterwards>;
 
 /// The line that comes with an answer.
 pub type Says = fn(&Question) -> Option<Line>;
+
+/// The face that a member wears from an answer on.
+pub type Wears = fn(&Question) -> Option<Expression>;
 
 /// How a member comes to the club at this call to their seat, counted from 1, and how long that takes.
 /// Without an answer they never do.
@@ -45,6 +49,7 @@ pub struct Answers {
     sends: Sends,
     means: Means,
     says: Says,
+    wears: Wears,
     comes: Comes,
     ends: Ends,
     wakes: Wakes,
@@ -56,11 +61,13 @@ pub struct Answers {
 }
 
 impl Answers {
+    /// Members who say nothing, and who are at ease whatever they do.
     pub fn of(sends: Sends, means: Means) -> Self {
         Answers {
             sends,
             means,
             says: |_| None,
+            wears: |_| Some(Expression::AtEase),
             comes: |_, _| Some((Duration::ZERO, Ok(()))),
             ends: |_| None,
             wakes: |_, _| Some((Duration::ZERO, Ok(()))),
@@ -79,6 +86,11 @@ impl Answers {
     /// The same members, who also talk.
     pub fn who_say(self, says: Says) -> Self {
         Answers { says, ..self }
+    }
+
+    /// The same members, who choose the face that stands.
+    pub fn who_wear(self, wears: Wears) -> Self {
+        Answers { wears, ..self }
     }
 
     /// The same members, who come to the club in this way.
@@ -111,6 +123,7 @@ impl Answers {
                     Asks::ComeBack => None,
                     _ => (self.says)(question),
                 },
+                wears: (self.wears)(question),
                 afterwards: (self.means)(&question.view),
             };
             self.coming.push((now + takes, answer));
