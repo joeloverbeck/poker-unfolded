@@ -5,6 +5,18 @@ use unfolded_random::SeededRandom;
 
 use super::{CardMove, Cue, Signal, Sound, company::Movement, hand::pan};
 
+const KNOCKER: Takes = Takes {
+    #[cfg(test)]
+    name: "knocker",
+    wav: [
+        include_bytes!("../../sounds/20-knocker-D-1.wav"),
+        include_bytes!("../../sounds/20-knocker-D-2.wav"),
+        include_bytes!("../../sounds/20-knocker-D-3.wav"),
+    ],
+    gain: 0.78,
+    pan: 0.29,
+};
+
 const DOOR: Takes = Takes {
     #[cfg(test)]
     name: "door",
@@ -279,6 +291,7 @@ pub(super) struct House {
     cups_since_floorboards: usize,
     kitchen: Order,
     floor: Order,
+    knocker: Order,
     door: Order,
     chair: Order,
     pot: Order<7>,
@@ -328,6 +341,7 @@ impl House {
             turn: Order::new(random()),
             spread: Order::new(random()),
             deal: Order::new(random()),
+            knocker: Order::new(random()),
             playing: Vec::with_capacity(12),
             cards: Vec::with_capacity(6),
             signals: Vec::with_capacity(2),
@@ -449,7 +463,10 @@ impl House {
     }
 
     pub(super) fn movement(&mut self, movement: Movement) {
-        if movement.door {
+        if movement.hall_arrival.is_some() {
+            let take = self.knocker.draw();
+            self.start(&KNOCKER, take);
+        } else if movement.door {
             let take = self.door.draw();
             self.start(&DOOR, take);
         }

@@ -20,8 +20,8 @@ struct Place {
 
 #[derive(Default)]
 pub(super) struct Movement {
+    pub hall_arrival: Option<Seat>,
     pub door: bool,
-    pub light: Option<Seat>,
     pub chairs: [bool; 3],
 }
 
@@ -53,12 +53,15 @@ impl Company {
             ) || before.is_some_and(|place| place.here);
             let seated = hall.is_none() && arrival == Arrival::Seated && !table.has_left(seat);
             if let Some(before) = before {
+                if here && !before.here {
+                    if hall.is_some() {
+                        movement.hall_arrival = Some(seat);
+                    } else {
+                        movement.door = true;
+                    }
+                }
                 // “Going home” is still a full seat. Only the empty place
                 // (or a departure in the final totals) sends them out.
-                if here && !before.here {
-                    movement.door = true;
-                    movement.light = hall.map(|_| seat);
-                }
                 movement.door |= before.seated && !seated;
                 movement.chairs[i] = seated != before.seated;
             }
@@ -69,6 +72,7 @@ impl Company {
             }
         });
         self.last = Some(places);
-        (movement.door || movement.chairs.contains(&true)).then_some(movement)
+        (movement.hall_arrival.is_some() || movement.door || movement.chairs.contains(&true))
+            .then_some(movement)
     }
 }

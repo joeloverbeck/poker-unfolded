@@ -142,7 +142,7 @@ fn send(
         output.movements.retain(|(at, movement)| {
             now.saturating_sub(*at) < FRESH
                 && movement
-                    .light
+                    .hall_arrival
                     .is_none_or(|seat| arriving.still_lit(seat, now))
         });
         if window.focused
