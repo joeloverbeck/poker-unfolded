@@ -206,7 +206,7 @@ fn set_up(app: &mut App, table: Table) {
     chip::add(app);
     pieces::add(app);
     room::add(app);
-    horn::add(app, table.hall().and_then(|hall| hall.folder()));
+    horn::add(app);
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Moving>();
@@ -501,7 +501,7 @@ fn pressed(
     };
     for input in inputs.read() {
         let pointer = &input.pointer_id;
-        if horn.takes(input, &window, now) {
+        if horn::takes(&mut horn, input, &window, now) {
             pressing.down.remove(pointer);
             continue;
         }

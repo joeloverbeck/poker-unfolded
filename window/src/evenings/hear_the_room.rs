@@ -187,6 +187,114 @@ fn the_horn_leaves_the_waiting_line_and_both_fields_alone_even_during_a_drag() {
 }
 
 #[test]
+fn a_waiting_window_hears_nothing_and_takes_the_setting_when_the_door_opens() {
+    let place = a_folder();
+    let mut first = hall(place.path(), at_once);
+    let mut waiting = hall(place.path(), at_once);
+    assert!(waiting.says("An evening is already on"));
+    assert!(!waiting.on_show("horn"));
+    assert_eq!(heard(&waiting), 0.);
+    first.move_to(HALL);
+    first.turns_the_wheel(-2.);
+    first.click_at(HALL);
+    first.next();
+    drop(first);
+    waiting.gets_the_keyboard_back();
+    assert!(waiting.on_show("sock"));
+    assert_eq!(heard(&waiting), 0.);
+    waiting.click_at(HALL);
+    waiting.next();
+    assert!((heard(&waiting) - 386.).abs() < 1.);
+}
+
+#[test]
+fn help_covers_the_horn_and_keeps_all_five_cards_clear() {
+    let mut hand = known(slowly);
+    while hand.table().view().board.is_empty() || hand.table().choices().is_none() {
+        hand.goes_on(calls);
+    }
+    hand.chooses("help");
+    assert!(hand.on_show("help sheet"));
+    assert!(!hand.on_show("horn"));
+    hand.click_at(TABLE);
+    hand.next();
+    assert!((heard(&hand) - 310.).abs() < 1.);
+    hand.chooses("close help");
+    assert!(hand.on_show("horn"));
+}
+
+#[test]
+fn the_wheel_goes_only_where_it_turned_even_when_the_pointer_moves_in_the_same_frame() {
+    use bevy::input::mouse::MouseScrollUnit;
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.move_to(HALL);
+    hall.next();
+    hall.wheel(MouseScrollUnit::Line, 2.);
+    hall.point("what leaves");
+    hall.next();
+    hall.later(SECOND);
+    assert_eq!(hall.scrolled("what leaves"), 0.);
+    assert!(heard(&hall) < 310.);
+    hall.wheel(MouseScrollUnit::Line, 2.);
+    hall.move_to(HALL);
+    hall.next();
+    hall.later(SECOND);
+    assert!(hall.scrolled("what leaves") > 0.);
+}
+
+#[test]
+fn closing_while_holding_the_waves_keeps_the_level_and_leaves_the_reading_in_place() {
+    let place = a_folder();
+    let mut first = hall(place.path(), at_once);
+    first.later(SECOND);
+    first.turn_the_wheel("what leaves", 2.);
+    first.later(SECOND);
+    let read = first.scrolled("what leaves");
+    assert!(read > 0.);
+    first.move_to(HALL);
+    first.turns_the_wheel(1.);
+    first.later(SECOND);
+    assert_eq!(first.scrolled("what leaves"), read);
+    first.move_to(Vec2::new(2212., 1550.));
+    first.mouse(ButtonState::Pressed);
+    first.point("what leaves");
+    first.next();
+    first.turns_the_wheel(1.);
+    first.later(SECOND);
+    assert_eq!(first.scrolled("what leaves"), read);
+    assert!((heard(&first) - 117.).abs() < 1.);
+    first.asks_to_close();
+    drop(first);
+    assert!((heard(&hall(place.path(), at_once)) - 117.).abs() < 1.);
+}
+
+#[test]
+fn a_wheel_step_changes_the_sound_while_the_gold_is_still_on_its_way_back() {
+    use crate::moving::ms;
+    let place = a_folder();
+    let mut hall = hall(place.path(), at_once);
+    hall.click_at(HALL);
+    hall.next();
+    hall.later(SECOND);
+    hall.click_at(HALL);
+    hall.next();
+    hall.later(ms(60));
+    let coming = hall.areas_of("gold on a wave");
+    assert_eq!(coming.len(), 1);
+    hall.turns_the_wheel(-1.);
+    assert!(heard(&hall) > 310.);
+    assert_eq!(hall.areas_of("gold on a wave"), coming);
+    hall.later(SECOND);
+    let gold = hall.areas_of("gold on a wave");
+    assert_eq!(gold.len(), 2);
+    // At 55 the middle wave is 65% full. Each tip rounds to a display pixel.
+    let half = 56. * 1.45 * 0.65 / 2.;
+    assert!((gold[1].min.y - (HALL.y - half)).abs() <= 0.5, "{gold:?}");
+    assert!((gold[1].max.y - (HALL.y + half)).abs() <= 0.5, "{gold:?}");
+}
+
+#[test]
 fn the_hall_waves_and_sock_reverse_in_flight_and_come_to_rest() {
     use crate::moving::ms;
     let place = a_folder();

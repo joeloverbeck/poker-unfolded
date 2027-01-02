@@ -53,6 +53,14 @@ impl Slide {
         };
     }
 
+    /// A step while the sock is coming out changes where the gold will finish,
+    /// keeping the delay of a wave that has not yet started to fill.
+    fn turn(&mut self, now: Duration, to: f32) {
+        self.from = self.at(now);
+        self.start = self.start.max(now);
+        self.to = to;
+    }
+
     fn bounce(&mut self, now: Duration, delay: u64, length: u64, high: f32) {
         self.go(now, delay, length, 0.);
         self.crest = Some((self.start + ms(length / 3), high));
@@ -177,7 +185,11 @@ impl Motion {
                     wave.gold.go(now, 70 * order, 440, gold);
                 }
             } else if gold != before.gold(i) {
-                wave.gold = Slide::still(gold);
+                if wheel.is_some() && now < wave.gold.end {
+                    wave.gold.turn(now, gold);
+                } else {
+                    wave.gold = Slide::still(gold);
+                }
                 if gold == 0. {
                     wave.ripple.bounce(now, 0, 300, -5.);
                 } else if before.gold(i) == 0. {

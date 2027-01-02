@@ -13,7 +13,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 pub struct Room(Arc<AtomicU8>);
 
 pub fn add(app: &mut App) {
-    app.init_resource::<Room>().add_systems(Last, send);
+    // Send even a last click on the horn before the setting is written to disk.
+    app.init_resource::<Room>()
+        .add_systems(Last, (send, crate::horn::keep).chain());
 }
 
 // Neither value is on the 6–100 scale. A single atomic read gives the sound
@@ -27,12 +29,11 @@ fn send(
     table: Res<crate::Table>,
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
-    let level = if horn.level() == 0 || !window.focused {
-        SILENT
-    } else if table.paused {
-        FADE
-    } else {
-        horn.level()
+    let level = match horn.audible_level() {
+        None => SILENT,
+        Some(_) if !window.focused => SILENT,
+        Some(_) if table.paused => FADE,
+        Some(level) => level,
     };
     room.0.store(level, Ordering::Relaxed);
 }

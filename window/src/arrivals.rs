@@ -257,6 +257,8 @@ struct Given {
     on_show: Option<Shown>,
     /// A button of the mouse went down or up.
     click: bool,
+    /// Bevy gives a wheel turn to the last thing under the pointer in the frame.
+    wheel: bool,
     /// Something was typed.
     typed: bool,
     /// An input method or a dead key composed some of it. Bevy adds that after the frame's keys.
@@ -269,7 +271,11 @@ impl Given {
     /// Takes `next` as well, if the frame can then handle all of it as if it came one at a time.
     fn try_take(&mut self, (next, on_show): &(Arrival, Shown)) -> bool {
         let takes = match next {
-            Arrival::Other(WindowEvent::CursorMoved(_)) => return !self.click,
+            Arrival::Other(WindowEvent::CursorMoved(_)) => return !self.click && !self.wheel,
+            Arrival::Other(WindowEvent::MouseWheel(_)) => {
+                self.wheel = true;
+                return true;
+            }
             Arrival::Keyed(key) if modifies(&key.input) => return !self.click && !self.typed,
             Arrival::Other(WindowEvent::MouseButtonInput(button)) => {
                 let second = self.click && button.state.is_pressed();

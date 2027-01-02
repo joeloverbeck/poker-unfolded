@@ -14,10 +14,10 @@ use poker_files::Folder;
 
 use crate::art;
 use crate::by_itself::Clock;
-use crate::going::Place;
 use crate::named::Control;
 use crate::paint::{Parent, STILL, at, covering, pictured};
 use crate::play::Table;
+use crate::tonight::Door;
 use motion::Motion;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -113,6 +113,30 @@ enum Grip {
     Gap,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Outside,
+    Hall,
+    Table,
+    Covered,
+}
+
+impl Place {
+    fn of(table: &Table) -> Self {
+        if let Some(hall) = table.hall() {
+            match hall.door() {
+                Door::Open => Self::Hall,
+                _ => Self::Outside,
+            }
+        } else if table.at_the_sheet() || table.help_open {
+            // Help puts the owner's best five across the wall where the horn hangs.
+            Self::Covered
+        } else {
+            Self::Table
+        }
+    }
+}
+
 #[derive(Resource)]
 pub struct Horn {
     folder: Option<Folder>,
@@ -126,20 +150,16 @@ pub struct Horn {
     pub moving: bool,
 }
 
-pub fn add(app: &mut App, folder: Option<&Folder>) {
-    let volume = folder.and_then(Volume::read).unwrap_or(Volume {
+pub fn add(app: &mut App) {
+    let volume = Volume {
         level: 50,
         muted: false,
-    });
+    };
     app.insert_resource(Horn {
-        folder: folder.cloned(),
+        folder: None,
         volume,
         kept: volume,
-        place: if folder.is_some() {
-            Place::Hall
-        } else {
-            Place::Table
-        },
+        place: Place::Outside,
         over: None,
         held: None,
         notches: 0.,
@@ -152,19 +172,15 @@ pub fn add(app: &mut App, folder: Option<&Folder>) {
 }
 
 impl Horn {
-    pub fn level(&self) -> u8 {
-        if self.volume.muted {
-            0
-        } else {
-            self.volume.level
-        }
+    pub fn audible_level(&self) -> Option<u8> {
+        (self.place != Place::Outside && !self.volume.muted).then_some(self.volume.level)
     }
 
     fn position(&self) -> Option<Position> {
         match self.place {
             Place::Table => Some(TABLE),
             Place::Hall => Some(HALL),
-            Place::Sheet => None,
+            Place::Outside | Place::Covered => None,
         }
     }
 
@@ -172,7 +188,7 @@ impl Horn {
         self.over.is_some() || self.held.is_some()
     }
 
-    pub fn takes(&mut self, input: &PointerInput, window: &Window, now: Duration) -> bool {
+    fn take(&mut self, input: &PointerInput, window: &Window, now: Duration) -> bool {
         let Some(position) = self.position() else {
             return false;
         };
@@ -237,14 +253,34 @@ impl Horn {
         }
         true
     }
+}
 
-    fn keep(&mut self) {
-        if self.volume != self.kept
-            && let Some(folder) = &self.folder
-        {
-            let state = if self.volume.muted { "muted" } else { "on" };
-            let _ = folder.keep_volume(&format!("{} {state}\n", self.volume.level));
-            self.kept = self.volume;
+/// A pointer moving elsewhere need not repaint the horn.
+pub fn takes(
+    horn: &mut ResMut<Horn>,
+    input: &PointerInput,
+    window: &Window,
+    now: Duration,
+) -> bool {
+    let over = horn.over;
+    let taken = horn.bypass_change_detection().take(input, window, now);
+    if taken || horn.over != over {
+        horn.set_changed();
+    }
+    taken
+}
+
+/// Save once on release, even if the window closes before the button comes up.
+/// A later adjustment or exit can retry a write that did not go through.
+pub fn keep(mut horn: ResMut<Horn>, table: Res<Table>) {
+    if horn.volume == horn.kept || (!table.left && (horn.held.is_some() || !horn.is_changed())) {
+        return;
+    }
+    if let Some(folder) = &horn.folder {
+        let state = if horn.volume.muted { "muted" } else { "on" };
+        let note = format!("{} {state}\n", horn.volume.level);
+        if folder.keep_volume(&note).is_ok() {
+            horn.bypass_change_detection().kept = horn.volume;
         }
     }
 }
@@ -269,6 +305,16 @@ pub fn put(
         horn.over = None;
     }
     if place != horn.place || (!window.focused && horn.open()) {
+        // A second window can wait outside for the entire previous evening.
+        // Read only once this window has the turn, before starting its sound.
+        if place == Place::Hall && horn.place == Place::Outside {
+            horn.folder = table.hall().and_then(|hall| hall.folder()).cloned();
+            if let Some(volume) = horn.folder.as_ref().and_then(Volume::read) {
+                horn.volume = volume;
+                horn.kept = volume;
+                horn.motion = Motion::new(volume);
+            }
+        }
         horn.place = place;
         horn.held = None;
         horn.over = None;
@@ -277,9 +323,7 @@ pub fn put(
     if !horn.is_changed() && !horn.moving {
         return;
     }
-    if horn.held.is_none() || table.left {
-        horn.keep();
-    }
+    let horn = horn.bypass_change_detection();
     let mut wall = commands.entity(*wall);
     wall.despawn_children();
     let Some(pos) = horn.position() else {
@@ -304,7 +348,7 @@ pub fn put(
         parent
             .spawn((covering(area), Pickable::default()))
             .observe(|mut focus: On<AcquireFocus>| focus.propagate(false));
-        paintings.draw(parent, &horn, pos, now);
+        paintings.draw(parent, horn, pos, now);
     });
 }
 
@@ -313,10 +357,18 @@ pub struct Paintings {
     horn: Handle<Image>,
     under_horn: Handle<Image>,
     sock: Handle<Image>,
-    wood: [Handle<Image>; 3],
-    shadows: [Handle<Image>; 3],
-    pale: [Handle<Image>; 3],
-    gold: [Handle<Image>; 3],
+    waves: [Carving; 3],
+}
+
+struct Carving {
+    name: &'static str,
+    folded: f32,
+    height: f32,
+    original: Vec2,
+    wood: Handle<Image>,
+    pale: Handle<Image>,
+    gold: Handle<Image>,
+    shadow: Handle<Image>,
 }
 
 impl Paintings {
@@ -334,29 +386,33 @@ impl Paintings {
                 )
             };
         }
-        macro_rules! waves {
-            ($finish:literal) => {
-                [
-                    piece!(concat!("wave-small-", $finish)),
-                    piece!(concat!("wave-middle-", $finish)),
-                    piece!(concat!("wave-large-", $finish)),
-                ]
-            };
+        macro_rules! wave {
+            ($name:literal, $left:literal, $height:literal) => {{
+                let wood = piece!(concat!("wave-", $name, "-wood"));
+                let picture = images.get(&wood).expect("a painted wave");
+                Carving {
+                    name: concat!($name, " wave"),
+                    folded: $left,
+                    height: $height as f32,
+                    original: picture.size().as_vec2(),
+                    shadow: images.add(art::shadow(picture, $height, 2)),
+                    wood,
+                    pale: piece!(concat!("wave-", $name, "-wood-hall")),
+                    gold: piece!(concat!("wave-", $name, "-gold")),
+                }
+            }};
         }
         let horn = piece!("horn");
-        let wood = waves!("wood");
-        let mut shadow = |image: &Handle<Image>, height, blur| {
-            let picture = images.get(image).expect("a painted piece");
-            images.add(art::shadow(picture, height, blur))
-        };
+        let picture = images.get(&horn).expect("the painted horn");
         Self {
-            under_horn: shadow(&horn, 66, 5),
-            shadows: std::array::from_fn(|i| shadow(&wood[i], [36, 56, 78][i], 2)),
+            under_horn: images.add(art::shadow(picture, 66, 5)),
             horn,
             sock: piece!("sock"),
-            wood,
-            pale: waves!("wood-hall"),
-            gold: waves!("gold"),
+            waves: [
+                wave!("small", 97., 36),
+                wave!("middle", 113., 56),
+                wave!("large", 130., 78),
+            ],
         }
     }
 
@@ -383,36 +439,31 @@ impl Paintings {
                 Control("sock"),
             ));
         }
-        let wood = if horn.place == Place::Hall {
-            &self.pale
-        } else {
-            &self.wood
-        };
-        for i in 0..3 {
-            let folded = [97., 113., 130.][i];
+        for (i, carving) in self.waves.iter().enumerate() {
+            let wood = if horn.place == Place::Hall {
+                &carving.pale
+            } else {
+                &carving.wood
+            };
+            let folded = carving.folded;
             let (out, scale, fraction) =
                 horn.motion.waves[i].shape(now, pos.open[i] - folded, pos.scale);
             let left = x + folded + out;
-            let height = [36., 56., 78.][i] * scale;
-            let original = [
-                Vec2::new(81., 175.),
-                Vec2::new(132., 371.),
-                Vec2::new(181., 576.),
-            ][i];
+            let height = carving.height * scale;
+            let original = carving.original;
             let width = height * original.x / original.y;
-            let name = ["small wave", "middle wave", "large wave"][i];
             let shadow = Rect::from_center_size(
                 Vec2::new(left + width / 2., y + 3.),
                 Vec2::new(width, height),
             )
             .inflate(6. * scale);
-            parent.spawn(pictured(covering(shadow), self.shadows[i].clone()));
+            parent.spawn(pictured(covering(shadow), carving.shadow.clone()));
             let wave = at(left, y - height / 2., width, height);
-            parent.spawn((pictured(wave, wood[i].clone()), Control(name)));
+            parent.spawn((pictured(wave, wood.clone()), Control(carving.name)));
             if fraction > 0. {
                 let gold = height * fraction;
                 let top = original.y * (1. - fraction) / 2.;
-                let mut image = ImageNode::new(self.gold[i].clone());
+                let mut image = ImageNode::new(carving.gold.clone());
                 image.rect = Some(Rect::new(0., top, original.x, original.y - top));
                 parent.spawn((
                     at(left, y - gold / 2., width, gold),

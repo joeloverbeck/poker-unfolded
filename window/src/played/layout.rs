@@ -1956,6 +1956,11 @@ impl Played {
     }
 
     fn scroll(&mut self, unit: MouseScrollUnit, down: f32) {
+        self.wheel(unit, down);
+        self.next();
+    }
+
+    pub fn wheel(&mut self, unit: MouseScrollUnit, down: f32) {
         self.coming.push(WindowEvent::MouseWheel(MouseWheel {
             unit,
             x: 0.0,
@@ -1963,7 +1968,6 @@ impl Played {
             window: self.window,
             phase: TouchPhase::Moved,
         }));
-        self.next();
     }
 
     /// How far the words in a field are scrolled, in the still's pixels.
