@@ -28,7 +28,12 @@ fn pan(x: f32) -> f32 {
 }
 
 impl Hand {
-    pub fn shown(&mut self, table: &Table, motion: Option<(&Tossing, f32)>) -> Vec<Cue> {
+    pub fn shown(
+        &mut self,
+        table: &Table,
+        motion: Option<(&Tossing, f32)>,
+        landed: Option<&Tossing>,
+    ) -> Vec<Cue> {
         let mut cues = Vec::new();
         self.slide = None;
         if table.hall().is_some() {
@@ -38,25 +43,27 @@ impl Hand {
         let last = self.moment.replace(view.moment);
         if last != self.moment {
             self.through = -1.;
-            // Checks have no chips in flight. A buy-in may come on the sheet,
-            // where the stack changes at once. Neither is a chip fall.
-            if last.is_some() && !table.frozen() {
-                match view.history.last() {
-                    Some(Event::Acted {
-                        seat,
-                        action: Action::Check,
-                        ..
-                    }) => {
-                        cues.push(Cue::Check(match seat {
-                            Seat::B => -0.26,
-                            Seat::D => 0.26,
-                            Seat::A | Seat::C => 0.,
-                        }));
+            // Buying chips can put another member's pending rebuy on the
+            // sheet in the same picture. Hear only what just came on show.
+            if let Some(last) = last.filter(|it| it.hand == view.moment.hand && !table.frozen()) {
+                for event in &view.history[last.position..] {
+                    match event {
+                        Event::Acted {
+                            seat,
+                            action: Action::Check,
+                            ..
+                        } => {
+                            cues.push(Cue::Check(match seat {
+                                Seat::B => -0.26,
+                                Seat::D => 0.26,
+                                Seat::A | Seat::C => 0.,
+                            }));
+                        }
+                        Event::ToppedUp { seat, .. } | Event::Rebought { seat, .. } => {
+                            cues.push(Cue::Stack(pan(leaves(*seat).x)));
+                        }
+                        _ => {}
                     }
-                    Some(Event::ToppedUp { seat, .. } | Event::Rebought { seat, .. }) => {
-                        cues.push(Cue::Stack(pan(leaves(*seat).x)));
-                    }
-                    _ => {}
                 }
             }
         }
@@ -65,6 +72,8 @@ impl Hand {
             if self.through < 0. && self.slide.is_some() {
                 cues.push(Cue::Slide);
             }
+        }
+        if let Some((tossing, time)) = motion.or_else(|| landed.map(|it| (it, f32::INFINITY))) {
             for &(at, destination) in tossing.handfuls() {
                 if self.through < at && at <= time {
                     cues.push(match destination {

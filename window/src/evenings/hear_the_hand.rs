@@ -242,13 +242,18 @@ fn the_unmatched_twelve_come_back_before_a_split_to_two_stacks() {
 
 #[test]
 fn fresh_chips_sound_once_on_the_sheet_and_at_the_table() {
-    for (button, plays) in [("top up", calls as fn(&View) -> Action), ("buy in", most)] {
-        let mut hand = known(if button == "top up" { slowly } else { all_in });
+    for (button, plays, members) in [
+        ("top up", calls as fn(&View) -> Action, slowly as Sends),
+        ("buy in", most, super::at_the_sheet::buys_in_slowly),
+    ] {
+        let mut hand = known(members);
         hand.plays_up_to_the_sheet(plays);
         let mut room = hand.speakers();
         assert!(listen(&mut room).is_empty());
+        let before = hand.position();
         hand.click(button);
         hand.frame();
+        assert_eq!(hand.position(), before + 1);
         assert_eq!(hand.table().view().members[&Seat::A].stack, 200);
         let heard = listen(&mut room);
         assert_eq!(names_of(&heard), ["stack"]);
@@ -264,6 +269,31 @@ fn fresh_chips_sound_once_on_the_sheet_and_at_the_table() {
         Some(Event::Rebought { amount: 200, .. })
     ));
     assert_eq!(names_of(&heard), ["stack"]);
+}
+
+#[test]
+fn two_buy_ins_that_come_on_show_together_reach_both_stacks() {
+    let deal = cards(["5♣ 4♦", "A♥ 3♥", "J♣ 9♣", "T♣ 8♦"], "K♠ K♦ 6♠ 6♥ 2♣");
+    let mut hand = dealt(deal, |question, _| {
+        vec![(Duration::from_millis(100), reply(question, most))]
+    });
+    hand.plays_up_to_the_sheet(most);
+    let mut room = hand.speakers();
+    // Let the first rebuy come on show. The other member answers while it
+    // is still there. Buying in ourselves brings both new stacks on at once.
+    hand.watch_for(|it| matches!(it, Event::Rebought { .. }));
+    let _ = listen(&mut room);
+    let before = hand.position();
+    hand.later(Duration::from_millis(200));
+    assert_eq!(hand.position(), before);
+    hand.click("buy in");
+    hand.frame();
+    assert_eq!(hand.position(), before + 2);
+    let heard = listen(&mut room);
+    assert_eq!(names_of(&heard), ["stack", "stack"]);
+    assert_ne!(heard[0].pan, heard[1].pan);
+    hand.frame();
+    assert!(listen(&mut room).is_empty());
 }
 
 #[test]
@@ -344,10 +374,22 @@ fn heads_up_one_chip_returns_before_two_slide_to_the_same_seat() {
     use Seat::*;
     let table = super::at_the_table::table_with(A, [20; 4]);
     let mut hand = without(table, staged_hand::cards(), &[C, D], never);
-    hand.watch();
     let mut room = hand.speakers();
+    for _ in 0..2 {
+        assert_eq!(
+            names_of(&next_event(&mut hand, &mut room, None)),
+            ["pot-in"]
+        );
+    }
     assert!(next_event(&mut hand, &mut room, Some(Action::Fold)).is_empty());
-    let back = next_event(&mut hand, &mut room, None);
+    hand.stop_within(seconds(0.55));
+    hand.until_due();
+    assert_eq!(hand.reads(1).stack, 18);
+    assert!(listen(&mut room).is_empty());
+    // One slow picture goes past both the landing and the end of the count.
+    hand.pass(seconds(0.26));
+    hand.frame();
+    let back = listen(&mut room);
     assert_eq!(names_of(&back), ["stack"]);
     assert_eq!(hand.reads(1).stack, 19);
     let award = next_event(&mut hand, &mut room, None);
@@ -400,11 +442,7 @@ fn fifteen_chips_pay_eight_and_seven_with_one_sound_at_each_stack() {
 
 #[test]
 fn the_same_visible_hand_has_the_same_starts_even_after_folding() {
-    fn hear(
-        deal: StagedDeal,
-        fold: bool,
-        through_showdown: bool,
-    ) -> Vec<(Moment, &'static str, usize, f32, f32)> {
+    fn hear(deal: StagedDeal, fold: bool, through_showdown: bool) -> Vec<(Moment, Start)> {
         let mut hand = at_the_table(staged_hand::table(), deal, Answers::of(worked, |_| None));
         let mut room = hand.speakers();
         let mut heard = Vec::new();
@@ -423,13 +461,7 @@ fn the_same_visible_hand_has_the_same_starts_even_after_folding() {
                     _ => Action::Call,
                 });
             for sound in next_event(&mut hand, &mut room, action) {
-                heard.push((
-                    hand.table().view().moment,
-                    sound.sound,
-                    sound.take,
-                    sound.pan,
-                    sound.gain,
-                ));
+                heard.push((hand.table().view().moment, sound));
             }
         }
         hand.presses(Press::Earlier);
@@ -516,15 +548,21 @@ fn the_horn_changes_a_split_in_flight_at_both_stacks() {
 
 #[test]
 fn silence_cuts_off_a_sliding_pot_and_returning_never_restarts_it() {
-    for interrupt in ["focus", "pause", "sock"] {
+    enum Interruption {
+        Focus,
+        Pause,
+        Sock,
+    }
+    use Interruption::*;
+    for interrupt in [Focus, Pause, Sock] {
         let mut hand = known(slowly);
         let mut room = hand.speakers();
         super::to_the_winner::until_it_goes(&mut hand, 1, calls);
         assert_eq!(names_of(&listen(&mut room)), ["pot-move"]);
         let toggle = |hand: &mut Played, back: bool| match interrupt {
-            "focus" => hand.focus(back),
-            "pause" => hand.presses(if back { Press::Resume } else { Press::Pause }),
-            _ => {
+            Focus => hand.focus(back),
+            Pause => hand.presses(if back { Press::Resume } else { Press::Pause }),
+            Sock => {
                 hand.click_at(HORN);
                 hand.next();
             }
@@ -532,7 +570,10 @@ fn silence_cuts_off_a_sliding_pot_and_returning_never_restarts_it() {
         toggle(&mut hand, false);
         let mut out = [0.; 16384];
         room.play(&mut out);
-        assert_eq!(out[..14400].iter().any(|&v| v != 0.), interrupt == "pause");
+        assert_eq!(
+            out[..14400].iter().any(|&v| v != 0.),
+            matches!(interrupt, Pause)
+        );
         assert!(out[14400..].iter().all(|&v| v == 0.));
         toggle(&mut hand, true);
         room.play(&mut out);

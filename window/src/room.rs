@@ -69,7 +69,7 @@ fn send(
     let went_away = focus.read().filter(|event| !event.focused).count() > 0;
     let now = clock.now();
     let motion = moving.underway(now);
-    let play = hand.shown(&table, motion);
+    let play = hand.shown(&table, motion, moving.just_landed());
     let mut output = room.0.lock().unwrap();
     output.clock = *clock;
     output.level = level;
@@ -82,11 +82,12 @@ fn send(
     if level > FADE {
         // A press can finish a shower before the speakers have taken its
         // first contact. The following action can already be on show.
-        let moving = motion.and(hand.moment);
-        let finished = output.moving.is_some() && moving != output.moving;
-        output.moving = moving;
+        let in_flight = motion.and(hand.moment);
+        let cut_short =
+            output.moving.is_some() && in_flight != output.moving && moving.just_landed().is_none();
+        output.moving = in_flight;
         output.play.retain(|(at, cue)| {
-            now.saturating_sub(*at) < FRESH && (!finished || matches!(cue, hand::Cue::Check(_)))
+            now.saturating_sub(*at) < FRESH && (!cut_short || matches!(cue, hand::Cue::Check(_)))
         });
         output.play.extend(play.into_iter().map(|cue| (now, cue)));
         // A click can finish the light on a frame before the device has
@@ -207,7 +208,7 @@ pub struct Mixer {
 }
 
 #[cfg(test)]
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Start {
     pub sound: &'static str,
     pub take: usize,

@@ -160,7 +160,7 @@ pub(super) struct House {
     chair: Order,
     pot: Order<7>,
     stack: Order<5>,
-    base: Order,
+    slide_order: Order,
     sliding: Option<Sound>,
     check: Order<5>,
     playing: Vec<Sound>,
@@ -182,7 +182,7 @@ impl House {
             chair: Order::new(random()),
             pot: Order::new(random()),
             stack: Order::new(random()),
-            base: Order::new(random()),
+            slide_order: Order::new(random()),
             sliding: None,
             check: Order::new(random()),
             playing: Vec::with_capacity(12),
@@ -234,7 +234,7 @@ impl House {
         match cue {
             Cue::Slide => {
                 let Some(pan) = slide else { return };
-                let take = self.base.draw();
+                let take = self.slide_order.draw();
                 self.sliding = Some(self.sound(&Takes { pan, ..SLIDE }, take));
             }
             Cue::Pot(pan) => {
