@@ -233,8 +233,9 @@ fn the_own_part_fits_whoever_else_comes() {
 
 /// Spec #275: whoever has the six quiet faces has a part about faces as well. It "stands in the
 /// member's own part, which is the same whoever else comes", and "nothing in it touches the spoiler".
-/// That the own part names nobody else is tested above. The spec's "about 90 words" is no limit: no
-/// word worth keeping goes for it (the owner, in #284). What a session is told in all has one, below.
+/// That the own part names nobody else is tested above. The spec's "about 90 words" is no upper limit:
+/// no word worth keeping goes for it (the owner, in #284). What a session is told in all has one,
+/// below. Far fewer words can't say all that the part is for.
 #[test]
 fn whoever_has_the_quiet_faces_is_told_what_their_faces_are_for() {
     for member in the_whole_club() {
