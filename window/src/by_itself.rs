@@ -17,17 +17,16 @@ use crate::writing::put_the_fields;
 ///
 /// Bevy's own real time is when the last picture was drawn. In a window that has slept since
 /// then, that is as long ago as it slept.
-#[derive(Resource)]
-pub struct Clock {
-    now: Box<dyn Fn() -> Duration + Send + Sync>,
+#[derive(Resource, Clone, Copy)]
+pub enum Clock {
+    Since(Instant),
+    #[cfg(any(test, feature = "undrawn"))]
+    At(Duration),
 }
 
 impl Default for Clock {
     fn default() -> Self {
-        let opened = Instant::now();
-        Clock {
-            now: Box::new(move || opened.elapsed()),
-        }
+        Self::Since(Instant::now())
     }
 }
 
@@ -35,13 +34,15 @@ impl Clock {
     /// A clock that a test sets.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn at(now: Duration) -> Self {
-        Clock {
-            now: Box::new(move || now),
-        }
+        Self::At(now)
     }
 
     pub fn now(&self) -> Duration {
-        (self.now)()
+        match self {
+            Self::Since(opened) => opened.elapsed(),
+            #[cfg(any(test, feature = "undrawn"))]
+            Self::At(now) => *now,
+        }
     }
 }
 

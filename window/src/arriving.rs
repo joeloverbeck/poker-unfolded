@@ -84,6 +84,14 @@ struct Comes {
 }
 
 impl Arriving {
+    /// A click may end this light in the same picture that another one begins.
+    pub fn still_lit(&self, seat: Seat, now: Duration) -> bool {
+        self.0
+            .get(&seat)
+            .and_then(|it| it.lit)
+            .is_some_and(|since| still_moves(since, SWELLS + SETTLES, now).is_some())
+    }
+
     /// Has every frame look as it does at rest.
     pub fn finish(&mut self) {
         for it in self.0.values_mut() {

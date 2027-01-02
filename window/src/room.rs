@@ -1,16 +1,28 @@
-//! The two sounds heard from the hall on. The sound device keeps its own time, even
-//! while the window sleeps. All it takes from the window is how loud to play.
+//! The room heard from the hall on. The sound device keeps its own time, even
+//! while the window sleeps.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::mpsc;
+mod company;
+mod house;
+
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
+
+use crate::by_itself::Clock;
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 #[derive(Resource, Default)]
-pub struct Room(Arc<AtomicU8>);
+pub struct Room(Arc<Mutex<Output>>);
+
+#[derive(Default)]
+struct Output {
+    level: u8,
+    interrupted: bool,
+    clock: Clock,
+    movements: Vec<(Duration, company::Movement)>,
+}
 
 pub fn add(app: &mut App) {
     // Send even a last click on the horn before the setting is written to disk.
@@ -18,16 +30,22 @@ pub fn add(app: &mut App) {
         .add_systems(Last, (send, crate::horn::keep).chain());
 }
 
-// Neither value is on the 6–100 scale. A single atomic read gives the sound
-// callback the whole decision, even if mute and the level change together.
+// Neither value is on the 6–100 scale.
 const SILENT: u8 = 0;
 const FADE: u8 = 1;
+const FRESH: Duration = Duration::from_millis(100);
 
 fn send(
     room: Res<Room>,
     horn: Res<crate::horn::Horn>,
     table: Res<crate::Table>,
-    window: Single<&Window, With<PrimaryWindow>>,
+    (window, mut focus): (
+        Single<&Window, With<PrimaryWindow>>,
+        MessageReader<bevy::window::WindowFocused>,
+    ),
+    mut company: Local<company::Company>,
+    clock: Res<Clock>,
+    arriving: Res<crate::arriving::Arriving>,
 ) {
     let level = match horn.audible_level() {
         None => SILENT,
@@ -35,13 +53,42 @@ fn send(
         Some(_) if table.paused => FADE,
         Some(level) => level,
     };
-    room.0.store(level, Ordering::Relaxed);
+    // See the change even in silence. Coming back cannot repeat it.
+    // A seat can answer behind Pause without changing the picture.
+    let movement = if table.is_changed() || (table.paused && table.is_arriving()) {
+        company.shown(&table)
+    } else {
+        None
+    };
+    // Both events can arrive together, with the window already focused again.
+    let went_away = focus.read().filter(|event| !event.focused).count() > 0;
+    let mut output = room.0.lock().unwrap();
+    output.clock = *clock;
+    output.level = level;
+    if level <= FADE || went_away {
+        output.interrupted = true;
+        output.movements.clear();
+    } else {
+        let now = clock.now();
+        // A click can finish the light on a frame before the device has
+        // asked for a single sample. Keep the next movement independent.
+        output.movements.retain(|(at, movement)| {
+            now.saturating_sub(*at) < FRESH
+                && movement
+                    .light
+                    .is_none_or(|seat| arriving.still_lit(seat, now))
+        });
+        if let Some(movement) = movement {
+            output.movements.push((now, movement));
+        }
+    }
 }
 
 impl Room {
-    pub fn mixer(&self) -> Mixer {
+    pub fn mixer(&self, seed: u64) -> Mixer {
         Mixer {
-            level: self.0.clone(),
+            house: house::House::new(seed),
+            output: self.0.clone(),
             gain: 0.,
             last: SILENT,
             step: 0.,
@@ -60,7 +107,9 @@ struct Listening {
 
 /// Only the native program opens a device. Losing it, or having none, leaves play alone.
 pub fn open(app: &mut App) {
-    let mut room = app.world().resource::<Room>().mixer();
+    // The sound of the house never draws from the deal or the members.
+    let seed = unfolded_random::fresh_seed().unwrap_or_default();
+    let mut room = app.world().resource::<Room>().mixer(seed);
     let (until_closed, closed) = mpsc::channel();
     app.insert_resource(Listening {
         _until_closed: until_closed,
@@ -90,36 +139,42 @@ pub fn open(app: &mut App) {
         });
 }
 
-/// The study used these two fixed mono 48 kHz signed 16-bit WAVs. The right ear
-/// hears a little less and a few samples later, including across the join.
+/// The selected mono 48 kHz signed 16-bit WAVs. The farther ear hears a little
+/// less and a few samples later, including across the join of each loop.
 struct Sound {
     pcm: &'static [u8],
     at: usize,
     gain: [f32; 2],
-    delay: usize,
+    delay: [usize; 2],
 }
 
 impl Sound {
     fn new(wav: &'static [u8], gain: f32, pan: f32) -> Self {
+        let delay = 2 * (48000.0 * 0.00031 * pan.abs()).round() as usize;
         Self {
             pcm: &wav[44..],
             at: 0,
             gain: [(1.0 - pan).sqrt(), (1.0 + pan).sqrt()].map(|g| g * gain / 32768.0),
-            delay: 2 * (48000.0 * 0.00031 * pan.abs()).round() as usize,
+            delay: if pan > 0. { [delay, 0] } else { [0, delay] },
         }
     }
 
     fn next(&mut self) -> [f32; 2] {
         let sample = |i: usize| i16::from_le_bytes([self.pcm[i], self.pcm[i + 1]]) as f32;
-        let right = (self.at + self.pcm.len() - self.delay) % self.pcm.len();
-        let pair = [sample(self.at) * self.gain[0], sample(right) * self.gain[1]];
+        let [left, right] = self.delay.map(|delay| {
+            self.at
+                .checked_sub(delay)
+                .unwrap_or_else(|| self.pcm.len() + self.at - delay)
+        });
+        let pair = [sample(left) * self.gain[0], sample(right) * self.gain[1]];
         self.at = (self.at + 2) % self.pcm.len();
         pair
     }
 }
 
 pub struct Mixer {
-    level: Arc<AtomicU8>,
+    house: house::House,
+    output: Arc<Mutex<Output>>,
     gain: f32,
     last: u8,
     step: f32,
@@ -129,9 +184,32 @@ pub struct Mixer {
 }
 
 impl Mixer {
+    /// What started in the samples sent to this listening destination.
+    #[cfg(test)]
+    pub fn starts(&mut self) -> Vec<(&'static str, usize, f32, f32)> {
+        std::mem::take(&mut self.house.starts)
+    }
+
     pub fn play(&mut self, output: &mut [f32]) {
-        let level = self.level.load(Ordering::Relaxed);
+        // Never wait on the window in the sound callback. A device that has
+        // stalled must not play an old entrance as it comes back.
+        let mut level = self.last;
+        if let Ok(mut sent) = self.output.try_lock() {
+            level = sent.level;
+            if sent.interrupted && level != FADE {
+                self.house.silence();
+                sent.interrupted = false;
+            }
+            let now = sent.clock.now();
+            for (at, movement) in sent.movements.drain(..) {
+                if now.saturating_sub(at) < FRESH {
+                    self.house.movement(movement);
+                }
+            }
+        }
         if level == SILENT {
+            self.house.silence();
+            self.house.pass(output.len() / 2, false);
             self.last = SILENT;
             self.gain = 0.;
             output.fill(0.);
@@ -153,13 +231,16 @@ impl Mixer {
             if self.left > 0 {
                 self.gain += self.step;
                 self.left -= 1;
-            } else if level == FADE {
-                self.gain = 0.;
+                if self.left == 0 && level == FADE {
+                    self.gain = 0.;
+                    self.house.silence();
+                }
             }
             let [a, b] = self.stove.next();
             let [c, d] = self.wind.next();
-            *left = (a + c) * self.gain;
-            *right = (b + d) * self.gain;
+            let [e, f] = self.house.next(level != FADE);
+            *left = (a + c + e) * self.gain;
+            *right = (b + d + f) * self.gain;
         }
     }
 }

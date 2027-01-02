@@ -74,7 +74,7 @@ pub struct Played {
 impl Played {
     #[cfg(test)]
     pub fn speakers(&self) -> crate::room::Mixer {
-        self.app.world().resource::<crate::room::Room>().mixer()
+        self.app.world().resource::<crate::room::Room>().mixer(289)
     }
 
     #[cfg(test)]
