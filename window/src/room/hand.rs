@@ -9,7 +9,7 @@ use crate::{
     tossing::{Destination, Tossing},
 };
 
-use super::Cue;
+use super::{Cue, Signal};
 
 #[derive(Default)]
 pub(super) struct Hand {
@@ -34,18 +34,18 @@ fn pan(x: f32) -> f32 {
 
 impl Hand {
     /// A line can span several balloons and both places. Only acknowledgment
-    /// exposes the turn, and an action with words can use it up altogether.
-    fn signal(&mut self, table: &Table) -> Option<Cue> {
+    /// exposes the decision, and an action with words can use it up altogether.
+    fn signal(&mut self, table: &Table) -> Option<Signal> {
         if table.frozen() || table.has_ended() {
             return None;
         }
         if let Some(line) = table.unread() {
             return (self.last_line.replace(line.number) != Some(line.number))
-                .then(|| Cue::Line(at_seat(line.by)));
+                .then(|| Signal::Line(at_seat(line.by)));
         }
         table.choices()?;
-        let turn = table.view().decision?.moment;
-        (self.last_decision.replace(turn) != Some(turn)).then_some(Cue::Decision)
+        let moment = table.view().decision?.moment;
+        (self.last_decision.replace(moment) != Some(moment)).then_some(Signal::Decision)
     }
 
     pub fn shown(
@@ -83,11 +83,11 @@ impl Hand {
                 }
             }
         }
-        // Take an existing line or turn in the first picture as already seen.
+        // Take an existing line or decision in the first picture as already seen.
         if let Some(signal) = self.signal(table)
             && last.is_some()
         {
-            cues.push(signal);
+            cues.push(Cue::Signal(signal));
         }
         if let Some((tossing, time)) = motion {
             self.slide = tossing.to_winner(time).map(pan);

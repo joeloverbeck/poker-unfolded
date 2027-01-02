@@ -1,10 +1,9 @@
 //! #291. Listen at the speakers while playing through the window.
 use super::at_the_table::with_stacks;
+use super::hear_the_room::starts as listen;
 use super::moving::seconds;
 use super::*;
 use crate::room::{Mixer, Start};
-
-use super::hear_the_room::starts as listen;
 
 #[test]
 fn each_blind_sounds_when_its_chips_reach_the_pot_even_a_short_big_blind() {
@@ -135,6 +134,7 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
     let pending = hand.table().live_view().moment;
     hand.does(Press::act(pending, Action::Raise { to: 50 }));
     assert!(hand.table().refusal.is_some());
+    assert!(listen(&mut room).is_empty());
     for press in [
         Press::OpenHelp,
         Press::CloseHelp,

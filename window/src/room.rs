@@ -23,14 +23,13 @@ enum Cue {
     Check(f32),
     Slide,
     Paper,
-    Line(f32),
-    Decision,
+    Signal(Signal),
 }
 
-impl Cue {
-    fn signal(&self) -> bool {
-        matches!(self, Self::Line(_) | Self::Decision)
-    }
+/// Only these reach the owner in another window.
+enum Signal {
+    Line(f32),
+    Decision,
 }
 
 #[derive(Default)]
@@ -93,7 +92,7 @@ fn send(
     let now = clock.now();
     let motion = moving.underway(now);
     let mut play = hand.shown(&table, motion, moving.just_landed());
-    if sheets.turned {
+    for _ in 0..sheets.turns {
         play.push(Cue::Paper);
     }
     let mut output = room.0.lock().unwrap();
@@ -104,7 +103,7 @@ fn send(
     if went_away || !window.focused {
         output.went_away = true;
         output.movements.clear();
-        output.play.retain(|(_, cue)| cue.signal());
+        output.play.retain(|(_, cue)| matches!(cue, Cue::Signal(_)));
     }
     if level <= FADE {
         output.interrupted = true;
@@ -123,7 +122,7 @@ fn send(
         });
         output.play.extend(
             play.into_iter()
-                .filter(|cue| window.focused || cue.signal())
+                .filter(|cue| window.focused || matches!(cue, Cue::Signal(_)))
                 .map(|cue| (now, cue)),
         );
         // A click can finish the light on a frame before the device has

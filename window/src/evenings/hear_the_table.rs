@@ -1,9 +1,8 @@
 //! #292. Sheets and the two sounds that reach the owner in another window.
-use super::*;
-use crate::room::{Mixer, Start};
-
 use super::hear_the_hand::{HORN, check_levels};
 use super::hear_the_room::starts as listen;
+use super::*;
+use crate::room::{Mixer, Start};
 
 fn first_picture_of_line(hand: &mut Played) {
     while !hand.waits_to_be_read() {
@@ -42,6 +41,31 @@ fn each_sheet_turns_once_in_the_centre_except_for_pause() {
     }
 }
 
+#[test]
+fn continuing_closes_so_far_and_opens_the_sheet_between_hands() {
+    let mut hand = known(slowly);
+    hand.play_to_the_end(calls);
+    hand.click("open so far");
+    hand.frame();
+    let mut room = hand.speakers();
+    assert!(matches!(
+        listen(&mut room).as_slice(),
+        [Start { sound: "paper", .. }]
+    ));
+    hand.next();
+    hand.click("continue");
+    hand.frame();
+    assert!(hand.table().at_the_sheet());
+    let heard = listen(&mut room);
+    let [close, open] = &heard[..] else {
+        panic!("{heard:?}")
+    };
+    assert_eq!((close.sound, open.sound), ("paper", "paper"));
+    assert_ne!(close.take, open.take);
+    hand.next();
+    assert!(listen(&mut room).is_empty());
+}
+
 fn dorn_calls_with_a_story() -> (Played, Mixer) {
     let mut hand = talking::who_say(talking::dorn_tells);
     let mut room = hand.speakers();
@@ -54,6 +78,36 @@ fn dorn_calls_with_a_story() -> (Played, Mixer) {
     };
     assert_eq!((line.sound, line.gain, line.pan), ("line", 0.98, 0.26));
     (hand, room)
+}
+
+#[test]
+fn returning_to_an_evening_does_not_repeat_a_line_or_a_decision() {
+    for with_line in [false, true] {
+        let table = StagedTable::for_a_new_evening(names(), Seat::A, Seat::D);
+        let mut members = Answers::of(slowly, |_| None);
+        if with_line {
+            members = members.who_say(talking::dorn_tells);
+        }
+        let mut state = underway(table, staged_hand::cards(), members);
+        while state.evening.view().choices.is_none() {
+            let due = state
+                .evening
+                .due(&*state.seats)
+                .expect("up to the decision");
+            state.evening.pass(due, &mut *state.seats);
+        }
+        let mut hand = Played::evening(state);
+        let mut room = hand.speakers();
+        assert_eq!(hand.waits_to_be_read(), with_line);
+        assert!(hand.table().choices().is_some());
+        assert!(listen(&mut room).is_empty());
+        for button in ["look back", "back to now"] {
+            hand.click(button);
+            hand.frame();
+            assert!(listen(&mut room).is_empty());
+            hand.next();
+        }
+    }
 }
 
 #[test]
@@ -75,10 +129,10 @@ fn three_balloons_then_the_decision_after_the_last_space() {
     assert_eq!(hand.typed_in("amount"), "40");
     assert!(!hand.waits_to_be_read());
     let heard = listen(&mut room);
-    let [turn] = &heard[..] else {
+    let [tick] = &heard[..] else {
         panic!("{heard:?}")
     };
-    assert_eq!((turn.sound, turn.gain, turn.pan), ("decision", 0.85, 0.));
+    assert_eq!((tick.sound, tick.gain, tick.pan), ("decision", 0.85, 0.));
     hand.later(3600 * SECOND);
     assert!(listen(&mut room).is_empty());
     assert!(hand.table().choices().is_some());
@@ -138,7 +192,7 @@ fn acting_with_words_answers_the_story_without_a_tick() {
 }
 
 #[test]
-fn the_same_words_are_new_but_the_interrupted_turn_is_not() {
+fn the_same_words_sound_again_but_the_interrupted_decision_stays_quiet() {
     use running_evening::{Asks, Expression, Line, To};
     let mut hand = talking::who_say(|question| {
         let to = match (question.seat, question.asks) {
@@ -188,7 +242,7 @@ fn the_same_words_are_new_but_the_interrupted_turn_is_not() {
 }
 
 #[test]
-fn the_line_on_the_sheet_keeps_its_number_at_the_table() {
+fn a_line_first_heard_between_hands_stays_quiet_back_at_the_table() {
     use running_evening::{Asks, Expression, Line, To};
     let mut hand = talking::who_say(|question| {
         (question.asks == Asks::Speak).then(|| Line {

@@ -3,7 +3,7 @@
 
 use unfolded_random::SeededRandom;
 
-use super::{Cue, Sound, company::Movement};
+use super::{Cue, Signal, Sound, company::Movement};
 
 const DOOR: Takes = Takes {
     #[cfg(test)]
@@ -281,14 +281,12 @@ impl House {
 
     pub(super) fn play(&mut self, cue: Cue, slide: Option<f32>) {
         match cue {
-            Cue::Line(pan) => {
-                let take = self.line.draw();
-                let sound = self.sound(&Takes { pan, ..LINE }, take);
-                self.signals.push(sound);
-            }
-            Cue::Decision => {
-                let take = self.decision.draw();
-                let sound = self.sound(&DECISION, take);
+            Cue::Signal(signal) => {
+                let (takes, take) = match signal {
+                    Signal::Line(pan) => (Takes { pan, ..LINE }, self.line.draw()),
+                    Signal::Decision => (DECISION, self.decision.draw()),
+                };
+                let sound = self.sound(&takes, take);
                 self.signals.push(sound);
             }
             Cue::Paper => {
