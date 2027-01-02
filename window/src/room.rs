@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use crate::by_itself::Clock;
+use crate::moving::CardMove;
 
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -18,6 +19,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 pub struct Room(Arc<Mutex<Output>>);
 
 enum Cue {
+    Card(CardMove),
     Pot(f32),
     Stack(f32),
     Check(f32),
@@ -36,6 +38,7 @@ enum Signal {
 struct Output {
     level: u8,
     interrupted: bool,
+    cards_cut_short: bool,
     focused: bool,
     went_away: bool,
     clock: Clock,
@@ -92,6 +95,13 @@ fn send(
     let now = clock.now();
     let motion = moving.underway(now);
     let mut play = hand.shown(&table, motion, moving.just_landed());
+    for &(at, card) in &moving.card_moves {
+        // A landing is a single contact. Do not play it long after the
+        // pack came to rest if the whole board has already arrived.
+        if !matches!(card, CardMove::Settle(_)) || now.saturating_sub(at) < FRESH {
+            play.push(Cue::Card(card));
+        }
+    }
     for _ in 0..sheets.turns {
         play.push(Cue::Paper);
     }
@@ -116,8 +126,10 @@ fn send(
         let cut_short =
             output.moving.is_some() && in_flight != output.moving && moving.just_landed().is_none();
         output.moving = in_flight;
+        output.cards_cut_short |= moving.cards_cut_short;
         output.play.retain(|(at, cue)| {
             now.saturating_sub(*at) < FRESH
+                && !(moving.cards_cut_short && matches!(cue, Cue::Card(_)))
                 && !(cut_short && matches!(cue, Cue::Pot(_) | Cue::Stack(_) | Cue::Slide))
         });
         output.play.extend(
@@ -282,6 +294,9 @@ impl Mixer {
             if level != FADE {
                 self.hear_room = sent.focused;
                 self.house.follow(slide);
+                if std::mem::take(&mut sent.cards_cut_short) {
+                    self.house.finish_cards();
+                }
             }
             for (at, cue) in sent.play.drain(..) {
                 if now.saturating_sub(at) < FRESH {

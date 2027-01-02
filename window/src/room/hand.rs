@@ -28,7 +28,7 @@ fn at_seat(seat: Seat) -> f32 {
     }
 }
 
-fn pan(x: f32) -> f32 {
+pub(super) fn pan(x: f32) -> f32 {
     (2. * x / STILL.x - 1.) * 0.32
 }
 

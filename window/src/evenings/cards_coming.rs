@@ -161,7 +161,7 @@ const ON_THE_BOARD: [Vec2; 5] = [
 ];
 
 /// Everybody calls, and so many cards of this board lie there or are on their way for so long.
-fn come(board: &str, count: usize, time: f32) -> Played {
+pub(super) fn come(board: &str, count: usize, time: f32) -> Played {
     come_from(Seat::D, board, count, time)
 }
 

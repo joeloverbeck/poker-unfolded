@@ -24,7 +24,7 @@ fn deck_at(button: Seat) -> Vec2 {
 }
 
 /// Goes on to the sheet and deals the next hand, whose first picture stays as it is after so long.
-fn deals_the_next(hand: &mut Played, time: f32) {
+pub(super) fn deals_the_next(hand: &mut Played, time: f32) {
     let after = hand.table().live_view().moment.hand;
     hand.later(crate::JUST_NOW);
     hand.presses(Press::ToTheSheet { after });

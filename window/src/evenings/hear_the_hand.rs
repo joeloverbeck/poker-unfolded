@@ -18,7 +18,11 @@ fn each_blind_sounds_when_its_chips_reach_the_pot_even_a_short_big_blind() {
             for step in 0..=30 {
                 hand.on_to(seconds(step as f32 * 0.05));
                 let landed = hand.reads(seat).pots[0] > before;
-                heard.extend(listen(&mut room));
+                heard.extend(
+                    listen(&mut room)
+                        .into_iter()
+                        .filter(|s| !matches!(s.sound, "deal" | "turn")),
+                );
                 // The number takes a fraction of a second to count up after contact.
                 if step <= 6 || landed {
                     assert_eq!(heard.len(), usize::from(landed), "seat {seat}, step {step}");
@@ -71,7 +75,7 @@ fn names_of(heard: &[Start]) -> Vec<&'static str> {
     heard.iter().map(|it| it.sound).collect()
 }
 
-fn worked(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+pub(super) fn worked(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let plays = |view: &View| match (view.seat, view.target) {
         (Seat::B, 20) => Action::Raise { to: 30 },
         (Seat::D, 30) => Action::Fold,
@@ -101,7 +105,10 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
         .into_iter()
         .enumerate()
     {
-        let heard = next_event(&mut hand, &mut room, action);
+        let mut heard = next_event(&mut hand, &mut room, action);
+        if i == 1 {
+            heard.retain(|s| !matches!(s.sound, "deal" | "turn"));
+        }
         if i == 3 {
             assert_eq!(names_of(&heard), ["decision", "pot-in"]);
         } else {
@@ -115,7 +122,7 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
     assert_eq!(check[0].gain, 0.74);
     assert_eq!(
         names_of(&next_event(&mut hand, &mut room, None)),
-        ["decision"]
+        ["decision", "under", "deck", "turn", "spread"]
     ); // Flop
     hand.writes("amount", "50");
     assert!(listen(&mut room).is_empty());
@@ -124,7 +131,10 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
         assert_eq!(names_of(&heard), ["pot-in"]);
         takes.push(heard[0].take);
     }
-    assert_eq!(names_of(&next_event(&mut hand, &mut room, None)), ["line"]); // D folds
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["line", "under", "under", "deck"]
+    ); // D folds
     assert!(hand.says("I threw away a six."));
     hand.click("next");
     hand.frame();
@@ -183,10 +193,15 @@ fn the_unmatched_twelve_come_back_before_a_split_to_two_stacks() {
     assert!(returned[0].pan < -0.15);
     assert_eq!(hand.reads(0).stack, 100);
     assert_eq!(hand.reads(0).pots, [98, 136]);
-    // The automatic river and the reveal are quiet. No invented check or early award.
-    for _ in 0..2 {
-        assert!(next_event(&mut hand, &mut room, None).is_empty());
-    }
+    // The automatic river and the reveal. No invented check or early award.
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["under", "deck", "turn"]
+    );
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["turn"; 4]
+    );
     hand.stop_within(seconds(0.5));
     hand.until_due();
     assert!(!hand.in_the_air().is_empty());
@@ -367,7 +382,8 @@ fn no_small_blind_at_an_empty_place_and_no_action_by_a_dead_button() {
         let mut room = hand.speakers();
         let mut posted = Vec::new();
         while hand.table().view().private_cards.is_none() {
-            let heard = next_event(&mut hand, &mut room, None);
+            let mut heard = next_event(&mut hand, &mut room, None);
+            heard.retain(|s| !matches!(s.sound, "deal" | "turn"));
             if button == B {
                 assert_eq!(names_of(&heard), ["decision", "pot-in"]);
             } else {
@@ -394,9 +410,14 @@ fn heads_up_one_chip_returns_before_two_slide_to_the_same_seat() {
     );
     assert_eq!(
         names_of(&next_event(&mut hand, &mut room, None)),
-        ["decision", "pot-in"]
+        [
+            "decision", "pot-in", "deal", "deal", "deal", "turn", "deal", "turn"
+        ]
     );
-    assert!(next_event(&mut hand, &mut room, Some(Action::Fold)).is_empty());
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, Some(Action::Fold))),
+        ["under", "under", "deck"]
+    );
     hand.stop_within(seconds(0.55));
     hand.until_due();
     assert_eq!(hand.reads(1).stack, 18);
@@ -434,7 +455,8 @@ fn fifteen_chips_pay_eight_and_seven_with_one_sound_at_each_stack() {
     let mut taps = Vec::new();
     while !hand.table().hand_is_over() {
         let action = hand.table().choices().map(|_| calls(hand.table().view()));
-        let heard = next_event(&mut hand, &mut room, action);
+        let mut heard = next_event(&mut hand, &mut room, action);
+        heard.retain(|s| !matches!(s.sound, "under" | "deck" | "turn" | "deal" | "spread"));
         match hand.table().view().history.last() {
             Some(Event::PotAwarded(_)) => {
                 assert_eq!(names_of(&heard), ["stack", "stack"]);
@@ -484,7 +506,10 @@ fn the_same_visible_hand_has_the_same_starts_even_after_folding() {
             }
         }
         hand.presses(Press::Earlier);
-        hand.presses(Press::BackToNow);
+        assert!(listen(&mut room).is_empty());
+        // Check the return itself. Waiting out a double click can also
+        // advance live play from the river to the actual showdown.
+        hand.clicks(Press::BackToNow, 1);
         assert!(listen(&mut room).is_empty());
         heard
     }
@@ -499,11 +524,11 @@ fn the_same_visible_hand_has_the_same_starts_even_after_folding() {
             hear(staged_hand::cards(), fold, true),
             hear(different(Seat::D, "Q♣", "T♣"), fold, true)
         );
+        assert_eq!(
+            hear(staged_hand::cards(), fold, false),
+            hear(different(Seat::B, "Q♥", "5♥"), fold, false)
+        );
     }
-    assert_eq!(
-        hear(staged_hand::cards(), false, false),
-        hear(different(Seat::B, "Q♥", "5♥"), false, false)
-    );
 }
 
 #[test]
