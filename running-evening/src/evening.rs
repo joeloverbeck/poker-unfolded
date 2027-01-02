@@ -43,6 +43,9 @@ pub struct RunningEvening {
     standing_expressions: BTreeMap<Seat, Expression>,
     /// What a member has chosen to wear with an answer, until it comes on show.
     chosen: BTreeMap<Seat, Chosen>,
+    /// The expression that everybody saw last on each member, with a line or without one. Whoever is
+    /// not in it has been at ease.
+    last_seen: BTreeMap<Seat, Expression>,
     /// Every change in how a member looks that has been on show this evening.
     looked: Vec<Looked>,
     /// The members on their way to the table, until the first hand is dealt. The evening stands at
@@ -71,7 +74,7 @@ pub struct RunningEvening {
     /// What each member had been told with the question that they last answered.
     heard: BTreeMap<Seat, Told>,
     /// What had been said, and how often a face had changed, when each member came to the table.
-    /// They are told none of it.
+    /// They are told none of that, and every event.
     came_after: BTreeMap<Seat, Told>,
     /// What each member said last about the time after the hand being played.
     meant: BTreeMap<Seat, Afterwards>,
@@ -118,6 +121,8 @@ struct Told {
 struct Chosen {
     expression: Expression,
     with: CameWith,
+    /// The same of the answer that chose it first, if they have named it again since without a word.
+    first_with: CameWith,
     /// The face of the line that came with it.
     spoken_with: Option<Expression>,
 }
@@ -206,6 +211,7 @@ impl RunningEvening {
             expressions: SEATS.map(|seat| (seat, Expressions::default())).into(),
             standing_expressions: BTreeMap::new(),
             chosen: BTreeMap::new(),
+            last_seen: BTreeMap::new(),
             looked: Vec::new(),
             arrivals: None,
             sessions: Sessions::default(),
@@ -752,17 +758,17 @@ impl RunningEvening {
     }
 
     /// How each of the others looks to this member. Whoever thinks or has dozed off is told of with
-    /// the face from before.
+    /// the face that was seen last.
     fn faces_for(&self, reader: Seat) -> BTreeMap<Seat, Expression> {
         let others = SEATS.into_iter().filter(|seat| *seat != reader);
-        let faces = others.filter_map(|seat| {
-            let expression = match self.face(seat)? {
-                Face::With(expression) => expression,
-                Face::Thinking | Face::DozedOff => self.standing_expression(seat),
-            };
-            Some((seat, expression))
-        });
+        let with_a_face = others.filter(|seat| self.face(*seat).is_some());
+        let faces = with_a_face.map(|seat| (seat, self.last_seen(seat)));
         faces.collect()
+    }
+
+    fn last_seen(&self, seat: Seat) -> Expression {
+        let seen = self.last_seen.get(&seat).copied();
+        seen.unwrap_or(Expression::AtEase)
     }
 
     /// The standing expression that this member chose last. It may still be to come on show, so it
@@ -787,9 +793,11 @@ impl RunningEvening {
             (None, None) if waiting.is_some() => return self.faces_come_on_show(),
             (None, None) => self.standing_expression(seat),
         };
+        let named_again = waiting.filter(|it| of_the_line.is_none() && it.expression == expression);
         let chosen = Chosen {
             expression,
             with,
+            first_with: named_again.map_or(with, |it| it.first_with),
             spoken_with: of_the_line.or(waiting.and_then(|it| it.spoken_with)),
         };
         self.chosen.insert(seat, chosen);
@@ -808,15 +816,18 @@ impl RunningEvening {
                 continue;
             };
             let (expression, with) = (chosen.expression, chosen.with);
-            let before = self.standing_expression(seat);
-            let is_another = expression != before;
+            let is_another = expression != self.standing_expression(seat);
             let spoke_with_another = chosen.spoken_with.is_some_and(|it| it != expression);
             self.standing_expressions.insert(seat, expression);
-            if expression != chosen.spoken_with.unwrap_or(before) {
+            // The members are told where a face is not the one that they saw last. The record also
+            // has one that stays from a line on.
+            let was_seen = self.last_seen(seat);
+            self.last_seen.insert(seat, expression);
+            if expression != was_seen {
                 self.looked.push(Looked {
                     seat,
                     expression,
-                    with: self.goes_with(seat, with),
+                    with: self.goes_with(seat, chosen.first_with),
                     at: self.view.moment,
                     after_line: self.said.len() as u32,
                 });
@@ -1419,6 +1430,7 @@ impl RunningEvening {
             expression: Some(line.expression),
         };
         self.said.push(said.clone());
+        self.last_seen.insert(by, line.expression);
         self.unread = Some(number);
         if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
             self.announce_going(by);

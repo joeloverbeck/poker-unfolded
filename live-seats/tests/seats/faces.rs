@@ -12,9 +12,10 @@ use running_evening::{
 };
 use serde_json::{Value, json};
 
-use crate::one_list::list_lines;
 use crate::stand_ins::{calls, number};
-use crate::support::{MEMBERS, Table, dealt, diagnostic_deal, seconds, sit_down, table, the_hall};
+use crate::support::{
+    MEMBERS, Table, dealt, diagnostic_deal, list_lines, seconds, sit_down, table, the_hall,
+};
 
 const SLY: Option<Face> = Some(Face::With(Expression::Sly));
 

@@ -15,8 +15,8 @@ use poker_unfolded::{
 };
 use poker_words as say;
 use running_evening::{
-    Afterwards, Asks, GoesWith, Happened, Introduction, Invitation, LONGEST_LINE, Looked, Question,
-    Recalls, Refused, Said, Unsayable, Unwearable,
+    Afterwards, Asks, Expression, GoesWith, Happened, Introduction, Invitation, LONGEST_LINE,
+    Looked, Question, Recalls, Refused, Said, Unsayable, Unwearable,
 };
 
 use crate::tools::{AFTER_THE_HAND, ANSWER, WAIT};
@@ -191,28 +191,23 @@ enum Section {
     Hand(u32),
 }
 
-/// Where an entry stands in the list. At each moment that is the event that led to it, then every
-/// line by its number, and a change of a face that stands by itself after the lines from before it.
-type Place = (Moment, u32, bool);
-
 /// What happened and what was said, as one list, hand by hand, in the order it happened. An action
 /// and the words that came with it are one entry; words without an action are an entry of their
 /// own. How somebody looks from then on stands with what they did or said, and by itself if that was
 /// nothing or was told before.
 fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String>) -> String {
-    let Untold {
-        since,
-        said,
-        looked,
-        ..
-    } = untold;
-    let face_now = |with: GoesWith| {
-        let theirs = looked.iter().find(|it| it.with == with);
-        theirs.map_or(String::new(), |it| {
-            format!(" Face now: {}.", say::face(it.expression))
-        })
+    let Untold { since, said, .. } = untold;
+    // Each change is taken out of here with the entry that it goes with.
+    let mut changes: Vec<&Looked> = untold.looked.iter().collect();
+    let mut with_a_change = |entry: String, goes_with: GoesWith| {
+        let change = changes.iter().position(|it| it.with == goes_with);
+        match change.map(|at| changes.remove(at)) {
+            Some(it) => format!("{entry} {}", face_now(it.expression)),
+            None => entry,
+        }
     };
-    let mut entries: Vec<(Place, String)> = Vec::new();
+    // At each moment the event that led to it comes first, and then every line by its number.
+    let mut entries: Vec<((Moment, u32), String)> = Vec::new();
     for (index, happened) in since.iter().enumerate() {
         let done = event_words(untold, index, happened, view, names);
         let mut with_it = said.iter().filter(|it| it.at == happened.at);
@@ -220,40 +215,36 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
             Some(said) => {
                 let manner = say::manner(said, view.seat, |seat| named(names, seat));
                 let entry = say::with_words(&done, said, view.seat, &manner);
-                entry + &face_now(GoesWith::Line(said.number))
+                with_a_change(entry, GoesWith::Line(said.number))
             }
-            None => done + &face_now(GoesWith::Event(happened.at)),
+            None => with_a_change(done, GoesWith::Event(happened.at)),
         };
-        entries.push(((happened.at, 0, false), entry));
+        entries.push(((happened.at, 0), entry));
     }
     let is_told = |at: Moment| since.iter().any(|it| it.at == at);
     for said in said.iter().filter(|it| !it.with_action || !is_told(it.at)) {
-        let entry = spoken_alone(said, view.seat, names) + &face_now(GoesWith::Line(said.number));
-        entries.push(((said.at, said.number, false), entry));
+        let entry = spoken_alone(said, view.seat, names);
+        let entry = with_a_change(entry, GoesWith::Line(said.number));
+        entries.push(((said.at, said.number), entry));
     }
-    for it in looked {
-        let stands_with_its_answer = match it.with {
-            GoesWith::Event(at) => is_told(at),
-            GoesWith::Line(number) => said.iter().any(|it| it.number == number),
-            GoesWith::Nothing => false,
+    // The rest stand by themselves, each after the last line from before it.
+    for it in changes {
+        let whose = match it.seat == view.seat {
+            true => "Your".to_owned(),
+            false => format!("{}\u{2019}s", named(names, it.seat)),
         };
-        if !stands_with_its_answer {
-            let whose = match it.seat == view.seat {
-                true => "Your".to_owned(),
-                false => format!("{}\u{2019}s", named(names, it.seat)),
-            };
-            let entry = format!("{whose} face now: {}.", say::face(it.expression));
-            entries.push(((it.at, it.after_line, true), entry));
-        }
+        let entry = format!("{whose} face now: {}.", say::face(it.expression));
+        entries.push(((it.at, it.after_line), entry));
     }
     if entries.is_empty() {
         return String::new();
     }
+    // What has the same place stays in the order from above.
     entries.sort_by_key(|(place, _)| *place);
 
     let mut text = "\nWHAT HAPPENED AND WAS SAID\n".to_owned();
     let mut current: Option<Section> = None;
-    for ((at, ..), entry) in entries {
+    for ((at, _), entry) in entries {
         let next = if at.hand == 1 && at.position == 0 {
             Section::BeforeTheFirstHand
         } else {
@@ -422,11 +413,11 @@ fn the_table(question: &Question) -> String {
         if question.going_home.contains(&seat) {
             how.push("going home".to_owned());
         }
-        let face = question.faces.get(&seat);
-        let face = face.map_or(String::new(), |it| {
-            format!(". Face now: {}.", say::face(*it))
-        });
-        let _ = writeln!(text, "{who}: {}{face}", how.join(", "));
+        let how = how.join(", ");
+        let _ = match question.faces.get(&seat) {
+            Some(face) => writeln!(text, "{who}: {how}. {}", face_now(*face)),
+            None => writeln!(text, "{who}: {how}"),
+        };
     }
     if let Some(cards) = &view.private_cards {
         let folded = view.members.get(&view.seat);
@@ -685,6 +676,11 @@ fn meant(means: Afterwards) -> &'static str {
     let mut words = AFTER_THE_HAND.iter();
     let found = words.find(|(_, it)| *it == means);
     found.expect("a word for each").0
+}
+
+/// How somebody looks from then on, after what was said of them.
+fn face_now(expression: Expression) -> String {
+    format!("Face now: {}.", say::face(expression))
 }
 
 fn marks(cards: &[Card]) -> String {

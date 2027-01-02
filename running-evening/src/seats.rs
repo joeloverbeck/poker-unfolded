@@ -36,7 +36,7 @@ pub struct Question {
     pub looked: Vec<Looked>,
     /// How each of the others looks at the moment on show. The owner is not in it, because they
     /// have no face, and nor is whoever has not taken their seat. That somebody thinks or has dozed
-    /// off is told to nobody: they are in it with the face that they wore before.
+    /// off is told to nobody: they are in it with the face that was seen last.
     pub faces: BTreeMap<Seat, Expression>,
     /// Whoever else has not taken their seat yet. Nobody can speak to them.
     /// The view has them all the same, with the chips that wait for them.
@@ -114,7 +114,8 @@ pub struct Looked {
     pub after_line: u32,
 }
 
-/// What a member did or said with the answer that changed their face.
+/// The one thing that a member did or said with the answer that changed their face, for whoever
+/// puts the two together. [`CameWith`](crate::CameWith) has the kind of that answer, for the record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GoesWith {
     /// The event of theirs that led to this moment, which came without a word.

@@ -32,7 +32,7 @@ Most of them can also stand while no line is on show. Laughing, surprised and si
 | Gottlieb | licking the pencil, delighted outrage |
 | Gundula | over the rim of her mug, a gentle no |
 
-The window sets the last two: thinking and dozed off. No face says anything about cards.
+The window sets the last two: thinking and dozed off. No face is a sign of good or bad cards. Whoever wears one may show, hide or fake with it what they think of theirs.
 
 ### Two pictures for `sincere` at a side seat
 

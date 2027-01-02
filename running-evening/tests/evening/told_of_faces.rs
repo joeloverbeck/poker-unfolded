@@ -426,3 +426,89 @@ fn a_change_goes_with_its_line_although_the_owner_acted_since() {
     let bram = until_asked(&mut evening, &mut seats, &mut now, Seat::B, |_| true);
     assert_eq!(changes(&bram), [(Seat::D, Sad, GoesWith::Line(line))]);
 }
+
+/// B raises the least, and everybody else checks or calls.
+fn bram_raises(view: &View) -> Reply {
+    match view.choices.as_ref().map(|it| &it.raise) {
+        Some(Choice::Offered(sizes)) if view.seat == Seat::B && view.board.is_empty() => {
+            Reply::Act(Action::Raise {
+                to: sizes.least.total,
+            })
+        }
+        _ => calls(view),
+    }
+}
+
+/// B decides last, and the owner speaks to them meanwhile. So they are asked for words between
+/// their answer and the raise that comes of it, and nothing has come on show yet.
+fn bram_is_spoken_to_as_he_decides(
+    evening: &mut RunningEvening,
+    seats: &mut Scripted,
+    now: &mut Duration,
+) {
+    until_asked(evening, seats, now, Seat::B, decides);
+    evening.say("Bram, well?", None).expect("words");
+    until(evening, seats, now, |_, seats| {
+        (seats.last().seat, seats.last().asks) == (Seat::B, Asks::Speak)
+    });
+    assert_eq!(evening.face(Seat::B), Some(Face::Thinking));
+}
+
+/// Somebody can say something while what they did has still to come on show. Once that is read, they
+/// look thoughtful again, which nobody is told. The others know them by the face that they saw last,
+/// and not by the one from before the line. A change is told of once, when it comes on show.
+#[test]
+fn a_member_is_known_by_the_face_that_was_seen_last() {
+    use Expression::{Annoyed, AtEase, Sad};
+    for (stands, change) in [
+        (Annoyed, vec![]),
+        (Sad, vec![(Seat::B, Sad, GoesWith::Line(2))]),
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(1.0, bram_raises);
+        seats.says = |question| {
+            (question.seat == Seat::B && question.asks == Asks::Speak).then(|| Line {
+                to: To::Member(Seat::D),
+                words: "Again?".to_owned(),
+                expression: Annoyed,
+            })
+        };
+        seats.wears = match stands {
+            Sad => {
+                |question| (question.seat == Seat::B && question.asks == Asks::Speak).then_some(Sad)
+            }
+            _ => |_| None,
+        };
+        let mut now = seconds(0.0);
+        bram_is_spoken_to_as_he_decides(&mut evening, &mut seats, &mut now);
+        let speaks = |asks| asks == Asks::Speak;
+        let dorn = until_asked(&mut evening, &mut seats, &mut now, Seat::D, speaks);
+        assert_eq!(evening.face(Seat::B), Some(Face::Thinking));
+        assert_eq!(dorn.said.last().and_then(|it| it.expression), Some(Annoyed));
+        assert_eq!(dorn.faces[&Seat::B], Annoyed);
+        assert_eq!(changes(&dorn), []);
+
+        let calla = until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+        assert!(matches!(
+            calla.since.last().map(|it| &it.event),
+            Some(Event::Acted { seat: Seat::B, .. })
+        ));
+        let faces = BTreeMap::from([(Seat::B, stands), (Seat::D, AtEase)]);
+        assert_eq!((calla.faces.clone(), changes(&calla)), (faces, change));
+    }
+}
+
+/// A face that they name again with nothing to say still goes with what they did, where they chose
+/// it.
+#[test]
+fn a_face_that_is_named_again_still_goes_with_the_action() {
+    use Expression::Sly;
+    let mut evening = evening(Seat::D, 1);
+    let mut seats = Scripted::new(1.0, bram_raises);
+    seats.wears = |question| (question.seat == Seat::B).then_some(Sly);
+    let mut now = seconds(0.0);
+    bram_is_spoken_to_as_he_decides(&mut evening, &mut seats, &mut now);
+    let calla = until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+    let raise = calla.since.last().expect("his raise").at;
+    assert_eq!(changes(&calla), [(Seat::B, Sly, GoesWith::Event(raise))]);
+}
