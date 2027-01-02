@@ -1,6 +1,6 @@
 # Round 11: how loud the room is
 
-This round is the [visual direction study](../../README.md) for changing the volume. The game has no sound yet. Sounds of the room are planned, such as the stove, the wind outside and a door, and the owner wants to be able to turn them down from the first one on. So the control was chosen before the sounds.
+This round is the [visual direction study](../../README.md) for changing the volume. The owner wanted to be able to turn the room down from the first sound. So the control was chosen before the sounds.
 
 **Selection.** The owner chose on 2 January 2027, in four steps from seventeen alternatives: a horn on the wall with three carved waves. Then they chose how it moves, from four versions: the waves run out like sound, and a sock is stuffed into the horn for silence.
 
@@ -106,7 +106,7 @@ The rules of round 8 hold for this too. It starts and stops gently, nothing wait
 
 ## What it leaves open
 
-Which sounds there are, how they feel, the volume of the first evening, and what is heard during a pause or while another window is in front. The owner settles these when the first sounds are made. The control is built together with them and not before, so that it never stands there without doing anything.
+The [listening study](https://github.com/joeloverbeck/poker-unfolded/issues/274#issuecomment-8296554456) later settled the sounds, the volume of the first evening and what is heard during a pause or while another window is in front. The owner judges how the room feels in play.
 
 ## Colours
 

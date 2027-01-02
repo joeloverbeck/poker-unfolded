@@ -1,9 +1,9 @@
 //! What the owner's evenings keep on this computer, in one private folder outside every checkout:
 //! how the owner introduces themselves, a note on their last evening, their count of evenings
-//! together, a folder for each evening, and a lock that says that an evening is on.
+//! together, the room volume, a folder for each evening, and a lock that says that an evening is on.
 //!
 //! The introduction is a plain text file, with the club name on its first line and the words after
-//! it. The note and count are two more, and whoever keeps them knows what stands in them. Each is
+//! it. The other notes are plain text too, and whoever keeps them knows what stands in them. Each is
 //! replaced as a whole, through the family's shared replacement, which keeps the one before and a
 //! lock file beside it. Nothing else is ever read.
 //!
@@ -183,17 +183,19 @@ impl Folder {
 
     /// How many evenings the owner has had with each member, and when they last played together.
     pub fn evenings_together(&self) -> Result<Option<String>, Trouble> {
-        let file = self.evenings_together_file();
-        if let Ok(metadata) = file.symlink_metadata()
-            && !metadata.is_file()
-        {
-            return Err(Trouble::SomethingElse);
-        }
-        read(&file)
+        read_note(&self.evenings_together_file())
     }
 
     pub fn keep_evenings_together(&self, counts: &str) -> Result<(), Trouble> {
         self.replace(&self.evenings_together_file(), counts)
+    }
+
+    pub fn volume(&self) -> Result<Option<String>, Trouble> {
+        read_note(&self.0.join("volume.txt"))
+    }
+
+    pub fn keep_volume(&self, note: &str) -> Result<(), Trouble> {
+        self.replace(&self.0.join("volume.txt"), note)
     }
 
     fn replace(&self, file: &Path, text: &str) -> Result<(), Trouble> {
@@ -246,6 +248,16 @@ impl Folder {
     fn make(&self) -> Result<(), Trouble> {
         only_the_owners(&self.0)
     }
+}
+
+/// A damaged note must not send us looking elsewhere or leave us waiting on a pipe.
+fn read_note(file: &Path) -> Result<Option<String>, Trouble> {
+    if let Ok(metadata) = file.symlink_metadata()
+        && !metadata.is_file()
+    {
+        return Err(Trouble::SomethingElse);
+    }
+    read(file)
 }
 
 /// The text of this file, or nothing if there is none.
