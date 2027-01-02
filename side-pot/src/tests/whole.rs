@@ -97,9 +97,8 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
     }
 }
 
-/// The first end-to-end check of #275, with amused in place of a faint smile, which Lucian has no
-/// picture of yet. Hedvig raises without a word, Casimir laughs and is downcast after it, and
-/// Lucian has nothing to say.
+/// The first end-to-end check of #275. Hedvig raises without a word, Casimir laughs and is downcast
+/// after it, and Lucian has nothing to say and smiles faintly.
 fn with_faces_that_stand(told: &str) -> Option<Value> {
     let mut reply = answer(told, &["check", "call", "buy in"]);
     let first = told.contains("Hand 1. ") && !told.contains("On the board:");
@@ -124,7 +123,7 @@ fn with_faces_that_stand(told: &str) -> Option<Value> {
             reply["face_from_then_on"] = "at ease".into();
         }
     } else if reply["action"] == "speak" {
-        reply["face_from_then_on"] = "amused".into();
+        reply["face_from_then_on"] = "a faint smile".into();
     }
     Some(reply)
 }
@@ -145,7 +144,7 @@ fn shows(owner: &mut Owner, seat: Seat, name: &str, face: Expression) -> usize {
 
 #[test]
 fn faces_outlast_the_line_and_change_without_a_word() {
-    use Expression::{Amused, AtEase, Daring, Downcast, Laughing};
+    use Expression::{AtEase, Daring, Downcast, FaintSmile, Laughing};
     let names = ["Lucian", "Hedvig", "Casimir"];
     let lucian = |owner: &mut Owner, face| shows(owner, Seat::B, "Lucian", face);
     let hedvig = |owner: &mut Owner, face| shows(owner, Seat::C, "Hedvig", face);
@@ -189,12 +188,12 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     );
 
     play_to_sheet(&mut owner);
-    while lucian(&mut owner, Amused) == 0 {
+    while lucian(&mut owner, FaintSmile) == 0 {
         owner.waits();
     }
     // Each stands on a tile and in the small picture of the table.
     let on_the_sheet = [
-        lucian(&mut owner, Amused),
+        lucian(&mut owner, FaintSmile),
         hedvig(&mut owner, Daring),
         casimir(&mut owner, Downcast),
     ];
@@ -209,7 +208,7 @@ fn faces_outlast_the_line_and_change_without_a_word() {
 
     owner.window.click("open so far");
     let list = owner.window.lines_in("so far").join("\n");
-    for silent in ["daring", "downcast", "amused"] {
+    for silent in ["daring", "downcast", "a faint smile"] {
         assert!(!list.contains(silent), "{silent}: {list}");
     }
     assert!(list.contains("laughing"), "{list}");
@@ -217,7 +216,7 @@ fn faces_outlast_the_line_and_change_without_a_word() {
         for change in [
             "Hedvig\u{2019}s face now: daring, with what they did.",
             "Casimir\u{2019}s face now: downcast, after their line.",
-            "Lucian\u{2019}s face now: amused, with nothing to say.",
+            "Lucian\u{2019}s face now: a faint smile, with nothing to say.",
             "Casimir\u{2019}s face now: at ease, with what they did.",
         ] {
             assert_eq!(file.matches(change).count(), 1, "{change}");

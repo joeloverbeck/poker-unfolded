@@ -23,6 +23,8 @@ Lucian, 36, lives in Belmaray, a duchy where a promise in ink is binding. Whoeve
 
 When somebody calls him a fraud he laughs, and means it. When somebody calls a letter of his badly written he laughs as well, and next winter he can still quote the remark.
 
+**Faces.** The large ones are theatre. "Mortally wounded" is for small misfortunes: a sensible fold, a bill, a slow pot. "Struck by inspiration" is for a better wording, or a call that nobody else would make. A real hurt gets no gesture. When somebody finds a letter of his badly written, he laughs with the line and is downcast after it, for several hands, until somebody says a sentence he would have liked to write. He hides badly what he thinks of his cards, so he acts over it: daring when short of chips, worried once he is ahead, whatever he holds.
+
 <details>
 <summary><strong>Spoiler:</strong> what Lucian keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 
