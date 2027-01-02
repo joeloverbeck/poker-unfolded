@@ -182,7 +182,7 @@ IMAGE 1, TOUCHED, WITH HIS EYES TO THE CEILING: HIS CHIN IS LIFTED AND HIS HEAD 
 IMAGE 4, DOWNCAST, WITH A HAND OVER HIS MOUTH: HIS WHOLE HAND LIES OVER HIS MOUTH, HIS MOUSTACHE AND HIS CHIN, and hides them, as when a man wipes his face slowly and stops halfway. The same feeling: the eyes look down at the table, tired and dry, under heavy lids, the inner ends of both eyebrows are drawn up, and the forehead is lined. The hand hides neither the eyes nor the nose.
 ```
 
-“The same feeling” in the second is the one that the version before it describes: he has lost something that mattered to him and says nothing about it.
+"The same feeling" in the second is the one that the version before it describes: he has lost something that mattered to him and says nothing about it.
 
 **Impressed and curious,** each the first of two versions:
 
@@ -197,6 +197,6 @@ IMAGE 3, CURIOUS, WITH A HAND BEHIND HIS EAR: HIS OPEN HAND IS CUPPED BEHIND HIS
 IMAGE 1, DARING, WITH HIS GLOVES: HE HOLDS A PAIR OF THIN, VERY PALE PEARL-GREY LEATHER GLOVES UP BESIDE HIS FACE, at the height of his cheek. They hang down from between his thumb and his forefinger, limp and long, and he is about to let them drop on the table as a challenge. He has put a great many chips on the table and waits for an answer from somebody beyond the left edge. He would enjoy it if they dared. The chin is lifted a little. Both eyes are wide awake and look straight toward the left edge, without blinking, with a clear sharp highlight in each. ONE EYEBROW IS RAISED HIGH: well? The closed mouth is firm, with one corner drawn in. He is calm and strong. He is not angry, and it is no sly or smug smile.
 ```
 
-**The owner's choice.** On 2 January 2027 the owner looked at all sixteen at the size of his seat and of the small tile between hands, beside the faces that he already had, and chose these six at the first sitting. They are stored as they were painted.
+**The owner's choice.** On 2 January 2027 the owner looked at all sixteen at the size of his seat and of the small tile between hands, beside the faces that he already had, and chose these six at the first sitting. They are stored as they were painted. Seven of the sixteen have a raised hand, and hand, cuff and sleeve are sound in each.
 
-**What was left aside:** a finger across the moustache hid the faint smile so well that on the small tile he seemed to think. In profile he was easy to spot as "touched", but looked as if he turned away from a kind word. Two fingers in his collar came close to his own "sincere" and to Hedvig's sign. With his head hanging he was hard to tell from "sad", and with his forehead in his hand he seemed to have a headache. His pen stays in its pocket in every picture, because he has never used it.
+**What was left aside:** a finger across the moustache hid the faint smile so well that on the small tile he seemed to think. In profile he was easy to spot as "touched", but looked as if he turned away from a kind word. Two fingers in his collar came close to his own "sincere" and to Hedvig's sign. With his head hanging he was hard to tell from "sad", and with his forehead in his hand he seemed to have a headache. In the second "curious" his head stayed upright, although the description began with the tilt. His pen stays in its pocket in every picture, because he has never used it.

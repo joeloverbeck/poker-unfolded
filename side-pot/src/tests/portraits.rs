@@ -1,12 +1,12 @@
-//! Issues #180, #213, #209, #227, #266, #278 and #279: all painted portraits of the real members unpack
-//! as WebP images in the owner's program, keep head and shoulders at the same place across faces,
-//! and let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach
-//! further to their side at the table, in the small picture of the table and on the sheet between
-//! hands. At the table the edge of it hides the lower edge of every portrait, and no balloon lies
-//! over anybody, but for the tip of an ear where Leopold is annoyed, a part of the far horn or its
-//! ribbon where Gundula is furious or sad, and the fur on Gottlieb's far shoulder. At a side seat,
-//! sincere faces the owner only when said to the owner by name, and looks toward the table
-//! otherwise.
+//! Issues #180, #213, #209, #227, #266, #278 and #279: all painted portraits of the real members
+//! unpack as WebP images in the owner's program, keep head and shoulders at the same place across
+//! faces, and let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's
+//! reach further to their side at the table, in the small picture of the table and on the sheet
+//! between hands. At the table the edge of it hides the lower edge of every portrait, and no
+//! balloon lies over anybody, but for the tip of an ear where Leopold is annoyed, a part of the far
+//! horn or its ribbon where Gundula is furious or sad, and the fur on Gottlieb's far shoulder. At a
+//! side seat, sincere faces the owner only when said to the owner by name, and looks toward the
+//! table otherwise.
 
 use std::sync::Mutex;
 

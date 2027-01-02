@@ -98,8 +98,8 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
 }
 
 /// The first end-to-end check of #275, with amused in place of a faint smile, which Lucian has no
-/// picture of yet. Hedvig raises without a word, Casimir laughs and is downcast after it, and Lucian has
-/// nothing to say.
+/// picture of yet. Hedvig raises without a word, Casimir laughs and is downcast after it, and
+/// Lucian has nothing to say.
 fn with_faces_that_stand(told: &str) -> Option<Value> {
     let mut reply = answer(told, &["check", "call", "buy in"]);
     let first = told.contains("Hand 1. ") && !told.contains("On the board:");
