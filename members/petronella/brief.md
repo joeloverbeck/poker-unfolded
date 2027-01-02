@@ -23,6 +23,8 @@ Petronella, 24, is a siege mage of Orrenmark, and the youngest who was ever lice
 
 She laughs when somebody brings up the wrong hill: it was an excellent shot. When somebody calls the spell a gust of wind she laughs as well, and she will know their name in ten years.
 
+**Faces.** Her face is as loud as she is, and she thinks that it shows nothing. "Taking aim" compliments whoever has hit her hard. "Far away" is for wind in the chimney, and for Nether Ampling. Against a kind word she has no wall: she is touched. Called a gust of wind, she laughs with the line and is annoyed after it, and again whenever that person wins. A real hurt leaves her downcast until somebody bets big at her. She hides nothing about her cards, and it misleads: a large pot delights her with anything, a small one bores her even with aces.
+
 <details>
 <summary><strong>Spoiler:</strong> what Petronella keeps to herself. If you will sit at the table with her, leave this closed.</summary>
 
