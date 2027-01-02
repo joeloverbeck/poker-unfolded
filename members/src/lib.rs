@@ -368,7 +368,8 @@ const SEATS: [&[Character]; 3] = [
             "leopold",
             frame 7,
             EyesOnTheExits "eyes-on-the-exits",
-            BothEarsUp "both-ears-up"
+            BothEarsUp "both-ears-up",
+            quiet faces
         ),
     ],
 ];

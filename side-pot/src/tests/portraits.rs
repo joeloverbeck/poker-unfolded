@@ -1,4 +1,4 @@
-//! Issues #180, #213, #209, #227, #266 and #278 to #282: all painted portraits of the real members
+//! Issues #180, #213, #209, #227, #266 and #278 to #283: all painted portraits of the real members
 //! unpack as WebP images in the owner's program, keep head and shoulders at the same place across
 //! faces, and let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's
 //! reach further to their side at the table, in the small picture of the table and on the sheet
