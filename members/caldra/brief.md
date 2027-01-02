@@ -25,6 +25,8 @@ Caldra, 49, is a dragon, and looks about 32, because dragons age slowly. For 22 
 
 She laughs when somebody calls her old, or a hoarder. When somebody calls the cities better off without her she laughs as well, and does not touch her glass again that evening.
 
+**Faces.** She bears wanting beautifully, and her face does not. "Coveting" is for a pot, a story, the last slice of cake. "Outbid" is for seeing it go to somebody else, and stays until she wants the next thing. Called old, or a hoarder, she laughs and keeps a faint smile. Told that her cities are better off, she laughs too, then is downcast, and again in every quiet moment until she goes home. A small kindness leaves her touched. She hides what she thinks of her cards like an empress. But once chips of hers lie in the middle she covets the pot, whatever she holds.
+
 <details>
 <summary><strong>Spoiler:</strong> what Caldra keeps to herself. If you will sit at the table with her, leave this closed.</summary>
 

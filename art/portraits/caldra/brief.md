@@ -1,6 +1,6 @@
 # Caldra: the images
 
-> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Caldra's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere-toward-the-table prompt from issue #213. See [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Caldra's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); sections 4 and 5 are about the painted look: the `sincere` picture toward the table from issue #213, and the six quiet faces from issue #282. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/caldra/introduction.txt) and the manner from her [character brief](../../../members/caldra/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -144,3 +144,65 @@ IMAGE 4: her open hand, at the right of the picture, lies at the side of her thr
 
 In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above her stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind her. No writing and no frame.
 ```
+
+## 5. The six quiet faces (issue #282)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took four requests, each a chat of its own for four pictures, with only the painted `caldra-at-ease` attached. Nothing was drawn as a guide.
+
+**She has no fire in her.** The owner decided that on 2 January 2027: among the dragon folk she stands at the human side. So no smoke, no sparks and no flame in any picture of hers.
+
+Every request begins like this:
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the attached picture, a woman with golden horns and very long black hair, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around her. It is one and the same painting each time. Her black dress with its high collar embroidered in gold, the gold cord, the dark red jewel, both horns, the small gold scales, the long gold earrings, her golden eyes with their narrow upright pupils, her hair and her skin have the same colours, the same brightness, the same brush marks and the same light as in the attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE ATTACHED PICTURE shows her calm. Use it for the way of painting and for everything that stays the same.
+
+SHE SAYS NOTHING in any of the images. Somebody else is talking, or nobody is, and her lips are closed. She is a dragon and used to be an empress. She is stately and never in a hurry, and she feels everything more strongly than she means to show. The feeling shows in her eyes, her eyebrows, her cheeks, the corners of her mouth, the way she holds her head, and one hand or one thing where it says so.
+
+WHERE SHE LOOKS: the others sit beyond the left edge of the picture. Her head stays turned toward the left side of the picture, as in the attached picture, unless it says otherwise. She never looks at the viewer, and her head is never seen straight from the front.
+
+HER SLEEVE, wherever a hand is raised: the attached picture doesn't show it, so paint it from these words. It is her left arm, and it comes up steeply from below at the right side of the picture, in front of her hair. The plain black sleeve of the dress is narrow, covers the whole forearm down to the wrist and ends in one thin twisted gold cord, like the cord on her chest. The hand is slender, long and bare, without rings, with natural oval nails. The right edge of the picture cuts off neither the hand nor the wrist.
+```
+
+And it ends like this:
+
+```text
+Each expression is easy to read when the picture is very small, and it has to be told apart from the calm face in the attached picture at once. She stays the same woman in all of them, no younger, no softer and no prettier, with the same long face, high cheekbones and fine straight nose.
+
+In every image the body has exactly the size, the proportions and the place it has in the attached picture, and the head moves only where it says so. The empty space above her stays empty, and so does the left quarter of the picture beside her head. Both horns are whole, from the root to the tip, and have the same shape as in the attached picture. A hand is raised only where it says so. It has five fingers, and unless it says otherwise, what it does happens at the height of her chin or higher, close to her face. Neither a hand nor what it holds reaches into the left quarter of the picture. No tear, no drop of sweat, no writing, and no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind her.
+```
+
+Between the two stood the pictures. Each request had three versions of one expression and one of another, and every version had a sign of its own. These are the descriptions of the ones that the owner chose.
+
+**A faint smile and daring,** the first of three versions and the first of two:
+
+```text
+IMAGE 1, A FAINT SMILE, STROKING HER HORN: HER RAISED HAND LIES ON HER OWN GOLDEN HORN, the one at the right of the picture, and strokes along it without her noticing. The fingertips rest lightly on the upper side of its lower half, and the thumb is below it. The horn can be seen whole on both sides of the hand. The feeling: somebody at the table told something very good a minute ago, and she is still enjoying it by herself, as a cat enjoys a warm stove. It is much less than a grin and plainly more than the calm face: BOTH CHEEKS ARE PUSHED UP, so that the lower lids rise and the eyes become narrow and warm, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP. No teeth can be seen. It is kind and private, and neither sly nor smug: both eyes are open, and both eyebrows are relaxed, smooth and at the same height. Her eyes look down, toward the lower left.
+IMAGE 4, DARING, WITH A FAN: SHE HOLDS AN OPEN FAN RIGHT UNDER HER MOUTH. It is a large folding fan of black silk with a broad gold edge and gold sticks, opened as wide as it goes, and its upper edge lies just below her lower lip, so that it hides her chin and her collar and nothing of her mouth. Her hand holds it from below, at the right of the picture. She has put a great many chips on the table and waits for an answer from somebody beyond the left edge. She would enjoy it if they dared. Both eyes are wide awake and look straight toward the left edge, without blinking, with a clear sharp highlight in each. ONE EYEBROW IS RAISED VERY HIGH: well? The closed mouth is firm, with one corner drawn in. She is not angry, and it is no sly or smug smile. The fan doesn't reach into the left quarter of the picture.
+```
+
+**Touched,** the second of three versions:
+
+```text
+IMAGE 2, TOUCHED, WITH HER HANDS LAID TOGETHER: SHE HAS LAID HER TWO HANDS TOGETHER, PALM TO PALM, WITH THE FINGERTIPS RIGHT UNDER HER CHIN, as one thanks somebody without a word. All the fingers are stretched and close together, and both black sleeves with their gold cords come up from below. The same feeling: the eyes are wide open and shining, with a large clear highlight in each, and look toward the left edge. The inner ends of both eyebrows are raised high, and the closed mouth has a very small, moved smile. She isn't praying and isn't begging.
+```
+
+"The same feeling" is the one that the version before it describes: she was given bridges and palaces, and somebody has just said something kind to her and meant it, and that is worth more. She isn't sad and isn't afraid.
+
+**Downcast,** the first of three versions:
+
+```text
+IMAGE 1, DOWNCAST, BEHIND HER HAIR: HER LONG BLACK HAIR HAS FALLEN FORWARD AND COVERS THE RIGHT HALF OF HER FACE LIKE A CURTAIN, from the horn down to her collar, and she leaves it there. The eye, the scales and the earring at the right of the picture are behind it and can't be seen. Her nose, her mouth and the other eye are free. Something has really hurt her, and she doesn't talk about it. THE EYE LOOKS DOWN at the table in front of her under a heavy lid, tired and dry. The inner end of the eyebrow is drawn up, and the corners of the closed mouth point down. The head is lowered a little. She doesn't cry. No hand can be seen.
+```
+
+**Curious and impressed,** the first of three versions and the second of two:
+
+```text
+IMAGE 1, CURIOUS, WITH A MAGNIFYING GLASS: SHE HOLDS A ROUND MAGNIFYING GLASS WITH A GOLD RIM AND A SHORT DARK HANDLE BEFORE ONE OF HER EYES, the one at the right of the picture, as a collector looks at something precious. Behind the glass the golden eye with its narrow upright pupil is TWICE AS LARGE as the other one. The other eye can be seen whole beside it. Somebody beyond the left edge is telling a story, and she wants to know how it goes on and who had it before. Both eyes are wide open and bright, with a clear highlight in each, and look toward the left edge. BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The closed mouth has the beginning of a smile. She likes what she hears and doubts nothing. The glass hides nothing of her mouth.
+IMAGE 4, IMPRESSED, RAISING HER GLASS: SHE RAISES A SMALL ROUND GLASS OF DARK RED WINE TO SOMEBODY. She holds it up by its stem at the height of her eyes, at the right of the picture beside her face, and the wine has the same deep red as her jewel. Somebody beyond the left edge has just done something better than she could have done it, and she drinks to them without a word. BOTH EYEBROWS ARE RAISED VERY HIGH IN TWO WIDE ROUND ARCHES, far above where they are in the attached picture, and the skin between them is smooth. Under them the eyes are wide open and full of respect and look toward the left edge, and the closed lips are pushed up in the middle: not bad at all. Neither the hand nor the glass hides anything of her face.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at all sixteen at the size of her seat, behind the real table, and of the small tile between hands, beside the faces that she already had. They chose all six at this one sitting. All are stored as they were painted, and head, shoulders and horns lie exactly where her face at ease has them. In "a faint smile" the raised arm reaches past the right edge of the picture, which lies outside the screen at her seat.
+
+**What was left aside:** in "a faint smile", her hair drawn round her neck like a fur collar, and a glass of red wine that she looks down into, which would have shared its sign with "impressed". In "touched", both hands closed round a kind word at her cheek, and her fingertips at her lips: on the tile both come close to "coveting". In "downcast", her hand holding her up by the horn, which is the sign of "a faint smile", and a thread of smoke, as from a candle that has gone out. In "daring", two curls of smoke from her nostrils. In "impressed", applause as in a box at the opera, of which the tile shows only some fingertips. In "curious", a finger along her cheek, which comes close to "thinking" there, and her head stretched forward, which hardly moved.
