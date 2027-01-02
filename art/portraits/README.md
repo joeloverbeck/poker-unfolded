@@ -58,7 +58,7 @@ These are the signs that can be seen from afar:
 | Impressed | high brows, and a mouth that says "not bad" | two fingers at his brow, a fencer's salute | writing it on his cuff, one hand raised, high brows | a soldier's salute, high brows |
 | Curious | the head turned, the eyes on you | a hand behind his ear | a candle end held up beside his face | her chin on both fists |
 
-**Every quiet face has a sign of its own** that can be seen from afar, two faces of one member don't share one, and the sign should be that person's own. Three things come close to sharing one, and the owner took them knowingly. Casimir's gloves come back in "daring", but without the red face or the open mouth that go with them elsewhere. Lucian has white paper in his hand twice: crumpled, under heavy lids, in "downcast", and with a red seal, under a raised eyebrow, in "daring". Petronella's hair lies down in "downcast" as it does in "sad", but there without a hand at her neck, and with a tear. At a side seat all six look toward the table like the other faces there, and none gets a second picture that faces you. Only `sincere` has two.
+**Every quiet face has a sign of its own** that can be seen from afar, two faces of one member don't share one, and the sign should be that person's own. Three things come close to sharing one, and the owner took them knowingly. Casimir's gloves come back in "daring", but without the red face or the open mouth that go with them elsewhere. Lucian has white paper in his hand twice: crumpled, under heavy lids, in "downcast", and with a red seal, under a raised eyebrow, in "daring". Petronella's hair lies down in "downcast" as it does in "sad", but there without a hand at her neck, and with a tear. Two members can come close as well: her salute in "impressed" is a soldier's, with a flat hand, and Casimir's is a fencer's, with two fingers. The owner knew that too when they chose hers. At a side seat all six look toward the table like the other faces there, and none gets a second picture that faces you. Only `sincere` has two.
 
 ### Two pictures for `sincere` at a side seat
 
@@ -107,7 +107,7 @@ On the sheet a face has to work by the head alone, and a raised hand helps only 
 
 - **Begin with the face, and come to the hand after it.** A salute that was described before the eyebrows came back with low eyebrows, and looked stern. Ordered again with the eyebrows first, all four pictures had raised eyebrows, and the same salute.
 - **What somebody wears can be the sign.** Her goggles over her eyes and her bare forehead are the clearest of her six on the tile, and neither needs a hand there.
-- **Cover the mouth, and the eyes say something else.** Behind her collar she was to hide that she is touched, and looked alarmed. Lucian's letter had the same trouble.
+- **Cover the mouth, and the face may say something else.** Behind her collar she was to hide that she is touched, and looked alarmed. A lock of hair across her mouth turned into a false moustache, and behind his letter Lucian had seemed to blow his nose.
 - **Ask for no trace that a thing has left.** A faint line where the goggles had pressed looked wrong on her forehead, and had to be painted away.
 
 ### From Lucian's six quiet faces (#280)
