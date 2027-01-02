@@ -1,14 +1,14 @@
 # Gottlieb: the images
 
-The 18 painted portraits of Gottlieb, ordered on 31 December 2026 for [issue #226](https://github.com/joeloverbeck/poker-unfolded/issues/226), with the prompts that they came from. What holds for everybody stands in [the portraits' own page](../README.md). [His brief as a member](../../../members/gottlieb/brief.md) says who he is.
+The 24 painted portraits of Gottlieb, with the prompts that they came from. Eighteen were ordered on 31 December 2026 for [issue #226](https://github.com/joeloverbeck/poker-unfolded/issues/226), and [six quiet faces](#4-the-six-quiet-faces-issue-284) on 2 January 2027 for [issue #284](https://github.com/joeloverbeck/poker-unfolded/issues/284). What holds for everybody stands in [the portraits' own page](../README.md). [His brief as a member](../../../members/gottlieb/brief.md) says who he is.
 
 He sits at the left and looks across the table, to the right of the picture. The table hides everything below the plaits of his beard.
 
-Gottlieb is a dwarf from the old tales, dressed as if he received visitors at his own deathbed. These things are the same in all 18: the cream-coloured nightcap, the white beard in three plaits with a gold ring each, the collar of grey wolf fur, the grey quilted dressing gown with golden piping over a white nightshirt, and the small dark scars on his forehead and cheekbone. The pencil is behind the nearer ear, except where he licks it. The tip of the nightcap hangs down, except where it moves with him: it flies up when he laughs, stands up when he is surprised, and has fallen forward when he has dozed off. In four pictures he raises a hand, which can cover the middle ring.
+Gottlieb is a dwarf from the old tales, dressed as if he received visitors at his own deathbed. These things are the same in all 24, except where a hand covers them: the cream-coloured nightcap, the white beard in three plaits with a gold ring each, the collar of grey wolf fur, the grey quilted dressing gown with golden piping over a white nightshirt, and the small dark scars on his forehead and cheekbone. The pencil is behind the nearer ear, except where he licks it or holds an ear trumpet there. The nightcap is on his head, except in "impressed", where he has taken it off and is bald. In "daring" the ring of the middle plait is in his hand. The tip of the nightcap hangs down, except where it moves with him: it flies up when he laughs, stands up when he is surprised, and has fallen forward when he has dozed off. In nine pictures he raises a hand: in "licking the pencil", "smug", "worried", "sincere" toward the table, and in all the quiet ones but the faint smile, where he has a pipe in his mouth.
 
 Two faces are his alone. In **licking the pencil** (`gottlieb-licking-the-pencil.webp`) he is about to change his will. In **delighted outrage** (`gottlieb-delighted-outrage.webp`) somebody has refused him, and he loves it.
 
-All 18 are 1380 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that his far shoulder is whole, and in "worried" his raised arm too. Each was cut from a sheet of 1790 × 2240 on which he sits in the lower left corner: scaled to 1463 pixels wide, then the lowest 1502 rows and the left 1380 columns.
+All 24 are 1380 × 1502, wider than the standard 1200 × 1502. They keep the left edge and reach to the right, so that his far shoulder is whole, and in "worried" his raised arm too. Each was cut from a sheet of 1790 × 2240 on which he sits in the lower left corner: scaled to 1463 pixels wide, then the lowest 1502 rows and the left 1380 columns.
 
 ## 1. The face at ease
 
@@ -216,3 +216,77 @@ IMAGE 4: the same, and one of his hands lies flat on his chest, just below the b
 ## 3. The owner's choice
 
 On 31 December 2026 the owner looked at all the faces in his seat, on the wall, on the sheet between hands and in the small circle that [round 8](../../rounds/08-pot-and-movement/README.md) puts beside a side pot. They kept 13 of the first 17, then chose the replacements for the other four, and accepted the finished set. When he laughs, the tip of his nightcap runs a little past the left edge of the screen. That stays, because it looks natural.
+
+## 4. The six quiet faces (issue #284)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took five requests, each a chat of its own for four pictures, with only the face at ease attached. Nothing was drawn as a guide.
+
+The first four requests began like this:
+
+```text
+HE SAYS NOTHING, AND HIS FACE SAYS IT. The attached picture shows Gottlieb, an old and very rich dwarf in a nightcap and a dressing gown, calm, at a card table. Paint four more pictures of the same man in the same seat: three versions of one feeling, and one picture of another. Somebody else is talking, or nobody is, and his lips are closed in all four.
+
+WHO HE IS: blunt, impatient and very hard to impress. He dug his own mountain with his own hands, has been dying for nineteen years, and enjoys it. What he feels is quiet and can last for minutes, but anybody can read it at a glance, also when the picture is very small, and nobody would take it for the calm face in the attached picture.
+
+HIS EYEBROWS: in the attached picture they are heavy and lowered, with a frown between them. That belongs to the calm face only. In the four new pictures they do what is said there.
+
+HIS HANDS are enormous, broad and heavy, a miner's hands like shovels, with four thick fingers and a thumb, old and scarred, in the same ruddy, weather-beaten skin as his face. They come out of the sleeves of the smoke-grey quilted dressing gown, which have seams in diamonds and a worn golden piping at the edge, and a little of the white nightshirt's cuff shows below it. The forearm is never bare. Each arm runs from the shoulder through a bent elbow to the hand, in the right length, and the quilted cloth creases along with it. A hand can be seen only where it says so.
+
+MAKE FOUR SEPARATE IMAGES, in this order. Find in each the pose that a good actor would find, natural and unposed:
+```
+
+And they ended like this:
+
+```text
+WHAT STAYS THE SAME in all four: the man and his clothes, exactly as in the attached picture. His ruddy skin, his brown eyes, the small dark scars on his forehead and his cheekbone, the white eyebrows, moustache and beard with its three plaits and one gold ring on each, the cream-coloured nightcap with its one tip hanging down behind him, the pencil behind his nearer ear, the collar of grey wolf fur, the grey quilted dressing gown with its golden piping and the white nightshirt keep their colours, their wear and their place, except where it says that something has moved. He stays turned toward the RIGHT side of the picture, where the others sit, and never looks at the viewer.
+
+FRAMING: he has the size and the place that he has in the attached picture. He sits in the LOWER LEFT part of the sheet, and is never made larger or moved to the middle. The left edge cuts him off as it does there. His far shoulder, at the right side, is whole, with its outline running down to the bottom edge. TO THE RIGHT OF HIS FACE, at the height of his eyes, nose and mouth, THE PICTURE STAYS EMPTY: no hand and nothing that he holds reaches into that space. The body runs out at the bottom edge in full colour and never fades into white.
+
+HOW IT IS DRAWN: exactly like the attached picture, in opaque watercolour on paper, with soft visible brush strokes, warm clear light from the upper left and a thin dark brush line around the figure. Hands and sleeves are painted as carefully as the face, and all of it is one painting by one hand. It never looks like a photograph or a 3D render. One person only, with two arms and two hands. No tear, no drop of sweat, no chair, no table, no cards, no writing, no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind him.
+```
+
+Between the two stood the pictures: three versions of one expression and one of another. These are the descriptions of the ones that the owner chose.
+
+**A faint smile,** the second of three versions. "The same feeling": somebody was wonderfully rude to him a minute ago. The others have long gone on, and he is still enjoying it by himself. "The same face": THE FROWN IS GONE. Both eyebrows are smooth, relaxed and a little raised. Both cheeks are pushed up, so that the lower lids rise and the eyes become narrow and warm, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP under the moustache. No tooth can be seen. Both eyes are open and look down, toward the lower right. It is much less than a grin and plainly more than the calm face, and it is neither sly nor smug.
+
+```text
+IMAGE 2, A FAINT SMILE, the same feeling and the same face. WHAT HE DOES: HE HAS A SHORT, FAT, DARK BROWN PIPE in the far corner of his closed mouth, as an old man has who is content and in no hurry. It isn't lit, and there is no smoke. The stem is short, and the round bowl hangs close in front of his beard, so that it can be seen dark against the white. No hand can be seen.
+```
+
+**Touched,** the third of three versions. "The same feeling": somebody has said something kind to him, he has looked for the price of it, and there is none. For once he has no answer ready.
+
+```text
+IMAGE 3, TOUCHED, the same feeling, but now he is so bashful that he can't look at anybody. HIS FACE: THE FROWN IS GONE. THE INNER ENDS OF BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The eyes are wide open and shining, with a large clear highlight in each. The closed mouth has a small, moved, crooked smile, with both corners turned up. He is glad and a little embarrassed: he is neither worried nor sad nor afraid. Only his eyes have gone down, to the lower right, and the smile is a little wider. WHAT HE DOES: HE PULLS AT THE LONG LOBE OF HIS NEARER EAR with thumb and forefinger, and the lobe is stretched down a little. The ear and the cheek glow warm, and the glow fades out softly. The hand covers nothing of his face.
+```
+
+**Downcast,** the first of three versions:
+
+```text
+IMAGE 1, DOWNCAST: something has really hurt him, and he doesn't talk about it. HIS FACE: BOTH EYES LOOK DOWN at the table in front of him under heavy lids, tired and dry. The frown is gone: the inner ends of the eyebrows are drawn up, and the outer ends hang down. Both corners of the closed mouth point down, and the ends of the moustache hang. He doesn't weep, and he isn't bored: something hurts. WHAT HE DOES: his forehead has sunk into his nearer hand. THE HUGE HAND LIES ACROSS HIS FOREHEAD, with its elbow on the table below, which can't be seen, and has pushed the nightcap back. Under the hand both eyes, the nose and the mouth can be seen whole. The head is heavy, and the hand carries it.
+```
+
+**Curious,** the first of three versions:
+
+```text
+IMAGE 1, CURIOUS: somebody beyond the right edge is telling a story, and he has to know how it goes on. HIS FACE: THE FROWN IS GONE. Both eyes are wide open and bright, with a clear highlight in each, and look toward the right edge. BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The closed mouth has the beginning of a smile. He likes what he hears, and has forgotten that he is dying. WHAT HE DOES: with his nearer hand HE HOLDS AN OLD EAR TRUMPET OF POLISHED BRASS TO HIS NEARER EAR. Its thin end is in the ear. From there the horn rises in a curve beside his nightcap, and its wide round mouth opens above his temple, turned to the right, toward whoever is talking. It is about as long as his face is high, and covers neither his eyes nor his eyebrows. The pencil isn't behind that ear now.
+```
+
+**Daring and impressed** were ordered again, in a fifth request for two more versions of each. His frown had stayed in both versions of "daring", so he looked stern, and in one of "impressed" he lifted his cap so high that the top of the screen would have cut it off. The fifth request was framed like the others, without the paragraph about his eyebrows, and opened with this instead:
+
+```text
+THE FROWN IS GONE, IN ALL FOUR PICTURES. The attached picture shows an old dwarf with two heavy, lowered eyebrows and deep creases between them. In none of the four new pictures is an eyebrow pulled down, and the skin between the eyebrows is smooth and flat. Look at the eyebrows of each picture before it is finished.
+```
+
+The owner chose the first "daring" and the second "impressed" of it. "The same feeling": somebody beyond the right edge has just shown real nerve, and hardly anybody ever gets this from him. "The same face": THE FROWN IS GONE. BOTH EYEBROWS ARE RAISED VERY HIGH IN TWO WIDE ROUND ARCHES, far above where they are in the attached picture, and the skin between them is smooth. Under them the eyes are wide open and full of respect, and look toward the right edge. The closed lips are pushed up in the middle, and the moustache with them: not bad at all. He isn't surprised, and his mouth is shut. "As in image 3": a big, round, shining bald skull in the same ruddy skin as his face, with two or three small dark scars.
+
+```text
+IMAGE 1, DARING: he has pushed a great many chips into the middle, and waits for an answer from somebody beyond the right edge. He can afford to lose them, and they can't. HIS FACE, which matters most: ONE EYEBROW IS RAISED, as somebody does who says: well? It is the eyebrow above the large eye, the eye nearer to us. It has gone FAR UP HIS FOREHEAD IN A HIGH ROUND ARCH and almost touches the edge of the nightcap, much higher than in the attached picture, with a broad strip of bare skin between it and the eye, and two creases in the forehead above it. The other eyebrow stays level and calm. He isn't angry, and he isn't thinking: he enjoys this enormously. Both eyes are wide awake and look straight toward the right edge, with a clear sharp highlight in each. The mouth is closed, and its near corner is drawn up a little. WHAT HE DOES: HE HAS PULLED THE BROAD GOLD RING OFF HIS MIDDLE PLAIT AND HOLDS IT UP TO THEM between thumb and forefinger of his nearer hand: and this too, if you dare. He holds it in front of his white beard, close under his mouth, and nearer to us than the beard, so that it looks as large as his nose, and shines. It is as broad and heavy as the other two rings, and one can look through it. The middle plait hangs loose without its ring, and the other two plaits keep theirs, so that there are three rings in all. The hand covers nothing of his mouth.
+IMAGE 4, IMPRESSED, the same feeling and the same face. WHAT HE DOES: HE HAS TAKEN HIS NIGHTCAP OFF TO THEM AND HOLDS IT OVER HIS HEART. His nearer hand presses the cream-coloured cap flat against the grey wolf fur, high up, close beside his beard and just below the height of his chin, as one does when a king goes by, so that it can be seen pale against the grey. THE WHOLE TOP OF HIS HEAD IS BARE, as in image 3. No part of a cap is left on his head or behind it.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at all twenty at the size of his seat, behind the real table, and of the small tile between hands, beside the faces that he already had. They saw sixteen at the first sitting and the four new ones at the second, and then chose all six together. All are stored as they were painted. His far shoulder and his clothes lie where his face at ease has them, except where an arm is raised. In "downcast" his head and the fur have sunk by about 5 of the 1502 pixels, because his head rests in his hand.
+
+- **The owner didn't want the nightcap in both hands.** For "touched" the version was recommended in which he holds the tip of his cap under his chin, because it can be seen best on the tile. To the owner it was too much, and they preferred the hand at his earlobe.
+- **Some things aren't quite what the requests asked for.** In "a faint smile" and "touched" his eyes look to the right and hardly down. In "downcast" they look level, under heavy lids, and the hand lies at the side of his forehead. In "curious" his eyebrows are hardly raised. In "daring" the ring is smaller than his nose. In "impressed" he has no fringe of white hair at the back of his bald head, which two of the other versions had, and the cap lies over his beard and the far plait, not on the fur.
+
+**What was left aside:** in "a faint smile", the end of his moustache twisted up, and the cap slipped askew, which can hardly be seen on the tile. In "touched", a finger that scratches his cheek, and the tip of the cap in both hands. In "downcast", his cheek on his fist, which comes close to "bored", and the tip of the cap held to his cheek, where he seemed to dry his tears. In "daring", a ring and a beckoning finger with the frown, and a look through the gold ring, which comes close to "curious" and to Caldra's magnifying glass. In "impressed", the cap lifted high above his head, the cap held in both hands before his beard, and the cap tipped beside his head, half of which the left edge of the screen cut off. In "curious", a finger that lifts his eyebrow out of the way, which looks like a salute on the tile, and a hand that hushes everybody else.

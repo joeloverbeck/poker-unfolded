@@ -319,6 +319,7 @@ const SEATS: [&[Character]; 3] = [
             frame 2,
             LickingThePencil "licking-the-pencil",
             DelightedOutrage "delighted-outrage",
+            quiet faces,
             only with a line: [DelightedOutrage]
         ),
         character!(
