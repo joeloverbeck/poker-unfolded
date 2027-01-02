@@ -1,6 +1,6 @@
 # Petronella: the images
 
-> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Petronella's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere-toward-the-table prompt from issue #213. See [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Petronella's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); sections 4 and 5 are about the painted look: the `sincere` picture toward the table from issue #213, and the six quiet faces from issue #281. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/petronella/introduction.txt) and the manner from her [character brief](../../../members/petronella/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -163,3 +163,74 @@ IMAGE 4: with the fingers of the hand at the left of the picture she holds on to
 
 In every image the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above her stays empty. A raised hand has five fingers, stays close to the chin, hides neither eyes nor mouth, and no hand or raised arm is cut off by the edge of the picture. Each image is a transparent PNG in portrait format 4:5, with nothing behind her. No writing and no frame.
 ```
+
+## 5. The six quiet faces (issue #281)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took five requests, each a chat of its own for four pictures, with only the painted `petronella-at-ease` attached. Nothing was drawn as a guide.
+
+Every request begins like this:
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the attached picture, a young woman with copper-red hair and brass goggles on her forehead, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around her. It is one and the same painting each time. Her red jacket with its high black-edged collar and its brass buttons, her goggles with their dark lenses, her freckles, her green eyes, her hair, which is all blown to the left, and her skin have the same colours, the same brightness, the same brush marks and the same light as in the attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE ATTACHED PICTURE shows her calm. Use it for the way of painting and for everything that stays the same.
+
+SHE SAYS NOTHING in any of the images. Somebody else is talking, or nobody is, and her lips are closed. She is a military siege mage and takes herself completely seriously, which is what makes her funny. The feeling shows in her eyes, her eyebrows, her cheeks, the corners of her mouth, the way she holds her head, and one hand or one thing where it says so.
+
+WHERE SHE LOOKS: the others sit beyond the right edge of the picture. Her head stays turned toward the right side of the picture, as in the attached picture, unless it says otherwise. She never looks at the viewer, and her head is never seen straight from the front.
+
+HER SLEEVE, wherever a hand is raised: the attached picture doesn't show it, so paint it from these words. It is her right arm, and it comes up steeply from below at the left side of the picture. The red sleeve of the jacket covers the whole forearm down to the wrist and ends in a plain red cuff with a thin black edge. The hand is small, strong and bare. The left edge of the picture cuts off neither the arm nor the elbow.
+```
+
+And it ends like this:
+
+```text
+Each expression is easy to read when the picture is very small, and it has to be told apart from the calm face in the attached picture at once. She stays the same grown woman of 24 in all of them, no younger and no prettier, with the same wide face, strong chin and thick eyebrows, and with all her freckles.
+
+In every image the body has exactly the size, the proportions and the place it has in the attached picture, and the head moves only where it says so. The empty space above her stays empty, and so does the right quarter of the picture beside her head. Unless it says otherwise, the goggles sit on her forehead exactly as in the attached picture, with both lenses whole, and nothing covers them. A hand is raised only where it says so. It has five fingers, and unless it says otherwise, what it does happens at the height of her mouth or higher, close to her face. Neither the hand nor what it holds reaches into the right quarter of the picture. No tear, no drop of sweat, no writing, and no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind her.
+```
+
+Between the two stood the pictures. The first four requests had three versions of one expression and one of another, and every version had a sign of its own. These are the descriptions of the ones that the owner chose.
+
+**A faint smile and daring,** the first of three versions and the first of two:
+
+```text
+IMAGE 1, A FAINT SMILE, WITH A GOOSE FEATHER: SHE TWIRLS ONE WHITE GOOSE FEATHER BETWEEN HER THUMB AND HER FOREFINGER, beside her cheek at the left of the picture, and plays with it without noticing. The feather stands upright. It is broad, a little curved and plain white, and about as long as her face from the eyebrows to the chin. The feeling: somebody at the table hit her hard a minute ago, and it was so well aimed that she is still enjoying it by herself. It is much less than a grin and plainly more than the calm face: BOTH CHEEKS ARE PUSHED UP, so that the lower lids rise and the eyes become narrow and warm, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP. No teeth can be seen. It is kind and private, and neither sly nor smug: both eyes are open, the frown is gone, and both eyebrows are relaxed and at the same height. Her eyes look down, toward the lower right.
+IMAGE 4, DARING, WITH THE GOGGLES DOWN: SHE HAS PULLED HER BRASS GOGGLES DOWN OVER HER EYES, as before a shot. Both round dark lenses now sit in front of her eyes, and her forehead above them is free. Each lens has one sharp white highlight, and behind the dark glass her wide awake eyes can just be made out, looking straight toward the right edge. She has put a great many chips on the table, and whoever answers had better take cover. She would enjoy it if they dared. The chin is lifted a little. ONE THICK EYEBROW IS RAISED HIGH above the brass rim: well? The closed mouth is firm, with one corner drawn in. She is not angry, and it is no sly or smug smile. No hand can be seen.
+```
+
+**Touched,** the second of three versions:
+
+```text
+IMAGE 2, TOUCHED, WITH HER GOGGLES TAKEN OFF: SHE HAS TAKEN HER GOGGLES OFF, as one takes off a hat, and holds them in her hand right below her chin, with both lenses to be seen. HER FOREHEAD IS BARE: nothing is on it but a faint pink line where the rim has pressed, and the hair above it lies flat. The same feeling: the eyes are wide open and shining, with a large clear highlight in each, and look toward the right edge. The inner ends of both eyebrows are raised high, and the closed mouth has a very small, moved smile.
+```
+
+"The same feeling" is the one that the version before it describes: no cannon frightens her, and somebody has just said something kind to her and meant it, and against that she has no wall.
+
+**Downcast,** the second of three versions:
+
+```text
+IMAGE 2, DOWNCAST, HOLDING HER HAIR DOWN: WITH HER HAND SHE HAS GATHERED HER BLOWN LOCKS AND PRESSES THEM DOWN AGAINST THE SIDE OF HER NECK, at the left of the picture, as if the wind ought to stop for once. No lock sticks out to the left any more. The same feeling: BOTH EYES LOOK DOWN at the table under heavy lids, tired and dry, the inner ends of the eyebrows are drawn up, and the corners of the closed mouth point down. The head is lowered.
+```
+
+Here too the version before it says what the feeling is: something has really hurt her, and for once she has no salute for it.
+
+**Curious,** the second of three versions:
+
+```text
+IMAGE 2, CURIOUS, WITH HER CHIN ON BOTH FISTS: HER CHIN RESTS ON BOTH HER FISTS, which lie side by side right under it, and both red sleeves come up from below. It is the only picture in which both her hands can be seen. So children listen to a story. The head is upright. The same feeling: both eyes are wide open and bright and look toward the right edge, BOTH EYEBROWS ARE RAISED HIGH, and the closed mouth has the beginning of a smile. She isn't bored at all: the cheeks aren't pushed up by the fists, and the lids aren't heavy.
+```
+
+The story that she listens to stands in the version before it: somebody beyond the right edge is telling it, and she wants to know how it ends.
+
+**Impressed,** the first of four versions in the fifth request:
+
+```text
+IMAGE 1, IMPRESSED, SALUTING: BOTH EYEBROWS ARE RAISED VERY HIGH IN TWO WIDE ROUND ARCHES, high up on the forehead, far above where they are in the attached picture. THE FROWN IS GONE: the skin between the eyebrows is smooth, and neither eyebrow slants down toward the nose. Under them the eyes are wide open, round and bright, full of respect, and look toward the right edge. And SHE SALUTES LIKE A SOLDIER: her flat hand is raised to her brow, at the left of the picture, with all fingers stretched and close together and the fingertips at the brass rim of her goggles, so that both eyebrows can be seen whole. Somebody has just done something better than she could have done it, and she gives them credit for it without a word. The closed lips are pushed up in the middle and the chin is a little wrinkled: not bad at all. She is not angry, not stern and not on parade.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at the first sixteen at the size of her seat and of the small tile between hands, beside the faces that she already had. They chose five, and wanted the salute of "impressed" with another face. At the second sitting they chose it from the four salutes of the fifth request. All are stored as they were painted but for "touched": the faint pink line that the request had asked for on her bare forehead is painted away, because goggles leave no such mark. Nothing else in that picture is changed.
+
+**Why the salute was ordered twice.** The first request described the salute, and the raised eyebrows after it. The hand came back as ordered, and the eyebrows low, so she looked stern. The fifth began with the eyebrows and with the frown that is gone, and only then came to the hand. All four came back with raised eyebrows. In each, her elbow reaches past the left edge of the picture, which lies outside the screen at her seat.
+
+**What was left aside:** in "a faint smile", rubbing her jaw as after a good punch, and the feather stuck in the strap of her goggles. In "touched", hiding behind her collar, where her eyes look alarmed without the mouth, and a lock of hair held across her mouth, which is a false moustache. In "downcast", her forehead in her hand, which looks like a headache, and a brass button that has come off. In "daring", a beckoning hand. In "impressed", her goggles lifted like a hat. In "curious", a spoon forgotten halfway to her mouth, and a finger held up in the wind. The owner preferred her hair held down to the button, and her chin on her fists to the spoon.

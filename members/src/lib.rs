@@ -309,6 +309,7 @@ const SEATS: [&[Character]; 3] = [
             frame 6,
             TakingAim "taking-aim",
             FarAway "far-away",
+            quiet faces,
             reaches: [Face::With(Worried) => Right]
         ),
         character!(

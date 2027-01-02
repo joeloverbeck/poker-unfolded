@@ -13,8 +13,8 @@ use running_evening::Expression::{self, *};
 /// "A faint smile, touched, downcast, daring, impressed, curious" of spec #275.
 const QUIET: [Expression; 6] = [FaintSmile, Touched, Downcast, Daring, Impressed, Curious];
 
-/// Whose six quiet faces are painted. The others follow one by one, in issues #281 to #285.
-const HAVE_QUIET_FACES: [&str; 3] = ["Hedvig", "Casimir", "Lucian"];
+/// Whose six quiet faces are painted. The others follow one by one, in issues #282 to #285.
+const HAVE_QUIET_FACES: [&str; 4] = ["Hedvig", "Casimir", "Lucian", "Petronella"];
 
 /// The quiet faces that this member has: all six or none.
 fn quiet_faces(name: &str) -> &'static [Expression] {
