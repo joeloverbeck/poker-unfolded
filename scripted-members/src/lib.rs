@@ -6,8 +6,9 @@
 //! and no opponent worth beating. It exists so that an evening can be played at the pace of members
 //! who think.
 //!
-//! They talk too, from lines written for that, and often have nothing to say. With every answer they
-//! choose the face that they wear from then on. No line and no face depends on anybody's cards.
+//! They talk too, from lines written for that, and often have nothing to say. With every answer
+//! they choose the face that they wear from then on. No line and no face depends on anybody's
+//! cards.
 //!
 //! How each of them comes to the club is part of the script as well, and whether they doze off
 //! there: see [`Arrives`] and [`Dozes`].
@@ -58,7 +59,7 @@ pub enum Dozes {
 pub struct ScriptedMembers {
     chance: SeededRandom,
     /// What decides on their faces.
-    moods: SeededRandom,
+    faces: SeededRandom,
     takes: (Duration, Duration),
     talk: Talk,
     /// How each member comes. Whoever is not in it does so at once.
@@ -90,7 +91,7 @@ impl ScriptedMembers {
     pub fn taking(seed: u64, takes: (Duration, Duration)) -> Self {
         ScriptedMembers {
             chance: SeededRandom::new(seed),
-            moods: SeededRandom::new(!seed),
+            faces: SeededRandom::new(!seed),
             takes,
             talk: Talk::default(),
             arrives: BTreeMap::new(),
@@ -139,7 +140,7 @@ impl ScriptedMembers {
         let more = self.chance.index(between + 1) as u64;
         let takes = shortest + Duration::from_millis(more);
         let silent = Answer {
-            wears: Some(script::face(question, self.moods.index(100) as u32)),
+            wears: Some(script::face(question, self.faces.index(100) as u32)),
             ..taking_a_seat(question)
         };
         let mut chance = || self.chance.index(100) as u32;

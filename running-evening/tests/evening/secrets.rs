@@ -20,10 +20,9 @@ fn by_the_table(question: &Question) -> Option<Expression> {
     [None, Some(Amused), Some(AtEase), Some(Smug), Some(Worried)][turn % 5]
 }
 
-/// Two hands, the first with these cards and the second the same for every caller. The
-/// owner says something at each of their decisions. Gives what each member
-/// was asked, and what was on show with everything said by then, the face at each seat and how it
-/// is with waking whoever sits there.
+/// Two hands, the first with these cards and the second the same for every caller. The owner says
+/// something at each of their decisions. Gives what each member was asked, and what was on show with
+/// everything said by then, the face at each seat and how it is with waking whoever sits there.
 ///
 /// Where sessions `end`, each member's does over their first decision in each hand. The first
 /// attempt to wake them fails, and the second brings a fresh one.
@@ -102,8 +101,8 @@ fn cards(pair: [&str; 2]) -> [poker_unfolded::Card; 2] {
 /// gives every other seat the same questions, and the owner the same picture, until a showdown
 /// reveals the difference." Nothing that is said gives it away either, before a hand is over or
 /// after it. Issue #96: nor does a face, because "nothing reads a hand to choose" one. Issue #97:
-/// nor does it when members lose their sessions, "fresh ones included". Issue #276: "The same evening with other
-/// concealed cards and the same answers shows the same faces."
+/// nor does it when members lose their sessions, "fresh ones included". Issue #276: "The same
+/// evening with other concealed cards and the same answers shows the same faces."
 #[test]
 fn concealed_cards_change_nothing_for_anybody_else() {
     // The board and everybody else's cards stay the same. These lie nowhere in the deal.

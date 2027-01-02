@@ -322,8 +322,8 @@ impl Arrivals {
     }
 
     /// Takes an answer to one of these questions, or refuses it and changes nothing. Nothing comes
-    /// back where it answers none of them, and otherwise who has taken their seat, who has `theirs` to
-    /// wear.
+    /// back where it answers none of them, and otherwise who has taken their seat, who has `theirs`
+    /// to wear.
     pub(crate) fn take(
         &mut self,
         answer: &Answer,

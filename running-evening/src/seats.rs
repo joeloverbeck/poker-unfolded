@@ -104,9 +104,9 @@ pub struct Answer {
     pub reply: Reply,
     /// What they say with it, if anything. It comes on show together with what they do.
     pub line: Option<Line>,
-    /// Their standing expression from now on, until they answer again. It comes on show together with
-    /// what they do, and after a line once that is read. If they name none, the one of their line
-    /// stands, or at ease where that one cannot, and without a line they look as they did.
+    /// Their standing expression from now on, until they answer again. It comes on show together
+    /// with what they do, and after a line once that is read. If they name none, the one of their
+    /// line stands, or at ease where that one cannot, and without a line they look as they did.
     pub wears: Option<Expression>,
     /// What they mean to do once the hand they are playing is over, if they say so.
     pub afterwards: Option<Afterwards>,
@@ -154,8 +154,8 @@ pub enum Refused {
     ByTheGame(Refusal),
     /// Its line may not be said, and so its action does not count either. The question stays open.
     Unsayable(Unsayable),
-    /// Its standing expression cannot be worn, and so nothing else of it counts either. The question
-    /// stays open.
+    /// Its standing expression cannot be worn, and so nothing else of it counts either. The
+    /// question stays open.
     Unwearable(Unwearable),
 }
 

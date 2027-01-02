@@ -37,8 +37,9 @@ pub struct RunningEvening {
     introductions: BTreeMap<Seat, Introduction>,
     /// The expressions that whoever takes each seat has.
     expressions: BTreeMap<Seat, Expressions>,
-    /// The standing expression of each member as it has come on show. Whoever is not in it is at ease.
-    standing: BTreeMap<Seat, Expression>,
+    /// The standing expression of each member as it has come on show. Whoever is not in it is at
+    /// ease.
+    standing_expressions: BTreeMap<Seat, Expression>,
     /// What a member has chosen to wear with an answer, until it comes on show.
     chosen: BTreeMap<Seat, Chosen>,
     /// The members on their way to the table, until the first hand is dealt. The evening stands at
@@ -198,7 +199,7 @@ impl RunningEvening {
             sat_down: view.members.clone(),
             introductions: BTreeMap::new(),
             expressions: SEATS.map(|seat| (seat, Expressions::default())).into(),
-            standing: BTreeMap::new(),
+            standing_expressions: BTreeMap::new(),
             chosen: BTreeMap::new(),
             arrivals: None,
             sessions: Sessions::default(),
@@ -733,45 +734,50 @@ impl RunningEvening {
             None if self.asks(seat) || self.comes_back(seat) => Face::Thinking,
             // Once the evening is over, nothing more comes on show.
             None if self.chosen.contains_key(&seat) && !self.is_over() => Face::Thinking,
-            None => Face::With(self.stands(seat)),
+            None => Face::With(self.standing_expression(seat)),
         })
     }
 
     /// The standing expression of this member that is on show, or was before they began to think or
     /// to speak.
-    fn stands(&self, seat: Seat) -> Expression {
-        let standing = self.standing.get(&seat).copied();
-        standing.unwrap_or(Expression::AtEase)
+    fn standing_expression(&self, seat: Seat) -> Expression {
+        let theirs = self.standing_expressions.get(&seat).copied();
+        theirs.unwrap_or(Expression::AtEase)
     }
 
-    /// The standing expression that this member chose last. It may still be to come on show, so it is
-    /// for getting its picture ready, and [`Self::face`] says what shows.
-    pub fn wears(&self, seat: Seat) -> Expression {
+    /// The standing expression that this member chose last. It may still be to come on show, so it
+    /// is for getting its picture ready, and [`Self::face`] says what shows.
+    pub fn last_chosen(&self, seat: Seat) -> Expression {
         let chosen = self.chosen.get(&seat).map(|it| it.expression);
-        chosen.unwrap_or_else(|| self.stands(seat))
+        chosen.unwrap_or_else(|| self.standing_expression(seat))
     }
 
     /// This member has given this answer, which comes on show `with` this. From then on they have a
     /// standing expression of their choice.
     fn chooses(&mut self, answer: &Answer, with: CameWith) {
         let seat = answer.seat;
-        let spoken_with = answer.line.as_ref().map(|line| line.expression);
-        let without_their_word = || match spoken_with {
-            Some(it) if self.expressions[&seat].can_wear(it).is_ok() => it,
-            Some(_) => Expression::AtEase,
-            None => self.wears(seat),
+        let waiting = self.chosen.get(&seat).copied();
+        let of_the_line = answer.line.as_ref().map(|line| line.expression);
+        let can_stand = |it| self.expressions[&seat].can_wear(it).is_ok();
+        let expression = match (answer.wears, of_the_line) {
+            (Some(it), _) => it,
+            (None, Some(it)) if can_stand(it) => it,
+            (None, Some(_)) => Expression::AtEase,
+            // They choose nothing new, so the one before still comes with what it came with.
+            (None, None) if waiting.is_some() => return self.faces_come_on_show(),
+            (None, None) => self.standing_expression(seat),
         };
         let chosen = Chosen {
-            expression: answer.wears.unwrap_or_else(without_their_word),
+            expression,
             with,
-            spoken_with,
+            spoken_with: of_the_line.or(waiting.and_then(|it| it.spoken_with)),
         };
         self.chosen.insert(seat, chosen);
         self.faces_come_on_show();
     }
 
-    /// Each standing expression comes on show once what was answered with it has done so, and a line
-    /// of its member's is read.
+    /// Each standing expression comes on show once what was answered with it has done so, and a
+    /// line of its member's is read.
     fn faces_come_on_show(&mut self) {
         let chosen: Vec<Seat> = self.chosen.keys().copied().collect();
         for seat in chosen {
@@ -782,9 +788,10 @@ impl RunningEvening {
                 continue;
             };
             let (expression, with) = (chosen.expression, chosen.with);
-            let before = self.stands(seat);
-            self.standing.insert(seat, expression);
-            if [before, chosen.spoken_with.unwrap_or(before)] != [expression; 2] {
+            let is_another = expression != self.standing_expression(seat);
+            let spoke_with_another = chosen.spoken_with.is_some_and(|it| it != expression);
+            self.standing_expressions.insert(seat, expression);
+            if is_another || spoke_with_another {
                 self.notes.seen(Seen::Looks {
                     seat,
                     expression,
@@ -794,8 +801,8 @@ impl RunningEvening {
         }
     }
 
-    /// Whether something that this member has answered is still to come on show, or a line of theirs
-    /// is still to be read.
+    /// Whether something that this member has answered is still to come on show, or a line of
+    /// theirs is still to be read.
     fn has_more_to_show(&self, seat: Seat) -> bool {
         let is_unread = self.unread().is_some_and(|line| line.by == seat);
         let comes = self.coming.as_ref().is_some_and(|it| it.by == seat);
@@ -1349,9 +1356,6 @@ impl RunningEvening {
             with_event,
             line,
         } = coming;
-        if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
-            self.announce_going(by);
-        }
         let number = self.said.len() as u32 + 1;
         let others = self
             .others()
@@ -1374,6 +1378,9 @@ impl RunningEvening {
         };
         self.said.push(said.clone());
         self.unread = Some(number);
+        if self.view.settlement.is_some() && self.meant.get(&by) == Some(&Afterwards::Leave) {
+            self.announce_going(by);
+        }
         said
     }
 
@@ -1939,7 +1946,7 @@ impl RunningEvening {
                     (Asks::Speak, _) | (_, Some(Invitation::MayBeFrom(_))) => why,
                     _ => None,
                 },
-                wears: self.wears(seat),
+                wears: self.last_chosen(seat),
             },
             asked_at: self.now,
             refused: 0,
@@ -2016,7 +2023,7 @@ impl RunningEvening {
         // The line comes first, so that an action goes nowhere without its own.
         if let Some(line) = &answer.line
             && let Err(why) = may_say(seat, line, &self.view, &self.sat_down)
-                .and_then(|()| theirs.can_speak(line.expression))
+                .and_then(|()| theirs.can_go_with_a_line(line.expression))
         {
             open.refused += 1;
             return Err(Refused::Unsayable(why));

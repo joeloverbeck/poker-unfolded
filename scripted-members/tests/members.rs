@@ -13,11 +13,25 @@ use scripted_members::{Arrives, Dozes, ScriptedMembers, TAKES};
 /// The members, and everything the evening asks and refuses.
 struct Watched {
     members: ScriptedMembers,
+    questions: Vec<Question>,
     asked: Vec<Duration>,
     took: Vec<Duration>,
     refused: usize,
     /// Why the last answer was refused.
     why: Option<Refused>,
+}
+
+impl Watched {
+    fn new(members: ScriptedMembers) -> Self {
+        Watched {
+            members,
+            questions: Vec::new(),
+            asked: Vec::new(),
+            took: Vec::new(),
+            refused: 0,
+            why: None,
+        }
+    }
 }
 
 impl Seats for Watched {
@@ -38,6 +52,7 @@ impl Seats for Watched {
     }
 
     fn ask(&mut self, question: &Question, now: Duration) {
+        self.questions.push(question.clone());
         self.asked.push(now);
         self.members.ask(question, now);
         let comes = self.members.next_answer().expect("an answer is on its way");
@@ -186,13 +201,7 @@ fn four_hands_hold_every_kind_of_talk() {
 
 fn play(seed: u64, did: &mut BTreeMap<&str, usize>, took: &mut Vec<Duration>) {
     let mut evening = evening(seed);
-    let mut seats = Watched {
-        members: ScriptedMembers::new(seed),
-        asked: Vec::new(),
-        took: Vec::new(),
-        refused: 0,
-        why: None,
-    };
+    let mut seats = Watched::new(ScriptedMembers::new(seed));
     let mut now = Duration::ZERO;
     let mut last = evening.view().moment;
     for turn in 0..20_000 {
@@ -304,13 +313,7 @@ fn they_doze_off_in_every_way_that_a_script_can_say() {
         (Seat::C, Dozes::UntilAFreshSession),
         (Seat::D, Dozes::ForGood),
     ];
-    let mut seats = Watched {
-        members: ScriptedMembers::new(3).dozing(dozes.into()),
-        asked: Vec::new(),
-        took: Vec::new(),
-        refused: 0,
-        why: None,
-    };
+    let mut seats = Watched::new(ScriptedMembers::new(3).dozing(dozes.into()));
     let mut evening = evening(3);
     let mut now = Duration::ZERO;
     let mut slept: BTreeMap<Seat, Vec<Dozing>> = BTreeMap::new();
@@ -411,60 +414,13 @@ fn the_hall() -> Hall {
     Hall::open(Seat::A, members.map(|name| vec![introduction(name)]))
 }
 
-/// Keeps every question, and answers it as the members do.
-struct Asked {
-    members: ScriptedMembers,
-    questions: Vec<Question>,
-}
-
-impl Seats for Asked {
-    fn call(&mut self, seat: Seat, member: usize, now: Duration) {
-        self.members.call(seat, member, now);
-    }
-
-    fn wake(&mut self, seat: Seat, how: Wake, now: Duration) {
-        self.members.wake(seat, how, now);
-    }
-
-    fn stop_waking(&mut self, seat: Seat) {
-        self.members.stop_waking(seat);
-    }
-
-    fn news(&mut self, now: Duration) -> Vec<(Seat, News)> {
-        self.members.news(now)
-    }
-
-    fn ask(&mut self, question: &Question, now: Duration) {
-        self.questions.push(question.clone());
-        self.members.ask(question, now);
-    }
-
-    fn withdraw(&mut self, question: u32) {
-        self.members.withdraw(question);
-    }
-
-    fn answers(&mut self, now: Duration) -> Vec<Answer> {
-        self.members.answers(now)
-    }
-
-    fn refuse(&mut self, answer: &Answer, why: Refused, _: Duration) {
-        panic!("{answer:?} does not count: {why:?}");
-    }
-
-    fn next_answer(&self) -> Option<Duration> {
-        self.members.next_answer()
-    }
-}
-
-/// Issue #276: "The scripted members choose standing faces too, from what was public and by chance." In four hands their
-/// faces change many times, and the same question with other cards in it is answered with the same face.
+/// Issue #276: "The scripted members choose standing faces too, from what was public and by
+/// chance." In four hands their faces change many times, and the same question with other cards in
+/// it is answered with the same face.
 #[test]
 fn they_choose_their_faces_from_what_everybody_sees() {
     let mut evening = evening(7);
-    let mut members = Asked {
-        members: ScriptedMembers::new(7),
-        questions: Vec::new(),
-    };
+    let mut members = Watched::new(ScriptedMembers::new(7));
     let mut now = Duration::ZERO;
     let mut faces: Vec<Expression> = Vec::new();
     for turn in 0..2_000 {
@@ -493,6 +449,7 @@ fn they_choose_their_faces_from_what_everybody_sees() {
             }
         }
     }
+    assert_eq!(members.why, None, "every answer counts");
     assert!(faces.len() >= 8, "{faces:?}");
     faces.sort_unstable();
     faces.dedup();

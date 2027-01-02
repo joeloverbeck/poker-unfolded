@@ -40,8 +40,8 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     }
 }
 
-/// "Which faces can stand" of spec #275: ten of those that everybody has, and of the sixteen that are somebody's own
-/// all but these five.
+/// "Which faces can stand" of spec #275: ten of those that everybody has, and of the sixteen that
+/// are somebody's own all but these five.
 #[test]
 fn a_face_that_needs_words_cannot_stand() {
     let common = [

@@ -50,8 +50,8 @@ pub fn reply(view: &View, chance: u32) -> Reply {
     Reply::Act(action)
 }
 
-/// The face that somebody wears from their answer to this question on. It follows from what everybody
-/// sees, and not from their cards. `chance` is a number below 100.
+/// The face that somebody wears from their answer to this question on. It follows from what
+/// everybody sees, and not from their cards. `chance` is a number below 100.
 pub fn face(question: &Question, chance: u32) -> Expression {
     use Expression::{Amused, Annoyed, AtEase, Bored, Flustered, Furious, Sad, Sly, Smug, Worried};
     let view = &question.view;

@@ -682,7 +682,7 @@ impl Table {
     /// The face that stands once nothing more of whoever sits here is to come on show.
     pub fn face_to_come(&self, seat: Seat) -> Option<Face> {
         let evening = self.evening().filter(|_| !self.has_left(seat))?;
-        Some(Face::With(evening.wears(seat)))
+        Some(Face::With(evening.last_chosen(seat)))
     }
 
     /// The pictures that whoever sits here has brought along.

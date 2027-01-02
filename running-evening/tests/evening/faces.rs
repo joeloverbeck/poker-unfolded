@@ -13,8 +13,8 @@ use running_evening::{
 };
 
 use crate::support::{
-    Arrives, SEATS, Scripted, act, all_in, calls, dealt, diagnostic_deal, evening, folds, seconds,
-    sit_down, the_hall, to, to_the_end, until,
+    Arrives, SEATS, Scripted, Wears, act, all_in, calls, dealt, diagnostic_deal, evening, folds,
+    seconds, sit_down, the_hall, to, to_the_end, until,
 };
 
 const AT_EASE: Option<Face> = Some(Face::AT_EASE);
@@ -37,9 +37,9 @@ fn calla_is_sly(question: &Question) -> Option<Line> {
     })
 }
 
-/// Issue #276: "Somebody who has answered looks thoughtful until what they did comes on show", and "after a line, the
-/// standing face shows as soon as the owner has read it". It stands "until their next answer, also through other
-/// lines". C is asked first, and D after C.
+/// Issue #276: "Somebody who has answered looks thoughtful until what they did comes on show", and
+/// "after a line, the standing face shows as soon as the owner has read it". It stands "until their
+/// next answer, also through other lines". C is asked first, and D after C.
 #[test]
 fn a_line_keeps_its_face_and_another_stands_after_it() {
     let mut evening = evening(Seat::D, 1);
@@ -286,9 +286,9 @@ fn decides(asks: Asks) -> bool {
     matches!(asks, Asks::Decide(_))
 }
 
-/// The first end-to-end check of spec #275, with sly, sad and amused in place of daring, downcast and
-/// a faint smile. Hedvig sits at C and decides first, then Casimir at D, and Lucian at B after the
-/// owner.
+/// The first end-to-end check of spec #275, with sly, sad and amused in place of daring, downcast
+/// and a faint smile. Hedvig sits at C and decides first, then Casimir at D, and Lucian at B after
+/// the owner.
 #[test]
 fn faces_outlast_the_line_and_change_without_a_word() {
     use Expression::{Amused, Laughing, Sad, Sly};
@@ -395,8 +395,8 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     assert_eq!(evening.face(CASIMIR), AT_EASE, "with his fold");
 }
 
-/// Every face that this member wears until `done`, one after the other. The owner calls or checks, and reads each line
-/// half a second after it has come.
+/// Every face that this member wears until `done`, one after the other. The owner calls or checks,
+/// and reads each line half a second after it has come.
 fn worn_by(
     seat: Seat,
     evening: &mut RunningEvening,
@@ -423,8 +423,8 @@ fn worn_by(
     panic!("it never came, at {:?}", evening.view().moment);
 }
 
-/// "The face is left out: after an annoyed line, after a laughing line, and without a line. The member is annoyed, at
-/// ease, and as before." C speaks before the flop and on the turn.
+/// "The face is left out: after an annoyed line, after a laughing line, and without a line. The
+/// member is annoyed, at ease, and as before." C speaks before the flop and on the turn.
 #[test]
 fn a_face_that_is_left_out_follows_from_the_line() {
     use Expression::{Annoyed, AtEase, Laughing};
@@ -463,9 +463,9 @@ fn a_face_that_is_left_out_follows_from_the_line() {
     );
 }
 
-/// "Laughing is named as the standing one, or another member's own face. The answer doesn't count, nothing of it
-/// shows, its action included, and the session is told why." C has Casimir's two, of which "a little bow" ends with
-/// its line.
+/// "Laughing is named as the standing one, or another member's own face. The answer doesn't count,
+/// nothing of it shows, its action included, and the session is told why." C has Casimir's two, of
+/// which "a little bow" ends with its line.
 #[test]
 fn a_face_that_cannot_stand_counts_as_little_as_its_action() {
     use Expression::{
@@ -565,8 +565,8 @@ fn an_answer_that_does_not_count_changes_no_face() {
     assert_eq!(changes(&mut evening), []);
 }
 
-/// "I act while somebody looks for words. They look again as they did before they were asked." C is annoyed since
-/// their call.
+/// "I act while somebody looks for words. They look again as they did before they were asked." C is
+/// annoyed since their call.
 #[test]
 fn whoever_is_no_longer_asked_looks_as_before() {
     let mut evening = evening(Seat::D, 1);
@@ -586,9 +586,9 @@ fn whoever_is_no_longer_asked_looks_as_before() {
     assert_eq!(evening.face(Seat::C), wears(Expression::Annoyed));
 }
 
-/// "Somebody dozes off with a face on, and is woken in the same session, or in a fresh one. They wear it again, and
-/// the fresh session is told which it is." And "the tool for answering asks for the standing face with every answer,
-/// also when somebody takes their seat or comes back to it".
+/// "Somebody dozes off with a face on, and is woken in the same session, or in a fresh one. They
+/// wear it again, and the fresh session is told which it is." And "the tool for answering asks for
+/// the standing face with every answer, also when somebody takes their seat or comes back to it".
 #[test]
 fn whoever_comes_back_wears_the_face_from_before() {
     use Expression::{Bored, Worried};
@@ -598,11 +598,8 @@ fn whoever_comes_back_wears_the_face_from_before() {
         seats.wears = |question| (question.view.board.is_empty()).then_some(Worried);
         let mut now = seconds(0.0);
         // D dozes off over the flop, and has been worried since before it.
-        until(&mut evening, &mut seats, &mut now, |evening, seats| {
-            if evening.waits_for() == WaitsFor::YourDecision {
-                return true;
-            }
-            !seats.asked.is_empty() && evening.view().board.len() == 3
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            evening.waits_for() == WaitsFor::YourDecision
         });
         while evening.view().board.is_empty() {
             act(&mut evening, calls);
@@ -666,7 +663,8 @@ fn whoever_comes_back_wears_the_face_from_before() {
     );
 }
 
-/// "Help or a pause comes between an answer and its event. Nothing is lost, and nothing shows too early."
+/// "Help or a pause comes between an answer and its event. Nothing is lost, and nothing shows too
+/// early."
 #[test]
 fn a_face_waits_for_its_event_through_a_pause() {
     let mut evening = evening(Seat::D, 1);
@@ -686,37 +684,101 @@ fn a_face_waits_for_its_event_through_a_pause() {
     assert_eq!(evening.face(Seat::C), wears(Expression::Smug));
 }
 
-/// "Somebody who has answered looks thoughtful until what they did comes on show", also if the owner speaks to them before
-/// that and they have nothing to say. Their last choice stands then, and it shows once.
+/// "Somebody who has answered looks thoughtful until what they did comes on show", also if the
+/// owner speaks to them before that and they have nothing to say. Their last choice shows then, and
+/// once. If they make none with their silence, the one from before stands, with what that came
+/// with.
 #[test]
 fn words_between_an_answer_and_its_event_give_no_face_away() {
-    let mut evening = evening(Seat::D, 1);
-    let mut seats = Scripted::new(1.0, calls);
-    seats.wears = |question| match question.asks {
-        Asks::Speak => Some(Expression::Amused),
-        _ => Some(Expression::Smug),
+    use Expression::{Amused, Smug};
+    let silent_and_amused: Wears = |question| match question.asks {
+        Asks::Speak => Some(Amused),
+        _ => Some(Smug),
     };
-    let mut now = seconds(0.0);
-    until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
-    evening.hold(true);
-    now += seconds(1.0);
-    evening.pass(now, &mut seats);
-    evening.hold(false);
-    evening.say("Calla, still with us?", None).expect("words");
-    evening.pass(now, &mut seats);
-    assert_eq!(evening.looks_for_words(), Some(Seat::C));
-    assert_eq!(seats.last().wears, Expression::Smug, "what they chose last");
-    until(&mut evening, &mut seats, &mut now, |evening, _| {
-        let acted = |event: &Event| matches!(event, Event::Acted { seat: Seat::C, .. });
-        let acted = evening.view().history.iter().any(acted);
-        assert_eq!(evening.face(Seat::C) == THINKING, !acted);
-        acted
-    });
-    assert_eq!(evening.face(Seat::C), wears(Expression::Amused));
+    let silent: Wears = |question| (question.asks != Asks::Speak).then_some(Smug);
+    for (chooses, expression, with) in [
+        (silent_and_amused, Amused, CameWith::NothingToSay),
+        (silent, Smug, CameWith::WhatTheyDid),
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(1.0, calls);
+        seats.wears = chooses;
+        let mut now = seconds(0.0);
+        until_asked(&mut evening, &mut seats, &mut now, Seat::C, decides);
+        evening.hold(true);
+        now += seconds(1.0);
+        evening.pass(now, &mut seats);
+        evening.hold(false);
+        evening.say("Calla, still with us?", None).expect("words");
+        evening.pass(now, &mut seats);
+        assert_eq!(evening.looks_for_words(), Some(Seat::C));
+        assert_eq!(seats.last().wears, Smug, "what they chose last");
+        until(&mut evening, &mut seats, &mut now, |evening, _| {
+            let acted = |event: &Event| matches!(event, Event::Acted { seat: Seat::C, .. });
+            let acted = evening.view().history.iter().any(acted);
+            assert_eq!(evening.face(Seat::C) == THINKING, !acted);
+            acted
+        });
+        assert_eq!(evening.face(Seat::C), wears(expression));
+        assert_eq!(changes(&mut evening), [(Seat::C, expression, with)]);
+    }
 }
 
-/// "After a line, the standing face shows as soon as the owner has read it, also when they act or reply." C speaks as
-/// they answer the owner's check or call, and the owner has all three ways of going on.
+/// "The private record says of every change when it happened and what it came with." C is sad,
+/// laughs with a line and is sad again once it is read. Meanwhile their session ends and they come
+/// back, with a word about their face or without one.
+#[test]
+fn a_face_after_a_line_is_recorded_although_its_speaker_dozed_off_meanwhile() {
+    use Expression::{Laughing, Sad};
+    fn laughs_after_the_flop(question: &Question) -> Option<Line> {
+        let speaks = question.seat == Seat::C && !question.view.board.is_empty();
+        (speaks && decides(question.asks)).then(|| Line {
+            to: To::Table,
+            words: "Of course.".to_owned(),
+            expression: Laughing,
+        })
+    }
+    let always: Wears = |_| Some(Sad);
+    let not_when_back: Wears = |question| (question.asks != Asks::ComeBack).then_some(Sad);
+    for (chooses, with) in [
+        (always, CameWith::ComingBack),
+        (not_when_back, CameWith::TheirLine),
+    ] {
+        let mut evening = evening(Seat::D, 1);
+        let mut seats = Scripted::new(1.0, calls);
+        seats.says = laughs_after_the_flop;
+        seats.wears = chooses;
+        let mut now = seconds(0.0);
+        while evening.unread().is_none() {
+            if evening.waits_for() == WaitsFor::YourDecision {
+                act(&mut evening, calls);
+            }
+            until(&mut evening, &mut seats, &mut now, |evening, _| {
+                evening.unread().is_some() || evening.waits_for() == WaitsFor::YourDecision
+            });
+        }
+        changes(&mut evening);
+        seats.ends(Seat::C, 1, now);
+        evening.pass(now, &mut seats);
+        assert!(evening.wake(Seat::C));
+        let asked = seats.asked.len();
+        for _ in 0..3 {
+            now += seconds(1.0);
+            evening.pass(now, &mut seats);
+        }
+        assert_eq!(seats.asked[asked].asks, Asks::ComeBack);
+        assert_eq!(evening.face(Seat::C), wears(Laughing));
+        assert_eq!(changes(&mut evening), []);
+        let line = evening.unread().expect("it still waits").number;
+        evening.read(line);
+        assert_eq!(evening.face(Seat::C), wears(Sad));
+        assert_eq!(changes(&mut evening), [(Seat::C, Sad, with)]);
+    }
+}
+
+/// "After a line, the standing face shows as soon as the owner has read it, also when they act or
+/// reply." C speaks as they answer the owner's check or call, and the owner has all three ways of
+/// going on.
 #[test]
 fn a_face_stands_however_the_owner_goes_on_from_the_line() {
     let ways: [fn(&mut RunningEvening, u32); 3] = [
@@ -760,8 +822,8 @@ fn a_face_stands_however_the_owner_goes_on_from_the_line() {
     }
 }
 
-/// "I want it to be able to change as somebody buys in again or says with an action that they go home." Everybody goes
-/// all-in, and B wins. C buys in again, and D goes home.
+/// "I want it to be able to change as somebody buys in again or says with an action that they go
+/// home." Everybody goes all-in, and B wins. C buys in again, and D goes home.
 #[test]
 fn a_face_changes_with_a_buy_in_and_with_going_home() {
     let mut evening = dealt(diagnostic_deal());
@@ -808,7 +870,61 @@ fn a_face_changes_with_a_buy_in_and_with_going_home() {
     assert_eq!(evening.face(Seat::C), wears(Expression::Furious));
 }
 
-/// A hand that the owner breaks off never shows what was still to come, so it shows no face of it either.
+/// "After a line, the standing face shows as soon as the owner has read it", and the record says so
+/// then and not before, also of a goodbye. D laughs as they go home, and looks bored after it.
+#[test]
+fn a_goodbye_keeps_its_face_until_it_is_read() {
+    use Expression::{Bored, Laughing, Sad};
+    let mut evening = dealt(diagnostic_deal());
+    fn plays(view: &View) -> Reply {
+        match view.choices.is_some() {
+            true => all_in(view),
+            false => Reply::BetweenHands(BetweenHands::Leave),
+        }
+    }
+    let mut seats = Scripted::new(4.0, plays);
+    seats.says = |question| {
+        let goes = matches!(question.asks, Asks::BuyInOrLeave { .. });
+        (goes && question.seat == Seat::D).then(|| Line {
+            to: To::Table,
+            words: "Good night, all of you.".to_owned(),
+            expression: Laughing,
+        })
+    };
+    seats.wears = |question| (question.seat == Seat::D).then_some(Sad);
+    let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.waits_for() == WaitsFor::YourDecision
+    });
+    act(&mut evening, all_in);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.view().settlement.is_some()
+    });
+    assert_eq!(evening.face(Seat::D), wears(Sad));
+    changes(&mut evening);
+    seats.wears = |question| (question.seat == Seat::D).then_some(Bored);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        evening.unread().is_some()
+    });
+    assert_eq!(
+        evening.standings()[&Seat::D].doing,
+        running_evening::Doing::GoingHome
+    );
+    assert_eq!(evening.face(Seat::D), wears(Laughing));
+    now += seconds(3600.0);
+    evening.pass(now, &mut seats);
+    assert_eq!(changes(&mut evening), []);
+    let line = evening.unread().expect("their goodbye").number;
+    evening.read(line);
+    assert_eq!(evening.face(Seat::D), wears(Bored));
+    assert_eq!(
+        changes(&mut evening),
+        [(Seat::D, Bored, CameWith::TheirLine)]
+    );
+}
+
+/// "A face that came without words shows together with what its member did, never before." A hand
+/// that the owner breaks off never shows what was still to come, so it shows no face of it either.
 #[test]
 fn a_hand_that_is_broken_off_shows_no_face_that_was_still_to_come() {
     let mut evening = evening(Seat::D, 1);

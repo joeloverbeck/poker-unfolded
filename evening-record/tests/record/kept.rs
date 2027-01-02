@@ -127,8 +127,8 @@ fn every_line_is_there_with_who_said_it_to_whom_and_how() {
     }
 }
 
-/// Issue #276: "The private record says of every change when it happened and what it came with", and nothing of an
-/// answer that changes none. Dorn's fold leaves him as he was.
+/// Issue #276: "The private record says of every change when it happened and what it came with",
+/// and nothing of an answer that changes none. Dorn's fold leaves him as he was.
 #[test]
 fn every_face_that_changes_without_a_word_is_there_with_what_it_came_with() {
     let mut seats = Scripted::new(4.2, folds);

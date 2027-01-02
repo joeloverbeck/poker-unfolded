@@ -12,6 +12,8 @@ use running_evening::{Afterwards, Expression, Expressions, LONGEST_LINE, Line, R
 use serde_json::{Value, json};
 use unfolded_tool_server::Tool;
 
+use crate::launch::Launch;
+
 pub const WAIT: &str = "wait_for_question";
 pub const ANSWER: &str = "answer";
 
@@ -40,8 +42,8 @@ pub const AFTER_THE_HAND: [(&str, Afterwards); 3] = [
 /// Whom a line is said to that is for nobody in particular.
 const EVERYBODY: &str = "everybody";
 
-/// The tools for a member who can put on these `faces`, and go on wearing the `standing` ones.
-pub fn offered(faces: &[String], standing: &[String]) -> Vec<Tool> {
+/// The tools of this session, with the faces that its member can put on and those that can stand.
+pub fn offered(launch: &Launch) -> Vec<Tool> {
     let after_the_hand = AFTER_THE_HAND.map(|(word, _)| word);
     let nothing = json!({"type": "object", "properties": {}, "additionalProperties": false});
     let answer = json!({
@@ -78,12 +80,12 @@ pub fn offered(faces: &[String], standing: &[String]) -> Vec<Tool> {
             },
             "face": {
                 "type": "string",
-                "enum": faces,
+                "enum": launch.faces,
                 "description": "The face that you put on as you say it. Everybody sees it."
             },
             "face_from_then_on": {
                 "type": "string",
-                "enum": standing,
+                "enum": launch.standing_faces,
                 "description": "With every answer: the face that you wear from then on, until your \
                                 next one. Everybody sees it, whether you speak or not. It may be \
                                 the very face that you spoke with."

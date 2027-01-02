@@ -10,7 +10,7 @@ use bevy::prelude::{Rect, UVec2, Vec2};
 use running_evening::{Asks, Expression, Face, Line, State, To};
 
 use super::at_the_table::{as_on_the_board, table_with};
-use super::in_the_hall::{a_folder, at_once, tonight};
+use super::in_the_hall::{a_folder, at_once, tonight, tonight_of};
 use super::reacting::everybody_speaks;
 use super::*;
 use crate::answers::{Says, Wears};
@@ -464,7 +464,7 @@ fn everybody_is_at_ease_at_an_earlier_moment() {
     assert_eq!(hand.wears(Seat::C), [SLY]);
 }
 
-/// Issue #276: "A face that came without words shows together with what the member did, never before." It stands at
+/// Issue #276: "A face that came without words shows together with what its member did, never before." It stands at
 /// the table and, once the hand is over, "on the sheet between hands and in its small picture of the table". Looking
 /// back is as before.
 #[test]
@@ -502,8 +502,8 @@ fn a_face_stands_at_the_table_and_on_the_sheet_without_a_word() {
     assert!(hand.table().at_the_sheet());
 }
 
-/// Issue #276: "Sincere at a side seat, once to me and once to somebody else, and then a standing face. Three
-/// different pictures, each at its time." Dorn sits at the right, and speaks before the flop and on it.
+/// Spec #275: "Sincere at a side seat, to me and to somebody else, and then a standing face: three different
+/// pictures, in the right order." Dorn sits at the right, and speaks before the flop and on it.
 #[test]
 fn a_standing_face_follows_either_sincere_picture() {
     let says: Says = |question| {
@@ -536,8 +536,8 @@ fn a_standing_face_follows_either_sincere_picture() {
     }
 }
 
-/// Issue #276: "No picture is late the first time it is worn, also when everybody changes their face within one
-/// hand." Each is there before the moment that brings it on show.
+/// Issue #276: "No picture is late the first time that it is worn, also when everybody changes their face within
+/// one hand." Each is there before the moment that brings it on show.
 #[test]
 fn every_picture_is_there_before_it_is_worn() {
     let wears: Wears = |question| {
@@ -571,6 +571,29 @@ fn every_picture_is_there_before_it_is_worn() {
         }
     }
     assert!(worn.iter().all(|(_, it)| it.len() == 4), "{worn:?}");
+}
+
+/// The same as they sit down, all three with a face of their choice.
+#[test]
+fn the_first_picture_is_there_before_anybody_sits_down() {
+    let place = a_folder();
+    let members = Answers::of(slowly, |_| None).who_come(at_once);
+    let (mut tonight, _) = tonight_of(place.path(), members.who_wear(|_| Some(Expression::Sly)));
+    for seat in &mut tonight.members {
+        seat[0].portraits = Some(pictures());
+    }
+    let mut table = Played::in_the_hall(tonight);
+    table.writes("your name", "Robin");
+    table.presses(Press::SitDown);
+    for seat in [Seat::B, Seat::C, Seat::D] {
+        assert_eq!(table.wears(seat), [], "{seat:?} has not sat down yet");
+        assert!(table.has_ready(seat, sly_png()), "{seat:?}");
+        assert!(table.has_ready(seat, bored_png()), "{seat:?}");
+    }
+    while table.wears(Seat::D).is_empty() {
+        table.until_due();
+    }
+    assert_eq!(table.wears(Seat::D), [SLY]);
 }
 
 /// The same when somebody is woken while a line of somebody else waits to be read. Of the one who begins to think

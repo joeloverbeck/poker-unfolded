@@ -1,4 +1,5 @@
-//! The face that a member wears from their answer on, as their session chooses it and is told of it.
+//! The face that a member wears from their answer on, as their session chooses it and is told of
+//! it.
 //!
 //! The quotes are from issue #276, unless they name another source.
 
@@ -21,7 +22,8 @@ fn is_hedvig(told: &str) -> bool {
     told.contains("Casimir Roth, at your left")
 }
 
-/// "Whoever plays a member is told how the standing face works and that at ease is for when nothing moves them."
+/// "Whoever plays a member is told how the standing face works, and that at ease is for when
+/// nothing moves them."
 #[test]
 fn the_clubs_rules_say_how_a_face_stands() {
     let mut table = table(calls);
@@ -57,8 +59,9 @@ fn a_session_is_offered_the_faces_that_can_stand() {
     }
 }
 
-/// "The answering tool asks for the standing face with every answer, also when taking a seat", and "each question
-/// tells the member which face they wear". Left out, "nothing is refused".
+/// "The tool for answering asks for the standing face with every answer, also when somebody takes
+/// their seat", and "each question tells the member which face they wear". If it is missing,
+/// "nothing is refused".
 #[test]
 fn a_session_chooses_a_face_with_every_answer_and_is_told_which_it_wears() {
     fn hedvig_looks_about(told: &str) -> Option<Value> {
@@ -108,8 +111,8 @@ fn a_session_chooses_a_face_with_every_answer_and_is_told_which_it_wears() {
     }
 }
 
-/// "If it can't stand or is somebody else's, the answer doesn't count (action and line included), and the session is
-/// told why."
+/// "If it can't stand or is somebody else's, the answer doesn't count, its action and its line
+/// included, and the session is told why."
 #[test]
 fn a_face_that_cannot_stand_is_sent_back_with_the_reason() {
     fn hedvig_tries(told: &str) -> Option<Value> {
@@ -154,7 +157,8 @@ fn a_face_that_cannot_stand_is_sent_back_with_the_reason() {
     assert_eq!(sent_back.count(), 2);
 }
 
-/// "Whoever dozed off and comes back wears the one from before; a fresh session is told which it is."
+/// "Whoever dozed off and comes back wears the one from before, and a fresh session is told which
+/// it is."
 #[test]
 fn a_fresh_session_is_told_which_face_its_member_wears() {
     fn sly_since_she_sat_down(told: &str) -> Option<Value> {

@@ -139,8 +139,8 @@ fn a_new_face_is_there_at_once_and_bounces_once() {
     }
 }
 
-/// Issue #276: a face that comes without a word does the same. "At the table it bounces once; elsewhere it only
-/// changes." And "the owner presses nothing for it".
+/// Issue #276: a face that comes without a word does the same. "At the table it bounces once, as every
+/// face does now, and elsewhere it only changes." And "the owner presses nothing for it".
 #[test]
 fn a_face_without_a_word_bounces_once_too() {
     let members = Answers::of(at_leisure, |_| None).who_wear(|question| match question.asks {

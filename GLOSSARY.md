@@ -76,7 +76,7 @@ What a **member**'s face shows, chosen by whoever plays them from those that thi
 _Avoid_: Emotion, emote
 
 **Standing expression**:
-The expression that a recurring character wears while no **line** of theirs is on show. They choose it with every answer, and it stands until their next one, also into the next **hand**. It may be honest or not, and the club never derives it from **private cards**.
+The **expression** that a recurring character wears while no **line** of theirs is on show. They choose it with every answer, and it stands until their next one, also into the next **hand**. It may be honest or not, and the club never derives it from **private cards**.
 _Avoid_: Mood, resting face
 
 **Balloon**:

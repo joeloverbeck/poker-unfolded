@@ -52,8 +52,8 @@ impl To {
     }
 }
 
-/// What a member's face shows, with a line or while none of theirs is on show. They choose it as they
-/// choose their words, so it can deceive as well as these can.
+/// What a member's face shows, with a line or while none of theirs is on show. They choose it as
+/// they choose their words, so it can deceive as well as these can.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Expression {
     AtEase,
@@ -114,8 +114,8 @@ impl Expression {
     ];
 }
 
-/// The expressions that one member has. Each can go with a line of theirs, and most of them can also
-/// stand while no line is on show.
+/// The expressions that one member has. Each can go with a line of theirs, and most of them can
+/// also stand while no line is on show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Expressions {
     /// Whether each of them can stand.
@@ -149,10 +149,10 @@ impl Expressions {
     }
 
     /// Whether this one can go with a line of theirs.
-    pub(crate) fn can_speak(&self, with: Expression) -> Result<(), Unsayable> {
-        match self.can_stand.contains_key(&with) {
+    pub(crate) fn can_go_with_a_line(&self, it: Expression) -> Result<(), Unsayable> {
+        match self.can_stand.contains_key(&it) {
             true => Ok(()),
-            false => Err(Unsayable::NotTheirFace(with)),
+            false => Err(Unsayable::NotTheirFace(it)),
         }
     }
 
@@ -182,8 +182,8 @@ pub enum Unwearable {
     OnlyWithALine(Expression),
 }
 
-/// What a member's face shows to everybody at the table. It follows from what is public there, and
-/// no card has a part in it.
+/// What a member's face shows to everybody at the table. It follows from what is public there and
+/// from what they choose, and the club never derives it from a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Face {
     /// The one that they chose for their line on show, and otherwise their standing one.
