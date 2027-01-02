@@ -69,6 +69,14 @@ pub enum Expression {
     Flustered,
     Bored,
     Sincere,
+    // Quiet ones that somebody can wear for minutes. A member has them once their pictures are
+    // there.
+    FaintSmile,
+    Touched,
+    Downcast,
+    Daring,
+    Impressed,
+    Curious,
     // Each of these belongs to one member alone.
     MortallyWounded,
     StruckByInspiration,

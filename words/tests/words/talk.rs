@@ -119,7 +119,8 @@ fn an_action_and_the_words_that_came_with_it_read_as_one_sentence() {
 /// and outbid." Issue #208: Leopold has his eyes on the exits, counting, and both ears straight up,
 /// not joking now. Issue #226: Gottlieb is licking the pencil, or in delighted outrage at being
 /// defied. Issue #265: Gundula sizes somebody up over the rim of her mug, or has a sudden gentle no
-/// for them.
+/// for them. Spec #275: the six quiet ones are "a faint smile, touched, downcast, daring, impressed and
+/// curious".
 #[test]
 fn every_face_has_its_own_word() {
     let faces = [
@@ -136,6 +137,12 @@ fn every_face_has_its_own_word() {
         (Expression::Flustered, "flustered"),
         (Expression::Bored, "bored"),
         (Expression::Sincere, "sincere"),
+        (Expression::FaintSmile, "a faint smile"),
+        (Expression::Touched, "touched"),
+        (Expression::Downcast, "downcast"),
+        (Expression::Daring, "daring"),
+        (Expression::Impressed, "impressed"),
+        (Expression::Curious, "curious"),
         (Expression::SalesmansRegret, "a salesman\u{2019}s regret"),
         (Expression::LittleBow, "a little bow"),
         (Expression::Examining, "an examining look"),

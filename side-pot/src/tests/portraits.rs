@@ -1,4 +1,4 @@
-//! Issues #180, #213, #209, #227 and #266: all 143 painted portraits of the real members unpack as
+//! Issues #180, #213, #209, #227, #266 and #278: all 149 painted portraits of the real members unpack as
 //! WebP images in the owner's program, keep head and shoulders at the same place across faces, and
 //! let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach further
 //! to their side at the table, in the small picture of the table and on the sheet between hands. At
@@ -141,8 +141,8 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
 }
 
 /// In the hall, every real member's face at ease unpacks at its size and lands in the exact
-/// cropped boxes. At the table, all 143 portraits of all the members (18 for each side-seat member
-/// and 17 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
+/// cropped boxes. At the table, all 149 portraits of all the members (18 for each side-seat member
+/// and 23 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
 /// and Hedvig's "examining" beginning 181 px further left.
 #[test]
 fn real_painted_portraits_unpack_and_align_everywhere() {
@@ -305,7 +305,11 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         {
             let mut queues = FACES.lock().unwrap();
             queues.clear();
-            for (seat, list) in seat_faces {
+            for ((seat, mut list), name) in seat_faces.into_iter().zip(names) {
+                if cycles.contains(&seat) {
+                    let quiet = quiet_faces(name).iter().map(|&face| (face, "everybody"));
+                    list.splice(0..0, quiet);
+                }
                 queues.insert(seat, list);
             }
         }
@@ -492,15 +496,17 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
-        // All the cycled member's portraits, and the face at ease of everybody else in the row.
+        // All the cycled member's portraits, with the quiet ones if they have them, and the face at ease of
+        // everybody else in the row.
         for (index, seat, portraits) in [(0, Seat::B, 18), (1, Seat::C, 17), (2, Seat::D, 18)] {
             if !cycles.contains(&seat) {
                 continue; // Another evening goes through these faces.
             }
+            let quiet = quiet_faces(names[index]).len();
             let others = CLUB.seats[index].len() - 1;
             assert_eq!(
                 owner.window.unpacked_count(seat),
-                portraits + others,
+                portraits + quiet + others,
                 "{names:?} {seat:?}"
             );
         }
@@ -615,8 +621,7 @@ fn sincere_pictures(name: &str) -> SincerePictures {
     let it = member_called(name);
     let facing = it
         .portraits
-        .others
-        .iter()
+        .others()
         .find(|(face, _)| *face == Expression::Sincere)
         .expect("sincere")
         .1
@@ -710,7 +715,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
     const TWO_BALLOONS: &str = "Oh, that was unkind. I had such plans for those chips. \
                                 A new coat. A small boat, perhaps. Deal again.";
 
-    // Every member still has exactly 15 spoken expressions (17 faces), with one "sincere".
+    // Every member still has one "sincere" among the expressions that they choose from.
     for (seat_idx, client) in [
         (0, Client::ClaudeCode),
         (1, Client::Codex),
@@ -718,7 +723,6 @@ fn sincere_looks_at_whoever_the_words_are_for() {
     ] {
         for character in CLUB.seats[seat_idx] {
             let offered = member(character, client);
-            assert_eq!(offered.faces.all().count(), 15, "{}", character.name);
             assert_eq!(
                 offered
                     .faces

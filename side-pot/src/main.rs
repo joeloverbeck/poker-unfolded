@@ -225,8 +225,7 @@ fn portraits(of: &Character) -> Portraits {
         thinking: convert(theirs.thinking),
         dozed_off: convert(theirs.dozed_off),
         others: theirs
-            .others
-            .into_iter()
+            .others()
             .map(|(face, picture)| (face, convert(picture)))
             .collect(),
         only_with_a_line: theirs.only_with_a_line,

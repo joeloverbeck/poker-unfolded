@@ -286,12 +286,11 @@ fn decides(asks: Asks) -> bool {
     matches!(asks, Asks::Decide(_))
 }
 
-/// The first end-to-end check of spec #275, with sly, sad and amused in place of daring, downcast
-/// and a faint smile. Hedvig sits at C and decides first, then Casimir at D, and Lucian at B after
-/// the owner.
+/// The first end-to-end check of spec #275. Hedvig sits at C and decides first, then Casimir at D, and
+/// Lucian at B after the owner. All three have the six quiet faces.
 #[test]
 fn faces_outlast_the_line_and_change_without_a_word() {
-    use Expression::{Amused, Laughing, Sad, Sly};
+    use Expression::{Curious, Daring, Downcast, FaintSmile, Impressed, Laughing, Touched};
     const HEDVIG: Seat = Seat::C;
     const CASIMIR: Seat = Seat::D;
     const LUCIAN: Seat = Seat::B;
@@ -308,23 +307,31 @@ fn faces_outlast_the_line_and_change_without_a_word() {
             _ => calls(view),
         }
     }
-    let mut evening = evening(Seat::D, 1);
+    let quiet = [FaintSmile, Touched, Downcast, Daring, Impressed, Curious];
+    let theirs = Expressions::new(Expression::EVERYBODYS.into_iter().chain(quiet), &[]);
+    let everybody = [LUCIAN, HEDVIG, CASIMIR].map(|seat| ((seat, 0), theirs.clone()));
+    let mut evening = sit_down(the_hall().with_expressions(everybody.into()));
     let mut seats = Scripted::new(4.0, plays);
     seats.says = |question| {
-        (question.seat == CASIMIR && first(&question.view)).then(|| Line {
-            to: To::Table,
-            words: "A raise! Naturally.".to_owned(),
-            expression: Laughing,
+        (question.seat == CASIMIR && decides(question.asks) && first(&question.view)).then(|| {
+            Line {
+                to: To::Table,
+                words: "A raise! Naturally.".to_owned(),
+                expression: Laughing,
+            }
         })
     };
-    seats.wears = |question| match (question.seat, question.view.moment.hand) {
-        (HEDVIG, 1) => Some(Sly),
-        (CASIMIR, 1) => Some(Sad),
-        (CASIMIR, 2) => Some(Expression::AtEase),
-        (LUCIAN, _) if question.asks == Asks::Speak => Some(Amused),
+    seats.wears = |question| match (question.seat, question.asks) {
+        (HEDVIG, Asks::Decide(at)) if at.hand == 1 => Some(Daring),
+        (CASIMIR, Asks::Decide(at)) if at.hand == 1 => Some(Downcast),
+        (CASIMIR, Asks::Decide(at)) if at.hand == 2 => Some(Expression::AtEase),
+        (LUCIAN, Asks::Speak) if !question.view.board.is_empty() => Some(FaintSmile),
         _ => None,
     };
     let mut now = seconds(0.0);
+    until(&mut evening, &mut seats, &mut now, |evening, _| {
+        !evening.is_arriving()
+    });
     assert_eq!(faces(&evening), [None, AT_EASE, AT_EASE, AT_EASE]);
 
     until_asked(&mut evening, &mut seats, &mut now, HEDVIG, decides);
@@ -332,17 +339,17 @@ fn faces_outlast_the_line_and_change_without_a_word() {
         let raised = matches!(evening.view().history.last(), Some(Event::Acted { .. }));
         assert_eq!(
             evening.face(HEDVIG),
-            [THINKING, wears(Sly)][usize::from(raised)]
+            [THINKING, wears(Daring)][usize::from(raised)]
         );
         raised
     });
     assert_eq!(
         changes(&mut evening),
-        [(HEDVIG, Sly, CameWith::WhatTheyDid)]
+        [(HEDVIG, Daring, CameWith::WhatTheyDid)]
     );
 
     until_they_act(&mut evening, &mut seats, &mut now, CASIMIR);
-    let laughs = [None, AT_EASE, wears(Sly), wears(Laughing)];
+    let laughs = [None, AT_EASE, wears(Daring), wears(Laughing)];
     assert_eq!(faces(&evening), laughs);
     now += seconds(3600.0);
     evening.pass(now, &mut seats);
@@ -350,18 +357,21 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     assert_eq!(changes(&mut evening), []);
     let line = evening.unread().expect("his line").number;
     evening.read(line);
-    let is_sad = [None, AT_EASE, wears(Sly), wears(Sad)];
-    assert_eq!(faces(&evening), is_sad);
-    assert_eq!(changes(&mut evening), [(CASIMIR, Sad, CameWith::TheirLine)]);
+    let is_low = [None, AT_EASE, wears(Daring), wears(Downcast)];
+    assert_eq!(faces(&evening), is_low);
+    assert_eq!(
+        changes(&mut evening),
+        [(CASIMIR, Downcast, CameWith::TheirLine)]
+    );
     now += seconds(180.0);
     evening.pass(now, &mut seats);
-    assert_eq!(faces(&evening), is_sad, "while the owner thinks");
+    assert_eq!(faces(&evening), is_low, "while the owner thinks");
 
     act(&mut evening, calls);
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         evening.view().board.len() == 3
     });
-    assert_eq!(faces(&evening), is_sad, "a new card changes no face");
+    assert_eq!(faces(&evening), is_low, "a new card changes no face");
 
     evening.say("Bram, and you?", None).expect("words");
     evening.pass(now, &mut seats);
@@ -370,27 +380,31 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         evening.looks_for_words().is_none()
     });
-    assert_eq!(evening.face(LUCIAN), wears(Amused));
+    assert_eq!(evening.face(LUCIAN), wears(FaintSmile));
     assert_eq!(
         changes(&mut evening),
-        [(LUCIAN, Amused, CameWith::NothingToSay)]
+        [(LUCIAN, FaintSmile, CameWith::NothingToSay)]
     );
 
     to_the_end(&mut evening, &mut seats, &mut now, calls);
     until(&mut evening, &mut seats, &mut now, |evening, _| {
         evening.looks_for_words().is_none()
     });
-    let after_the_hand = [None, wears(Amused), wears(Sly), wears(Sad)];
+    let after_the_hand = [None, wears(FaintSmile), wears(Daring), wears(Downcast)];
     assert_eq!(faces(&evening), after_the_hand);
     assert!(evening.deal(1, Seed::recorded(77)));
     // The button is at the owner then, so Casimir decides first.
     while evening.waits_for() != WaitsFor::Answer(CASIMIR, State::Thinking) {
-        assert_eq!(evening.face(CASIMIR), wears(Sad), "while the cards come");
+        assert_eq!(
+            evening.face(CASIMIR),
+            wears(Downcast),
+            "while the cards come"
+        );
         now += seconds(0.1);
         evening.pass(now, &mut seats);
     }
     assert_eq!(evening.view().moment.hand, 2);
-    assert_eq!(seats.last().wears, Sad, "he knows which face he wears");
+    assert_eq!(seats.last().wears, Downcast, "he knows which face he wears");
     until_they_act(&mut evening, &mut seats, &mut now, CASIMIR);
     assert_eq!(evening.face(CASIMIR), AT_EASE, "with his fold");
 }

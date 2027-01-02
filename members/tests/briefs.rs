@@ -9,11 +9,10 @@ use std::fs;
 use std::path::Path;
 
 use poker_members::{CLUB, Character, Matter};
-use running_evening::Introduction;
+use running_evening::{Expression, Introduction};
 
-/// The most that a session may be given to read about its character: as many words as the longest
-/// brief had before there were two parts.
-const MOST_WORDS: usize = 2_061;
+/// The most that a session may be given to read about its character.
+const MOST_WORDS: usize = 2_500;
 
 /// "Samples cover" these, in `docs/foundation/people.md`.
 const SITUATIONS: [&str; 14] = [
@@ -232,6 +231,29 @@ fn the_own_part_fits_whoever_else_comes() {
     }
 }
 
+/// Spec #275: whoever has the six quiet faces has a part about faces as well, of "about 90 words". It
+/// "stands in the member's own part, which is the same whoever else comes", and "nothing in it
+/// touches the spoiler". That the own part names nobody else is tested above.
+#[test]
+fn whoever_has_the_quiet_faces_is_told_what_their_faces_are_for() {
+    for member in the_whole_club() {
+        let (name, brief) = (member.name, member.brief());
+        let quiet = member
+            .portraits
+            .others()
+            .any(|(it, _)| it == Expression::Curious);
+        let about: Vec<&str> = paragraphs(&brief)
+            .filter(|it| it.starts_with("**Faces.** "))
+            .collect();
+        assert_eq!(about.len(), usize::from(quiet), "{name}");
+        for part in about {
+            let words = part.split_whitespace().count();
+            assert!((75..=110).contains(&words), "{name}: {words} words");
+            assert!(!secret(member).contains(part), "{name}: in the spoiler");
+        }
+    }
+}
+
 /// Issue #150: "What sets each apart from the member who shares her seat stands in her brief for
 /// whoever writes it, and goes to no session."
 #[test]
@@ -445,10 +467,10 @@ fn a_sample_comes_only_with_its_matter_and_its_company() {
     }
 }
 
-/// Issue #151: "In no lineup is a session given more than 2,061 words about its character." The club's
+/// Issue #278: "In no lineup does a session get more than 2,500 words about its character." The club's
 /// rules and the introductions don't count.
 #[test]
-fn no_session_is_given_more_to_read_than_the_longest_brief_had() {
+fn no_session_is_given_too_much_to_read() {
     let mut over = BTreeMap::new();
     for session in every_session() {
         let words = session.told().split_whitespace().count();
