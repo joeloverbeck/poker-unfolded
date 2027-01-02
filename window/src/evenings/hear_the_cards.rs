@@ -9,16 +9,15 @@ fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
+pub(super) fn is_card(start: &Start) -> bool {
+    matches!(
+        start.sound,
+        "deal" | "under" | "deck" | "turn" | "spread" | "gather"
+    )
+}
+
 fn cards_only(room: &mut Mixer) -> Vec<Start> {
-    listen(room)
-        .into_iter()
-        .filter(|s| {
-            matches!(
-                s.sound,
-                "deal" | "under" | "deck" | "turn" | "spread" | "gather"
-            )
-        })
-        .collect()
+    listen(room).into_iter().filter(is_card).collect()
 }
 
 fn dealing(button: Seat, previous: Option<Seat>, away: &[Seat]) -> Played {
@@ -241,6 +240,36 @@ fn finishing_a_deal_a_fold_or_a_burn_keeps_only_the_new_fold() {
             "{heard:?}"
         );
     }
+}
+
+#[test]
+fn a_skipped_turn_is_silent_when_the_flop_spreads() {
+    let mut hand = super::cards_coming::come(super::moving::BOARD, 3, 1.639);
+    let mut room = hand.speakers();
+    cards_only(&mut room);
+    hand.pass(ms(501));
+    hand.frame();
+    one(&mut room, "spread", 1., 0.);
+}
+
+#[test]
+fn the_deck_settles_as_the_unmatched_chip_starts_back() {
+    use Seat::*;
+    let mut hand = dealing(A, None, &[C, D]);
+    hand.next();
+    let mut room = hand.speakers();
+    hand.stop_within(ms(1130));
+    hand.act(Action::Fold);
+    cards_only(&mut room);
+    hand.pass(ms(45));
+    hand.frame();
+    assert!(matches!(
+        hand.table().view().history.last(),
+        Some(Event::Returned(_))
+    ));
+    one(&mut room, "deck", 0.66, -0.31);
+    hand.next();
+    assert!(cards_only(&mut room).is_empty());
 }
 
 #[test]

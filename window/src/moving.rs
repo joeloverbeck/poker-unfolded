@@ -631,7 +631,9 @@ impl Movement {
                     _ => continue,
                 },
             };
-            if let Some((begins, _)) = way.turns {
+            if let Some((begins, duration)) = way.turns
+                && self.time < way.leaves + begins + duration
+            {
                 start(way.leaves + begins, CardMove::Turn(x));
             }
         }
@@ -1170,7 +1172,17 @@ pub fn go_on(
     if table.frozen() || table.at_the_sheet() {
         it.finish(&mut table);
     } else if let Some(seen) = seen {
-        it.finish(&mut table);
+        // The deck can land between the last picture of a fold and the
+        // first of the next event. A press already took the movement away.
+        if let Some(mut previous) = it
+            .movement
+            .take_if(|m| m.is_known && now >= m.began + m.takes())
+        {
+            previous.time = now - previous.began;
+            previous.note_cards(seen.button, &mut it.card_moves);
+        } else {
+            it.finish(&mut table);
+        }
         let tossing = art.pots.tossing(&table, &seen);
         it.movement = Movement::to(&table, seen, (now, begins), tossing);
         if let Some(movement) = &it.movement {

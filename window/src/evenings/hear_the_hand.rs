@@ -5,6 +5,10 @@ use super::moving::seconds;
 use super::*;
 use crate::room::{Mixer, Start};
 
+fn apart_from_the_deal(start: &Start) -> bool {
+    !matches!(start.sound, "deal" | "turn")
+}
+
 #[test]
 fn each_blind_sounds_when_its_chips_reach_the_pot_even_a_short_big_blind() {
     for big in [1, 2] {
@@ -18,11 +22,7 @@ fn each_blind_sounds_when_its_chips_reach_the_pot_even_a_short_big_blind() {
             for step in 0..=30 {
                 hand.on_to(seconds(step as f32 * 0.05));
                 let landed = hand.reads(seat).pots[0] > before;
-                heard.extend(
-                    listen(&mut room)
-                        .into_iter()
-                        .filter(|s| !matches!(s.sound, "deal" | "turn")),
-                );
+                heard.extend(listen(&mut room).into_iter().filter(apart_from_the_deal));
                 // The number takes a fraction of a second to count up after contact.
                 if step <= 6 || landed {
                     assert_eq!(heard.len(), usize::from(landed), "seat {seat}, step {step}");
@@ -107,7 +107,7 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
     {
         let mut heard = next_event(&mut hand, &mut room, action);
         if i == 1 {
-            heard.retain(|s| !matches!(s.sound, "deal" | "turn"));
+            heard.retain(apart_from_the_deal);
         }
         if i == 3 {
             assert_eq!(names_of(&heard), ["decision", "pot-in"]);
@@ -383,7 +383,7 @@ fn no_small_blind_at_an_empty_place_and_no_action_by_a_dead_button() {
         let mut posted = Vec::new();
         while hand.table().view().private_cards.is_none() {
             let mut heard = next_event(&mut hand, &mut room, None);
-            heard.retain(|s| !matches!(s.sound, "deal" | "turn"));
+            heard.retain(apart_from_the_deal);
             if button == B {
                 assert_eq!(names_of(&heard), ["decision", "pot-in"]);
             } else {
@@ -456,7 +456,7 @@ fn fifteen_chips_pay_eight_and_seven_with_one_sound_at_each_stack() {
     while !hand.table().hand_is_over() {
         let action = hand.table().choices().map(|_| calls(hand.table().view()));
         let mut heard = next_event(&mut hand, &mut room, action);
-        heard.retain(|s| !matches!(s.sound, "under" | "deck" | "turn" | "deal" | "spread"));
+        heard.retain(|s| !super::hear_the_cards::is_card(s));
         match hand.table().view().history.last() {
             Some(Event::PotAwarded(_)) => {
                 assert_eq!(names_of(&heard), ["stack", "stack"]);
