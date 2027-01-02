@@ -59,8 +59,8 @@ impl Brought {
         });
     }
 
-    /// Begins to read those of these that nobody has worn yet. It lets go of any other, because a member's pictures
-    /// together take some 150 MB.
+    /// Begins to read those of these that nobody has worn yet. It lets go of any other, because a
+    /// full set of a member's pictures takes more than 200 MB.
     pub fn read_ahead(&self, mut wanted: Vec<Packed>) {
         wanted.retain(|it| !self.unpacked.contains_key(&it.which()));
         let mut soon = lock(&self.soon);

@@ -791,7 +791,7 @@ fn the_three_portraits_keep_their_proportions_at_other_window_sizes_and_shapes()
 }
 
 /// Issue #182: "Balloons stand beside their speaker, cover no face and no other member's name, and
-/// can be read on." Which places no face reaches into was measured on all 143 portraits.
+/// can be read on." Which places no face reaches into was measured on all portraits.
 /// `balloon_place` names the tip of an ear and the bits of a horn that do, and the fur under a
 /// pointer.
 #[test]

@@ -1,6 +1,7 @@
-//! Issues #96, #152, #180 and #213: each member has 17 painted faces as WebP images, 15 that they
-//! choose among and two that the window sets. Members at a side seat bring a second "sincere"
-//! picture looking toward the table (18 portraits each), while those across bring one (17).
+//! Issues #96, #152, #180, #213 and #278: each member has 23 painted faces as WebP images, 21 that
+//! they choose among and two that the window sets. Members at a side seat bring a second "sincere"
+//! picture looking toward the table (24 portraits each), while those across bring one (23). Whoever's
+//! six quiet faces are not painted yet goes without them, and has six fewer of everything.
 //! Two portraits are wider than their member's other faces and state which side their extra width
 //! reaches to.
 
@@ -9,16 +10,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use poker_members::{CLUB, Character, Portrait, Reach};
 use running_evening::Expression::{self, *};
 
+/// "A faint smile, touched, downcast, daring, impressed, curious" of spec #275.
+const QUIET: [Expression; 6] = [FaintSmile, Touched, Downcast, Daring, Impressed, Curious];
+
+/// Whose six quiet faces are painted. The others follow one by one, in issues #279 to #285.
+const HAVE_QUIET_FACES: [&str; 1] = ["Hedvig"];
+
+/// The quiet faces that this member has: all six or none.
+fn quiet_faces(name: &str) -> &'static [Expression] {
+    match HAVE_QUIET_FACES.contains(&name) {
+        true => &QUIET,
+        false => &[],
+    }
+}
+
 /// "At ease, amused, laughing, smug, sly, surprised, worried, annoyed, furious, sad, flustered,
-/// bored and sincere, and two of their own."
+/// bored and sincere, and two of their own", and the six quiet ones once they are painted. "Nobody
+/// else is offered a face that they have no picture of."
 #[test]
 fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
-    let common = BTreeSet::from(Expression::EVERYBODYS);
     let mut taken = BTreeMap::new();
     for member in everybody() {
         let name = member.name;
+        let mut common = BTreeSet::from(Expression::EVERYBODYS);
+        common.extend(quiet_faces(name));
         let mut faces = BTreeSet::from([AtEase]);
-        faces.extend(member.portraits.others.iter().map(|(face, _)| *face));
+        faces.extend(member.portraits.others().map(|(face, _)| face));
         assert!(common.is_subset(&faces), "{name}");
         assert_eq!(faces.len(), common.len() + 2, "{name}");
         for &face in faces.difference(&common) {
@@ -40,8 +57,8 @@ fn everybody_has_the_faces_that_all_have_and_two_of_their_own() {
     }
 }
 
-/// "Which faces can stand" of spec #275: ten of those that everybody has, and of the sixteen that
-/// are somebody's own all but these five.
+/// "Which faces can stand" of spec #275: ten of those that everybody has, the six quiet ones, and of
+/// the sixteen that are somebody's own all but these five.
 #[test]
 fn a_face_that_needs_words_cannot_stand() {
     let common = [
@@ -61,9 +78,10 @@ fn a_face_that_needs_words_cannot_stand() {
         let member = members.find(|it| it.name == name).expect("a member");
         let theirs = member.portraits.expressions();
         let stand: BTreeSet<Expression> = theirs.standing().collect();
-        let expected = common.iter().chain(own).copied().collect();
+        let quiet = quiet_faces(name);
+        let expected = common.iter().chain(own).chain(quiet).copied().collect();
         assert_eq!(stand, expected, "{name}");
-        assert_eq!(theirs.all().count(), 15, "{name}");
+        assert_eq!(theirs.all().count(), 15 + quiet.len(), "{name}");
     }
 }
 
@@ -83,8 +101,8 @@ fn everybody_keeps_their_own_frame() {
     }
 }
 
-/// 18 for each member at the sides (17 faces plus sincere toward the table) and 17 across.
-/// Every picture is a valid WebP, and no picture stands for
+/// 24 for each member at the sides (23 faces plus sincere toward the table) and 23 across, or six
+/// fewer while the quiet ones are missing. Every picture is a valid WebP, and no picture stands for
 /// two faces or two members.
 #[test]
 fn every_face_has_a_picture_of_its_own() {
@@ -102,19 +120,21 @@ fn every_face_has_a_picture_of_its_own() {
             member.name
         );
     }
-    let all = everybody().flat_map(|member| {
-        let theirs = &member.portraits;
-        let others = theirs.others.iter().map(|(_, picture)| *picture);
-        others
+    let mut images = BTreeSet::new();
+    for member in everybody() {
+        let (name, theirs) = (member.name, &member.portraits);
+        let others = theirs.others().map(|(_, picture)| picture);
+        let all: Vec<Portrait> = others
             .chain([theirs.at_ease, theirs.thinking, theirs.dozed_off])
             .chain(theirs.sincere_toward_table)
-    });
-    let mut images = BTreeSet::new();
-    for picture in all {
-        assert!(
-            images.insert(webp_image_data(picture)),
-            "a repeated picture"
-        );
+            .collect();
+        let across = CLUB.seats[1].iter().any(|it| it.name == name);
+        let usual = if across { 17 } else { 18 };
+        assert_eq!(all.len(), usual + quiet_faces(name).len(), "{name}");
+        for picture in all {
+            let new = images.insert(webp_image_data(picture));
+            assert!(new, "{name}: a repeated picture");
+        }
     }
 }
 
@@ -143,7 +163,7 @@ fn every_portrait_has_the_painted_dimensions_and_wide_reach() {
                 member.name
             );
         }
-        for (face, portrait) in theirs.others {
+        for (face, portrait) in theirs.others() {
             let size = webp_size(portrait.bytes);
             match (member.name, face) {
                 ("Petronella", Worried) => {

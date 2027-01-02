@@ -134,10 +134,15 @@ fn the_owner_plays_an_evening_with_any_lineup() {
                 _ => &[],
             };
             let can = |face: &&&str| launch.faces.iter().any(|it| it == **face);
-            // The window sets the other two of the 17.
-            assert_eq!(launch.faces.len(), 15, "{name}");
-            // Both of hers can stand, for Petronella as for Caldra.
             let stands = |face: &&&str| launch.standing_faces.iter().any(|it| it == **face);
+            // The window sets two more, thinking and dozed off. Issue #278: "Nobody else is offered a
+            // face that they have no picture of."
+            let quiet = quiet_faces(name);
+            assert_eq!(launch.faces.len(), 15 + quiet.len(), "{name}");
+            let offered = QUIET_FACES.iter().filter(can).count();
+            let can_last = QUIET_FACES.iter().filter(stands).count();
+            assert_eq!([offered, can_last], [quiet.len(); 2], "{name}");
+            // Both of hers can stand, for Petronella as for Caldra.
             assert_eq!(own.iter().filter(stands).count(), own.len(), "{name}");
             assert_eq!(own.iter().filter(can).count(), own.len(), "{name}");
             assert!(!owner.clients.told(&window).is_empty());

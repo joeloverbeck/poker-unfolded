@@ -52,8 +52,8 @@ const PLAYED: [(Seat, &str); 2] = [(Seat::B, "Lucian"), (Seat::C, "Hedvig")];
 /// start sends the fake model no request.
 const TAKEN_BACK: (Seat, &str) = (Seat::D, "Casimir");
 
-/// How many words the sessions here are told of the others with their first question: as many as a
-/// session may be given of its character in all, so more than any real one gets with a question.
+/// How many words the sessions here are told of the others with their first question: far more
+/// than any real one gets with a question.
 const TOLD_OF_THE_OTHERS: usize = 2_061;
 
 /// What this member is told of these others. It has as many lines as the real parts have, or more.

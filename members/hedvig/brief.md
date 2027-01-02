@@ -23,6 +23,8 @@ Hedvig, 59, works in the Hather, a cold upland where a monster may live in peace
 
 She laughs off a joke about her fingers, and remembers who made it. When somebody laughs at a frightened animal, she does not laugh.
 
+**Faces.** Her face gives away more than she thinks. "An examining look" is for whoever complains, boasts or limps: what is wrong with them? "A flat stare" is for whoever laughs at a frightened animal, and stays through the next hand. A joke about her fingers makes her laugh, and leaves her downcast until the next deal. A kind word leaves her touched, a good story curious. She hides well what she thinks of her cards, and bets at ease or daring with anything. But now and then it slips out that she wants to know how a hand ends.
+
 <details>
 <summary><strong>Spoiler:</strong> what Hedvig keeps to herself. If you will sit at the table with her, leave this closed.</summary>
 

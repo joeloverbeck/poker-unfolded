@@ -1,11 +1,12 @@
-//! Issues #180, #213, #209, #227 and #266: all 143 painted portraits of the real members unpack as
-//! WebP images in the owner's program, keep head and shoulders at the same place across faces, and
-//! let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach further
-//! to their side at the table, in the small picture of the table and on the sheet between hands. At
-//! the table the edge of it hides the lower edge of every portrait, and no balloon lies over anybody,
-//! but for the tip of an ear where Leopold is annoyed, a bit of the far horn where Gundula is furious
-//! and the fur on Gottlieb's far shoulder. At a side seat, sincere faces the owner only when said to
-//! the owner by name, and looks toward the table otherwise.
+//! Issues #180, #213, #209, #227, #266 and #278: all painted portraits of the real members unpack
+//! as WebP images in the owner's program, keep head and shoulders at the same place across faces,
+//! and let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach
+//! further to their side at the table, in the small picture of the table and on the sheet between
+//! hands. At the table the edge of it hides the lower edge of every portrait, and no balloon lies
+//! over anybody, but for the tip of an ear where Leopold is annoyed, a part of the far horn or its
+//! ribbon where Gundula is furious or sad, and the fur on Gottlieb's far shoulder. At a side seat,
+//! sincere faces the owner only when said to the owner by name, and looks toward the table
+//! otherwise.
 
 use std::sync::Mutex;
 
@@ -92,6 +93,9 @@ fn assert_rect_within(actual: Rect, expected: Rect, tolerance: f32, context: &st
 static FACES: Mutex<BTreeMap<Seat, Vec<(&'static str, &'static str)>>> =
     Mutex::new(BTreeMap::new());
 
+/// In place of whom a line is to: the face is worn from then on, and nothing is said.
+const WITHOUT_A_WORD: &str = "without a word";
+
 fn seat_of(told: &str) -> Option<Seat> {
     if told.contains("Hedvig, at your left") {
         Some(Seat::B)
@@ -115,6 +119,10 @@ fn cycles_faces(told: &str) -> Option<serde_json::Value> {
     };
     let mut queues = FACES.lock().unwrap();
     if let Some((face, to)) = queues.get_mut(&seat).and_then(Vec::pop) {
+        if to == WITHOUT_A_WORD {
+            reply["face_from_then_on"] = json!(face);
+            return Some(reply);
+        }
         reply["say"] = json!("A word for the table.");
         reply["face"] = json!(face);
         reply["to"] = json!(to);
@@ -141,8 +149,8 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
 }
 
 /// In the hall, every real member's face at ease unpacks at its size and lands in the exact
-/// cropped boxes. At the table, all 143 portraits of all the members (18 for each side-seat member
-/// and 17 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
+/// cropped boxes. At the table, all portraits of all the members (18 for each side-seat member
+/// and 23 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
 /// and Hedvig's "examining" beginning 181 px further left.
 #[test]
 fn real_painted_portraits_unpack_and_align_everywhere() {
@@ -250,14 +258,23 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                         ["over the rim of her mug", "a gentle no"],
                     ),
                 ),
-                (Seat::C, vec![("at ease", "everybody")]),
+                // Gundula's balloon reaches furthest towards Hedvig, who wears each of her faces
+                // that can stand while it is on show.
+                (Seat::C, {
+                    let all = faces_with_first("at ease", ["an examining look", "a flat stare"]);
+                    let need_a_line = ["laughing", "surprised", "sincere"];
+                    all.into_iter()
+                        .filter(|(face, _)| !need_a_line.contains(face))
+                        .map(|(face, _)| (face, WITHOUT_A_WORD))
+                        .collect()
+                }),
                 (Seat::D, vec![("at ease", "everybody")]),
             ],
         ),
     ] {
         let cycles: Vec<Seat> = seat_faces
             .iter()
-            .filter(|(_, faces)| faces.len() > 1)
+            .filter(|(_, faces)| faces.len() > 1 && faces[0].1 != WITHOUT_A_WORD)
             .map(|&(seat, _)| seat)
             .collect();
         let mut owner = opens_for(names);
@@ -305,7 +322,13 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
         {
             let mut queues = FACES.lock().unwrap();
             queues.clear();
-            for (seat, list) in seat_faces {
+            for ((seat, mut list), name) in seat_faces.into_iter().zip(names) {
+                if list.len() > 1 {
+                    // To whom the first of them is, or that it comes without a word.
+                    let to = list[0].1;
+                    let quiet = quiet_faces(name).iter().map(|&face| (face, to));
+                    list.splice(0..0, quiet);
+                }
                 queues.insert(seat, list);
             }
         }
@@ -392,10 +415,15 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 let is_the_fur = |&(seat, pixels): &(Seat, usize)| {
                     names[0] == "Gottlieb" && seat == Seat::B && pixels <= 600
                 };
-                // When Gundula is furious her head reaches furthest, and a bit of a horn goes under.
-                let a_horn = names[0] == "Gundula" && owner.says("furious");
+                // Gundula's head is the widest. Where she is furious or sad, a part of her far horn or
+                // its ribbon goes under. Hedvig's tilted head and raised hand leave her no more room.
+                let of_the_horn = match names[0] == "Gundula" {
+                    true if owner.says("furious") => 8_500,
+                    true if owner.says("sad") => 1_300,
+                    _ => 0,
+                };
                 let is_the_horn =
-                    |&(seat, pixels): &(Seat, usize)| a_horn && seat == Seat::B && pixels <= 2_500;
+                    |&(seat, pixels): &(Seat, usize)| seat == Seat::B && pixels <= of_the_horn;
                 assert!(
                     covered
                         .iter()
@@ -492,15 +520,17 @@ fn real_painted_portraits_unpack_and_align_everywhere() {
                 &format!("dozed off {seat:?}"),
             );
         }
-        // All the cycled member's portraits, and the face at ease of everybody else in the row.
+        // All portraits of whoever said a line with each face, with the quiet ones if they have them,
+        // and the face at ease of everybody else in the row.
         for (index, seat, portraits) in [(0, Seat::B, 18), (1, Seat::C, 17), (2, Seat::D, 18)] {
             if !cycles.contains(&seat) {
                 continue; // Another evening goes through these faces.
             }
+            let quiet = quiet_faces(names[index]).len();
             let others = CLUB.seats[index].len() - 1;
             assert_eq!(
                 owner.window.unpacked_count(seat),
-                portraits + others,
+                portraits + quiet + others,
                 "{names:?} {seat:?}"
             );
         }
@@ -615,8 +645,7 @@ fn sincere_pictures(name: &str) -> SincerePictures {
     let it = member_called(name);
     let facing = it
         .portraits
-        .others
-        .iter()
+        .others()
         .find(|(face, _)| *face == Expression::Sincere)
         .expect("sincere")
         .1
@@ -710,7 +739,7 @@ fn sincere_looks_at_whoever_the_words_are_for() {
     const TWO_BALLOONS: &str = "Oh, that was unkind. I had such plans for those chips. \
                                 A new coat. A small boat, perhaps. Deal again.";
 
-    // Every member still has exactly 15 spoken expressions (17 faces), with one "sincere".
+    // Every member still has one "sincere" among the expressions that they choose from.
     for (seat_idx, client) in [
         (0, Client::ClaudeCode),
         (1, Client::Codex),
@@ -718,7 +747,6 @@ fn sincere_looks_at_whoever_the_words_are_for() {
     ] {
         for character in CLUB.seats[seat_idx] {
             let offered = member(character, client);
-            assert_eq!(offered.faces.all().count(), 15, "{}", character.name);
             assert_eq!(
                 offered
                     .faces

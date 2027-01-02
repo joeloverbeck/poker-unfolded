@@ -72,7 +72,7 @@ _Avoid_: Message, bark, bubble
 A **member**'s name in a **line** that is said to somebody else.
 
 **Expression**:
-What a **member**'s face shows, chosen by whoever plays them from those that this character has. One goes with each **line** of theirs, and one stands while none is on show.
+What a **member**'s face shows, chosen by whoever plays them from those that this character has. One goes with each **line** of theirs, and one stands while none is on show. Six **quiet faces**, such as a faint smile, are made for that.
 _Avoid_: Emotion, emote
 
 **Standing expression**:

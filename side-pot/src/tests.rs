@@ -27,7 +27,9 @@ use poker_members::Matter;
 use poker_unfolded::Seat;
 use poker_window::Lineup;
 use poker_window::undrawn::Undrawn;
-use running_evening::{Answer, Bell, News, Question, Refused, Seats, Sent, TurnedAway, Wake};
+use running_evening::{
+    Answer, Bell, Expression, News, Question, Refused, Seats, Sent, TurnedAway, Wake,
+};
 use tempfile::TempDir;
 
 use self::stand_ins::{StandIns, calls};
@@ -80,6 +82,25 @@ fn how_often(club: &TempDir, chances: u64) -> BTreeMap<Names, u32> {
 
 fn member_called(name: &str) -> &'static Character {
     everybody().find(|it| it.name == name).expect("a member")
+}
+
+/// The six quiet faces of spec #275, in words.
+const QUIET_FACES: [&str; 6] = [
+    "a faint smile",
+    "touched",
+    "downcast",
+    "daring",
+    "impressed",
+    "curious",
+];
+
+/// Those among them that this member has: all six or none. The members' own tests say who has them.
+fn quiet_faces(name: &str) -> &'static [&'static str] {
+    let mut theirs = member_called(name).portraits.others();
+    match theirs.any(|(it, _)| it == Expression::Curious) {
+        true => &QUIET_FACES,
+        false => &[],
+    }
 }
 
 /// The window of the first session that plays this member.

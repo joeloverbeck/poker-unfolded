@@ -1,6 +1,6 @@
 # Hedvig: the images
 
-> **Historical brief (flat-colour set):** Kept as Hedvig's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md).
+> **Historical brief (flat-colour set):** Kept as Hedvig's character and expression reference. The shipped portraits in this folder were repainted in [round 5](../../rounds/05-overhaul/README.md) and stored as `.webp` files without VectorCraft tracing; see [the portraits' own page](../README.md). Only [part 4](#4-the-six-quiet-faces-issue-278) is about the painted look.
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from her [introduction](../../../members/hedvig/introduction.txt) and the manner from her [character brief](../../../members/hedvig/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -121,3 +121,59 @@ Send a picture back to Gemini if:
 - the background isn't clear.
 
 A drawing that is off in a detail is fine. Details can be put right in VectorCraft.
+
+## 4. The six quiet faces (issue #278)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took five requests, each a chat of its own for four pictures, with only the painted `hedvig-at-ease` attached. Nothing was drawn as a guide.
+
+Every request begins like this:
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the attached picture, an old woman with a grey braid around her head and round glasses, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around her. It is one and the same painting each time. Her green corduroy jacket, cream blouse, glasses with their cord, braid and skin have the same colours, the same brightness, the same brush marks and the same light as in the attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE ATTACHED PICTURE shows her calm. Use it for the way of painting and for everything that stays the same.
+
+SHE SAYS NOTHING in any of the images. Somebody else is talking, or nobody is, and her lips are closed. The feeling shows in her eyes, her eyebrows, her cheeks, the corners of her mouth and the way she holds her head.
+```
+
+And it ends like this:
+
+```text
+The expression is easy to read when the picture is very small, and it has to be told apart from the calm face in the attached picture at once. She stays the same woman of 59 in all of them, no younger and no prettier.
+
+In every image the body has exactly the size, the proportions and the place it has in the attached picture, and the head moves only where it says so. The empty space above her stays empty. The braid stays pinned round her head, and the glasses stay on her nose, on their cord, unless it says otherwise. No hand is raised. No tear, no drop of sweat, no writing and no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind her.
+```
+
+Between the two stood the pictures. These are the descriptions of the six that the owner chose.
+
+**A faint smile,** the second of four versions in one request:
+
+```text
+THE EXPRESSION in all four images is A FAINT SMILE: something funny was said a minute ago, and she is still enjoying it by herself. It is much less than a grin and plainly more than the calm face: BOTH CHEEKS ARE PUSHED UP, so that the lower lids rise and the eyes become narrow and warm, with fine wrinkles at their outer corners, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP. No teeth can be seen. It is kind and private, and neither sly nor smug: both eyes are open and both eyebrows are at the same height.
+
+IMAGE 2: the same, with her whole head leaning clearly toward the right side of the picture.
+```
+
+**Downcast and impressed,** each the first of two versions:
+
+```text
+IMAGE 3, DOWNCAST: she has lost something that mattered to her and says nothing about it. The head is bowed. THE EYES LOOK DOWN at the table under heavy lids. The inner ends of the eyebrows are drawn up, the cheeks hang, and the corners of the closed mouth point down. The eyes are dry: she does not cry.
+IMAGE 1, IMPRESSED: somebody has just done something better than she expected, and she gives them credit for it without a word. BOTH EYEBROWS ARE RAISED HIGH in two wide arches, with wrinkles on the forehead. The eyes are wide open and look at the viewer. The closed lips are pushed up and forward, with the corners pulled down, as one does when one nods and thinks: not bad at all. The chin is drawn in a little. She is not shocked, and the mouth is not open.
+```
+
+**Daring,** the third of four versions in one request:
+
+```text
+THE EXPRESSION in all four images is DARING: she has put a great many chips on the table and waits for the viewer to answer. She would enjoy it if they dared. THE CHIN IS LIFTED. Both eyes are wide awake and look straight into the eyes of the viewer, without blinking, with a clear sharp highlight in each. The eyebrows are level and firm, and the closed mouth is firm too, with the corners drawn in. It is a challenge, calm and strong. She is not angry, she does not frown, and it is no sly or smug smile: both eyes are open, and the mouth is straight.
+
+IMAGE 3: the same, but the head is lowered instead of lifted and pushed forward toward the viewer, and she looks over the top of her glasses, straight into the eyes of the viewer.
+```
+
+**Touched and curious,** from a second request. In the first one both had been drawn with eyes and brows alone, or with a tilted head like that of the faint smile. This request said at its end that her eyelashes stay as short and thin as in the attached picture, and that no hand is raised but in the first image.
+
+```text
+IMAGE 1, TOUCHED, WITH A HAND ON HER COLLAR: ONE HAND LIES OPEN AND FLAT ON HER COLLAR, RIGHT BELOW HER CHIN, as one does when something kind has gone to the heart. It is her right hand, at the left side of the picture, and it comes up from below in the sleeve of the green jacket, with a narrow edge of the cream cuff. It has five fingers, close together, and hides nothing of her face. Somebody has said something kind to her and meant it, and it has reached her. The eyes are wide open, soft and moist, with a large clear highlight in each, and look at the viewer. The inner ends of both eyebrows are raised high, and the skin between them is smooth. The lips are closed in a very small, moved smile.
+IMAGE 4, CURIOUS, LENDING AN EAR: HER HEAD IS TURNED A QUARTER TOWARD THE RIGHT SIDE OF THE PICTURE, so that one ear comes forward to the viewer, BUT BOTH EYES LOOK BACK AT THE VIEWER out of their corners: go on, I am listening. Both eyes are wide open and bright, both eyebrows are raised high, and the skin between them is smooth. The closed mouth has the beginning of a smile. It is friendly, and not sly or suspicious.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at all of them at the size of her seat and of the small tile between hands, beside the faces that she already had, and chose these six. In "curious" a stub of the brass temple stuck out beside the lens at the right of the picture. It was painted away, along the edge of the rim, and nothing else was changed.
