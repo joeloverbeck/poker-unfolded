@@ -479,12 +479,17 @@ fn a_face_stands_at_the_table_and_on_the_sheet_without_a_word() {
         portraits: [(Seat::C, pictures())].into(),
         ..underway(table, staged_hand::cards(), members)
     });
+    let mut room = hand.speakers();
     while !matches!(
         hand.table().view().history.last(),
         Some(Event::Acted { seat: Seat::C, .. })
     ) {
         assert_ne!(hand.wears(Seat::C), [SLY], "not before her call");
+        hand.stop_within(Duration::ZERO);
         hand.until_due();
+        room.play(&mut [0.; 1024]);
+        assert!(room.starts().iter().all(|s| s.sound == "pot-in"));
+        hand.next();
     }
     assert_eq!(hand.wears(Seat::C), [SLY]);
     assert!(!hand.on_show("balloon") && !hand.on_show("next"));
@@ -498,6 +503,8 @@ fn a_face_stands_at_the_table_and_on_the_sheet_without_a_word() {
         // She is asked for a word, and has none.
         assert!([[SLY; 2], [THINKING; 2]].contains(&hand.wears(Seat::C)[..].try_into().unwrap()));
         hand.until_due();
+        room.play(&mut [0.; 1024]);
+        assert!(room.starts().is_empty());
     }
     assert!(hand.table().at_the_sheet());
 }

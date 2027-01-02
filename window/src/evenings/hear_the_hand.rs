@@ -4,10 +4,7 @@ use super::moving::seconds;
 use super::*;
 use crate::room::{Mixer, Start};
 
-fn listen(room: &mut Mixer) -> Vec<Start> {
-    room.play(&mut [0.; 1024]);
-    room.starts()
-}
+use super::hear_the_room::starts as listen;
 
 #[test]
 fn each_blind_sounds_when_its_chips_reach_the_pot_even_a_short_big_blind() {
@@ -101,16 +98,26 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
     let mut room = hand.speakers();
     let mut takes = Vec::new();
     // Two blinds, C, D and the owner calling, then B checks.
-    for action in [None, None, None, None, Some(Action::Call)] {
+    for (i, action) in [None, None, None, None, Some(Action::Call)]
+        .into_iter()
+        .enumerate()
+    {
         let heard = next_event(&mut hand, &mut room, action);
-        assert_eq!(names_of(&heard), ["pot-in"]);
-        takes.push(heard[0].take);
+        if i == 3 {
+            assert_eq!(names_of(&heard), ["decision", "pot-in"]);
+        } else {
+            assert_eq!(names_of(&heard), ["pot-in"]);
+        }
+        takes.push(heard.last().unwrap().take);
     }
     let check = next_event(&mut hand, &mut room, None);
     assert_eq!(names_of(&check), ["check"]);
     assert!(check[0].pan < -0.15 && check[0].pan > -0.33);
     assert_eq!(check[0].gain, 0.74);
-    assert!(next_event(&mut hand, &mut room, None).is_empty()); // Flop
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["decision"]
+    ); // Flop
     hand.writes("amount", "50");
     assert!(listen(&mut room).is_empty());
     for action in [Some(Action::Bet { to: 20 }), None, None] {
@@ -118,10 +125,12 @@ fn the_worked_flop_sounds_only_when_an_action_is_shown() {
         assert_eq!(names_of(&heard), ["pot-in"]);
         takes.push(heard[0].take);
     }
-    assert!(next_event(&mut hand, &mut room, None).is_empty()); // D folds
+    assert_eq!(names_of(&next_event(&mut hand, &mut room, None)), ["line"]); // D folds
     assert!(hand.says("I threw away a six."));
-    hand.read();
-    assert!(listen(&mut room).is_empty());
+    hand.click("next");
+    hand.frame();
+    assert_eq!(names_of(&listen(&mut room)), ["decision"]);
+    hand.next();
     assert!(hand.says("Call 10"));
     let pending = hand.table().live_view().moment;
     hand.does(Press::act(pending, Action::Raise { to: 50 }));
@@ -331,8 +340,8 @@ fn the_transfer_to_a_pan_and_the_next_call_into_both_pots() {
         next_event(&mut hand, &mut room, None); // Blinds, B raises, C folds
     }
     let divided = next_event(&mut hand, &mut room, None);
-    assert_eq!(names_of(&divided), ["pot-in", "pot-in"]);
-    assert!(divided[0].pan.abs() < 0.01 && divided[1].pan > 0.);
+    assert_eq!(names_of(&divided), ["decision", "pot-in", "pot-in"]);
+    assert!(divided[1].pan.abs() < 0.01 && divided[2].pan > 0.);
     assert_eq!(hand.reads(3).stack, 0);
     let both = next_event(&mut hand, &mut room, Some(Action::Call));
     assert_eq!(names_of(&both), ["pot-in", "pot-in"]);
@@ -359,7 +368,11 @@ fn no_small_blind_at_an_empty_place_and_no_action_by_a_dead_button() {
         let mut posted = Vec::new();
         while hand.table().view().private_cards.is_none() {
             let heard = next_event(&mut hand, &mut room, None);
-            assert_eq!(names_of(&heard), ["pot-in"]);
+            if button == B {
+                assert_eq!(names_of(&heard), ["decision", "pot-in"]);
+            } else {
+                assert_eq!(names_of(&heard), ["pot-in"]);
+            }
             let Some(Event::BlindPosted { seat, .. }) = hand.table().view().history.last() else {
                 panic!("only blinds before the deal");
             };
@@ -375,12 +388,14 @@ fn heads_up_one_chip_returns_before_two_slide_to_the_same_seat() {
     let table = super::at_the_table::table_with(A, [20; 4]);
     let mut hand = without(table, staged_hand::cards(), &[C, D], never);
     let mut room = hand.speakers();
-    for _ in 0..2 {
-        assert_eq!(
-            names_of(&next_event(&mut hand, &mut room, None)),
-            ["pot-in"]
-        );
-    }
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["pot-in"]
+    );
+    assert_eq!(
+        names_of(&next_event(&mut hand, &mut room, None)),
+        ["decision", "pot-in"]
+    );
     assert!(next_event(&mut hand, &mut room, Some(Action::Fold)).is_empty());
     hand.stop_within(seconds(0.55));
     hand.until_due();
@@ -432,6 +447,10 @@ fn fifteen_chips_pay_eight_and_seven_with_one_sound_at_each_stack() {
             }) => {
                 assert_eq!(names_of(&heard), ["check"]);
                 taps.push(heard[0].pan);
+            }
+            _ if hand.table().choices().is_some() => {
+                assert_eq!(heard[0].sound, "decision");
+                assert!(heard[1..].iter().all(|it| it.sound == "pot-in"));
             }
             _ => assert!(heard.iter().all(|it| it.sound == "pot-in")),
         }
@@ -511,7 +530,7 @@ fn a_reconnection_leaves_the_same_decision_quiet_until_the_member_calls() {
     );
 }
 
-const HORN: bevy::prelude::Vec2 = bevy::prelude::Vec2::new(1734., 92.);
+pub const HORN: bevy::prelude::Vec2 = bevy::prelude::Vec2::new(1734., 92.);
 
 #[test]
 fn the_horn_changes_a_split_in_flight_at_both_stacks() {
@@ -534,12 +553,16 @@ fn the_horn_changes_a_split_in_flight_at_both_stacks() {
         assert!(out.iter().all(|v| v.abs() < 1.));
         out
     };
-    let (up, down) = (split(false), split(true));
+    check_levels(split, 4096);
+}
+
+pub fn check_levels(play: impl Fn(bool) -> Vec<f32>, change: usize) {
+    let (up, down) = (play(false), play(true));
     let half = 10_f32.powf(-9.57447 / 20.);
     for (i, (&a, &b)) in up.iter().zip(&down).enumerate() {
         let difference = match i {
-            0..4096 => a - b * half,
-            4096..4480 => continue, // Four milliseconds to the new level
+            _ if i < change => a - b * half,
+            _ if i < change + 384 => continue, // Four milliseconds to the new level
             _ => b - a * half,
         };
         assert!(difference.abs() < 0.00001);

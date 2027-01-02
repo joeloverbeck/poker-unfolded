@@ -9,18 +9,23 @@ use crate::{
     tossing::{Destination, Tossing},
 };
 
-pub(super) enum Cue {
-    Pot(f32),
-    Stack(f32),
-    Check(f32),
-    Slide,
-}
+use super::Cue;
 
 #[derive(Default)]
 pub(super) struct Hand {
     pub moment: Option<Moment>,
     through: f32,
     pub slide: Option<f32>,
+    last_line: Option<u32>,
+    last_decision: Option<Moment>,
+}
+
+fn at_seat(seat: Seat) -> f32 {
+    match seat {
+        Seat::B => -0.26,
+        Seat::D => 0.26,
+        Seat::A | Seat::C => 0.,
+    }
 }
 
 fn pan(x: f32) -> f32 {
@@ -28,6 +33,21 @@ fn pan(x: f32) -> f32 {
 }
 
 impl Hand {
+    /// A line can span several balloons and both places. Only acknowledgment
+    /// exposes the turn, and an action with words can use it up altogether.
+    fn signal(&mut self, table: &Table) -> Option<Cue> {
+        if table.frozen() || table.has_ended() {
+            return None;
+        }
+        if let Some(line) = table.unread() {
+            return (self.last_line.replace(line.number) != Some(line.number))
+                .then(|| Cue::Line(at_seat(line.by)));
+        }
+        table.choices()?;
+        let turn = table.view().decision?.moment;
+        (self.last_decision.replace(turn) != Some(turn)).then_some(Cue::Decision)
+    }
+
     pub fn shown(
         &mut self,
         table: &Table,
@@ -53,11 +73,7 @@ impl Hand {
                             action: Action::Check,
                             ..
                         } => {
-                            cues.push(Cue::Check(match seat {
-                                Seat::B => -0.26,
-                                Seat::D => 0.26,
-                                Seat::A | Seat::C => 0.,
-                            }));
+                            cues.push(Cue::Check(at_seat(*seat)));
                         }
                         Event::ToppedUp { seat, .. } | Event::Rebought { seat, .. } => {
                             cues.push(Cue::Stack(pan(leaves(*seat).x)));
@@ -66,6 +82,12 @@ impl Hand {
                     }
                 }
             }
+        }
+        // Take an existing line or turn in the first picture as already seen.
+        if let Some(signal) = self.signal(table)
+            && last.is_some()
+        {
+            cues.push(signal);
         }
         if let Some((tossing, time)) = motion {
             self.slide = tossing.to_winner(time).map(pan);

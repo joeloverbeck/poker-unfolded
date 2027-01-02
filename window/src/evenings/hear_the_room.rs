@@ -400,7 +400,7 @@ fn the_house_can_be_heard_at_long_intervals_without_another_picture() {
     assert!(!hall.draws_on());
 }
 
-fn starts(room: &mut crate::room::Mixer) -> Vec<Start> {
+pub fn starts(room: &mut crate::room::Mixer) -> Vec<Start> {
     room.play(&mut [0.; 1024]);
     room.starts()
 }
@@ -475,7 +475,7 @@ fn the_door_and_chairs_wait_for_the_departure_after_the_goodbyes() {
             sounds
                 .iter()
                 .map(|start| start.sound)
-                .eq(["door", "chair", "chair"])
+                .eq(["paper", "door", "chair", "chair"])
         );
         hand.next();
         assert!(starts(&mut room).is_empty());
