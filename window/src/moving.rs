@@ -64,6 +64,9 @@ pub struct Moving {
     /// Keep a fall through the picture in which it settles. A press that
     /// finishes a movement early never brings its remaining chips down.
     landed: Option<Arc<Tossing>>,
+    /// Card movements starting in this picture, in order even on a slow frame.
+    pub card_moves: Vec<(Duration, CardMove)>,
+    pub cards_cut_short: bool,
     /// How often that has still to be done.
     to_draw: usize,
 }
@@ -80,6 +83,7 @@ pub struct Movement {
     is_known: bool,
     /// The cards on their way. Of two in the air the later one is in front.
     ways: Vec<Way>,
+    cards_through: Option<Duration>,
     /// What the owner saw before.
     was: Box<View>,
     /// What was known of the cards then, if that changes.
@@ -95,6 +99,17 @@ pub struct Movement {
     /// The cards of the last hand.
     gathered: Vec<Looks>,
     deck: Option<DeckMoves>,
+}
+
+/// What just moved and where, without the faces of the cards.
+#[derive(Clone, Copy)]
+pub enum CardMove {
+    Deal(f32),
+    Under(f32),
+    Settle(f32),
+    Turn(f32),
+    Spread,
+    Gather(f32),
 }
 
 /// What the deck does meanwhile.
@@ -483,6 +498,7 @@ impl Movement {
             is_known: tossing.is_none(),
             tossing,
             ways,
+            cards_through: None,
             edges: edges.collect(),
             before: before.map(Box::new),
             pot_goes: is_awarded || (view.settlement.is_some() && was.settlement.is_none()),
@@ -552,6 +568,76 @@ impl Movement {
         }
         self.time = now.saturating_sub(self.began);
         is_news
+    }
+
+    fn note_cards(&mut self, button: Seat, moves: &mut Vec<(Duration, CardMove)>) {
+        if self.ways.is_empty() {
+            return;
+        }
+        let through = self.cards_through.replace(self.time);
+        let mut start = |at, what| {
+            if through.is_none_or(|last| last < at) && at <= self.time {
+                moves.push((self.began + at, what));
+            }
+        };
+        let dealer = deck::top(button).middle.x;
+        match &self.deck {
+            Some(DeckMoves::Lifts(lift)) => start(lift.ends(), CardMove::Settle(dealer)),
+            Some(DeckMoves::Over(_)) => {
+                if self.time < self.cards_take() {
+                    start(self.ways[0].leaves, CardMove::Gather(dealer));
+                }
+                start(CARRIED_OVER.ends(), CardMove::Settle(dealer));
+                return;
+            }
+            _ => {}
+        }
+        for way in &self.ways {
+            // A slow frame can show two moving cards at once, or skip a
+            // movement altogether. Only the former has two starts.
+            if self.time >= way.leaves + way.takes {
+                continue;
+            }
+            let x = match way.path {
+                Path::Folded { .. } | Path::Burned { .. } => {
+                    start(way.leaves, CardMove::Under(way.from.middle.x));
+                    continue;
+                }
+                Path::Shown => way.from.middle.x,
+                Path::Gathered { .. } => continue,
+                Path::Dealt { spreads, .. } => match way.card {
+                    Is::Board(index) => {
+                        // The three turn together on the first place.
+                        if let Some((_, begins)) = spreads {
+                            if index != 0 {
+                                continue;
+                            }
+                            start(way.leaves + begins, CardMove::Spread);
+                        }
+                        table::on_the_board(index).middle.x
+                    }
+                    Is::Rivals(seat, index) => {
+                        start(
+                            way.leaves,
+                            CardMove::Deal(table::held_by(seat)[index].middle.x),
+                        );
+                        continue;
+                    }
+                    Is::Yours(index) => {
+                        let x = table::held_by(YOU)[index].middle.x;
+                        start(way.leaves, CardMove::Deal(x));
+                        x
+                    }
+                    _ => continue,
+                },
+            };
+            if let Some((begins, duration)) = way.turns
+                && self.time < way.leaves + begins + duration
+            {
+                start(way.leaves + begins, CardMove::Turn(x));
+            }
+        }
+        moves.sort_by_key(|&(at, _)| at);
     }
 
     /// Until when the next event waits for it.
@@ -996,7 +1082,8 @@ impl Moving {
     }
 
     fn finish(&mut self, table: &mut ResMut<Table>) {
-        if self.movement.take().is_some() {
+        if let Some(movement) = self.movement.take() {
+            self.cards_cut_short |= !movement.ways.is_empty();
             table.bypass_change_detection().moves_until(Duration::ZERO);
         }
     }
@@ -1047,8 +1134,11 @@ pub fn finish_at_a_press(
         read.finish();
         arriving.finish();
     }
+    let moving = moving.bypass_change_detection();
+    moving.cards_cut_short = false;
+    moving.card_moves.clear();
     if clicks + keys.count() + composed.count() > 0 {
-        moving.bypass_change_detection().finish(&mut table);
+        moving.finish(&mut table);
         going.finish(&mut table);
         roll.finish();
         reacting.finish();
@@ -1082,7 +1172,17 @@ pub fn go_on(
     if table.frozen() || table.at_the_sheet() {
         it.finish(&mut table);
     } else if let Some(seen) = seen {
-        it.finish(&mut table);
+        // The deck can land between the last picture of a fold and the
+        // first of the next event. A press already took the movement away.
+        if let Some(mut previous) = it
+            .movement
+            .take_if(|m| m.is_known && now >= m.began + m.takes())
+        {
+            previous.time = now - previous.began;
+            previous.note_cards(seen.button, &mut it.card_moves);
+        } else {
+            it.finish(&mut table);
+        }
         let tossing = art.pots.tossing(&table, &seen);
         it.movement = Movement::to(&table, seen, (now, begins), tossing);
         if let Some(movement) = &it.movement {
@@ -1098,6 +1198,12 @@ pub fn go_on(
         if flying && movement.tossing().is_none() {
             it.landed = movement.tossing.clone();
         }
+    }
+    if let Some(movement) = &mut it.movement
+        && movement.is_known
+        && now >= movement.began
+    {
+        movement.note_cards(table.live_view().button, &mut it.card_moves);
     }
     it.movement.take_if(|it| it.is_over());
     let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);

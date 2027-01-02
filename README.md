@@ -85,7 +85,9 @@ The shuffle is `unfolded-random` from the family's [shared repository](https://g
 
 **The sound of the room.** From the hall on you can hear the stove and the wind at the window. Now and then a cup touches a saucer next door or the floorboards creak. When someone arrives or leaves you hear the door, once for a group. Each chair scrapes as its member sits down or gets up. Looking at the wall and changing the lineup are quiet.
 
-**At the table.** A pair of knocks tells you who checked. Chips ring against copper as they reach a pot, a handful at a time. Two quick clacks mark chips coming back to a stack, each share of a split pot and fresh chips bought between hands. A whole pot slides across the table to its winner. If you finish a movement early, the sound follows the new play.
+**At the table.** After the blinds, you can hear the deal go round twice. One card slides under the deck before each new part of the board. Two quick slides mean someone folded. The deck settles once over them. You hear your cards turn, the flop turn as one and spread out, and each card that turns at showdown. Between hands the cards sweep back to the new dealer.
+
+A pair of knocks tells you who checked. Chips ring against copper as they reach a pot, a handful at a time. Two quick clacks mark chips coming back to a stack, each share of a split pot and fresh chips bought between hands. A whole pot slides across the table to its winner. If you finish a movement early, the sound follows the new play.
 
 A sheet turns with a low rustle when you open or close it. When another member speaks, a lighter rustle comes from their seat. You hear it once for the whole line, even when they speak to somebody else. A tick in the centre means the table is waiting for your decision. If a line arrives at the same time, the tick waits until you read on or reply. Act with words and you’ll hear no tick for that decision. Take as long as you like. There’s no reminder.
 

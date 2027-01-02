@@ -22,7 +22,7 @@ pub fn seconds(seconds: f32) -> Duration {
 }
 
 /// So long after Dorn's fold has come on show. The owner decides then.
-fn dorn_folded(time: Duration) -> Played {
+pub(super) fn dorn_folded(time: Duration) -> Played {
     after_dorns_fold(time, |_| None)
 }
 

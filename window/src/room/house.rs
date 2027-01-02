@@ -3,7 +3,7 @@
 
 use unfolded_random::SeededRandom;
 
-use super::{Cue, Signal, Sound, company::Movement};
+use super::{CardMove, Cue, Signal, Sound, company::Movement, hand::pan};
 
 const DOOR: Takes = Takes {
     #[cfg(test)]
@@ -51,6 +51,84 @@ const FLOOR: Takes = Takes {
     ],
     gain: 0.44,
     pan: 0.08,
+};
+
+const DEAL: Takes<5> = Takes {
+    #[cfg(test)]
+    name: "deal",
+    wav: [
+        include_bytes!("../../sounds/07-deal-B-1.wav"),
+        include_bytes!("../../sounds/07-deal-B-2.wav"),
+        include_bytes!("../../sounds/07-deal-B-3.wav"),
+        include_bytes!("../../sounds/07-deal-B-4.wav"),
+        include_bytes!("../../sounds/07-deal-B-5.wav"),
+    ],
+    gain: 1.00,
+    pan: 0.,
+};
+
+const UNDER: Takes<4> = Takes {
+    #[cfg(test)]
+    name: "under",
+    wav: [
+        include_bytes!("../../sounds/08-under-D-1.wav"),
+        include_bytes!("../../sounds/08-under-D-2.wav"),
+        include_bytes!("../../sounds/08-under-D-3.wav"),
+        include_bytes!("../../sounds/08-under-D-4.wav"),
+    ],
+    gain: 0.87,
+    pan: 0.,
+};
+
+const DECK: Takes<4> = Takes {
+    #[cfg(test)]
+    name: "deck",
+    wav: [
+        include_bytes!("../../sounds/09-deck-B-1.wav"),
+        include_bytes!("../../sounds/09-deck-B-2.wav"),
+        include_bytes!("../../sounds/09-deck-B-3.wav"),
+        include_bytes!("../../sounds/09-deck-B-4.wav"),
+    ],
+    gain: 0.66,
+    pan: 0.,
+};
+
+const TURN: Takes<5> = Takes {
+    #[cfg(test)]
+    name: "turn",
+    wav: [
+        include_bytes!("../../sounds/10-turn-B-1.wav"),
+        include_bytes!("../../sounds/10-turn-B-2.wav"),
+        include_bytes!("../../sounds/10-turn-B-3.wav"),
+        include_bytes!("../../sounds/10-turn-B-4.wav"),
+        include_bytes!("../../sounds/10-turn-B-5.wav"),
+    ],
+    gain: 0.94,
+    pan: 0.,
+};
+
+const SPREAD: Takes = Takes {
+    #[cfg(test)]
+    name: "spread",
+    wav: [
+        include_bytes!("../../sounds/11-spread-B-1.wav"),
+        include_bytes!("../../sounds/11-spread-B-2.wav"),
+        include_bytes!("../../sounds/11-spread-B-3.wav"),
+    ],
+    gain: 1.00,
+    pan: 0.,
+};
+
+const GATHER: Takes = Takes {
+    #[cfg(test)]
+    name: "gather",
+    wav: [
+        include_bytes!("../../sounds/12-gather-B-1.wav"),
+        include_bytes!("../../sounds/12-gather-B-2.wav"),
+        include_bytes!("../../sounds/12-gather-B-3.wav"),
+    ],
+    gain: 0.84,
+    pan: 0.,
 };
 
 const POT: Takes<7> = Takes {
@@ -153,6 +231,15 @@ struct Takes<const N: usize = 3> {
     pan: f32,
 }
 
+impl<const N: usize> Takes<N> {
+    fn at(self, x: f32) -> Self {
+        Self {
+            pan: pan(x),
+            ..self
+        }
+    }
+}
+
 /// Hear every take before shuffling again, without repeating across the join.
 struct Order<const N: usize = 3> {
     random: SeededRandom,
@@ -202,7 +289,14 @@ pub(super) struct House {
     paper: Order,
     line: Order,
     decision: Order,
+    gather: Order,
+    under: Order<4>,
+    deck: Order<4>,
+    turn: Order<5>,
+    spread: Order,
+    deal: Order<5>,
     playing: Vec<Sound>,
+    cards: Vec<Sound>,
     signals: Vec<Sound>,
     #[cfg(test)]
     pub starts: Vec<super::Start>,
@@ -228,7 +322,14 @@ impl House {
             paper: Order::new(random()),
             line: Order::new(random()),
             decision: Order::new(random()),
+            gather: Order::new(random()),
+            under: Order::new(random()),
+            deck: Order::new(random()),
+            turn: Order::new(random()),
+            spread: Order::new(random()),
+            deal: Order::new(random()),
             playing: Vec::with_capacity(12),
+            cards: Vec::with_capacity(6),
             signals: Vec::with_capacity(2),
             #[cfg(test)]
             starts: Vec::new(),
@@ -263,8 +364,13 @@ impl House {
     }
 
     pub fn silence_room(&mut self) {
+        self.cards.clear();
         self.playing.clear();
         self.sliding = None;
+    }
+
+    pub fn finish_cards(&mut self) {
+        self.cards.clear();
     }
 
     /// Follow the painted pot, including an early finish. Keep the delay
@@ -281,6 +387,35 @@ impl House {
 
     pub(super) fn play(&mut self, cue: Cue, slide: Option<f32>) {
         match cue {
+            Cue::Card(card) => {
+                let sound = match card {
+                    CardMove::Deal(x) => {
+                        let take = self.deal.draw();
+                        self.sound(&DEAL.at(x), take)
+                    }
+                    CardMove::Under(x) => {
+                        let take = self.under.draw();
+                        self.sound(&UNDER.at(x), take)
+                    }
+                    CardMove::Settle(x) => {
+                        let take = self.deck.draw();
+                        self.sound(&DECK.at(x), take)
+                    }
+                    CardMove::Turn(x) => {
+                        let take = self.turn.draw();
+                        self.sound(&TURN.at(x), take)
+                    }
+                    CardMove::Spread => {
+                        let take = self.spread.draw();
+                        self.sound(&SPREAD, take)
+                    }
+                    CardMove::Gather(x) => {
+                        let take = self.gather.draw();
+                        self.sound(&GATHER.at(x), take)
+                    }
+                };
+                self.cards.push(sound);
+            }
             Cue::Signal(signal) => {
                 let (takes, take) = match signal {
                     Signal::Line(pan) => (Takes { pan, ..LINE }, self.line.draw()),
@@ -354,7 +489,7 @@ impl House {
         self.pass(1, audible);
         let mut pair = self.sliding.as_mut().map_or([0., 0.], Sound::next);
         self.sliding.take_if(|sound| sound.at == 0);
-        for sounds in [&mut self.playing, &mut self.signals] {
+        for sounds in [&mut self.playing, &mut self.cards, &mut self.signals] {
             sounds.retain_mut(|sound| {
                 let [l, r] = sound.next();
                 pair[0] += l;
