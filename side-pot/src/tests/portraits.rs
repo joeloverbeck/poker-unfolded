@@ -1,4 +1,4 @@
-//! Issues #180, #213, #209, #227, #266 and #278: all painted portraits of the real members unpack
+//! Issues #180, #213, #209, #227, #266, #278 and #279: all painted portraits of the real members unpack
 //! as WebP images in the owner's program, keep head and shoulders at the same place across faces,
 //! and let Petronella's "worried", Hedvig's "examining" and all of Gottlieb's and Gundula's reach
 //! further to their side at the table, in the small picture of the table and on the sheet between
@@ -149,9 +149,10 @@ fn wide_on_sheet(told: &str) -> Option<serde_json::Value> {
 }
 
 /// In the hall, every real member's face at ease unpacks at its size and lands in the exact
-/// cropped boxes. At the table, all portraits of all the members (18 for each side-seat member
-/// and 23 for Hedvig across) unpack and align, with Petronella's "worried" keeping its left edge
-/// and Hedvig's "examining" beginning 181 px further left.
+/// cropped boxes. At the table, all portraits of all the members (23 for Hedvig across, and 24 for
+/// each side-seat member, or 18 while the quiet ones are missing) unpack and align, with
+/// Petronella's "worried" keeping its left edge and Hedvig's "examining" beginning 181 px further
+/// left.
 #[test]
 fn real_painted_portraits_unpack_and_align_everywhere() {
     let common = [
