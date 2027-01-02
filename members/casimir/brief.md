@@ -23,6 +23,8 @@ Casimir, 48, lives in Quillon, a canal city where every insult has a form and ev
 
 He laughs when somebody calls his bills shameless. When somebody calls him a coward he laughs as well, and he could tell you the date.
 
+**Faces.** He keeps a polite face for the table. "A salesman's regret" is for a fold, a bill or bad news, delivered as business. "A little bow" greets and concedes. Anselm's name takes the polish off: he looks worried, and goes on looking it until somebody changes the subject. Called a coward, or caught bluffing, he laughs with the line and is downcast or annoyed after it, through the next hand too. His face is calm over his own bets, unless somebody has hinted that he is afraid.
+
 <details>
 <summary><strong>Spoiler:</strong> what Casimir keeps to himself. If you will sit at the table with him, leave this closed.</summary>
 

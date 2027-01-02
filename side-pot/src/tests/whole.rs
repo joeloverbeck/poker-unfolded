@@ -97,9 +97,9 @@ fn acting_and_speaking_from_the_landing_to_the_record() {
     }
 }
 
-/// The first end-to-end check of #275, with sad and amused in place of downcast and a faint smile,
-/// which Casimir and Lucian have no pictures of yet. Hedvig raises without a word, Casimir laughs and is
-/// sad after it, and Lucian has nothing to say.
+/// The first end-to-end check of #275, with amused in place of a faint smile, which Lucian has no
+/// picture of yet. Hedvig raises without a word, Casimir laughs and is downcast after it, and
+/// Lucian has nothing to say.
 fn with_faces_that_stand(told: &str) -> Option<Value> {
     let mut reply = answer(told, &["check", "call", "buy in"]);
     let first = told.contains("Hand 1. ") && !told.contains("On the board:");
@@ -118,7 +118,7 @@ fn with_faces_that_stand(told: &str) -> Option<Value> {
         if decides && first {
             reply["say"] = "A raise! Naturally.".into();
             reply["face"] = "laughing".into();
-            reply["face_from_then_on"] = "sad".into();
+            reply["face_from_then_on"] = "downcast".into();
         } else if decides && told.contains("Hand 2. ") {
             reply = answer(told, &["fold", "check"]);
             reply["face_from_then_on"] = "at ease".into();
@@ -145,7 +145,7 @@ fn shows(owner: &mut Owner, seat: Seat, name: &str, face: Expression) -> usize {
 
 #[test]
 fn faces_outlast_the_line_and_change_without_a_word() {
-    use Expression::{Amused, AtEase, Daring, Laughing, Sad};
+    use Expression::{Amused, AtEase, Daring, Downcast, Laughing};
     let names = ["Lucian", "Hedvig", "Casimir"];
     let lucian = |owner: &mut Owner, face| shows(owner, Seat::B, "Lucian", face);
     let hedvig = |owner: &mut Owner, face| shows(owner, Seat::C, "Hedvig", face);
@@ -157,7 +157,10 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     owner.plays_until(|it| hedvig(it, Daring) > 0);
     assert!(owner.says("Hedvig raises"), "{:#?}", owner.window.words());
     assert!(!owner.window.on_show("next"), "I press nothing");
-    assert_eq!(casimir(&mut owner, Laughing) + casimir(&mut owner, Sad), 0);
+    assert_eq!(
+        casimir(&mut owner, Laughing) + casimir(&mut owner, Downcast),
+        0
+    );
 
     while !owner.window.on_show("balloon") {
         owner.waits();
@@ -178,10 +181,10 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     let robin_there = at_the_table("Robin, at your left: ").expect("the owner does too");
     assert!(!robin_there.contains("Face now"), "{asked}");
     owner.window.click("next");
-    assert_eq!(casimir(&mut owner, Sad), 1);
+    assert_eq!(casimir(&mut owner, Downcast), 1);
     owner.window.later(Duration::from_secs(180));
     assert_eq!(
-        (casimir(&mut owner, Sad), hedvig(&mut owner, Daring)),
+        (casimir(&mut owner, Downcast), hedvig(&mut owner, Daring)),
         (1, 1)
     );
 
@@ -193,7 +196,7 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     let on_the_sheet = [
         lucian(&mut owner, Amused),
         hedvig(&mut owner, Daring),
-        casimir(&mut owner, Sad),
+        casimir(&mut owner, Downcast),
     ];
     assert_eq!(on_the_sheet, [2; 3]);
 
@@ -201,19 +204,19 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     while owner.window.on_show("sheet") {
         owner.waits();
     }
-    assert_eq!(casimir(&mut owner, Sad), 1, "while the cards come");
+    assert_eq!(casimir(&mut owner, Downcast), 1, "while the cards come");
     owner.plays_until(|it| casimir(it, AtEase) > 0);
 
     owner.window.click("open so far");
     let list = owner.window.lines_in("so far").join("\n");
-    for silent in ["daring", "sad", "amused"] {
+    for silent in ["daring", "downcast", "amused"] {
         assert!(!list.contains(silent), "{silent}: {list}");
     }
     assert!(list.contains("laughing"), "{list}");
     for file in owner.record() {
         for change in [
             "Hedvig\u{2019}s face now: daring, with what they did.",
-            "Casimir\u{2019}s face now: sad, after their line.",
+            "Casimir\u{2019}s face now: downcast, after their line.",
             "Lucian\u{2019}s face now: amused, with nothing to say.",
             "Casimir\u{2019}s face now: at ease, with what they did.",
         ] {
