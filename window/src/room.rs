@@ -2,6 +2,7 @@
 //! while the window sleeps.
 
 mod company;
+mod hand;
 mod house;
 
 use std::sync::{Arc, Mutex, mpsc};
@@ -22,6 +23,9 @@ struct Output {
     interrupted: bool,
     clock: Clock,
     movements: Vec<(Duration, company::Movement)>,
+    play: Vec<(Duration, hand::Cue)>,
+    moving: Option<poker_unfolded::Moment>,
+    slide: Option<f32>,
 }
 
 pub fn add(app: &mut App) {
@@ -38,12 +42,12 @@ const FRESH: Duration = Duration::from_millis(100);
 fn send(
     room: Res<Room>,
     horn: Res<crate::horn::Horn>,
-    table: Res<crate::Table>,
+    (table, moving): (Res<crate::Table>, Res<crate::moving::Moving>),
     (window, mut focus): (
         Single<&Window, With<PrimaryWindow>>,
         MessageReader<bevy::window::WindowFocused>,
     ),
-    mut company: Local<company::Company>,
+    (mut company, mut hand): (Local<company::Company>, Local<hand::Hand>),
     clock: Res<Clock>,
     (arriving, going): (Res<crate::arriving::Arriving>, Res<crate::going::Going>),
 ) {
@@ -63,15 +67,29 @@ fn send(
     };
     // Both events can arrive together, with the window already focused again.
     let went_away = focus.read().filter(|event| !event.focused).count() > 0;
+    let now = clock.now();
+    let motion = moving.underway(now);
+    let play = hand.shown(&table, motion, moving.just_landed());
     let mut output = room.0.lock().unwrap();
     output.clock = *clock;
     output.level = level;
+    output.slide = hand.slide;
     if level <= FADE || went_away {
         output.interrupted = true;
         output.movements.clear();
+        output.play.clear();
     }
     if level > FADE {
-        let now = clock.now();
+        // A press can finish a shower before the speakers have taken its
+        // first contact. The following action can already be on show.
+        let in_flight = motion.and(hand.moment);
+        let cut_short =
+            output.moving.is_some() && in_flight != output.moving && moving.just_landed().is_none();
+        output.moving = in_flight;
+        output.play.retain(|(at, cue)| {
+            now.saturating_sub(*at) < FRESH && (!cut_short || matches!(cue, hand::Cue::Check(_)))
+        });
+        output.play.extend(play.into_iter().map(|cue| (now, cue)));
         // A click can finish the light on a frame before the device has
         // asked for a single sample. Keep the next movement independent.
         output.movements.retain(|(at, movement)| {
@@ -151,12 +169,16 @@ struct Sound {
 }
 
 impl Sound {
+    fn gains(gain: f32, pan: f32) -> [f32; 2] {
+        [(1.0 - pan).sqrt(), (1.0 + pan).sqrt()].map(|g| g * gain / 32768.0)
+    }
+
     fn new(wav: &'static [u8], gain: f32, pan: f32) -> Self {
         let delay = 2 * (48000.0 * 0.00031 * pan.abs()).round() as usize;
         Self {
             pcm: &wav[44..],
             at: 0,
-            gain: [(1.0 - pan).sqrt(), (1.0 + pan).sqrt()].map(|g| g * gain / 32768.0),
+            gain: Self::gains(gain, pan),
             delay: if pan > 0. { [delay, 0] } else { [0, delay] },
         }
     }
@@ -186,7 +208,7 @@ pub struct Mixer {
 }
 
 #[cfg(test)]
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Start {
     pub sound: &'static str,
     pub take: usize,
@@ -212,6 +234,15 @@ impl Mixer {
                 sent.interrupted = false;
             }
             let now = sent.clock.now();
+            let slide = sent.slide;
+            if level != FADE {
+                self.house.follow(slide);
+            }
+            for (at, cue) in sent.play.drain(..) {
+                if now.saturating_sub(at) < FRESH {
+                    self.house.play(cue, slide);
+                }
+            }
             for (at, movement) in sent.movements.drain(..) {
                 if now.saturating_sub(at) < FRESH {
                     self.house.movement(movement);

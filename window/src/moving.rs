@@ -61,6 +61,9 @@ pub struct Moving {
     /// What the table showed live in the last picture.
     seen: Option<Box<View>>,
     movement: Option<Movement>,
+    /// Keep a fall through the picture in which it settles. A press that
+    /// finishes a movement early never brings its remaining chips down.
+    landed: Option<Arc<Tossing>>,
     /// How often that has still to be done.
     to_draw: usize,
 }
@@ -970,6 +973,20 @@ impl Moving {
         Some((tossing, movement.time.as_secs_f32()))
     }
 
+    /// The table can already be laid out while it is still coming near or
+    /// the falls are being worked out. The first sound waits for the motion.
+    pub fn underway(&self, now: Duration) -> Option<(&Tossing, f32)> {
+        let movement = self.movement()?;
+        if !movement.is_known || now < movement.began {
+            return None;
+        }
+        self.tossing()
+    }
+
+    pub fn just_landed(&self) -> Option<&Tossing> {
+        self.landed.as_deref()
+    }
+
     /// Waits until it is known how the chips fall, if it isn't. Says whether it had to.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn waits_for_the_fall(&self) -> bool {
@@ -1055,6 +1072,7 @@ pub fn go_on(
     let now = clock.now();
     let begins = going.arrives().map_or(now, |it| it.max(now));
     let it = moving.bypass_change_detection();
+    it.landed = None;
     let view = table.live_view();
     let is_seen = it.seen.as_ref().map(|it| it.moment) == Some(view.moment);
     let seen = match is_seen {
@@ -1071,11 +1089,15 @@ pub fn go_on(
             let at_rest = movement.is_waited_for();
             table.bypass_change_detection().moves_until(at_rest);
         }
-    } else if let Some(movement) = &mut it.movement
-        && movement.go_on(now, begins)
-    {
-        let at_rest = movement.is_waited_for();
-        table.bypass_change_detection().moves_until(at_rest);
+    } else if let Some(movement) = &mut it.movement {
+        let flying = movement.tossing().is_some();
+        if movement.go_on(now, begins) {
+            let at_rest = movement.is_waited_for();
+            table.bypass_change_detection().moves_until(at_rest);
+        }
+        if flying && movement.tossing().is_none() {
+            it.landed = movement.tossing.clone();
+        }
     }
     it.movement.take_if(|it| it.is_over());
     let to_draw = it.movement.as_ref().map_or(0, Movement::to_draw);

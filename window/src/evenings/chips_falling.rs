@@ -248,7 +248,7 @@ fn your_chips_follow_those_that_are_still_in_the_air() {
 }
 
 /// Dorn is all-in with 40 before the flop, and Bram has raised to 100.
-fn two_pots(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
+pub(super) fn two_pots(question: &Question, _: u32) -> Vec<(Duration, Reply)> {
     let plays = |view: &View| match (view.seat, view.target) {
         (Seat::B, 2) => Action::Raise { to: 100 },
         (Seat::C, _) => Action::Fold,
