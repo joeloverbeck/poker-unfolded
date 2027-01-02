@@ -12,7 +12,8 @@ use crate::introduction::Introduction;
 use crate::noted::{CameWith, Concealed, Noted, Notes, Seen, Whereabouts};
 use crate::open::{Open, State};
 use crate::seats::{
-    Afterwards, Answer, Asks, Happened, News, Question, Recalls, Refused, Reply, Seats,
+    Afterwards, Answer, Asks, GoesWith, Happened, Looked, News, Question, Recalls, Refused, Reply,
+    Seats,
 };
 use crate::so_far::HandSoFar;
 use crate::standing::{self, Doing, Ending, Standing};
@@ -42,6 +43,8 @@ pub struct RunningEvening {
     standing_expressions: BTreeMap<Seat, Expression>,
     /// What a member has chosen to wear with an answer, until it comes on show.
     chosen: BTreeMap<Seat, Chosen>,
+    /// Every change in how a member looks that has been on show this evening.
+    looked: Vec<Looked>,
     /// The members on their way to the table, until the first hand is dealt. The evening stands at
     /// the first moment of that hand meanwhile, before the blinds.
     arrivals: Option<Arrivals>,
@@ -67,8 +70,9 @@ pub struct RunningEvening {
     told: BTreeMap<Seat, Told>,
     /// What each member had been told with the question that they last answered.
     heard: BTreeMap<Seat, Told>,
-    /// How many lines had been said when each member came to the table, who heard none of them.
-    came_after: BTreeMap<Seat, usize>,
+    /// What had been said, and how often a face had changed, when each member came to the table.
+    /// They are told none of it.
+    came_after: BTreeMap<Seat, Told>,
     /// What each member said last about the time after the hand being played.
     meant: BTreeMap<Seat, Afterwards>,
     /// Members whose departure after the hand on show is visible, and who still sit at the table
@@ -101,11 +105,12 @@ pub struct RunningEvening {
     notes: Notes,
 }
 
-/// How many public events and how many lines somebody had been told.
+/// How many public events, lines and changes of a face somebody had been told.
 #[derive(Clone, Copy, Default)]
 struct Told {
     events: usize,
     lines: usize,
+    looks: usize,
 }
 
 /// A standing expression that waits to be shown, and what it came with.
@@ -201,6 +206,7 @@ impl RunningEvening {
             expressions: SEATS.map(|seat| (seat, Expressions::default())).into(),
             standing_expressions: BTreeMap::new(),
             chosen: BTreeMap::new(),
+            looked: Vec::new(),
             arrivals: None,
             sessions: Sessions::default(),
             view,
@@ -745,6 +751,20 @@ impl RunningEvening {
         theirs.unwrap_or(Expression::AtEase)
     }
 
+    /// How each of the others looks to this member. Whoever thinks or has dozed off is told of with
+    /// the face from before.
+    fn faces_for(&self, reader: Seat) -> BTreeMap<Seat, Expression> {
+        let others = SEATS.into_iter().filter(|seat| *seat != reader);
+        let faces = others.filter_map(|seat| {
+            let expression = match self.face(seat)? {
+                Face::With(expression) => expression,
+                Face::Thinking | Face::DozedOff => self.standing_expression(seat),
+            };
+            Some((seat, expression))
+        });
+        faces.collect()
+    }
+
     /// The standing expression that this member chose last. It may still be to come on show, so it
     /// is for getting its picture ready, and [`Self::face`] says what shows.
     pub fn last_chosen(&self, seat: Seat) -> Expression {
@@ -788,9 +808,19 @@ impl RunningEvening {
                 continue;
             };
             let (expression, with) = (chosen.expression, chosen.with);
-            let is_another = expression != self.standing_expression(seat);
+            let before = self.standing_expression(seat);
+            let is_another = expression != before;
             let spoke_with_another = chosen.spoken_with.is_some_and(|it| it != expression);
             self.standing_expressions.insert(seat, expression);
+            if expression != chosen.spoken_with.unwrap_or(before) {
+                self.looked.push(Looked {
+                    seat,
+                    expression,
+                    with: self.goes_with(seat, with),
+                    at: self.view.moment,
+                    after_line: self.said.len() as u32,
+                });
+            }
             if is_another || spoke_with_another {
                 self.notes.seen(Seen::Looks {
                     seat,
@@ -799,6 +829,22 @@ impl RunningEvening {
                 });
             }
         }
+    }
+
+    /// The event or the line on show that this member's new face goes with.
+    fn goes_with(&self, seat: Seat, with: CameWith) -> GoesWith {
+        let goes_with = match with {
+            CameWith::TheirLine => {
+                let theirs = self.said.iter().rfind(|line| line.by == seat);
+                theirs.map(|line| GoesWith::Line(line.number))
+            }
+            CameWith::WhatTheyDid => {
+                let theirs = self.public.iter().rfind(|it| is_done_by(seat, &it.event));
+                theirs.map(|it| GoesWith::Event(it.at))
+            }
+            _ => None,
+        };
+        goes_with.unwrap_or(GoesWith::Nothing)
     }
 
     /// Whether something that this member has answered is still to come on show, or a line of
@@ -812,11 +858,7 @@ impl RunningEvening {
             self.evening.view_at(self.you, after(view.moment))
         });
         let mut to_come = to_come.filter_map(|mut view| view.history.pop());
-        let does = |event| {
-            matches!(event, Event::Acted { seat: who, .. } | Event::Rebought { seat: who, .. }
-                if who == seat)
-        };
-        is_unread || comes || goes_home || to_come.any(does)
+        is_unread || comes || goes_home || to_come.any(|event| is_done_by(seat, &event))
     }
 
     /// The line on show is read, or nothing waits for that any more.
@@ -1902,18 +1944,19 @@ impl RunningEvening {
         let now_told = Told {
             events: self.public.len(),
             lines: self.said.len(),
+            looks: self.looked.len(),
         };
         let before = self.told.insert(seat, now_told);
         let is_fresh = self.sessions.knows_nothing(seat);
         let told = match asks {
             // Whoever comes to the table was not there to hear what was said before.
             Asks::TakeSeat => {
-                self.came_after.insert(seat, now_told.lines);
+                self.came_after.insert(seat, now_told);
                 now_told
             }
             _ if is_fresh => Told {
                 events: 0,
-                lines: self.came_after.get(&seat).copied().unwrap_or(0),
+                ..self.came_after.get(&seat).copied().unwrap_or_default()
             },
             _ => before.unwrap_or_default(),
         };
@@ -1931,6 +1974,8 @@ impl RunningEvening {
                 view,
                 since: self.public[told.events..].to_vec(),
                 said: self.said[told.lines..].to_vec(),
+                looked: self.looked[told.looks..].to_vec(),
+                faces: self.faces_for(seat),
                 awaited,
                 going_home: self.going.clone(),
                 introductions: match asks {
@@ -2163,6 +2208,12 @@ fn may_say(
         return Err(Unsayable::ToNobody);
     }
     Ok(())
+}
+
+/// Whether this event is an answer of this member's.
+fn is_done_by(seat: Seat, event: &Event) -> bool {
+    matches!(event, Event::Acted { seat: who, .. } | Event::Rebought { seat: who, .. }
+        if *who == seat)
 }
 
 /// The moment after this one in the same hand.

@@ -164,6 +164,19 @@ fn faces_outlast_the_line_and_change_without_a_word() {
     }
     assert!(owner.says("A raise! Naturally."));
     assert_eq!(casimir(&mut owner, Laughing), 1);
+    // "His question says that Hedvig raised and how she looks now."
+    let asked = owner.clients.told(&window_of("Casimir"));
+    let asked = asked.iter().find(|it| it.contains("It is your turn."));
+    let asked = asked.expect("his decision");
+    assert!(
+        asked.contains("\n- Hedvig raises to 4, adding 3. Face now: sly.\n"),
+        "{asked}"
+    );
+    let at_the_table = |who: &str| asked.lines().find(|it| it.starts_with(who));
+    let hedvig_there = at_the_table("Hedvig, at your right: ").expect("she sits there");
+    assert!(hedvig_there.ends_with(". Face now: sly."), "{asked}");
+    let robin_there = at_the_table("Robin, at your left: ").expect("the owner does too");
+    assert!(!robin_there.contains("Face now"), "{asked}");
     owner.window.click("next");
     assert_eq!(casimir(&mut owner, Sad), 1);
     owner.window.later(Duration::from_secs(180));

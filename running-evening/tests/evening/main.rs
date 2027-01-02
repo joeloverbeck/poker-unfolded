@@ -16,4 +16,5 @@ mod so_far;
 mod support;
 mod talk;
 mod talk_after;
+mod told_of_faces;
 mod waking;

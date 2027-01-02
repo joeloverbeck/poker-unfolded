@@ -254,6 +254,8 @@ impl Table {
             view: evening.view(seat).expect("they sit there"),
             since: Vec::new(),
             said: Vec::new(),
+            looked: Vec::new(),
+            faces: BTreeMap::new(),
             awaited: BTreeSet::new(),
             going_home: BTreeSet::new(),
             introductions: BTreeMap::new(),

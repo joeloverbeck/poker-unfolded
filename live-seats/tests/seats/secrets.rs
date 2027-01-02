@@ -49,15 +49,17 @@ fn sent(deal: StagedDeal, plays: Plays) -> BTreeMap<Seat, Vec<String>> {
 }
 
 /// Issue #99: "The same evening with different concealed cards sends every other seat the same
-/// texts until a showdown reveals the difference, across a wake with a fresh start too."
+/// texts until a showdown reveals the difference, across a wake with a fresh start too." Issue #277:
+/// so it does where everybody's faces change, "word for word".
 #[test]
 fn concealed_cards_change_nothing_that_the_others_are_sent() {
     // These lie nowhere in the deal, and the board and everybody else's cards stay the same.
     let other = cards(["Q♥", "4♥"]);
-    let ways: [(&str, Plays); 3] = [
+    let ways: [(&str, Plays); 4] = [
         ("by folds", folds),
         ("to a showdown", calls),
         ("talking with actions and alone", calls_and_talks),
+        ("with faces that change", calls_and_looks_about),
     ];
     for (how, plays) in ways {
         // Each evening is on by itself, so they can all be on at once.
@@ -76,6 +78,9 @@ fn concealed_cards_change_nothing_that_the_others_are_sent() {
             std::thread::spawn(move || sent(deal, plays))
         });
         let [as_it_was, others @ ..] = evenings.map(|it| it.join().expect("an evening"));
+        let mut words = as_it_was.values().flatten();
+        let changes = words.any(|it| it.contains("\u{201d} Face now: bored."));
+        assert_eq!(changes, how == "with faces that change");
         for (seat, otherwise) in [Seat::A, Seat::B, Seat::C, Seat::D].into_iter().zip(others) {
             for reader in MEMBERS {
                 assert!(as_it_was[&reader].len() > 3, "{how}, {reader:?}");
@@ -110,5 +115,18 @@ fn calls_and_talks(told: &str) -> Option<Value> {
             "face": "at ease",
         }));
     }
+    Some(answer)
+}
+
+/// The same with another face after every answer, which follows from nothing but the number of its
+/// question.
+fn calls_and_looks_about(told: &str) -> Option<Value> {
+    let mut answer = calls_and_talks(told)?;
+    let face = ["bored", "sly", "at ease"][number(told) as usize % 3];
+    answer["face_from_then_on"] = json!(if answer["face"] == "sly" {
+        "bored"
+    } else {
+        face
+    });
     Some(answer)
 }

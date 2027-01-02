@@ -12,7 +12,7 @@ use crate::stand_ins::{calls, number};
 use crate::support::{MEMBERS, dealt, diagnostic_deal, seconds, sit_down, table, the_hall};
 
 /// The lines of the "WHAT HAPPENED AND WAS SAID" section in a question.
-fn list_lines(told: &str) -> Vec<&str> {
+pub fn list_lines(told: &str) -> Vec<&str> {
     let (_, after) = told
         .split_once("\nWHAT HAPPENED AND WAS SAID\n")
         .unwrap_or_else(|| panic!("no unified list in:\n{told}"));

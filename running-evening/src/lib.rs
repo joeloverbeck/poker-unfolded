@@ -22,7 +22,8 @@
 //! [`Expression`] that they chose for the line on show, or that they think or have dozed off, and
 //! otherwise the one that stands. They choose that with every answer, and it comes on show together
 //! with what they did, or once their line is read. A member may have expressions of their own, by
-//! [`Hall::with_expressions`], and [`Expressions`] says which of them can stand.
+//! [`Hall::with_expressions`], and [`Expressions`] says which of them can stand. A question tells
+//! its member how the others look, and where a face has changed ([`Looked`]).
 //!
 //! Whoever does not answer dozes off, and at once when their session has ended. Nobody decides
 //! anything for them. The owner wakes them with [`RunningEvening::wake`], one attempt at a time:
@@ -57,8 +58,8 @@ pub use introduction::{Introduction, LONGEST_INTRODUCTION, LONGEST_NAME, NotAnIn
 pub use noted::{CameBack, CameWith, Concealed, Noted, Seen};
 pub use open::State;
 pub use seats::{
-    Afterwards, Answer, Asks, Bell, Happened, News, Question, Recalls, Refused, Reply, Seats, Sent,
-    TurnedAway, Wake, Who,
+    Afterwards, Answer, Asks, Bell, GoesWith, Happened, Looked, News, Question, Recalls, Refused,
+    Reply, Seats, Sent, TurnedAway, Wake, Who,
 };
 pub use so_far::{Entry, HandSoFar};
 pub use standing::{Doing, Ending, Standing};
