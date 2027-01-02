@@ -81,9 +81,11 @@ The shuffle is `unfolded-random` from the family's [shared repository](https://g
 
 ## The window
 
-`window/` shows the hall of [the sixth art round](art/rounds/06-wall/README.md) with the members on its wall, and the card room and the sheet between hands of [the fifth](art/rounds/05-overhaul/README.md), on an Ubuntu desktop with X11 or XWayland and a Vulkan driver. Install `pkg-config` and `libasound2-dev` to build it. Both [the program with live company](#an-evening-in-live-company) and [the one with scripted members](#an-evening-with-scripted-members) include the pictures, both typefaces and the [six sounds of the room](window/sounds). Neither needs another checkout or an editor. You can play without a working sound device.
+`window/` shows the hall of [the sixth art round](art/rounds/06-wall/README.md) with the members on its wall, and the card room and the sheet between hands of [the fifth](art/rounds/05-overhaul/README.md), on an Ubuntu desktop with X11 or XWayland and a Vulkan driver. Install `pkg-config` and `libasound2-dev` to build it. Both [the program with live company](#an-evening-in-live-company) and [the one with scripted members](#an-evening-with-scripted-members) include the pictures, both typefaces and the [sounds of the room and table](window/sounds). Neither needs another checkout or an editor. You can play without a working sound device.
 
 **The sound of the room.** From the hall on you can hear the stove and the wind at the window. Now and then a cup touches a saucer next door or the floorboards creak. When someone arrives or leaves you hear the door, once for a group. Each chair scrapes as its member sits down or gets up. Looking at the wall and changing the lineup are quiet.
+
+**At the table.** A pair of knocks tells you who checked. Chips ring against copper as they reach a pot, a handful at a time. Two quick clacks mark chips coming back to a stack, each share of a split pot and fresh chips bought between hands. A whole pot slides across the table to its winner. If you finish a movement early, the sound follows the new play.
 
 Point at the [horn](art/rounds/11-volume/README.md) beside **Sit down**, or above the lamp left of the door at the table. Press or drag on the waves to set the volume, or turn the wheel anywhere on the control. Each step changes the level by five. Even the quietest, 6 out of 100, leaves a little gold on the first wave. Click the horn to put a sock in it. Click again or turn the wheel up to bring back the same volume. Pressing the waves brings it back at the level you choose.
 

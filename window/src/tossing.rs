@@ -147,6 +147,13 @@ struct Part {
     track: Track,
 }
 
+/// A separate handful for each throw into a pot or to a receiving stack.
+#[derive(Clone, Copy)]
+pub enum Destination {
+    Pot(f32),
+    Stack(Seat),
+}
+
 /// All of it from when the first chip leaves until everything lies still.
 struct WorkedOut {
     /// For each chip one part after the other: those that lay in the pots, from the main pot up, and then those of
@@ -158,6 +165,8 @@ struct WorkedOut {
     counts: Vec<Count>,
     /// When a chip lands in which pot.
     lands: Vec<(f32, usize)>,
+    /// First contact of each handful, including a separate throw between pots.
+    handfuls: Vec<(f32, Destination)>,
     ends: f32,
 }
 
@@ -326,6 +335,7 @@ impl Plan {
             slides_for: SLIDES,
             counts: Vec::new(),
             lands: Vec::new(),
+            handfuls: Vec::new(),
             ends: 0.0,
         };
         let mut lie = Vec::new();
@@ -359,6 +369,7 @@ impl Plan {
             all.ends = all.ends.max(all.slides + all.slides_for + self.new_faces());
         }
         self.pay(&mut all);
+        all.handfuls.sort_by(|a, b| a.0.total_cmp(&b.0));
         let counted = all.counts.iter().map(|it| it.at + COUNTS);
         all.ends = counted.fold(all.ends, f32::max);
         if let Some(empty) = all.is_empty_from(self) {
@@ -464,12 +475,14 @@ impl Plan {
             Fate::PaysOut => (SPLIT, SPLIT_APART),
             _ => (0.0, apart(leave.len())),
         };
+        let mut first = vec![f32::INFINITY; shares.len()];
         for (index, ((chip, lies), (share, part))) in leave.into_iter().zip(mixed).enumerate() {
             let whose = &self.whose[self.back[share].0];
             let leaves = begins + apart * index as f32;
             let number = self.number ^ (index as u64) << 20;
             let track = fall::thrown_back(&lies, &seen, whose.beside, leaves, number);
             let arrives = track.lands;
+            first[share] = first[share].min(arrives);
             all.counts.extend([
                 Count::new(leaves, Counted::Pot(*pot), -part),
                 Count::new(arrives, Counted::Stack(whose.seat), part),
@@ -487,6 +500,10 @@ impl Plan {
                 track,
             });
         }
+        for (at, &(to, _)) in first.into_iter().zip(&self.back) {
+            all.handfuls
+                .push((at, Destination::Stack(self.whose[to].seat)));
+        }
         if stand.fate == Fate::PaysOut {
             let (before_the_last, takes) = SPLIT_GOES;
             (all.slides, all.slides_for) = (all.ends - before_the_last, takes);
@@ -502,6 +519,11 @@ impl Plan {
             None => self.carries().unwrap_or(0.0),
         };
         for Paid { to, amount, takes } in &self.paid {
+            // A very small split can show fewer chips than winners.
+            if pays_out.is_some() {
+                all.handfuls
+                    .push((begins, Destination::Stack(self.whose[*to].seat)));
+            }
             let gone = pays_out.map(|pot| Count::new(SPLIT, Counted::Pot(pot), -(*amount as f32)));
             all.counts.extend(gone);
             let steps = Share {
@@ -558,6 +580,10 @@ impl WorkedOut {
     ) -> Vec<(usize, Chip)> {
         let lay = chips.len() - throw.tosses.len();
         let thrown = fallen.tracks[lay..].iter();
+        if let Some(first) = thrown.clone().map(|track| track.lands).reduce(f32::min) {
+            self.handfuls
+                .push((begins + first, Destination::Pot(throw.seen.middle.x)));
+        }
         for (track, part) in thrown.zip(share.parts()) {
             let lands = begins + track.lands;
             self.counts
@@ -605,6 +631,22 @@ impl PartialEq for Tossing {
 }
 
 impl Tossing {
+    /// Where the whole pot travelling to a winner is in this picture.
+    pub fn to_winner(&self, time: f32) -> Option<f32> {
+        let pot = self
+            .plan
+            .stands
+            .iter()
+            .position(|it| it.fate == Fate::IsWon)?;
+        let here = self.place(pot, time);
+        Some(here.left + 0.5 * here.width)
+    }
+
+    /// When and where each handful arrives.
+    pub fn handfuls(&self) -> &[(f32, Destination)] {
+        self.here().map_or(&[], |all| &all.handfuls)
+    }
+
     /// Works it out on a thread of its own. Until that is done everything is as it was before.
     pub fn begin(plan: Plan) -> Self {
         let its = plan.clone();

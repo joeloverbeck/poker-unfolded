@@ -3,7 +3,7 @@
 
 use unfolded_random::SeededRandom;
 
-use super::{Sound, company::Movement};
+use super::{Sound, company::Movement, hand::Cue};
 
 const DOOR: Takes = Takes {
     #[cfg(test)]
@@ -53,24 +53,80 @@ const FLOOR: Takes = Takes {
     pan: 0.08,
 };
 
-struct Takes {
+const POT: Takes<7> = Takes {
+    #[cfg(test)]
+    name: "pot-in",
+    wav: [
+        include_bytes!("../../sounds/13-pot-in-A-1.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-2.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-3.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-4.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-5.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-6.wav"),
+        include_bytes!("../../sounds/13-pot-in-A-7.wav"),
+    ],
+    gain: 0.87,
+    pan: 0.,
+};
+
+const STACK: Takes<5> = Takes {
+    #[cfg(test)]
+    name: "stack",
+    wav: [
+        include_bytes!("../../sounds/14-stack-B-1.wav"),
+        include_bytes!("../../sounds/14-stack-B-2.wav"),
+        include_bytes!("../../sounds/14-stack-B-3.wav"),
+        include_bytes!("../../sounds/14-stack-B-4.wav"),
+        include_bytes!("../../sounds/14-stack-B-5.wav"),
+    ],
+    gain: 0.82,
+    pan: 0.,
+};
+
+const SLIDE: Takes = Takes {
+    #[cfg(test)]
+    name: "pot-move",
+    wav: [
+        include_bytes!("../../sounds/15-pot-move-A-1.wav"),
+        include_bytes!("../../sounds/15-pot-move-A-2.wav"),
+        include_bytes!("../../sounds/15-pot-move-A-3.wav"),
+    ],
+    gain: 0.88,
+    pan: 0.,
+};
+
+const CHECK: Takes<5> = Takes {
+    #[cfg(test)]
+    name: "check",
+    wav: [
+        include_bytes!("../../sounds/16-check-B-1.wav"),
+        include_bytes!("../../sounds/16-check-B-2.wav"),
+        include_bytes!("../../sounds/16-check-B-3.wav"),
+        include_bytes!("../../sounds/16-check-B-4.wav"),
+        include_bytes!("../../sounds/16-check-B-5.wav"),
+    ],
+    gain: 0.74,
+    pan: 0.,
+};
+
+struct Takes<const N: usize = 3> {
     #[cfg(test)]
     name: &'static str,
-    wav: [&'static [u8]; 3],
+    wav: [&'static [u8]; N],
     gain: f32,
     pan: f32,
 }
 
-/// Hear all three before shuffling again, without repeating across the join.
-struct Order {
+/// Hear every take before shuffling again, without repeating across the join.
+struct Order<const N: usize = 3> {
     random: SeededRandom,
-    takes: [usize; 3],
+    takes: [usize; N],
     next: usize,
 }
 
-impl Order {
+impl<const N: usize> Order<N> {
     fn new(mut random: SeededRandom) -> Self {
-        let mut takes = [0, 1, 2];
+        let mut takes = std::array::from_fn(|i| i);
         random.shuffle(&mut takes);
         Self {
             random,
@@ -80,8 +136,8 @@ impl Order {
     }
 
     fn draw(&mut self) -> usize {
-        if self.next == 3 {
-            let last = self.takes[2];
+        if self.next == N {
+            let last = self.takes[N - 1];
             self.random.shuffle(&mut self.takes);
             if self.takes[0] == last {
                 self.takes.swap(0, 1);
@@ -102,6 +158,11 @@ pub(super) struct House {
     floor: Order,
     door: Order,
     chair: Order,
+    pot: Order<7>,
+    stack: Order<5>,
+    base: Order,
+    sliding: Option<Sound>,
+    check: Order<5>,
     playing: Vec<Sound>,
     #[cfg(test)]
     pub starts: Vec<super::Start>,
@@ -119,6 +180,11 @@ impl House {
             floor: Order::new(random()),
             door: Order::new(random()),
             chair: Order::new(random()),
+            pot: Order::new(random()),
+            stack: Order::new(random()),
+            base: Order::new(random()),
+            sliding: None,
+            check: Order::new(random()),
             playing: Vec::with_capacity(12),
             #[cfg(test)]
             starts: Vec::new(),
@@ -131,9 +197,7 @@ impl House {
         self.quiet_frames_left = 48_000 * (60 + self.time.index(41));
     }
 
-    fn start(&mut self, takes: &Takes, take: usize) {
-        self.playing
-            .push(Sound::new(takes.wav[take], takes.gain, takes.pan));
+    fn sound<const N: usize>(&mut self, takes: &Takes<N>, take: usize) -> Sound {
         #[cfg(test)]
         self.starts.push(super::Start {
             sound: takes.name,
@@ -141,10 +205,51 @@ impl House {
             gain: takes.gain,
             pan: takes.pan,
         });
+        Sound::new(takes.wav[take], takes.gain, takes.pan)
+    }
+
+    fn start<const N: usize>(&mut self, takes: &Takes<N>, take: usize) {
+        let sound = self.sound(takes, take);
+        self.playing.push(sound);
     }
 
     pub fn silence(&mut self) {
         self.playing.clear();
+        self.sliding = None;
+    }
+
+    /// Follow the painted pot, including an early finish. Keep the delay
+    /// fixed so a change of position never skips or repeats a sample.
+    pub(super) fn follow(&mut self, pan: Option<f32>) {
+        if let Some(pan) = pan {
+            if let Some(sound) = &mut self.sliding {
+                sound.gain = Sound::gains(SLIDE.gain, pan);
+            }
+        } else {
+            self.sliding = None;
+        }
+    }
+
+    pub(super) fn play(&mut self, cue: Cue, slide: Option<f32>) {
+        match cue {
+            Cue::Slide => {
+                let Some(pan) = slide else { return };
+                let take = self.base.draw();
+                self.sliding = Some(self.sound(&Takes { pan, ..SLIDE }, take));
+            }
+            Cue::Pot(pan) => {
+                let take = self.pot.draw();
+                self.start(&Takes { pan, ..POT }, take);
+            }
+            Cue::Stack(pan) => {
+                let take = self.stack.draw();
+                self.start(&Takes { pan, ..STACK }, take);
+            }
+            Cue::Check(pan) => {
+                let take = self.check.draw();
+                self.start(&Takes { pan, ..CHECK }, take);
+            }
+        }
     }
 
     pub(super) fn movement(&mut self, movement: Movement) {
@@ -186,7 +291,8 @@ impl House {
 
     pub fn next(&mut self, audible: bool) -> [f32; 2] {
         self.pass(1, audible);
-        let mut pair = [0., 0.];
+        let mut pair = self.sliding.as_mut().map_or([0., 0.], Sound::next);
+        self.sliding.take_if(|sound| sound.at == 0);
         self.playing.retain_mut(|sound| {
             let [l, r] = sound.next();
             pair[0] += l;

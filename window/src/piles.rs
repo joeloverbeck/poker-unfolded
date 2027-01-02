@@ -20,7 +20,7 @@ use crate::table::lines_of_the_headline;
 use crate::tossing::{Fate, Paid, Plan, Share, Stand, Theirs, Tossing, apart};
 
 /// Where the chips of each member leave, beside their number.
-fn leaves(seat: Seat) -> Vec2 {
+pub fn leaves(seat: Seat) -> Vec2 {
     match seat {
         Seat::A => Vec2::new(455.0, 1322.0),
         Seat::B => Vec2::new(392.0, 1222.0),

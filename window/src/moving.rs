@@ -970,6 +970,16 @@ impl Moving {
         Some((tossing, movement.time.as_secs_f32()))
     }
 
+    /// The table can already be laid out while it is still coming near or
+    /// the falls are being worked out. The first sound waits for the motion.
+    pub fn underway(&self, now: Duration) -> Option<(&Tossing, f32)> {
+        let movement = self.movement()?;
+        if !movement.is_known || now < movement.began {
+            return None;
+        }
+        self.tossing()
+    }
+
     /// Waits until it is known how the chips fall, if it isn't. Says whether it had to.
     #[cfg(any(test, feature = "undrawn"))]
     pub fn waits_for_the_fall(&self) -> bool {
