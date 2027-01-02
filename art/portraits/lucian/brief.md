@@ -1,6 +1,6 @@
 # Lucian: the images
 
-> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Lucian's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); section 4 holds the painted sincere prompts from issue #213. See [the portraits' own page](../README.md).
+> **Brief:** Sections 1–3 are the historical flat-colour brief kept as Lucian's character and expression reference (the shipped portraits were repainted in [round 5](../../rounds/05-overhaul/README.md) as `.webp` files without VectorCraft tracing); sections 4 and 5 are about the painted look: the two `sincere` pictures from issue #213, and the six quiet faces from issue #280. See [the portraits' own page](../README.md).
 
 For the owner, to paste into Gemini with **Nano Banana 3**. The look comes from his [introduction](../../../members/lucian/introduction.txt) and the manner from his [character brief](../../../members/lucian/brief.md). What holds for everybody stands in [the portraits' own page](../README.md).
 
@@ -192,3 +192,69 @@ Make two separate images of this same picture, so that I can choose the better s
 
 In both the head and the body have exactly the size, the proportions and the place they have in the first attached picture. The empty space above him stays empty. Each image is a transparent PNG in portrait format 4:5, with nothing behind him. No writing and no frame.
 ```
+
+## 5. The six quiet faces (issue #280)
+
+A faint smile, touched, downcast, daring, impressed and curious, painted on 2 January 2027. [The guide to the portraits](../README.md#the-six-quiet-faces) says what each is for. They took four requests, each a chat of its own for four pictures, with only the painted `lucian-at-ease` attached. Nothing was drawn as a guide.
+
+Every request begins like this:
+
+```text
+HOW IT IS DRAWN, which matters most: exactly like the attached picture, a man with fair hair tied back and a purple waistcoat, painted in opaque watercolour on paper, with soft visible brush strokes and a thin dark brush line around him. It is one and the same painting each time. His purple waistcoat, the open collar of his cream shirt, the three rings on their dark cord, the black hair ribbon, the black ink spot on his cheek, his hair and his skin have the same colours, the same brightness, the same brush marks and the same light as in the attached picture. It is a painting and never looks like a photograph or a 3D render.
+
+THE ATTACHED PICTURE shows him calm. Use it for the way of painting and for everything that stays the same.
+
+HE SAYS NOTHING in any of the images. Somebody else is talking, or nobody is, and his lips are closed. The feeling shows in his eyes, his eyebrows, his cheeks, the corners of his mouth, the way he holds his head, and one hand where it says so.
+
+WHERE HE LOOKS: the others sit beyond the right edge of the picture. His head stays turned toward the right side of the picture, as in the attached picture, unless it says otherwise. He never looks at the viewer, and his head is never seen straight from the front.
+
+HIS SLEEVE, wherever a hand is raised: the attached picture doesn't show it, so paint it from these words. It is his right arm, and it comes up from below at the left side of the picture. The wide cream shirt sleeve covers the whole forearm down to the wrist and ends in a closed cream cuff with one button. The cuff has black ink stains, and a few small black ink spots lie on the skin of the wrist and the hand. The forearm is never bare.
+```
+
+And it ends like this:
+
+```text
+Each expression is easy to read when the picture is very small, and it has to be told apart from the calm face in the attached picture at once. He stays the same thin man of 36 in all of them, no younger and no more handsome.
+
+In every image the body has exactly the size, the proportions and the place it has in the attached picture, and the head moves only where it says so. The empty space above him stays empty, and so does the right quarter of the picture beside his head. The three rings hang on their cord at his throat, and no hand touches them. A hand is raised only where it says so. It has five fingers, and unless it says otherwise, what it does happens at the height of his mouth or higher, close to his face. Neither the hand nor what it holds reaches into the right quarter of the picture. No tear, no drop of sweat, no writing that can be read, and no frame. Each image is a transparent PNG in portrait format 4:5, at full size, with nothing behind him.
+```
+
+Between the two stood the pictures. Each request had three versions of one expression and one of another, and nearly every version had a sign of its own. These are the descriptions of the six that the owner chose.
+
+**A faint smile,** the third of three versions:
+
+```text
+IMAGE 3, A FAINT SMILE, WITH HIS CHIN ON HIS HAND: HIS CHIN RESTS ON THE BACK OF HIS LOOSELY BENT HAND, and his head is upright. He dreams a little. The hand lies under the chin and covers nothing of the mouth or the cheeks. The feeling is the same as in image 1, with the same raised cheeks and turned-up corners of the closed mouth, and the eyes are narrow, warm and far away.
+```
+
+"The same as in image 1" refers to this sentence there:
+
+```text
+somebody said something a minute ago that was put so well that he is still enjoying it by himself. It is much less than a grin and plainly more than the calm face: BOTH CHEEKS ARE PUSHED UP, so that the lower lids rise and the eyes become narrow and warm, with fine wrinkles at their outer corners, and BOTH CORNERS OF THE CLOSED MOUTH ARE CLEARLY TURNED UP. No teeth can be seen. It is kind and private, and neither sly nor smug: both eyes are open and both eyebrows are at the same height.
+```
+
+**Touched and downcast,** the second of three versions and the third of three:
+
+```text
+IMAGE 2, TOUCHED, WITH HIS HAND ON HIS CHEEK: HIS OPEN HAND LIES FLAT ON HIS CHEEK, at the left of the picture, with the fingertips at his cheekbone, as if the kind word had touched him just there. The hand covers the ink spot. The head is upright and doesn't lean on the hand. The same feeling: the eyes are wide open and shining, with a large clear highlight in each, the inner ends of both eyebrows are raised high, and the closed mouth has a very small, moved smile.
+IMAGE 3, DOWNCAST, WITH A CRUMPLED SHEET: HE HOLDS A CRUMPLED BALL OF WHITE PAPER IN HIS HALF-CLOSED HAND, beside his chin at the left of the picture, and looks down at it. It was something that he had meant well. The same feeling: BOTH EYES LOOK DOWN at the paper under heavy lids, tired and dry, the inner ends of the eyebrows are drawn up, and the corners of the closed mouth point down. The head is lowered. His hair stays tied.
+```
+
+"The same feeling" is the one that the version before it describes. In "touched" he is a man who has an answer to everything, and somebody has just said something kind to him and meant it. In "downcast" something has hurt him, and for once he has no sentence for it.
+
+**Daring and impressed,** the first of two versions and the second of two:
+
+```text
+IMAGE 4, DARING, WITH A SEALED LETTER: HE HOLDS UP A SMALL FOLDED LETTER OF THICK WHITE PAPER BESIDE HIS FACE, between his forefinger and his middle finger, at the height of his cheek, at the left of the picture. It is closed with ONE LARGE ROUND SEAL OF BRIGHT RED WAX, which faces the viewer. He has put a great many chips on the table, and whoever wants to know what is in the letter will have to pay for it. He would enjoy it if they dared. The chin is lifted a little. Both eyes are wide awake and look straight toward the right edge, without blinking, with a clear sharp highlight in each. ONE EYEBROW IS RAISED HIGH: well? The closed mouth is firm, with one corner drawn in. He is not angry, and it is no sly or smug smile. Nothing is written on the letter.
+IMAGE 4, IMPRESSED, WRITING IT ON HIS CUFF: HE WRITES A GOOD SENTENCE DOWN ON HIS OWN CUFF. His right forearm is raised at the left of the picture, so that the ink-stained cuff is at the height of his mouth, close to his face, and with a short stub of black pencil in his other hand he writes on it. It is the only picture in which his left hand can be seen. He isn't looking at the cuff. Somebody beyond the right edge has just said or done something better than he could have done it, and he can't let it get away. BOTH EYEBROWS ARE RAISED HIGH in two wide arches, the eyes are wide open and full of respect and look toward the right edge, and the closed mouth is pushed up in the middle: not bad at all. The words on the cuff are only small black scribbles that nobody can read.
+```
+
+**Curious,** the first of three versions:
+
+```text
+IMAGE 1, CURIOUS, WITH A CANDLE END: HE HOLDS UP A SHORT STUB OF A WHITE CANDLE WITH A SMALL STEADY FLAME BESIDE HIS FACE, at the left of the picture, at the height of his mouth and a hand's width away from his cheek and his hair, as if to see better what comes next. Somebody beyond the right edge is telling a story, and he wants to know how it ends. Both eyes are wide open and bright, with a clear highlight in each, and look toward the right edge. BOTH EYEBROWS ARE RAISED HIGH, and the skin between them is smooth. The closed mouth has the beginning of a smile. He likes what he hears and doubts nothing. The flame is small, yellow and painted with the same thin dark line as everything else. It throws no glow and doesn't change the light on him.
+```
+
+**The owner's choice.** On 2 January 2027 the owner looked at all sixteen at the size of his seat and of the small tile between hands, beside the faces that he already had. They chose four at the first sitting, and "impressed" and the faint smile at the second, once the page showed how much of him can be seen above the table. All six are stored as they were painted. At his seat the edge of the screen trims the tip of the letter in "daring" and of a finger in "downcast".
+
+**What was left aside:** a strand of hair wound round his raised finger was the warmest smile, but on the tile it is close to "impressed", of which only the raised hand can be seen there. The end of his hair at his jaw has the hand where the rings and the quill are in "sincere" and "thinking". A kiss of his fingertips was clear at both sizes, and the owner liked the cuff better. Behind a letter he seemed to blow his nose, and with a letter at his cheek to have toothache. A hand at the back of his neck can hardly be seen on the tile. Two fingers that rub at the ink on his cheek are where "touched" has the hand. War paint drawn with ink ran together with his ink spot. Hair lifted off his ear is another raised hand beside a smile. And with his chin in his cupped hand he seemed to think it over.

@@ -299,6 +299,7 @@ const SEATS: [&[Character]; 3] = [
             frame 4,
             MortallyWounded "mortally-wounded",
             StruckByInspiration "struck-by-inspiration",
+            quiet faces,
             only with a line: [MortallyWounded, StruckByInspiration]
         ),
         character!(
