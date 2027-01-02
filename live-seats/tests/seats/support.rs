@@ -124,6 +124,17 @@ pub fn cards<const N: usize>(written: [&str; N]) -> [Card; N] {
     written.map(|card| card.parse().expect("a card"))
 }
 
+/// The lines of the "WHAT HAPPENED AND WAS SAID" section in a question.
+pub fn list_lines(told: &str) -> Vec<&str> {
+    let (_, after) = told
+        .split_once("\nWHAT HAPPENED AND WAS SAID\n")
+        .unwrap_or_else(|| panic!("no unified list in:\n{told}"));
+    let (section, _) = after
+        .split_once("\nTHE TABLE\n")
+        .unwrap_or_else(|| panic!("no THE TABLE in:\n{told}"));
+    section.lines().collect()
+}
+
 /// The complete diagnostic deal of `docs/rules/worked-answers.md`.
 pub fn diagnostic_deal() -> StagedDeal {
     StagedDeal {
@@ -254,6 +265,8 @@ impl Table {
             view: evening.view(seat).expect("they sit there"),
             since: Vec::new(),
             said: Vec::new(),
+            looked: Vec::new(),
+            faces: BTreeMap::new(),
             awaited: BTreeSet::new(),
             going_home: BTreeSet::new(),
             introductions: BTreeMap::new(),

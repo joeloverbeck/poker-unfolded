@@ -31,6 +31,13 @@ pub struct Question {
     /// What has been said since then, by anybody. Nobody is told what was said before they came to
     /// the table.
     pub said: Vec<Said>,
+    /// How anybody has come to look another way since then, this member too, in the order it came
+    /// on show. Nobody is told of that from before they came to the table either.
+    pub looked: Vec<Looked>,
+    /// How each of the others looks at the moment on show. The owner is not in it, because they
+    /// have no face, and nor is whoever has not taken their seat. That somebody thinks or has dozed
+    /// off is told to nobody: they are in it with the face that was seen last.
+    pub faces: BTreeMap<Seat, Expression>,
     /// Whoever else has not taken their seat yet. Nobody can speak to them.
     /// The view has them all the same, with the chips that wait for them.
     pub awaited: BTreeSet<Seat>,
@@ -91,6 +98,32 @@ pub enum Asks {
 pub struct Happened {
     pub at: Moment,
     pub event: Event,
+}
+
+/// A member has come to look another way for everybody at the table. A face that stays as it was last
+/// seen, with a line or without one, is no such change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Looked {
+    pub seat: Seat,
+    /// The standing expression that they wear from then on.
+    pub expression: Expression,
+    pub with: GoesWith,
+    /// The moment on show when it changed.
+    pub at: Moment,
+    /// The number of the last line that had been said by then, or 0.
+    pub after_line: u32,
+}
+
+/// The one thing that a member did or said with the answer that changed their face, for whoever
+/// puts the two together. [`CameWith`](crate::CameWith) has the kind of that answer, for the record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoesWith {
+    /// The event of theirs that led to this moment, which came without a word.
+    Event(Moment),
+    /// The line of theirs with this number, alone or with what they did.
+    Line(u32),
+    /// Nothing that the table saw or heard.
+    Nothing,
 }
 
 /// What a member answers. It counts once, for the open question it names.

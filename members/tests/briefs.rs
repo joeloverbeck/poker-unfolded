@@ -221,7 +221,7 @@ fn the_own_part_fits_whoever_else_comes() {
         }
         for rule in [
             "never does at this table",
-            "gives a hand away",
+            "belongs to strong cards",
             "Nobody is meant to win",
         ] {
             assert!(

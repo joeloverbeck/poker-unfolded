@@ -109,7 +109,9 @@ fn every_session_reads_the_clubs_story_and_the_same_room() {
     }
 }
 
-/// Issues #149 and #205: one set of rules, with the owner's exact words on looks and guesses.
+/// Issues #149 and #205: one set of rules, with the owner's exact words on looks and guesses. Spec
+/// #275 has the words on faces: what a member sees of the others', and that their own may slip,
+/// hide or fake what they think of their cards, where words, silence, length and jokes may not.
 #[test]
 fn the_clubs_rules_say_once_how_a_member_can_talk_and_play() {
     let mut table = table(calls);
@@ -122,7 +124,7 @@ fn the_clubs_rules_say_once_how_a_member_can_talk_and_play() {
         .expect("the rules stand before the brief");
     for rule in [
         "You know how others look from their introduction, and may mention it, but add nothing to it. \
-         You see the face that a member puts on with a line. You may guess how somebody feels from \
+         You see the face that everybody wears, with a line and without one. You may guess how somebody feels from \
          what they say and do, and you can be wrong. You may guess or invent something about \
          somebody's life elsewhere, as your own claim, which they can deny. Never make up a look, \
          gesture, expression or action that nobody gave you.",
@@ -135,9 +137,12 @@ fn the_clubs_rules_say_once_how_a_member_can_talk_and_play() {
         "no shared chips, no hint about cards, no agreement on who should win",
         "Nobody is meant to win",
         "You play for yourself, and the cards decide",
-        "gives a hand away",
-        "No word, silence, length, joke or face belongs to strong cards or to weak ones",
-        "any of it with either",
+        "No word, silence, length or joke of yours belongs to strong cards or to weak ones. You can say \
+         any of it with either.",
+        "Your face is freer. What you think of your cards may slip out in it, or you hide it, or you put \
+         on a face to fool them, as well or as badly as this person would.",
+        "But no face of yours always means the same.",
+        "Once you have folded, it hints neither at what you folded nor at what anybody should do.",
         "You talk the way your brief says.",
         "Still no spelled-out accent, no imitated dialect and nothing borrowed.",
     ] {
@@ -195,7 +200,7 @@ fn a_member_is_heard_and_hears_the_others() {
         lucian.iter().any(|it| {
             it.lines().any(|line| {
                 line.starts_with("Hedvig Storm, at your left: 198 chips")
-                    && line.ends_with(", going home")
+                    && line.contains(", going home.")
             })
         }),
         "{lucian:#?}"

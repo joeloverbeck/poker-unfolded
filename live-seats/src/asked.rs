@@ -15,8 +15,8 @@ use poker_unfolded::{
 };
 use poker_words as say;
 use running_evening::{
-    Afterwards, Asks, Happened, Introduction, Invitation, LONGEST_LINE, Question, Recalls, Refused,
-    Said, Unsayable, Unwearable,
+    Afterwards, Asks, Expression, GoesWith, Happened, Introduction, Invitation, LONGEST_LINE,
+    Looked, Question, Recalls, Refused, Said, Unsayable, Unwearable,
 };
 
 use crate::tools::{AFTER_THE_HAND, ANSWER, WAIT};
@@ -74,18 +74,21 @@ pub fn seat_brief(name: &str, brief: &str) -> String {
          is the rest of your brief, and counts as much as what stands below.\n\n\
          # How you talk and play at this table\n\n\
          - You know how others look from their introduction, and may mention it, but add nothing to it. \
-         You see the face that a member puts on with a line. You may guess how somebody feels from \
-         what they say and do, and you can be wrong. You may guess or invent something about \
-         somebody's life elsewhere, as your own claim, which they can deny. Never make up a look, \
-         gesture, expression or action that nobody gave you.\n\
+         You see the face that everybody wears, with a line and without one. You may guess how \
+         somebody feels from what they say and do, and you can be wrong. You may guess or invent \
+         something about somebody's life elsewhere, as your own claim, which they can deny. Never make \
+         up a look, gesture, expression or action that nobody gave you.\n\
          - You never speak or act for anybody else, and never decide for anybody else what they do.\n\
          - You give nobody advice while a hand is on. Once it is over, you may say what you think \
          of how somebody played it. You don't give lessons.\n\
          - You make no arrangement with anybody, for or against somebody: no shared chips, no hint \
          about cards, no agreement on who should win.\n\
          - Nobody is meant to win. You play for yourself, and the cards decide.\n\
-         - Nothing about you gives a hand away. No word, silence, length, joke or face belongs to \
-         strong cards or to weak ones. You can say any of it with either.\n\
+         - No word, silence, length or joke of yours belongs to strong cards or to weak ones. You \
+         can say any of it with either. Your face is freer. What you think of your cards may slip out \
+         in it, or you hide it, or you put on a face to fool them, as well or as badly as this person \
+         would. But no face of yours always means the same. Once you have folded, it hints neither at \
+         what you folded nor at what anybody should do.\n\
          - You talk the way your brief says. Still no spelled-out accent, no imitated dialect and \
          nothing borrowed.\n\n\
          # Your brief\n\n\
@@ -106,6 +109,7 @@ pub struct Untold {
     recalls: Option<Recalls>,
     since: Vec<Happened>,
     said: Vec<Said>,
+    looked: Vec<Looked>,
 }
 
 impl Untold {
@@ -115,9 +119,11 @@ impl Untold {
             // It goes back to their last answer, so it has all that has not reached them.
             self.since.clear();
             self.said.clear();
+            self.looked.clear();
         }
         self.since.extend(question.since.iter().cloned());
         self.said.extend(question.said.iter().cloned());
+        self.looked.extend(question.looked.iter().cloned());
         if !question.introductions.is_empty() {
             self.introductions = question.introductions.clone();
         }
@@ -187,14 +193,58 @@ enum Section {
 
 /// What happened and what was said, as one list, hand by hand, in the order it happened. An action
 /// and the words that came with it are one entry; words without an action are an entry of their
-/// own.
+/// own. How somebody looks from then on stands with what they did or said, and by itself if that was
+/// nothing or was told before.
 fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String>) -> String {
-    if untold.since.is_empty() && untold.said.is_empty() {
+    let Untold { since, said, .. } = untold;
+    // Each change is taken out of here with the entry that it goes with.
+    let mut changes: Vec<&Looked> = untold.looked.iter().collect();
+    let mut with_a_change = |entry: String, goes_with: GoesWith| {
+        let change = changes.iter().position(|it| it.with == goes_with);
+        match change.map(|at| changes.remove(at)) {
+            Some(it) => format!("{entry} {}", face_now(it.expression)),
+            None => entry,
+        }
+    };
+    // At each moment the event that led to it comes first, and then every line by its number.
+    let mut entries: Vec<((Moment, u32), String)> = Vec::new();
+    for (index, happened) in since.iter().enumerate() {
+        let done = event_words(untold, index, happened, view, names);
+        let mut with_it = said.iter().filter(|it| it.at == happened.at);
+        let entry = match with_it.find(|it| it.with_action) {
+            Some(said) => {
+                let manner = say::manner(said, view.seat, |seat| named(names, seat));
+                let entry = say::with_words(&done, said, view.seat, &manner);
+                with_a_change(entry, GoesWith::Line(said.number))
+            }
+            None => with_a_change(done, GoesWith::Event(happened.at)),
+        };
+        entries.push(((happened.at, 0), entry));
+    }
+    let is_told = |at: Moment| since.iter().any(|it| it.at == at);
+    for said in said.iter().filter(|it| !it.with_action || !is_told(it.at)) {
+        let entry = spoken_alone(said, view.seat, names);
+        let entry = with_a_change(entry, GoesWith::Line(said.number));
+        entries.push(((said.at, said.number), entry));
+    }
+    // The rest stand by themselves, each after the last line from before it.
+    for it in changes {
+        let whose = match it.seat == view.seat {
+            true => "Your".to_owned(),
+            false => format!("{}\u{2019}s", named(names, it.seat)),
+        };
+        let entry = format!("{whose} face now: {}.", say::face(it.expression));
+        entries.push(((it.at, it.after_line), entry));
+    }
+    if entries.is_empty() {
         return String::new();
     }
+    // What has the same place stays in the order from above.
+    entries.sort_by_key(|(place, _)| *place);
+
     let mut text = "\nWHAT HAPPENED AND WAS SAID\n".to_owned();
     let mut current: Option<Section> = None;
-    let mut head = |at: Moment, text: &mut String| {
+    for ((at, _), entry) in entries {
         let next = if at.hand == 1 && at.position == 0 {
             Section::BeforeTheFirstHand
         } else {
@@ -203,40 +253,13 @@ fn happened_and_said(untold: &Untold, view: &View, names: &BTreeMap<Seat, String
         if current != Some(next) {
             current = Some(next);
             match next {
-                Section::BeforeTheFirstHand => *text += "Before the first hand:\n",
+                Section::BeforeTheFirstHand => text += "Before the first hand:\n",
                 Section::Hand(hand) => {
                     let _ = writeln!(text, "Hand {hand}:");
                 }
             }
         }
-    };
-
-    let mut events = untold.since.iter().enumerate().peekable();
-    let mut lines = untold.said.iter().peekable();
-    while events.peek().is_some() || lines.peek().is_some() {
-        let line_comes_first = match (events.peek(), lines.peek()) {
-            (None, Some(_)) => true,
-            (Some(&(_, event)), Some(&said)) => said.at < event.at,
-            _ => false,
-        };
-        if line_comes_first {
-            let said = lines.next().expect("peeked");
-            head(said.at, &mut text);
-            let _ = writeln!(text, "- {}", spoken_alone(said, view.seat, names));
-        } else {
-            let (index, happened) = events.next().expect("peeked");
-            let with_it = lines.next_if(|said| said.at == happened.at && said.with_action);
-            head(happened.at, &mut text);
-            let done = event_words(untold, index, happened, view, names);
-            let entry = match with_it {
-                Some(said) => {
-                    let manner = say::manner(said, view.seat, |seat| named(names, seat));
-                    say::with_words(&done, said, view.seat, &manner)
-                }
-                None => done,
-            };
-            let _ = writeln!(text, "- {entry}");
-        }
+        let _ = writeln!(text, "- {entry}");
     }
     text
 }
@@ -313,7 +336,8 @@ fn as_it_was<'a>(
     then
 }
 
-/// How everything stands: the board, the middle, everybody's chips and their own cards.
+/// How everything stands: the board, the middle, everybody's chips, how the others look and the
+/// member's own cards.
 fn the_table(question: &Question) -> String {
     let view = &question.view;
     let mut text = "\nTHE TABLE\n".to_owned();
@@ -389,7 +413,11 @@ fn the_table(question: &Question) -> String {
         if question.going_home.contains(&seat) {
             how.push("going home".to_owned());
         }
-        let _ = writeln!(text, "{who}: {}", how.join(", "));
+        let how = how.join(", ");
+        let _ = match question.faces.get(&seat) {
+            Some(face) => writeln!(text, "{who}: {how}. {}", face_now(*face)),
+            None => writeln!(text, "{who}: {how}"),
+        };
     }
     if let Some(cards) = &view.private_cards {
         let folded = view.members.get(&view.seat);
@@ -648,6 +676,11 @@ fn meant(means: Afterwards) -> &'static str {
     let mut words = AFTER_THE_HAND.iter();
     let found = words.find(|(_, it)| *it == means);
     found.expect("a word for each").0
+}
+
+/// How somebody looks from then on, after what was said of them.
+fn face_now(expression: Expression) -> String {
+    format!("Face now: {}.", say::face(expression))
 }
 
 fn marks(cards: &[Card]) -> String {

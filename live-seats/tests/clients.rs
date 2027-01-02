@@ -110,6 +110,8 @@ fn question(number: u32, seat: Seat, asks: Asks) -> Question {
         view: hand().view(seat).expect("they sit there"),
         since: Vec::new(),
         said: Vec::new(),
+        looked: Vec::new(),
+        faces: BTreeMap::new(),
         awaited: [].into(),
         going_home: [].into(),
         introductions: BTreeMap::new(),

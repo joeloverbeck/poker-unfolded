@@ -9,18 +9,9 @@ use running_evening::{
 use serde_json::{Value, json};
 
 use crate::stand_ins::{calls, number};
-use crate::support::{MEMBERS, dealt, diagnostic_deal, seconds, sit_down, table, the_hall};
-
-/// The lines of the "WHAT HAPPENED AND WAS SAID" section in a question.
-fn list_lines(told: &str) -> Vec<&str> {
-    let (_, after) = told
-        .split_once("\nWHAT HAPPENED AND WAS SAID\n")
-        .unwrap_or_else(|| panic!("no unified list in:\n{told}"));
-    let (section, _) = after
-        .split_once("\nTHE TABLE\n")
-        .unwrap_or_else(|| panic!("no THE TABLE in:\n{told}"));
-    section.lines().collect()
-}
+use crate::support::{
+    MEMBERS, dealt, diagnostic_deal, list_lines, seconds, sit_down, table, the_hall,
+};
 
 /// Issue #190: one list, hand by hand, takes the place of WHAT HAPPENED and WHAT WAS SAID. An
 /// action and the words that came with it are one entry (with amount, listener and face), words

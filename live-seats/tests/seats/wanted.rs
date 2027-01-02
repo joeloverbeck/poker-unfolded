@@ -245,6 +245,8 @@ fn speak_question(seat: Seat, number: u32) -> Question {
         view: evening.view(seat).expect("view"),
         since: Vec::new(),
         said: Vec::new(),
+        looked: Vec::new(),
+        faces: BTreeMap::new(),
         awaited: [].into(),
         going_home: [].into(),
         introductions: BTreeMap::new(),
