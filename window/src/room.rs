@@ -17,21 +17,40 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 #[derive(Resource, Default)]
 pub struct Room(Arc<Mutex<Output>>);
 
+enum Cue {
+    Pot(f32),
+    Stack(f32),
+    Check(f32),
+    Slide,
+    Paper,
+    Signal(Signal),
+}
+
+/// Only these reach the owner in another window.
+enum Signal {
+    Line(f32),
+    Decision,
+}
+
 #[derive(Default)]
 struct Output {
     level: u8,
     interrupted: bool,
+    focused: bool,
+    went_away: bool,
     clock: Clock,
     movements: Vec<(Duration, company::Movement)>,
-    play: Vec<(Duration, hand::Cue)>,
+    play: Vec<(Duration, Cue)>,
     moving: Option<poker_unfolded::Moment>,
     slide: Option<f32>,
 }
 
 pub fn add(app: &mut App) {
-    // Send even a last click on the horn before the setting is written to disk.
+    // Follow this picture, including the horn and action controls. A reply
+    // accepted after layout clears the balloon in the next picture.
     app.init_resource::<Room>()
-        .add_systems(Last, (send, crate::horn::keep).chain());
+        .add_systems(Update, send.after(crate::set_the_field))
+        .add_systems(Last, crate::horn::keep);
 }
 
 // Neither value is on the 6–100 scale.
@@ -42,7 +61,11 @@ const FRESH: Duration = Duration::from_millis(100);
 fn send(
     room: Res<Room>,
     horn: Res<crate::horn::Horn>,
-    (table, moving): (Res<crate::Table>, Res<crate::moving::Moving>),
+    (table, moving, sheets): (
+        Res<crate::Table>,
+        Res<crate::moving::Moving>,
+        Res<crate::opening::Sheets>,
+    ),
     (window, mut focus): (
         Single<&Window, With<PrimaryWindow>>,
         MessageReader<bevy::window::WindowFocused>,
@@ -53,7 +76,6 @@ fn send(
 ) {
     let level = match horn.audible_level() {
         None => SILENT,
-        Some(_) if !window.focused => SILENT,
         Some(_) if table.paused => FADE,
         Some(level) => level,
     };
@@ -69,17 +91,25 @@ fn send(
     let went_away = focus.read().filter(|event| !event.focused).count() > 0;
     let now = clock.now();
     let motion = moving.underway(now);
-    let play = hand.shown(&table, motion, moving.just_landed());
+    let mut play = hand.shown(&table, motion, moving.just_landed());
+    for _ in 0..sheets.turns {
+        play.push(Cue::Paper);
+    }
     let mut output = room.0.lock().unwrap();
     output.clock = *clock;
     output.level = level;
     output.slide = hand.slide;
-    if level <= FADE || went_away {
+    output.focused = window.focused;
+    if went_away || !window.focused {
+        output.went_away = true;
+        output.movements.clear();
+        output.play.retain(|(_, cue)| matches!(cue, Cue::Signal(_)));
+    }
+    if level <= FADE {
         output.interrupted = true;
         output.movements.clear();
         output.play.clear();
-    }
-    if level > FADE {
+    } else {
         // A press can finish a shower before the speakers have taken its
         // first contact. The following action can already be on show.
         let in_flight = motion.and(hand.moment);
@@ -87,9 +117,14 @@ fn send(
             output.moving.is_some() && in_flight != output.moving && moving.just_landed().is_none();
         output.moving = in_flight;
         output.play.retain(|(at, cue)| {
-            now.saturating_sub(*at) < FRESH && (!cut_short || matches!(cue, hand::Cue::Check(_)))
+            now.saturating_sub(*at) < FRESH
+                && !(cut_short && matches!(cue, Cue::Pot(_) | Cue::Stack(_) | Cue::Slide))
         });
-        output.play.extend(play.into_iter().map(|cue| (now, cue)));
+        output.play.extend(
+            play.into_iter()
+                .filter(|cue| window.focused || matches!(cue, Cue::Signal(_)))
+                .map(|cue| (now, cue)),
+        );
         // A click can finish the light on a frame before the device has
         // asked for a single sample. Keep the next movement independent.
         output.movements.retain(|(at, movement)| {
@@ -98,7 +133,9 @@ fn send(
                     .light
                     .is_none_or(|seat| arriving.still_lit(seat, now))
         });
-        if let Some(movement) = movement {
+        if window.focused
+            && let Some(movement) = movement
+        {
             output.movements.push((now, movement));
         }
     }
@@ -111,6 +148,7 @@ impl Room {
             output: self.0.clone(),
             gain: 0.,
             last: SILENT,
+            hear_room: false,
             step: 0.,
             left: 0,
             stove: Sound::new(include_bytes!("../sounds/01-stove-B-1.wav"), 0.62, -0.24),
@@ -201,6 +239,7 @@ pub struct Mixer {
     output: Arc<Mutex<Output>>,
     gain: f32,
     last: u8,
+    hear_room: bool,
     step: f32,
     left: usize,
     stove: Sound,
@@ -229,6 +268,11 @@ impl Mixer {
         let mut level = self.last;
         if let Ok(mut sent) = self.output.try_lock() {
             level = sent.level;
+            if sent.went_away {
+                self.house.silence_room();
+                self.hear_room = false;
+                sent.went_away = false;
+            }
             if sent.interrupted && level != FADE {
                 self.house.silence();
                 sent.interrupted = false;
@@ -236,6 +280,7 @@ impl Mixer {
             let now = sent.clock.now();
             let slide = sent.slide;
             if level != FADE {
+                self.hear_room = sent.focused;
                 self.house.follow(slide);
             }
             for (at, cue) in sent.play.drain(..) {
@@ -278,11 +323,15 @@ impl Mixer {
                     self.house.silence();
                 }
             }
-            let [a, b] = self.stove.next();
-            let [c, d] = self.wind.next();
-            let [e, f] = self.house.next(level != FADE);
-            *left = (a + c + e) * self.gain;
-            *right = (b + d + f) * self.gain;
+            let [mut l, mut r] = self.house.next(self.hear_room && level != FADE);
+            if self.hear_room {
+                let [a, b] = self.stove.next();
+                let [c, d] = self.wind.next();
+                l += a + c;
+                r += b + d;
+            }
+            *left = l * self.gain;
+            *right = r * self.gain;
         }
     }
 }

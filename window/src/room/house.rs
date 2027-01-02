@@ -3,7 +3,7 @@
 
 use unfolded_random::SeededRandom;
 
-use super::{Sound, company::Movement, hand::Cue};
+use super::{Cue, Signal, Sound, company::Movement};
 
 const DOOR: Takes = Takes {
     #[cfg(test)]
@@ -109,6 +109,42 @@ const CHECK: Takes<5> = Takes {
     pan: 0.,
 };
 
+const PAPER: Takes = Takes {
+    #[cfg(test)]
+    name: "paper",
+    wav: [
+        include_bytes!("../../sounds/17-paper-B-1.wav"),
+        include_bytes!("../../sounds/17-paper-B-2.wav"),
+        include_bytes!("../../sounds/17-paper-B-3.wav"),
+    ],
+    gain: 0.72,
+    pan: 0.,
+};
+
+const LINE: Takes = Takes {
+    #[cfg(test)]
+    name: "line",
+    wav: [
+        include_bytes!("../../sounds/18-line-C-1.wav"),
+        include_bytes!("../../sounds/18-line-C-2.wav"),
+        include_bytes!("../../sounds/18-line-C-3.wav"),
+    ],
+    gain: 0.98,
+    pan: 0.,
+};
+
+const DECISION: Takes = Takes {
+    #[cfg(test)]
+    name: "decision",
+    wav: [
+        include_bytes!("../../sounds/19-decision-B-1.wav"),
+        include_bytes!("../../sounds/19-decision-B-2.wav"),
+        include_bytes!("../../sounds/19-decision-B-3.wav"),
+    ],
+    gain: 0.85,
+    pan: 0.,
+};
+
 struct Takes<const N: usize = 3> {
     #[cfg(test)]
     name: &'static str,
@@ -163,7 +199,11 @@ pub(super) struct House {
     slide_order: Order,
     sliding: Option<Sound>,
     check: Order<5>,
+    paper: Order,
+    line: Order,
+    decision: Order,
     playing: Vec<Sound>,
+    signals: Vec<Sound>,
     #[cfg(test)]
     pub starts: Vec<super::Start>,
 }
@@ -185,7 +225,11 @@ impl House {
             slide_order: Order::new(random()),
             sliding: None,
             check: Order::new(random()),
+            paper: Order::new(random()),
+            line: Order::new(random()),
+            decision: Order::new(random()),
             playing: Vec::with_capacity(12),
+            signals: Vec::with_capacity(2),
             #[cfg(test)]
             starts: Vec::new(),
         };
@@ -214,6 +258,11 @@ impl House {
     }
 
     pub fn silence(&mut self) {
+        self.signals.clear();
+        self.silence_room();
+    }
+
+    pub fn silence_room(&mut self) {
         self.playing.clear();
         self.sliding = None;
     }
@@ -232,6 +281,18 @@ impl House {
 
     pub(super) fn play(&mut self, cue: Cue, slide: Option<f32>) {
         match cue {
+            Cue::Signal(signal) => {
+                let (takes, take) = match signal {
+                    Signal::Line(pan) => (Takes { pan, ..LINE }, self.line.draw()),
+                    Signal::Decision => (DECISION, self.decision.draw()),
+                };
+                let sound = self.sound(&takes, take);
+                self.signals.push(sound);
+            }
+            Cue::Paper => {
+                let take = self.paper.draw();
+                self.start(&PAPER, take);
+            }
             Cue::Slide => {
                 let Some(pan) = slide else { return };
                 let take = self.slide_order.draw();
@@ -293,12 +354,14 @@ impl House {
         self.pass(1, audible);
         let mut pair = self.sliding.as_mut().map_or([0., 0.], Sound::next);
         self.sliding.take_if(|sound| sound.at == 0);
-        self.playing.retain_mut(|sound| {
-            let [l, r] = sound.next();
-            pair[0] += l;
-            pair[1] += r;
-            sound.at != 0
-        });
+        for sounds in [&mut self.playing, &mut self.signals] {
+            sounds.retain_mut(|sound| {
+                let [l, r] = sound.next();
+                pair[0] += l;
+                pair[1] += r;
+                sound.at != 0
+            });
+        }
         pair
     }
 }

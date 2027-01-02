@@ -38,6 +38,7 @@ mod gliding;
 mod growing;
 mod hear_the_hand;
 mod hear_the_room;
+mod hear_the_table;
 mod how_a_hand_ends;
 mod in_help;
 mod in_one_frame;

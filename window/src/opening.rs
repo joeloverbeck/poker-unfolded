@@ -222,6 +222,10 @@ pub fn in_its_place(middle: Vec2, time: Duration) -> (UiTransform, f32) {
 pub struct Sheets {
     stand: BTreeMap<Sheet, Stands>,
     pressed: Option<(Press, Which)>,
+    between_hands: bool,
+    /// Continue can close So far and open the next sheet in one picture.
+    /// Count each opening and closing except Pause.
+    pub turns: usize,
 }
 
 impl Sheets {
@@ -299,7 +303,15 @@ pub fn note(
     areas: Query<(&Area, &ComputedNode, &UiGlobalTransform)>,
 ) {
     let now = clock.now();
-    let Sheets { stand, pressed } = &mut *sheets;
+    let Sheets {
+        stand,
+        pressed,
+        between_hands,
+        turns,
+    } = &mut *sheets;
+    // The sheet between hands replaces the table instead of opening over it.
+    *turns = usize::from(*between_hands != table.at_the_sheet());
+    *between_hands = table.at_the_sheet();
     let pressed = pressed.take();
     // Every layer is as large as the still.
     let middle = layers.iter().next().map_or(Vec2::ZERO, |it| it.translation);
@@ -314,6 +326,7 @@ pub fn note(
         let it = stand.entry(which).or_default();
         let is_open = which.is_open(&table);
         if it.is_open != is_open {
+            *turns += usize::from(which != Sheet::Paused);
             (it.is_open, it.since) = (is_open, Some(now));
             if is_open {
                 let pressed = pressed.filter(|(press, _)| which.opens_with(*press));
