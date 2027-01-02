@@ -280,6 +280,10 @@ impl InTheHall {
         &self.door
     }
 
+    pub fn folder(&self) -> Option<&Folder> {
+        self.folder.as_ref()
+    }
+
     // ---- The members ----
 
     /// Lets time pass up to `now`. Says whether that changed how far anybody has come.

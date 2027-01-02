@@ -66,6 +66,7 @@ mod gold;
 mod growing;
 mod hall;
 mod holdings;
+mod horn;
 mod keys;
 mod later;
 mod leave;
@@ -94,6 +95,7 @@ mod pot;
 mod reacting;
 mod recording;
 mod rolling;
+mod room;
 mod rows;
 mod scrolling;
 mod sheet;
@@ -173,6 +175,7 @@ fn window(table: Table) -> App {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(own_window()));
     set_up(&mut app, table);
+    room::open(&mut app);
     by_itself::wake(&mut app);
     by_itself::hang_the_bell(&mut app);
     app
@@ -202,6 +205,8 @@ fn set_up(app: &mut App, table: Table) {
     cards::add(app);
     chip::add(app);
     pieces::add(app);
+    room::add(app);
+    horn::add(app);
     app.insert_resource(table);
     app.init_resource::<Clock>();
     app.init_resource::<Moving>();
@@ -260,6 +265,7 @@ fn set_up(app: &mut App, table: Table) {
                     writing::put_the_fields,
                     writing::ask_for_a_name,
                     note_the_scene,
+                    horn::put.after(fit),
                 )
                     .chain(),
                 set_the_field,
@@ -379,6 +385,7 @@ fn open(mut commands: Commands) {
                         // The table that becomes the small picture passes in front of the fields only.
                         still.spawn((whole(), Layer::Sheet(sheet), ZIndex(2)));
                     }
+                    still.spawn((whole(), horn::Wall, ZIndex(3)));
                 });
         });
 }
@@ -473,8 +480,8 @@ fn under<'a>(hovered: &'a HoverMap, pointer: &PointerId) -> impl Iterator<Item =
 /// lose that one. A frame is given one click at most, and no move after it, so the pointer is where
 /// the button went down or up.
 fn pressed(
-    mut inputs: MessageReader<PointerInput>,
-    hovered: Res<HoverMap>,
+    (mut inputs, hovered): (MessageReader<PointerInput>, Res<HoverMap>),
+    (mut horn, window): (ResMut<horn::Horn>, Single<&Window, With<PrimaryWindow>>),
     (controls, areas): (Query<&Press>, Query<(&Area, Option<&Press>)>),
     (mut pressing, mut buttons, clock): (ResMut<Pressing>, ResMut<Buttons>, Res<Clock>),
     (mut sheets, mut table): (ResMut<Sheets>, ResMut<Table>),
@@ -494,6 +501,10 @@ fn pressed(
     };
     for input in inputs.read() {
         let pointer = &input.pointer_id;
+        if horn::takes(&mut horn, input, &window, now) {
+            pressing.down.remove(pointer);
+            continue;
+        }
         match input.action {
             PointerAction::Press(PointerButton::Primary) if too_soon => {
                 pressing.down.remove(pointer);

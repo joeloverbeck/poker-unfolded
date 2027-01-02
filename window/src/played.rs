@@ -72,6 +72,26 @@ pub struct Played {
 }
 
 impl Played {
+    #[cfg(test)]
+    pub fn speakers(&self) -> crate::room::Mixer {
+        self.app.world().resource::<crate::room::Room>().mixer()
+    }
+
+    #[cfg(test)]
+    pub fn focus(&mut self, focused: bool) {
+        let window = self.window;
+        self.app
+            .world_mut()
+            .get_mut::<Window>(window)
+            .unwrap()
+            .focused = focused;
+        self.coming.push(WindowEvent::WindowFocused(WindowFocused {
+            window,
+            focused,
+        }));
+        self.next();
+    }
+
     /// An evening, whose clock stands still until [`Self::later`], and goes on with the frames only while
     /// something moves.
     pub fn evening(underway: Underway) -> Self {
@@ -333,7 +353,9 @@ impl Played {
     fn asked_by_buttons(&self) -> usize {
         let world = self.app.world();
         let buttons = world.resource::<Buttons>().only_move();
-        usize::from(buttons) + usize::from(world.resource::<Roll>().goes_on())
+        usize::from(buttons)
+            + usize::from(world.resource::<Roll>().goes_on())
+            + usize::from(world.resource::<crate::horn::Horn>().moving)
     }
 
     /// One frame, with all that comes in it. Says whether the window asks for another, leaving out what it only

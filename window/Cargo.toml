@@ -30,6 +30,8 @@ winit = { version = "=0.30.13", default-features = false }
 skrifa = { version = "=0.44.0", default-features = false }
 # How chips fall into the pot.
 rapier3d = "=0.36.1"
+# The window sends the room to the default sound device.
+cpal = "=0.18.2"
 
 # What wakes the window from its sleep when a member's answer comes. The features take none of the
 # family's rendering.

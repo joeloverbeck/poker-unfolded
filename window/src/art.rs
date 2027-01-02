@@ -248,7 +248,32 @@ pub(crate) fn halo(of: &Image, colour: Color) -> Image {
 pub(crate) const HALO: f32 = 208.0;
 const HALO_IS_SMALLER: f32 = 16.0;
 
-/// A picture that is drawn much larger than it is.
+/// A soft black shadow following the outline of a painting. Sample at its
+/// displayed height, leaving room around it for the blur on each side.
+pub(crate) fn shadow(of: &Image, height: u32, blur: u32) -> Image {
+    let margin = 3 * blur;
+    let width = (height * of.width()).div_ceil(of.height());
+    let size = UVec2::new(width, height) + 2 * margin;
+    let mut shadow = small_picture(size, vec![0; 4 * size.element_product() as usize]);
+    let pixels = pixels(&mut shadow);
+    let source = of
+        .data
+        .as_ref()
+        .expect("the painted piece")
+        .as_chunks::<4>()
+        .0;
+    for y in 0..height {
+        for x in 0..width {
+            let i = (y * of.height() / height) * of.width() + x * of.width() / width;
+            let at = (y + margin) * size.x + x + margin;
+            pixels[at as usize][3] = (source[i as usize][3] as f32 * 0.45).round() as u8;
+        }
+    }
+    let image = shadow.try_into_dynamic().expect("an RGBA shadow");
+    Image::from_dynamic(image.blur(blur as f32), true, RenderAssetUsages::default())
+}
+
+/// A picture without smaller copies.
 fn small_picture(size: UVec2, pixels: Vec<u8>) -> Image {
     let size = Extent3d {
         width: size.x,

@@ -36,6 +36,7 @@ mod faces;
 mod from_place_to_place;
 mod gliding;
 mod growing;
+mod hear_the_room;
 mod how_a_hand_ends;
 mod in_help;
 mod in_one_frame;
