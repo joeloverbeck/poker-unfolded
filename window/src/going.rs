@@ -101,6 +101,8 @@ pub struct Going {
     at: Option<Place>,
     way: Option<Way>,
     opens_the_table: bool,
+    /// The last picture of the hall still hides anyone arriving at the table.
+    pub hall_covers_table: bool,
 }
 
 impl Going {
@@ -314,6 +316,7 @@ pub fn put(
         Some(way) => Seen::on(way, now),
         None => Seen::IN_ITS_PLACE,
     };
+    going.hall_covers_table = going.leaves(Place::Hall) && seen.hall_there == 1.;
     let place = Place::of(&table);
     for (part, mut at, mut there, (mut depth, mut visible)) in &mut parts {
         let (drawn, seen_of_it) = seen.of(*part);

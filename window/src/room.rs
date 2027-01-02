@@ -45,7 +45,7 @@ fn send(
     ),
     mut company: Local<company::Company>,
     clock: Res<Clock>,
-    arriving: Res<crate::arriving::Arriving>,
+    (arriving, going): (Res<crate::arriving::Arriving>, Res<crate::going::Going>),
 ) {
     let level = match horn.audible_level() {
         None => SILENT,
@@ -54,8 +54,9 @@ fn send(
         Some(level) => level,
     };
     // See the change even in silence. Coming back cannot repeat it.
-    // A seat can answer behind Pause without changing the picture.
-    let movement = if table.is_changed() || (table.paused && table.is_arriving()) {
+    // Arrivals can come behind Pause, or while the last picture of the hall
+    // still hides the table. Watch until the first hand is dealt.
+    let movement = if !going.hall_covers_table && (table.is_changed() || table.is_arriving()) {
         company.shown(&table)
     } else {
         None
@@ -68,7 +69,8 @@ fn send(
     if level <= FADE || went_away {
         output.interrupted = true;
         output.movements.clear();
-    } else {
+    }
+    if level > FADE {
         let now = clock.now();
         // A click can finish the light on a frame before the device has
         // asked for a single sample. Keep the next movement independent.
@@ -183,10 +185,19 @@ pub struct Mixer {
     wind: Sound,
 }
 
+#[cfg(test)]
+#[derive(Debug)]
+pub struct Start {
+    pub sound: &'static str,
+    pub take: usize,
+    pub gain: f32,
+    pub pan: f32,
+}
+
 impl Mixer {
     /// What started in the samples sent to this listening destination.
     #[cfg(test)]
-    pub fn starts(&mut self) -> Vec<(&'static str, usize, f32, f32)> {
+    pub fn starts(&mut self) -> Vec<Start> {
         std::mem::take(&mut self.house.starts)
     }
 

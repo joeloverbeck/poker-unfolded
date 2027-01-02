@@ -96,15 +96,15 @@ impl Order {
 
 pub(super) struct House {
     time: SeededRandom,
-    quiet: usize,
-    cups: usize,
+    quiet_frames_left: usize,
+    cups_since_floorboards: usize,
     kitchen: Order,
     floor: Order,
     door: Order,
     chair: Order,
     playing: Vec<Sound>,
     #[cfg(test)]
-    pub starts: Vec<(&'static str, usize, f32, f32)>,
+    pub starts: Vec<super::Start>,
 }
 
 impl House {
@@ -113,8 +113,8 @@ impl House {
         let mut random = || SeededRandom::new(seeds.index(usize::MAX) as u64);
         let mut house = Self {
             time: random(),
-            quiet: 0,
-            cups: 0,
+            quiet_frames_left: 0,
+            cups_since_floorboards: 0,
             kitchen: Order::new(random()),
             floor: Order::new(random()),
             door: Order::new(random()),
@@ -128,15 +128,19 @@ impl House {
     }
 
     fn wait(&mut self) {
-        self.quiet = 48_000 * (60 + self.time.index(41));
+        self.quiet_frames_left = 48_000 * (60 + self.time.index(41));
     }
 
     fn start(&mut self, takes: &Takes, take: usize) {
         self.playing
             .push(Sound::new(takes.wav[take], takes.gain, takes.pan));
         #[cfg(test)]
-        self.starts
-            .push((takes.name, take + 1, takes.gain, takes.pan));
+        self.starts.push(super::Start {
+            sound: takes.name,
+            take: take + 1,
+            gain: takes.gain,
+            pan: takes.pan,
+        });
     }
 
     pub fn silence(&mut self) {
@@ -160,24 +164,24 @@ impl House {
 
     /// Keep time through a silent buffer, skipping what would have sounded.
     pub fn pass(&mut self, mut frames: usize, audible: bool) {
-        while frames >= self.quiet {
-            frames -= self.quiet;
+        while frames >= self.quiet_frames_left {
+            frames -= self.quiet_frames_left;
             self.wait();
-            if self.cups == 2 {
-                self.cups = 0;
+            if self.cups_since_floorboards == 2 {
+                self.cups_since_floorboards = 0;
                 if audible {
                     let take = self.floor.draw();
                     self.start(&FLOOR, take);
                 }
             } else {
-                self.cups += 1;
+                self.cups_since_floorboards += 1;
                 if audible {
                     let take = self.kitchen.draw();
                     self.start(&KITCHEN, take);
                 }
             }
         }
-        self.quiet -= frames;
+        self.quiet_frames_left -= frames;
     }
 
     pub fn next(&mut self, audible: bool) -> [f32; 2] {
