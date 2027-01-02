@@ -53,12 +53,12 @@ These are the signs that can be seen from afar:
 | --- | --- | --- | --- |
 | A faint smile | the whole head tilted | the chin sunk into the collar, smiling down | his chin on the back of his hand |
 | Touched | a hand on her collar, raised brows | the chin lifted, the eyes raised to the ceiling | a hand flat on his cheek |
-| Downcast | the eyes cast down | a hand over his mouth | a crumpled sheet in his hand, the eyes cast down |
+| Downcast | the eyes cast down | a hand over his mouth | a crumpled sheet in his hand, heavy lids |
 | Daring | the head lowered, a look over the glasses | his gloves held up, one eyebrow raised | a letter with a red seal held up, one eyebrow raised |
 | Impressed | high brows, and a mouth that says "not bad" | two fingers at his brow, a fencer's salute | writing it on his cuff, one hand raised, high brows |
 | Curious | the head turned, the eyes on you | a hand behind his ear | a candle end held up beside his face |
 
-**Every quiet face has a sign of its own** that can be seen from afar, two faces of one member don't share one, and the sign should be that person's own. Only Casimir's gloves come back: "daring" has them too, but neither the red face nor the open mouth that go with them elsewhere. Lucian has white paper in his hand twice: crumpled, under lowered eyes, in "downcast", and with a red seal, under a raised eyebrow, in "daring". At a side seat all six look toward the table like the other faces there, and none gets a second picture that faces you. Only `sincere` has two.
+**Every quiet face has a sign of its own** that can be seen from afar, two faces of one member don't share one, and the sign should be that person's own. Two things come close to sharing one, and the owner took them knowingly. Casimir's gloves come back in "daring", but without the red face or the open mouth that go with them elsewhere. Lucian has white paper in his hand twice: crumpled, under heavy lids, in "downcast", and with a red seal, under a raised eyebrow, in "daring". At a side seat all six look toward the table like the other faces there, and none gets a second picture that faces you. Only `sincere` has two.
 
 ### Two pictures for `sincere` at a side seat
 
@@ -86,12 +86,12 @@ Some portraits are wider, because an arm or a shoulder reached past the edge. Th
 | Where it shows | Standard drawn size on 3072 × 1728 | How much of it shows |
 | --- | --- | --- |
 | Hedvig's seat | 720 × 901 | Head and shoulders above the table rail. A wider portrait keeps this height and scale and reaches further to its declared side. |
-| The seats at the sides | 850 × 1064 | Head and shoulders above the table rail. |
+| The seats at the sides | 850 × 1064 | All but the lowest 10 to 120 of the 1502 rows, a raised hand with its cuff included. |
 | A member's page in the hall | 354 × 443 behind an opening of 290 × 363 | Head and shoulders. |
 | On the wall in the hall | 209 × 261 behind an opening of 164 × 214 | Head and shoulders, in the member's own frame. |
 | A row on the sheet between hands | 149 × 187 behind an opening of 108 × 108 | The head, cut from the same place as before, also for wide portraits. |
 
-So a face has to work by the head alone. A raised hand helps only close to the face.
+On the sheet a face has to work by the head alone, and a raised hand helps only close to the face.
 
 ## How the painted set was made and what replaced what
 
@@ -107,8 +107,8 @@ So a face has to work by the head alone. A raised hand helps only close to the f
 
 - **An unusual sleeve can be ordered in words.** In #213 his forearm came back bare, when only his face at ease was attached and the request just named the inky cuff. This time each request had a paragraph about the sleeve: which arm, how far down it reaches, the button, the stains, and that the forearm is never bare. The sleeve is whole in all sixteen pictures.
 - **Look at the tile before you fall for an idea.** Behind a letter held before his mouth he was to hide that he is touched. On the tile he seemed to blow his nose.
-- **Show the versions behind the real table.** At a side seat a portrait can be seen down to the second button, cuffs and all. Only the small tile ends above the rings. The first page cut every picture off below the chin, and the owner nearly lost the face that they liked best: Lucian writes a good sentence on his cuff.
-- **Choose the faces together.** On the tile only the raised hand and a smile are left of that one. So the faint smile with a strand of hair round a raised finger had to go, and he has his chin on his hand instead.
+- **Show the versions behind the real table.** At a side seat nearly the whole portrait can be seen, cuffs and all. Only the small tile ends above his rings. The first page cut every picture off below the chin, and the owner nearly lost the face that they liked best: Lucian writes a good sentence on his cuff.
+- **Choose the faces together.** On the tile, only the raised hand and a smile are left of the picture with the cuff. So the faint smile with a strand of hair round a raised finger had to go, and he has his chin on his hand instead.
 - **Something in the hand can be seen better than the hand alone,** if it has a shape or a colour of its own: a flame, a red seal, a crumpled sheet.
 
 ### From Casimir's six quiet faces (#279)
@@ -147,7 +147,7 @@ So a face has to work by the head alone. A raised hand helps only close to the f
 
 ### From commissioning the painted sincere portraits (#213)
 
-- **What an attached picture shows comes back changed or not at all.** When Caldra's `worried` portrait was attached only for her hand and sleeve, the strand of hair wound round her fingers came back as black rings on her fingers even though the prompt forbade it. Conversely, when `lucian-at-ease` was attached alone for his facing-the-owner `sincere` (with no picture showing his inky cuff), Lucian lost his cuff and got a bare forearm. Attach only pictures whose props you are willing to see return, and include a picture that actually shows every costume detail the new pose needs.
+- **What an attached picture shows comes back changed or not at all.** When Caldra's `worried` portrait was attached only for her hand and sleeve, the strand of hair wound round her fingers came back as black rings on her fingers even though the prompt forbade it. Conversely, when `lucian-at-ease` was attached alone for his facing-the-owner `sincere` (with no picture showing his inky cuff), Lucian lost his cuff and got a bare forearm. Attach only pictures whose props you are willing to see return, and include a picture that actually shows every costume detail the new pose needs, or give it [a paragraph of its own](#from-lucians-six-quiet-faces-280).
 - **A repair of one spot changes others.** When Gemini repainted Lucian's facing-the-owner portrait to add the buttoned inky cuff on his raised sleeve, his parted lips closed in the returned picture even though the prompt asked to keep the face untouched. Joining the chosen head and the new sleeve preserved both instead of chasing a single pass where every detail holds at once.
 
 ### From the earlier sets (poses, framing and briefs)
