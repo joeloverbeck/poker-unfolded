@@ -135,8 +135,8 @@ fn the_owner_plays_an_evening_with_any_lineup() {
             };
             let can = |face: &&&str| launch.faces.iter().any(|it| it == **face);
             let stands = |face: &&&str| launch.standing_faces.iter().any(|it| it == **face);
-            // The window sets two more, thinking and dozed off. "Nobody else is offered a face that they
-            // have no picture of."
+            // The window sets two more, thinking and dozed off. Issue #278: "Nobody else is offered a
+            // face that they have no picture of."
             let quiet = quiet_faces(name);
             assert_eq!(launch.faces.len(), 15 + quiet.len(), "{name}");
             let offered = QUIET_FACES.iter().filter(can).count();

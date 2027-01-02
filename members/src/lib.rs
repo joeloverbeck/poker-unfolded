@@ -104,9 +104,9 @@ impl Portraits {
                 self
             }
             Face::With(expression) => {
-                let mut theirs = reaches(&mut self.usual, expression, reach);
+                let mut theirs = set_reach(&mut self.usual, expression, reach);
                 if let Some(quiet) = &mut self.quiet {
-                    theirs |= reaches(quiet, expression, reach);
+                    theirs |= set_reach(quiet, expression, reach);
                 }
                 assert!(theirs, "no such expression on this member");
                 self
@@ -115,8 +115,8 @@ impl Portraits {
     }
 }
 
-/// Lets the picture of this expression reach out to this side, if it is among these.
-const fn reaches(
+/// Lets the picture of this expression reach out to this side, and says whether it is among these.
+const fn set_reach(
     these: &mut [(Expression, Portrait)],
     expression: Expression,
     reach: Reach,
@@ -327,7 +327,7 @@ const SEATS: [&[Character]; 3] = [
             OverTheRimOfHerMug "over-the-rim-of-her-mug",
             GentleNo "gentle-no",
             only with a line: [GentleNo],
-            balloon further 80.0
+            balloon further 46.0
         ),
     ],
     &[character!(

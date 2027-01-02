@@ -128,7 +128,8 @@ fn every_face_has_a_picture_of_its_own() {
             .chain([theirs.at_ease, theirs.thinking, theirs.dozed_off])
             .chain(theirs.sincere_toward_table)
             .collect();
-        let usual = if name == "Hedvig" { 17 } else { 18 };
+        let across = CLUB.seats[1].iter().any(|it| it.name == name);
+        let usual = if across { 17 } else { 18 };
         assert_eq!(all.len(), usual + quiet_faces(name).len(), "{name}");
         for picture in all {
             let new = images.insert(webp_image_data(picture));
