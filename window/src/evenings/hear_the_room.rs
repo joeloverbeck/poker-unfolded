@@ -406,7 +406,7 @@ pub fn starts(room: &mut crate::room::Mixer) -> Vec<Start> {
 }
 
 #[test]
-fn one_door_for_a_group_and_a_chair_for_each_newly_occupied_seat() {
+fn one_knock_for_a_group_in_the_hall_then_chairs_and_the_door_for_a_late_arrival() {
     let place = a_folder();
     let mut hand = hall(place.path(), |seat, _| {
         let when = if seat == Seat::D { 30 } else { 5 };
@@ -417,10 +417,10 @@ fn one_door_for_a_group_and_a_chair_for_each_newly_occupied_seat() {
     hand.pass(5 * SECOND);
     hand.frame(); // When the two frames light up, before their glow settles.
     assert_eq!(hand.times("HERE"), 2);
-    let door = starts(&mut room);
-    assert_eq!(door.len(), 1);
-    assert_eq!(door[0].sound, "door");
-    assert_eq!((door[0].gain, door[0].pan), (0.78, 0.29));
+    let knock = starts(&mut room);
+    assert_eq!(knock.len(), 1);
+    assert_eq!(knock[0].sound, "knocker");
+    assert_eq!((knock[0].gain, knock[0].pan), (0.78, 0.29));
     hand.next();
     hand.chooses("sit down");
     assert!(hand.says("Taking a seat"));
@@ -437,7 +437,7 @@ fn one_door_for_a_group_and_a_chair_for_each_newly_occupied_seat() {
     let alone = starts(&mut room);
     assert_eq!(alone.len(), 1);
     assert_eq!(alone[0].sound, "door");
-    assert_ne!(door[0].take, alone[0].take);
+    assert_eq!((alone[0].gain, alone[0].pan), (0.78, 0.29));
     hand.later(SECOND);
     let last = starts(&mut room);
     assert_eq!(last.len(), 1);
@@ -448,6 +448,33 @@ fn one_door_for_a_group_and_a_chair_for_each_newly_occupied_seat() {
     assert_eq!(takes, [1, 2, 3]);
     hand.next();
     assert!(starts(&mut room).is_empty());
+}
+
+#[test]
+fn three_separate_arrivals_in_the_hall_use_all_three_knocks() {
+    let place = a_folder();
+    let mut hand = hall(place.path(), |seat, _| {
+        let when = match seat {
+            Seat::B => 5,
+            Seat::C => 10,
+            Seat::D => 15,
+            Seat::A => unreachable!(),
+        };
+        Some((when * SECOND, Ok(())))
+    });
+    let mut room = hand.speakers();
+    let mut takes = [0; 3];
+    for take in &mut takes {
+        hand.pass(5 * SECOND);
+        hand.frame();
+        let sounds = starts(&mut room);
+        assert_eq!(sounds.len(), 1);
+        assert_eq!(sounds[0].sound, "knocker");
+        *take = sounds[0].take;
+        hand.next();
+    }
+    takes.sort();
+    assert_eq!(takes, [1, 2, 3]);
 }
 
 #[test]
@@ -496,6 +523,7 @@ fn the_door_and_chairs_wait_for_the_departure_after_the_goodbyes() {
     let mut hand = leaving();
     let mut room = hand.speakers();
     hand.plays_up_to_the_sheet(calls);
+    let mut last_door = None;
     for seat in [Seat::C, Seat::D] {
         while !hand.table().has_left(seat) {
             assert!(starts(&mut room).is_empty());
@@ -509,6 +537,8 @@ fn the_door_and_chairs_wait_for_the_departure_after_the_goodbyes() {
         let sounds = starts(&mut room);
         assert_eq!(sounds.len(), 2, "{seat:?} {sounds:?}");
         assert_eq!(sounds[0].sound, "door");
+        assert_ne!(last_door, Some(sounds[0].take));
+        last_door = Some(sounds[0].take);
         assert_eq!(sounds[1].sound, "chair");
         hand.next();
     }
@@ -586,7 +616,7 @@ fn a_new_light_does_not_keep_a_finished_one_alive() {
 }
 
 #[test]
-fn even_a_brief_loss_of_focus_cuts_off_the_door() {
+fn even_a_brief_loss_of_focus_cuts_off_the_knocker() {
     let place = a_folder();
     let mut hand = hall(place.path(), |_, _| Some((5 * SECOND, Ok(()))));
     let mut room = hand.speakers();
@@ -615,7 +645,10 @@ fn a_new_arrival_in_the_picture_that_regains_focus_still_sounds() {
     assert!(hand.says("Everybody is here"));
     assert!(matches!(
         starts(&mut room).as_slice(),
-        [Start { sound: "door", .. }]
+        [Start {
+            sound: "knocker",
+            ..
+        }]
     ));
 }
 
