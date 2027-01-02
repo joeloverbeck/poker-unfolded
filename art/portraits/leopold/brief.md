@@ -6,10 +6,10 @@ He sits at the right, leans on the table with his forearms and looks across it. 
 
 - one notch, in the ear nearer to you
 - a fringed epaulette on the far shoulder and a torn seam on the near one
-- buttons that are all different, and four small badges on the chest
+- odd buttons down the front of the coat, and four small badges on the chest, where no arm covers them
 - a creased, sand-coloured shirt and three scarves, blue, ochre and green. The ochre one runs into the green one behind his neck, and the owner leaves it like that.
 
-His ears move with every face, and in seven of them he talks with his hands as well. They are a man's hands, long and lean, with four fingers and a thumb, short brown fur and dark nails.
+His ears move with every face, and in seven of them he talks with his hands as well. They are a man's hands, long and lean, with four fingers and a thumb, short brown fur and short nails. The requests asked for dark nails, and in most pictures they came out about as light as the fingers.
 
 | Face | What he does |
 | --- | --- |
@@ -29,11 +29,11 @@ Two faces are his alone. In **eyes on the exits** (`leopold-eyes-on-the-exits.we
 
 The owner chose his look in [round 6](../../rounds/06-wall/README.md): [the third of four](../../rounds/06-wall/elements/leopold-at-ease.webp), drawn from the front. His seat became the one at the right, so for #208 he was painted again, turned to the left. That body was painted over a drawing of the agent's. The owner said of it: "His faces are perfect, but the body is a mess."
 
-For #302 Gemini invented the body. Nothing drawn was attached, and nothing of the old body. Four pictures were:
+For #302 Gemini invented the body. Nothing drawn was attached, and nothing of the old body. Four pictures were attached:
 
 1. his old head at ease, cut off above the scarves
-2. Casimir and
-3. Caldra, who sit in the same seat, for how far the body is turned
+2. Casimir, who sits in the same seat, for how far the body is turned
+3. Caldra, for the same
 4. Gottlieb, mirrored, for a heavy coat that somebody really wears
 
 The owner chose image 2. A second request, with close-ups of his old clothes as a fifth picture, gave four more, and none of them was chosen.
@@ -132,7 +132,7 @@ IN IMAGE 1 the long neck turns along with the head, and the fur runs on from bot
 
 ### With the old heads
 
-Three requests like the one in part 2, for all four faces each. The first two told the gesture, and in the third Gemini got only the situation for smug, flustered and thinking. These were the images of the first:
+Three requests like the one in part 2, for all four faces each. The first two told the gesture, and in the third Gemini got only the situation for smug, flustered and thinking. The images of the first:
 
 ```text
 IMAGE 1, WORRIED, with the face of the second attached picture: this is going to end badly. Without noticing it, he has pulled down his own nearer ear, the one with the notch, and holds on to its tip with both hands in front of his chest, as somebody else would knead a cap. The ear farther from us is not in his hands. It lies back behind his head, exactly as in the attached picture of this face, and it can be seen clearly beside the top of his head. So both ears can be seen: one behind his head, one in his hands.
@@ -141,10 +141,28 @@ IMAGE 3, FLUSTERED, with the face of the fourth attached picture: somebody has s
 IMAGE 4, THINKING, with the face of the fifth attached picture: he works something out, and he trusts his fingers more than his head. He counts on them, in front of his chin, one hand ticking off the fingers of the other. He has got as far as three, and there it stopped making sense.
 ```
 
-The owner chose "flustered" from it. Three pictures of the other faces were unusable:
+The images of the second:
+
+```text
+IMAGE 1, WORRIED, with the face of the second attached picture: he already sees how badly this will end. He has drawn his nearer ear, the one with the notch, down past his cheek and holds its tip tight with both hands just under his chin, like a child with a blanket. The ear farther from us is not in his hands. It lies back behind his head, exactly as in the attached picture of this face, and it can be seen clearly beside the top of his head. So both ears can be seen: one behind his head, one in his hands.
+IMAGE 2, SMUG, with the face of the third attached picture: he has won something that he never had any right to win. He has unpinned one of his small badges, holds it up between finger and thumb beside his cheek, and rubs it bright with the end of his other sleeve, which is so long that it hangs over that hand like a cloth. He doesn't even look.
+IMAGE 3, FLUSTERED, with the face of the fourth attached picture: everybody is looking at him, and he would like to be somewhere else. With both hands he holds his three scarves away from his throat and fans himself with them, because his neck is burning.
+IMAGE 4, THINKING, with the face of the fifth attached picture: he goes through it once more: first this, then that, and then? One hand is raised beside his face with its fingers spread to count, and he is just folding them down one after another. The other hand can't be seen.
+```
+
+The images of the third:
+
+```text
+IMAGE 1, WORRIED, with the face of the second attached picture: something is coming that he can't talk his way out of. He has pulled his nearer ear, the one with the notch, down in front of his chest and wrings its tip between his two hands, and his shoulders have crept up. The ear farther from us is not in his hands. It lies back behind his head, exactly as in the attached picture of this face, and it can be seen clearly beside the top of his head. So both ears can be seen: one behind his head, one in his hands.
+IMAGE 2, SMUG, with the face of the third attached picture: he has just been proved right, after everybody had laughed at him. He says nothing. He enjoys it with his eyes closed, and his hands show how very pleased he is with himself. What they do is your choice, but they don't fold or cross, and they say it without any pride that could hurt somebody: he is a rascal and no lord.
+IMAGE 3, FLUSTERED, with the face of the fourth attached picture: somebody has just told the whole table, quite seriously, that he is a good man. He has no idea what to do with that, or with his hands. What they do is your choice. They don't cover his face.
+IMAGE 4, THINKING, with the face of the fifth attached picture: it is his turn, and everybody waits. He has three answers, and each is a little bit wrong. He weighs them while he looks up at the ceiling. What his hands do is your choice, but anybody can see that he is thinking hard and has not finished.
+```
+
+The owner chose "flustered" from the first. All three pictures of "worried" and one of "thinking" were unusable:
 
 - "Worried" and "thinking" came back with three ears once each. The old head has its own two, and Gemini added one: the ear in his hands, or the far ear of the face at ease.
-- "Worried" had an ear that was far too long, twice. The request wanted both hands in front of his chest, and folded down, his ear reaches only to his chin.
+- In all three pictures of "worried" the ear in his hands was too long. Two of the requests wanted both hands in front of his chest, and folded down, his ear reaches only to his chin.
 
 "Smug" showed no gesture that could be understood.
 
@@ -203,7 +221,7 @@ FRAMING: as in the attached picture. Ears, hands and sleeves are whole and insid
 
 ## 5. Where his faces come from
 
-These are the descriptions of his faces from #208. The requests around them asked for the old body, so they are left out here. They stand in [the earlier state of this page](https://github.com/joeloverbeck/poker-unfolded/blob/97c1d38c564b6a3792807099b416d3bc1a10f801/art/portraits/leopold/brief.md). Only his face at ease was attached to them.
+These are the descriptions of his faces from #208. The requests around them asked for the old body, so they are left out here. They stand in [the earlier state of this page](https://github.com/joeloverbeck/poker-unfolded/blob/97c1d38c564b6a3792807099b416d3bc1a10f801/art/portraits/leopold/brief.md). Only his face at ease was attached to them. Three of them were described anew for #302, and [part 4](#from-words-alone) has what counts now: worried, smug and thinking.
 
 ```text
 IMAGE 1, AMUSED: a broad, delighted grin with his two long front teeth showing. The eyes are open and narrowed with pleasure, looking toward the left edge. Both ears stand up and lean apart in a V.
@@ -261,4 +279,6 @@ On 31 December 2026 the owner chose the faces, and on 2 January 2027 the new bod
 
 - **"Worried" doesn't hold his ear,** and "smug" polishes no badge, as the first ideas had it. In the version with both hands on the ear it was a little too long and his other ear stood up. The badge was polished with a loose red rag, or with a sleeve that looked like a mitten.
 - **In "annoyed" and "laughing"** the tip of one ear reaches a little past the right edge of the screen. In "annoyed" the other ear overlaps the door behind him as well, and its tip goes under his own balloon. All of that was so in the old pictures too, and the owner keeps it, because the ears look natural that way.
+- **Three faces aren't quite the old ones.** In "worried" the closed mouth is the calm one and no longer turns down, so the eyes, the eyebrows and the hand have to say it. In "thinking" he looks level to the left and not up, and the near eyebrow is lower. In "eyes on the exits" the eyes are narrower.
+- **The buttons on his cuffs** change from picture to picture, gold in one and silver in the next.
 - **His six quiet faces** (issue #283) still need signs of their own beside these. A hand at the nearer ear is close to "worried", and hands at the collar are close to "smug".
